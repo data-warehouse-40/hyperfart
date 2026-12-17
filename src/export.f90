@@ -4,10 +4,10 @@ module export_mod
   use, intrinsic :: iso_fortran_env, only: real64, int64
   use report_mod, only: command_result_t
   use metrics_mod, only: metric_count, metric_wall_clock, metric_cpu, metric_user, &
-                         metric_system, metric_memory_peak_resident, metric_name, &
-                         metric_label, metric_unit_symbol, metric_json_unit, &
-                         metric_direction, select_metric_unit, &
-                         format_metric_markdown_value, normalize_fixed
+                         metric_system, metric_memory_peak_resident, metric_selection_t, &
+                         metric_name, metric_label, metric_json_unit, &
+                         metric_direction, metric_selection_symbol, metric_scaled_value, &
+                         select_metric_unit, format_metric_markdown_value, normalize_fixed
   use parameters_mod, only: parameter_value_t, sorted_parameter_order
   use string_builder_mod, only: string_builder_t, sb_init, sb_reset, &
                                 sb_append, sb_append_char, sb_to_string
@@ -364,9 +364,10 @@ contains
     out = sb_to_string(wrap_builder)
   end function markdown_command
 
-  pure function format_markdown(results, primary) result(text)
+  pure function format_markdown(results, primary, primary_unit) result(text)
     type(command_result_t), intent(in) :: results(:)
     integer, intent(in), optional :: primary
+    character(len=*), intent(in), optional :: primary_unit
     character(len=:), allocatable :: text
     character(len=:), allocatable :: unit_symbol, mean_cell, stddev_cell
     character(len=:), allocatable :: change_cell, factor_cell, display_command
@@ -380,14 +381,29 @@ contains
        primary_metric = metric_wall_clock
     end if
 
-    unit_source = 0.0_real64
-    do i = 1, size(results)
-       if (.not. is_zero(results(i)%metrics(primary_metric)%mean)) then
-          unit_source = results(i)%metrics(primary_metric)%mean
-          exit
+    if (present(primary_unit)) then
+       if (len(primary_unit) > 0) then
+          unit_symbol = primary_unit
+       else
+          unit_source = 0.0_real64
+          do i = 1, size(results)
+             if (.not. is_zero(results(i)%metrics(primary_metric)%mean)) then
+                unit_source = results(i)%metrics(primary_metric)%mean
+                exit
+             end if
+          end do
+          call select_metric_unit(primary_metric, unit_source, unit_symbol)
        end if
-    end do
-    call select_metric_unit(primary_metric, unit_source, unit_symbol)
+    else
+       unit_source = 0.0_real64
+       do i = 1, size(results)
+          if (.not. is_zero(results(i)%metrics(primary_metric)%mean)) then
+             unit_source = results(i)%metrics(primary_metric)%mean
+             exit
+          end if
+       end do
+       call select_metric_unit(primary_metric, unit_source, unit_symbol)
+    end if
     call sb_init(builder)
     call sb_append(builder, '| Command | Mean ')
     call sb_append(builder, metric_label(primary_metric))
@@ -437,11 +453,12 @@ contains
 
   pure function format_csv(results, metrics) result(text)
     type(command_result_t), intent(in) :: results(:)
-    integer, intent(in), optional :: metrics(:)
+    type(metric_selection_t), intent(in), optional :: metrics(:)
     character(len=:), allocatable :: text
     character(len=:), allocatable :: param_value, param_name, name
     type(string_builder_t) :: builder
-    integer, allocatable :: order(:), selected(:)
+    type(metric_selection_t), allocatable :: selected(:)
+    integer, allocatable :: order(:)
     integer :: i, k, count, metric
     logical :: has_params, found
 
@@ -450,13 +467,16 @@ contains
        selected = metrics
     else
        allocate(selected(2))
-       selected = [metric_wall_clock, metric_memory_peak_resident]
+       selected(1)%metric = metric_wall_clock
+       selected(1)%scale = 1.0_real64
+       selected(2)%metric = metric_memory_peak_resident
+       selected(2)%scale = 1.0_real64
     end if
 
     call sb_init(builder)
     call sb_append(builder, 'command')
     do k = 1, size(selected)
-       name = metric_name(selected(k))
+       name = metric_name(selected(k)%metric)
        call sb_append_char(builder, ',')
        call sb_append(builder, name // '_unit,' // name // '_mean,' // &
                        name // '_stddev,' // name // '_median,' // &
@@ -477,23 +497,32 @@ contains
     call sb_append_char(builder, achar(10))
     do i = 1, size(results)
        count = result_run_count(results(i))
-       call sb_append(builder, csv_field(results(i)%command_text))
+       if (allocated(results(i)%name)) then
+          call sb_append(builder, csv_field(results(i)%name))
+       else
+          call sb_append(builder, csv_field(results(i)%command_text))
+       end if
        do k = 1, size(selected)
-          metric = selected(k)
+          metric = selected(k)%metric
           call sb_append_char(builder, ',')
-          call sb_append(builder, metric_unit_symbol(metric))
+          call sb_append(builder, metric_selection_symbol(selected(k)))
           call sb_append_char(builder, ',')
-          call sb_append(builder, format_number(results(i)%metrics(metric)%mean))
+          call sb_append(builder, format_number(metric_scaled_value(selected(k), &
+               results(i)%metrics(metric)%mean)))
           call sb_append_char(builder, ',')
           if (count > 1) then
-             call sb_append(builder, format_number(results(i)%metrics(metric)%stddev))
+             call sb_append(builder, format_number(metric_scaled_value(selected(k), &
+                  results(i)%metrics(metric)%stddev)))
           end if
           call sb_append_char(builder, ',')
-          call sb_append(builder, format_number(results(i)%metrics(metric)%median))
+          call sb_append(builder, format_number(metric_scaled_value(selected(k), &
+               results(i)%metrics(metric)%median)))
           call sb_append_char(builder, ',')
-          call sb_append(builder, format_number(results(i)%metrics(metric)%minimum))
+          call sb_append(builder, format_number(metric_scaled_value(selected(k), &
+               results(i)%metrics(metric)%minimum)))
           call sb_append_char(builder, ',')
-          call sb_append(builder, format_number(results(i)%metrics(metric)%maximum))
+          call sb_append(builder, format_number(metric_scaled_value(selected(k), &
+               results(i)%metrics(metric)%maximum)))
        end do
        if (has_params) then
           do k = 1, size(order)
@@ -565,6 +594,14 @@ contains
     call sb_append(builder, json_escape(result%command_text))
     call sb_append(builder, '",')
     call sb_append_char(builder, achar(10))
+    if (allocated(result%name)) then
+       if (result%name /= result%command_text) then
+          call sb_append(builder, '      "name": "')
+          call sb_append(builder, json_escape(result%name))
+          call sb_append(builder, '",')
+          call sb_append_char(builder, achar(10))
+       end if
+    end if
     call sb_append(builder, '      "measurements": [')
   end subroutine append_json_result_start
 
@@ -873,7 +910,7 @@ contains
     character(len=*), intent(in) :: path
     integer, intent(out) :: status_code
     character(len=:), allocatable, intent(out) :: message
-    integer, intent(in), optional :: metrics(:)
+    type(metric_selection_t), intent(in), optional :: metrics(:)
     character(len=:), allocatable :: text
 
     if (present(metrics)) then
@@ -884,18 +921,27 @@ contains
     call write_text_export(text, path, status_code, message)
   end subroutine write_csv_export
 
-  subroutine write_markdown_export(results, path, status_code, message, primary)
+  subroutine write_markdown_export(results, path, status_code, message, primary, primary_unit)
     type(command_result_t), intent(in) :: results(:)
     character(len=*), intent(in) :: path
     integer, intent(out) :: status_code
     character(len=:), allocatable, intent(out) :: message
     integer, intent(in), optional :: primary
+    character(len=*), intent(in), optional :: primary_unit
     character(len=:), allocatable :: text
 
     if (present(primary)) then
-       text = format_markdown(results, primary)
+       if (present(primary_unit)) then
+          text = format_markdown(results, primary, primary_unit)
+       else
+          text = format_markdown(results, primary)
+       end if
     else
-       text = format_markdown(results)
+       if (present(primary_unit)) then
+          text = format_markdown(results, metric_wall_clock, primary_unit)
+       else
+          text = format_markdown(results)
+       end if
     end if
     call write_text_export(text, path, status_code, message)
   end subroutine write_markdown_export

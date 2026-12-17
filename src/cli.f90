@@ -7,7 +7,7 @@ module cli_mod
   use environment_mod, only: env_assignment_t, parse_environment_assignments, &
        substitute_environment_values
   use metrics_mod, only: metric_wall_clock, metric_memory_peak_resident, &
-       parse_metrics_selection
+       metric_selection_t, parse_metrics_selection
   implicit none
   private
   public :: command_t, cli_options_t, parse_cli, parse_integer, usage_text, &
@@ -21,6 +21,7 @@ module cli_mod
   type :: command_t
     character(len=:), allocatable :: text
     character(len=:), allocatable :: template
+    character(len=:), allocatable :: name
     character(len=:), allocatable :: display_text
     type(parameter_value_t), allocatable :: parameters(:)
     logical :: has_prepare = .false.
@@ -53,7 +54,8 @@ module cli_mod
     type(string_t), allocatable :: env_values(:)
     integer :: failure_mode = failure_mode_raise
     integer, allocatable :: failure_codes(:)
-    integer, allocatable :: metric_selection(:)
+    type(metric_selection_t), allocatable :: metric_selection(:)
+    type(string_t), allocatable :: command_names(:)
     logical :: show_output = .false.
     type(command_t), allocatable :: commands(:)
   end type cli_options_t
@@ -119,6 +121,7 @@ contains
     type(string_t), allocatable :: env_value_list(:)
     type(string_t), allocatable :: range_values(:)
     type(string_t), allocatable :: names(:)
+    type(string_t), allocatable :: command_name_values(:)
     type(string_t), allocatable :: duplicates(:)
     type(list_definition_t), allocatable :: list_defs(:)
     type(parameter_list_t), allocatable :: list_values(:)
@@ -127,14 +130,14 @@ contains
     type(env_assignment_t), allocatable :: parsed_env(:)
     type(env_assignment_t), allocatable :: substituted_env(:)
     integer, allocatable :: dims(:), idx(:)
-    character(len=:), allocatable :: arg, value
+    character(len=:), allocatable :: arg, value, option_name
     character(len=:), allocatable :: setup_arg, cleanup_arg
     character(len=:), allocatable :: scan_name, scan_min, scan_max, scan_step
     character(len=:), allocatable :: range_message, duplicate_text
     character(len=:), allocatable :: env_message, metrics_message
     integer :: i, nargs, ncmd, n, ios
     integer :: shell_selectors, prepare_count, list_count, env_count
-    integer :: conclude_count
+    integer :: conclude_count, command_name_count
     integer :: scan_status, env_status, ios1, ios2, ios3, imin, imax, istep
     integer :: total, entry_index, cmd_index, list_index, value_index, list_j, d
     logical :: scan_set, step_set, advanced, failure_set, codes_ok
@@ -152,12 +155,16 @@ contains
     opts%failure_mode = failure_mode_raise
     opts%show_output = .false.
     allocate(opts%metric_selection(2))
-    opts%metric_selection = [metric_wall_clock, metric_memory_peak_resident]
+    opts%metric_selection(1)%metric = metric_wall_clock
+    opts%metric_selection(1)%scale = 1.0_real64
+    opts%metric_selection(2)%metric = metric_memory_peak_resident
+    opts%metric_selection(2)%scale = 1.0_real64
     shell_selectors = 0
     prepare_count = 0
     list_count = 0
     env_count = 0
     conclude_count = 0
+    command_name_count = 0
     scan_set = .false.
     step_set = .false.
     failure_set = .false.
@@ -175,6 +182,7 @@ contains
     allocate(prepare_values(max(nargs, 1)))
     allocate(conclude_values(max(nargs, 1)))
     allocate(env_value_list(max(nargs, 1)))
+    allocate(command_name_values(max(nargs, 1)))
     allocate(list_defs(max(nargs, 1)))
     ncmd = 0
 
@@ -198,6 +206,18 @@ contains
              return
           end if
           opts%runs = n
+       else if (starts_with(arg, '--runs=')) then
+          value = option_value(arg, '--runs=')
+          call parse_integer(value, n, ios)
+          if (ios /= 0) then
+             call fail_usage('invalid value for --runs: ' // value)
+             return
+          end if
+          if (n < 1) then
+             call fail_usage('runs must be at least 1')
+             return
+          end if
+          opts%runs = n
        else if (arg == '-w' .or. arg == '--warmup') then
           i = i + 1
           if (i > nargs) then
@@ -208,6 +228,18 @@ contains
           call parse_integer(value, n, ios)
           if (ios /= 0) then
              call fail_usage('invalid value for ' // arg // ': ' // value)
+             return
+          end if
+          if (n < 0) then
+             call fail_usage('warmup must be non-negative')
+             return
+          end if
+          opts%warmup = n
+       else if (starts_with(arg, '--warmup=')) then
+          value = option_value(arg, '--warmup=')
+          call parse_integer(value, n, ios)
+          if (ios /= 0) then
+             call fail_usage('invalid value for --warmup: ' // value)
              return
           end if
           if (n < 0) then
@@ -257,6 +289,49 @@ contains
              allocate(character(len=len(value)) :: opts%export_markdown)
              opts%export_markdown = value
           end if
+       else if (starts_with(arg, '--export-json=') .or. &
+                starts_with(arg, '--export-csv=') .or. &
+                starts_with(arg, '--export-markdown=')) then
+          if (starts_with(arg, '--export-json=')) then
+             option_name = '--export-json'
+             value = option_value(arg, '--export-json=')
+          else if (starts_with(arg, '--export-csv=')) then
+             option_name = '--export-csv'
+             value = option_value(arg, '--export-csv=')
+          else
+             option_name = '--export-markdown'
+             value = option_value(arg, '--export-markdown=')
+          end if
+          if (len(value) == 0) then
+             call fail_usage('option ' // option_name // ' requires a non-empty value')
+             return
+          end if
+          if (value == '-') then
+             call fail_usage('option ' // option_name // ' cannot write to standard output')
+             return
+          end if
+          if (option_name == '--export-json') then
+             if (allocated(opts%export_json)) then
+                call fail_usage('option ' // option_name // ' was specified more than once')
+                return
+             end if
+             allocate(character(len=len(value)) :: opts%export_json)
+             opts%export_json = value
+          else if (option_name == '--export-csv') then
+             if (allocated(opts%export_csv)) then
+                call fail_usage('option ' // option_name // ' was specified more than once')
+                return
+             end if
+             allocate(character(len=len(value)) :: opts%export_csv)
+             opts%export_csv = value
+          else
+             if (allocated(opts%export_markdown)) then
+                call fail_usage('option ' // option_name // ' was specified more than once')
+                return
+             end if
+             allocate(character(len=len(value)) :: opts%export_markdown)
+             opts%export_markdown = value
+          end if
        else if (arg == '-p' .or. arg == '--prepare') then
           i = i + 1
           if (i > nargs) then
@@ -266,6 +341,14 @@ contains
           value = args(i)%s
           if (len(value) == 0) then
              call fail_usage('option ' // arg // ' requires a non-empty value')
+             return
+          end if
+          prepare_count = prepare_count + 1
+          prepare_values(prepare_count)%s = value
+       else if (starts_with(arg, '--prepare=')) then
+          value = option_value(arg, '--prepare=')
+          if (len(value) == 0) then
+             call fail_usage('option --prepare requires a non-empty value')
              return
           end if
           prepare_count = prepare_count + 1
@@ -287,6 +370,18 @@ contains
           end if
           setup_set = .true.
           setup_arg = value
+       else if (starts_with(arg, '--setup=')) then
+          if (setup_set) then
+             call fail_usage('option --setup was specified more than once')
+             return
+          end if
+          value = option_value(arg, '--setup=')
+          if (len(value) == 0) then
+             call fail_usage('option --setup requires a non-empty value')
+             return
+          end if
+          setup_set = .true.
+          setup_arg = value
        else if (arg == '-C' .or. arg == '--conclude') then
           i = i + 1
           if (i > nargs) then
@@ -296,6 +391,14 @@ contains
           value = args(i)%s
           if (len(value) == 0) then
              call fail_usage('option ' // arg // ' requires a non-empty value')
+             return
+          end if
+          conclude_count = conclude_count + 1
+          conclude_values(conclude_count)%s = value
+       else if (starts_with(arg, '--conclude=')) then
+          value = option_value(arg, '--conclude=')
+          if (len(value) == 0) then
+             call fail_usage('option --conclude requires a non-empty value')
              return
           end if
           conclude_count = conclude_count + 1
@@ -317,6 +420,18 @@ contains
           end if
           cleanup_set = .true.
           cleanup_arg = value
+       else if (starts_with(arg, '--cleanup=')) then
+          if (cleanup_set) then
+             call fail_usage('option --cleanup was specified more than once')
+             return
+          end if
+          value = option_value(arg, '--cleanup=')
+          if (len(value) == 0) then
+             call fail_usage('option --cleanup requires a non-empty value')
+             return
+          end if
+          cleanup_set = .true.
+          cleanup_arg = value
        else if (arg == '--env') then
           i = i + 1
           if (i > nargs) then
@@ -331,6 +446,27 @@ contains
           end if
           env_count = env_count + 1
           env_value_list(env_count)%s = value
+       else if (starts_with(arg, '--env=')) then
+          value = option_value(arg, '--env=')
+          call parse_environment_assignments(value, parsed_env, env_status, env_message)
+          if (env_status /= 0) then
+             call fail_usage('invalid --env value: ' // env_message)
+             return
+          end if
+          env_count = env_count + 1
+          env_value_list(env_count)%s = value
+       else if (arg == '-n' .or. arg == '--command-name') then
+          i = i + 1
+          if (i > nargs) then
+             call fail_usage('option ' // arg // ' requires a value')
+             return
+          end if
+          command_name_count = command_name_count + 1
+          command_name_values(command_name_count)%s = args(i)%s
+       else if (starts_with(arg, '--command-name=')) then
+          value = option_value(arg, '--command-name=')
+          command_name_count = command_name_count + 1
+          command_name_values(command_name_count)%s = value
        else if (arg == '-i' .or. arg == '--ignore-failure') then
           if (failure_set) then
              call fail_usage('option ' // arg // ' was specified more than once')
@@ -675,6 +811,31 @@ contains
        end do
     end if
 
+    if (command_name_count > 0) then
+       if (list_count > 0 .or. scan_set) then
+          if (command_name_count /= 1 .and. &
+              command_name_count /= size(expanded)) then
+             call fail_usage('number of --command-name values must be 1 or equal the number of benchmark commands')
+             return
+          end if
+          do i = 1, size(expanded)
+             if (command_name_count == 1) then
+                call assign_command_name(expanded(i), command_name_values(1)%s)
+             else
+                call assign_command_name(expanded(i), command_name_values(i)%s)
+             end if
+          end do
+       else
+          if (command_name_count > size(expanded)) then
+             call fail_usage('too many --command-name values for the number of benchmark commands')
+             return
+          end if
+          do i = 1, command_name_count
+             call assign_command_name(expanded(i), command_name_values(i)%s)
+          end do
+       end if
+    end if
+
     if (prepare_count > 0) then
        if (prepare_count /= 1 .and. prepare_count /= size(expanded)) then
           call fail_usage('number of --prepare values must be 1 or equal the number of benchmark commands')
@@ -762,6 +923,10 @@ contains
     do i = 1, env_count
        opts%env_values(i)%s = env_value_list(i)%s
     end do
+    allocate(opts%command_names(command_name_count))
+    do i = 1, command_name_count
+       opts%command_names(i)%s = command_name_values(i)%s
+    end do
     call move_alloc(expanded, opts%commands)
 
   contains
@@ -771,6 +936,17 @@ contains
       status = 2
       message = err_message
     end subroutine fail_usage
+
+    subroutine assign_command_name(target, raw_name)
+      type(command_t), intent(inout) :: target
+      character(len=*), intent(in) :: raw_name
+      character(len=:), allocatable :: substituted, suffix
+
+      substituted = substitute_parameters(raw_name, target%parameters)
+      target%name = substituted
+      suffix = parameter_unused_suffix(target%template, target%parameters)
+      target%display_text = substituted // suffix
+    end subroutine assign_command_name
 
     subroutine emit_entry(cmd_text, params_in, target)
       character(len=*), intent(in) :: cmd_text
@@ -939,6 +1115,17 @@ contains
     ios = 0
   end subroutine parse_integer
 
+  pure function option_value(arg, prefix) result(value)
+    character(len=*), intent(in) :: arg, prefix
+    character(len=:), allocatable :: value
+
+    if (len(arg) <= len(prefix)) then
+       value = ''
+    else
+       value = arg(len(prefix) + 1:)
+    end if
+  end function option_value
+
   function usage_text() result(text)
     character(len=:), allocatable :: text
 
@@ -948,6 +1135,7 @@ contains
            'Options:' // new_line('a') // &
            '  -r, --runs N          number of recorded runs (default: 10, N >= 1)' // new_line('a') // &
            '  -w, --warmup N        unrecorded warmup runs (default: 0)' // new_line('a') // &
+           '  -n, --command-name NAME  name for a command (repeatable)' // new_line('a') // &
            '  -p, --prepare CMD     shell command to run before each warmup and recorded run' // new_line('a') // &
            '  -s, --setup CMD       shell command to run once before warmup for each command' // new_line('a') // &
            '  -C, --conclude CMD    shell command to run after each warmup and recorded run' // new_line('a') // &
@@ -955,7 +1143,7 @@ contains
            '      --env VALUE       environment assignments for command and prepare children' // new_line('a') // &
            '  -i, --ignore-failure[=MODE]  ignore non-zero exits (all-non-zero or code list)' // new_line('a') // &
            '      --show-output     accepted for compatibility; child output is always inherited' // new_line('a') // &
-           '      --metrics LIST    metrics to report/export: default, time, all, or names' // new_line('a') // &
+           '      --metrics LIST    metrics to report/export: default, time, all, or metric[:unit] names' // new_line('a') // &
            '                        (default: time_wall_clock,memory_peak_resident)' // new_line('a') // &
            '  -P, --parameter-scan VAR MIN MAX  scan VAR from MIN to MAX' // new_line('a') // &
            '  -D, --parameter-step-size DELTA   step size for --parameter-scan' // new_line('a') // &
@@ -972,6 +1160,8 @@ contains
            'By default each COMMAND argument is split into argv with shell-like quoting:' // new_line('a') // &
            'whitespace separates words, single quotes and double quotes group text,' // new_line('a') // &
            'and backslash escapes the next character. No shell is invoked.' // new_line('a') // &
+           'Long options with a single value accept --option=value; short options and' // new_line('a') // &
+           'parameter-scan, parameter-step-size, and parameter-list require separate values.' // new_line('a') // &
            'In shell mode the raw COMMAND text is passed to <shell> -c; shell quoting and' // new_line('a') // &
            'operators are interpreted by the selected shell.'
   end function usage_text

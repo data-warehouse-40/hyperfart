@@ -1743,8 +1743,18 @@ metrics_usage_allowed "preset mixed --metrics exits 2 with allowed names" "$BIN"
     --metrics time,time_cpu 'true'
 metrics_usage_allowed "preset repeated --metrics exits 2 with allowed names" "$BIN" \
     --metrics time,time 'true'
-metrics_usage_allowed "metric unit suffix exits 2 with allowed names" "$BIN" \
-    --metrics time_wall_clock:ms 'true'
+"$BIN" --metrics time_wall_clock:ms --runs 1 'true' >/dev/null 2>&1
+check_eq "metric unit suffix exits 0" 0 "$?"
+metrics_usage_allowed "metric empty unit exits 2 with allowed names" "$BIN" \
+    --metrics time_wall_clock: 'true'
+metrics_usage_allowed "metric mismatched unit exits 2 with allowed names" "$BIN" \
+    --metrics time_wall_clock:MiB 'true'
+metrics_usage_allowed "memory mismatched unit exits 2 with allowed names" "$BIN" \
+    --metrics memory_peak_resident:ms 'true'
+metrics_usage_allowed "metric duplicate different units exits 2 with allowed names" "$BIN" \
+    --metrics time_wall_clock:ms,time_wall_clock:s 'true'
+metrics_usage_allowed "preset metric unit exits 2 with allowed names" "$BIN" \
+    --metrics time:ms 'true'
 metrics_usage_allowed "empty --metrics element exits 2 with allowed names" "$BIN" \
     --metrics time_wall_clock,,time_cpu 'true'
 
@@ -2219,6 +2229,427 @@ then
     pass "shell mode metrics nonnegative and CPU equals user + system"
 else
     fail "shell mode metrics nonnegative and CPU equals user + system (exit $shell_metrics_rc)"
+fi
+
+# command-name checks
+names_json="$tmpdir/names.json"
+names_csv="$tmpdir/names.csv"
+names_md="$tmpdir/names.md"
+names_out="$tmpdir/names.out"
+"$BIN" -L x 1,2 -n same --runs 1 --export-json "$names_json" \
+    --export-csv "$names_csv" --export-markdown "$names_md" 'true' \
+    > "$names_out" 2>/dev/null
+names_rc=$?
+if [ "$names_rc" -eq 0 ] && python3 - "$names_out" "$names_json" "$names_csv" "$names_md" <<'PY'
+import csv
+import json
+import sys
+
+report_path, json_path, csv_path, md_path = sys.argv[1:5]
+lines = [line for line in open(report_path).read().splitlines()
+         if line.startswith('Command: ')]
+if lines != ['Command: same (x = 1)', 'Command: same (x = 2)']:
+    raise SystemExit('named parameter report commands differ: %r' % (lines,))
+with open(json_path, newline='') as handle:
+    doc = json.load(handle)
+results = doc['results']
+if len(results) != 2:
+    raise SystemExit('named parameter JSON count differs: %d' % len(results))
+for entry, expected in zip(results, ['1', '2']):
+    if list(entry.keys()) != ['command', 'name', 'measurements', 'parameters', 'summary']:
+        raise SystemExit('named parameter JSON keys differ: %r' % (list(entry.keys()),))
+    if entry['command'] != 'true' or entry['name'] != 'same':
+        raise SystemExit('named parameter JSON command or name differs: %r' % (entry,))
+    if entry['parameters'] != {'x': {'value': expected}}:
+        raise SystemExit('named parameter JSON parameter differs: %r' % (entry['parameters'],))
+with open(csv_path, newline='') as handle:
+    rows = list(csv.reader(handle))
+if rows[0] != ['command', 'time_wall_clock_unit', 'time_wall_clock_mean',
+               'time_wall_clock_stddev', 'time_wall_clock_median',
+               'time_wall_clock_min', 'time_wall_clock_max',
+               'memory_peak_resident_unit', 'memory_peak_resident_mean',
+               'memory_peak_resident_stddev', 'memory_peak_resident_median',
+               'memory_peak_resident_min', 'memory_peak_resident_max', 'parameter_x']:
+    raise SystemExit('named CSV header differs: %r' % (rows[0],))
+if [row[0] for row in rows[1:]] != ['same', 'same']:
+    raise SystemExit('named CSV first column differs: %r' % ([row[0] for row in rows[1:]],))
+with open(md_path, newline='') as handle:
+    md_lines = handle.read().splitlines()
+cell1 = [cell.strip() for cell in md_lines[2].strip('|').split('|')][0]
+cell2 = [cell.strip() for cell in md_lines[3].strip('|').split('|')][0]
+if cell1 != '`same (x = 1)`' or cell2 != '`same (x = 2)`':
+    raise SystemExit('named Markdown cells differ: %r %r' % (cell1, cell2))
+PY
+then
+    pass "command-name applies to parameterized benchmarks and exports display names"
+else
+    fail "command-name applies to parameterized benchmarks and exports display names (exit $names_rc)"
+fi
+
+ph_json="$tmpdir/name-placeholder.json"
+ph_csv="$tmpdir/name-placeholder.csv"
+ph_md="$tmpdir/name-placeholder.md"
+ph_out="$tmpdir/name-placeholder.out"
+"$BIN" -L x 1,2 -n 'name-{x}' --runs 1 --export-json "$ph_json" \
+    --export-csv "$ph_csv" --export-markdown "$ph_md" 'true' \
+    > "$ph_out" 2>/dev/null
+ph_rc=$?
+if [ "$ph_rc" -eq 0 ] && python3 - "$ph_out" "$ph_json" "$ph_csv" "$ph_md" <<'PY'
+import csv
+import json
+import sys
+
+report_path, json_path, csv_path, md_path = sys.argv[1:5]
+lines = [line for line in open(report_path).read().splitlines()
+         if line.startswith('Command: ')]
+if lines != ['Command: name-1 (x = 1)', 'Command: name-2 (x = 2)']:
+    raise SystemExit('placeholder name report commands differ: %r' % (lines,))
+with open(json_path, newline='') as handle:
+    names = [entry.get('name') for entry in json.load(handle)['results']]
+if names != ['name-1', 'name-2']:
+    raise SystemExit('placeholder JSON names differ: %r' % (names,))
+with open(csv_path, newline='') as handle:
+    rows = list(csv.reader(handle))
+if [row[0] for row in rows[1:]] != ['name-1', 'name-2']:
+    raise SystemExit('placeholder CSV first column differs: %r' % ([row[0] for row in rows[1:]],))
+with open(md_path, newline='') as handle:
+    md_lines = handle.read().splitlines()
+cells = [[cell.strip() for cell in line.strip('|').split('|')][0] for line in md_lines[2:]]
+if cells != ['`name-1 (x = 1)`', '`name-2 (x = 2)`']:
+    raise SystemExit('placeholder Markdown cells differ: %r' % (cells,))
+PY
+then
+    pass "command-name placeholders substitute per benchmark"
+else
+    fail "command-name placeholders substitute per benchmark (exit $ph_rc)"
+fi
+
+scan_name_json="$tmpdir/scan-name.json"
+scan_name_out="$tmpdir/scan-name.out"
+"$BIN" -P n 1 2 -n 'scan-{n}' --runs 1 --export-json "$scan_name_json" \
+    'echo {n}' > "$scan_name_out" 2>/dev/null
+scan_name_rc=$?
+if [ "$scan_name_rc" -eq 0 ] && python3 - "$scan_name_out" "$scan_name_json" <<'PY'
+import json
+import sys
+
+report_path, json_path = sys.argv[1:3]
+lines = [line for line in open(report_path).read().splitlines()
+         if line.startswith('Command: ')]
+if lines != ['Command: scan-1', 'Command: scan-2']:
+    raise SystemExit('named scan report commands differ: %r' % (lines,))
+with open(json_path, newline='') as handle:
+    results = json.load(handle)['results']
+if [entry.get('name') for entry in results] != ['scan-1', 'scan-2']:
+    raise SystemExit('named scan JSON names differ')
+if [entry['command'] for entry in results] != ['echo 1', 'echo 2']:
+    raise SystemExit('named scan JSON commands differ')
+PY
+then
+    pass "command-name works with parameter scan placeholders"
+else
+    fail "command-name works with parameter scan placeholders (exit $scan_name_rc)"
+fi
+
+pos_json="$tmpdir/positional-name.json"
+pos_csv="$tmpdir/positional-name.csv"
+pos_md="$tmpdir/positional-name.md"
+pos_out="$tmpdir/positional-name.out"
+"$BIN" -n only --runs 1 --export-json "$pos_json" --export-csv "$pos_csv" \
+    --export-markdown "$pos_md" 'true' 'true' > "$pos_out" 2>/dev/null
+pos_rc=$?
+if [ "$pos_rc" -eq 0 ] && python3 - "$pos_out" "$pos_json" "$pos_csv" "$pos_md" <<'PY'
+import csv
+import json
+import sys
+
+report_path, json_path, csv_path, md_path = sys.argv[1:5]
+lines = [line for line in open(report_path).read().splitlines()
+         if line.startswith('Command: ')]
+if lines != ['Command: only', 'Command: true']:
+    raise SystemExit('positional command-name report differs: %r' % (lines,))
+with open(json_path, newline='') as handle:
+    results = json.load(handle)['results']
+if list(results[0].keys()) != ['command', 'name', 'measurements', 'summary']:
+    raise SystemExit('positional first JSON keys differ: %r' % (list(results[0].keys()),))
+if results[0].get('name') != 'only':
+    raise SystemExit('positional first JSON name differs')
+if list(results[1].keys()) != ['command', 'measurements', 'summary']:
+    raise SystemExit('positional second JSON keys differ: %r' % (list(results[1].keys()),))
+with open(csv_path, newline='') as handle:
+    rows = list(csv.reader(handle))
+if [row[0] for row in rows[1:]] != ['only', 'true']:
+    raise SystemExit('positional CSV first column differs')
+with open(md_path, newline='') as handle:
+    md_lines = handle.read().splitlines()
+cells = [[cell.strip() for cell in line.strip('|').split('|')][0] for line in md_lines[2:]]
+if cells != ['`only`', '`true`']:
+    raise SystemExit('positional Markdown cells differ: %r' % (cells,))
+PY
+then
+    pass "command-name without parameters assigns positionally and leaves extras unnamed"
+else
+    fail "command-name without parameters assigns positionally and leaves extras unnamed (exit $pos_rc)"
+fi
+
+eq_name_json="$tmpdir/equal-name.json"
+"$BIN" -n 'true' --runs 1 --export-json "$eq_name_json" 'true' >/dev/null 2>&1
+eq_name_rc=$?
+if [ "$eq_name_rc" -eq 0 ] && python3 - "$eq_name_json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], newline='') as handle:
+    entry = json.load(handle)['results'][0]
+if list(entry.keys()) != ['command', 'measurements', 'summary']:
+    raise SystemExit('equal name JSON keys differ: %r' % (list(entry.keys()),))
+PY
+then
+    pass "JSON omits name when it equals the command"
+else
+    fail "JSON omits name when it equals the command (exit $eq_name_rc)"
+fi
+
+empty_name_json="$tmpdir/empty-name.json"
+"$BIN" --command-name= --runs 1 --export-json "$empty_name_json" 'true' >/dev/null 2>&1
+empty_name_rc=$?
+if [ "$empty_name_rc" -eq 0 ] && python3 - "$empty_name_json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], newline='') as handle:
+    entry = json.load(handle)['results'][0]
+if entry.get('name') != '':
+    raise SystemExit('empty command name not preserved in JSON: %r' % (entry,))
+PY
+then
+    pass "empty command-name value is accepted"
+else
+    fail "empty command-name value is accepted (exit $empty_name_rc)"
+fi
+
+check_export_usage "too many command-name values exits 2" "$BIN" \
+    -n a -n b -n c --runs 1 true true
+check_export_usage "parameterized command-name count mismatch exits 2" "$BIN" \
+    -L x 1,2 -n a -n b -n c --runs 1 true
+check_export_usage "missing -n value exits 2" "$BIN" -n
+check_export_usage "-n= equals form exits 2" "$BIN" -n=x true
+
+# equals-form checks
+eq_json="$tmpdir/equals.json"
+eq_csv="$tmpdir/equals.csv"
+eq_md="$tmpdir/equals.md"
+eq_out="$tmpdir/equals.out"
+"$BIN" --runs=1 --warmup=0 --prepare=true --setup=true --conclude=true \
+    --cleanup=true --env=HYPERFART_EQ=1 --command-name=eq-name \
+    --export-json="$eq_json" --export-csv="$eq_csv" --export-markdown="$eq_md" \
+    'true' > "$eq_out" 2>/dev/null
+eq_rc=$?
+if [ "$eq_rc" -eq 0 ] && python3 - "$eq_out" "$eq_json" "$eq_csv" <<'PY'
+import csv
+import json
+import sys
+
+report_path, json_path, csv_path = sys.argv[1:4]
+lines = [line for line in open(report_path).read().splitlines()
+         if line.startswith('Command: ')]
+if lines != ['Command: eq-name']:
+    raise SystemExit('equals-form report command differs: %r' % (lines,))
+with open(json_path, newline='') as handle:
+    entry = json.load(handle)['results'][0]
+if entry.get('name') != 'eq-name':
+    raise SystemExit('equals-form JSON name differs: %r' % (entry.get('name'),))
+with open(csv_path, newline='') as handle:
+    rows = list(csv.reader(handle))
+if rows[1][0] != 'eq-name':
+    raise SystemExit('equals-form CSV first column differs: %r' % (rows[1][0],))
+PY
+then
+    pass "long equals forms accepted for runs warmup lifecycle env name exports"
+else
+    fail "long equals forms accepted for runs warmup lifecycle env name exports (exit $eq_rc)"
+fi
+
+eq_env_out=$("$BIN" --runs=1 --env=HYPERFART_EQ_VALUE=present \
+    '/usr/bin/printenv HYPERFART_EQ_VALUE' 2>/dev/null)
+eq_env_rc=$?
+if [ "$eq_env_rc" -eq 0 ] && printf '%s\n' "$eq_env_out" | grep -Fxq 'present'; then
+    pass "--env= equals form applies environment assignment"
+else
+    fail "--env= equals form applies environment assignment (exit $eq_env_rc)"
+fi
+
+"$BIN" --runs=1 --env= --export-json "$tmpdir/env-empty.json" 'true' >/dev/null 2>&1
+check_eq "--env= empty equals form exits 0" 0 "$?"
+check_export_usage "--prepare= empty value exits 2" "$BIN" --prepare= true
+check_export_usage "--setup= empty value exits 2" "$BIN" --setup= true
+check_export_usage "--conclude= empty value exits 2" "$BIN" --conclude= true
+check_export_usage "--cleanup= empty value exits 2" "$BIN" --cleanup= true
+check_export_usage "--env= invalid value exits 2" "$BIN" --env=bad true
+check_export_usage "--runs= invalid value exits 2" "$BIN" --runs=0 true
+check_export_usage "--warmup= invalid value exits 2" "$BIN" --warmup=-1 true
+check_export_usage "--export-json= empty value exits 2" "$BIN" --export-json= true
+check_export_usage "--export-csv= empty value exits 2" "$BIN" --export-csv= true
+check_export_usage "--export-markdown= empty value exits 2" "$BIN" --export-markdown= true
+check_export_usage "-r= equals form exits 2" "$BIN" -r=1 true
+check_export_usage "-p= equals form exits 2" "$BIN" -p=true true
+check_export_usage "-s= equals form exits 2" "$BIN" -s=true true
+check_export_usage "-c= equals form exits 2" "$BIN" -c=true true
+check_export_usage "-C= equals form exits 2" "$BIN" -C=true true
+check_export_usage "--show-output= equals form exits 2" "$BIN" --show-output=true true
+check_export_usage "--parameter-scan= equals form exits 2" "$BIN" \
+    --parameter-scan=n 1 2 true
+check_export_usage "--parameter-list= equals form exits 2" "$BIN" \
+    --parameter-list=x 1,2 true
+check_export_usage "--parameter-step-size= equals form exits 2" "$BIN" \
+    --parameter-step-size=1 -P n 1 2 true
+
+# metric unit output checks
+unit_json="$tmpdir/units.json"
+unit_csv="$tmpdir/units.csv"
+unit_md="$tmpdir/units.md"
+unit_out="$tmpdir/units.out"
+"$BIN" --metrics time_wall_clock:ms,memory_peak_resident:MiB --runs 2 \
+    --export-json "$unit_json" --export-csv "$unit_csv" --export-markdown "$unit_md" \
+    'sleep 0.05' > "$unit_out" 2>/dev/null
+unit_rc=$?
+if [ "$unit_rc" -eq 0 ] && python3 - "$unit_out" "$unit_json" "$unit_csv" "$unit_md" <<'PY'
+import csv
+import json
+import math
+import re
+import sys
+
+report_path, json_path, csv_path, md_path = sys.argv[1:5]
+lines = [line for line in open(report_path).read().splitlines() if line.strip()]
+headings = [line for line in lines if line.endswith(']:')]
+if headings != ['Wall Time [ms]:', 'Memory Peak Resident [MiB]:']:
+    raise SystemExit('unit report headings differ: %r' % (headings,))
+if not re.match(r'^Mean \[ms\]: [0-9]+\.[0-9]{6}$',
+                [line for line in lines if line.startswith('Mean [ms]:')][0]):
+    raise SystemExit('ms report mean precision differs')
+if not re.match(r'^Std\. Dev\. \[ms\]: [0-9]+\.[0-9]{6}$',
+                [line for line in lines if line.startswith('Std. Dev. [ms]:')][0]):
+    raise SystemExit('ms report stddev precision differs')
+ci_lines = [line for line in lines if line.startswith('95% CI [ms]:')]
+if len(ci_lines) != 1 or not re.match(
+        r'^95% CI \[ms\]: [0-9]+\.[0-9]{6} \.\. [0-9]+\.[0-9]{6}$', ci_lines[0]):
+    raise SystemExit('ms report CI format differs: %r' % (ci_lines,))
+if not re.match(r'^Mean \[MiB\]: [0-9]+\.[0-9]{3}$',
+                [line for line in lines if line.startswith('Mean [MiB]:')][0]):
+    raise SystemExit('MiB report mean precision differs')
+if not re.match(r'^Max \[MiB\]: [0-9]+\.[0-9]{3}$',
+                [line for line in lines if line.startswith('Max [MiB]:')][0]):
+    raise SystemExit('MiB report max precision differs')
+if [line for line in lines if line.startswith('95% CI')] != ci_lines:
+    raise SystemExit('unit report has unexpected non-primary CI line')
+
+with open(json_path, newline='') as handle:
+    doc = json.load(handle)
+summary = doc['results'][0]['summary']
+measurement = doc['results'][0]['measurements'][0]
+if doc['primary_metric'] != 'time_wall_clock':
+    raise SystemExit('unit JSON primary metric differs')
+for name, expected_unit in [('time_wall_clock', 'second'),
+                            ('memory_peak_resident', 'byte')]:
+    if summary[name]['unit'] != expected_unit:
+        raise SystemExit('unit JSON summary unit differs for %s' % name)
+    if measurement[name]['unit'] != expected_unit:
+        raise SystemExit('unit JSON measurement unit differs for %s' % name)
+if not (summary['time_wall_clock']['mean'] < 5.0):
+    raise SystemExit('unit JSON wall summary is not canonical seconds')
+if not (summary['memory_peak_resident']['mean'] > 1000.0):
+    raise SystemExit('unit JSON memory summary is not canonical bytes')
+
+with open(csv_path, newline='') as handle:
+    rows = list(csv.reader(handle))
+if rows[0] != ['command', 'time_wall_clock_unit', 'time_wall_clock_mean',
+               'time_wall_clock_stddev', 'time_wall_clock_median',
+               'time_wall_clock_min', 'time_wall_clock_max',
+               'memory_peak_resident_unit', 'memory_peak_resident_mean',
+               'memory_peak_resident_stddev', 'memory_peak_resident_median',
+               'memory_peak_resident_min', 'memory_peak_resident_max']:
+    raise SystemExit('unit CSV header differs: %r' % (rows[0],))
+row = rows[1]
+if row[0] != 'sleep 0.05' or row[1] != 'ms' or row[7] != 'MiB':
+    raise SystemExit('unit CSV command or symbols differ: %r' % (row,))
+if row[3] == '' or row[9] == '':
+    raise SystemExit('unit CSV two-run stddev is empty')
+for index, name, field, scale in [
+        (2, 'time_wall_clock', 'mean', 1e-3),
+        (3, 'time_wall_clock', 'stddev', 1e-3),
+        (4, 'time_wall_clock', 'median', 1e-3),
+        (5, 'time_wall_clock', 'min', 1e-3),
+        (6, 'time_wall_clock', 'max', 1e-3),
+        (8, 'memory_peak_resident', 'mean', 1048576.0),
+        (9, 'memory_peak_resident', 'stddev', 1048576.0),
+        (10, 'memory_peak_resident', 'median', 1048576.0),
+        (11, 'memory_peak_resident', 'min', 1048576.0),
+        (12, 'memory_peak_resident', 'max', 1048576.0)]:
+    expected = summary[name][field] / scale
+    if not math.isclose(float(row[index]), expected, rel_tol=1e-9, abs_tol=1e-12):
+        raise SystemExit('unit CSV %s %s value differs: %r vs %r' % (
+            name, field, row[index], expected))
+if not (float(row[2]) > 10.0):
+    raise SystemExit('unit CSV wall mean is not scaled to ms')
+
+with open(md_path, newline='') as handle:
+    md_lines = handle.read().splitlines()
+if md_lines[0] != '| Command | Mean Wall Time [ms] | Change | Factor |':
+    raise SystemExit('unit Markdown header differs: %r' % (md_lines[0],))
+cells = [cell.strip() for cell in md_lines[2].strip('|').split('|')]
+if cells[0] != '`sleep 0.05`' or not re.match(
+        '^[0-9]+\\.[0-9]( \u00b1 [0-9]+\\.[0-9])?$', cells[1]):
+    raise SystemExit('unit Markdown row differs: %r' % (cells,))
+PY
+then
+    pass "metric unit suffixes scale report CSV and keep JSON canonical"
+else
+    fail "metric unit suffixes scale report CSV and keep JSON canonical (exit $unit_rc)"
+fi
+
+us_csv="$tmpdir/units-us.csv"
+us_out="$tmpdir/units-us.out"
+"$BIN" --metrics time_wall_clock:us --runs 1 --export-csv "$us_csv" \
+    'true' > "$us_out" 2>/dev/null
+us_rc=$?
+if [ "$us_rc" -eq 0 ] && python3 - "$us_csv" "$us_out" <<'PY'
+import csv
+import sys
+
+with open(sys.argv[1], newline='') as handle:
+    rows = list(csv.reader(handle))
+if rows[1][1] != '\u00b5s':
+    raise SystemExit('ASCII us CSV unit is not micro sign: %r' % (rows[1][1],))
+report = open(sys.argv[2], encoding='utf-8').read()
+if 'Wall Time [\u00b5s]:' not in report:
+    raise SystemExit('ASCII us report heading is not micro sign')
+PY
+then
+    pass "ASCII us maps to canonical micro sign in CSV and report"
+else
+    fail "ASCII us maps to canonical micro sign in CSV and report (exit $us_rc)"
+fi
+
+mem_unit_md="$tmpdir/units-mem.md"
+"$BIN" --metrics memory_peak_resident:KiB --runs 1 --export-markdown \
+    "$mem_unit_md" 'true' >/dev/null 2>&1
+mem_unit_rc=$?
+if [ "$mem_unit_rc" -eq 0 ] && python3 - "$mem_unit_md" <<'PY'
+import re
+import sys
+
+lines = open(sys.argv[1]).read().splitlines()
+if lines[0] != '| Command | Mean Memory Peak Resident [KiB] | Change | Factor |':
+    raise SystemExit('memory unit Markdown header differs: %r' % (lines[0],))
+cells = [cell.strip() for cell in lines[2].strip('|').split('|')]
+if not re.match(r'^[0-9]+\.[0-9]$', cells[1]):
+    raise SystemExit('memory unit Markdown value precision differs: %r' % (cells[1],))
+PY
+then
+    pass "explicit memory unit overrides Markdown auto-selection"
+else
+    fail "explicit memory unit overrides Markdown auto-selection (exit $mem_unit_rc)"
 fi
 
 if [ "$failures" -gt 0 ]; then

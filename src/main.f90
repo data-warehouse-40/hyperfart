@@ -13,7 +13,7 @@ program hyperfart
                             mean_ci95, cohens_d
   use outliers_mod, only: count_outliers
   use metrics_mod, only: metric_count, metric_wall_clock, metric_cpu, metric_user, &
-                         metric_system, metric_memory_peak_resident
+                         metric_system, metric_memory_peak_resident, metric_selection_t
   use report_mod, only: command_result_t, print_results
   use export_mod, only: write_json_export, write_csv_export, write_markdown_export, &
                         current_epoch
@@ -257,6 +257,9 @@ program hyperfart
      end if
 
      results(cmd_index)%command_text = opts%commands(cmd_index)%text
+     if (allocated(opts%commands(cmd_index)%name)) then
+        results(cmd_index)%name = opts%commands(cmd_index)%name
+     end if
      results(cmd_index)%display_text = opts%commands(cmd_index)%display_text
      results(cmd_index)%parameters = opts%commands(cmd_index)%parameters
      do metric_index = 1, metric_count
@@ -280,7 +283,7 @@ program hyperfart
      call move_alloc(run_exit_codes, results(cmd_index)%exit_codes)
   end do
 
-  primary_metric = opts%metric_selection(1)
+  primary_metric = opts%metric_selection(1)%metric
   do i = 1, size(results)
      call mean_ci95(results(i)%metrics(primary_metric)%samples, &
                     results(i)%ci_lower, results(i)%ci_upper, results(i)%ci_valid)
@@ -302,8 +305,13 @@ program hyperfart
      if (status /= 0) call exit_with_error(message, 1)
   end if
   if (allocated(opts%export_markdown)) then
-     call write_markdown_export(results, opts%export_markdown, status, message, &
-                                primary_metric)
+     if (allocated(opts%metric_selection(1)%unit_symbol)) then
+        call write_markdown_export(results, opts%export_markdown, status, message, &
+                                   primary_metric, opts%metric_selection(1)%unit_symbol)
+     else
+        call write_markdown_export(results, opts%export_markdown, status, message, &
+                                   primary_metric)
+     end if
      if (status /= 0) call exit_with_error(message, 1)
   end if
 

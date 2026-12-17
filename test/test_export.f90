@@ -1,8 +1,9 @@
 program test_export
   use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit, error_unit
-  use report_mod, only: command_result_t
+  use report_mod, only: command_result_t, print_results
   use metrics_mod, only: metric_count, metric_wall_clock, metric_cpu, metric_user, &
-                         metric_system, metric_memory_peak_resident
+                         metric_system, metric_memory_peak_resident, metric_selection_t, &
+                         parse_metrics_selection
   use export_mod, only: json_escape, csv_field, format_number, format_utc, &
                         markdown_command, format_markdown, format_json, format_csv, &
                         write_json_export
@@ -25,6 +26,11 @@ program test_export
   call test_long_exports()
   call test_markdown_metric_primary()
   call test_selected_csv_and_json()
+  call test_command_names_exports()
+  call test_unit_scaled_csv()
+  call test_unit_scaled_markdown()
+  call test_unit_scaled_report()
+  call test_default_report_bytes()
 
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, ' export assertion(s)'
@@ -463,7 +469,9 @@ contains
 
   subroutine test_selected_csv_and_json()
     type(command_result_t), allocatable :: results(:)
-    character(len=:), allocatable :: json_text, csv_text, expected_csv
+    type(metric_selection_t), allocatable :: selection(:)
+    character(len=:), allocatable :: json_text, csv_text, expected_csv, message
+    integer :: status
 
     allocate(results(1))
     results(1)%command_text = 'cmd'
@@ -478,7 +486,10 @@ contains
     call set_metric(results(1), metric_system, [0.05_real64], &
          0.05_real64, 0.0_real64, 0.05_real64, 0.05_real64, 0.05_real64)
 
-    csv_text = format_csv(results, [metric_memory_peak_resident, metric_wall_clock])
+    call parse_metrics_selection('memory_peak_resident,time_wall_clock', &
+                                 selection, status, message)
+    call check_int(status, 0, 'selected CSV metrics parse status 0')
+    csv_text = format_csv(results, selection)
     expected_csv = 'command,memory_peak_resident_unit,memory_peak_resident_mean,' // &
          'memory_peak_resident_stddev,memory_peak_resident_median,' // &
          'memory_peak_resident_min,memory_peak_resident_max,' // &
@@ -508,6 +519,338 @@ contains
          '            "unit": "byte"', &
          'json memory value and unit when primary memory')
   end subroutine test_selected_csv_and_json
+
+  subroutine test_command_names_exports()
+    type(command_result_t), allocatable :: results(:)
+    character(len=:), allocatable :: json_text, csv_text, md_text
+    integer :: name_count
+
+    allocate(results(3))
+    results(1)%command_text = 'true'
+    results(1)%name = 'label'
+    results(1)%display_text = 'label (x = 1)'
+    allocate(results(1)%parameters(1))
+    results(1)%parameters(1)%name = 'x'
+    results(1)%parameters(1)%value = '1'
+    call set_metrics(results(1), [0.5_real64], &
+         0.5_real64, 0.0_real64, 0.5_real64, 0.5_real64, 0.5_real64)
+
+    results(2)%command_text = 'sleep 1'
+    results(2)%name = 'sleep 1'
+    results(2)%display_text = 'sleep 1'
+    call set_metrics(results(2), [1.0_real64], &
+         1.0_real64, 0.0_real64, 1.0_real64, 1.0_real64, 1.0_real64)
+
+    results(3)%command_text = 'echo hi'
+    results(3)%display_text = 'echo hi (x = 3)'
+    allocate(results(3)%parameters(1))
+    results(3)%parameters(1)%name = 'x'
+    results(3)%parameters(1)%value = '3'
+    call set_metrics(results(3), [0.25_real64], &
+         0.25_real64, 0.0_real64, 0.25_real64, 0.25_real64, 0.25_real64)
+
+    json_text = format_json(results, '2026-01-01T00:00:00Z', 'Linux', 'x86_64')
+    call check_contains(json_text, &
+         '"command": "true",' // achar(10) // &
+         '      "name": "label",' // achar(10) // &
+         '      "measurements": [', &
+         'json name follows command before measurements')
+    call check_contains(json_text, &
+         '"command": "sleep 1",' // achar(10) // &
+         '      "measurements": [', &
+         'json omits name when name equals command')
+    name_count = count_occurrences(json_text, '      "name": ')
+    call check_int(name_count, 1, 'json emits name only for differing named result')
+    call check_contains(json_text, &
+         '"command": "echo hi",' // achar(10) // &
+         '      "measurements": [', &
+         'json omits name for unnamed result')
+
+    csv_text = format_csv(results)
+    call check_contains(csv_text, 'command,time_wall_clock_unit,', 'named csv header')
+    call check_contains(csv_text, achar(10) // 'label,s,', 'csv named first column uses name')
+    call check_contains(csv_text, achar(10) // 'sleep 1,s,', &
+                        'csv equal name first column uses name')
+    call check_contains(csv_text, achar(10) // 'echo hi,s,', &
+                        'csv unnamed first column uses command')
+
+    md_text = format_markdown(results)
+    call check_contains(md_text, '| `label (x = 1)` |', 'markdown named display cell')
+    call check_contains(md_text, '| `sleep 1` |', 'markdown equal name display cell')
+    call check_contains(md_text, '| `echo hi (x = 3)` |', &
+                        'markdown unnamed display cell')
+  end subroutine test_command_names_exports
+
+  subroutine test_unit_scaled_csv()
+    type(command_result_t), allocatable :: results(:)
+    type(metric_selection_t), allocatable :: selection(:)
+    character(len=:), allocatable :: csv_text, expected_csv, json_text, message
+    real(real64) :: wall_mean, wall_stddev, wall_median, wall_min, wall_max
+    real(real64) :: mem_mean, mem_stddev, mem_median, mem_min, mem_max
+    integer :: status
+
+    allocate(results(1))
+    results(1)%command_text = 'cmd'
+    wall_mean = 0.123456789_real64
+    wall_stddev = 0.000111_real64
+    wall_median = 0.123_real64
+    wall_min = 0.120_real64
+    wall_max = 0.130_real64
+    mem_mean = 3670016.0_real64
+    mem_stddev = 524288.0_real64
+    mem_median = 3670016.0_real64
+    mem_min = 3145728.0_real64
+    mem_max = 4194304.0_real64
+
+    call set_metric(results(1), metric_wall_clock, [0.12_real64, 0.13_real64], &
+         wall_mean, wall_stddev, wall_median, wall_min, wall_max)
+    call set_metric(results(1), metric_memory_peak_resident, &
+         [3145728.0_real64, 4194304.0_real64], &
+         mem_mean, mem_stddev, mem_median, mem_min, mem_max)
+    call set_metric(results(1), metric_cpu, [0.1_real64, 0.2_real64], &
+         0.15_real64, 0.01_real64, 0.15_real64, 0.1_real64, 0.2_real64)
+    call set_metric(results(1), metric_user, [0.05_real64, 0.1_real64], &
+         0.075_real64, 0.005_real64, 0.075_real64, 0.05_real64, 0.1_real64)
+    call set_metric(results(1), metric_system, [0.05_real64, 0.1_real64], &
+         0.075_real64, 0.005_real64, 0.075_real64, 0.05_real64, 0.1_real64)
+
+    call parse_metrics_selection('time_wall_clock:ms,memory_peak_resident:MiB', &
+                                 selection, status, message)
+    call check_int(status, 0, 'unit CSV selection parse status 0')
+    csv_text = format_csv(results, selection)
+    expected_csv = 'command,time_wall_clock_unit,time_wall_clock_mean,' // &
+         'time_wall_clock_stddev,time_wall_clock_median,' // &
+         'time_wall_clock_min,time_wall_clock_max,' // &
+         'memory_peak_resident_unit,memory_peak_resident_mean,' // &
+         'memory_peak_resident_stddev,memory_peak_resident_median,' // &
+         'memory_peak_resident_min,memory_peak_resident_max' // achar(10) // &
+         'cmd,ms,' // format_number(wall_mean / 1.0e-3_real64) // ',' // &
+         format_number(wall_stddev / 1.0e-3_real64) // ',' // &
+         format_number(wall_median / 1.0e-3_real64) // ',' // &
+         format_number(wall_min / 1.0e-3_real64) // ',' // &
+         format_number(wall_max / 1.0e-3_real64) // &
+         ',MiB,' // format_number(mem_mean / 1048576.0_real64) // ',' // &
+         format_number(mem_stddev / 1048576.0_real64) // ',' // &
+         format_number(mem_median / 1048576.0_real64) // ',' // &
+         format_number(mem_min / 1048576.0_real64) // ',' // &
+         format_number(mem_max / 1048576.0_real64) // achar(10)
+    call check_eq(csv_text, expected_csv, 'csv unit scaling and unit symbols')
+
+    call parse_metrics_selection('time_wall_clock:us', selection, status, message)
+    call check_int(status, 0, 'us CSV selection parse status 0')
+    csv_text = format_csv(results, selection)
+    call check_contains(csv_text, 'command,time_wall_clock_unit,', 'us csv header')
+    call check_contains(csv_text, achar(10) // 'cmd,' // char(194) // char(181) // 's,' // &
+         format_number(wall_mean / 1.0e-6_real64), 'csv ascii us canonical symbol and value')
+
+    json_text = format_json(results, '2026-01-01T00:00:00Z', 'Linux', 'x86_64')
+    call check_contains(json_text, &
+         '"time_wall_clock": {' // achar(10) // &
+         '            "value": ' // format_number(0.12_real64) // ',' // achar(10) // &
+         '            "unit": "second"', &
+         'json wall stays canonical seconds despite unit suffix')
+    call check_contains(json_text, &
+         '"memory_peak_resident": {' // achar(10) // &
+         '            "value": ' // format_number(3145728.0_real64) // ',' // achar(10) // &
+         '            "unit": "byte"', &
+         'json memory stays canonical bytes despite unit suffix')
+    call check_contains(json_text, &
+         '"time_wall_clock": {' // achar(10) // &
+         '          "unit": "second",' // achar(10) // &
+         '          "count": 2,' // achar(10) // &
+         '          "mean": ' // format_number(wall_mean) // ',', &
+         'json wall summary stays canonical seconds despite unit suffix')
+    call check_contains(json_text, &
+         '"memory_peak_resident": {' // achar(10) // &
+         '          "unit": "byte",' // achar(10) // &
+         '          "count": 2,' // achar(10) // &
+         '          "mean": ' // format_number(mem_mean) // ',', &
+         'json memory summary stays canonical bytes despite unit suffix')
+  end subroutine test_unit_scaled_csv
+
+  subroutine test_unit_scaled_markdown()
+    type(command_result_t), allocatable :: results(:)
+    character(len=:), allocatable :: expected, actual
+
+    allocate(results(2))
+    results(1)%command_text = 'one'
+    results(2)%command_text = 'two'
+    call set_metric(results(1), metric_wall_clock, [1.0_real64], &
+         1.0_real64, 0.0_real64, 1.0_real64, 1.0_real64, 1.0_real64)
+    call set_metric(results(2), metric_wall_clock, [2.0_real64], &
+         2.0_real64, 0.0_real64, 2.0_real64, 2.0_real64, 2.0_real64)
+    expected = '| Command | Mean Wall Time [ms] | Change | Factor |' // achar(10) // &
+         '|:---|---:|---:|:---|' // achar(10) // &
+         '| `one` | 1000.0 |  |  |' // achar(10) // &
+         '| `two` | 2000.0 | +100.0% | (2.0x slower) |' // achar(10)
+    actual = format_markdown(results, metric_wall_clock, 'ms')
+    call check_eq(actual, expected, 'markdown explicit ms overrides auto unit')
+
+    deallocate(results)
+    allocate(results(2))
+    results(1)%command_text = 'small'
+    results(2)%command_text = 'larger'
+    call set_metric(results(1), metric_wall_clock, [0.05_real64], &
+         0.05_real64, 0.0_real64, 0.05_real64, 0.05_real64, 0.05_real64)
+    call set_metric(results(2), metric_wall_clock, [0.1_real64], &
+         0.1_real64, 0.0_real64, 0.1_real64, 0.1_real64, 0.1_real64)
+    expected = '| Command | Mean Wall Time [s] | Change | Factor |' // achar(10) // &
+         '|:---|---:|---:|:---|' // achar(10) // &
+         '| `small` | 0.050 |  |  |' // achar(10) // &
+         '| `larger` | 0.100 | +100.0% | (2.0x slower) |' // achar(10)
+    actual = format_markdown(results, metric_wall_clock, 's')
+    call check_eq(actual, expected, 'markdown explicit s uses three decimals')
+
+    deallocate(results)
+    allocate(results(2))
+    results(1)%command_text = 'small'
+    results(2)%command_text = 'larger'
+    call set_metric(results(1), metric_memory_peak_resident, [1048576.0_real64], &
+         1048576.0_real64, 0.0_real64, 1048576.0_real64, &
+         1048576.0_real64, 1048576.0_real64)
+    call set_metric(results(2), metric_memory_peak_resident, [2097152.0_real64], &
+         2097152.0_real64, 0.0_real64, 2097152.0_real64, &
+         2097152.0_real64, 2097152.0_real64)
+    expected = '| Command | Mean Memory Peak Resident [KiB] | Change | Factor |' // &
+         achar(10) // '|:---|---:|---:|:---|' // achar(10) // &
+         '| `small` | 1024.0 |  |  |' // achar(10) // &
+         '| `larger` | 2048.0 | +100.0% | (2.0x more) |' // achar(10)
+    actual = format_markdown(results, metric_memory_peak_resident, 'KiB')
+    call check_eq(actual, expected, 'markdown explicit memory KiB and more direction')
+  end subroutine test_unit_scaled_markdown
+
+  subroutine fill_report_fixture(result)
+    type(command_result_t), intent(inout) :: result
+
+    result%command_text = 'cmd'
+    result%display_text = 'label (x = 1)'
+    call set_metric(result, metric_wall_clock, [0.05_real64, 0.051_real64], &
+         0.050123_real64, 0.000456_real64, 0.050100_real64, &
+         0.049900_real64, 0.050700_real64)
+    result%metrics(metric_wall_clock)%outliers = 1
+    call set_metric(result, metric_memory_peak_resident, &
+         [3145728.0_real64, 4194304.0_real64], &
+         3670016.0_real64, 524288.0_real64, 3670016.0_real64, &
+         3145728.0_real64, 4194304.0_real64)
+    result%metrics(metric_memory_peak_resident)%outliers = 2
+    call set_metric(result, metric_cpu, [0.05_real64, 0.051_real64], &
+         0.050123_real64, 0.000456_real64, 0.050100_real64, &
+         0.049900_real64, 0.050700_real64)
+    call set_metric(result, metric_user, [0.04_real64, 0.041_real64], &
+         0.040123_real64, 0.000456_real64, 0.040100_real64, &
+         0.039900_real64, 0.040700_real64)
+    call set_metric(result, metric_system, [0.01_real64, 0.011_real64], &
+         0.010123_real64, 0.000456_real64, 0.010100_real64, &
+         0.009900_real64, 0.010700_real64)
+    result%ci_valid = .true.
+    result%ci_lower = 0.0495_real64
+    result%ci_upper = 0.0507_real64
+  end subroutine fill_report_fixture
+
+  subroutine test_unit_scaled_report()
+    type(command_result_t), allocatable :: results(:)
+    type(metric_selection_t), allocatable :: selection(:)
+    character(len=:), allocatable :: expected, actual, message
+    integer :: status
+
+    allocate(results(1))
+    call fill_report_fixture(results(1))
+    call parse_metrics_selection('time_wall_clock:ms,memory_peak_resident:MiB', &
+                                 selection, status, message)
+    call check_int(status, 0, 'report unit selection parse status 0')
+    call capture_report(results, text=actual, selection=selection)
+    expected = 'Command: label (x = 1)' // achar(10) // &
+         'Wall Time [ms]:' // achar(10) // &
+         'Mean [ms]: 50.123000' // achar(10) // &
+         'Std. Dev. [ms]: 0.456000' // achar(10) // &
+         'Median [ms]: 50.100000' // achar(10) // &
+         'Min [ms]: 49.900000' // achar(10) // &
+         'Max [ms]: 50.700000' // achar(10) // &
+         'Outliers: 1' // achar(10) // &
+         '95% CI [ms]: 49.500000 .. 50.700000' // achar(10) // &
+         achar(10) // &
+         'Memory Peak Resident [MiB]:' // achar(10) // &
+         'Mean [MiB]: 3.500' // achar(10) // &
+         'Std. Dev. [MiB]: 0.500' // achar(10) // &
+         'Median [MiB]: 3.500' // achar(10) // &
+         'Min [MiB]: 3.000' // achar(10) // &
+         'Max [MiB]: 4.000' // achar(10) // &
+         'Outliers: 2' // achar(10)
+    call check_eq(actual, expected, 'report unit scaling and formatting snippet')
+
+    deallocate(results)
+    allocate(results(2))
+    call fill_report_fixture(results(1))
+    call fill_report_fixture(results(2))
+    results(2)%effect_valid = .true.
+    results(2)%effect_size = 2.5_real64
+    call capture_report(results, text=actual, selection=selection)
+    call check_contains(actual, "Effect size vs first (Cohen's d): +2.50", &
+                        'report Cohen effect size unchanged by unit scaling')
+    call check_contains(actual, '95% CI [ms]: 49.500000 .. 50.700000', &
+                        'report CI bounds scaled to ms units')
+  end subroutine test_unit_scaled_report
+
+  subroutine test_default_report_bytes()
+    type(command_result_t), allocatable :: results(:)
+    type(metric_selection_t), allocatable :: selection(:)
+    character(len=:), allocatable :: expected, actual, actual_no_selection, message
+    integer :: status
+
+    allocate(results(1))
+    call fill_report_fixture(results(1))
+    call parse_metrics_selection('default', selection, status, message)
+    call check_int(status, 0, 'default report selection parse status 0')
+    call capture_report(results, text=actual, selection=selection)
+    expected = 'Command: label (x = 1)' // achar(10) // &
+         'Wall Time [s]:' // achar(10) // &
+         'Mean [s]: 0.050123' // achar(10) // &
+         'Std. Dev. [s]: 0.000456' // achar(10) // &
+         'Median [s]: 0.050100' // achar(10) // &
+         'Min [s]: 0.049900' // achar(10) // &
+         'Max [s]: 0.050700' // achar(10) // &
+         'Outliers: 1' // achar(10) // &
+         '95% CI [s]: 0.049500 .. 0.050700' // achar(10) // &
+         achar(10) // &
+         'Memory Peak Resident [B]:' // achar(10) // &
+         'Mean [B]: 3670016' // achar(10) // &
+         'Std. Dev. [B]: 524288' // achar(10) // &
+         'Median [B]: 3670016' // achar(10) // &
+         'Min [B]: 3145728' // achar(10) // &
+         'Max [B]: 4194304' // achar(10) // &
+         'Outliers: 2' // achar(10)
+    call check_eq(actual, expected, 'default report bytes unchanged')
+    call capture_report(results, text=actual_no_selection)
+    call check_eq(actual_no_selection, expected, 'report without selection argument unchanged')
+  end subroutine test_default_report_bytes
+
+  subroutine capture_report(results, text, selection)
+    type(command_result_t), intent(in) :: results(:)
+    character(len=:), allocatable, intent(out) :: text
+    type(metric_selection_t), intent(in), optional :: selection(:)
+    integer :: unit_number, ios
+    character(len=4096) :: line
+
+    open(newunit=unit_number, status='scratch', action='readwrite', form='formatted', &
+         iostat=ios)
+    if (ios /= 0) then
+       text = ''
+       return
+    end if
+    if (present(selection)) then
+       call print_results(results, unit_number, selection)
+    else
+       call print_results(results, unit_number)
+    end if
+    rewind(unit_number)
+    text = ''
+    do
+       read(unit_number, '(A)', iostat=ios) line
+       if (ios /= 0) exit
+       text = text // trim(line) // achar(10)
+    end do
+    close(unit_number)
+  end subroutine capture_report
 
   subroutine set_metric(result, metric, samples, mean_value, stddev_value, &
                         median_value, min_value, max_value)

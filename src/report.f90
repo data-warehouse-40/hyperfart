@@ -2,7 +2,8 @@ module report_mod
   use, intrinsic :: iso_fortran_env, only: real64, int64
   use parameters_mod, only: parameter_value_t
   use metrics_mod, only: metric_count, metric_wall_clock, metric_memory_peak_resident, &
-                         metric_label, metric_unit_symbol, metric_is_memory
+                         metric_label, metric_selection_t, metric_is_memory, &
+                         metric_selection_symbol, metric_scaled_value
   implicit none
   private
   public :: command_result_t, print_results
@@ -19,6 +20,7 @@ module report_mod
 
   type :: command_result_t
     character(len=:), allocatable :: command_text
+    character(len=:), allocatable :: name
     character(len=:), allocatable :: display_text
     type(parameter_value_t), allocatable :: parameters(:)
     type(metric_statistics_t) :: metrics(metric_count)
@@ -35,8 +37,8 @@ contains
   subroutine print_results(results, unit, selection)
     type(command_result_t), intent(in) :: results(:)
     integer, intent(in) :: unit
-    integer, intent(in), optional :: selection(:)
-    integer, allocatable :: metrics(:)
+    type(metric_selection_t), intent(in), optional :: selection(:)
+    type(metric_selection_t), allocatable :: metrics(:)
     character(len=:), allocatable :: command_label, unit_symbol
     integer :: i, k, metric
 
@@ -45,7 +47,10 @@ contains
        metrics = selection
     else
        allocate(metrics(2))
-       metrics = [metric_wall_clock, metric_memory_peak_resident]
+       metrics(1)%metric = metric_wall_clock
+       metrics(1)%scale = 1.0_real64
+       metrics(2)%metric = metric_memory_peak_resident
+       metrics(2)%scale = 1.0_real64
     end if
 
     do i = 1, size(results)
@@ -58,25 +63,25 @@ contains
        write(unit, '(A)') 'Command: ' // command_label
        do k = 1, size(metrics)
           if (k > 1) write(unit, '(A)') ''
-          metric = metrics(k)
-          unit_symbol = metric_unit_symbol(metric)
+          metric = metrics(k)%metric
+          unit_symbol = metric_selection_symbol(metrics(k))
           write(unit, '(A)') metric_label(metric) // ' [' // unit_symbol // ']:'
           write(unit, '(A)') 'Mean [' // unit_symbol // ']: ' // &
-               format_metric_value(metric, results(i)%metrics(metric)%mean)
+               format_metric_value(metrics(k), results(i)%metrics(metric)%mean)
           write(unit, '(A)') 'Std. Dev. [' // unit_symbol // ']: ' // &
-               format_metric_value(metric, results(i)%metrics(metric)%stddev)
+               format_metric_value(metrics(k), results(i)%metrics(metric)%stddev)
           write(unit, '(A)') 'Median [' // unit_symbol // ']: ' // &
-               format_metric_value(metric, results(i)%metrics(metric)%median)
+               format_metric_value(metrics(k), results(i)%metrics(metric)%median)
           write(unit, '(A)') 'Min [' // unit_symbol // ']: ' // &
-               format_metric_value(metric, results(i)%metrics(metric)%minimum)
+               format_metric_value(metrics(k), results(i)%metrics(metric)%minimum)
           write(unit, '(A)') 'Max [' // unit_symbol // ']: ' // &
-               format_metric_value(metric, results(i)%metrics(metric)%maximum)
+               format_metric_value(metrics(k), results(i)%metrics(metric)%maximum)
           write(unit, '(A,I0)') 'Outliers: ', results(i)%metrics(metric)%outliers
           if (k == 1) then
              if (results(i)%ci_valid) then
                 write(unit, '(A)') '95% CI [' // unit_symbol // ']: ' // &
-                     format_metric_value(metric, results(i)%ci_lower) // &
-                     ' .. ' // format_metric_value(metric, results(i)%ci_upper)
+                     format_metric_value(metrics(k), results(i)%ci_lower) // &
+                     ' .. ' // format_metric_value(metrics(k), results(i)%ci_upper)
              else
                 write(unit, '(A)') '95% CI [' // unit_symbol // ']: N/A'
              end if
@@ -93,15 +98,21 @@ contains
     end do
   end subroutine print_results
 
-  function format_metric_value(metric, value) result(text)
-    integer, intent(in) :: metric
+  function format_metric_value(selection, value) result(text)
+    type(metric_selection_t), intent(in) :: selection
     real(real64), intent(in) :: value
     character(len=:), allocatable :: text
+    real(real64) :: scaled
 
-    if (metric_is_memory(metric)) then
-       text = format_memory_bytes(value)
+    scaled = metric_scaled_value(selection, value)
+    if (metric_is_memory(selection%metric)) then
+       if (metric_selection_symbol(selection) == 'B') then
+          text = format_memory_bytes(scaled)
+       else
+          text = format_memory_scaled(scaled)
+       end if
     else
-       text = format_seconds(value)
+       text = format_seconds(scaled)
     end if
   end function format_metric_value
 
@@ -115,6 +126,22 @@ contains
     write(buffer, '(I0)') bytes
     text = trim(buffer)
   end function format_memory_bytes
+
+  function format_memory_scaled(value) result(text)
+    real(real64), intent(in) :: value
+    character(len=:), allocatable :: text
+    character(len=64) :: buffer
+
+    write(buffer, '(F0.3)') value
+    text = trim(buffer)
+    if (len(text) >= 1) then
+       if (text(1:1) == '.') then
+          text = '0' // text
+       else if (len(text) >= 2) then
+          if (text(1:2) == '-.') text = '-0' // text(2:)
+       end if
+    end if
+  end function format_memory_scaled
 
   ! F0.6 in gfortran omits the leading zero for magnitudes below one, so add
   ! it back to always print a digit before the decimal point.

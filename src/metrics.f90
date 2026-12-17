@@ -3,12 +3,19 @@ module metrics_mod
   implicit none
   private
   public :: metric_wall_clock, metric_cpu, metric_user, metric_system, &
-            metric_memory_peak_resident, metric_count, &
-            parse_metrics_selection, metric_name, metric_label, &
+            metric_memory_peak_resident, metric_count, metric_selection_t, &
+            parse_metrics_selection, parse_metric_unit, metric_name, metric_label, &
             metric_unit_symbol, metric_json_unit, metric_is_memory, &
-            metric_direction, metric_unit_scale, select_metric_unit, &
+            metric_direction, metric_unit_scale, metric_selection_symbol, &
+            metric_scaled_value, select_metric_unit, &
             format_metric_markdown_value, normalize_fixed, metric_from_name, &
             metric_allowed_text
+
+  type :: metric_selection_t
+    integer :: metric = 0
+    character(len=:), allocatable :: unit_symbol
+    real(real64) :: scale = 1.0_real64
+  end type metric_selection_t
 
   integer, parameter :: metric_wall_clock = 1
   integer, parameter :: metric_cpu = 2
@@ -17,10 +24,17 @@ module metrics_mod
   integer, parameter :: metric_memory_peak_resident = 5
   integer, parameter :: metric_count = 5
 
+  real(real64), parameter :: scale_ns = 1.0e-9_real64
+  real(real64), parameter :: scale_us = 1.0e-6_real64
+  real(real64), parameter :: scale_ms = 1.0e-3_real64
   real(real64), parameter :: scale_kib = 1024.0_real64
   real(real64), parameter :: scale_mib = 1048576.0_real64
   real(real64), parameter :: scale_gib = 1073741824.0_real64
   real(real64), parameter :: scale_tib = 1099511627776.0_real64
+  real(real64), parameter :: scale_kb = 1.0e3_real64
+  real(real64), parameter :: scale_mb = 1.0e6_real64
+  real(real64), parameter :: scale_gb = 1.0e9_real64
+  real(real64), parameter :: scale_tb = 1.0e12_real64
 
 contains
 
@@ -138,17 +152,114 @@ contains
     end if
   end function metric_direction
 
+  pure subroutine parse_metric_unit(metric, text, symbol, scale, valid)
+    integer, intent(in) :: metric
+    character(len=*), intent(in) :: text
+    character(len=:), allocatable, intent(out) :: symbol
+    real(real64), intent(out) :: scale
+    logical, intent(out) :: valid
+
+    symbol = ''
+    scale = 1.0_real64
+    valid = .false.
+    if (len(text) == 0) return
+
+    if (metric_is_memory(metric)) then
+       select case (text)
+       case ('B')
+          symbol = 'B'
+          scale = 1.0_real64
+       case ('kB')
+          symbol = 'kB'
+          scale = scale_kb
+       case ('MB')
+          symbol = 'MB'
+          scale = scale_mb
+       case ('GB')
+          symbol = 'GB'
+          scale = scale_gb
+       case ('TB')
+          symbol = 'TB'
+          scale = scale_tb
+       case ('KiB')
+          symbol = 'KiB'
+          scale = scale_kib
+       case ('MiB')
+          symbol = 'MiB'
+          scale = scale_mib
+       case ('GiB')
+          symbol = 'GiB'
+          scale = scale_gib
+       case ('TiB')
+          symbol = 'TiB'
+          scale = scale_tib
+       case default
+          return
+       end select
+    else
+       if (text == 'ns') then
+          symbol = 'ns'
+          scale = scale_ns
+       else if (text == 'us' .or. text == micro_unit()) then
+          symbol = micro_unit()
+          scale = scale_us
+       else if (text == 'ms') then
+          symbol = 'ms'
+          scale = scale_ms
+       else if (text == 's') then
+          symbol = 's'
+          scale = 1.0_real64
+       else if (text == 'min') then
+          symbol = 'min'
+          scale = 60.0_real64
+       else if (text == 'h') then
+          symbol = 'h'
+          scale = 3600.0_real64
+       else
+          return
+       end if
+    end if
+    valid = .true.
+  end subroutine parse_metric_unit
+
+  pure function metric_selection_symbol(selection) result(symbol)
+    type(metric_selection_t), intent(in) :: selection
+    character(len=:), allocatable :: symbol
+
+    if (allocated(selection%unit_symbol)) then
+       symbol = selection%unit_symbol
+    else
+       symbol = metric_unit_symbol(selection%metric)
+    end if
+  end function metric_selection_symbol
+
+  pure function metric_scaled_value(selection, value) result(scaled)
+    type(metric_selection_t), intent(in) :: selection
+    real(real64), intent(in) :: value
+    real(real64) :: scaled
+
+    if (.not. allocated(selection%unit_symbol)) then
+       scaled = value
+    else
+       scaled = value / selection%scale
+    end if
+  end function metric_scaled_value
+
   subroutine parse_metrics_selection(text, selection, status, message)
     character(len=*), intent(in) :: text
-    integer, allocatable, intent(out) :: selection(:)
+    type(metric_selection_t), allocatable, intent(inout) :: selection(:)
     integer, intent(out) :: status
     character(len=:), allocatable, intent(out) :: message
 
     character(len=len(text)) :: trimmed
-    character(len=:), allocatable :: allowed, element
-    integer, allocatable :: chosen(:)
-    integer :: n, i, start, count, metric, j
+    character(len=:), allocatable :: allowed, element, element_name, unit_text
+    character(len=:), allocatable :: unit_symbol
+    type(metric_selection_t), allocatable :: chosen(:)
+    real(real64) :: unit_scale
+    integer :: n, i, start, count, metric, j, colon
+    logical :: unit_valid
 
+    if (allocated(selection)) deallocate(selection)
     allocate(selection(0))
     status = 0
     message = ''
@@ -164,20 +275,27 @@ contains
     if (trimmed(1:n) == 'default') then
        deallocate(selection)
        allocate(selection(2))
-       selection = [metric_wall_clock, metric_memory_peak_resident]
+       call set_selection_item(selection(1), metric_wall_clock, .false., '', 1.0_real64)
+       call set_selection_item(selection(2), metric_memory_peak_resident, .false., '', 1.0_real64)
        status = 0
        return
     else if (trimmed(1:n) == 'time') then
        deallocate(selection)
        allocate(selection(4))
-       selection = [metric_wall_clock, metric_cpu, metric_user, metric_system]
+       call set_selection_item(selection(1), metric_wall_clock, .false., '', 1.0_real64)
+       call set_selection_item(selection(2), metric_cpu, .false., '', 1.0_real64)
+       call set_selection_item(selection(3), metric_user, .false., '', 1.0_real64)
+       call set_selection_item(selection(4), metric_system, .false., '', 1.0_real64)
        status = 0
        return
     else if (trimmed(1:n) == 'all') then
        deallocate(selection)
        allocate(selection(5))
-       selection = [metric_wall_clock, metric_cpu, metric_user, metric_system, &
-                    metric_memory_peak_resident]
+       call set_selection_item(selection(1), metric_wall_clock, .false., '', 1.0_real64)
+       call set_selection_item(selection(2), metric_cpu, .false., '', 1.0_real64)
+       call set_selection_item(selection(3), metric_user, .false., '', 1.0_real64)
+       call set_selection_item(selection(4), metric_system, .false., '', 1.0_real64)
+       call set_selection_item(selection(5), metric_memory_peak_resident, .false., '', 1.0_real64)
        status = 0
        return
     end if
@@ -198,11 +316,32 @@ contains
     deallocate(selection)
     allocate(selection(count))
     do j = 1, count
-       selection(j) = chosen(j)
+       selection(j)%metric = chosen(j)%metric
+       selection(j)%scale = chosen(j)%scale
+       if (allocated(chosen(j)%unit_symbol)) then
+          allocate(character(len=len(chosen(j)%unit_symbol)) :: selection(j)%unit_symbol)
+          selection(j)%unit_symbol = chosen(j)%unit_symbol
+       end if
     end do
     status = 0
 
   contains
+
+    subroutine set_selection_item(target, selected_metric, has_unit, symbol, scale)
+      type(metric_selection_t), intent(inout) :: target
+      integer, intent(in) :: selected_metric
+      logical, intent(in) :: has_unit
+      character(len=*), intent(in) :: symbol
+      real(real64), intent(in) :: scale
+
+      target%metric = selected_metric
+      target%scale = scale
+      if (allocated(target%unit_symbol)) deallocate(target%unit_symbol)
+      if (has_unit) then
+         allocate(character(len=len(symbol)) :: target%unit_symbol)
+         target%unit_symbol = symbol
+      end if
+    end subroutine set_selection_item
 
     subroutine consume_element(first, last)
       integer, intent(in) :: first, last
@@ -214,33 +353,53 @@ contains
          return
       end if
       element = trimmed(first:last)
-      if (index(element, ':') > 0) then
+      colon = index(element, ':')
+      if (colon > 0) then
+         element_name = element(1:colon - 1)
+         unit_text = element(colon + 1:)
+      else
+         element_name = element
+         unit_text = ''
+      end if
+      if (element_name == 'default' .or. element_name == 'time' .or. &
+          element_name == 'all') then
          status = 1
-         message = "metric unit suffixes are not supported ('" // element // &
-                   "'); allowed metrics: " // allowed
+         if (colon > 0) then
+            message = "preset '" // element_name // &
+                      "' cannot carry a unit; allowed metrics: " // allowed
+         else
+            message = "preset '" // element_name // &
+                      "' cannot be combined with other metrics or repeated; allowed metrics: " // allowed
+         end if
          return
       end if
-      if (element == 'default' .or. element == 'time' .or. element == 'all') then
-         status = 1
-         message = "preset '" // element // &
-                   "' cannot be combined with other metrics or repeated; allowed metrics: " // allowed
-         return
-      end if
-      metric = metric_from_name(element)
+      metric = metric_from_name(element_name)
       if (metric == 0) then
          status = 1
-         message = "unknown metric '" // element // "'; allowed metrics: " // allowed
+         message = "unknown metric '" // element_name // "'; allowed metrics: " // allowed
          return
       end if
       do k = 1, count
-         if (chosen(k) == metric) then
+         if (chosen(k)%metric == metric) then
             status = 1
             message = "duplicate metric '" // element // "'; allowed metrics: " // allowed
             return
          end if
       end do
+      unit_scale = 1.0_real64
+      unit_symbol = ''
+      unit_valid = .false.
+      if (colon > 0) then
+         call parse_metric_unit(metric, unit_text, unit_symbol, unit_scale, unit_valid)
+         if (.not. unit_valid) then
+            status = 1
+            message = "invalid unit '" // unit_text // "' for metric '" // &
+                      element_name // "'; allowed metrics: " // allowed
+            return
+         end if
+      end if
       count = count + 1
-      chosen(count) = metric
+      call set_selection_item(chosen(count), metric, colon > 0, unit_symbol, unit_scale)
     end subroutine consume_element
 
   end subroutine parse_metrics_selection
@@ -285,16 +444,24 @@ contains
 
     if (symbol == 's') then
        scale = 1.0_real64
-    else if (symbol == 'ms') then
-       scale = 1.0e-3_real64
-    else if (symbol == micro_unit()) then
-       scale = 1.0e-6_real64
     else if (symbol == 'ns') then
-       scale = 1.0e-9_real64
+       scale = scale_ns
+    else if (symbol == 'us' .or. symbol == micro_unit()) then
+       scale = scale_us
+    else if (symbol == 'ms') then
+       scale = scale_ms
     else if (symbol == 'min') then
        scale = 60.0_real64
     else if (symbol == 'h') then
        scale = 3600.0_real64
+    else if (symbol == 'kB') then
+       scale = scale_kb
+    else if (symbol == 'MB') then
+       scale = scale_mb
+    else if (symbol == 'GB') then
+       scale = scale_gb
+    else if (symbol == 'TB') then
+       scale = scale_tb
     else if (symbol == 'KiB') then
        scale = scale_kib
     else if (symbol == 'MiB') then

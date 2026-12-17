@@ -36,44 +36,62 @@ the export checks. `make clean` removes `build`, `build-test`, and `bin`.
 hyperfart [OPTIONS] COMMAND...
 ```
 
-- `-r N`, `--runs N`: number of recorded runs; default 10; N must be at least 1.
-- `-w N`, `--warmup N`: unrecorded warmup runs; default 0; N must be
-  non-negative.
-- `-p CMD`, `--prepare CMD`: shell command to run before each warmup run and
+- `-r N`, `--runs N`, `--runs=N`: number of recorded runs; default 10; N must
+  be at least 1.
+- `-w N`, `--warmup N`, `--warmup=N`: unrecorded warmup runs; default 0; N must
+  be non-negative.
+- `-n NAME`, `--command-name NAME`, `--command-name=NAME`: name for a
+  benchmark. Repeatable; the value may be empty and may contain `{name}`
+  placeholders substituted from the current benchmark's parameters. With
+  parameter options, one name applies to every expanded benchmark, or the
+  count must equal the expanded count; other counts are usage errors (exit 2).
+  Without parameter options, names apply to positional commands in order and
+  later commands stay unnamed; more names than commands is a usage error
+  (exit 2). The display name is the substituted name, or the substituted
+  command when no name was given, followed by the unused-parameter suffix.
+  Report `Command:` lines and Markdown command cells use the display name.
+  CSV uses the substituted name as the first column when present, otherwise
+  the substituted command; JSON keeps the substituted command line in
+  `command` and adds `name` after it only when the name differs from the
+  command. Runs without `--command-name` produce the same output as before.
+  Name counts, positional assignment, and placeholder substitution follow
+  hyperfine 2.0.0 (`src/command.rs`, commit
+  `c5161524980522320c7d3425e714cc0965a869a5`).
+- `-p CMD`, `--prepare CMD`, `--prepare=CMD`: shell command to run before each warmup run and
   each recorded run, never timed with the benchmark. Repeatable; the number of
   values must be 1 or equal the number of expanded benchmarks. Uses the selected
   shell in shell mode and `sh` in direct mode or `--shell=none`. A failure
   prints `hyperfart: preparation command '<substituted text>' failed: <reason>`
   on stderr and exits 1 with no report or export. Prepare commands always raise
   on failure, even with `--ignore-failure`.
-- `-s CMD`, `--setup CMD`: shell command to run once per expanded benchmark,
+- `-s CMD`, `--setup CMD`, `--setup=CMD`: shell command to run once per expanded benchmark,
   before its warmup runs and before any prepare command for that benchmark.
-  Accepts one non-empty separate value; repeating the option is a usage error
-  (exit 2), and the equals form is rejected. `{name}` placeholders are
+  Accepts one non-empty value in separate-value or `--setup=` form; repeating
+  the option is a usage error (exit 2). `{name}` placeholders are
   substituted from the current benchmark's parameters. The command always runs
   through a shell: the selected shell in shell mode, or `sh` in direct mode or
   `--shell=none`. Its output is inherited and it is not timed. `--env`
   overrides for the benchmark are active. A failure prints `hyperfart: setup
   command '<substituted text>' failed: <reason>` on stderr and exits 1 with no
   report or export; `--ignore-failure` does not apply.
-- `-C CMD`, `--conclude CMD`: shell command to run after every warmup run and
+- `-C CMD`, `--conclude CMD`, `--conclude=CMD`: shell command to run after every warmup run and
   after every recorded run for the current expanded benchmark, outside the
-  recorded timer bracket. Accepts non-empty separate values and is repeatable;
-  the count must be 1 or equal the number of expanded benchmarks after
-  parameter expansion, otherwise usage error (exit 2). Equals forms are
-  rejected. Parameter substitution, the always-shell rule, inherited output,
+  recorded timer bracket. Accepts non-empty values in separate-value or
+  `--conclude=` form and is repeatable; the count must be 1 or equal the number
+  of expanded benchmarks after parameter expansion, otherwise usage error
+  (exit 2). Parameter substitution, the always-shell rule, inherited output,
   active `--env` overrides, and failure semantics match `--setup`; a failure
   prints `hyperfart: conclusion command '<substituted text>' failed: <reason>`
   and exits 1 with no report or export, and is not ignored by `--ignore-failure`.
-- `-c CMD`, `--cleanup CMD`: shell command to run once per expanded benchmark
+- `-c CMD`, `--cleanup CMD`, `--cleanup=CMD`: shell command to run once per expanded benchmark
   after all of its recorded runs and before restoring `--env` overrides and
-  before export or report output. Accepts one non-empty separate value; repeat
-  is a usage error (exit 2), and equals forms are rejected. Parameter
+  before export or report output. Accepts one non-empty value in separate-value
+  or `--cleanup=` form; repeat is a usage error (exit 2). Parameter
   substitution, the always-shell rule, inherited output, active `--env`
   overrides, and failure semantics match `--setup`; a failure prints `hyperfart:
   cleanup command '<substituted text>' failed: <reason>` and exits 1 with no
   report or export, and is not ignored by `--ignore-failure`.
-- `--env VALUE`: environment overrides for the benchmark commands and their
+- `--env VALUE`, `--env=VALUE`: environment overrides for the benchmark commands and their
   prepare commands. Repeatable; each value is split into words with the same
   shell-like quoting as direct commands, and each word splits at its first `=`
   into `NAME=VALUE`. `NAME` must be non-empty and match
@@ -85,11 +103,11 @@ hyperfart [OPTIONS] COMMAND...
   before preparing and running each command, so both the prepare command and
   the benchmark child see them; variables not overridden are inherited
   unchanged, and each overridden name is restored to its previous value or
-  absence before the next command. `--env ''` is valid and applies no
-  overrides. Invalid assignment syntax, missing values, invalid names, and
-  occurrence count mismatches are usage errors (exit 2). Equals form
-  `--env=VALUE` is rejected. Overrides are applied process-wide for the
-  duration of each expanded benchmark and restored before the next.
+  absence before the next command. `--env ''` and `--env=` are valid and apply
+  no overrides. Invalid assignment syntax, missing values, invalid names, and
+  occurrence count mismatches are usage errors (exit 2). Overrides are applied
+  process-wide for the duration of each expanded benchmark and restored before
+  the next.
 - `-i`, `--ignore-failure`, `--ignore-failure=MODE`, `-i=MODE`: accept failing
   benchmark runs. Without a value or with `--ignore-failure=all-non-zero` (or
   `-i=all-non-zero`), all non-zero exit codes and signal terminations are
@@ -116,14 +134,34 @@ hyperfart [OPTIONS] COMMAND...
   (`time_wall_clock,memory_peak_resident`), `time`
   (`time_wall_clock,time_cpu,time_user,time_system`), or `all`
   (`time_wall_clock,time_cpu,time_user,time_system,memory_peak_resident`), or a
-  comma-separated list of metric names among `time_wall_clock`, `time_cpu`,
-  `time_user`, `time_system`, and `memory_peak_resident`. Selection order is
-  preserved and the first metric is the primary metric. Duplicates, empty
-  elements, unknown names, presets combined with names or repeated, and unit
-  suffixes such as `time_wall_clock:ms` are rejected. Missing values, empty
-  values, invalid selections, and repeated `--metrics` options are usage errors
-  (exit 2) whose message names the allowed metrics. The default when
-  `--metrics` is absent is `default`.
+  comma-separated list of `metric` or `metric:unit` elements. Supported metric
+  names are `time_wall_clock`, `time_cpu`, `time_user`, `time_system`, and
+  `memory_peak_resident`. Selection order is preserved and the first metric is
+  the primary metric. Time units are `ns` (1e-9), `µs` or `us` (1e-6; ASCII
+  `us` is stored and printed as `µs`), `ms` (1e-3), `s` (1), `min` (60), and
+  `h` (3600). Memory units are `B` (1), `kB` (1e3), `MB` (1e6), `GB` (1e9),
+  `TB` (1e12), `KiB` (1024), `MiB` (1048576), `GiB` (1073741824), and `TiB`
+  (1099511627776). Units are case-sensitive and must match the metric kind:
+  time units on a memory metric, memory units on a time metric, empty units,
+  unknown units, presets with a unit, duplicates (including the same metric
+  with different units), empty elements, unknown names, and presets combined
+  with names or repeated are rejected. Missing values, empty values, invalid
+  selections, and repeated `--metrics` options are usage errors (exit 2) whose
+  message names the allowed metrics. The default when `--metrics` is absent is
+  `default`.
+  Unit suffixes affect each output as follows. CSV writes the selected unit
+  symbol in the unit column and divides values by the unit scale at full
+  precision; omitted suffixes use base units (`s` and `B`). The report uses the
+  selected unit symbol in block headers and labels and converts values to that
+  unit: time values print six decimal places regardless of unit, memory values
+  print as bytes with zero decimal places for `B` and three decimal places for
+  other memory units, and CI bounds are converted and printed with the same
+  precision. Statistics, CI computation, and Cohen's d use raw values. Markdown
+  uses the primary metric's explicit unit when given, otherwise its automatic
+  unit selection; its precision remains three decimal places for `s` and one
+  decimal place otherwise, and memory factor directions remain `less`/`more`.
+  JSON always uses canonical seconds (`unit: "second"`) and bytes
+  (`unit: "byte"`) with canonical values, regardless of unit suffix.
 - `-P VAR MIN MAX`, `--parameter-scan VAR MIN MAX`: benchmark each value in
   MIN..MAX (inclusive), replacing `{VAR}` in command and prepare text. Consumes
   three separate values. Integer scan when MIN, MAX, and step (default 1) parse
@@ -149,9 +187,9 @@ hyperfart [OPTIONS] COMMAND...
   usage error (exit 2).
 - `--help`: print usage and exit 0.
 - `--version`: print `hyperfart 0.1.0` and exit 0.
-- `--export-json FILE`: write a JSON export to FILE.
-- `--export-csv FILE`: write a CSV export to FILE.
-- `--export-markdown FILE`: write a Markdown export to FILE.
+- `--export-json FILE`, `--export-json=FILE`: write a JSON export to FILE.
+- `--export-csv FILE`, `--export-csv=FILE`: write a CSV export to FILE.
+- `--export-markdown FILE`, `--export-markdown=FILE`: write a Markdown export to FILE.
 
 Environment overrides, failure policies, `--show-output`, and the lifecycle
 options follow hyperfine 2.0.0 semantics (commit
@@ -171,7 +209,7 @@ calibration are untimed. Lifecycle commands always run through a shell and see
 the command's parameters and `--env` overrides. They are not affected by
 `--ignore-failure`. On a benchmark, prepare, setup, or conclude failure,
 hyperfart exits 1 before running cleanup and writes no report or export file.
-Not covered: `--command-name`, per-lifecycle environment
+Not covered: per-lifecycle environment
 option counts (the single `--env` occurrence rule applies to expanded
 benchmarks and lifecycle commands), multiple setup or cleanup values, and
 output suppression.
@@ -184,10 +222,18 @@ No shell is invoked. In shell mode the positional argument is passed unchanged
 as a single argument to the selected shell; hyperfart does not tokenize it, so
 unbalanced quotes, operators, and shell syntax reach the shell verbatim. A
 whitespace-only or empty command text is a usage error (exit 2) in both modes.
-Options require a separate value unless the `--shell=VALUE` form is used;
-combined short options such as `-r5` are rejected. The prepare and parameter
-options accept only separate values; `--prepare=CMD`, `--parameter-scan=...`,
-`--parameter-step-size=...`, and `--parameter-list=...` are rejected.
+Options with a single value accept either a separate value or `--option=VALUE`
+for `--runs`, `--warmup`, `--prepare`, `--setup`, `--conclude`, `--cleanup`,
+`--env`, `--command-name`, `--export-json`, `--export-csv`,
+`--export-markdown`, `--shell`, and `--metrics`. Short options, including `-n`,
+require separate values; combined short options such as `-r5` and short equals
+forms such as `-r=5` are rejected. The parameter options accept only separate
+values; `--parameter-scan=...`, `--parameter-step-size=...`, and
+`--parameter-list=...` are rejected, as is the boolean equals form
+`--show-output=...`. Empty `--prepare=`, `--setup=`, `--conclude=`,
+`--cleanup=`, and export file values are rejected like their separate-value
+forms; `--env=` and `--command-name=` accept empty values. Missing, duplicate,
+and conflicting value behavior is unchanged from the separate-value forms.
 
 Commands run sequentially in argument order. Each command completes its
 warmup runs before its recorded runs start. A recorded run is timed from
@@ -244,9 +290,13 @@ Each positional command is a template when parameter options are used. A
 placeholder `{name}` is substituted with the current value in one left-to-right
 pass; substituted text is not rescanned. A parameter is used when `{name}`
 appears literally in the original command template. Unused parameters append a
-display suffix ` (name = value, ...)` in definition order to the report
-`Command:` line and the Markdown command cell; JSON and CSV `command` fields hold
-the substituted command line without that suffix.
+suffix ` (name = value, ...)` in definition order to the display name, the
+report `Command:` line, and the Markdown command cell. The display name is the
+substituted `--command-name` value when given, otherwise the substituted
+command line. CSV uses the substituted command name as its first column when a
+name is present, otherwise the substituted command line; JSON and CSV
+`command` fields hold the substituted command line without the suffix, and
+JSON emits a separate `name` field only when a name differs from the command.
 
 Expansion order for `-L` puts positional commands in input order innermost, then
 parameter lists in CLI order with the last list outermost. For the reference
@@ -315,49 +365,58 @@ The formats follow hyperfine 2.0.0 for the five CPU and memory metrics (commit
   `platform` with `os` and `architecture` from `uname`. The `start_time`
   capture point matches hyperfine 2.0.0, which builds metadata before the
   scheduler runs (`src/export/json/metadata.rs:11-19`). JSON ignores the
-  `--metrics` selection for content: every result has `command`,
-  `measurements` with one entry per run in order, `parameters` when parameters
-  are non-empty (an object with sorted parameter names, each
-  `{"value": "<string>"}`), and a `summary`. Every measurement contains all
+  `--metrics` selection for content and always uses canonical units: every
+  result has `command`, a `name` field after `command` only when a command name
+  differs from the substituted command line, `measurements` with one entry per
+  run in order, `parameters` when parameters are non-empty (an object with
+  sorted parameter names, each `{"value": "<string>"}`), and a `summary`. Every
+  measurement contains all
   five metrics in the fixed order `time_wall_clock`, `time_cpu`, `time_user`,
   `time_system`, `memory_peak_resident`, plus `exit_code` (the run's exit code,
   or `null` when the child was terminated by a signal). Time metrics have
   `{value: seconds, unit: "second"}`; `memory_peak_resident` has
   `{value: bytes, unit: "byte"}`. Every summary contains all five metrics in
   the same fixed order, each with `unit`, `count`, `mean`, `stddev`, `median`,
-  `min`, and `max`. `stddev` is null when count is 1. The file uses two-space
+  `min`, and `max`. `stddev` is null when count is 1. Unit suffixes on
+  `--metrics` do not change JSON units or values. The file uses two-space
   indentation, LF line endings, and a final newline.
 - CSV: the header is `command`, then for each selected metric in selection
   order `<metric>_unit,<metric>_mean,<metric>_stddev,<metric>_median,<metric>_min,<metric>_max`.
-  Unit symbols are `s` for time metrics and `B` for memory, and values are in
-  base units (seconds and bytes). The default selection gives the header
+  The first column is the substituted command name when `--command-name` was
+  given, otherwise the substituted command line. The unit symbol is the
+  selected suffix when present and otherwise `s` for time metrics and `B` for
+  memory metrics; numeric fields are canonical values divided by that unit's
+  scale at full precision. An omitted suffix uses base units (seconds and
+  bytes). The default selection gives the header
   `command,time_wall_clock_unit,time_wall_clock_mean,time_wall_clock_stddev,time_wall_clock_median,time_wall_clock_min,time_wall_clock_max,memory_peak_resident_unit,memory_peak_resident_mean,memory_peak_resident_stddev,memory_peak_resident_median,memory_peak_resident_min,memory_peak_resident_max`,
   which matches hyperfine 2.0.0's default wall-clock plus memory header. When
   parameters are present, columns `parameter_<name>` follow in sorted name
-  order. There is one row per command in input order, full-precision base-unit
-  values, LF line endings, and a final newline. Fields are bare unless they
+  order. There is one row per command in input order, LF line endings, and a
+  final newline. Fields are bare unless they
   contain a comma, double quote, CR, or LF; quoted fields double internal
   quotes. The stddev field is empty when count is 1.
 - Markdown: only the primary metric is exported. The table header is
   `| Command | Mean <Label> [<unit>] | Change | Factor |` with divider
   `|:---|---:|---:|:---|`, where `<Label>` is `Wall Time`, `CPU Time`,
   `User Time`, `System Time`, or `Memory Peak Resident`. The command cell uses
-  the display text, including the unused-parameter suffix when present. The
-  unit is chosen from the first nonzero primary mean in the command list. Time
+  the display text, including the command name and unused-parameter suffix
+  when present. The unit is the primary metric's explicit `:unit` suffix when
+  given; otherwise the first nonzero primary mean chooses it as follows. Time
   units are `ns`, `µs`, `ms`, `s`, `min`, and `h`, using the largest unit with
   absolute mean at least its scale from `ns` upward (a zero list uses `s`).
   Memory units are binary `B`, `KiB`, `MiB`, `GiB`, and `TiB`, using the
   largest unit with absolute mean at least its scale (a zero list uses `B`).
-  Values use three decimal places for `s` and one decimal place otherwise,
-  including memory units. A command cell escapes `|` as `\|` and is wrapped in
-  backticks with a delimiter one longer than its longest backtick run. For
-  commands after the first, Change is `100 * (mean / reference_mean - 1)` as a
-  signed one-decimal percent (`0.0%` when rounded to zero, `N/A` when the
-  reference mean is 0), using the primary metric means. Factor is
-  `(N.Nx faster)` or `(N.Nx slower)` for time metrics and `(N.Nx less)` or
-  `(N.Nx more)` for memory metrics, only when the reference mean is greater
-  than 0 and the ratio is at least 1.3 or at most 0.7 (`∞` for an infinite
-  ratio). The standard deviation is omitted when count is 1.
+  Values are divided by the unit scale and use three decimal places for `s`
+  and one decimal place otherwise, including memory units. A command cell
+  escapes `|` as `\|` and is wrapped in backticks with a delimiter one longer
+  than its longest backtick run. For commands after the first, Change is
+  `100 * (mean / reference_mean - 1)` as a signed one-decimal percent (`0.0%`
+  when rounded to zero, `N/A` when the reference mean is 0), using the primary
+  metric means. Factor is `(N.Nx faster)` or `(N.Nx slower)` for time metrics
+  and `(N.Nx less)` or `(N.Nx more)` for memory metrics, only when the
+  reference mean is greater than 0 and the ratio is at least 1.3 or at most
+  0.7 (`∞` for an infinite ratio). The standard deviation is omitted when
+  count is 1.
 
 Compatibility profile and divergences from hyperfine exports:
 
@@ -365,17 +424,23 @@ Compatibility profile and divergences from hyperfine exports:
   `hyperfine_version`. The five shared metrics use the same names, units,
   measurement structure, and summary fields as hyperfine 2.0.0; `primary_metric`
   is the first selected metric, matching hyperfine.
+- CSV numeric fields use normalized scientific notation (for example
+  `5.0462653511203825e1`) at full real64 round-trip precision, while
+  hyperfine 2.0.0 emits decimal notation. The numeric values and units are
+  equivalent. This formatting is a deliberate choice; CSV output does not
+  provide byte-for-byte parity with hyperfine.
 - Hardware counters are not implemented, so JSON omits `cpu_cycles`,
   `instructions`, `cache_references`, `cache_misses`, and `branch_misses`, and
   CSV cannot select them. The default CSV header matches hyperfine's default
   wall-clock plus memory columns because hyperfine's default selection contains
   only those two of the five supported metrics.
 - `--metrics` accepts the presets `default`, `time`, and `all` or a
-  comma-separated list of the five supported names. Per-metric unit suffixes
-  such as `time_wall_clock:ms` are not supported and are rejected as usage
-  errors (exit 2); hyperfine 2.0.0 accepts `metric:unit` pairs. Helpers such as
-  `cpu_cycles` are rejected as unknown metrics because hardware counters are
-  not implemented.
+  comma-separated list of `metric` or `metric:unit` elements for the five
+  supported names. Per-metric unit suffixes follow hyperfine 2.0.0 unit tables
+  and canonical symbol rules; invalid or mismatched units, empty units, presets
+  carrying units, and duplicate metrics with different units are rejected as
+  usage errors (exit 2). Helpers such as `cpu_cycles` are rejected as unknown
+  metrics because hardware counters are not implemented.
 - There are no `--unit`, exports to stdout (`-`), AsciiDoc, or org-mode output.
   Exports are written only after all commands succeed.
 - Command strings and platform strings are assumed to be UTF-8; JSON escaping
@@ -418,11 +483,21 @@ Outliers: 0
 
 Each metric block heading is `<Label> [<unit>]` where `<Label>` is `Wall Time`,
 `CPU Time`, `User Time`, `System Time`, or `Memory Peak Resident` and `<unit>`
-is `s` or `B`. Time values print six decimal places in seconds; memory values
-print in bytes with zero decimal places. Outlier count is computed per metric.
+is the selected unit suffix, or `s` for time metrics and `B` for memory metrics
+when no suffix was given. Time values print six decimal places in seconds;
+memory values print in bytes with zero decimal places. The `Command:` line uses
+the display name, including a substituted `--command-name` and unused-parameter
+suffix when present. Outlier count is computed per metric.
 The `95% CI` line is printed for the primary metric only and uses the primary
-metric's unit. A command after the first also prints an effect-size line in its
-primary metric block:
+metric's selected unit and formatting. A command after the first also prints
+an effect-size line in its primary metric block. When a metric selection carries
+a unit suffix, block headers, labels, and values use the selected unit symbol:
+time values print six decimal places for every time unit, memory `B` values
+print zero decimal places, other memory units print three decimal places, and
+CI bounds are converted and printed with the same precision as values. CI and
+Cohen's d are computed from raw canonical values, so units change only display
+values, never statistics. A selection without unit suffixes prints the same
+report as before.
 
 ```
 Command: sleep 0.10
@@ -518,17 +593,17 @@ Statistical additions in the console report:
   `--output=inherit`. No output-suppression option is implemented.
 - Windows `cmd.exe` shell handling is not implemented; the default shell is
   `sh` on Unix.
-- `--command-name`, `--output`, `--input`, hardware-counter metrics (CPU
+- `--output`, `--input`, hardware-counter metrics (CPU
   cycles, instructions, cache references, cache misses, branch misses),
   progress display, color, and signal handling are not implemented.
-- `--metrics` accepts presets and supported metric names; per-metric unit
-  suffixes such as `time_wall_clock:ms` are rejected with exit 2 while
-  hyperfine 2.0.0 accepts them. Invalid metric selections also use exit 2
-  (usage error) where hyperfine reports an error with exit 1.
-- Parameter and prepare options require separate values; equals forms such as
-  `--prepare=CMD`, `--parameter-scan=...`, `--parameter-step-size=...`, and
-  `--parameter-list=...` are rejected. Prepare commands always run through a
-  shell, with `sh` as the fallback in direct mode or `--shell=none`.
+- `--metrics` accepts presets and supported metric names with optional unit
+  suffixes. Invalid metric selections and units use exit 2 (usage error) where
+  hyperfine reports an error with exit 1.
+- Single-value long options accept `--option=value`; the parameter options
+  `--parameter-scan=...`, `--parameter-step-size=...`, and
+  `--parameter-list=...` still require separate values. Short options,
+  including `-n`, require separate values. Prepare commands always run through
+  a shell, with `sh` as the fallback in direct mode or `--shell=none`.
 - Export support covers the five CPU and memory metrics, writes only to files,
   and has no AsciiDoc, org-mode, or parameter-related divergences beyond the
   subset described above.
