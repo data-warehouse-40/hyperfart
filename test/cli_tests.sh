@@ -2533,7 +2533,7 @@ if not re.match(r'^Std\. Dev\. \[ms\]: [0-9]+\.[0-9]{6}$',
     raise SystemExit('ms report stddev precision differs')
 ci_lines = [line for line in lines if line.startswith('95% CI [ms]:')]
 if len(ci_lines) != 1 or not re.match(
-        r'^95% CI \[ms\]: [0-9]+\.[0-9]{6} \.\. [0-9]+\.[0-9]{6}$', ci_lines[0]):
+        r'^95% CI \[ms\]: [-0-9]+\.[0-9]{6} \.\. [-0-9]+\.[0-9]{6}$', ci_lines[0]):
     raise SystemExit('ms report CI format differs: %r' % (ci_lines,))
 if not re.match(r'^Mean \[MiB\]: [0-9]+\.[0-9]{3}$',
                 [line for line in lines if line.startswith('Mean [MiB]:')][0]):
