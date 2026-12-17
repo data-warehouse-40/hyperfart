@@ -217,7 +217,9 @@ contains
     type(string_t), allocatable, intent(out) :: values(:)
     integer, intent(out) :: status
     character(len=:), allocatable, intent(out) :: message
-    integer(int64) :: count, k, current
+    integer(int64) :: current
+    integer :: count, k
+    logical :: too_large
 
     allocate(values(0))
     status = 0
@@ -237,17 +239,18 @@ contains
        message = 'parameter step size must be positive'
        return
     end if
-    count = (finish - start) / step + 1_int64
-    if (count > int(max_range_values, int64)) then
+    call bounded_range_count(start, finish, step, count, too_large)
+    if (too_large) then
        status = 1
        message = 'parameter range is too large'
        return
     end if
     deallocate(values)
-    allocate(values(int(count)))
-    do k = 0_int64, count - 1_int64
-       current = start + k * step
-       values(int(k) + 1)%s = integer_to_text(current)
+    allocate(values(count))
+    current = start
+    do k = 1, count
+       values(k)%s = integer_to_text(current)
+       if (k < count) current = current + step
     end do
   end subroutine generate_integer_range
 
@@ -256,10 +259,9 @@ contains
     type(string_t), allocatable, intent(out) :: values(:)
     integer, intent(out) :: status
     character(len=:), allocatable, intent(out) :: message
-    logical :: negative(3), ok(3)
-    integer(int64) :: int_parts(3), frac_parts(3), scaled(3)
-    integer :: frac_lens(3), frac_max, i, count, scale
-    integer(int64) :: k, current
+    logical :: negative(3), ok(3), too_large
+    integer(int64) :: int_parts(3), frac_parts(3), scaled(3), scale, current
+    integer :: frac_lens(3), frac_max, i, count, k
 
     allocate(values(0))
     status = 0
@@ -309,21 +311,45 @@ contains
        message = 'parameter step size must be positive'
        return
     end if
-    k = (scaled(2) - scaled(1)) / scaled(3) + 1_int64
-    if (k > int(max_range_values, int64)) then
+    call bounded_range_count(scaled(1), scaled(2), scaled(3), count, too_large)
+    if (too_large) then
        status = 1
        message = 'parameter range is too large'
        return
     end if
-    count = int(k)
-    scale = int(ten_pow(frac_max))
+    scale = ten_pow(frac_max)
     deallocate(values)
     allocate(values(count))
-    do k = 0_int64, int(count, int64) - 1_int64
-       current = scaled(1) + k * scaled(3)
-       values(int(k) + 1)%s = format_decimal(current, frac_max, scale)
+    current = scaled(1)
+    do k = 1, count
+       values(k)%s = format_decimal(current, frac_max, scale)
+       if (k < count) current = current + scaled(3)
     end do
   end subroutine generate_decimal_range
+
+  pure subroutine bounded_range_count(start, finish, step, count, too_large)
+    integer(int64), intent(in) :: start, finish, step
+    integer, intent(out) :: count
+    logical, intent(out) :: too_large
+    integer(int64) :: current, next
+
+    count = 1
+    too_large = .false.
+    current = start
+    do
+       ! The callers validate start <= finish and step > 0.
+       ! A next value beyond HUGE cannot be within the requested range.
+       if (current > huge(current) - step) return
+       next = current + step
+       if (next > finish) return
+       if (count == max_range_values) then
+          too_large = .true.
+          return
+       end if
+       count = count + 1
+       current = next
+    end do
+  end subroutine bounded_range_count
 
   pure subroutine parse_decimal_text(text, negative, int_value, frac_value, frac_len, valid)
     character(len=*), intent(in) :: text
@@ -355,10 +381,16 @@ contains
           cycle
        end if
        if (text(i:i) < '0' .or. text(i:i) > '9') return
-       digit = iachar(text(i:i)) - iachar('0')
-       if (.not. in_fraction) then
-          if (int_value > (huge(1_int64) - int(digit, int64)) / 10_int64) return
-          int_value = int_value * 10_int64 + int(digit, int64)
+        digit = iachar(text(i:i)) - iachar('0')
+        if (.not. in_fraction) then
+           ! Keep a negative integer part negative so INT64_MIN is representable.
+           if (negative) then
+              if (int_value < (-huge(1_int64) - 1_int64 + int(digit, int64)) / 10_int64) return
+              int_value = int_value * 10_int64 - int(digit, int64)
+           else
+              if (int_value > (huge(1_int64) - int(digit, int64)) / 10_int64) return
+              int_value = int_value * 10_int64 + int(digit, int64)
+           end if
           int_digits = int_digits + 1
        else
           if (frac_value > (huge(1_int64) - int(digit, int64)) / 10_int64) return
@@ -377,43 +409,41 @@ contains
     integer, intent(in) :: frac_len, common_len
     integer(int64), intent(out) :: scaled
     logical, intent(out) :: ok
-    integer(int64) :: scale, fraction_term, total
+    integer(int64) :: scale, fraction_term
 
     scale = ten_pow(common_len)
     fraction_term = frac_value * ten_pow(common_len - frac_len)
     ok = .false.
     scaled = 0_int64
-    if (int_value > (huge(1_int64) - fraction_term) / scale) return
-    total = int_value * scale + fraction_term
     if (negative) then
-       scaled = -total
+       if (int_value < (-huge(1_int64) - 1_int64 + fraction_term) / scale) return
+       scaled = int_value * scale - fraction_term
     else
-       scaled = total
+       if (int_value > (huge(1_int64) - fraction_term) / scale) return
+       scaled = int_value * scale + fraction_term
     end if
     ok = .true.
   end subroutine scaled_decimal
 
   pure function format_decimal(scaled, frac_digits, scale) result(text)
-    integer(int64), intent(in) :: scaled
-    integer, intent(in) :: frac_digits, scale
+    integer(int64), intent(in) :: scaled, scale
+    integer, intent(in) :: frac_digits
     character(len=:), allocatable :: text
-    integer(int64) :: magnitude, integer_part, frac_part
+    integer(int64) :: integer_part, frac_part
     character(len=:), allocatable :: int_text, frac_text, sign_text
 
-    if (scaled < 0_int64) then
-       magnitude = -scaled
-       sign_text = '-'
-    else
-       magnitude = scaled
-       sign_text = ''
-    end if
-    integer_part = magnitude / int(scale, int64)
-    frac_part = mod(magnitude, int(scale, int64))
-    int_text = integer_to_text(integer_part)
     if (frac_digits == 0) then
-       text = sign_text // int_text
+       text = integer_to_text(scaled)
        return
     end if
+    if (scaled < 0_int64) then
+       sign_text = '-'
+    else
+       sign_text = ''
+    end if
+    integer_part = abs(scaled / scale)
+    frac_part = abs(mod(scaled, scale))
+    int_text = integer_to_text(integer_part)
     frac_text = integer_to_text(frac_part)
     if (len(frac_text) < frac_digits) then
        frac_text = repeat('0', frac_digits - len(frac_text)) // frac_text

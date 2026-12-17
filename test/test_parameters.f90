@@ -124,6 +124,26 @@ program test_parameters
   call check_true(status /= 0, 'integer range negative step rejected')
   call generate_integer_range(0_int64, 100000_int64, 1_int64, values, status, message)
   call check_true(status /= 0, 'integer range over 100000 rejected')
+  call generate_integer_range(0_int64, 99999_int64, 1_int64, values, status, message)
+  call check_int(status, 0, 'integer range of 100000 accepted')
+  call check_int(size(values), 100000, 'integer range of 100000 count')
+  if (size(values) == 100000) call check_char(values(100000)%s, '99999', 'integer range of 100000 last')
+
+  call generate_integer_range(-huge(1_int64) - 1_int64, huge(1_int64), 1_int64, values, status, message)
+  call check_true(status /= 0, 'integer full int64 range is too large')
+  call generate_integer_range(-huge(1_int64) - 1_int64, huge(1_int64), huge(1_int64), &
+                              values, status, message)
+  call check_int(status, 0, 'integer full int64 range with large step accepted')
+  call check_int(size(values), 3, 'integer full int64 range with large step count')
+  if (size(values) == 3) then
+     call check_char(values(1)%s, '-9223372036854775808', 'integer int64 minimum')
+     call check_char(values(2)%s, '-1', 'integer int64 range midpoint')
+     call check_char(values(3)%s, '9223372036854775806', 'integer int64 range last')
+  end if
+  call generate_integer_range(huge(1_int64) - 1_int64, huge(1_int64), 1_int64, values, status, message)
+  call check_int(status, 0, 'integer range reaches int64 maximum')
+  call check_int(size(values), 2, 'integer range at int64 maximum count')
+  if (size(values) == 2) call check_char(values(2)%s, '9223372036854775807', 'integer range maximum value')
 
   ! Decimal range generation and errors
   call generate_decimal_range('0.2', '0.4', '0.1', values, status, message)
@@ -168,6 +188,35 @@ program test_parameters
   call generate_decimal_range('0', '100000', '0.5', values, status, message)
   call check_true(status /= 0, 'decimal range over 100000 rejected')
 
+  call check_decimal_boundary('1.2345678901', '1.2345678902', '0.0000000001', '10 decimal places')
+  call check_decimal_boundary('1.23456789012', '1.23456789013', '0.00000000001', '11 decimal places')
+  call check_decimal_boundary('1.234567890123', '1.234567890124', '0.000000000001', '12 decimal places')
+  call check_decimal_boundary('-1.234567890124', '-1.234567890123', '0.000000000001', &
+                              'negative 12 decimal places')
+
+  call generate_decimal_range('-922337203685477580.7', '922337203685477580.7', &
+                              '922337203685477580.7', values, status, message)
+  call check_int(status, 0, 'decimal wide int64 range accepted')
+  call check_int(size(values), 3, 'decimal wide int64 range count')
+  if (size(values) == 3) then
+     call check_char(values(1)%s, '-922337203685477580.7', 'decimal wide range first')
+     call check_char(values(2)%s, '0.0', 'decimal wide range middle')
+     call check_char(values(3)%s, '922337203685477580.7', 'decimal wide range last')
+  end if
+  call generate_decimal_range('-922337203685477580.7', '922337203685477580.7', &
+                              '0.1', values, status, message)
+  call check_true(status /= 0, 'decimal wide range with small step rejected')
+  call check_decimal_boundary('-922337203685477580.8', '-922337203685477580.7', '0.1', &
+                              'decimal scaled int64 minimum')
+  call check_decimal_boundary('-9223372036854775808', '-9223372036854775807', '1', &
+                              'decimal integer int64 minimum')
+  call generate_decimal_range('-922337203685477580.9', '-922337203685477580.9', &
+                              '0.1', values, status, message)
+  call check_true(status /= 0, 'decimal below scaled int64 minimum rejected')
+  call generate_decimal_range('922337203685477580.8', '922337203685477580.8', &
+                              '0.1', values, status, message)
+  call check_true(status /= 0, 'decimal above scaled int64 maximum rejected')
+
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, ' parameter assertion(s)'
      stop 1
@@ -176,6 +225,18 @@ program test_parameters
   stop
 
 contains
+
+  subroutine check_decimal_boundary(first, last, step, label)
+    character(len=*), intent(in) :: first, last, step, label
+
+    call generate_decimal_range(first, last, step, values, status, message)
+    call check_int(status, 0, label // ' status')
+    call check_int(size(values), 2, label // ' count')
+    if (size(values) == 2) then
+       call check_char(values(1)%s, first, label // ' first')
+       call check_char(values(2)%s, last, label // ' last')
+    end if
+  end subroutine check_decimal_boundary
 
   subroutine check_split(input, expected_count, expected1, expected2, expected3)
     character(len=*), intent(in) :: input, expected1, expected2, expected3
