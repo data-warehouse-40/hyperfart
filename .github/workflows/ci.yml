@@ -6,16 +6,26 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - name: Install compiler and python
+      - name: Install compiler and python on Linux
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y gfortran python3
+      - name: Install compiler on macOS
+        if: runner.os == 'macOS'
+        run: |
+          if ! command -v gfortran; then brew install gcc; fi
       - name: Print tool versions
         run: |
           gfortran --version
           python3 --version
+          uname -a
+          if [ "$(uname -s)" = Darwin ]; then sw_vers; fi
       - name: Build and test
-        run: make clean && make build && make test
+        run: make build && make test

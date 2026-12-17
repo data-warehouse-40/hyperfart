@@ -153,6 +153,31 @@ fi
 tmpdir=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmpdir"' 0 1 2 15
 
+# Compare wait4's result with getrusage(RUSAGE_SELF) from the same child.
+"$BIN" --runs 1 --export-json "$tmpdir/rss.json" \
+    "python3 test/rss_reference.py '$tmpdir/rss.txt'" >/dev/null 2>"$tmpdir/rss.err"
+rss_rc=$?
+if [ "$rss_rc" -eq 0 ] && python3 - "$tmpdir/rss.json" "$tmpdir/rss.txt" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1]) as handle:
+    measurement = json.load(handle)['results'][0]['measurements'][0]
+actual = measurement['memory_peak_resident']['value']
+with open(sys.argv[2]) as handle:
+    reference = int(handle.read())
+if reference < 64 * 1024 * 1024:
+    raise SystemExit('RSS reference too small: %d bytes' % reference)
+if abs(actual - reference) > max(8 * 1024 * 1024, reference * 0.15):
+    raise SystemExit('RSS mismatch: wait4=%r bytes getrusage=%d bytes' % (actual, reference))
+print('RSS: wait4=%d bytes getrusage=%d bytes' % (actual, reference))
+PY
+then
+    pass "peak RSS bytes match child getrusage reference"
+else
+    fail "peak RSS bytes match child getrusage reference (exit $rss_rc)"
+fi
+
 export_out=$("$BIN" --runs 2 --warmup 1 \
     --export-json "$tmpdir/out.json" \
     --export-csv "$tmpdir/out.csv" \
@@ -570,10 +595,10 @@ else
 fi
 
 shell_json="$tmpdir/shell.json"
-wall_before=$(date +%s.%N)
+wall_before=$(python3 -c 'import time; print(time.time())')
 "$BIN" -S --runs 2 --export-json "$shell_json" 'sleep 0.01 && true' >/dev/null 2>&1
 shell_export_rc=$?
-wall_after=$(date +%s.%N)
+wall_after=$(python3 -c 'import time; print(time.time())')
 if [ "$shell_export_rc" -eq 0 ] && python3 - "$shell_json" "$wall_before" "$wall_after" <<'PY'
 import json
 import math
@@ -657,10 +682,10 @@ else
 fi
 
 start_json="$tmpdir/start.json"
-epoch_before=$(date +%s.%N)
+epoch_before=$(python3 -c 'import time; print(time.time())')
 "$BIN" --runs 1 --warmup 0 --export-json "$start_json" 'sleep 1' >/dev/null 2>&1
 start_capture_rc=$?
-epoch_after=$(date +%s.%N)
+epoch_after=$(python3 -c 'import time; print(time.time())')
 if [ "$start_capture_rc" -eq 0 ] && python3 - "$start_json" "$epoch_before" "$epoch_after" <<'PY'
 import datetime
 import json
@@ -2044,18 +2069,21 @@ fi
 mem_cmd='python3 -c "x = b\"a\" * 50000000"'
 more_md="$tmpdir/metrics-mem-more.md"
 less_md="$tmpdir/metrics-mem-less.md"
-"$BIN" --metrics memory_peak_resident --runs 1 --export-markdown "$more_md" \
+more_json="$tmpdir/metrics-mem-more.json"
+less_json="$tmpdir/metrics-mem-less.json"
+"$BIN" --metrics memory_peak_resident --runs 1 --export-json "$more_json" --export-markdown "$more_md" \
     'true' "$mem_cmd" >/dev/null 2>&1
 more_rc=$?
-"$BIN" --metrics memory_peak_resident --runs 1 --export-markdown "$less_md" \
+"$BIN" --metrics memory_peak_resident --runs 1 --export-json "$less_json" --export-markdown "$less_md" \
     "$mem_cmd" 'true' >/dev/null 2>&1
 less_rc=$?
 if [ "$more_rc" -eq 0 ] && [ "$less_rc" -eq 0 ] && \
-   python3 - "$more_md" "$less_md" <<'PY'
+   python3 - "$more_md" "$less_md" "$more_json" "$less_json" "$(uname -s)" <<'PY'
+import json
 import re
 import sys
 
-more_path, less_path = sys.argv[1:3]
+more_path, less_path, more_json, less_json, os_name = sys.argv[1:6]
 for path in (more_path, less_path):
     text = open(path).read()
     if not text.endswith('\n') or text.endswith('\n\n'):
@@ -2066,9 +2094,18 @@ if len(lines_more) != 4 or len(lines_less) != 4:
     raise SystemExit('memory Markdown line count differs')
 header_re = re.compile(
     r'^\| Command \| Mean Memory Peak Resident \[(B|KiB|MiB|GiB|TiB)\] \| Change \| Factor \|$')
-match = header_re.match(lines_more[0])
-if not match or lines_more[0] != lines_less[0]:
-    raise SystemExit('memory Markdown header differs: %r' % lines_more[0])
+for lines, json_path in ((lines_more, more_json), (lines_less, less_json)):
+    match = header_re.match(lines[0])
+    if not match:
+        raise SystemExit('memory Markdown header differs: %r' % lines[0])
+    with open(json_path) as handle:
+        value = json.load(handle)['results'][0]['summary']['memory_peak_resident']['mean']
+    units = ('B', 'KiB', 'MiB', 'GiB', 'TiB')
+    expected_unit = units[min(4, max(0, int(value).bit_length() - 1) // 10)]
+    if match.group(1) != expected_unit:
+        raise SystemExit('memory Markdown unit %s differs from expected %s' % (match.group(1), expected_unit))
+if os_name != 'Darwin' and lines_more[0] != lines_less[0]:
+    raise SystemExit('memory Markdown headers differ on Linux')
 if lines_more[1] != '|:---|---:|---:|:---|' or lines_less[1] != '|:---|---:|---:|:---|':
     raise SystemExit('memory Markdown divider differs')
 rows_more = [[cell.strip() for cell in line.strip('|').split('|')] for line in lines_more[2:]]

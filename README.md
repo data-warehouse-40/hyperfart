@@ -14,15 +14,18 @@ not calibrated.
 
 ## Build and test
 
-The build uses gfortran only and targets Fortran 2023 (tested with GNU Fortran
-(Solus) 15.2.1 20260604).
+The build targets Linux with glibc on x86-64 or AArch64 and macOS on x86-64 or
+arm64. It uses GNU Fortran with Fortran 2023 support, Make, and Python 3 for the
+tests. The build was tested with GNU Fortran (Solus) 15.2.1 20260604 on Linux
+and Homebrew GNU Fortran 16.2.0 on macOS. On macOS, install the Xcode command
+line tools and a GNU Fortran compiler, for example with `brew install gcc`.
 
 ```
 make build
 make test
 ```
 
-`make build` writes `bin/hyperfart` using `-std=f2023 -Wall -Wextra`.
+`make build` writes `bin/hyperfart` using `-std=f2023 -Wall -Wextra -I src`.
 `make test` compiles the modules and test programs with `-fcheck=all` added and
 runs the unit and integration checks; it uses the python3 standard library for
 the export checks. `make clean` removes `build`, `build-test`, and `bin`.
@@ -191,15 +194,17 @@ warmup runs before its recorded runs start. A recorded run is timed from
 immediately before `posix_spawnp` until `wait4` returns. The child inherits
 stdin, stdout, stderr, and the environment (modified by `--env` overrides as
 described above); the environment pointer is resolved with
-`dlsym(RTLD_DEFAULT, "environ")` on Linux/glibc. A spawn failure, a non-zero
+`dlsym(RTLD_DEFAULT, "environ")` on Linux/glibc and `_NSGetEnviron()` on macOS.
+A spawn failure, a non-zero
 child exit, or a signal termination stops the run with a diagnostic on stderr
 and exit status 1 and no report is printed for a failed run, unless the exit
 is accepted by `--ignore-failure`; spawn and wait failures are never ignored.
 `wait4` fills a `struct rusage` for each reaped child: `ru_utime` and
 `ru_stime` are converted as `tv_sec + tv_usec * 1e-6`, `time_cpu` is
-`time_user + time_system`, and `ru_maxrss` is multiplied by 1024 on Linux to
-produce bytes. Resource usage accumulated by descendants that the child waited
-for is included in the child's `wait4` values.
+`time_user + time_system`, and `ru_maxrss` is multiplied by 1024 on Linux and
+used as bytes on macOS. Resource usage accumulated by descendants that the child
+waited for is included in the child's `wait4` values. On macOS,
+`CLOCK_MONOTONIC` includes time spent asleep; on Linux it excludes suspend time.
 
 Exit status is 0 on success, 1 on runtime error, and 2 on usage error.
 
@@ -378,11 +383,12 @@ Compatibility profile and divergences from hyperfine exports:
   0x20.
 
 Memory caveat: Linux `wait4` reports `ru_maxrss` in KiB and hyperfart multiplies
-it by 1024 for bytes. The value includes resident memory of descendants that
-the child waited for. It also has an inherited-parent floor: pages inherited
-from the hyperfart process at spawn count toward the child's peak until `exec`
-replaces the address space, so small commands can report a peak dominated by
-the parent's resident set. Memory is not calibrated in shell mode.
+it by 1024 for bytes; macOS reports it in bytes. On Linux the value includes
+resident memory of descendants that the child waited for. It also has an
+inherited-parent floor: pages inherited from the hyperfart process at spawn
+count toward the child's peak until `exec` replaces the address space, so small
+commands can report a peak dominated by the parent's resident set. Memory is not
+calibrated in shell mode.
 
 ## Report
 
@@ -458,7 +464,8 @@ Statistics and outlier detection follow hyperfine 2.0.0 (commit
   `struct rusage` values (`src/timer/unix_timer.rs`,
   `src/benchmark/measurement.rs`): `ru_utime` and `ru_stime` are converted as
   `tv_sec + tv_usec * 1e-6`, `time_cpu` is their sum, and Linux `ru_maxrss` is
-  converted from KiB to bytes by multiplying by 1024.
+  converted from KiB to bytes by multiplying by 1024; macOS `ru_maxrss` is
+  already in bytes.
 
 Statistical additions in the console report:
 

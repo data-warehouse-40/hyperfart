@@ -11,6 +11,7 @@ module export_mod
   use parameters_mod, only: parameter_value_t, sorted_parameter_order
   use string_builder_mod, only: string_builder_t, sb_init, sb_reset, &
                                 sb_append, sb_append_char, sb_to_string
+  use os_bindings, only: get_platform
   implicit none
   private
   public :: json_escape, csv_field, format_number, format_utc, &
@@ -22,22 +23,7 @@ module export_mod
        metric_wall_clock, metric_cpu, metric_user, metric_system, &
        metric_memory_peak_resident]
 
-  type, bind(c) :: utsname_t
-    character(kind=c_char) :: sysname(65)
-    character(kind=c_char) :: nodename(65)
-    character(kind=c_char) :: release(65)
-    character(kind=c_char) :: version(65)
-    character(kind=c_char) :: machine(65)
-    character(kind=c_char) :: domainname(65)
-  end type utsname_t
-
   interface
-    function c_uname(buf) bind(c, name="uname") result(rc)
-      import :: c_int, utsname_t
-      type(utsname_t), intent(out) :: buf
-      integer(c_int) :: rc
-    end function c_uname
-
     function c_time(tloc) bind(c, name="time") result(t)
       import :: c_ptr, c_long
       type(c_ptr), value :: tloc
@@ -754,37 +740,6 @@ contains
     call append_json_footer(builder, size(results))
     text = sb_to_string(builder)
   end function format_json
-
-  function c_chars_to_string(chars) result(text)
-    character(kind=c_char), intent(in) :: chars(:)
-    character(len=:), allocatable :: text
-    integer :: i, length
-
-    length = 0
-    do i = 1, size(chars)
-       if (chars(i) == c_null_char) exit
-       length = i
-    end do
-    allocate(character(len=length) :: text)
-    do i = 1, length
-       text(i:i) = chars(i)
-    end do
-  end function c_chars_to_string
-
-  subroutine get_platform(os_name, arch_name)
-    character(len=:), allocatable, intent(out) :: os_name, arch_name
-    type(utsname_t) :: info
-    integer(c_int) :: rc
-
-    rc = c_uname(info)
-    if (rc /= 0_c_int) then
-       os_name = ''
-       arch_name = ''
-       return
-    end if
-    os_name = c_chars_to_string(info%sysname)
-    arch_name = c_chars_to_string(info%machine)
-  end subroutine get_platform
 
   subroutine write_text_export(text, path, status_code, message)
     character(len=*), intent(in) :: text, path

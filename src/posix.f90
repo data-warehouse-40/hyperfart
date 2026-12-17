@@ -2,6 +2,8 @@ module posix_mod
   use, intrinsic :: iso_c_binding
   use, intrinsic :: iso_fortran_env, only: real64, output_unit, error_unit
   use tokenizer_mod, only: string_t
+  use os_bindings, only: timespec_t, timeval_t, rusage_t, clock_monotonic, errno_eintr, rss_scale, &
+                         c_errno_location, environment_address
   implicit none
   private
   public :: timespec_t, monotonic_seconds, prepared_command_t, prepare_command, &
@@ -9,38 +11,7 @@ module posix_mod
             decode_wait_status, terminate_process, get_process_environment, &
             set_process_environment, unset_process_environment
 
-  integer(c_int), parameter :: clock_monotonic = 1_c_int
   integer(c_int), parameter :: wait_options = 0_c_int
-  integer(c_int), parameter :: errno_eintr = 4_c_int
-
-  type, bind(c) :: timespec_t
-    integer(c_long) :: tv_sec
-    integer(c_long) :: tv_nsec
-  end type timespec_t
-
-  type, bind(c) :: timeval_t
-    integer(c_long) :: tv_sec
-    integer(c_long) :: tv_usec
-  end type timeval_t
-
-  type, bind(c) :: rusage_t
-    type(timeval_t) :: ru_utime
-    type(timeval_t) :: ru_stime
-    integer(c_long) :: ru_maxrss
-    integer(c_long) :: ru_ixrss
-    integer(c_long) :: ru_idrss
-    integer(c_long) :: ru_isrss
-    integer(c_long) :: ru_minflt
-    integer(c_long) :: ru_majflt
-    integer(c_long) :: ru_nswap
-    integer(c_long) :: ru_inblock
-    integer(c_long) :: ru_oublock
-    integer(c_long) :: ru_msgsnd
-    integer(c_long) :: ru_msgrcv
-    integer(c_long) :: ru_nsignals
-    integer(c_long) :: ru_nvcsw
-    integer(c_long) :: ru_nivcsw
-  end type rusage_t
 
   type :: prepared_command_t
     character(kind=c_char), pointer :: buffer(:) => null()
@@ -50,13 +21,6 @@ module posix_mod
   end type prepared_command_t
 
   interface
-    function c_dlsym(handle, symbol) bind(c, name="dlsym") result(p)
-      import :: c_char, c_ptr
-      type(c_ptr), value :: handle
-      character(kind=c_char), intent(in) :: symbol(*)
-      type(c_ptr) :: p
-    end function c_dlsym
-
     function c_clock_gettime(clk_id, tp) bind(c, name="clock_gettime") result(rc)
       import :: c_int, timespec_t
       integer(c_int), value :: clk_id
@@ -83,11 +47,6 @@ module posix_mod
       type(rusage_t), intent(out) :: usage
       integer(c_int) :: rc
     end function c_wait4
-
-    function c_errno_location() bind(c, name="__errno_location") result(ptr)
-      import :: c_ptr
-      type(c_ptr) :: ptr
-    end function c_errno_location
 
     subroutine c_exit_process(code) bind(c, name="exit")
       import :: c_int
@@ -262,7 +221,7 @@ contains
     prepared%cargv(n + 1) = c_null_ptr
     prepared%program = prepared%cargv(1)
 
-    environ_address = c_dlsym(c_null_ptr, "environ" // c_null_char)
+    environ_address = environment_address()
     if (.not. c_associated(environ_address)) then
        status_code = 1
        message = 'cannot resolve environ symbol'
@@ -328,8 +287,7 @@ contains
 
     if (present(user_seconds)) user_seconds = timeval_seconds(usage%ru_utime)
     if (present(system_seconds)) system_seconds = timeval_seconds(usage%ru_stime)
-    ! Linux ru_maxrss is in KiB; convert to bytes.
-    if (present(max_rss_bytes)) max_rss_bytes = real(usage%ru_maxrss, real64) * 1024.0_real64
+    if (present(max_rss_bytes)) max_rss_bytes = real(usage%ru_maxrss, real64) * real(rss_scale, real64)
 
     call decode_wait_status(wait_status, exited, exit_code, signaled, term_signal)
     if (exited) then
