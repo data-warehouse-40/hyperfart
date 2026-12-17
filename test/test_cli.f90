@@ -11,10 +11,12 @@ program test_cli
 
   type(cli_options_t) :: opts
   type(string_t) :: empty_args(0)
+  type(string_t), allocatable :: overflow_args(:)
   character(len=:), allocatable :: message
+  character(len=16) :: index_text
   real(real64) :: adjusted
   integer :: status, value, ios
-  integer :: failures
+  integer :: failures, i
 
   failures = 0
 
@@ -380,6 +382,50 @@ program test_cli
   call check_char(opts%commands(3)%parameters(1)%value, '3', '-P integer: value 3')
   call check_int(size(opts%commands(1)%argv), 2, '-P integer: direct argv count 2')
 
+  call parse_integer('-2147483648', value, ios)
+  call check_int(ios, 0, 'integer parser accepts int32 minimum')
+  if (ios == 0) call check_int(value, -huge(value) - 1, 'integer parser int32 minimum value')
+  call parse_integer('-2147483649', value, ios)
+  call check_true(ios /= 0, 'integer parser rejects below int32 minimum')
+  call parse_integer('-2147483647', value, ios)
+  call check_int(ios, 0, 'integer parser accepts above int32 minimum')
+  if (ios == 0) call check_int(value, -2147483647, 'integer parser above int32 minimum value')
+  call parse_integer('2147483647', value, ios)
+  call check_int(ios, 0, 'integer parser accepts int32 maximum')
+  if (ios == 0) call check_int(value, huge(value), 'integer parser int32 maximum value')
+  call parse_integer('2147483648', value, ios)
+  call check_true(ios /= 0, 'integer parser rejects above int32 maximum')
+  call parse_integer('99999999999999999999999999999999999999', value, ios)
+  call check_true(ios /= 0, 'integer parser rejects long overflow')
+
+  call parse_cli([arg('-P'), arg('n'), arg('-2147483648'), arg('-2147483647'), &
+                  arg('echo {n}')], opts, status, message)
+  call check_int(status, 0, '-P int32 minimum accepted without explicit step')
+  if (status == 0) then
+     call check_int(size(opts%commands), 2, '-P int32 minimum count')
+     if (size(opts%commands) == 2) then
+        call check_char(opts%commands(1)%text, 'echo -2147483648', '-P int32 minimum first')
+        call check_char(opts%commands(2)%text, 'echo -2147483647', '-P int32 minimum last')
+     end if
+  end if
+
+  ! 32 two-value lists overflow a 32-bit product to zero on the baseline,
+  ! avoiding a large allocation while exercising the product guard.
+  allocate(overflow_args(97))
+  do i = 1, 32
+     write(index_text, '(I0)') i
+     overflow_args(3*i - 2) = arg('-L')
+     overflow_args(3*i - 1) = arg('p' // trim(index_text))
+     overflow_args(3*i) = arg('a,b')
+  end do
+  overflow_args(97) = arg('true')
+  call parse_cli(overflow_args, opts, status, message)
+  call check_int(status, 2, 'overflowing Cartesian product rejected before allocation')
+  if (status == 2) then
+     call check_true(index(message, 'too large') > 0, 'overflowing Cartesian product has diagnostic')
+     call check_false(allocated(opts%commands), 'overflowing Cartesian product has no expanded commands')
+  end if
+
   call parse_cli([arg('-P'), arg('d'), arg('0.2'), arg('0.4'), arg('-D'), arg('0.1'), &
                   arg('echo {d}')], opts, status, message)
   call check_int(status, 0, '-P decimal: parse status 0')
@@ -387,6 +433,31 @@ program test_cli
   call check_char(opts%commands(1)%parameters(1)%value, '0.2', '-P decimal: 0.2')
   call check_char(opts%commands(2)%parameters(1)%value, '0.3', '-P decimal: 0.3')
   call check_char(opts%commands(3)%parameters(1)%value, '0.4', '-P decimal: 0.4')
+
+  call parse_cli([arg('-P'), arg('d'), arg('1.234567890123'), arg('1.234567890124'), &
+                  arg('-D'), arg('0.000000000001'), arg('echo {d}')], opts, status, message)
+  call check_int(status, 0, '-P decimal 12 places accepted')
+  if (status == 0) then
+     call check_int(size(opts%commands), 2, '-P decimal 12 places count')
+     if (size(opts%commands) == 2) then
+        call check_char(opts%commands(1)%text, 'echo 1.234567890123', '-P decimal 12 places first')
+        call check_char(opts%commands(2)%text, 'echo 1.234567890124', '-P decimal 12 places last')
+     end if
+  end if
+
+  call parse_cli([arg('-P'), arg('d'), arg('-922337203685477580.8'), &
+                  arg('-922337203685477580.7'), arg('-D'), arg('0.1'), &
+                  arg('echo {d}')], opts, status, message)
+  call check_int(status, 0, '-P decimal scaled int64 minimum accepted')
+  if (status == 0) then
+     call check_int(size(opts%commands), 2, '-P decimal scaled int64 minimum count')
+     if (size(opts%commands) == 2) then
+        call check_char(opts%commands(1)%text, 'echo -922337203685477580.8', &
+                        '-P decimal scaled int64 minimum first')
+        call check_char(opts%commands(2)%text, 'echo -922337203685477580.7', &
+                        '-P decimal scaled int64 minimum last')
+     end if
+  end if
 
   call parse_cli([arg('-P'), arg('d'), arg('0.30'), arg('0.90'), arg('-D'), arg('0.30'), &
                   arg('true')], opts, status, message)

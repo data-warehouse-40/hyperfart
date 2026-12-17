@@ -584,6 +584,10 @@ contains
           list_values(list_index)%name = list_defs(list_index)%name
           list_values(list_index)%values = &
                split_parameter_list(list_defs(list_index)%values_text)
+          if (total > huge(total) / size(list_values(list_index)%values)) then
+             call fail_usage('parameter expansion is too large')
+             return
+          end if
           total = total * size(list_values(list_index)%values)
        end do
        allocate(expanded(max(total, 0)))
@@ -643,6 +647,10 @@ contains
        end if
        if (scan_status /= 0) then
           call fail_usage(range_message)
+          return
+       end if
+       if (ncmd > huge(total) / size(range_values)) then
+          call fail_usage('parameter expansion is too large')
           return
        end if
        total = ncmd * size(range_values)
@@ -897,7 +905,7 @@ contains
     character(len=*), intent(in) :: text
     integer, intent(out) :: value
     integer, intent(out) :: ios
-    integer(int64) :: acc
+    integer(int64) :: acc, limit
     integer :: i, n, sign, digit
 
     value = 0
@@ -916,11 +924,13 @@ contains
     if (i > n) return
 
     acc = 0_int64
+    limit = 2147483647_int64
+    if (sign < 0) limit = limit + 1_int64
     do while (i <= n)
        if (text(i:i) < '0' .or. text(i:i) > '9') return
        digit = iachar(text(i:i)) - iachar('0')
+       if (acc > (limit - int(digit, int64)) / 10_int64) return
        acc = acc * 10_int64 + int(digit, int64)
-       if (acc > 2147483647_int64) return
        i = i + 1
     end do
     acc = acc * int(sign, int64)
