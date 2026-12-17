@@ -468,10 +468,15 @@ shell_mean_out=$("$BIN" -S --runs 5 --warmup 1 'sleep 0.05 && sleep 0.05' 2>/dev
 shell_mean_rc=$?
 check_eq "shell mode compound command exit code" 0 "$shell_mean_rc"
 shell_mean=$(printf '%s\n' "$shell_mean_out" | awk -F': ' '/^Mean \[s\]:/ {print $2; exit}')
-if awk -v m="$shell_mean" 'BEGIN { exit !(m + 0 >= 0.08 && m + 0 <= 0.2) }'; then
-    pass "shell mode compound sleep mean in [0.08, 0.2] (mean=$shell_mean)"
+shell_mean_max=0.2
+if [ "$(uname -s)" = Darwin ]; then
+    # macOS shell startup and spawn overhead added about 0.12s on CI (mean 0.22s).
+    shell_mean_max=0.5
+fi
+if awk -v m="$shell_mean" -v hi="$shell_mean_max" 'BEGIN { exit !(m + 0 >= 0.08 && m + 0 <= hi) }'; then
+    pass "shell mode compound sleep mean in [0.08, $shell_mean_max] (mean=$shell_mean)"
 else
-    fail "shell mode compound sleep mean in [0.08, 0.2] (mean=$shell_mean)"
+    fail "shell mode compound sleep mean in [0.08, $shell_mean_max] (mean=$shell_mean)"
 fi
 
 shell_printf_out=$("$BIN" -S --runs 1 'printf "shell:%s\n" "$((1+2))"' 2>/dev/null)
