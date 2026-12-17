@@ -1,0 +1,114 @@
+##### trial 1 #####
+=== Section 1: Environment (trial 1) ===
+utc_timestamp: 2026-12-16T22:45:22Z
+uname_srmo: Linux 7.3.8-378.current x86_64 GNU/Linux
+cpu_model: AMD Ryzen 9 9950X3D 16-Core Processor
+nproc: 32
+gfortran_version: GNU Fortran (Solus) 15.2.1 20260604
+hyperfine_version: hyperfine 2.0.0
+hyperfart_version: hyperfart 0.1.0
+uptime_before:  23:45:22 up 2 days,  6:19,  1 user,  load average: 6,24, 3,78, 2,51
+hyperfart_binary: ./bin/hyperfart
+hyperfart_sha256: dad667879370b05485b47232e47a9c5d9d4068f983c11ad398fe3fc38f0bec62
+hyperfart_size_bytes: 339928
+hyperfine_binary: /usr/bin/hyperfine
+hyperfine_sha256: 196976251aba6ab6b82fbc25f58b53f7bb21c9802af0d31151f2ca2abc25373d
+hyperfine_size_bytes: 1440664
+=== Sleep 0.10 alternating check (trial 1) ===
+--- block: trial 1 workload: sleep 0.10 tool: hyperfart position: A ---
+Command: sleep 0.10
+Mean [s]: 0.100481
+Std. Dev. [s]: 0.000023
+Median [s]: 0.100484
+Min [s]: 0.100437
+Max [s]: 0.100541
+Outliers: 0
+95% CI [s]: 0.100470 .. 0.100492
+--- block: trial 1 workload: sleep 0.10 tool: hyperfine position: B ---
+Benchmark 1: sleep 0.10 (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    100.5 ms  ±     0.1 ms     100.4 ms  …   100.7 ms
+  Memory         4.1 MiB ±     0.0 MiB      4.0 MiB …     4.2 MiB
+ 
+hyperfine_csv:
+command,time_wall_clock_unit,time_wall_clock_mean,time_wall_clock_stddev,time_wall_clock_median,time_wall_clock_min,time_wall_clock_max,memory_peak_resident_unit,memory_peak_resident_mean,memory_peak_resident_stddev,memory_peak_resident_median,memory_peak_resident_min,memory_peak_resident_max
+sleep 0.10,s,0.10054534395,0.00006546913542592696,0.1005392715,0.10043397200000001,0.100740961,B,4341964.8,32942.022117973465,4349952,4202496,4354048
+--- Section 1: Environment end (trial 1) ---
+utc_timestamp_end: 2026-12-16T22:45:26Z
+uptime_after:  23:45:26 up 2 days,  6:19,  1 user,  load average: 5,90, 3,75, 2,51
+##### trial 2 #####
+=== Section 1: Environment (trial 2) ===
+utc_timestamp: 2026-12-16T22:45:26Z
+uname_srmo: Linux 7.3.8-378.current x86_64 GNU/Linux
+cpu_model: AMD Ryzen 9 9950X3D 16-Core Processor
+nproc: 32
+gfortran_version: GNU Fortran (Solus) 15.2.1 20260604
+hyperfine_version: hyperfine 2.0.0
+hyperfart_version: hyperfart 0.1.0
+uptime_before:  23:45:26 up 2 days,  6:19,  1 user,  load average: 5,90, 3,75, 2,51
+hyperfart_binary: ./bin/hyperfart
+hyperfart_sha256: dad667879370b05485b47232e47a9c5d9d4068f983c11ad398fe3fc38f0bec62
+hyperfart_size_bytes: 339928
+hyperfine_binary: /usr/bin/hyperfine
+hyperfine_sha256: 196976251aba6ab6b82fbc25f58b53f7bb21c9802af0d31151f2ca2abc25373d
+hyperfine_size_bytes: 1440664
+=== Sleep 0.10 alternating check (trial 2) ===
+--- block: trial 2 workload: sleep 0.10 tool: hyperfine position: A ---
+Benchmark 1: sleep 0.10 (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    100.5 ms  ±     0.1 ms     100.4 ms  …   100.6 ms
+  Memory         4.1 MiB ±     0.0 MiB      4.1 MiB …     4.1 MiB
+ 
+hyperfine_csv:
+command,time_wall_clock_unit,time_wall_clock_mean,time_wall_clock_stddev,time_wall_clock_median,time_wall_clock_min,time_wall_clock_max,memory_peak_resident_unit,memory_peak_resident_mean,memory_peak_resident_stddev,memory_peak_resident_median,memory_peak_resident_min,memory_peak_resident_max
+sleep 0.10,s,0.10054192899999999,0.00005566040306130982,0.1005540365,0.100414612,0.100648732,B,4346675.2,3663.573774335656,4345856,4337664,4349952
+--- block: trial 2 workload: sleep 0.10 tool: hyperfart position: B ---
+Command: sleep 0.10
+Mean [s]: 0.100532
+Std. Dev. [s]: 0.000102
+Median [s]: 0.100496
+Min [s]: 0.100386
+Max [s]: 0.100736
+Outliers: 3
+95% CI [s]: 0.100484 .. 0.100580
+--- Section 1: Environment end (trial 2) ---
+utc_timestamp_end: 2026-12-16T22:45:31Z
+uptime_after:  23:45:31 up 2 days,  6:19,  1 user,  load average: 5,67, 3,74, 2,51
+##### trial 3 #####
+=== Section 1: Environment (trial 3) ===
+utc_timestamp: 2026-12-16T22:45:31Z
+uname_srmo: Linux 7.3.8-378.current x86_64 GNU/Linux
+cpu_model: AMD Ryzen 9 9950X3D 16-Core Processor
+nproc: 32
+gfortran_version: GNU Fortran (Solus) 15.2.1 20260604
+hyperfine_version: hyperfine 2.0.0
+hyperfart_version: hyperfart 0.1.0
+uptime_before:  23:45:31 up 2 days,  6:19,  1 user,  load average: 5,67, 3,74, 2,51
+hyperfart_binary: ./bin/hyperfart
+hyperfart_sha256: dad667879370b05485b47232e47a9c5d9d4068f983c11ad398fe3fc38f0bec62
+hyperfart_size_bytes: 339928
+hyperfine_binary: /usr/bin/hyperfine
+hyperfine_sha256: 196976251aba6ab6b82fbc25f58b53f7bb21c9802af0d31151f2ca2abc25373d
+hyperfine_size_bytes: 1440664
+=== Sleep 0.10 alternating check (trial 3) ===
+--- block: trial 3 workload: sleep 0.10 tool: hyperfart position: A ---
+Command: sleep 0.10
+Mean [s]: 0.100508
+Std. Dev. [s]: 0.000073
+Median [s]: 0.100496
+Min [s]: 0.100420
+Max [s]: 0.100773
+Outliers: 1
+95% CI [s]: 0.100474 .. 0.100543
+--- block: trial 3 workload: sleep 0.10 tool: hyperfine position: B ---
+Benchmark 1: sleep 0.10 (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    100.5 ms  ±     0.0 ms     100.4 ms  …   100.6 ms
+  Memory         4.1 MiB ±     0.0 MiB      4.1 MiB …     4.2 MiB
+ 
+hyperfine_csv:
+command,time_wall_clock_unit,time_wall_clock_mean,time_wall_clock_stddev,time_wall_clock_median,time_wall_clock_min,time_wall_clock_max,memory_peak_resident_unit,memory_peak_resident_mean,memory_peak_resident_stddev,memory_peak_resident_median,memory_peak_resident_min,memory_peak_resident_max
+sleep 0.10,s,0.100530414,0.000040190296177587514,0.100535072,0.100422832,0.100590121,B,4347084.8,5332.257126504487,4345856,4337664,4354048
+--- Section 1: Environment end (trial 3) ---
+utc_timestamp_end: 2026-12-16T22:45:35Z
+uptime_after:  23:45:35 up 2 days,  6:19,  1 user,  load average: 5,67, 3,74, 2,51

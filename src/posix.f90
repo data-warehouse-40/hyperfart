@@ -1,0 +1,416 @@
+module posix_mod
+  use, intrinsic :: iso_c_binding
+  use, intrinsic :: iso_fortran_env, only: real64, output_unit, error_unit
+  use tokenizer_mod, only: string_t
+  implicit none
+  private
+  public :: timespec_t, monotonic_seconds, prepared_command_t, prepare_command, &
+            run_prepared_command, release_command, spawn_command, &
+            decode_wait_status, terminate_process, get_process_environment, &
+            set_process_environment, unset_process_environment
+
+  integer(c_int), parameter :: clock_monotonic = 1_c_int
+  integer(c_int), parameter :: wait_options = 0_c_int
+  integer(c_int), parameter :: errno_eintr = 4_c_int
+
+  type, bind(c) :: timespec_t
+    integer(c_long) :: tv_sec
+    integer(c_long) :: tv_nsec
+  end type timespec_t
+
+  type, bind(c) :: timeval_t
+    integer(c_long) :: tv_sec
+    integer(c_long) :: tv_usec
+  end type timeval_t
+
+  type, bind(c) :: rusage_t
+    type(timeval_t) :: ru_utime
+    type(timeval_t) :: ru_stime
+    integer(c_long) :: ru_maxrss
+    integer(c_long) :: ru_ixrss
+    integer(c_long) :: ru_idrss
+    integer(c_long) :: ru_isrss
+    integer(c_long) :: ru_minflt
+    integer(c_long) :: ru_majflt
+    integer(c_long) :: ru_nswap
+    integer(c_long) :: ru_inblock
+    integer(c_long) :: ru_oublock
+    integer(c_long) :: ru_msgsnd
+    integer(c_long) :: ru_msgrcv
+    integer(c_long) :: ru_nsignals
+    integer(c_long) :: ru_nvcsw
+    integer(c_long) :: ru_nivcsw
+  end type rusage_t
+
+  type :: prepared_command_t
+    character(kind=c_char), pointer :: buffer(:) => null()
+    type(c_ptr), allocatable :: cargv(:)
+    type(c_ptr) :: program = c_null_ptr
+    type(c_ptr) :: envp = c_null_ptr
+  end type prepared_command_t
+
+  interface
+    function c_dlsym(handle, symbol) bind(c, name="dlsym") result(p)
+      import :: c_char, c_ptr
+      type(c_ptr), value :: handle
+      character(kind=c_char), intent(in) :: symbol(*)
+      type(c_ptr) :: p
+    end function c_dlsym
+
+    function c_clock_gettime(clk_id, tp) bind(c, name="clock_gettime") result(rc)
+      import :: c_int, timespec_t
+      integer(c_int), value :: clk_id
+      type(timespec_t), intent(out) :: tp
+      integer(c_int) :: rc
+    end function c_clock_gettime
+
+    function c_posix_spawnp(pid, file, file_actions, attrp, argv, envp) bind(c, name="posix_spawnp") result(rc)
+      import :: c_int, c_ptr
+      integer(c_int), intent(out) :: pid
+      type(c_ptr), value :: file
+      type(c_ptr), value :: file_actions
+      type(c_ptr), value :: attrp
+      type(c_ptr), intent(in) :: argv(*)
+      type(c_ptr), value :: envp
+      integer(c_int) :: rc
+    end function c_posix_spawnp
+
+    function c_wait4(pid, status, options, usage) bind(c, name="wait4") result(rc)
+      import :: c_int, rusage_t
+      integer(c_int), value :: pid
+      integer(c_int), intent(out) :: status
+      integer(c_int), value :: options
+      type(rusage_t), intent(out) :: usage
+      integer(c_int) :: rc
+    end function c_wait4
+
+    function c_errno_location() bind(c, name="__errno_location") result(ptr)
+      import :: c_ptr
+      type(c_ptr) :: ptr
+    end function c_errno_location
+
+    subroutine c_exit_process(code) bind(c, name="exit")
+      import :: c_int
+      integer(c_int), value :: code
+    end subroutine c_exit_process
+
+    function c_getenv(name) bind(c, name="getenv") result(value)
+      import :: c_char, c_ptr
+      character(kind=c_char), intent(in) :: name(*)
+      type(c_ptr) :: value
+    end function c_getenv
+
+    function c_setenv(name, value, overwrite) bind(c, name="setenv") result(rc)
+      import :: c_char, c_int
+      character(kind=c_char), intent(in) :: name(*)
+      character(kind=c_char), intent(in) :: value(*)
+      integer(c_int), value :: overwrite
+      integer(c_int) :: rc
+    end function c_setenv
+
+    function c_unsetenv(name) bind(c, name="unsetenv") result(rc)
+      import :: c_char, c_int
+      character(kind=c_char), intent(in) :: name(*)
+      integer(c_int) :: rc
+    end function c_unsetenv
+
+    function c_strlen(text) bind(c, name="strlen") result(length)
+      import :: c_ptr, c_size_t
+      type(c_ptr), value :: text
+      integer(c_size_t) :: length
+    end function c_strlen
+  end interface
+
+contains
+
+  function monotonic_seconds(ok) result(seconds)
+    real(real64) :: seconds
+    logical, intent(out) :: ok
+    type(timespec_t) :: ts
+    integer(c_int) :: rc
+
+    rc = c_clock_gettime(clock_monotonic, ts)
+    if (rc /= 0_c_int) then
+       ok = .false.
+       seconds = 0.0_real64
+       return
+    end if
+    ok = .true.
+    seconds = real(ts%tv_sec, real64) + real(ts%tv_nsec, real64) * 1.0e-9_real64
+  end function monotonic_seconds
+
+  subroutine get_current_errno(err)
+    integer(c_int), intent(out) :: err
+    type(c_ptr) :: ptr
+    integer(c_int), pointer :: err_ptr
+
+    ptr = c_errno_location()
+    call c_f_pointer(ptr, err_ptr)
+    err = err_ptr
+  end subroutine get_current_errno
+
+  subroutine to_c_string(text, buffer)
+    character(len=*), intent(in) :: text
+    character(kind=c_char), allocatable, intent(out) :: buffer(:)
+    integer :: i, n
+
+    n = len(text)
+    allocate(buffer(n + 1))
+    do i = 1, n
+       buffer(i) = text(i:i)
+    end do
+    buffer(n + 1) = c_null_char
+  end subroutine to_c_string
+
+  subroutine get_process_environment(name, value, present)
+    character(len=*), intent(in) :: name
+    character(len=:), allocatable, intent(out) :: value
+    logical, intent(out) :: present
+
+    character(kind=c_char), allocatable :: c_name(:)
+    type(c_ptr) :: ptr
+    character(kind=c_char), pointer :: c_value(:)
+    integer(c_size_t) :: length
+    integer :: i, n
+
+    value = ''
+    present = .false.
+    call to_c_string(name, c_name)
+    ptr = c_getenv(c_name)
+    if (.not. c_associated(ptr)) return
+    present = .true.
+    length = c_strlen(ptr)
+    n = int(length)
+    if (n == 0) return
+    call c_f_pointer(ptr, c_value, [n])
+    deallocate(value)
+    allocate(character(len=n) :: value)
+    do i = 1, n
+       value(i:i) = c_value(i)
+    end do
+  end subroutine get_process_environment
+
+  subroutine set_process_environment(name, value, status_code)
+    character(len=*), intent(in) :: name, value
+    integer, intent(out) :: status_code
+
+    character(kind=c_char), allocatable :: c_name(:), c_value(:)
+    integer(c_int) :: rc
+
+    call to_c_string(name, c_name)
+    call to_c_string(value, c_value)
+    rc = c_setenv(c_name, c_value, 1_c_int)
+    if (rc == 0_c_int) then
+       status_code = 0
+    else
+       status_code = 1
+    end if
+  end subroutine set_process_environment
+
+  subroutine unset_process_environment(name, status_code)
+    character(len=*), intent(in) :: name
+    integer, intent(out) :: status_code
+
+    character(kind=c_char), allocatable :: c_name(:)
+    integer(c_int) :: rc
+
+    call to_c_string(name, c_name)
+    rc = c_unsetenv(c_name)
+    if (rc == 0_c_int) then
+       status_code = 0
+    else
+       status_code = 1
+    end if
+  end subroutine unset_process_environment
+
+  subroutine prepare_command(argv, prepared, status_code, message)
+    type(string_t), intent(in) :: argv(:)
+    type(prepared_command_t), intent(inout) :: prepared
+    integer, intent(out) :: status_code
+    character(len=:), allocatable, intent(out) :: message
+
+    type(c_ptr) :: environ_address
+    type(c_ptr), pointer :: envp_ptr
+    integer :: n, i, j, total_length, offset
+
+    call release_command(prepared)
+    status_code = 1
+    message = ''
+    n = size(argv)
+    if (n < 1) then
+       message = 'empty command'
+       return
+    end if
+
+    total_length = 0
+    do i = 1, n
+       total_length = total_length + len(argv(i)%s) + 1
+    end do
+    allocate(prepared%buffer(total_length))
+    allocate(prepared%cargv(n + 1))
+
+    offset = 0
+    do i = 1, n
+       prepared%cargv(i) = c_loc(prepared%buffer(offset + 1))
+       do j = 1, len(argv(i)%s)
+          prepared%buffer(offset + j) = argv(i)%s(j:j)
+       end do
+       offset = offset + len(argv(i)%s)
+       prepared%buffer(offset + 1) = c_null_char
+       offset = offset + 1
+    end do
+    prepared%cargv(n + 1) = c_null_ptr
+    prepared%program = prepared%cargv(1)
+
+    environ_address = c_dlsym(c_null_ptr, "environ" // c_null_char)
+    if (.not. c_associated(environ_address)) then
+       status_code = 1
+       message = 'cannot resolve environ symbol'
+       call release_command(prepared)
+       return
+    end if
+    call c_f_pointer(environ_address, envp_ptr)
+    prepared%envp = envp_ptr
+    status_code = 0
+  end subroutine prepare_command
+
+  subroutine run_prepared_command(prepared, status_code, message, child_exit_code, child_status_valid, &
+                                  user_seconds, system_seconds, max_rss_bytes)
+    type(prepared_command_t), intent(in) :: prepared
+    integer, intent(out) :: status_code
+    character(len=:), allocatable, intent(out) :: message
+    integer, intent(out), optional :: child_exit_code
+    logical, intent(out), optional :: child_status_valid
+    real(real64), intent(out), optional :: user_seconds, system_seconds, max_rss_bytes
+
+    character(len=32) :: number_buffer
+    integer(c_int) :: pid, wait_status, rc, wait_errno
+    logical :: exited, signaled
+    integer :: exit_code, term_signal
+    type(rusage_t) :: usage
+
+    status_code = 1
+    message = ''
+    if (present(child_status_valid)) child_status_valid = .false.
+    if (present(child_exit_code)) child_exit_code = 0
+    if (present(user_seconds)) user_seconds = 0.0_real64
+    if (present(system_seconds)) system_seconds = 0.0_real64
+    if (present(max_rss_bytes)) max_rss_bytes = 0.0_real64
+    if (.not. associated(prepared%buffer) .or. .not. allocated(prepared%cargv)) then
+       message = 'command not prepared'
+       return
+    end if
+
+    flush(output_unit)
+    flush(error_unit)
+
+    pid = 0_c_int
+    rc = c_posix_spawnp(pid, prepared%program, c_null_ptr, c_null_ptr, &
+                        prepared%cargv, prepared%envp)
+    if (rc /= 0_c_int) then
+       write(number_buffer, '(I0)') int(rc)
+       message = 'posix_spawnp failed with errno ' // trim(number_buffer)
+       return
+    end if
+
+    wait_status = 0_c_int
+    do
+       rc = c_wait4(pid, wait_status, wait_options, usage)
+       if (rc /= -1_c_int) exit
+       call get_current_errno(wait_errno)
+       if (wait_errno == errno_eintr) cycle
+       exit
+    end do
+    if (rc /= pid) then
+       message = 'wait4 failed'
+       return
+    end if
+
+    if (present(user_seconds)) user_seconds = timeval_seconds(usage%ru_utime)
+    if (present(system_seconds)) system_seconds = timeval_seconds(usage%ru_stime)
+    ! Linux ru_maxrss is in KiB; convert to bytes.
+    if (present(max_rss_bytes)) max_rss_bytes = real(usage%ru_maxrss, real64) * 1024.0_real64
+
+    call decode_wait_status(wait_status, exited, exit_code, signaled, term_signal)
+    if (exited) then
+       if (present(child_status_valid)) child_status_valid = .true.
+       if (present(child_exit_code)) child_exit_code = exit_code
+       if (exit_code == 0) then
+          status_code = 0
+          message = ''
+       else
+          status_code = 1
+          write(number_buffer, '(I0)') exit_code
+          message = 'exited with status ' // trim(number_buffer)
+       end if
+    else if (signaled) then
+       if (present(child_status_valid)) child_status_valid = .true.
+       if (present(child_exit_code)) child_exit_code = -1
+       status_code = 1
+       write(number_buffer, '(I0)') term_signal
+       message = 'terminated by signal ' // trim(number_buffer)
+    else
+       status_code = 1
+       message = 'ended with unrecognized wait status'
+    end if
+  end subroutine run_prepared_command
+
+  pure function timeval_seconds(tv) result(seconds)
+    type(timeval_t), intent(in) :: tv
+    real(real64) :: seconds
+
+    seconds = real(tv%tv_sec, real64) + real(tv%tv_usec, real64) * 1.0e-6_real64
+  end function timeval_seconds
+
+  subroutine release_command(prepared)
+    type(prepared_command_t), intent(inout) :: prepared
+
+    if (associated(prepared%buffer)) deallocate(prepared%buffer)
+    if (allocated(prepared%cargv)) deallocate(prepared%cargv)
+    prepared%program = c_null_ptr
+    prepared%envp = c_null_ptr
+  end subroutine release_command
+
+  subroutine spawn_command(argv, status_code, message)
+    type(string_t), intent(in) :: argv(:)
+    integer, intent(out) :: status_code
+    character(len=:), allocatable, intent(out) :: message
+    type(prepared_command_t) :: prepared
+
+    call prepare_command(argv, prepared, status_code, message)
+    if (status_code /= 0) return
+    call run_prepared_command(prepared, status_code, message)
+    call release_command(prepared)
+  end subroutine spawn_command
+
+  subroutine decode_wait_status(wait_status, exited, exit_code, signaled, term_signal)
+    integer(c_int), intent(in) :: wait_status
+    logical, intent(out) :: exited, signaled
+    integer, intent(out) :: exit_code, term_signal
+    integer(c_int) :: sig
+
+    sig = iand(wait_status, 127_c_int)
+    if (sig == 0_c_int) then
+       exited = .true.
+       signaled = .false.
+       exit_code = int(iand(ishft(wait_status, -8), 255_c_int))
+       term_signal = 0
+    else if (sig /= 127_c_int) then
+       exited = .false.
+       signaled = .true.
+       exit_code = -1
+       term_signal = int(sig)
+    else
+       exited = .false.
+       signaled = .false.
+       exit_code = -1
+       term_signal = 0
+    end if
+  end subroutine decode_wait_status
+
+  subroutine terminate_process(code)
+    integer, intent(in) :: code
+    call c_exit_process(int(code, c_int))
+  end subroutine terminate_process
+
+end module posix_mod

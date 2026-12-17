@@ -1,0 +1,162 @@
+##### trial 1 #####
+=== Section 1: Environment (trial 1) ===
+utc_timestamp: 2026-12-16T21:26:36Z
+uname_srmo: Linux 7.3.8-378.current x86_64 GNU/Linux
+cpu_model: AMD Ryzen 9 9950X3D 16-Core Processor
+nproc: 32
+gfortran_version: GNU Fortran (Solus) 15.2.1 20260604
+hyperfine_version: hyperfine 2.0.0
+hyperfart_version: hyperfart 0.1.0
+uptime_before:  22:26:36 up 2 days,  5:00,  1 user,  load average: 1,89, 1,58, 1,10
+hyperfart_binary: ./bin/hyperfart
+hyperfart_sha256: bd37e24c4722b9bdc23291e553348cce9e49af7859f8ff4b20844a21b15a2923
+hyperfart_size_bytes: 185008
+hyperfine_binary: /usr/bin/hyperfine
+hyperfine_sha256: 196976251aba6ab6b82fbc25f58b53f7bb21c9802af0d31151f2ca2abc25373d
+hyperfine_size_bytes: 1440664
+=== Shell validation (trial 1, 20 runs, 2 warmup) ===
+--- block: trial 1 workload: sleep 0.1 tool: hyperfart shell: direct ---
+Command: sleep 0.1
+Mean [s]: 0.100477
+Std. Dev. [s]: 0.000047
+Median [s]: 0.100474
+Min [s]: 0.100395
+Max [s]: 0.100636
+Outliers: 0
+--- block: trial 1 workload: sleep 0.1 tool: hyperfart shell: -S ---
+Command: sleep 0.1
+Mean [s]: 0.100599
+Std. Dev. [s]: 0.000179
+Median [s]: 0.100541
+Min [s]: 0.100349
+Max [s]: 0.101012
+Outliers: 0
+--- block: trial 1 workload: sleep 0.1 tool: hyperfine shell: direct ---
+Benchmark 1: sleep 0.1 (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    100.6 ms  ±     0.1 ms     100.5 ms  …   100.8 ms
+  Memory         4.1 MiB ±     0.0 MiB      4.1 MiB …     4.2 MiB
+ 
+--- block: trial 1 workload: sleep 0.1 tool: hyperfine shell: -S ---
+Benchmark 1: sleep 0.1 (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    100.7 ms  ±     0.2 ms     100.4 ms  …   101.3 ms
+  Memory         5.4 MiB ±     0.1 MiB      5.1 MiB …     5.5 MiB
+ 
+--- block: trial 1 workload: /bin/sh -c true tool: hyperfine shell: direct ---
+Benchmark 1: /bin/sh -c true (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    614.6 µs  ±   117.8 µs     529.3 µs  …   995.6 µs
+  Memory         5.4 MiB ±     0.1 MiB      5.1 MiB …     5.5 MiB
+ 
+--- Section 1: Environment end (trial 1) ---
+utc_timestamp_end: 2026-12-16T21:26:45Z
+uptime_after:  22:26:45 up 2 days,  5:00,  1 user,  load average: 1,75, 1,56, 1,10
+##### trial 2 #####
+=== Section 1: Environment (trial 2) ===
+utc_timestamp: 2026-12-16T21:26:45Z
+uname_srmo: Linux 7.3.8-378.current x86_64 GNU/Linux
+cpu_model: AMD Ryzen 9 9950X3D 16-Core Processor
+nproc: 32
+gfortran_version: GNU Fortran (Solus) 15.2.1 20260604
+hyperfine_version: hyperfine 2.0.0
+hyperfart_version: hyperfart 0.1.0
+uptime_before:  22:26:45 up 2 days,  5:00,  1 user,  load average: 1,75, 1,56, 1,10
+hyperfart_binary: ./bin/hyperfart
+hyperfart_sha256: bd37e24c4722b9bdc23291e553348cce9e49af7859f8ff4b20844a21b15a2923
+hyperfart_size_bytes: 185008
+hyperfine_binary: /usr/bin/hyperfine
+hyperfine_sha256: 196976251aba6ab6b82fbc25f58b53f7bb21c9802af0d31151f2ca2abc25373d
+hyperfine_size_bytes: 1440664
+=== Shell validation (trial 2, 20 runs, 2 warmup) ===
+--- block: trial 2 workload: sleep 0.1 tool: hyperfart shell: direct ---
+Command: sleep 0.1
+Mean [s]: 0.100495
+Std. Dev. [s]: 0.000089
+Median [s]: 0.100474
+Min [s]: 0.100347
+Max [s]: 0.100785
+Outliers: 1
+--- block: trial 2 workload: sleep 0.1 tool: hyperfart shell: -S ---
+Command: sleep 0.1
+Mean [s]: 0.100635
+Std. Dev. [s]: 0.000255
+Median [s]: 0.100542
+Min [s]: 0.100406
+Max [s]: 0.101471
+Outliers: 0
+--- block: trial 2 workload: sleep 0.1 tool: hyperfine shell: direct ---
+Benchmark 1: sleep 0.1 (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    100.6 ms  ±     0.1 ms     100.5 ms  …   100.8 ms
+  Memory         4.1 MiB ±     0.1 MiB      3.9 MiB …     4.2 MiB
+ 
+--- block: trial 2 workload: sleep 0.1 tool: hyperfine shell: -S ---
+Benchmark 1: sleep 0.1 (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    100.5 ms  ±     0.2 ms     100.3 ms  …   101.0 ms
+  Memory         5.4 MiB ±     0.1 MiB      5.1 MiB …     5.5 MiB
+ 
+--- block: trial 2 workload: /bin/sh -c true tool: hyperfine shell: direct ---
+Benchmark 1: /bin/sh -c true (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    641.4 µs  ±   149.0 µs     529.9 µs  …  1089.7 µs
+  Memory         5.4 MiB ±     0.2 MiB      5.0 MiB …     5.5 MiB
+ 
+--- Section 1: Environment end (trial 2) ---
+utc_timestamp_end: 2026-12-16T21:26:54Z
+uptime_after:  22:26:54 up 2 days,  5:00,  1 user,  load average: 1,77, 1,57, 1,11
+##### trial 3 #####
+=== Section 1: Environment (trial 3) ===
+utc_timestamp: 2026-12-16T21:26:54Z
+uname_srmo: Linux 7.3.8-378.current x86_64 GNU/Linux
+cpu_model: AMD Ryzen 9 9950X3D 16-Core Processor
+nproc: 32
+gfortran_version: GNU Fortran (Solus) 15.2.1 20260604
+hyperfine_version: hyperfine 2.0.0
+hyperfart_version: hyperfart 0.1.0
+uptime_before:  22:26:54 up 2 days,  5:00,  1 user,  load average: 1,77, 1,57, 1,11
+hyperfart_binary: ./bin/hyperfart
+hyperfart_sha256: bd37e24c4722b9bdc23291e553348cce9e49af7859f8ff4b20844a21b15a2923
+hyperfart_size_bytes: 185008
+hyperfine_binary: /usr/bin/hyperfine
+hyperfine_sha256: 196976251aba6ab6b82fbc25f58b53f7bb21c9802af0d31151f2ca2abc25373d
+hyperfine_size_bytes: 1440664
+=== Shell validation (trial 3, 20 runs, 2 warmup) ===
+--- block: trial 3 workload: sleep 0.1 tool: hyperfart shell: direct ---
+Command: sleep 0.1
+Mean [s]: 0.100473
+Std. Dev. [s]: 0.000047
+Median [s]: 0.100474
+Min [s]: 0.100355
+Max [s]: 0.100540
+Outliers: 0
+--- block: trial 3 workload: sleep 0.1 tool: hyperfart shell: -S ---
+Command: sleep 0.1
+Mean [s]: 0.100526
+Std. Dev. [s]: 0.000178
+Median [s]: 0.100474
+Min [s]: 0.100354
+Max [s]: 0.101101
+Outliers: 1
+--- block: trial 3 workload: sleep 0.1 tool: hyperfine shell: direct ---
+Benchmark 1: sleep 0.1 (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    100.5 ms  ±     0.1 ms     100.4 ms  …   100.7 ms
+  Memory         4.1 MiB ±     0.1 MiB      3.9 MiB …     4.2 MiB
+ 
+--- block: trial 3 workload: sleep 0.1 tool: hyperfine shell: -S ---
+Benchmark 1: sleep 0.1 (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    100.5 ms  ±     0.1 ms     100.3 ms  …   100.8 ms
+  Memory         5.4 MiB ±     0.1 MiB      5.1 MiB …     5.5 MiB
+ 
+--- block: trial 3 workload: /bin/sh -c true tool: hyperfine shell: direct ---
+Benchmark 1: /bin/sh -c true (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    596.6 µs  ±    93.2 µs     529.9 µs  …   843.4 µs
+  Memory         5.4 MiB ±     0.1 MiB      5.0 MiB …     5.5 MiB
+ 
+--- Section 1: Environment end (trial 3) ---
+utc_timestamp_end: 2026-12-16T21:27:03Z
+uptime_after:  22:27:03 up 2 days,  5:01,  1 user,  load average: 1,65, 1,55, 1,11

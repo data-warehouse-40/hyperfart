@@ -1,0 +1,178 @@
+FC = gfortran
+FFLAGS = -std=f2023 -Wall -Wextra
+TEST_FFLAGS = $(FFLAGS) -fcheck=all
+
+BUILD_DIR = build
+TEST_BUILD_DIR = build-test
+BIN_DIR = bin
+MOD_DIR = $(BUILD_DIR)/mod
+TEST_MOD_DIR = $(TEST_BUILD_DIR)/mod
+
+LIB_SRCS = src/statistics.f90 src/outliers.f90 src/tokenizer.f90 src/parameters.f90 src/environment.f90 src/shell_syntax.f90 src/metrics.f90 src/cli.f90 src/posix.f90 src/report.f90 src/string_builder.f90 src/export.f90
+LIB_OBJS = $(patsubst src/%.f90,$(BUILD_DIR)/%.o,$(LIB_SRCS))
+APP_OBJS = $(LIB_OBJS) $(BUILD_DIR)/main.o
+
+TEST_BINS = $(BIN_DIR)/test_statistics $(BIN_DIR)/test_tokenizer \
+            $(BIN_DIR)/test_parameters $(BIN_DIR)/test_environment \
+            $(BIN_DIR)/test_shell_syntax \
+            $(BIN_DIR)/test_metrics $(BIN_DIR)/test_cli $(BIN_DIR)/test_posix \
+            $(BIN_DIR)/test_export
+
+.PHONY: build test clean
+
+build: $(BIN_DIR)/hyperfart
+
+test: build $(TEST_BINS)
+	./$(BIN_DIR)/test_statistics
+	./$(BIN_DIR)/test_tokenizer
+	./$(BIN_DIR)/test_parameters
+	./$(BIN_DIR)/test_environment
+	./$(BIN_DIR)/test_shell_syntax
+	./$(BIN_DIR)/test_metrics
+	./$(BIN_DIR)/test_cli
+	./$(BIN_DIR)/test_export
+	./$(BIN_DIR)/test_posix
+	sh test/cli_tests.sh ./$(BIN_DIR)/hyperfart
+
+clean:
+	rm -rf $(BUILD_DIR) $(TEST_BUILD_DIR) $(BIN_DIR)
+
+$(BUILD_DIR)/statistics.o: src/statistics.f90
+	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) -J $(MOD_DIR) -I $(MOD_DIR) -c $< -o $@
+
+$(BUILD_DIR)/outliers.o: src/outliers.f90 $(BUILD_DIR)/statistics.o
+	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) -J $(MOD_DIR) -I $(MOD_DIR) -c $< -o $@
+
+$(BUILD_DIR)/tokenizer.o: src/tokenizer.f90
+	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) -J $(MOD_DIR) -I $(MOD_DIR) -c $< -o $@
+
+$(BUILD_DIR)/parameters.o: src/parameters.f90 $(BUILD_DIR)/tokenizer.o
+	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) -J $(MOD_DIR) -I $(MOD_DIR) -c $< -o $@
+
+$(BUILD_DIR)/environment.o: src/environment.f90 $(BUILD_DIR)/tokenizer.o $(BUILD_DIR)/parameters.o
+	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) -J $(MOD_DIR) -I $(MOD_DIR) -c $< -o $@
+
+$(BUILD_DIR)/shell_syntax.o: src/shell_syntax.f90
+	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) -J $(MOD_DIR) -I $(MOD_DIR) -c $< -o $@
+
+$(BUILD_DIR)/metrics.o: src/metrics.f90
+	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) -J $(MOD_DIR) -I $(MOD_DIR) -c $< -o $@
+
+$(BUILD_DIR)/cli.o: src/cli.f90 $(BUILD_DIR)/tokenizer.o $(BUILD_DIR)/parameters.o $(BUILD_DIR)/environment.o $(BUILD_DIR)/metrics.o
+	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) -J $(MOD_DIR) -I $(MOD_DIR) -c $< -o $@
+
+$(BUILD_DIR)/posix.o: src/posix.f90 $(BUILD_DIR)/tokenizer.o
+	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) -J $(MOD_DIR) -I $(MOD_DIR) -c $< -o $@
+
+$(BUILD_DIR)/report.o: src/report.f90 $(BUILD_DIR)/parameters.o $(BUILD_DIR)/metrics.o
+	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) -J $(MOD_DIR) -I $(MOD_DIR) -c $< -o $@
+
+$(BUILD_DIR)/string_builder.o: src/string_builder.f90
+	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) -J $(MOD_DIR) -I $(MOD_DIR) -c $< -o $@
+
+$(BUILD_DIR)/export.o: src/export.f90 $(BUILD_DIR)/report.o $(BUILD_DIR)/parameters.o $(BUILD_DIR)/string_builder.o $(BUILD_DIR)/metrics.o
+	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) -J $(MOD_DIR) -I $(MOD_DIR) -c $< -o $@
+
+$(BUILD_DIR)/main.o: src/main.f90 $(LIB_OBJS)
+	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) -J $(MOD_DIR) -I $(MOD_DIR) -c $< -o $@
+
+$(BIN_DIR)/hyperfart: $(APP_OBJS)
+	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) $(APP_OBJS) -o $@
+
+$(TEST_BUILD_DIR)/statistics.o: src/statistics.f90
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) -c $< -o $@
+
+$(TEST_BUILD_DIR)/outliers.o: src/outliers.f90 $(TEST_BUILD_DIR)/statistics.o
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) -c $< -o $@
+
+$(TEST_BUILD_DIR)/tokenizer.o: src/tokenizer.f90
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) -c $< -o $@
+
+$(TEST_BUILD_DIR)/parameters.o: src/parameters.f90 $(TEST_BUILD_DIR)/tokenizer.o
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) -c $< -o $@
+
+$(TEST_BUILD_DIR)/environment.o: src/environment.f90 $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/parameters.o
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) -c $< -o $@
+
+$(TEST_BUILD_DIR)/shell_syntax.o: src/shell_syntax.f90
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) -c $< -o $@
+
+$(TEST_BUILD_DIR)/metrics.o: src/metrics.f90
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) -c $< -o $@
+
+$(TEST_BUILD_DIR)/cli.o: src/cli.f90 $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/parameters.o $(TEST_BUILD_DIR)/environment.o $(TEST_BUILD_DIR)/metrics.o
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) -c $< -o $@
+
+$(TEST_BUILD_DIR)/posix.o: src/posix.f90 $(TEST_BUILD_DIR)/tokenizer.o
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) -c $< -o $@
+
+$(TEST_BUILD_DIR)/report.o: src/report.f90 $(TEST_BUILD_DIR)/parameters.o $(TEST_BUILD_DIR)/metrics.o
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) -c $< -o $@
+
+$(TEST_BUILD_DIR)/string_builder.o: src/string_builder.f90
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) -c $< -o $@
+
+$(TEST_BUILD_DIR)/export.o: src/export.f90 $(TEST_BUILD_DIR)/report.o $(TEST_BUILD_DIR)/parameters.o $(TEST_BUILD_DIR)/string_builder.o $(TEST_BUILD_DIR)/metrics.o
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) -c $< -o $@
+
+$(BIN_DIR)/test_statistics: test/test_statistics.f90 $(TEST_BUILD_DIR)/statistics.o $(TEST_BUILD_DIR)/outliers.o
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) $< $(TEST_BUILD_DIR)/statistics.o $(TEST_BUILD_DIR)/outliers.o -o $@
+
+$(BIN_DIR)/test_tokenizer: test/test_tokenizer.f90 $(TEST_BUILD_DIR)/tokenizer.o
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) $< $(TEST_BUILD_DIR)/tokenizer.o -o $@
+
+$(BIN_DIR)/test_parameters: test/test_parameters.f90 $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/parameters.o
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) $< $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/parameters.o -o $@
+
+$(BIN_DIR)/test_environment: test/test_environment.f90 $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/parameters.o $(TEST_BUILD_DIR)/environment.o
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) $< $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/parameters.o $(TEST_BUILD_DIR)/environment.o -o $@
+
+$(BIN_DIR)/test_shell_syntax: test/test_shell_syntax.f90 $(TEST_BUILD_DIR)/shell_syntax.o
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) $< $(TEST_BUILD_DIR)/shell_syntax.o -o $@
+
+$(BIN_DIR)/test_metrics: test/test_metrics.f90 $(TEST_BUILD_DIR)/metrics.o
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) $< $(TEST_BUILD_DIR)/metrics.o -o $@
+
+$(BIN_DIR)/test_cli: test/test_cli.f90 $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/parameters.o $(TEST_BUILD_DIR)/environment.o $(TEST_BUILD_DIR)/metrics.o $(TEST_BUILD_DIR)/cli.o
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) $< $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/parameters.o $(TEST_BUILD_DIR)/environment.o $(TEST_BUILD_DIR)/metrics.o $(TEST_BUILD_DIR)/cli.o -o $@
+
+$(BIN_DIR)/test_posix: test/test_posix.f90 $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/posix.o
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) $< $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/posix.o -o $@
+
+$(BIN_DIR)/test_export: test/test_export.f90 $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/parameters.o $(TEST_BUILD_DIR)/export.o $(TEST_BUILD_DIR)/report.o $(TEST_BUILD_DIR)/metrics.o $(TEST_BUILD_DIR)/string_builder.o
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) $< $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/parameters.o $(TEST_BUILD_DIR)/export.o $(TEST_BUILD_DIR)/report.o $(TEST_BUILD_DIR)/metrics.o $(TEST_BUILD_DIR)/string_builder.o -o $@

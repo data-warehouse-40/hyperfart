@@ -1,0 +1,138 @@
+Sort decision probe for hyperfart increment 11
+==============================================
+
+Recorded: 2026-12-17 (local), before the full scoreboard session at
+2026-12-16T23:01:40Z. Machine load during the total-wall measurement was
+0.28, 0.62, 1.30 (one-, five-, fifteen-minute averages) before and
+0.34, 0.63, 1.30 after.
+
+Probe source path: /tmp/opencode/sort_probe.f90
+Probe source:
+
+program sort_probe
+  use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit
+  use statistics_mod, only: median
+  use outliers_mod, only: count_outliers
+  implicit none
+
+  integer, parameter :: sizes(3) = [10000, 20000, 50000]
+  integer(int64) :: seed
+  integer :: s, i, n, rate, c0, c1, c2, outliers
+  real(real64) :: m, t_median, t_outliers, t_combined
+  real(real64), allocatable :: xs(:)
+
+  call system_clock(count_rate=rate)
+  write(output_unit, '(A,I0)') 'clock_rate=', rate
+
+  do s = 1, size(sizes)
+     n = sizes(s)
+     allocate(xs(n))
+     seed = 123456789_int64
+     do i = 1, n
+        seed = mod(1103515245_int64 * seed + 12345_int64, 2147483648_int64)
+        xs(i) = 1.0_real64 + real(seed, real64) * (100.0_real64 / 2147483648.0_real64)
+     end do
+     call system_clock(c0)
+     m = median(xs)
+     call system_clock(c1)
+     outliers = count_outliers(xs)
+     call system_clock(c2)
+     t_median = real(c1 - c0, real64) / real(rate, real64)
+     t_outliers = real(c2 - c1, real64) / real(rate, real64)
+     t_combined = real(c2 - c0, real64) / real(rate, real64)
+     write(output_unit, '(A,I0,A,F12.6,A,F12.6,A,F12.6,A,ES20.10,A,I0)') &
+          'N=', n, ' median_s=', t_median, ' count_outliers_s=', t_outliers, &
+          ' combined_s=', t_combined, ' median_value=', m, ' outliers=', outliers
+     deallocate(xs)
+  end do
+end program sort_probe
+
+Input: deterministic LCG (seed 123456789, multiplier 1103515245, increment
+12345, modulus 2147483648) mapped to positive real64 values in [1, 101),
+unsorted; outlier count is 0 for these arrays.
+
+Decision rule, fixed before measuring:
+Replace insertion sort in sort_ascending if the probe's combined
+median(xs) + count_outliers(xs) time at N = 20000 is at least 5% of the
+measured total wall of hyperfart --runs 20000 'true', or at least 0.1 s.
+
+BEFORE sort replacement (binary dad667879370b05485b47232e47a9c5d9d4068f983c11ad398fe3fc38f0bec62,
+339928 bytes; build/statistics.o and build/outliers.o from that build):
+
+Compile command:
+cd /tmp/opencode && gfortran -std=f2023 -Wall -Wextra -I /home/hakim/Projects/ai/vibe/hyperfart/build/mod sort_probe.f90 /home/hakim/Projects/ai/vibe/hyperfart/build/statistics.o /home/hakim/Projects/ai/vibe/hyperfart/build/outliers.o -o sort_probe
+compile_exit=0 (0 warnings)
+
+Run commands:
+cd /tmp/opencode && ./sort_probe
+cd /tmp/opencode && ./sort_probe
+
+Run 1 output:
+clock_rate=1000
+N=10000 median_s=    0.032000 count_outliers_s=    0.048000 combined_s=    0.080000 median_value=    5.0533985136E+01 outliers=0
+N=20000 median_s=    0.092000 count_outliers_s=    0.188000 combined_s=    0.280000 median_value=    5.0517291738E+01 outliers=0
+N=50000 median_s=    0.586000 count_outliers_s=    1.159000 combined_s=    1.745000 median_value=    5.0796783528E+01 outliers=0
+
+Run 2 output:
+clock_rate=1000
+N=10000 median_s=    0.023000 count_outliers_s=    0.046000 combined_s=    0.069000 median_value=    5.0533985136E+01 outliers=0
+N=20000 median_s=    0.093000 count_outliers_s=    0.206000 combined_s=    0.299000 median_value=    5.0517291738E+01 outliers=0
+N=50000 median_s=    0.576000 count_outliers_s=    1.152000 combined_s=    1.728000 median_value=    5.0796783528E+01 outliers=0
+
+Both runs have the same order of magnitude and identical median values
+and outlier counts. system_clock count_rate is 1000 Hz (1 ms resolution).
+
+Total wall of hyperfart --runs 20000 'true' (before sort replacement):
+
+Command:
+cd /home/hakim/Projects/ai/vibe/hyperfart && uptime && t0=$(date +%s%N); ./bin/hyperfart --runs 20000 'true' > /tmp/opencode/hyperfart-20000-true.out 2>/tmp/opencode/hyperfart-20000-true.err; rc=$?; t1=$(date +%s%N); echo "exit=$rc start_ns=$t0 end_ns=$t1 wall_ns=$((t1-t0)) wall_s=$(python3 -c "print(($t1-$t0)/1e9)")"
+
+Output:
+ 00:00:27 up 2 days,  6:34,  1 user,  load average: 0,28, 0,62, 1,30
+exit=0 start_ns=1797462027913535331 end_ns=1797462031262719865 wall_ns=3349184534 wall_s=3.349184534
+Command: true
+Mean [s]: 0.000151
+Std. Dev. [s]: 0.000023
+Median [s]: 0.000146
+Min [s]: 0.000133
+Max [s]: 0.001093
+Outliers: 1129
+95% CI [s]: 0.000151 .. 0.000152
+stderr_bytes=0
+ 00:00:31 up 2 days,  6:34,  1 user,  load average: 0,34, 0,63, 1,30
+dad667879370b05485b47232e47a9c5d9d4068f983c11ad398fe3fc38f0bec62  bin/hyperfart
+339928
+
+Rule thresholds:
+5% of total wall = 0.05 * 3.349184534 s = 0.1674592267 s.
+Observed combined N = 20000: 0.280 s (run 1), 0.299 s (run 2).
+Both exceed 0.1674592267 s and also exceed the 0.1 s alternative threshold.
+Decision: replace insertion sort with an O(n log n) pure stable merge sort.
+
+AFTER sort replacement (binary 3782e88b9825f5363677883b7b72643c49949659905b12757ed2c4f973c9feea,
+344024 bytes; build/statistics.o and build/outliers.o from that build):
+
+Compile command:
+cd /tmp/opencode && gfortran -std=f2023 -Wall -Wextra -I /home/hakim/Projects/ai/vibe/hyperfart/build/mod sort_probe.f90 /home/hakim/Projects/ai/vibe/hyperfart/build/statistics.o /home/hakim/Projects/ai/vibe/hyperfart/build/outliers.o -o sort_probe_after
+compile_exit=0 (0 warnings)
+
+Run commands:
+cd /tmp/opencode && ./sort_probe_after
+cd /tmp/opencode && ./sort_probe_after
+
+Run 1 output:
+clock_rate=1000
+N=10000 median_s=    0.001000 count_outliers_s=    0.002000 combined_s=    0.003000 median_value=    5.0533985136E+01 outliers=0
+N=20000 median_s=    0.001000 count_outliers_s=    0.004000 combined_s=    0.005000 median_value=    5.0517291738E+01 outliers=0
+N=50000 median_s=    0.004000 count_outliers_s=    0.009000 combined_s=    0.013000 median_value=    5.0796783528E+01 outliers=0
+
+Run 2 output:
+clock_rate=1000
+N=10000 median_s=    0.001000 count_outliers_s=    0.002000 combined_s=    0.003000 median_value=    5.0533985136E+01 outliers=0
+N=20000 median_s=    0.001000 count_outliers_s=    0.004000 combined_s=    0.005000 median_value=    5.0517291738E+01 outliers=0
+N=50000 median_s=    0.004000 count_outliers_s=    0.009000 combined_s=    0.013000 median_value=    5.0796783528E+01 outliers=0
+
+Median values and outlier counts are identical before and after at all
+three sizes. The post-change times are at or near the 1 ms clock
+resolution, so the ratio is lower-bounded by the resolution; the
+measured reduction at N = 20000 is 0.280 s to 0.005 s (about 56x).

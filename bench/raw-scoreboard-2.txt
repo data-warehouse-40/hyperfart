@@ -1,0 +1,276 @@
+##### trial 1 #####
+=== Section 1: Environment (trial 1) ===
+utc_timestamp: 2026-12-16T20:16:30Z
+uname_srmo: Linux 7.3.8-378.current x86_64 GNU/Linux
+cpu_model: AMD Ryzen 9 9950X3D 16-Core Processor
+nproc: 32
+gfortran_version: GNU Fortran (Solus) 15.2.1 20260604
+hyperfine_version: hyperfine 2.0.0
+hyperfart_version: hyperfart 0.1.0
+uptime_before:  21:16:30 up 2 days,  3:50,  1 user,  load average: 0,24, 0,50, 0,78
+hyperfart_binary: ./bin/hyperfart
+hyperfart_sha256: 1bdb08ddb3dea94d4df8a18e96f1069307926cb30dbf4578f99608fcb8c335d7
+hyperfart_size_bytes: 86296
+hyperfart_library_count: 6
+hyperfart_ldd:
+	linux-vdso.so.1 (0x00007f8a748e3000)
+	libgfortran.so.5 => /usr/lib/libgfortran.so.5 (0x00007f8a74000000)
+	libm.so.6 => /usr/lib/glibc-hwcaps/x86-64-v3/libm.so.6 (0x00007f8a747b2000)
+	libgcc_s.so.1 => /usr/lib/libgcc_s.so.1 (0x00007f8a73fce000)
+	libc.so.6 => /usr/lib/glibc-hwcaps/x86-64-v3/libc.so.6 (0x00007f8a73c00000)
+	/usr/lib64/ld-linux-x86-64.so.2 (0x00007f8a748e5000)
+hyperfine_binary: /usr/bin/hyperfine
+hyperfine_sha256: 196976251aba6ab6b82fbc25f58b53f7bb21c9802af0d31151f2ca2abc25373d
+hyperfine_size_bytes: 1440664
+hyperfine_library_count: 4
+hyperfine_ldd:
+	linux-vdso.so.1 (0x00007fc028a20000)
+	libgcc_s.so.1 => /usr/lib/libgcc_s.so.1 (0x00007fc028863000)
+	libc.so.6 => /usr/lib/glibc-hwcaps/x86-64-v3/libc.so.6 (0x00007fc028600000)
+	/usr/lib64/ld-linux-x86-64.so.2 (0x00007fc028a22000)
+=== Section 2: Startup (trial 1) ===
+Benchmark 1: ./bin/hyperfart --version (50 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    305.5 µs  ±    27.6 µs     281.4 µs  …   419.8 µs
+  Memory         3.5 MiB ±     0.0 MiB      3.5 MiB …     3.5 MiB
+ 
+Benchmark 2: /usr/bin/hyperfine --version (50 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    310.4 µs  ±    19.4 µs     297.2 µs  …   416.0 µs            +1.6%
+  Memory         3.5 MiB ±     0.1 MiB      3.5 MiB …     3.8 MiB           +0.9%
+ 
+=== Section 3: Tool overhead (trial 1) ===
+Benchmark 1: ./bin/hyperfart --runs 50 /bin/true (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time      8.2 ms  ±     0.2 ms       7.9 ms  …     8.7 ms
+  Memory         3.5 MiB ±     0.0 MiB      3.5 MiB …     3.5 MiB
+ 
+Benchmark 2: /usr/bin/hyperfine --runs 50 --warmup 0 /bin/true (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time     11.1 ms  ±     0.2 ms      10.7 ms  …    11.4 ms           +34.8%  (1.3x slower)
+  Memory         3.6 MiB ±     0.1 MiB      3.5 MiB …     3.8 MiB           +1.2%
+ 
+=== Section 4: Known-duration statistics (trial 1) ===
+--- workload: sleep 0.05 (trial 1) ---
+hyperfart_report:
+Command: sleep 0.05
+Mean [s]: 0.050336
+Std. Dev. [s]: 0.000040
+Median [s]: 0.050330
+Min [s]: 0.050281
+Max [s]: 0.050422
+Outliers: 0
+hyperfine_table:
+Benchmark 1: sleep 0.05 (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time     50.5 ms  ±     0.1 ms      50.4 ms  …    50.7 ms
+  Memory         4.1 MiB ±     0.0 MiB      4.1 MiB …     4.2 MiB
+ 
+hyperfine_csv:
+command,time_wall_clock_unit,time_wall_clock_mean,time_wall_clock_stddev,time_wall_clock_median,time_wall_clock_min,time_wall_clock_max,memory_peak_resident_unit,memory_peak_resident_mean,memory_peak_resident_stddev,memory_peak_resident_median,memory_peak_resident_min,memory_peak_resident_max
+sleep 0.05,s,0.050531654450000005,0.00007104679820147784,0.050537243,0.050400997,0.050707607,B,4342579.2,18201.80939993546,4347904,4272128,4354048
+--- workload: sleep 0.10 (trial 1) ---
+hyperfart_report:
+Command: sleep 0.10
+Mean [s]: 0.100421
+Std. Dev. [s]: 0.000064
+Median [s]: 0.100401
+Min [s]: 0.100340
+Max [s]: 0.100568
+Outliers: 0
+hyperfine_table:
+Benchmark 1: sleep 0.10 (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    100.6 ms  ±     0.1 ms     100.5 ms  …   100.9 ms
+  Memory         4.1 MiB ±     0.0 MiB      4.1 MiB …     4.2 MiB
+ 
+hyperfine_csv:
+command,time_wall_clock_unit,time_wall_clock_mean,time_wall_clock_stddev,time_wall_clock_median,time_wall_clock_min,time_wall_clock_max,memory_peak_resident_unit,memory_peak_resident_mean,memory_peak_resident_stddev,memory_peak_resident_median,memory_peak_resident_min,memory_peak_resident_max
+sleep 0.10,s,0.10062542070000002,0.00013768572927737245,0.10059340900000001,0.100493284,0.100917194,B,4347289.6,4655.956302923903,4347904,4333568,4354048
+--- Section 1: Environment end (trial 1) ---
+utc_timestamp_end: 2026-12-16T20:16:37Z
+uptime_after:  21:16:37 up 2 days,  3:50,  1 user,  load average: 0,30, 0,51, 0,78
+##### trial 2 #####
+=== Section 1: Environment (trial 2) ===
+utc_timestamp: 2026-12-16T20:16:37Z
+uname_srmo: Linux 7.3.8-378.current x86_64 GNU/Linux
+cpu_model: AMD Ryzen 9 9950X3D 16-Core Processor
+nproc: 32
+gfortran_version: GNU Fortran (Solus) 15.2.1 20260604
+hyperfine_version: hyperfine 2.0.0
+hyperfart_version: hyperfart 0.1.0
+uptime_before:  21:16:37 up 2 days,  3:50,  1 user,  load average: 0,30, 0,51, 0,78
+hyperfart_binary: ./bin/hyperfart
+hyperfart_sha256: 1bdb08ddb3dea94d4df8a18e96f1069307926cb30dbf4578f99608fcb8c335d7
+hyperfart_size_bytes: 86296
+hyperfart_library_count: 6
+hyperfart_ldd:
+	linux-vdso.so.1 (0x00007f477b122000)
+	libgfortran.so.5 => /usr/lib/libgfortran.so.5 (0x00007f477a800000)
+	libm.so.6 => /usr/lib/glibc-hwcaps/x86-64-v3/libm.so.6 (0x00007f477aff1000)
+	libgcc_s.so.1 => /usr/lib/libgcc_s.so.1 (0x00007f477afbf000)
+	libc.so.6 => /usr/lib/glibc-hwcaps/x86-64-v3/libc.so.6 (0x00007f477a400000)
+	/usr/lib64/ld-linux-x86-64.so.2 (0x00007f477b124000)
+hyperfine_binary: /usr/bin/hyperfine
+hyperfine_sha256: 196976251aba6ab6b82fbc25f58b53f7bb21c9802af0d31151f2ca2abc25373d
+hyperfine_size_bytes: 1440664
+hyperfine_library_count: 4
+hyperfine_ldd:
+	linux-vdso.so.1 (0x00007f35a5bb3000)
+	libgcc_s.so.1 => /usr/lib/libgcc_s.so.1 (0x00007f35a59f6000)
+	libc.so.6 => /usr/lib/glibc-hwcaps/x86-64-v3/libc.so.6 (0x00007f35a5600000)
+	/usr/lib64/ld-linux-x86-64.so.2 (0x00007f35a5bb5000)
+=== Section 2: Startup (trial 2) ===
+Benchmark 1: ./bin/hyperfart --version (50 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    298.9 µs  ±    33.7 µs     275.2 µs  …   478.3 µs
+  Memory         3.5 MiB ±     0.0 MiB      3.5 MiB …     3.5 MiB
+ 
+Benchmark 2: /usr/bin/hyperfine --version (50 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    311.6 µs  ±    23.7 µs     289.8 µs  …   392.8 µs            +4.2%
+  Memory         3.5 MiB ±     0.0 MiB      3.5 MiB …     3.5 MiB            0.0%
+ 
+=== Section 3: Tool overhead (trial 2) ===
+Benchmark 1: ./bin/hyperfart --runs 50 /bin/true (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time      8.1 ms  ±     0.2 ms       7.7 ms  …     8.6 ms
+  Memory         3.4 MiB ±     0.0 MiB      3.4 MiB …     3.4 MiB
+ 
+Benchmark 2: /usr/bin/hyperfine --runs 50 --warmup 0 /bin/true (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time     11.2 ms  ±     0.3 ms      10.7 ms  …    11.7 ms           +37.5%  (1.4x slower)
+  Memory         3.5 MiB ±     0.1 MiB      3.4 MiB …     3.7 MiB           +3.3%
+ 
+=== Section 4: Known-duration statistics (trial 2) ===
+--- workload: sleep 0.05 (trial 2) ---
+hyperfart_report:
+Command: sleep 0.05
+Mean [s]: 0.050340
+Std. Dev. [s]: 0.000035
+Median [s]: 0.050330
+Min [s]: 0.050294
+Max [s]: 0.050415
+Outliers: 0
+hyperfine_table:
+Benchmark 1: sleep 0.05 (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time     50.6 ms  ±     0.1 ms      50.4 ms  …    50.9 ms
+  Memory         4.1 MiB ±     0.1 MiB      3.9 MiB …     4.2 MiB
+ 
+hyperfine_csv:
+command,time_wall_clock_unit,time_wall_clock_mean,time_wall_clock_stddev,time_wall_clock_median,time_wall_clock_min,time_wall_clock_max,memory_peak_resident_unit,memory_peak_resident_mean,memory_peak_resident_stddev,memory_peak_resident_median,memory_peak_resident_min,memory_peak_resident_max
+sleep 0.05,s,0.05056043315000001,0.00010301990115929623,0.0505328565,0.050436357,0.050931986000000005,B,4335820.8,55009.41563960232,4349952,4108288,4374528
+--- workload: sleep 0.10 (trial 2) ---
+hyperfart_report:
+Command: sleep 0.10
+Mean [s]: 0.100486
+Std. Dev. [s]: 0.000148
+Median [s]: 0.100449
+Min [s]: 0.100299
+Max [s]: 0.100768
+Outliers: 0
+hyperfine_table:
+Benchmark 1: sleep 0.10 (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    100.6 ms  ±     0.1 ms     100.5 ms  …   100.7 ms
+  Memory         4.1 MiB ±     0.1 MiB      3.9 MiB …     4.2 MiB
+ 
+hyperfine_csv:
+command,time_wall_clock_unit,time_wall_clock_mean,time_wall_clock_stddev,time_wall_clock_median,time_wall_clock_min,time_wall_clock_max,memory_peak_resident_unit,memory_peak_resident_mean,memory_peak_resident_stddev,memory_peak_resident_median,memory_peak_resident_min,memory_peak_resident_max
+sleep 0.10,s,0.10059586825000003,0.00007307892939315614,0.10059662650000001,0.100454602,0.100715732,B,4323737.6,71754.18236583474,4347904,4112384,4354048
+--- Section 1: Environment end (trial 2) ---
+utc_timestamp_end: 2026-12-16T20:16:44Z
+uptime_after:  21:16:44 up 2 days,  3:50,  1 user,  load average: 0,25, 0,49, 0,77
+##### trial 3 #####
+=== Section 1: Environment (trial 3) ===
+utc_timestamp: 2026-12-16T20:16:44Z
+uname_srmo: Linux 7.3.8-378.current x86_64 GNU/Linux
+cpu_model: AMD Ryzen 9 9950X3D 16-Core Processor
+nproc: 32
+gfortran_version: GNU Fortran (Solus) 15.2.1 20260604
+hyperfine_version: hyperfine 2.0.0
+hyperfart_version: hyperfart 0.1.0
+uptime_before:  21:16:44 up 2 days,  3:50,  1 user,  load average: 0,25, 0,49, 0,77
+hyperfart_binary: ./bin/hyperfart
+hyperfart_sha256: 1bdb08ddb3dea94d4df8a18e96f1069307926cb30dbf4578f99608fcb8c335d7
+hyperfart_size_bytes: 86296
+hyperfart_library_count: 6
+hyperfart_ldd:
+	linux-vdso.so.1 (0x00007f43deb2c000)
+	libgfortran.so.5 => /usr/lib/libgfortran.so.5 (0x00007f43de200000)
+	libm.so.6 => /usr/lib/glibc-hwcaps/x86-64-v3/libm.so.6 (0x00007f43de9fb000)
+	libgcc_s.so.1 => /usr/lib/libgcc_s.so.1 (0x00007f43de9c9000)
+	libc.so.6 => /usr/lib/glibc-hwcaps/x86-64-v3/libc.so.6 (0x00007f43dde00000)
+	/usr/lib64/ld-linux-x86-64.so.2 (0x00007f43deb2e000)
+hyperfine_binary: /usr/bin/hyperfine
+hyperfine_sha256: 196976251aba6ab6b82fbc25f58b53f7bb21c9802af0d31151f2ca2abc25373d
+hyperfine_size_bytes: 1440664
+hyperfine_library_count: 4
+hyperfine_ldd:
+	linux-vdso.so.1 (0x00007f8643593000)
+	libgcc_s.so.1 => /usr/lib/libgcc_s.so.1 (0x00007f86433d6000)
+	libc.so.6 => /usr/lib/glibc-hwcaps/x86-64-v3/libc.so.6 (0x00007f8643000000)
+	/usr/lib64/ld-linux-x86-64.so.2 (0x00007f8643595000)
+=== Section 2: Startup (trial 3) ===
+Benchmark 1: ./bin/hyperfart --version (50 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    296.9 µs  ±    18.7 µs     279.9 µs  …   403.7 µs
+  Memory         3.6 MiB ±     0.0 MiB      3.6 MiB …     3.6 MiB
+ 
+Benchmark 2: /usr/bin/hyperfine --version (50 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    314.3 µs  ±    22.4 µs     290.1 µs  …   388.8 µs            +5.9%
+  Memory         3.6 MiB ±     0.0 MiB      3.6 MiB …     3.6 MiB            0.0%
+ 
+=== Section 3: Tool overhead (trial 3) ===
+Benchmark 1: ./bin/hyperfart --runs 50 /bin/true (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time      8.1 ms  ±     0.2 ms       7.8 ms  …     8.5 ms
+  Memory         3.5 MiB ±     0.0 MiB      3.5 MiB …     3.5 MiB
+ 
+Benchmark 2: /usr/bin/hyperfine --runs 50 --warmup 0 /bin/true (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time     11.1 ms  ±     0.3 ms      10.7 ms  …    11.6 ms           +36.3%  (1.4x slower)
+  Memory         3.5 MiB ±     0.0 MiB      3.5 MiB …     3.7 MiB           +0.4%
+ 
+=== Section 4: Known-duration statistics (trial 3) ===
+--- workload: sleep 0.05 (trial 3) ---
+hyperfart_report:
+Command: sleep 0.05
+Mean [s]: 0.050326
+Std. Dev. [s]: 0.000053
+Median [s]: 0.050311
+Min [s]: 0.050282
+Max [s]: 0.050537
+Outliers: 1
+hyperfine_table:
+Benchmark 1: sleep 0.05 (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time     50.5 ms  ±     0.1 ms      50.4 ms  …    50.7 ms
+  Memory         4.1 MiB ±     0.0 MiB      3.9 MiB …     4.2 MiB
+ 
+hyperfine_csv:
+command,time_wall_clock_unit,time_wall_clock_mean,time_wall_clock_stddev,time_wall_clock_median,time_wall_clock_min,time_wall_clock_max,memory_peak_resident_unit,memory_peak_resident_mean,memory_peak_resident_stddev,memory_peak_resident_median,memory_peak_resident_min,memory_peak_resident_max
+sleep 0.05,s,0.05053289835000001,0.00005944748246564011,0.050520205000000006,0.050408555,0.050673845,B,4329267.2,51218.967434052465,4343808,4120576,4354048
+--- workload: sleep 0.10 (trial 3) ---
+hyperfart_report:
+Command: sleep 0.10
+Mean [s]: 0.100327
+Std. Dev. [s]: 0.000050
+Median [s]: 0.100310
+Min [s]: 0.100282
+Max [s]: 0.100516
+Outliers: 1
+hyperfine_table:
+Benchmark 1: sleep 0.10 (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time    100.5 ms  ±     0.1 ms     100.5 ms  …   100.9 ms
+  Memory         4.1 MiB ±     0.0 MiB      4.1 MiB …     4.2 MiB
+ 
+hyperfine_csv:
+command,time_wall_clock_unit,time_wall_clock_mean,time_wall_clock_stddev,time_wall_clock_median,time_wall_clock_min,time_wall_clock_max,memory_peak_resident_unit,memory_peak_resident_mean,memory_peak_resident_stddev,memory_peak_resident_median,memory_peak_resident_min,memory_peak_resident_max
+sleep 0.10,s,0.1005370958,0.00009401859166681035,0.10050986950000002,0.10047227,0.100909779,B,4347084.8,4427.510855881367,4345856,4333568,4354048
+--- Section 1: Environment end (trial 3) ---
+utc_timestamp_end: 2026-12-16T20:16:51Z
+uptime_after:  21:16:51 up 2 days,  3:50,  1 user,  load average: 0,23, 0,49, 0,77

@@ -1,0 +1,21 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install compiler and python
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gfortran python3
+      - name: Print tool versions
+        run: |
+          gfortran --version
+          python3 --version
+      - name: Build and test
+        run: make clean && make build && make test

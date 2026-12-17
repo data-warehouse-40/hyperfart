@@ -1,0 +1,523 @@
+program hyperfart
+  use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit, error_unit
+  use tokenizer_mod, only: string_t
+  use cli_mod, only: cli_options_t, parse_cli, usage_text, clamp_adjusted_time, &
+                     failure_mode_all_nonzero, failure_mode_codes
+  use environment_mod, only: env_assignment_t
+  use shell_syntax_mod, only: starts_with_assignment, first_unquoted_operator
+  use posix_mod, only: monotonic_seconds, prepared_command_t, prepare_command, &
+                       run_prepared_command, release_command, terminate_process, &
+                       get_process_environment, set_process_environment, &
+                       unset_process_environment
+  use statistics_mod, only: mean, median, sample_stddev, minimum_value, maximum_value, &
+                            mean_ci95, cohens_d
+  use outliers_mod, only: count_outliers
+  use metrics_mod, only: metric_count, metric_wall_clock, metric_cpu, metric_user, &
+                         metric_system, metric_memory_peak_resident
+  use report_mod, only: command_result_t, print_results
+  use export_mod, only: write_json_export, write_csv_export, write_markdown_export, &
+                        current_epoch
+  implicit none
+
+  type :: saved_env_t
+    character(len=:), allocatable :: name
+    character(len=:), allocatable :: value
+    logical :: present = .false.
+  end type saved_env_t
+
+  integer, parameter :: calibration_runs = 50
+
+  type(cli_options_t) :: opts
+  type(prepared_command_t) :: prepared
+  type(prepared_command_t) :: prepared_prepare
+  type(prepared_command_t) :: prepared_setup
+  type(prepared_command_t) :: prepared_conclude
+  type(prepared_command_t) :: prepared_cleanup
+  type(string_t), allocatable :: raw_args(:)
+  type(string_t), allocatable :: shell_command_argv(:)
+  type(string_t), allocatable :: prepare_argv(:)
+  type(string_t), allocatable :: lifecycle_argv(:)
+  type(string_t), allocatable :: default_shell_argv(:)
+  type(command_result_t), allocatable :: results(:)
+  type(saved_env_t), allocatable :: saved_env(:)
+  real(real64), allocatable :: run_metric_samples(:,:)
+  integer, allocatable :: run_exit_codes(:)
+  character(len=:), allocatable :: message
+  character(len=:), allocatable :: shell_operator
+  real(real64) :: t_start, t_end, shell_startup
+  real(real64) :: shell_startup_user, shell_startup_system
+  real(real64) :: run_wall, run_user, run_system, run_cpu, run_rss
+  integer(int64) :: start_epoch
+  logical :: clock_ok, has_prepare, has_setup, has_conclude, has_cleanup
+  logical :: child_valid, accepted_failure
+  integer :: argc, i, cmd_index, run_index, status, spawn_status, metric_index
+  integer :: child_exit_code, stored_code, ignored_failures, primary_metric
+
+  argc = command_argument_count()
+  allocate(raw_args(argc))
+  do i = 1, argc
+     raw_args(i)%s = get_argument(i)
+  end do
+
+  call parse_cli(raw_args, opts, status, message)
+  if (status /= 0) then
+     call exit_with_error(message, 2)
+  end if
+
+  if (opts%show_help) then
+     write(output_unit, '(A)') usage_text()
+     flush(output_unit)
+     call terminate_process(0)
+  end if
+
+  if (opts%show_version) then
+     write(output_unit, '(A)') 'hyperfart 0.1.0'
+     flush(output_unit)
+     call terminate_process(0)
+  end if
+
+  if (.not. opts%shell_mode .and. .not. opts%shell_explicit) then
+     do cmd_index = 1, size(opts%commands)
+        if (starts_with_assignment(opts%commands(cmd_index)%text)) then
+           call exit_with_error("cannot run '" // opts%commands(cmd_index)%text // &
+                "' directly because it starts with a variable assignment" // &
+                new_line('a') // &
+                'Use -S / --shell=default to run it in a shell.', 2)
+        end if
+        shell_operator = first_unquoted_operator(opts%commands(cmd_index)%text)
+        if (len(shell_operator) > 0) then
+           call exit_with_error("command '" // opts%commands(cmd_index)%text // &
+                "' contains unquoted shell syntax ('" // shell_operator // "')" // &
+                new_line('a') // &
+                'Explicitly choose how to execute it:' // new_line('a') // &
+                '  -S / --shell=default  Interpret shell syntax.' // new_line('a') // &
+                "  -N / --shell=none     Run directly, passing '" // shell_operator // &
+                "' as a literal argument.", 2)
+        end if
+     end do
+  end if
+
+  if (opts%runs < 10) then
+     if (opts%runs == 1) then
+        write(error_unit, '(A,I0,A)') 'hyperfart: warning: only ', opts%runs, &
+             ' recorded run; outlier detection may be unreliable below 10 runs'
+     else
+        write(error_unit, '(A,I0,A)') 'hyperfart: warning: only ', opts%runs, &
+             ' recorded runs; outlier detection may be unreliable below 10 runs'
+     end if
+     flush(error_unit)
+  end if
+
+  start_epoch = current_epoch()
+
+  allocate(results(size(opts%commands)))
+  allocate(default_shell_argv(1))
+  default_shell_argv(1)%s = 'sh'
+
+  shell_startup = 0.0_real64
+  shell_startup_user = 0.0_real64
+  shell_startup_system = 0.0_real64
+  if (opts%shell_mode) then
+     call calibrate_shell(opts%shell_argv, shell_startup, shell_startup_user, &
+                           shell_startup_system)
+  end if
+
+  do cmd_index = 1, size(opts%commands)
+     call apply_command_environment(opts%commands(cmd_index)%env, saved_env)
+     if (opts%shell_mode) then
+        call build_shell_command(opts%shell_argv, opts%commands(cmd_index)%text, &
+                                 shell_command_argv)
+        call prepare_command(shell_command_argv, prepared, spawn_status, message)
+     else
+        call prepare_command(opts%commands(cmd_index)%argv, prepared, spawn_status, message)
+     end if
+     if (spawn_status /= 0) then
+        call exit_with_error('command "' // opts%commands(cmd_index)%text // &
+                             '" failed: ' // message, 1)
+     end if
+
+     has_prepare = opts%commands(cmd_index)%has_prepare
+     if (has_prepare) then
+        if (opts%shell_mode) then
+           call build_shell_command(opts%shell_argv, opts%commands(cmd_index)%prepare_text, &
+                                    prepare_argv)
+        else
+           call build_shell_command(default_shell_argv, &
+                                    opts%commands(cmd_index)%prepare_text, prepare_argv)
+        end if
+        call prepare_command(prepare_argv, prepared_prepare, spawn_status, message)
+        if (spawn_status /= 0) then
+           call exit_with_error("preparation command '" // &
+                opts%commands(cmd_index)%prepare_text // "' failed: " // message, 1)
+        end if
+     end if
+
+     has_setup = opts%commands(cmd_index)%has_setup
+     has_conclude = opts%commands(cmd_index)%has_conclude
+     has_cleanup = opts%commands(cmd_index)%has_cleanup
+     if (has_setup) then
+        call prepare_lifecycle_command('setup', opts%commands(cmd_index)%setup_text, &
+                                       prepared_setup)
+     end if
+     if (has_conclude) then
+        call prepare_lifecycle_command('conclusion', opts%commands(cmd_index)%conclude_text, &
+                                       prepared_conclude)
+     end if
+     if (has_cleanup) then
+        call prepare_lifecycle_command('cleanup', opts%commands(cmd_index)%cleanup_text, &
+                                       prepared_cleanup)
+     end if
+
+     if (has_setup) then
+        call run_lifecycle_command('setup', opts%commands(cmd_index)%setup_text, prepared_setup)
+     end if
+
+     do run_index = 1, opts%warmup
+        if (has_prepare) then
+           call run_prepared_command(prepared_prepare, spawn_status, message)
+           if (spawn_status /= 0) then
+              call exit_with_error("preparation command '" // &
+                   opts%commands(cmd_index)%prepare_text // "' failed: " // message, 1)
+           end if
+        end if
+        call run_prepared_command(prepared, spawn_status, message, child_exit_code, &
+                                  child_valid)
+        call handle_child_result(opts%commands(cmd_index)%text, spawn_status, message, &
+                                 child_valid, child_exit_code, accepted_failure, &
+                                 stored_code)
+        if (has_conclude) then
+           call run_lifecycle_command('conclusion', &
+                                      opts%commands(cmd_index)%conclude_text, prepared_conclude)
+        end if
+     end do
+
+     allocate(run_metric_samples(max(opts%runs, 1), metric_count))
+     allocate(run_exit_codes(opts%runs))
+     ignored_failures = 0
+     do run_index = 1, opts%runs
+        if (has_prepare) then
+           call run_prepared_command(prepared_prepare, spawn_status, message)
+           if (spawn_status /= 0) then
+              call exit_with_error("preparation command '" // &
+                   opts%commands(cmd_index)%prepare_text // "' failed: " // message, 1)
+           end if
+        end if
+        t_start = monotonic_seconds(clock_ok)
+        if (.not. clock_ok) then
+           call exit_with_error('clock_gettime(CLOCK_MONOTONIC) failed', 1)
+        end if
+        call run_prepared_command(prepared, spawn_status, message, child_exit_code, &
+                                  child_valid, run_user, run_system, run_rss)
+        t_end = monotonic_seconds(clock_ok)
+        if (.not. clock_ok) then
+           call exit_with_error('clock_gettime(CLOCK_MONOTONIC) failed', 1)
+        end if
+        call handle_child_result(opts%commands(cmd_index)%text, spawn_status, message, &
+                                 child_valid, child_exit_code, accepted_failure, &
+                                 stored_code)
+        if (accepted_failure) ignored_failures = ignored_failures + 1
+        run_exit_codes(run_index) = stored_code
+        run_wall = t_end - t_start
+        if (opts%shell_mode) then
+           run_wall = clamp_adjusted_time(run_wall, shell_startup)
+           run_user = clamp_adjusted_time(run_user, shell_startup_user)
+           run_system = clamp_adjusted_time(run_system, shell_startup_system)
+        end if
+        run_cpu = run_user + run_system
+        run_metric_samples(run_index, metric_wall_clock) = run_wall
+        run_metric_samples(run_index, metric_cpu) = run_cpu
+        run_metric_samples(run_index, metric_user) = run_user
+        run_metric_samples(run_index, metric_system) = run_system
+        run_metric_samples(run_index, metric_memory_peak_resident) = run_rss
+        if (has_conclude) then
+           call run_lifecycle_command('conclusion', &
+                                      opts%commands(cmd_index)%conclude_text, prepared_conclude)
+        end if
+     end do
+     if (has_cleanup) then
+        call run_lifecycle_command('cleanup', opts%commands(cmd_index)%cleanup_text, &
+                                   prepared_cleanup)
+     end if
+     call release_command(prepared)
+     if (has_prepare) call release_command(prepared_prepare)
+     if (has_setup) call release_command(prepared_setup)
+     if (has_conclude) call release_command(prepared_conclude)
+     if (has_cleanup) call release_command(prepared_cleanup)
+     call restore_command_environment(saved_env)
+     if (ignored_failures > 0) then
+        if (ignored_failures == 1) then
+           write(error_unit, '(A)') "hyperfart: warning: ignored 1 failing run " // &
+                "for command '" // opts%commands(cmd_index)%display_text // "'"
+        else
+           write(error_unit, '(A,I0,A)') 'hyperfart: warning: ignored ', &
+                ignored_failures, " failing runs for command '" // &
+                opts%commands(cmd_index)%display_text // "'"
+        end if
+        flush(error_unit)
+     end if
+
+     results(cmd_index)%command_text = opts%commands(cmd_index)%text
+     results(cmd_index)%display_text = opts%commands(cmd_index)%display_text
+     results(cmd_index)%parameters = opts%commands(cmd_index)%parameters
+     do metric_index = 1, metric_count
+        allocate(results(cmd_index)%metrics(metric_index)%samples(opts%runs))
+        results(cmd_index)%metrics(metric_index)%samples = &
+             run_metric_samples(1:opts%runs, metric_index)
+        results(cmd_index)%metrics(metric_index)%mean = &
+             mean(results(cmd_index)%metrics(metric_index)%samples)
+        results(cmd_index)%metrics(metric_index)%stddev = &
+             sample_stddev(results(cmd_index)%metrics(metric_index)%samples)
+        results(cmd_index)%metrics(metric_index)%median = &
+             median(results(cmd_index)%metrics(metric_index)%samples)
+        results(cmd_index)%metrics(metric_index)%minimum = &
+             minimum_value(results(cmd_index)%metrics(metric_index)%samples)
+        results(cmd_index)%metrics(metric_index)%maximum = &
+             maximum_value(results(cmd_index)%metrics(metric_index)%samples)
+        results(cmd_index)%metrics(metric_index)%outliers = &
+             count_outliers(results(cmd_index)%metrics(metric_index)%samples)
+     end do
+     deallocate(run_metric_samples)
+     call move_alloc(run_exit_codes, results(cmd_index)%exit_codes)
+  end do
+
+  primary_metric = opts%metric_selection(1)
+  do i = 1, size(results)
+     call mean_ci95(results(i)%metrics(primary_metric)%samples, &
+                    results(i)%ci_lower, results(i)%ci_upper, results(i)%ci_valid)
+     if (i > 1) then
+        call cohens_d(results(i)%metrics(primary_metric)%samples, &
+                      results(1)%metrics(primary_metric)%samples, &
+                      results(i)%effect_size, results(i)%effect_valid)
+     end if
+  end do
+
+  if (allocated(opts%export_json)) then
+     call write_json_export(results, start_epoch, opts%export_json, status, message, &
+                            primary_metric)
+     if (status /= 0) call exit_with_error(message, 1)
+  end if
+  if (allocated(opts%export_csv)) then
+     call write_csv_export(results, opts%export_csv, status, message, &
+                           opts%metric_selection)
+     if (status /= 0) call exit_with_error(message, 1)
+  end if
+  if (allocated(opts%export_markdown)) then
+     call write_markdown_export(results, opts%export_markdown, status, message, &
+                                primary_metric)
+     if (status /= 0) call exit_with_error(message, 1)
+  end if
+
+  call print_results(results, output_unit, opts%metric_selection)
+  flush(output_unit)
+  call terminate_process(0)
+
+contains
+
+  subroutine prepare_lifecycle_command(kind, command_text, prepared_command)
+    character(len=*), intent(in) :: kind, command_text
+    type(prepared_command_t), intent(inout) :: prepared_command
+    integer :: prep_status
+    character(len=:), allocatable :: prep_message
+
+    if (opts%shell_mode) then
+       call build_shell_command(opts%shell_argv, command_text, lifecycle_argv)
+    else
+       call build_shell_command(default_shell_argv, command_text, lifecycle_argv)
+    end if
+    call prepare_command(lifecycle_argv, prepared_command, prep_status, prep_message)
+    if (prep_status /= 0) then
+       call exit_with_error(kind // " command '" // command_text // "' failed: " // &
+                            prep_message, 1)
+    end if
+  end subroutine prepare_lifecycle_command
+
+  subroutine run_lifecycle_command(kind, command_text, prepared_command)
+    character(len=*), intent(in) :: kind, command_text
+    type(prepared_command_t), intent(in) :: prepared_command
+    integer :: lifecycle_status
+    character(len=:), allocatable :: lifecycle_message
+
+    call run_prepared_command(prepared_command, lifecycle_status, lifecycle_message)
+    if (lifecycle_status /= 0) then
+       call exit_with_error(kind // " command '" // command_text // "' failed: " // &
+                            lifecycle_message, 1)
+    end if
+  end subroutine run_lifecycle_command
+
+  subroutine apply_command_environment(assignments, saved)
+    type(env_assignment_t), intent(in) :: assignments(:)
+    type(saved_env_t), allocatable, intent(out) :: saved(:)
+    character(len=:), allocatable :: original_value
+    logical :: present
+    integer :: j, set_status
+
+    allocate(saved(size(assignments)))
+    do j = 1, size(assignments)
+       saved(j)%name = assignments(j)%name
+       call get_process_environment(assignments(j)%name, original_value, present)
+       saved(j)%present = present
+       saved(j)%value = original_value
+       call set_process_environment(assignments(j)%name, assignments(j)%value, set_status)
+       if (set_status /= 0) then
+          call exit_with_error("cannot set environment variable '" // &
+               assignments(j)%name // "'", 1)
+       end if
+    end do
+  end subroutine apply_command_environment
+
+  subroutine restore_command_environment(saved)
+    type(saved_env_t), intent(in) :: saved(:)
+    integer :: j, restore_status
+
+    do j = size(saved), 1, -1
+       if (saved(j)%present) then
+          call set_process_environment(saved(j)%name, saved(j)%value, restore_status)
+       else
+          call unset_process_environment(saved(j)%name, restore_status)
+       end if
+       if (restore_status /= 0) then
+          write(error_unit, '(A)') "hyperfart: warning: cannot restore environment " // &
+               "variable '" // saved(j)%name // "'"
+          flush(error_unit)
+       end if
+    end do
+  end subroutine restore_command_environment
+
+  subroutine handle_child_result(command_text, run_status, run_message, child_valid_in, &
+                                 child_code, accepted_failure_out, stored_exit_code)
+    character(len=*), intent(in) :: command_text, run_message
+    integer, intent(in) :: run_status, child_code
+    logical, intent(in) :: child_valid_in
+    logical, intent(out) :: accepted_failure_out
+    integer, intent(out) :: stored_exit_code
+
+    accepted_failure_out = .false.
+    stored_exit_code = 0
+    if (run_status == 0) return
+    if (.not. child_valid_in) then
+       call exit_with_error('command "' // command_text // '" failed: ' // run_message, 1)
+    end if
+    if (child_code == 0) then
+       call exit_with_error('command "' // command_text // '" failed: ' // run_message, 1)
+    end if
+    select case (opts%failure_mode)
+    case (failure_mode_all_nonzero)
+       accepted_failure_out = .true.
+       stored_exit_code = child_code
+    case (failure_mode_codes)
+       if (child_code >= 0) then
+          if (failure_code_listed(child_code, opts%failure_codes)) then
+             accepted_failure_out = .true.
+             stored_exit_code = child_code
+          else
+             call exit_with_error('command "' // command_text // '" failed: ' // &
+                                  run_message, 1)
+          end if
+       else
+          call exit_with_error('command "' // command_text // '" failed: ' // run_message, 1)
+       end if
+    case default
+       call exit_with_error('command "' // command_text // '" failed: ' // run_message, 1)
+    end select
+  end subroutine handle_child_result
+
+  pure function failure_code_listed(code, codes) result(listed)
+    integer, intent(in) :: code, codes(:)
+    logical :: listed
+    integer :: j
+
+    listed = .false.
+    do j = 1, size(codes)
+       if (codes(j) == code) then
+          listed = .true.
+          return
+       end if
+    end do
+  end function failure_code_listed
+
+  subroutine calibrate_shell(shell_argv, startup, startup_user, startup_system)
+    type(string_t), intent(in) :: shell_argv(:)
+    real(real64), intent(out) :: startup, startup_user, startup_system
+    type(string_t), allocatable :: argv(:)
+    type(prepared_command_t) :: calibration_command
+    real(real64) :: sum_time, sum_user, sum_system, t0, t1, cal_user, cal_system
+    logical :: ok
+    integer :: k, calibration_status
+    character(len=:), allocatable :: calibration_message
+
+    allocate(argv(0))
+    call build_shell_command(shell_argv, '', argv)
+    call prepare_command(argv, calibration_command, calibration_status, calibration_message)
+    if (calibration_status /= 0) then
+       call exit_with_error('shell calibration failed: ' // calibration_message, 1)
+    end if
+    sum_time = 0.0_real64
+    sum_user = 0.0_real64
+    sum_system = 0.0_real64
+    cal_user = 0.0_real64
+    cal_system = 0.0_real64
+    do k = 1, calibration_runs
+       t0 = monotonic_seconds(ok)
+       if (.not. ok) then
+          call exit_with_error('clock_gettime(CLOCK_MONOTONIC) failed', 1)
+       end if
+       call run_prepared_command(calibration_command, calibration_status, &
+                                 calibration_message, user_seconds=cal_user, &
+                                 system_seconds=cal_system)
+       t1 = monotonic_seconds(ok)
+       if (.not. ok) then
+          call exit_with_error('clock_gettime(CLOCK_MONOTONIC) failed', 1)
+       end if
+       if (calibration_status /= 0) then
+          call exit_with_error('shell calibration failed: ' // calibration_message, 1)
+       end if
+       sum_time = sum_time + (t1 - t0)
+       sum_user = sum_user + cal_user
+       sum_system = sum_system + cal_system
+    end do
+    call release_command(calibration_command)
+    startup = sum_time / real(calibration_runs, real64)
+    startup_user = sum_user / real(calibration_runs, real64)
+    startup_system = sum_system / real(calibration_runs, real64)
+  end subroutine calibrate_shell
+
+  subroutine build_shell_command(shell_argv, command_text, argv)
+    type(string_t), intent(in) :: shell_argv(:)
+    character(len=*), intent(in) :: command_text
+    type(string_t), allocatable, intent(out) :: argv(:)
+    integer :: k, n
+
+    n = size(shell_argv)
+    allocate(argv(n + 2))
+    do k = 1, n
+       argv(k)%s = shell_argv(k)%s
+    end do
+    argv(n + 1)%s = '-c'
+    argv(n + 2)%s = command_text
+  end subroutine build_shell_command
+
+  function get_argument(index) result(arg)
+    integer, intent(in) :: index
+    character(len=:), allocatable :: arg
+    integer :: length, arg_status
+
+    call get_command_argument(index, length=length, status=arg_status)
+    if (arg_status /= 0) then
+       allocate(character(len=0) :: arg)
+       return
+    end if
+    allocate(character(len=length) :: arg)
+    call get_command_argument(index, arg)
+  end function get_argument
+
+  subroutine exit_with_error(err_message, code)
+    character(len=*), intent(in) :: err_message
+    integer, intent(in) :: code
+
+    write(error_unit, '(A)') 'hyperfart: ' // err_message
+    flush(error_unit)
+    flush(output_unit)
+    call terminate_process(code)
+  end subroutine exit_with_error
+
+end program hyperfart

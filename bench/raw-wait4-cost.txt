@@ -1,0 +1,110 @@
+=== Environment ===
+utc_timestamp: 2026-12-17T07:52:08Z
+uname_srmo: Linux 7.3.8-378.current x86_64 GNU/Linux
+cpu_model: AMD Ryzen 9 9950X3D 16-Core Processor
+nproc: 32
+gfortran_version: GNU Fortran (Solus) 15.2.1 20260604
+hyperfine_version: hyperfine 2.0.0
+hyperfine_binary: /usr/bin/hyperfine
+hyperfine_sha256: 196976251aba6ab6b82fbc25f58b53f7bb21c9802af0d31151f2ca2abc25373d
+hyperfine_size_bytes: 1440664
+current_binary: ./bin/hyperfart
+current_sha256: 2743a8937825db97c314ee2d1d7a6caa5de73afd19683b3fc6ad1a0e18e0fef3
+current_size_bytes: 445144
+old_binary: /tmp/opencode/hyperfart-130a9c41
+old_sha256: 130a9c411f15ddffae8720b81b781ab639e04ed0f3a1a291a87b2ae1ec7ecb24
+old_size_bytes: 424008
+uptime_before:  08:52:08 up 2 days, 15:26,  1 user,  load average: 0,39, 0,29, 1,07
+##### trial 1 #####
+trial 1 utc_timestamp: 2026-12-17T07:52:08Z
+trial 1 uptime_before:  08:52:08 up 2 days, 15:26,  1 user,  load average: 0,39, 0,29, 1,07
+trial 1 order: A B C
+trial 1 hyperfine_table:
+Benchmark 1: /tmp/opencode/hyperfart-130a9c41 --runs 50 /bin/true (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time      8.7 ms  ±     0.2 ms       8.5 ms  …     9.2 ms
+  Memory         3.3 MiB ±     0.0 MiB      3.3 MiB …     3.3 MiB
+ 
+Benchmark 2: ./bin/hyperfart --runs 50 /bin/true (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time      8.8 ms  ±     0.3 ms       8.4 ms  …     9.5 ms            +0.7%
+  Memory         3.3 MiB ±     0.0 MiB      3.3 MiB …     3.4 MiB           +0.1%
+ 
+Benchmark 3: ./bin/hyperfart --metrics time_wall_clock --runs 50 /bin/true (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time      8.7 ms  ±     0.3 ms       8.2 ms  …     9.3 ms             0.0%
+  Memory         3.3 MiB ±     0.0 MiB      3.3 MiB …     3.3 MiB            0.0%
+ 
+trial 1 hyperfine_csv:
+command,time_wall_clock_unit,time_wall_clock_mean,time_wall_clock_stddev,time_wall_clock_median,time_wall_clock_min,time_wall_clock_max,memory_peak_resident_unit,memory_peak_resident_mean,memory_peak_resident_stddev,memory_peak_resident_median,memory_peak_resident_min,memory_peak_resident_max
+/tmp/opencode/hyperfart-130a9c41 --runs 50 /bin/true,s,0.008734750400000001,0.00019664732580900138,0.008708905,0.008491990000000001,0.009185238,B,3423436.8,12856.89418827195,3420160,3420160,3477504
+./bin/hyperfart --runs 50 /bin/true,s,0.008794235299999998,0.0002962249894546017,0.008743175,0.008372621,0.009485558,B,3428147.2,26125.153343493537,3420160,3420160,3534848
+./bin/hyperfart --metrics time_wall_clock --runs 50 /bin/true,s,0.00873486285,0.0002654862826281486,0.008777805,0.008205561,0.009252788000000001,B,3423027.2,12822.508210174794,3420160,3420160,3477504
+trial 1 hyperfine_csv_rows:
+/tmp/opencode/hyperfart-130a9c41 --runs 50 /bin/true,s,0.008734750400000001,0.00019664732580900138,0.008708905,0.008491990000000001,0.009185238,B,3423436.8,12856.89418827195,3420160,3420160,3477504
+./bin/hyperfart --runs 50 /bin/true,s,0.008794235299999998,0.0002962249894546017,0.008743175,0.008372621,0.009485558,B,3428147.2,26125.153343493537,3420160,3420160,3534848
+./bin/hyperfart --metrics time_wall_clock --runs 50 /bin/true,s,0.00873486285,0.0002654862826281486,0.008777805,0.008205561,0.009252788000000001,B,3423027.2,12822.508210174794,3420160,3420160,3477504
+trial 1 utc_timestamp_end: 2026-12-17T07:52:09Z
+trial 1 uptime_after:  08:52:09 up 2 days, 15:26,  1 user,  load average: 0,39, 0,29, 1,07
+##### trial 2 #####
+trial 2 utc_timestamp: 2026-12-17T07:52:09Z
+trial 2 uptime_before:  08:52:09 up 2 days, 15:26,  1 user,  load average: 0,39, 0,29, 1,07
+trial 2 order: C B A
+trial 2 hyperfine_table:
+Benchmark 1: ./bin/hyperfart --metrics time_wall_clock --runs 50 /bin/true (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time      8.6 ms  ±     0.3 ms       8.2 ms  …     9.4 ms
+  Memory         3.6 MiB ±     0.0 MiB      3.6 MiB …     3.6 MiB
+ 
+Benchmark 2: ./bin/hyperfart --runs 50 /bin/true (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time      8.5 ms  ±     0.2 ms       8.3 ms  …     9.0 ms            -1.0%
+  Memory         3.6 MiB ±     0.0 MiB      3.6 MiB …     3.6 MiB            0.0%
+ 
+Benchmark 3: /tmp/opencode/hyperfart-130a9c41 --runs 50 /bin/true (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time      8.5 ms  ±     0.1 ms       8.2 ms  …     8.7 ms            -1.4%
+  Memory         3.6 MiB ±     0.0 MiB      3.6 MiB …     3.6 MiB            0.0%
+ 
+trial 2 hyperfine_csv:
+command,time_wall_clock_unit,time_wall_clock_mean,time_wall_clock_stddev,time_wall_clock_median,time_wall_clock_min,time_wall_clock_max,memory_peak_resident_unit,memory_peak_resident_mean,memory_peak_resident_stddev,memory_peak_resident_median,memory_peak_resident_min,memory_peak_resident_max
+./bin/hyperfart --metrics time_wall_clock --runs 50 /bin/true,s,0.008596861649999999,0.00025385719735300744,0.008536055,0.008221871,0.009401139000000001,B,3817472,0,3817472,3817472,3817472
+./bin/hyperfart --runs 50 /bin/true,s,0.008507543400000001,0.00017823422662340184,0.008462855,0.008291741,0.008962499,B,3817472,0,3817472,3817472,3817472
+/tmp/opencode/hyperfart-130a9c41 --runs 50 /bin/true,s,0.008478773549999999,0.0001408328533439458,0.008516055500000001,0.008180541000000001,0.008653880000000001,B,3817472,0,3817472,3817472,3817472
+trial 2 hyperfine_csv_rows:
+./bin/hyperfart --metrics time_wall_clock --runs 50 /bin/true,s,0.008596861649999999,0.00025385719735300744,0.008536055,0.008221871,0.009401139000000001,B,3817472,0,3817472,3817472,3817472
+./bin/hyperfart --runs 50 /bin/true,s,0.008507543400000001,0.00017823422662340184,0.008462855,0.008291741,0.008962499,B,3817472,0,3817472,3817472,3817472
+/tmp/opencode/hyperfart-130a9c41 --runs 50 /bin/true,s,0.008478773549999999,0.0001408328533439458,0.008516055500000001,0.008180541000000001,0.008653880000000001,B,3817472,0,3817472,3817472,3817472
+trial 2 utc_timestamp_end: 2026-12-17T07:52:09Z
+trial 2 uptime_after:  08:52:09 up 2 days, 15:26,  1 user,  load average: 0,39, 0,29, 1,07
+##### trial 3 #####
+trial 3 utc_timestamp: 2026-12-17T07:52:09Z
+trial 3 uptime_before:  08:52:09 up 2 days, 15:26,  1 user,  load average: 0,39, 0,29, 1,07
+trial 3 order: B A C
+trial 3 hyperfine_table:
+Benchmark 1: ./bin/hyperfart --runs 50 /bin/true (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time      8.7 ms  ±     0.3 ms       8.3 ms  …     9.6 ms
+  Memory         3.6 MiB ±     0.0 MiB      3.6 MiB …     3.6 MiB
+ 
+Benchmark 2: /tmp/opencode/hyperfart-130a9c41 --runs 50 /bin/true (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time      8.8 ms  ±     0.3 ms       8.3 ms  …     9.4 ms            +0.9%
+  Memory         3.6 MiB ±     0.0 MiB      3.6 MiB …     3.6 MiB            0.0%
+ 
+Benchmark 3: ./bin/hyperfart --metrics time_wall_clock --runs 50 /bin/true (20 runs)
+                mean     ±       σ          min     …     max
+  Wall Time      8.8 ms  ±     0.3 ms       8.5 ms  …     9.9 ms            +0.9%
+  Memory         3.6 MiB ±     0.0 MiB      3.6 MiB …     3.6 MiB            0.0%
+ 
+trial 3 hyperfine_csv:
+command,time_wall_clock_unit,time_wall_clock_mean,time_wall_clock_stddev,time_wall_clock_median,time_wall_clock_min,time_wall_clock_max,memory_peak_resident_unit,memory_peak_resident_mean,memory_peak_resident_stddev,memory_peak_resident_median,memory_peak_resident_min,memory_peak_resident_max
+./bin/hyperfart --runs 50 /bin/true,s,0.0086776101,0.00028031287891510395,0.0086549,0.008290971000000001,0.009552298,B,3792896,0,3792896,3792896,3792896
+/tmp/opencode/hyperfart-130a9c41 --runs 50 /bin/true,s,0.008753526349999999,0.0002561174690624916,0.008695845,0.00834227,0.009396619,B,3792896,0,3792896,3792896,3792896
+./bin/hyperfart --metrics time_wall_clock --runs 50 /bin/true,s,0.008757068350000001,0.0003065839971690207,0.008708025000000001,0.008463660000000001,0.009861867,B,3792896,0,3792896,3792896,3792896
+trial 3 hyperfine_csv_rows:
+./bin/hyperfart --runs 50 /bin/true,s,0.0086776101,0.00028031287891510395,0.0086549,0.008290971000000001,0.009552298,B,3792896,0,3792896,3792896,3792896
+/tmp/opencode/hyperfart-130a9c41 --runs 50 /bin/true,s,0.008753526349999999,0.0002561174690624916,0.008695845,0.00834227,0.009396619,B,3792896,0,3792896,3792896,3792896
+./bin/hyperfart --metrics time_wall_clock --runs 50 /bin/true,s,0.008757068350000001,0.0003065839971690207,0.008708025000000001,0.008463660000000001,0.009861867,B,3792896,0,3792896,3792896,3792896
+trial 3 utc_timestamp_end: 2026-12-17T07:52:10Z
+trial 3 uptime_after:  08:52:10 up 2 days, 15:26,  1 user,  load average: 0,39, 0,29, 1,07

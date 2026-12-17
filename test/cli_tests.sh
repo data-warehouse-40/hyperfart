@@ -1,0 +1,2186 @@
+#!/bin/sh
+set -u
+
+BIN=${1:-./bin/hyperfart}
+failures=0
+
+pass() {
+    printf 'ok: %s\n' "$1"
+}
+
+fail() {
+    printf 'FAIL: %s\n' "$1" >&2
+    failures=$((failures + 1))
+}
+
+check_eq() {
+    label=$1
+    expected=$2
+    actual=$3
+    if [ "$expected" = "$actual" ]; then
+        pass "$label"
+    else
+        fail "$label (expected [$expected], got [$actual])"
+    fi
+}
+
+# --version prints exact text and exits 0
+version_out=$("$BIN" --version 2>/dev/null)
+version_rc=$?
+check_eq "--version exit code" 0 "$version_rc"
+check_eq "--version output" "hyperfart 0.1.0" "$version_out"
+
+# --help exits 0 and prints usage
+help_out=$("$BIN" --help 2>/dev/null)
+help_rc=$?
+check_eq "--help exit code" 0 "$help_rc"
+case "$help_out" in
+    *"Usage: hyperfart"*) pass "--help prints usage" ;;
+    *) fail "--help prints usage" ;;
+esac
+
+# unknown option: exit 2, message on stderr
+err=$("$BIN" --bogus true 2>&1 >/dev/null)
+rc=$?
+check_eq "unknown option exit code" 2 "$rc"
+if [ -n "$err" ]; then pass "unknown option writes stderr"; else fail "unknown option writes stderr"; fi
+
+# missing option value: exit 2
+"$BIN" --runs >/dev/null 2>&1
+check_eq "missing --runs value exit code" 2 "$?"
+"$BIN" -r >/dev/null 2>&1
+check_eq "missing -r value exit code" 2 "$?"
+
+# runs must be >= 1
+"$BIN" --runs 0 true >/dev/null 2>&1
+check_eq "runs 0 exit code" 2 "$?"
+
+# no command: exit 2
+"$BIN" >/dev/null 2>&1
+check_eq "no command exit code" 2 "$?"
+
+# failing command: exit 1 and stderr message
+err=$("$BIN" 'false' 2>&1 >/dev/null)
+rc=$?
+check_eq "false command exit code" 1 "$rc"
+if [ -n "$err" ]; then pass "false command writes stderr"; else fail "false command writes stderr"; fi
+
+# successful benchmark: exit 0, report fields, mean in range
+out=$("$BIN" --runs 5 -w 1 'sleep 0.05' 2>/dev/null)
+rc=$?
+check_eq "benchmark exit code" 0 "$rc"
+case "$out" in
+    *"Command: sleep 0.05"*) pass "benchmark prints command line" ;;
+    *) fail "benchmark prints command line" ;;
+esac
+case "$out" in
+    *"Outliers:"*) pass "benchmark prints Outliers line" ;;
+    *) fail "benchmark prints Outliers line" ;;
+esac
+if printf '%s\n' "$out" | grep -Eq '^Mean \[s\]: [0-9]+\.[0-9]{6}$'; then
+    pass "benchmark Mean line has six decimals and a leading zero"
+else
+    fail "benchmark Mean line has six decimals and a leading zero"
+fi
+if printf '%s\n' "$out" | grep -Eq '^Outliers: [0-9]+$'; then
+    pass "benchmark Outliers line is an integer"
+else
+    fail "benchmark Outliers line is an integer"
+fi
+mean=$(printf '%s\n' "$out" | awk -F': ' '/^Mean \[s\]:/ {print $2; exit}')
+if awk -v m="$mean" 'BEGIN { exit !(m + 0 >= 0.045 && m + 0 <= 0.2) }'; then
+    pass "benchmark mean in [0.045, 0.2] (mean=$mean)"
+else
+    fail "benchmark mean in [0.045, 0.2] (mean=$mean)"
+fi
+
+# two commands: second mean greater than first
+out=$("$BIN" --runs 5 'sleep 0.05' 'sleep 0.10' 2>/dev/null)
+rc=$?
+check_eq "two-command exit code" 0 "$rc"
+means=$(printf '%s\n' "$out" | awk -F': ' '/^Mean \[s\]:/ {print $2}')
+first=$(printf '%s\n' "$means" | sed -n '1p')
+second=$(printf '%s\n' "$means" | sed -n '2p')
+if awk -v a="$first" -v b="$second" 'BEGIN { exit !(b + 0 > a + 0) }'; then
+    pass "two-command second mean > first (first=$first second=$second)"
+else
+    fail "two-command second mean > first (first=$first second=$second)"
+fi
+
+# environment inheritance checks
+env_out=$(HYPERFART_TEST_ENV=hyperfart-env-value "$BIN" --runs 1 \
+    '/usr/bin/printenv HYPERFART_TEST_ENV' 2>/dev/null)
+env_rc=$?
+if [ "$env_rc" -eq 0 ] && printf '%s\n' "$env_out" | grep -Fxq 'hyperfart-env-value'; then
+    pass "environment passes HYPERFART_TEST_ENV to child"
+else
+    fail "environment passes HYPERFART_TEST_ENV to child (exit $env_rc)"
+fi
+
+path_out=$("$BIN" --runs 1 '/usr/bin/printenv PATH' 2>/dev/null)
+path_rc=$?
+path_line=$(printf '%s\n' "$path_out" | sed -n '1p')
+if [ "$path_rc" -eq 0 ] && [ "$path_line" = "${PATH:-}" ]; then
+    pass "environment passes PATH to child"
+else
+    fail "environment passes PATH to child (exit $path_rc, got [$path_line])"
+fi
+
+if [ "${HOME+x}" = x ]; then
+    home_out=$("$BIN" --runs 1 '/usr/bin/printenv HOME' 2>/dev/null)
+    home_rc=$?
+    home_line=$(printf '%s\n' "$home_out" | sed -n '1p')
+    if [ "$home_rc" -eq 0 ] && [ "$home_line" = "$HOME" ]; then
+        pass "environment passes HOME to child"
+    else
+        fail "environment passes HOME to child (exit $home_rc, got [$home_line])"
+    fi
+else
+    printf 'skip: HOME unset in test environment\n'
+fi
+
+unset HYPERFART_TEST_ABSENT
+absent_err=$("$BIN" --runs 1 '/usr/bin/printenv HYPERFART_TEST_ABSENT' \
+    2>&1 >/dev/null)
+absent_rc=$?
+if [ "$absent_rc" -eq 1 ] && [ -n "$absent_err" ]; then
+    pass "missing environment variable stays absent in child"
+else
+    fail "missing environment variable stays absent in child (exit $absent_rc)"
+fi
+
+# export checks
+tmpdir=$(mktemp -d) || exit 1
+trap 'rm -rf "$tmpdir"' 0 1 2 15
+
+export_out=$("$BIN" --runs 2 --warmup 1 \
+    --export-json "$tmpdir/out.json" \
+    --export-csv "$tmpdir/out.csv" \
+    --export-markdown "$tmpdir/out.md" \
+    'sleep 0.01' 'sleep 0.02' 2>"$tmpdir/export.err")
+export_rc=$?
+check_eq "export two-command exit code" 0 "$export_rc"
+case "$export_out" in
+    *"Command: sleep 0.01"*"Command: sleep 0.02"*) pass "export report still printed" ;;
+    *) fail "export report still printed" ;;
+esac
+
+if python3 - "$tmpdir/out.json" "$(uname -s)" "$(uname -m)" <<'PY'
+import datetime
+import json
+import math
+import sys
+
+path, expected_os, expected_arch = sys.argv[1:4]
+with open(path, newline='') as handle:
+    doc = json.load(handle)
+if list(doc.keys()) != ['schema_version', 'metadata', 'primary_metric', 'results']:
+    raise SystemExit('top-level keys differ: %r' % (list(doc.keys()),))
+if doc['schema_version'] != 2:
+    raise SystemExit('schema_version is not 2')
+metadata = doc['metadata']
+if set(metadata.keys()) != {'hyperfart_version', 'start_time', 'platform'}:
+    raise SystemExit('metadata keys differ: %r' % (sorted(metadata.keys()),))
+if metadata['hyperfart_version'] != '0.1.0':
+    raise SystemExit('hyperfart_version differs')
+start_time = metadata['start_time']
+try:
+    stamp = datetime.datetime.strptime(start_time, '%Y-%m-%dT%H:%M:%SZ').replace(
+        tzinfo=datetime.timezone.utc)
+except ValueError as exc:
+    raise SystemExit('start_time format invalid: %s' % exc)
+now = datetime.datetime.now(datetime.timezone.utc)
+if abs((now - stamp).total_seconds()) > 120:
+    raise SystemExit('start_time outside 120 seconds of now')
+platform = metadata['platform']
+if set(platform.keys()) != {'os', 'architecture'}:
+    raise SystemExit('platform keys differ: %r' % (sorted(platform.keys()),))
+if platform.get('os') != expected_os:
+    raise SystemExit('platform.os differs: %r' % (platform.get('os'),))
+if platform.get('architecture') != expected_arch:
+    raise SystemExit('platform.architecture differs: %r' % (platform.get('architecture'),))
+if doc['primary_metric'] != 'time_wall_clock':
+    raise SystemExit('primary_metric differs')
+metric_names = ['time_wall_clock', 'time_cpu', 'time_user', 'time_system',
+                'memory_peak_resident']
+time_metrics = {'time_wall_clock', 'time_cpu', 'time_user', 'time_system'}
+results = doc['results']
+if [entry['command'] for entry in results] != ['sleep 0.01', 'sleep 0.02']:
+    raise SystemExit('result commands differ')
+for result in results:
+    if list(result.keys()) != ['command', 'measurements', 'summary']:
+        raise SystemExit('result keys differ')
+    measurements = result['measurements']
+    if len(measurements) != 2:
+        raise SystemExit('measurement count is not 2')
+    samples = {name: [] for name in metric_names}
+    for measurement in measurements:
+        if list(measurement.keys()) != metric_names + ['exit_code']:
+            raise SystemExit('measurement keys differ: %r' % (list(measurement.keys()),))
+        for name in metric_names:
+            metric = measurement[name]
+            if list(metric.keys()) != ['value', 'unit']:
+                raise SystemExit('%s keys differ' % name)
+            expected_unit = 'second' if name in time_metrics else 'byte'
+            if metric['unit'] != expected_unit:
+                raise SystemExit('%s unit is not %s' % (name, expected_unit))
+            value = metric['value']
+            if not isinstance(value, (int, float)):
+                raise SystemExit('%s value is not numeric' % name)
+            if name == 'time_wall_clock' and value <= 0:
+                raise SystemExit('time_wall_clock value is not positive')
+            if name in time_metrics and value < 0:
+                raise SystemExit('%s value is negative' % name)
+            if name == 'memory_peak_resident' and value <= 0:
+                raise SystemExit('memory_peak_resident value is not positive')
+            samples[name].append(float(value))
+        if measurement['exit_code'] != 0:
+            raise SystemExit('exit_code is not 0')
+    for measurement in measurements:
+        cpu = measurement['time_cpu']['value']
+        user = measurement['time_user']['value']
+        system = measurement['time_system']['value']
+        if not math.isclose(float(cpu), float(user) + float(system),
+                            rel_tol=1e-9, abs_tol=1e-12):
+            raise SystemExit('time_cpu is not time_user + time_system')
+    summary = result['summary']
+    if list(summary.keys()) != metric_names:
+        raise SystemExit('summary metric keys differ: %r' % (list(summary.keys()),))
+    expected_keys = {'unit', 'count', 'mean', 'stddev', 'median', 'min', 'max'}
+    for name in metric_names:
+        metric_summary = summary[name]
+        if set(metric_summary.keys()) != expected_keys:
+            raise SystemExit('summary keys differ for %s: %r' % (
+                name, sorted(metric_summary.keys())))
+        expected_unit = 'second' if name in time_metrics else 'byte'
+        if metric_summary['unit'] != expected_unit:
+            raise SystemExit('summary unit differs for %s' % name)
+        if metric_summary['count'] != 2:
+            raise SystemExit('summary count differs for %s' % name)
+        if metric_summary['stddev'] is None:
+            raise SystemExit('stddev is null for count 2 (%s)' % name)
+        values = samples[name]
+        mean = sum(values) / len(values)
+        ordered = sorted(values)
+        median = (ordered[0] + ordered[1]) / 2.0
+        stddev = math.sqrt(sum((value - mean) ** 2 for value in values) / (len(values) - 1))
+        for field, expected in [('mean', mean), ('stddev', stddev), ('median', median),
+                                ('min', min(values)), ('max', max(values))]:
+            actual = metric_summary[field]
+            if not isinstance(actual, (int, float)):
+                raise SystemExit('summary %s is not numeric for %s' % (field, name))
+            if not math.isclose(actual, expected, rel_tol=1e-9, abs_tol=1e-12):
+                raise SystemExit('summary %s mismatch for %s: %r vs %r' % (
+                    field, name, actual, expected))
+PY
+then
+    pass "export JSON structure and values"
+else
+    fail "export JSON structure and values"
+fi
+
+if python3 - "$tmpdir/out.csv" "$tmpdir/out.json" <<'PY'
+import csv
+import json
+import math
+import sys
+
+csv_path, json_path = sys.argv[1:3]
+with open(csv_path, newline='') as handle:
+    rows = list(csv.reader(handle))
+header = ['command',
+          'time_wall_clock_unit', 'time_wall_clock_mean',
+          'time_wall_clock_stddev', 'time_wall_clock_median',
+          'time_wall_clock_min', 'time_wall_clock_max',
+          'memory_peak_resident_unit', 'memory_peak_resident_mean',
+          'memory_peak_resident_stddev', 'memory_peak_resident_median',
+          'memory_peak_resident_min', 'memory_peak_resident_max']
+if not rows or rows[0] != header:
+    raise SystemExit('CSV header differs: %r' % (rows[0] if rows else None,))
+if len(rows) != 3:
+    raise SystemExit('CSV row count is not 2')
+with open(json_path, newline='') as handle:
+    doc = json.load(handle)
+for row, result in zip(rows[1:], doc['results']):
+    if len(row) != 13:
+        raise SystemExit('CSV row column count is not 13')
+    if row[0] != result['command'] or row[1] != 's' or row[7] != 'B':
+        raise SystemExit('CSV command or unit differs')
+    wall = result['summary']['time_wall_clock']
+    memory = result['summary']['memory_peak_resident']
+    for index, name in [(2, 'mean'), (3, 'stddev'), (4, 'median'), (5, 'min'), (6, 'max')]:
+        actual = float(row[index])
+        if not math.isclose(actual, wall[name], rel_tol=1e-9, abs_tol=1e-12):
+            raise SystemExit('CSV wall %s mismatch' % name)
+    for index, name in [(8, 'mean'), (9, 'stddev'), (10, 'median'), (11, 'min'), (12, 'max')]:
+        actual = float(row[index])
+        if not math.isclose(actual, memory[name], rel_tol=1e-9, abs_tol=1e-12):
+            raise SystemExit('CSV memory %s mismatch' % name)
+PY
+then
+    pass "export CSV matches JSON header and rows"
+else
+    fail "export CSV matches JSON header and rows"
+fi
+
+if python3 - "$tmpdir/out.md" <<'PY'
+import re
+import sys
+
+path = sys.argv[1]
+with open(path, newline='') as handle:
+    text = handle.read()
+if not text.endswith('\n') or text.endswith('\n\n'):
+    raise SystemExit('Markdown final newline is wrong')
+lines = text.splitlines()
+if len(lines) != 4:
+    raise SystemExit('Markdown line count is not 4')
+if not re.match(r'^\| Command \| Mean Wall Time \[[^\]]+\] \| Change \| Factor \|$', lines[0]):
+    raise SystemExit('Markdown header differs: %r' % lines[0])
+if lines[1] != '|:---|---:|---:|:---|':
+    raise SystemExit('Markdown divider differs')
+for line in lines[2:]:
+    cells = [cell.strip() for cell in line.strip('|').split('|')]
+    if len(cells) != 4:
+        raise SystemExit('Markdown row cell count is not 4')
+    if not cells[0].startswith('`'):
+        raise SystemExit('Markdown command cell is not backtick-wrapped')
+first_cells = [cell.strip() for cell in lines[2].strip('|').split('|')]
+if first_cells[2] != '' or first_cells[3] != '':
+    raise SystemExit('Markdown first row Change or Factor is not empty')
+second_cells = [cell.strip() for cell in lines[3].strip('|').split('|')]
+if not re.match(r'^[+-][0-9]+\.[0-9]%$', second_cells[2]):
+    raise SystemExit('Markdown Change format differs: %r' % second_cells[2])
+if 'x slower' not in second_cells[3]:
+    raise SystemExit('Markdown Factor does not contain x slower: %r' % second_cells[3])
+PY
+then
+    pass "export Markdown structure and change/factor"
+else
+    fail "export Markdown structure and change/factor"
+fi
+
+"$BIN" --runs 1 --export-json "$tmpdir/one.json" --export-csv "$tmpdir/one.csv" \
+    --export-markdown "$tmpdir/one.md" 'sleep 0.001' >/dev/null 2>&1
+one_rc=$?
+if [ "$one_rc" -eq 0 ] && python3 - "$tmpdir/one.json" "$tmpdir/one.csv" "$tmpdir/one.md" <<'PY'
+import csv
+import json
+import sys
+
+json_path, csv_path, md_path = sys.argv[1:4]
+with open(json_path, newline='') as handle:
+    doc = json.load(handle)
+summary = doc['results'][0]['summary']['time_wall_clock']
+if summary['count'] != 1 or summary['stddev'] is not None:
+    raise SystemExit('JSON single-run stddev is not null')
+with open(csv_path, newline='') as handle:
+    rows = list(csv.reader(handle))
+if len(rows) != 2 or rows[1][3] != '':
+    raise SystemExit('CSV single-run stddev field is not empty')
+with open(md_path, newline='') as handle:
+    text = handle.read()
+if '±' in text:
+    raise SystemExit('Markdown single-run row contains plus-minus')
+row_cells = [cell.strip() for cell in text.splitlines()[2].strip('|').split('|')]
+if not row_cells[0].startswith('`sleep 0.001`'):
+    raise SystemExit('Markdown single-run command differs')
+PY
+then
+    pass "export single-run N=1 stddev null, empty, no plus-minus"
+else
+    fail "export single-run N=1 stddev null, empty, no plus-minus"
+fi
+
+check_export_usage() {
+    label=$1
+    shift
+    err=$("$@" 2>&1 >/dev/null)
+    rc=$?
+    if [ "$rc" -eq 2 ] && [ -n "$err" ]; then
+        pass "$label"
+    else
+        fail "$label (exit $rc)"
+    fi
+}
+
+check_export_usage "export missing value exits 2 with stderr" "$BIN" --export-json
+check_export_usage "export empty value exits 2 with stderr" "$BIN" --export-json '' true
+check_export_usage "export dash value exits 2 with stderr" "$BIN" --export-json - true
+check_export_usage "export duplicate option exits 2 with stderr" "$BIN" \
+    --export-json "$tmpdir/a.json" --export-json "$tmpdir/b.json" true
+
+help_out=$("$BIN" --help 2>/dev/null)
+if printf '%s\n' "$help_out" | grep -Fq -- '--export-json' && \
+   printf '%s\n' "$help_out" | grep -Fq -- '--export-csv' && \
+   printf '%s\n' "$help_out" | grep -Fq -- '--export-markdown'; then
+    pass "export options listed in help"
+else
+    fail "export options listed in help"
+fi
+
+export_error=$("$BIN" --runs 1 --export-json "$tmpdir/missing-dir/out.json" true 2>&1 >/dev/null)
+export_error_rc=$?
+if [ "$export_error_rc" -eq 1 ] && printf '%s\n' "$export_error" | grep -Fq 'cannot write export file'; then
+    pass "export unwritable path exits 1 with diagnostic"
+else
+    fail "export unwritable path exits 1 with diagnostic (exit $export_error_rc)"
+fi
+
+fresh="$tmpdir/fresh"
+mkdir "$fresh"
+"$BIN" --runs 1 --export-json "$fresh/out.json" --export-csv "$fresh/out.csv" \
+    --export-markdown "$fresh/out.md" 'false' >/dev/null 2>"$tmpdir/false.err"
+false_rc=$?
+if [ "$false_rc" -eq 1 ] && [ -s "$tmpdir/false.err" ] && [ -z "$(ls -A "$fresh")" ]; then
+    pass "failing command leaves no export files"
+else
+    fail "failing command leaves no export files (exit $false_rc)"
+fi
+
+# shell mode checks
+shell_mean_out=$("$BIN" -S --runs 5 --warmup 1 'sleep 0.05 && sleep 0.05' 2>/dev/null)
+shell_mean_rc=$?
+check_eq "shell mode compound command exit code" 0 "$shell_mean_rc"
+shell_mean=$(printf '%s\n' "$shell_mean_out" | awk -F': ' '/^Mean \[s\]:/ {print $2; exit}')
+if awk -v m="$shell_mean" 'BEGIN { exit !(m + 0 >= 0.08 && m + 0 <= 0.2) }'; then
+    pass "shell mode compound sleep mean in [0.08, 0.2] (mean=$shell_mean)"
+else
+    fail "shell mode compound sleep mean in [0.08, 0.2] (mean=$shell_mean)"
+fi
+
+shell_printf_out=$("$BIN" -S --runs 1 'printf "shell:%s\n" "$((1+2))"' 2>/dev/null)
+shell_printf_rc=$?
+if [ "$shell_printf_rc" -eq 0 ] && printf '%s\n' "$shell_printf_out" | grep -Fxq 'shell:3'; then
+    pass "-S executes shell arithmetic and printf"
+else
+    fail "-S executes shell arithmetic and printf (exit $shell_printf_rc)"
+fi
+
+append_file="$tmpdir/shell-append-lines"
+: > "$append_file"
+"$BIN" -S --warmup 2 --runs 3 "echo x >> $append_file" >/dev/null 2>&1
+append_rc=$?
+append_lines=$(wc -l < "$append_file" | tr -d ' ')
+if [ "$append_rc" -eq 0 ] && [ "$append_lines" = "5" ]; then
+    pass "shell mode warmup and runs execute redirection (lines=$append_lines)"
+else
+    fail "shell mode warmup and runs execute redirection (exit $append_rc, lines=$append_lines)"
+fi
+
+logsh="$tmpdir/logsh"
+logsh_log="$tmpdir/logsh.log"
+cat > "$logsh" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$LOGSH_FILE"
+exec /bin/sh "$@"
+SH
+chmod +x "$logsh"
+LOGSH_FILE="$logsh_log" "$BIN" --shell "$logsh" --warmup 1 --runs 2 'true' >/dev/null 2>&1
+logsh_rc=$?
+if [ "$logsh_rc" -eq 0 ] && python3 - "$logsh_log" <<'PY'
+import sys
+
+with open(sys.argv[1]) as handle:
+    lines = handle.read().splitlines()
+if len(lines) != 53:
+    raise SystemExit('shell wrapper log line count is %d' % len(lines))
+for index, line in enumerate(lines, 1):
+    if index <= 50:
+        if line != '-c ':
+            raise SystemExit('calibration line %d is %r' % (index, line))
+    elif line != '-c true':
+        raise SystemExit('benchmark line %d is %r' % (index, line))
+PY
+then
+    pass "shell calibration runs 50 empty commands then warmup and 2 runs"
+else
+    fail "shell calibration runs 50 empty commands then warmup and 2 runs (exit $logsh_rc)"
+fi
+
+calc_cmd="printf '%s\\n' \"\$((1+2))\""
+default_out=$("$BIN" --shell=default --runs 1 "$calc_cmd" 2>/dev/null)
+default_rc=$?
+if [ "$default_rc" -eq 0 ] && printf '%s\n' "$default_out" | grep -Fxq '3'; then
+    pass "--shell=default executes shell syntax"
+else
+    fail "--shell=default executes shell syntax (exit $default_rc)"
+fi
+
+none_out=$("$BIN" --shell none --runs 1 "$calc_cmd" 2>/dev/null)
+none_rc=$?
+if [ "$none_rc" -eq 0 ] && printf '%s\n' "$none_out" | grep -Fq '$((1+2))' && \
+   ! printf '%s\n' "$none_out" | grep -Fxq '3'; then
+    pass "--shell none passes shell syntax as literal arguments"
+else
+    fail "--shell none passes shell syntax as literal arguments (exit $none_rc)"
+fi
+
+n_out=$("$BIN" -N --runs 1 "$calc_cmd" 2>/dev/null)
+n_rc=$?
+if [ "$n_rc" -eq 0 ] && printf '%s\n' "$n_out" | grep -Fq '$((1+2))' && \
+   ! printf '%s\n' "$n_out" | grep -Fxq '3'; then
+    pass "-N passes shell syntax as literal arguments"
+else
+    fail "-N passes shell syntax as literal arguments (exit $n_rc)"
+fi
+
+n_env_out=$(HYPERFART_TEST_ENV=hyperfart-n-value "$BIN" -N --runs 1 \
+    '/usr/bin/printenv HYPERFART_TEST_ENV' 2>/dev/null)
+n_env_rc=$?
+if [ "$n_env_rc" -eq 0 ] && printf '%s\n' "$n_env_out" | grep -Fxq 'hyperfart-n-value'; then
+    pass "-N direct execution inherits environment"
+else
+    fail "-N direct execution inherits environment (exit $n_env_rc)"
+fi
+
+s_calc_out=$("$BIN" -S --runs 1 "$calc_cmd" 2>/dev/null)
+s_calc_rc=$?
+if [ "$s_calc_rc" -eq 0 ] && printf '%s\n' "$s_calc_out" | grep -Fxq '3'; then
+    pass "-S evaluates arithmetic command to 3"
+else
+    fail "-S evaluates arithmetic command to 3 (exit $s_calc_rc)"
+fi
+
+bad_shell_err=$("$BIN" --shell /nonexistent-shell --runs 1 true 2>&1 >/dev/null)
+bad_shell_rc=$?
+if [ "$bad_shell_rc" -eq 1 ] && \
+   printf '%s\n' "$bad_shell_err" | grep -Fq 'shell calibration failed'; then
+    pass "missing shell fails calibration with exit 1 and stderr"
+else
+    fail "missing shell fails calibration with exit 1 and stderr (exit $bad_shell_rc)"
+fi
+
+missing_err=$("$BIN" -S --runs 1 '/nonexistent-command' 2>&1 >/dev/null)
+missing_rc=$?
+if [ "$missing_rc" -eq 1 ] && [ -n "$missing_err" ]; then
+    pass "-S missing command exits 1 with stderr"
+else
+    fail "-S missing command exits 1 with stderr (exit $missing_rc)"
+fi
+
+exit3_err=$("$BIN" -S --runs 1 'exit 3' 2>&1 >/dev/null)
+exit3_rc=$?
+if [ "$exit3_rc" -eq 1 ] && \
+   printf '%s\n' "$exit3_err" | grep -Fq 'exited with status 3' && \
+   printf '%s\n' "$exit3_err" | grep -Fq 'command "exit 3"'; then
+    pass "-S exit 3 exits 1 with command text and exited status 3"
+else
+    fail "-S exit 3 exits 1 with command text and exited status 3 (exit $exit3_rc)"
+fi
+
+shell_json="$tmpdir/shell.json"
+wall_before=$(date +%s.%N)
+"$BIN" -S --runs 2 --export-json "$shell_json" 'sleep 0.01 && true' >/dev/null 2>&1
+shell_export_rc=$?
+wall_after=$(date +%s.%N)
+if [ "$shell_export_rc" -eq 0 ] && python3 - "$shell_json" "$wall_before" "$wall_after" <<'PY'
+import json
+import math
+import sys
+
+path, before, after = sys.argv[1:4]
+wall = float(after) - float(before)
+with open(path, newline='') as handle:
+    doc = json.load(handle)
+if list(doc.keys()) != ['schema_version', 'metadata', 'primary_metric', 'results']:
+    raise SystemExit('shell export top-level keys differ')
+if doc['schema_version'] != 2:
+    raise SystemExit('shell export schema_version is not 2')
+metadata = doc['metadata']
+if set(metadata.keys()) != {'hyperfart_version', 'start_time', 'platform'}:
+    raise SystemExit('shell export metadata keys differ')
+platform = metadata['platform']
+if set(platform.keys()) != {'os', 'architecture'}:
+    raise SystemExit('shell export platform keys differ')
+if doc['primary_metric'] != 'time_wall_clock':
+    raise SystemExit('shell export primary_metric differs')
+metric_names = ['time_wall_clock', 'time_cpu', 'time_user', 'time_system',
+                'memory_peak_resident']
+time_metrics = {'time_wall_clock', 'time_cpu', 'time_user', 'time_system'}
+results = doc['results']
+if len(results) != 1 or results[0]['command'] != 'sleep 0.01 && true':
+    raise SystemExit('shell export command differs')
+result = results[0]
+if list(result.keys()) != ['command', 'measurements', 'summary']:
+    raise SystemExit('shell export result keys differ')
+measurements = result['measurements']
+if len(measurements) != 2:
+    raise SystemExit('shell export measurement count is not 2')
+samples = {name: [] for name in metric_names}
+for measurement in measurements:
+    if list(measurement.keys()) != metric_names + ['exit_code']:
+        raise SystemExit('shell export measurement keys differ')
+    for name in metric_names:
+        metric = measurement[name]
+        expected_unit = 'second' if name in time_metrics else 'byte'
+        if list(metric.keys()) != ['value', 'unit'] or metric['unit'] != expected_unit:
+            raise SystemExit('shell export %s unit differs' % name)
+        value = metric['value']
+        if not isinstance(value, (int, float)):
+            raise SystemExit('shell export %s value is not numeric' % name)
+        if name == 'time_wall_clock':
+            if value <= 0 or value > wall:
+                raise SystemExit('shell export wall out of range: %r wall=%r' % (value, wall))
+        elif name in time_metrics:
+            if value < 0:
+                raise SystemExit('shell export %s value is negative' % name)
+        elif value <= 0:
+            raise SystemExit('shell export memory value is not positive')
+        samples[name].append(float(value))
+    cpu = float(measurement['time_cpu']['value'])
+    user = float(measurement['time_user']['value'])
+    system = float(measurement['time_system']['value'])
+    if not math.isclose(cpu, user + system, rel_tol=1e-9, abs_tol=1e-12):
+        raise SystemExit('shell export cpu is not user + system')
+    if measurement['exit_code'] != 0:
+        raise SystemExit('shell export exit_code is not 0')
+summary = result['summary']
+if list(summary.keys()) != metric_names:
+    raise SystemExit('shell export summary keys differ')
+for name in metric_names:
+    metric_summary = summary[name]
+    if set(metric_summary.keys()) != {'unit', 'count', 'mean', 'stddev', 'median', 'min', 'max'}:
+        raise SystemExit('shell export summary inner keys differ for %s' % name)
+    expected_unit = 'second' if name in time_metrics else 'byte'
+    if metric_summary['unit'] != expected_unit or metric_summary['count'] != 2:
+        raise SystemExit('shell export summary unit or count differs for %s' % name)
+    expected_mean = sum(samples[name]) / len(samples[name])
+    if not math.isclose(metric_summary['mean'], expected_mean,
+                        rel_tol=1e-9, abs_tol=1e-12):
+        raise SystemExit('shell export summary mean differs for %s' % name)
+PY
+then
+    pass "shell mode export JSON schema and adjusted measurements"
+else
+    fail "shell mode export JSON schema and adjusted measurements (exit $shell_export_rc)"
+fi
+
+start_json="$tmpdir/start.json"
+epoch_before=$(date +%s.%N)
+"$BIN" --runs 1 --warmup 0 --export-json "$start_json" 'sleep 1' >/dev/null 2>&1
+start_capture_rc=$?
+epoch_after=$(date +%s.%N)
+if [ "$start_capture_rc" -eq 0 ] && python3 - "$start_json" "$epoch_before" "$epoch_after" <<'PY'
+import datetime
+import json
+import sys
+
+path, before, after = sys.argv[1:4]
+before = float(before)
+after = float(after)
+with open(path, newline='') as handle:
+    doc = json.load(handle)
+stamp = doc['metadata']['start_time']
+epoch = datetime.datetime.strptime(stamp, '%Y-%m-%dT%H:%M:%SZ').replace(
+    tzinfo=datetime.timezone.utc).timestamp()
+if after - epoch < 0.5:
+    raise SystemExit('start_time is less than 0.5 s before completion: %r' % (after - epoch,))
+if after - epoch > 5.0:
+    raise SystemExit('start_time is more than 5 s before completion: %r' % (after - epoch,))
+if abs(epoch - before) > 5.0:
+    raise SystemExit('start_time is more than 5 s from session start: %r' % (epoch - before,))
+PY
+then
+    pass "JSON start_time is captured before benchmark"
+else
+    fail "JSON start_time is captured before benchmark (exit $start_capture_rc)"
+fi
+
+guard_err=$("$BIN" 'rm -rf cache/ && ./my_command' 2>&1 >/dev/null)
+guard_rc=$?
+if [ "$guard_rc" -eq 2 ] && \
+   printf '%s\n' "$guard_err" | grep -Fq "unquoted shell syntax ('&&')" && \
+   printf '%s\n' "$guard_err" | grep -Fq -- '-S / --shell=default' && \
+   printf '%s\n' "$guard_err" | grep -Fq -- '-N / --shell=none' && \
+   printf '%s\n' "$guard_err" | grep -Fq "passing '&&' as a literal argument"; then
+    pass "default direct unquoted operator exits 2 with guidance"
+else
+    fail "default direct unquoted operator exits 2 with guidance (exit $guard_rc)"
+fi
+
+assign_err=$("$BIN" 'A=1 echo hi' 2>&1 >/dev/null)
+assign_rc=$?
+if [ "$assign_rc" -eq 2 ] && \
+   printf '%s\n' "$assign_err" | grep -Fq 'variable assignment' && \
+   printf '%s\n' "$assign_err" | grep -Fq -- '-S / --shell=default'; then
+    pass "default direct leading assignment exits 2 with guidance"
+else
+    fail "default direct leading assignment exits 2 with guidance (exit $assign_rc)"
+fi
+
+n_literal_out=$("$BIN" -N --runs 1 'echo hello && echo world' 2>/dev/null)
+n_literal_rc=$?
+if [ "$n_literal_rc" -eq 0 ] && \
+   printf '%s\n' "$n_literal_out" | grep -Fxq 'hello && echo world'; then
+    pass "-N bypasses guard and passes operator literally"
+else
+    fail "-N bypasses guard and passes operator literally (exit $n_literal_rc)"
+fi
+
+none_literal_out=$("$BIN" --shell=none --runs 1 'echo hello && echo world' 2>/dev/null)
+none_literal_rc=$?
+if [ "$none_literal_rc" -eq 0 ] && \
+   printf '%s\n' "$none_literal_out" | grep -Fxq 'hello && echo world'; then
+    pass "--shell=none bypasses guard and passes operator literally"
+else
+    fail "--shell=none bypasses guard and passes operator literally (exit $none_literal_rc)"
+fi
+
+shell_interpreted_out=$("$BIN" -S --runs 1 'echo hello && echo world' 2>/dev/null)
+shell_interpreted_rc=$?
+if [ "$shell_interpreted_rc" -eq 0 ] && \
+   printf '%s\n' "$shell_interpreted_out" | grep -Fxq 'hello' && \
+   printf '%s\n' "$shell_interpreted_out" | grep -Fxq 'world' && \
+   ! printf '%s\n' "$shell_interpreted_out" | grep -Fxq 'hello && echo world'; then
+    pass "-S guard bypass executes shell interpretation"
+else
+    fail "-S guard bypass executes shell interpretation (exit $shell_interpreted_rc)"
+fi
+
+quoted_out=$("$BIN" --runs 1 'echo "a && b"' 2>/dev/null)
+quoted_rc=$?
+if [ "$quoted_rc" -eq 0 ] && printf '%s\n' "$quoted_out" | grep -Fxq 'a && b'; then
+    pass "default direct accepts quoted operator"
+else
+    fail "default direct accepts quoted operator (exit $quoted_rc)"
+fi
+
+escaped_out=$("$BIN" --runs 1 'echo \&\&' 2>/dev/null)
+escaped_rc=$?
+if [ "$escaped_rc" -eq 0 ] && printf '%s\n' "$escaped_out" | grep -Fxq '&&'; then
+    pass "default direct accepts escaped operator"
+else
+    fail "default direct accepts escaped operator (exit $escaped_rc)"
+fi
+
+attached_out=$("$BIN" --runs 1 'echo hello>out' 2>/dev/null)
+attached_rc=$?
+if [ "$attached_rc" -eq 0 ] && \
+   printf '%s\n' "$attached_out" | grep -Fxq 'hello>out'; then
+    pass "default direct accepts attached operator"
+else
+    fail "default direct accepts attached operator (exit $attached_rc)"
+fi
+
+guard_json="$tmpdir/guard.json"
+"$BIN" --runs 1 --export-json "$guard_json" 'true && true' >/dev/null 2>&1
+guard_export_rc=$?
+if [ "$guard_export_rc" -eq 2 ] && [ ! -e "$guard_json" ]; then
+    pass "guard failure creates no export file"
+else
+    fail "guard failure creates no export file (exit $guard_export_rc)"
+fi
+
+guard_help_out=$("$BIN" --help 'a && b' 2>/dev/null)
+guard_help_rc=$?
+if [ "$guard_help_rc" -eq 0 ] && \
+   printf '%s\n' "$guard_help_out" | grep -Fq 'Usage: hyperfart'; then
+    pass "--help bypasses guard"
+else
+    fail "--help bypasses guard (exit $guard_help_rc)"
+fi
+
+report_out_file="$tmpdir/report.out"
+report_err="$tmpdir/report.err"
+"$BIN" --runs 10 --warmup 1 'sleep 0.02' 'sleep 0.04' > "$report_out_file" 2> "$report_err"
+report_rc=$?
+if [ "$report_rc" -eq 0 ] && ! grep -Fq 'warning: only' "$report_err" && \
+   python3 - "$report_out_file" <<'PY'
+import re
+import sys
+
+text = open(sys.argv[1]).read()
+lines = text.splitlines()
+sections = []
+current = None
+for line in lines:
+    if line.startswith('Command: '):
+        current = {'command': line, 'lines': []}
+        sections.append(current)
+    elif current is None:
+        if line.strip():
+            raise SystemExit('report line before first Command: %r' % line)
+    else:
+        current['lines'].append(line)
+if len(sections) != 2:
+    raise SystemExit('expected 2 command sections, got %d' % len(sections))
+if [section['command'] for section in sections] != ['Command: sleep 0.02', 'Command: sleep 0.04']:
+    raise SystemExit('command section order differs: %r' % ([s['command'] for s in sections],))
+
+ci_re = re.compile(r'^95% CI \[s\]: ([-0-9]+\.[0-9]{6}) \.\. ([-0-9]+\.[0-9]{6})$')
+mean_re = re.compile(r'^Mean \[s\]: ([0-9]+\.[0-9]{6})$')
+effect_re = re.compile(r"^Effect size vs first \(Cohen's d\): ([+-][0-9]+\.[0-9]{2})$")
+int_re = re.compile(r'^(Mean|Std\. Dev\.|Median|Min|Max) \[B\]: ([0-9]+)$')
+
+def one_line(block, prefix, label):
+    matches = [line for line in block if line.startswith(prefix)]
+    if len(matches) != 1:
+        raise SystemExit('%s line count is %d' % (label, len(matches)))
+    return matches[0]
+
+for index, section in enumerate(sections, 1):
+    block = section['lines']
+    if 'Wall Time [s]:' not in block or 'Memory Peak Resident [B]:' not in block:
+        raise SystemExit('section %d missing metric heading' % index)
+    wall_start = block.index('Wall Time [s]:')
+    mem_start = block.index('Memory Peak Resident [B]:')
+    if wall_start >= mem_start:
+        raise SystemExit('section %d wall block is not before memory block' % index)
+    wall_lines = [line for line in block[wall_start + 1:mem_start] if line.strip()]
+    mem_lines = [line for line in block[mem_start + 1:] if line.strip()]
+    expected_wall = 7 + (1 if index > 1 else 0)
+    if len(wall_lines) != expected_wall:
+        raise SystemExit('section %d wall line count is %d' % (index, len(wall_lines)))
+    if len(mem_lines) != 6:
+        raise SystemExit('section %d memory line count is %d' % (index, len(mem_lines)))
+
+    ci_line = one_line(wall_lines, '95% CI [s]:', 'wall CI')
+    match = ci_re.match(ci_line)
+    if not match:
+        raise SystemExit('section %d CI format differs: %r' % (index, ci_line))
+    lower = float(match.group(1))
+    upper = float(match.group(2))
+    mean_line = one_line(wall_lines, 'Mean [s]:', 'wall Mean')
+    mean_match = mean_re.match(mean_line)
+    if not mean_match:
+        raise SystemExit('section %d Mean format differs' % index)
+    mean = float(mean_match.group(1))
+    if not (lower <= mean <= upper):
+        raise SystemExit('section %d CI does not bracket mean' % index)
+    if abs((lower + upper) / 2.0 - mean) > 2e-6:
+        raise SystemExit('section %d CI is not symmetric around mean' % index)
+    for prefix in ['Std. Dev. [s]:', 'Median [s]:', 'Min [s]:', 'Max [s]:']:
+        one_line(wall_lines, prefix, 'wall ' + prefix)
+    outliers_line = one_line(wall_lines, 'Outliers:', 'wall Outliers')
+    if not re.match(r'^Outliers: [0-9]+$', outliers_line):
+        raise SystemExit('wall Outliers format differs')
+    effects = [line for line in wall_lines if line.startswith("Effect size vs first (Cohen's d):")]
+    if index == 1:
+        if effects:
+            raise SystemExit('first section has an effect line')
+    else:
+        if len(effects) != 1:
+            raise SystemExit('second section effect line count is %d' % len(effects))
+        effect_match = effect_re.match(effects[0])
+        if not effect_match:
+            raise SystemExit('second section effect format differs: %r' % effects[0])
+        if float(effect_match.group(1)) <= 0:
+            raise SystemExit('second section effect is not positive: %r' % effects[0])
+
+    if any(line.startswith('95% CI') or line.startswith('Effect size') for line in mem_lines):
+        raise SystemExit('memory block has CI or effect line')
+    mem_mean_line = one_line(mem_lines, 'Mean [B]:', 'memory Mean')
+    mem_match = int_re.match(mem_mean_line)
+    if not mem_match or int(mem_match.group(2)) <= 0:
+        raise SystemExit('memory Mean format or positivity differs: %r' % mem_mean_line)
+    for prefix in ['Std. Dev. [B]:', 'Median [B]:', 'Min [B]:', 'Max [B]:']:
+        line = one_line(mem_lines, prefix, 'memory ' + prefix)
+        if not int_re.match(line):
+            raise SystemExit('memory value format differs: %r' % line)
+    outliers = one_line(mem_lines, 'Outliers:', 'memory Outliers')
+    if not re.match(r'^Outliers: [0-9]+$', outliers):
+        raise SystemExit('memory Outliers format differs: %r' % outliers)
+PY
+then
+    pass "report CI and Cohen's d lines with 10 runs"
+else
+    fail "report CI and Cohen's d lines with 10 runs (exit $report_rc)"
+fi
+
+low_out_file="$tmpdir/low.out"
+low_err="$tmpdir/low.err"
+"$BIN" --runs 1 'true' 'true' > "$low_out_file" 2> "$low_err"
+low_rc=$?
+if [ "$low_rc" -eq 0 ] && \
+   grep -Fq 'hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs' "$low_err" && \
+   [ "$(grep -c 'warning: only' "$low_err")" = "1" ] && \
+   python3 - "$low_out_file" <<'PY'
+import sys
+
+text = open(sys.argv[1]).read()
+lines = text.splitlines()
+sections = []
+current = None
+for line in lines:
+    if line.startswith('Command: '):
+        current = {'command': line, 'lines': []}
+        sections.append(current)
+    elif current is None:
+        if line.strip():
+            raise SystemExit('report line before first Command: %r' % line)
+    else:
+        current['lines'].append(line)
+if len(sections) != 2:
+    raise SystemExit('expected 2 command sections, got %d' % len(sections))
+for index, section in enumerate(sections, 1):
+    block = section['lines']
+    if 'Wall Time [s]:' not in block or 'Memory Peak Resident [B]:' not in block:
+        raise SystemExit('section %d missing metric heading' % index)
+    wall_start = block.index('Wall Time [s]:')
+    mem_start = block.index('Memory Peak Resident [B]:')
+    if wall_start >= mem_start:
+        raise SystemExit('section %d wall block order differs' % index)
+    wall_lines = [line for line in block[wall_start + 1:mem_start] if line.strip()]
+    mem_lines = [line for line in block[mem_start + 1:] if line.strip()]
+    ci_lines = [line for line in wall_lines if line.startswith('95% CI [s]:')]
+    if ci_lines != ['95% CI [s]: N/A']:
+        raise SystemExit('section %d CI is not N/A: %r' % (index, ci_lines))
+    effects = [line for line in wall_lines if line.startswith("Effect size vs first (Cohen's d):")]
+    if index == 1:
+        if effects:
+            raise SystemExit('first section has an effect line')
+    elif effects != ["Effect size vs first (Cohen's d): N/A"]:
+        raise SystemExit('second section effect is not N/A: %r' % effects)
+    if any(line.startswith('95% CI') or line.startswith('Effect size') for line in mem_lines):
+        raise SystemExit('memory block has CI or effect line')
+    if not any(line.startswith('Mean [B]: ') for line in mem_lines):
+        raise SystemExit('memory block missing Mean line')
+PY
+then
+    pass "runs 1 warning and N/A CI and effect lines"
+else
+    fail "runs 1 warning and N/A CI and effect lines (exit $low_rc)"
+fi
+
+"$BIN" --runs 9 'true' >/dev/null 2> "$tmpdir/runs9.err"
+runs9_rc=$?
+"$BIN" --runs 10 'true' >/dev/null 2> "$tmpdir/runs10.err"
+runs10_rc=$?
+if [ "$runs9_rc" -eq 0 ] && \
+   grep -Fq 'hyperfart: warning: only 9 recorded runs; outlier detection may be unreliable below 10 runs' "$tmpdir/runs9.err" && \
+   [ "$runs10_rc" -eq 0 ] && ! grep -Fq 'warning: only' "$tmpdir/runs10.err"; then
+    pass "low-run warning appears at 9 runs and not at 10 runs"
+else
+    fail "low-run warning appears at 9 runs and not at 10 runs (exit $runs9_rc/$runs10_rc)"
+fi
+
+"$BIN" --runs 1 --help > "$tmpdir/help1.out" 2> "$tmpdir/help1.err"
+help1_rc=$?
+if [ "$help1_rc" -eq 0 ] && grep -Fq 'Usage: hyperfart' "$tmpdir/help1.out" && \
+   ! grep -Fq 'warning: only' "$tmpdir/help1.err"; then
+    pass "--help does not print low-run warning"
+else
+    fail "--help does not print low-run warning (exit $help1_rc)"
+fi
+
+guard_low_err=$("$BIN" --runs 1 'true && true' 2>&1 >/dev/null)
+guard_low_rc=$?
+guard_low_lines=$(printf '%s\n' "$guard_low_err" | wc -l | tr -d ' ')
+if [ "$guard_low_rc" -eq 2 ] && [ "$guard_low_lines" = "4" ] && \
+   printf '%s\n' "$guard_low_err" | grep -Fq "unquoted shell syntax ('&&')" && \
+   ! printf '%s\n' "$guard_low_err" | grep -Fq 'warning:'; then
+    pass "guard failure does not print low-run warning"
+else
+    fail "guard failure does not print low-run warning (exit $guard_low_rc, lines=$guard_low_lines)"
+fi
+
+list_out_file="$tmpdir/list-order.out"
+"$BIN" -L x a,b --runs 1 "printf '%s\n' {x}" > "$list_out_file" 2>/dev/null
+list_rc=$?
+if [ "$list_rc" -eq 0 ] && python3 - "$list_out_file" <<'PY'
+import sys
+
+lines = open(sys.argv[1]).read().splitlines()
+values = [line for line in lines if line in ('a', 'b')]
+if values != ['a', 'b']:
+    raise SystemExit('list output order is %r' % (values,))
+PY
+then
+    pass "-L runs two benchmarks in listed order"
+else
+    fail "-L runs two benchmarks in listed order (exit $list_rc)"
+fi
+
+ref_out_file="$tmpdir/reference-order.out"
+"$BIN" --runs 1 -L par1 a,b -L par2 z,y \
+    "printf 'c0:%s:%s\n' {par1} {par2}" \
+    "printf 'c1:%s:%s\n' {par1} {par2}" > "$ref_out_file" 2>/dev/null
+ref_rc=$?
+if [ "$ref_rc" -eq 0 ] && python3 - "$ref_out_file" <<'PY'
+import sys
+
+lines = open(sys.argv[1]).read().splitlines()
+values = [line for line in lines if line.startswith(('c0:', 'c1:'))]
+expected = [
+    'c0:a:z', 'c1:a:z', 'c0:b:z', 'c1:b:z',
+    'c0:a:y', 'c1:a:y', 'c0:b:y', 'c1:b:y',
+]
+if values != expected:
+    raise SystemExit('reference expansion order is %r' % (values,))
+PY
+then
+    pass "two lists and two commands follow reference expansion order"
+else
+    fail "two lists and two commands follow reference expansion order (exit $ref_rc)"
+fi
+
+param_json="$tmpdir/param.json"
+param_csv="$tmpdir/param.csv"
+param_md="$tmpdir/param.md"
+"$BIN" -L x 1,2 --runs 1 --export-json "$param_json" --export-csv "$param_csv" \
+    --export-markdown "$param_md" 'true' >/dev/null 2>&1
+param_export_rc=$?
+if [ "$param_export_rc" -eq 0 ] && python3 - "$param_json" "$param_csv" "$param_md" <<'PY'
+import csv
+import json
+import sys
+
+json_path, csv_path, md_path = sys.argv[1:4]
+with open(json_path, newline='') as handle:
+    doc = json.load(handle)
+results = doc['results']
+if len(results) != 2:
+    raise SystemExit('parameter JSON result count is %d' % len(results))
+if [entry['command'] for entry in results] != ['true', 'true']:
+    raise SystemExit('parameter JSON commands differ')
+for entry, expected in zip(results, ['1', '2']):
+    if list(entry.keys()) != ['command', 'measurements', 'parameters', 'summary']:
+        raise SystemExit('parameter JSON keys differ: %r' % (list(entry.keys()),))
+    if entry['parameters'] != {'x': {'value': expected}}:
+        raise SystemExit('parameter JSON object differs: %r' % (entry['parameters'],))
+with open(csv_path, newline='') as handle:
+    rows = list(csv.reader(handle))
+header = ['command', 'time_wall_clock_unit', 'time_wall_clock_mean',
+          'time_wall_clock_stddev', 'time_wall_clock_median',
+          'time_wall_clock_min', 'time_wall_clock_max',
+          'memory_peak_resident_unit', 'memory_peak_resident_mean',
+          'memory_peak_resident_stddev', 'memory_peak_resident_median',
+          'memory_peak_resident_min', 'memory_peak_resident_max', 'parameter_x']
+if rows[0] != header:
+    raise SystemExit('parameter CSV header differs: %r' % (rows[0],))
+if [row[0] for row in rows[1:]] != ['true', 'true']:
+    raise SystemExit('parameter CSV commands differ')
+if [row[-1] for row in rows[1:]] != ['1', '2']:
+    raise SystemExit('parameter CSV values differ')
+with open(md_path, newline='') as handle:
+    lines = handle.read().splitlines()
+cells1 = [cell.strip() for cell in lines[2].strip('|').split('|')]
+cells2 = [cell.strip() for cell in lines[3].strip('|').split('|')]
+if cells1[0] != '`true (x = 1)`' or cells2[0] != '`true (x = 2)`':
+    raise SystemExit('parameter Markdown cells differ: %r %r' % (cells1[0], cells2[0]))
+PY
+then
+    pass "parameter exports JSON CSV Markdown shapes"
+else
+    fail "parameter exports JSON CSV Markdown shapes (exit $param_export_rc)"
+fi
+
+scan_json="$tmpdir/scan.json"
+scan_csv="$tmpdir/scan.csv"
+"$BIN" -P n 1 3 --runs 1 --export-json "$scan_json" --export-csv "$scan_csv" \
+    'true' >/dev/null 2>&1
+scan_rc=$?
+if [ "$scan_rc" -eq 0 ] && python3 - "$scan_json" "$scan_csv" <<'PY'
+import csv
+import json
+import sys
+
+json_path, csv_path = sys.argv[1:3]
+with open(json_path, newline='') as handle:
+    doc = json.load(handle)
+values = [entry['parameters']['n']['value'] for entry in doc['results']]
+if values != ['1', '2', '3']:
+    raise SystemExit('integer scan JSON values differ: %r' % (values,))
+with open(csv_path, newline='') as handle:
+    rows = list(csv.reader(handle))
+if rows[0][-1] != 'parameter_n':
+    raise SystemExit('integer scan CSV header differs: %r' % (rows[0],))
+if [row[-1] for row in rows[1:]] != ['1', '2', '3']:
+    raise SystemExit('integer scan CSV values differ')
+PY
+then
+    pass "-P integer scan exports values 1, 2, 3"
+else
+    fail "-P integer scan exports values 1, 2, 3 (exit $scan_rc)"
+fi
+
+dec_json="$tmpdir/decimal.json"
+dec_csv="$tmpdir/decimal.csv"
+"$BIN" -P d 0.30 0.90 -D 0.30 --runs 1 --export-json "$dec_json" \
+    --export-csv "$dec_csv" 'true' >/dev/null 2>&1
+dec_rc=$?
+if [ "$dec_rc" -eq 0 ] && python3 - "$dec_json" "$dec_csv" <<'PY'
+import csv
+import json
+import sys
+
+json_path, csv_path = sys.argv[1:3]
+with open(json_path, newline='') as handle:
+    doc = json.load(handle)
+values = [entry['parameters']['d']['value'] for entry in doc['results']]
+if values != ['0.30', '0.60', '0.90']:
+    raise SystemExit('decimal scan JSON values differ: %r' % (values,))
+with open(csv_path, newline='') as handle:
+    rows = list(csv.reader(handle))
+if rows[0][-1] != 'parameter_d':
+    raise SystemExit('decimal scan CSV header differs: %r' % (rows[0],))
+if [row[-1] for row in rows[1:]] != ['0.30', '0.60', '0.90']:
+    raise SystemExit('decimal scan CSV values differ')
+PY
+then
+    pass "-P decimal scan preserves 0.30, 0.60, 0.90 formatting"
+else
+    fail "-P decimal scan preserves 0.30, 0.60, 0.90 formatting (exit $dec_rc)"
+fi
+
+escaped_csv="$tmpdir/escaped.csv"
+"$BIN" -L x 'a\,b,c' --runs 1 --export-csv "$escaped_csv" 'true' >/dev/null 2>&1
+escaped_rc=$?
+if [ "$escaped_rc" -eq 0 ] && python3 - "$escaped_csv" <<'PY'
+import csv
+import sys
+
+with open(sys.argv[1], newline='') as handle:
+    rows = list(csv.reader(handle))
+if rows[0][-1] != 'parameter_x':
+    raise SystemExit('escaped list CSV header differs')
+if [row[-1] for row in rows[1:]] != ['a,b', 'c']:
+    raise SystemExit('escaped list CSV values differ: %r' % ([row[-1] for row in rows[1:]],))
+PY
+then
+    pass "-L escaped comma list values and CSV quoting"
+else
+    fail "-L escaped comma list values and CSV quoting (exit $escaped_rc)"
+fi
+
+prep_file="$tmpdir/prep-lines"
+: > "$prep_file"
+"$BIN" --prepare "echo prep >> $prep_file" --warmup 1 --runs 2 'true' >/dev/null 2>&1
+prep_rc=$?
+prep_lines=$(wc -l < "$prep_file" | tr -d ' ')
+if [ "$prep_rc" -eq 0 ] && [ "$prep_lines" = "3" ]; then
+    pass "prepare runs before each warmup and recorded run"
+else
+    fail "prepare runs before each warmup and recorded run (exit $prep_rc, lines=$prep_lines)"
+fi
+
+prep_timed_out=$("$BIN" --prepare 'sleep 0.1' --runs 2 'true' 2>/dev/null)
+prep_timed_rc=$?
+prep_mean=$(printf '%s\n' "$prep_timed_out" | awk -F': ' '/^Mean \[s\]:/ {print $2; exit}')
+if [ "$prep_timed_rc" -eq 0 ] && \
+   awk -v m="$prep_mean" 'BEGIN { exit !(m + 0 >= 0.0 && m + 0 < 0.05) }'; then
+    pass "prepare command is not timed (mean=$prep_mean)"
+else
+    fail "prepare command is not timed (exit $prep_timed_rc, mean=$prep_mean)"
+fi
+
+prep_fail_json="$tmpdir/prep-fail.json"
+prep_fail_out=$("$BIN" --prepare 'false' --runs 1 --export-json "$prep_fail_json" \
+    'true' 2>"$tmpdir/prep-fail.err")
+prep_fail_rc=$?
+if [ "$prep_fail_rc" -eq 1 ] && [ -z "$prep_fail_out" ] && \
+   [ ! -e "$prep_fail_json" ] && \
+   grep -Fq "preparation command 'false' failed" "$tmpdir/prep-fail.err"; then
+    pass "prepare failure exits 1 with diagnostic and no report or export"
+else
+    fail "prepare failure exits 1 with diagnostic and no report or export (exit $prep_fail_rc)"
+fi
+
+prep_list_file="$tmpdir/prep-list"
+: > "$prep_list_file"
+"$BIN" -L x 1,2 --prepare "echo {x} >> $prep_list_file" --runs 1 --warmup 0 \
+    'true' >/dev/null 2>&1
+prep_list_rc=$?
+if [ "$prep_list_rc" -eq 0 ] && python3 - "$prep_list_file" <<'PY'
+import sys
+
+lines = open(sys.argv[1]).read().splitlines()
+if lines != ['1', '2']:
+    raise SystemExit('prepare parameter substitutions differ: %r' % (lines,))
+PY
+then
+    pass "prepare substitutes per-benchmark parameter values"
+else
+    fail "prepare substitutes per-benchmark parameter values (exit $prep_list_rc)"
+fi
+
+"$BIN" -p a -p b 'true' >/dev/null 2>&1
+prep_count_fail_rc=$?
+"$BIN" -p true --runs 1 'true' 'true' >/dev/null 2>&1
+prep_count_ok_rc=$?
+if [ "$prep_count_fail_rc" -eq 2 ] && [ "$prep_count_ok_rc" -eq 0 ]; then
+    pass "prepare count validation accepts one or N values"
+else
+    fail "prepare count validation accepts one or N values (exit $prep_count_fail_rc/$prep_count_ok_rc)"
+fi
+
+param_guard_err=$("$BIN" -L x 'a && b' --runs 1 'echo {x}' 2>&1 >/dev/null)
+param_guard_rc=$?
+param_literal_out=$("$BIN" -N -L x 'a && b' --runs 1 'echo {x}' 2>/dev/null)
+param_literal_rc=$?
+if [ "$param_guard_rc" -eq 2 ] && \
+   printf '%s\n' "$param_guard_err" | grep -Fq "unquoted shell syntax ('&&')" && \
+   [ "$param_literal_rc" -eq 0 ] && \
+   printf '%s\n' "$param_literal_out" | grep -Fxq 'a && b'; then
+    pass "guard checks expanded command lines and -N bypasses"
+else
+    fail "guard checks expanded command lines and -N bypasses (exit $param_guard_rc/$param_literal_rc)"
+fi
+
+shell_param_file="$tmpdir/shell-param.out"
+"$BIN" -S -L x '1,2' --runs 1 'echo $(({x}+1))' > "$shell_param_file" 2>/dev/null
+shell_param_rc=$?
+if [ "$shell_param_rc" -eq 0 ] && python3 - "$shell_param_file" <<'PY'
+import sys
+
+lines = open(sys.argv[1]).read().splitlines()
+values = [line for line in lines if line in ('2', '3')]
+if values != ['2', '3']:
+    raise SystemExit('shell parameter output differs: %r' % (values,))
+PY
+then
+    pass "shell mode passes substituted raw text to the shell"
+else
+    fail "shell mode passes substituted raw text to the shell (exit $shell_param_rc)"
+fi
+
+help_out=$("$BIN" --help 2>/dev/null)
+if printf '%s\n' "$help_out" | grep -Fq -- '-S' && \
+   printf '%s\n' "$help_out" | grep -Fq -- '-N' && \
+   printf '%s\n' "$help_out" | grep -Fq -- '--shell'; then
+    pass "shell options listed in help"
+else
+    fail "shell options listed in help"
+fi
+
+# --env checks
+unset A10ENV B10ENV P
+env_one=$("$BIN" --env 'A10ENV=one B10ENV="two words"' --runs 1 \
+    '/usr/bin/printenv A10ENV' 2>/dev/null)
+env_one_rc=$?
+if [ "$env_one_rc" -eq 0 ] && printf '%s\n' "$env_one" | grep -Fxq 'one'; then
+    pass "--env assigns A10ENV=one in direct mode"
+else
+    fail "--env assigns A10ENV=one in direct mode (exit $env_one_rc)"
+fi
+
+env_both=$("$BIN" --env 'A10ENV=one B10ENV="two words"' --runs 1 \
+    '/usr/bin/env' 2>/dev/null)
+env_both_rc=$?
+if [ "$env_both_rc" -eq 0 ] && \
+   printf '%s\n' "$env_both" | grep -Fxq 'A10ENV=one' && \
+   printf '%s\n' "$env_both" | grep -Fxq 'B10ENV=two words'; then
+    pass "--env quoted value reaches direct child"
+else
+    fail "--env quoted value reaches direct child (exit $env_both_rc)"
+fi
+
+shell_env_both=$("$BIN" -S --env 'A10ENV=one B10ENV="two words"' --runs 1 \
+    '/usr/bin/env' 2>/dev/null)
+shell_env_rc=$?
+if [ "$shell_env_rc" -eq 0 ] && \
+   printf '%s\n' "$shell_env_both" | grep -Fxq 'A10ENV=one' && \
+   printf '%s\n' "$shell_env_both" | grep -Fxq 'B10ENV=two words'; then
+    pass "--env values reach shell mode child"
+else
+    fail "--env values reach shell mode child (exit $shell_env_rc)"
+fi
+
+env_prep_file="$tmpdir/env-prep"
+: > "$env_prep_file"
+env_prep_out=$("$BIN" --env 'A10ENV=prepone' \
+    --prepare "printenv A10ENV >> $env_prep_file" --runs 1 \
+    '/usr/bin/printenv A10ENV' 2>/dev/null)
+env_prep_rc=$?
+if [ "$env_prep_rc" -eq 0 ] && \
+   printf '%s\n' "$env_prep_out" | grep -Fxq 'prepone' && \
+   [ "$(cat "$env_prep_file")" = "prepone" ]; then
+    pass "--env applies to prepare and benchmark child"
+else
+    fail "--env applies to prepare and benchmark child (exit $env_prep_rc)"
+fi
+
+shell_env_prep_file="$tmpdir/shell-env-prep"
+: > "$shell_env_prep_file"
+"$BIN" -S --env 'A10ENV=shellprep' \
+    --prepare "printenv A10ENV >> $shell_env_prep_file" --runs 1 'true' \
+    >/dev/null 2>&1
+shell_env_prep_rc=$?
+if [ "$shell_env_prep_rc" -eq 0 ] && \
+   [ "$(cat "$shell_env_prep_file")" = "shellprep" ]; then
+    pass "--env applies to shell mode prepare and benchmark child"
+else
+    fail "--env applies to shell mode prepare and benchmark child (exit $shell_env_prep_rc)"
+fi
+
+restore_out=$(A10ENV=original "$BIN" --env 'A10ENV=first' --env '' --runs 1 \
+    '/usr/bin/printenv A10ENV' '/usr/bin/printenv A10ENV' 2>/dev/null)
+restore_rc=$?
+restore_lines=$(printf '%s\n' "$restore_out" | grep -Ex 'first|original')
+restore_expected=$(printf 'first\noriginal')
+if [ "$restore_rc" -eq 0 ] && [ "$restore_lines" = "$restore_expected" ]; then
+    pass "--env restores original value between commands"
+else
+    fail "--env restores original value between commands (exit $restore_rc)"
+fi
+
+absent_restore_out=$(env -u A10ENV "$BIN" -S --env 'A10ENV=only1' --env '' --runs 1 \
+    'if [ -n "${A10ENV+x}" ]; then echo "set:$A10ENV"; else echo unset; fi' \
+    'if [ -n "${A10ENV+x}" ]; then echo "set:$A10ENV"; else echo unset; fi' \
+    2>/dev/null)
+absent_restore_rc=$?
+absent_restore_lines=$(printf '%s\n' "$absent_restore_out" | grep -Ex 'set:only1|unset')
+absent_restore_expected=$(printf 'set:only1\nunset')
+if [ "$absent_restore_rc" -eq 0 ] && \
+   [ "$absent_restore_lines" = "$absent_restore_expected" ]; then
+    pass "--env restores absent variable between commands"
+else
+    fail "--env restores absent variable between commands (exit $absent_restore_rc)"
+fi
+
+kept_out=$(HYPERFART_TEST_ENV=kept "$BIN" --env '' --runs 1 \
+    '/usr/bin/printenv HYPERFART_TEST_ENV' 2>/dev/null)
+kept_rc=$?
+if [ "$kept_rc" -eq 0 ] && printf '%s\n' "$kept_out" | grep -Fxq 'kept'; then
+    pass "--env empty text leaves inherited environment unchanged"
+else
+    fail "--env empty text leaves inherited environment unchanged (exit $kept_rc)"
+fi
+env -u A10ENV "$BIN" --env '' --runs 1 '/usr/bin/printenv A10ENV' >/dev/null 2>&1
+check_eq "--env empty text leaves absent variable absent" 1 "$?"
+
+p_out=$(env -u P "$BIN" --env 'P={x}' -L x 1,2 --runs 1 \
+    '/usr/bin/printenv P' 2>/dev/null)
+p_rc=$?
+p_lines=$(printf '%s\n' "$p_out" | grep -Ex '1|2')
+p_expected=$(printf '1\n2')
+if [ "$p_rc" -eq 0 ] && [ "$p_lines" = "$p_expected" ]; then
+    pass "--env substitutes placeholders per expanded command"
+else
+    fail "--env substitutes placeholders per expanded command (exit $p_rc)"
+fi
+
+two_env_out=$(env -u A10ENV "$BIN" --env 'A10ENV=one' --env 'A10ENV=two' \
+    -L x 1,2 --runs 1 '/usr/bin/printenv A10ENV' 2>/dev/null)
+two_env_rc=$?
+two_env_lines=$(printf '%s\n' "$two_env_out" | grep -Ex 'one|two')
+two_env_expected=$(printf 'one\ntwo')
+if [ "$two_env_rc" -eq 0 ] && [ "$two_env_lines" = "$two_env_expected" ]; then
+    pass "--env accepted once per expanded command"
+else
+    fail "--env accepted once per expanded command (exit $two_env_rc)"
+fi
+
+"$BIN" --env A=1 --env A=2 'true' >/dev/null 2>&1
+check_eq "--env count mismatch exits 2" 2 "$?"
+"$BIN" --env A=1 --env A=2 --env A=3 -L x 1,2 'true' >/dev/null 2>&1
+check_eq "--env count mismatch after expansion exits 2" 2 "$?"
+"$BIN" --env bad 'true' >/dev/null 2>&1
+check_eq "invalid --env syntax exits 2" 2 "$?"
+
+# --ignore-failure checks
+ignored_json="$tmpdir/ignored.json"
+ignored_out=$("$BIN" -i --runs 1 --export-json "$ignored_json" 'false' \
+    2>"$tmpdir/ignored.err")
+ignored_rc=$?
+if [ "$ignored_rc" -eq 0 ] && \
+   printf '%s\n' "$ignored_out" | grep -Fq 'Command: false' && \
+   grep -Fq "hyperfart: warning: ignored 1 failing run for command 'false'" \
+       "$tmpdir/ignored.err" && \
+   python3 - "$ignored_json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], newline='') as handle:
+    doc = json.load(handle)
+measurements = doc['results'][0]['measurements']
+if len(measurements) != 1:
+    raise SystemExit('ignored failure measurement count differs')
+if measurements[0]['exit_code'] != 1:
+    raise SystemExit('ignored failure exit_code is not 1: %r' % (measurements[0]['exit_code'],))
+value = measurements[0]['time_wall_clock']['value']
+if not isinstance(value, (int, float)) or value < 0:
+    raise SystemExit('ignored failure time is not numeric')
+PY
+then
+    pass "-i false exits 0 with measurement, warning, and JSON exit_code 1"
+else
+    fail "-i false exits 0 with measurement, warning, and JSON exit_code 1 (exit $ignored_rc)"
+fi
+
+"$BIN" --ignore-failure=1 --runs 1 'false' >/dev/null 2>&1
+check_eq "--ignore-failure=1 false exits 0" 0 "$?"
+
+spec_fail_err=$("$BIN" --ignore-failure=2 --runs 1 'false' 2>&1 >/dev/null)
+spec_fail_rc=$?
+if [ "$spec_fail_rc" -eq 1 ] && \
+   printf '%s\n' "$spec_fail_err" | grep -Fq 'exited with status 1'; then
+    pass "--ignore-failure=2 false exits 1 as before"
+else
+    fail "--ignore-failure=2 false exits 1 as before (exit $spec_fail_rc)"
+fi
+
+spec_sh_err=$("$BIN" --ignore-failure=1 --runs 1 'sh -c "exit 2"' 2>&1 >/dev/null)
+spec_sh_rc=$?
+if [ "$spec_sh_rc" -eq 1 ] && \
+   printf '%s\n' "$spec_sh_err" | grep -Fq 'exited with status 2'; then
+    pass "--ignore-failure=1 rejects exit code 2"
+else
+    fail "--ignore-failure=1 rejects exit code 2 (exit $spec_sh_rc)"
+fi
+
+"$BIN" -i --warmup 1 --runs 1 'false' >/dev/null 2>"$tmpdir/warmup-ignore.err"
+warmup_ignore_rc=$?
+if [ "$warmup_ignore_rc" -eq 0 ] && \
+   grep -Fq "hyperfart: warning: ignored 1 failing run for command 'false'" \
+       "$tmpdir/warmup-ignore.err"; then
+    pass "-i ignores warmup failure and warns once for recorded failure"
+else
+    fail "-i ignores warmup failure and warns once for recorded failure (exit $warmup_ignore_rc)"
+fi
+
+"$BIN" -i --runs 2 'false' >/dev/null 2>"$tmpdir/plural-ignore.err"
+plural_ignore_rc=$?
+if [ "$plural_ignore_rc" -eq 0 ] && \
+   grep -Fq "hyperfart: warning: ignored 2 failing runs for command 'false'" \
+       "$tmpdir/plural-ignore.err"; then
+    pass "ignored failure warning uses plural runs for count 2"
+else
+    fail "ignored failure warning uses plural runs for count 2 (exit $plural_ignore_rc)"
+fi
+
+signal_json="$tmpdir/signal.json"
+"$BIN" -i --runs 1 --export-json "$signal_json" 'sh -c "kill -TERM $$"' \
+    >/dev/null 2>"$tmpdir/signal-ignore.err"
+signal_rc=$?
+if [ "$signal_rc" -eq 0 ] && \
+   grep -Fq 'ignored 1 failing run for command' "$tmpdir/signal-ignore.err" && \
+   python3 - "$signal_json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], newline='') as handle:
+    doc = json.load(handle)
+measurement = doc['results'][0]['measurements'][0]
+if measurement['exit_code'] is not None:
+    raise SystemExit('signal exit_code is not null: %r' % (measurement['exit_code'],))
+PY
+then
+    pass "-i ignores signal termination and JSON exit_code is null"
+else
+    fail "-i ignores signal termination and JSON exit_code is null (exit $signal_rc)"
+fi
+
+signal_spec_err=$("$BIN" --ignore-failure=1 --runs 1 'sh -c "kill -TERM $$"' \
+    2>&1 >/dev/null)
+signal_spec_rc=$?
+if [ "$signal_spec_rc" -eq 1 ] && \
+   printf '%s\n' "$signal_spec_err" | grep -Fq 'terminated by signal'; then
+    pass "--ignore-failure=1 rejects signal termination"
+else
+    fail "--ignore-failure=1 rejects signal termination (exit $signal_spec_rc)"
+fi
+
+shown_out=$("$BIN" --show-output --runs 1 "printf 'shown\n'" 2>/dev/null)
+shown_rc=$?
+default_shown_out=$("$BIN" --runs 1 "printf 'shown\n'" 2>/dev/null)
+default_shown_rc=$?
+if [ "$shown_rc" -eq 0 ] && [ "$default_shown_rc" -eq 0 ] && \
+   printf '%s\n' "$shown_out" | grep -Fxq 'shown' && \
+   printf '%s\n' "$default_shown_out" | grep -Fxq 'shown'; then
+    pass "--show-output accepted and output remains inherited"
+else
+    fail "--show-output accepted and output remains inherited (exit $shown_rc/$default_shown_rc)"
+fi
+
+help_out=$("$BIN" --help 2>/dev/null)
+if printf '%s\n' "$help_out" | grep -Fq -- '--env' && \
+   printf '%s\n' "$help_out" | grep -Fq -- '--ignore-failure' && \
+   printf '%s\n' "$help_out" | grep -Fq -- '--show-output'; then
+    pass "environment and failure options listed in help"
+else
+    fail "environment and failure options listed in help"
+fi
+
+# lifecycle checks
+lifecycle_log="$tmpdir/lifecycle.log"
+: > "$lifecycle_log"
+bench_cmd="$tmpdir/bench-log"
+printf '#!/bin/sh\necho bench >> "%s"\n' "$lifecycle_log" > "$bench_cmd"
+chmod +x "$bench_cmd"
+"$BIN" --warmup 1 --runs 1 \
+    --setup "echo setup >> $lifecycle_log" \
+    --prepare "echo prep >> $lifecycle_log" \
+    --conclude "echo conclude >> $lifecycle_log" \
+    --cleanup "echo cleanup >> $lifecycle_log" \
+    "$bench_cmd" >/dev/null 2>&1
+seq_rc=$?
+if [ "$seq_rc" -eq 0 ] && python3 - "$lifecycle_log" <<'PY'
+import sys
+
+lines = open(sys.argv[1]).read().splitlines()
+expected = ['setup', 'prep', 'bench', 'conclude', 'prep', 'bench', 'conclude', 'cleanup']
+if lines != expected:
+    raise SystemExit('lifecycle sequence differs: %r' % (lines,))
+PY
+then
+    pass "lifecycle sequence setup prep bench conclude prep bench conclude cleanup"
+else
+    fail "lifecycle sequence setup prep bench conclude prep bench conclude cleanup (exit $seq_rc)"
+fi
+
+param_log="$tmpdir/lifecycle-param.log"
+: > "$param_log"
+bench_param="$tmpdir/bench-param"
+cat > "$bench_param" <<SH
+#!/bin/sh
+printf 'bench:%s\n' "\$1" >> "$param_log"
+SH
+chmod +x "$bench_param"
+"$BIN" -L x 1,2 --warmup 0 --runs 1 \
+    -s "echo setup:{x} >> $param_log" \
+    -p "echo prep:{x} >> $param_log" \
+    -C "echo conclude:{x} >> $param_log" \
+    -c "echo cleanup:{x} >> $param_log" \
+    "$bench_param {x}" >/dev/null 2>&1
+param_life_rc=$?
+if [ "$param_life_rc" -eq 0 ] && python3 - "$param_log" <<'PY'
+import sys
+
+lines = open(sys.argv[1]).read().splitlines()
+expected = [
+    'setup:1', 'prep:1', 'bench:1', 'conclude:1', 'cleanup:1',
+    'setup:2', 'prep:2', 'bench:2', 'conclude:2', 'cleanup:2',
+]
+if lines != expected:
+    raise SystemExit('parameter lifecycle sequence differs: %r' % (lines,))
+PY
+then
+    pass "lifecycle substitutes parameters and runs setup/cleanup once per command"
+else
+    fail "lifecycle substitutes parameters and runs setup/cleanup once per command (exit $param_life_rc)"
+fi
+
+life_env_log="$tmpdir/lifecycle-env.log"
+: > "$life_env_log"
+env -u LIFECYCLE_ENV "$BIN" --env 'LIFECYCLE_ENV=visible' --warmup 1 --runs 1 \
+    --setup "printenv LIFECYCLE_ENV >> $life_env_log" \
+    --conclude "printenv LIFECYCLE_ENV >> $life_env_log" \
+    --cleanup "printenv LIFECYCLE_ENV >> $life_env_log" \
+    'true' >/dev/null 2>&1
+life_env_rc=$?
+if [ "$life_env_rc" -eq 0 ] && python3 - "$life_env_log" <<'PY'
+import sys
+
+lines = open(sys.argv[1]).read().splitlines()
+if lines != ['visible'] * 4:
+    raise SystemExit('lifecycle env output differs: %r' % (lines,))
+PY
+then
+    pass "lifecycle commands see --env overrides"
+else
+    fail "lifecycle commands see --env overrides (exit $life_env_rc)"
+fi
+
+lifesh="$tmpdir/lifesh"
+lifesh_log="$tmpdir/lifesh.log"
+: > "$lifesh_log"
+cat > "$lifesh" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$LIFESHELL_LOG"
+exec /bin/sh "$@"
+SH
+chmod +x "$lifesh"
+life_shell_out=$(LIFESHELL_LOG="$lifesh_log" "$BIN" --shell "$lifesh" \
+    --setup 'echo setup-ran' --cleanup 'echo cleanup-ran' \
+    --warmup 0 --runs 1 'true' 2>/dev/null)
+life_shell_rc=$?
+if [ "$life_shell_rc" -eq 0 ] && \
+   printf '%s\n' "$life_shell_out" | grep -Fxq 'setup-ran' && \
+   printf '%s\n' "$life_shell_out" | grep -Fxq 'cleanup-ran' && \
+   python3 - "$lifesh_log" <<'PY'
+import sys
+
+lines = open(sys.argv[1]).read().splitlines()
+expected = ['-c '] * 50 + ['-c echo setup-ran', '-c true', '-c echo cleanup-ran']
+if lines != expected:
+    raise SystemExit('custom shell lifecycle log differs: %r' % (lines,))
+PY
+then
+    pass "lifecycle commands use the selected custom shell in shell mode"
+else
+    fail "lifecycle commands use the selected custom shell in shell mode (exit $life_shell_rc)"
+fi
+
+fail_setup_json="$tmpdir/fail-setup.json"
+fail_setup_out=$("$BIN" --setup 'false' --runs 1 --export-json "$fail_setup_json" \
+    'true' 2>"$tmpdir/fail-setup.err")
+fail_setup_rc=$?
+if [ "$fail_setup_rc" -eq 1 ] && [ ! -e "$fail_setup_json" ] && \
+   ! printf '%s\n' "$fail_setup_out" | grep -Fq 'Command:' && \
+   grep -Fq "hyperfart: setup command 'false' failed: exited with status 1" \
+       "$tmpdir/fail-setup.err"; then
+    pass "setup failure exits 1 with message and no report or export"
+else
+    fail "setup failure exits 1 with message and no report or export (exit $fail_setup_rc)"
+fi
+
+fail_conclude_json="$tmpdir/fail-conclude.json"
+fail_conclude_out=$("$BIN" --conclude 'false' --warmup 1 --runs 1 \
+    --export-json "$fail_conclude_json" 'true' 2>"$tmpdir/fail-conclude.err")
+fail_conclude_rc=$?
+if [ "$fail_conclude_rc" -eq 1 ] && [ ! -e "$fail_conclude_json" ] && \
+   ! printf '%s\n' "$fail_conclude_out" | grep -Fq 'Command:' && \
+   grep -Fq "hyperfart: conclusion command 'false' failed: exited with status 1" \
+       "$tmpdir/fail-conclude.err"; then
+    pass "conclusion failure exits 1 with message and no report or export"
+else
+    fail "conclusion failure exits 1 with message and no report or export (exit $fail_conclude_rc)"
+fi
+
+fail_cleanup_json="$tmpdir/fail-cleanup.json"
+fail_cleanup_out=$("$BIN" --cleanup 'false' --runs 1 --export-json "$fail_cleanup_json" \
+    'true' 2>"$tmpdir/fail-cleanup.err")
+fail_cleanup_rc=$?
+if [ "$fail_cleanup_rc" -eq 1 ] && [ ! -e "$fail_cleanup_json" ] && \
+   ! printf '%s\n' "$fail_cleanup_out" | grep -Fq 'Command:' && \
+   grep -Fq "hyperfart: cleanup command 'false' failed: exited with status 1" \
+       "$tmpdir/fail-cleanup.err"; then
+    pass "cleanup failure exits 1 with message and no report or export"
+else
+    fail "cleanup failure exits 1 with message and no report or export (exit $fail_cleanup_rc)"
+fi
+
+fail_ignore_err=$("$BIN" -i --conclude 'false' --runs 1 'true' 2>&1 >/dev/null)
+fail_ignore_rc=$?
+if [ "$fail_ignore_rc" -eq 1 ] && \
+   printf '%s\n' "$fail_ignore_err" | grep -Fq "conclusion command 'false' failed"; then
+    pass "-i does not ignore a failing conclusion command"
+else
+    fail "-i does not ignore a failing conclusion command (exit $fail_ignore_rc)"
+fi
+
+"$BIN" -C a -C b 'true' >/dev/null 2>&1
+check_eq "--conclude count mismatch exits 2" 2 "$?"
+
+help_out=$("$BIN" --help 2>/dev/null)
+if printf '%s\n' "$help_out" | grep -Fq -- '--setup' && \
+   printf '%s\n' "$help_out" | grep -Fq -- '--conclude' && \
+   printf '%s\n' "$help_out" | grep -Fq -- '--cleanup'; then
+    pass "lifecycle options listed in help"
+else
+    fail "lifecycle options listed in help"
+fi
+
+# --metrics checks
+metrics_usage_fail() {
+    label=$1
+    shift
+    err=$("$@" 2>&1 >/dev/null)
+    rc=$?
+    if [ "$rc" -eq 2 ] && [ -n "$err" ]; then
+        pass "$label"
+    else
+        fail "$label (exit $rc)"
+    fi
+}
+
+metrics_usage_allowed() {
+    label=$1
+    shift
+    err=$("$@" 2>&1 >/dev/null)
+    rc=$?
+    if [ "$rc" -eq 2 ] && \
+       printf '%s\n' "$err" | grep -Fq 'time_wall_clock' && \
+       printf '%s\n' "$err" | grep -Fq 'memory_peak_resident'; then
+        pass "$label"
+    else
+        fail "$label (exit $rc)"
+    fi
+}
+
+"$BIN" --metrics time --runs 1 'true' >/dev/null 2>&1
+check_eq "--metrics time exits 0" 0 "$?"
+"$BIN" --metrics=time --runs 1 'true' >/dev/null 2>&1
+check_eq "--metrics=time exits 0" 0 "$?"
+"$BIN" --metrics all --runs 1 'true' >/dev/null 2>&1
+check_eq "--metrics all exits 0" 0 "$?"
+"$BIN" --metrics memory_peak_resident,time_wall_clock --runs 1 'true' >/dev/null 2>&1
+check_eq "--metrics memory-first list exits 0" 0 "$?"
+metrics_usage_fail "missing --metrics value exits 2" "$BIN" --metrics
+metrics_usage_fail "repeated --metrics option exits 2" "$BIN" \
+    --metrics time --metrics=all 'true'
+metrics_usage_allowed "empty --metrics value exits 2 with allowed names" "$BIN" \
+    --metrics '' 'true'
+metrics_usage_allowed "empty --metrics= value exits 2 with allowed names" "$BIN" \
+    --metrics= 'true'
+metrics_usage_allowed "unknown --metrics name exits 2 with allowed names" "$BIN" \
+    --metrics cpu_cycles 'true'
+metrics_usage_allowed "duplicate --metrics name exits 2 with allowed names" "$BIN" \
+    --metrics time_cpu,time_cpu 'true'
+metrics_usage_allowed "preset mixed --metrics exits 2 with allowed names" "$BIN" \
+    --metrics time,time_cpu 'true'
+metrics_usage_allowed "preset repeated --metrics exits 2 with allowed names" "$BIN" \
+    --metrics time,time 'true'
+metrics_usage_allowed "metric unit suffix exits 2 with allowed names" "$BIN" \
+    --metrics time_wall_clock:ms 'true'
+metrics_usage_allowed "empty --metrics element exits 2 with allowed names" "$BIN" \
+    --metrics time_wall_clock,,time_cpu 'true'
+
+"$BIN" --runs 1 'sleep 0.05' > "$tmpdir/metrics-default.out" 2>/dev/null
+metrics_default_rc=$?
+if [ "$metrics_default_rc" -eq 0 ] && python3 - "$tmpdir/metrics-default.out" <<'PY'
+import re
+import sys
+
+lines = [line for line in open(sys.argv[1]).read().splitlines() if line.strip()]
+if 'Wall Time [s]:' not in lines or 'Memory Peak Resident [B]:' not in lines:
+    raise SystemExit('default report missing wall or memory heading')
+if lines.index('Wall Time [s]:') >= lines.index('Memory Peak Resident [B]:'):
+    raise SystemExit('default report heading order differs')
+if any(heading in lines for heading in ['CPU Time [s]:', 'User Time [s]:', 'System Time [s]:']):
+    raise SystemExit('default report has non-default time metric block')
+wall_mean = [line for line in lines if line.startswith('Mean [s]:')]
+if len(wall_mean) != 1 or not re.match(r'^Mean \[s\]: [0-9]+\.[0-9]{6}$', wall_mean[0]):
+    raise SystemExit('default report wall Mean format differs: %r' % (wall_mean,))
+value = float(wall_mean[0].split(': ')[1])
+if not (0.045 <= value <= 0.2):
+    raise SystemExit('default report wall mean out of range: %r' % value)
+mem_mean = [line for line in lines if line.startswith('Mean [B]:')]
+if len(mem_mean) != 1 or not re.match(r'^Mean \[B\]: [0-9]+$', mem_mean[0]):
+    raise SystemExit('default report memory Mean format differs: %r' % (mem_mean,))
+if int(mem_mean[0].split(': ')[1]) <= 0:
+    raise SystemExit('default report memory mean is not positive')
+ci_lines = [line for line in lines if line.startswith('95% CI')]
+if len(ci_lines) != 1 or not ci_lines[0].startswith('95% CI [s]:'):
+    raise SystemExit('default report CI lines differ: %r' % (ci_lines,))
+PY
+then
+    pass "default report prints wall and wait4 memory blocks"
+else
+    fail "default report prints wall and wait4 memory blocks (exit $metrics_default_rc)"
+fi
+
+"$BIN" --metrics time --runs 1 'sleep 0.05' > "$tmpdir/metrics-time.out" 2>/dev/null
+metrics_time_rc=$?
+if [ "$metrics_time_rc" -eq 0 ] && python3 - "$tmpdir/metrics-time.out" <<'PY'
+import re
+import sys
+
+lines = [line for line in open(sys.argv[1]).read().splitlines() if line.strip()]
+headings = ['Wall Time [s]:', 'CPU Time [s]:', 'User Time [s]:', 'System Time [s]:']
+if [line for line in lines if line.endswith(']:')] != headings:
+    raise SystemExit('--metrics time headings differ: %r' % (
+        [line for line in lines if line.endswith(']:')],))
+means = {}
+current = None
+for line in lines:
+    if line in headings:
+        current = line
+    elif line.startswith('Mean [s]:'):
+        if current is None or current in means:
+            raise SystemExit('--metrics time Mean association differs')
+        match = re.match(r'^Mean \[s\]: ([0-9]+\.[0-9]{6})$', line)
+        if not match:
+            raise SystemExit('--metrics time Mean format differs: %r' % line)
+        means[current] = float(match.group(1))
+    elif line.startswith('95% CI'):
+        if not line.startswith('95% CI [s]:'):
+            raise SystemExit('--metrics time CI unit differs: %r' % line)
+        if current != 'Wall Time [s]:':
+            raise SystemExit('--metrics time CI is not on wall block: %r' % line)
+if len(means) != 4:
+    raise SystemExit('--metrics time means count differs')
+if means['Wall Time [s]:'] <= 0:
+    raise SystemExit('--metrics time wall mean is not positive')
+if means['CPU Time [s]:'] < 0 or means['User Time [s]:'] < 0 or means['System Time [s]:'] < 0:
+    raise SystemExit('--metrics time CPU or user or system is negative')
+if abs(means['CPU Time [s]:'] - (means['User Time [s]:'] + means['System Time [s]:'])) > 3e-6:
+    raise SystemExit('--metrics time CPU mean is not user + system')
+if len([line for line in lines if line.startswith('95% CI')]) != 1:
+    raise SystemExit('--metrics time CI line count differs')
+PY
+then
+    pass "--metrics time report has four blocks with primary wall CI"
+else
+    fail "--metrics time report has four blocks with primary wall CI (exit $metrics_time_rc)"
+fi
+
+"$BIN" --metrics all --runs 1 'true' > "$tmpdir/metrics-all.out" 2>/dev/null
+metrics_all_rc=$?
+if [ "$metrics_all_rc" -eq 0 ] && python3 - "$tmpdir/metrics-all.out" <<'PY'
+import re
+import sys
+
+lines = [line for line in open(sys.argv[1]).read().splitlines() if line.strip()]
+headings = ['Wall Time [s]:', 'CPU Time [s]:', 'User Time [s]:',
+            'System Time [s]:', 'Memory Peak Resident [B]:']
+if [line for line in lines if line.endswith(']:')] != headings:
+    raise SystemExit('--metrics all headings differ: %r' % (
+        [line for line in lines if line.endswith(']:')],))
+if len([line for line in lines if line.startswith('95% CI')]) != 1:
+    raise SystemExit('--metrics all CI line count differs')
+if not any(line.startswith('95% CI [s]:') for line in lines):
+    raise SystemExit('--metrics all CI is not wall unit')
+mem_mean = [line for line in lines if line.startswith('Mean [B]:')]
+if len(mem_mean) != 1 or not re.match(r'^Mean \[B\]: [0-9]+$', mem_mean[0]):
+    raise SystemExit('--metrics all memory Mean format differs')
+if int(mem_mean[0].split(': ')[1]) <= 0:
+    raise SystemExit('--metrics all memory mean is not positive')
+PY
+then
+    pass "--metrics all report has five blocks with primary wall CI"
+else
+    fail "--metrics all report has five blocks with primary wall CI (exit $metrics_all_rc)"
+fi
+
+"$BIN" --metrics memory_peak_resident,time_wall_clock --runs 1 \
+    'sleep 0.05' 'true' > "$tmpdir/metrics-memory-first.out" 2>/dev/null
+metrics_memfirst_rc=$?
+if [ "$metrics_memfirst_rc" -eq 0 ] && python3 - "$tmpdir/metrics-memory-first.out" <<'PY'
+import re
+import sys
+
+lines = open(sys.argv[1]).read().splitlines()
+sections = []
+current = None
+for line in lines:
+    if line.startswith('Command: '):
+        current = {'command': line, 'lines': []}
+        sections.append(current)
+    elif current is not None:
+        current['lines'].append(line)
+if len(sections) != 2:
+    raise SystemExit('memory-first sections count differs: %d' % len(sections))
+if [section['command'] for section in sections] != ['Command: sleep 0.05', 'Command: true']:
+    raise SystemExit('memory-first commands differ')
+effect_count = 0
+for index, section in enumerate(sections, 1):
+    block = [line for line in section['lines'] if line.strip()]
+    headings = [line for line in block if line.endswith(']:')]
+    if headings != ['Memory Peak Resident [B]:', 'Wall Time [s]:']:
+        raise SystemExit('section %d memory-first headings differ: %r' % (index, headings))
+    mem_start = block.index('Memory Peak Resident [B]:')
+    wall_start = block.index('Wall Time [s]:')
+    mem_lines = block[mem_start + 1:wall_start]
+    wall_lines = block[wall_start + 1:]
+    mem_ci = [line for line in mem_lines if line.startswith('95% CI [B]:')]
+    if len(mem_ci) != 1:
+        raise SystemExit('section %d memory CI line count differs' % index)
+    if any(line.startswith('95% CI') for line in wall_lines):
+        raise SystemExit('section %d wall block has secondary CI line' % index)
+    effects = [line for line in mem_lines if line.startswith("Effect size vs first (Cohen's d):")]
+    if index == 1:
+        if effects:
+            raise SystemExit('first section has an effect line')
+    else:
+        if len(effects) != 1:
+            raise SystemExit('second section effect line count differs')
+        effect_count += 1
+    if any(line.startswith('Effect size') for line in wall_lines):
+        raise SystemExit('section %d wall block has secondary effect line' % index)
+    mem_mean = [line for line in mem_lines if line.startswith('Mean [B]:')]
+    if len(mem_mean) != 1 or not re.match(r'^Mean \[B\]: [0-9]+$', mem_mean[0]):
+        raise SystemExit('section %d memory Mean format differs' % index)
+    if int(mem_mean[0].split(': ')[1]) <= 0:
+        raise SystemExit('section %d memory mean is not positive' % index)
+if effect_count != 1:
+    raise SystemExit('memory-first effect count differs: %d' % effect_count)
+if any(line.startswith('95% CI [s]:') for line in lines):
+    raise SystemExit('memory-first report has wall CI line')
+PY
+then
+    pass "--metrics memory-first report order, primary CI and effect"
+else
+    fail "--metrics memory-first report order, primary CI and effect (exit $metrics_memfirst_rc)"
+fi
+
+sel_json="$tmpdir/metrics-sel.json"
+sel_csv="$tmpdir/metrics-sel.csv"
+sel_md="$tmpdir/metrics-sel.md"
+"$BIN" --metrics memory_peak_resident --runs 1 \
+    --export-json "$sel_json" --export-csv "$sel_csv" --export-markdown "$sel_md" \
+    'sleep 0.05' >/dev/null 2>&1
+sel_rc=$?
+if [ "$sel_rc" -eq 0 ] && python3 - "$sel_json" "$sel_csv" "$sel_md" <<'PY'
+import csv
+import json
+import math
+import re
+import sys
+
+json_path, csv_path, md_path = sys.argv[1:4]
+metric_names = ['time_wall_clock', 'time_cpu', 'time_user', 'time_system',
+                'memory_peak_resident']
+with open(json_path, newline='') as handle:
+    doc = json.load(handle)
+if doc['primary_metric'] != 'memory_peak_resident':
+    raise SystemExit('selected JSON primary_metric differs')
+measurement = doc['results'][0]['measurements'][0]
+if list(measurement.keys()) != metric_names + ['exit_code']:
+    raise SystemExit('selected JSON measurement keys differ')
+if list(doc['results'][0]['summary'].keys()) != metric_names:
+    raise SystemExit('selected JSON summary keys differ')
+with open(csv_path, newline='') as handle:
+    rows = list(csv.reader(handle))
+header = ['command',
+          'memory_peak_resident_unit', 'memory_peak_resident_mean',
+          'memory_peak_resident_stddev', 'memory_peak_resident_median',
+          'memory_peak_resident_min', 'memory_peak_resident_max']
+if rows[0] != header:
+    raise SystemExit('selected CSV header differs: %r' % (rows[0],))
+if len(rows) != 2 or len(rows[1]) != 7:
+    raise SystemExit('selected CSV shape differs')
+if rows[1][0] != 'sleep 0.05' or rows[1][1] != 'B':
+    raise SystemExit('selected CSV command or unit differs')
+memory = doc['results'][0]['summary']['memory_peak_resident']
+if rows[1][3] != '':
+    raise SystemExit('selected CSV stddev is not empty for count 1')
+for index, name in [(2, 'mean'), (4, 'median'), (5, 'min'), (6, 'max')]:
+    if not math.isclose(float(rows[1][index]), memory[name], rel_tol=1e-9, abs_tol=1e-12):
+        raise SystemExit('selected CSV %s mismatch' % name)
+with open(md_path, newline='') as handle:
+    md_lines = handle.read().splitlines()
+if not re.match(r'^\| Command \| Mean Memory Peak Resident \[[^\]]+\] \| Change \| Factor \|$',
+                md_lines[0]):
+    raise SystemExit('selected Markdown header differs: %r' % md_lines[0])
+PY
+then
+    pass "--metrics selection: JSON all five, CSV selected, Markdown primary"
+else
+    fail "--metrics selection: JSON all five, CSV selected, Markdown primary (exit $sel_rc)"
+fi
+
+time_csv="$tmpdir/metrics-time.csv"
+"$BIN" --metrics=time -L x 1,2 --runs 1 --export-csv "$time_csv" 'true' >/dev/null 2>&1
+time_csv_rc=$?
+if [ "$time_csv_rc" -eq 0 ] && python3 - "$time_csv" <<'PY'
+import csv
+import sys
+
+with open(sys.argv[1], newline='') as handle:
+    rows = list(csv.reader(handle))
+metrics = ['time_wall_clock', 'time_cpu', 'time_user', 'time_system']
+header = ['command']
+for name in metrics:
+    header += [name + '_unit', name + '_mean', name + '_stddev',
+               name + '_median', name + '_min', name + '_max']
+header.append('parameter_x')
+if rows[0] != header:
+    raise SystemExit('--metrics=time CSV header differs: %r' % (rows[0],))
+if len(rows) != 3:
+    raise SystemExit('--metrics=time CSV row count differs')
+for row in rows[1:]:
+    if len(row) != 26:
+        raise SystemExit('--metrics=time CSV column count differs')
+    for unit_index in (1, 7, 13, 19):
+        if row[unit_index] != 's':
+            raise SystemExit('--metrics=time CSV unit differs')
+    if row[-1] not in ('1', '2'):
+        raise SystemExit('--metrics=time CSV parameter differs')
+if 'memory_peak_resident' in rows[0]:
+    raise SystemExit('--metrics=time CSV has memory column')
+PY
+then
+    pass "--metrics=time CSV header has four time metrics and params"
+else
+    fail "--metrics=time CSV header has four time metrics and params (exit $time_csv_rc)"
+fi
+
+all_csv="$tmpdir/metrics-all.csv"
+"$BIN" --metrics all --runs 1 --export-csv "$all_csv" 'true' >/dev/null 2>&1
+all_csv_rc=$?
+if [ "$all_csv_rc" -eq 0 ] && python3 - "$all_csv" <<'PY'
+import csv
+import sys
+
+with open(sys.argv[1], newline='') as handle:
+    rows = list(csv.reader(handle))
+metrics = ['time_wall_clock', 'time_cpu', 'time_user', 'time_system',
+           'memory_peak_resident']
+header = ['command']
+for name in metrics:
+    header += [name + '_unit', name + '_mean', name + '_stddev',
+               name + '_median', name + '_min', name + '_max']
+if rows[0] != header:
+    raise SystemExit('--metrics all CSV header differs: %r' % (rows[0],))
+if len(rows) != 2 or len(rows[1]) != 31:
+    raise SystemExit('--metrics all CSV shape differs')
+if rows[1][1] != 's' or rows[1][25] != 'B':
+    raise SystemExit('--metrics all CSV units differ')
+PY
+then
+    pass "--metrics all CSV header has all five metrics in order"
+else
+    fail "--metrics all CSV header has all five metrics in order (exit $all_csv_rc)"
+fi
+
+memwall_csv="$tmpdir/metrics-memwall.csv"
+"$BIN" --metrics memory_peak_resident,time_wall_clock --runs 1 \
+    --export-csv "$memwall_csv" 'sleep 0.05' >/dev/null 2>&1
+memwall_rc=$?
+if [ "$memwall_rc" -eq 0 ] && python3 - "$memwall_csv" <<'PY'
+import csv
+import sys
+
+with open(sys.argv[1], newline='') as handle:
+    rows = list(csv.reader(handle))
+header = ['command',
+          'memory_peak_resident_unit', 'memory_peak_resident_mean',
+          'memory_peak_resident_stddev', 'memory_peak_resident_median',
+          'memory_peak_resident_min', 'memory_peak_resident_max',
+          'time_wall_clock_unit', 'time_wall_clock_mean',
+          'time_wall_clock_stddev', 'time_wall_clock_median',
+          'time_wall_clock_min', 'time_wall_clock_max']
+if rows[0] != header:
+    raise SystemExit('memory-first CSV header differs: %r' % (rows[0],))
+if len(rows) != 2 or len(rows[1]) != 13:
+    raise SystemExit('memory-first CSV shape differs')
+row = rows[1]
+if row[1] != 'B' or row[7] != 's':
+    raise SystemExit('memory-first CSV units differ')
+if float(row[2]) <= 0:
+    raise SystemExit('memory-first CSV memory mean is not positive')
+if not (0.045 <= float(row[8]) <= 0.2):
+    raise SystemExit('memory-first CSV wall mean out of range')
+PY
+then
+    pass "--metrics memory-first CSV header order, units, and values"
+else
+    fail "--metrics memory-first CSV header order, units, and values (exit $memwall_rc)"
+fi
+
+mem_cmd='python3 -c "x = b\"a\" * 50000000"'
+more_md="$tmpdir/metrics-mem-more.md"
+less_md="$tmpdir/metrics-mem-less.md"
+"$BIN" --metrics memory_peak_resident --runs 1 --export-markdown "$more_md" \
+    'true' "$mem_cmd" >/dev/null 2>&1
+more_rc=$?
+"$BIN" --metrics memory_peak_resident --runs 1 --export-markdown "$less_md" \
+    "$mem_cmd" 'true' >/dev/null 2>&1
+less_rc=$?
+if [ "$more_rc" -eq 0 ] && [ "$less_rc" -eq 0 ] && \
+   python3 - "$more_md" "$less_md" <<'PY'
+import re
+import sys
+
+more_path, less_path = sys.argv[1:3]
+for path in (more_path, less_path):
+    text = open(path).read()
+    if not text.endswith('\n') or text.endswith('\n\n'):
+        raise SystemExit('memory Markdown final newline differs')
+lines_more = open(more_path).read().splitlines()
+lines_less = open(less_path).read().splitlines()
+if len(lines_more) != 4 or len(lines_less) != 4:
+    raise SystemExit('memory Markdown line count differs')
+header_re = re.compile(
+    r'^\| Command \| Mean Memory Peak Resident \[(B|KiB|MiB|GiB|TiB)\] \| Change \| Factor \|$')
+match = header_re.match(lines_more[0])
+if not match or lines_more[0] != lines_less[0]:
+    raise SystemExit('memory Markdown header differs: %r' % lines_more[0])
+if lines_more[1] != '|:---|---:|---:|:---|' or lines_less[1] != '|:---|---:|---:|:---|':
+    raise SystemExit('memory Markdown divider differs')
+rows_more = [[cell.strip() for cell in line.strip('|').split('|')] for line in lines_more[2:]]
+rows_less = [[cell.strip() for cell in line.strip('|').split('|')] for line in lines_less[2:]]
+for row in rows_more + rows_less:
+    if len(row) != 4:
+        raise SystemExit('memory Markdown cell count differs')
+    if not re.match(r'^[0-9]+\.[0-9]$', row[1]):
+        raise SystemExit('memory Markdown mean format differs: %r' % row[1])
+if rows_more[0][0] != '`true`' or rows_more[0][2] != '' or rows_more[0][3] != '':
+    raise SystemExit('memory Markdown first row differs')
+if not re.match(r'^\+[0-9]+\.[0-9]%$', rows_more[1][2]):
+    raise SystemExit('memory Markdown more Change differs: %r' % rows_more[1][2])
+if not re.match(r'^\([0-9]+\.[0-9]x more\)$', rows_more[1][3]):
+    raise SystemExit('memory Markdown more Factor differs: %r' % rows_more[1][3])
+if rows_less[0][2] != '' or rows_less[0][3] != '':
+    raise SystemExit('memory Markdown less first row differs')
+if rows_less[1][0] != '`true`':
+    raise SystemExit('memory Markdown less second command differs: %r' % rows_less[1][0])
+if not re.match(r'^-[0-9]+\.[0-9]%$', rows_less[1][2]):
+    raise SystemExit('memory Markdown less Change differs: %r' % rows_less[1][2])
+if not re.match(r'^\([0-9]+\.[0-9]x less\)$', rows_less[1][3]):
+    raise SystemExit('memory Markdown less Factor differs: %r' % rows_less[1][3])
+PY
+then
+    pass "--metrics memory Markdown header, units, less and more factors"
+else
+    fail "--metrics memory Markdown header, units, less and more factors (exit $more_rc/$less_rc)"
+fi
+
+sanity_json="$tmpdir/metrics-sleep.json"
+"$BIN" --runs 1 --export-json "$sanity_json" 'sleep 0.05' >/dev/null 2>&1
+sanity_rc=$?
+if [ "$sanity_rc" -eq 0 ] && python3 - "$sanity_json" <<'PY'
+import json
+import math
+import sys
+
+with open(sys.argv[1], newline='') as handle:
+    doc = json.load(handle)
+metric_names = ['time_wall_clock', 'time_cpu', 'time_user', 'time_system',
+                'memory_peak_resident']
+if doc['primary_metric'] != 'time_wall_clock':
+    raise SystemExit('sleep 0.05 primary metric differs')
+measurement = doc['results'][0]['measurements'][0]
+if list(measurement.keys()) != metric_names + ['exit_code']:
+    raise SystemExit('sleep 0.05 measurement keys differ')
+wall = float(measurement['time_wall_clock']['value'])
+cpu = float(measurement['time_cpu']['value'])
+user = float(measurement['time_user']['value'])
+system = float(measurement['time_system']['value'])
+memory = float(measurement['memory_peak_resident']['value'])
+if not (0.045 <= wall <= 0.2):
+    raise SystemExit('sleep 0.05 wall out of range: %r' % wall)
+if cpu < 0 or user < 0 or system < 0:
+    raise SystemExit('sleep 0.05 CPU or user or system negative')
+if not math.isclose(cpu, user + system, rel_tol=1e-9, abs_tol=1e-12):
+    raise SystemExit('sleep 0.05 CPU is not user + system')
+if memory <= 0:
+    raise SystemExit('sleep 0.05 memory is not positive: %r' % memory)
+if measurement['exit_code'] != 0:
+    raise SystemExit('sleep 0.05 exit_code is not 0')
+summary = doc['results'][0]['summary']
+if list(summary.keys()) != metric_names:
+    raise SystemExit('sleep 0.05 summary keys differ')
+if summary['memory_peak_resident']['unit'] != 'byte':
+    raise SystemExit('sleep 0.05 memory summary unit differs')
+if summary['memory_peak_resident']['count'] != 1 or \
+   summary['memory_peak_resident']['stddev'] is not None:
+    raise SystemExit('sleep 0.05 memory summary count or stddev differs')
+PY
+then
+    pass "sleep 0.05 JSON metrics sanity: wall range, CPU sum, positive memory"
+else
+    fail "sleep 0.05 JSON metrics sanity: wall range, CPU sum, positive memory (exit $sanity_rc)"
+fi
+
+shell_metrics_json="$tmpdir/shell-metrics.json"
+"$BIN" -S --runs 1 --export-json "$shell_metrics_json" 'sleep 0.01 && true' \
+    >/dev/null 2>&1
+shell_metrics_rc=$?
+if [ "$shell_metrics_rc" -eq 0 ] && python3 - "$shell_metrics_json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], newline='') as handle:
+    doc = json.load(handle)
+metric_names = ['time_wall_clock', 'time_cpu', 'time_user', 'time_system',
+                'memory_peak_resident']
+measurement = doc['results'][0]['measurements'][0]
+if list(measurement.keys()) != metric_names + ['exit_code']:
+    raise SystemExit('shell metrics measurement keys differ')
+wall = float(measurement['time_wall_clock']['value'])
+cpu = float(measurement['time_cpu']['value'])
+user = float(measurement['time_user']['value'])
+system = float(measurement['time_system']['value'])
+memory = float(measurement['memory_peak_resident']['value'])
+if wall < 0 or cpu < 0 or user < 0 or system < 0:
+    raise SystemExit('shell metrics negative value')
+if cpu != user + system:
+    raise SystemExit('shell metrics CPU is not user + system')
+if memory <= 0:
+    raise SystemExit('shell metrics memory is not positive')
+PY
+then
+    pass "shell mode metrics nonnegative and CPU equals user + system"
+else
+    fail "shell mode metrics nonnegative and CPU equals user + system (exit $shell_metrics_rc)"
+fi
+
+if [ "$failures" -gt 0 ]; then
+    printf 'FAILED: %s CLI integration check(s)\n' "$failures" >&2
+    exit 1
+fi
+printf 'passed: CLI integration checks\n'
