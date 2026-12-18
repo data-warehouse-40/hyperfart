@@ -18,6 +18,7 @@ program test_export
   call test_utc()
   call test_markdown_commands()
   call test_markdown_table()
+  call test_markdown_factor_thresholds()
   call test_single_run()
   call test_micro_unit()
   call test_json_csv_fragments()
@@ -105,6 +106,35 @@ contains
     actual = format_markdown(results)
     call check_eq(actual, expected, 'markdown table fixture ms')
   end subroutine test_markdown_table
+
+  subroutine test_markdown_factor_thresholds()
+    type(command_result_t) :: results(7)
+    character(len=:), allocatable :: actual
+    integer :: i
+    real(real64), parameter :: values(7) = [1.0_real64, 0.699_real64, 0.7_real64, &
+         0.701_real64, 1.299_real64, 1.3_real64, 1.301_real64]
+    character(len=10), parameter :: names(7) = [character(len=10) :: &
+         'reference', 'below', 'lower', 'inside-low', 'inside-hi', 'upper', 'above']
+
+    do i = 1, size(results)
+       results(i)%command_text = trim(names(i))
+       call set_metrics(results(i), [values(i)], values(i), 0.0_real64, &
+                        values(i), values(i), values(i))
+    end do
+    actual = format_markdown(results)
+    call check_contains(actual, '| `below` | 0.699 | -30.1% | (1.4x faster) |', &
+                        'markdown factor below lower threshold')
+    call check_contains(actual, '| `lower` | 0.700 | -30.0% | (1.4x faster) |', &
+                        'markdown factor at lower threshold')
+    call check_contains(actual, '| `inside-low` | 0.701 | -29.9% |  |', &
+                        'markdown factor just above lower threshold is empty')
+    call check_contains(actual, '| `inside-hi` | 1.299 | +29.9% |  |', &
+                        'markdown factor just below upper threshold is empty')
+    call check_contains(actual, '| `upper` | 1.300 | +30.0% | (1.3x slower) |', &
+                        'markdown factor at upper threshold')
+    call check_contains(actual, '| `above` | 1.301 | +30.1% | (1.3x slower) |', &
+                        'markdown factor above upper threshold')
+  end subroutine test_markdown_factor_thresholds
 
   subroutine test_single_run()
     type(command_result_t), allocatable :: results(:)

@@ -348,11 +348,12 @@ else
     fail "export CSV matches JSON header and rows"
 fi
 
-if python3 - "$tmpdir/out.md" <<'PY'
+if python3 - "$tmpdir/out.md" "$tmpdir/out.json" <<'PY'
+import json
 import re
 import sys
 
-path = sys.argv[1]
+path, json_path = sys.argv[1:3]
 with open(path, newline='') as handle:
     text = handle.read()
 if not text.endswith('\n') or text.endswith('\n\n'):
@@ -374,10 +375,24 @@ first_cells = [cell.strip() for cell in lines[2].strip('|').split('|')]
 if first_cells[2] != '' or first_cells[3] != '':
     raise SystemExit('Markdown first row Change or Factor is not empty')
 second_cells = [cell.strip() for cell in lines[3].strip('|').split('|')]
-if not re.match(r'^[+-][0-9]+\.[0-9]%$', second_cells[2]):
+if not re.fullmatch(r'(?:[+-][0-9]+\.[0-9]|0\.0)%', second_cells[2]):
     raise SystemExit('Markdown Change format differs: %r' % second_cells[2])
-if 'x slower' not in second_cells[3]:
-    raise SystemExit('Markdown Factor does not contain x slower: %r' % second_cells[3])
+with open(json_path, newline='') as handle:
+    results = json.load(handle)['results']
+reference = float(results[0]['summary']['time_wall_clock']['mean'])
+current = float(results[1]['summary']['time_wall_clock']['mean'])
+change = 100.0 * (current / reference - 1.0)
+if abs(float(second_cells[2][:-1]) - change) > 0.051:
+    raise SystemExit('Markdown Change differs from JSON means: %r' % second_cells[2])
+factor = second_cells[3]
+if current >= 1.3 * reference or current <= 0.7 * reference:
+    match = re.fullmatch(r'\(([0-9]+\.[0-9])x (faster|slower)\)', factor)
+    direction = 'faster' if current < reference else 'slower'
+    expected = reference / current if current < reference else current / reference
+    if not match or match.group(2) != direction or abs(float(match.group(1)) - expected) > 0.051:
+        raise SystemExit('Markdown Factor differs from JSON means: %r' % factor)
+elif factor:
+    raise SystemExit('Markdown Factor should be empty for ratio %r: %r' % (current / reference, factor))
 PY
 then
     pass "export Markdown structure and change/factor"
