@@ -1,0 +1,165 @@
+# Output
+
+## Units
+
+`--metrics` accepts the following case-sensitive units, matched to the metric
+kind. ASCII `us` is stored and printed as `µs`.
+
+| Time unit | Seconds | Memory unit | Bytes |
+| --- | ---: | --- | ---: |
+| `ns` | 1e-9 | `B` | 1 |
+| `µs`, `us` | 1e-6 | `kB` | 1e3 |
+| `ms` | 1e-3 | `MB` | 1e6 |
+| `s` | 1 | `GB` | 1e9 |
+| `min` | 60 | `TB` | 1e12 |
+| `h` | 3600 | `KiB` | 1024 |
+| | | `MiB` | 1048576 |
+| | | `GiB` | 1073741824 |
+| | | `TiB` | 1099511627776 |
+
+See the [option reference](usage.md#options) for selections and restrictions.
+Statistics and Cohen's d use canonical values; unit suffixes affect display and
+CSV scaling, not the underlying calculation. JSON uses seconds and bytes
+regardless of the suffix.
+
+## Report
+
+Each command prints a `Command:` line followed by one block per selected metric
+in selection order, with blank lines between blocks and commands. The default
+selection prints wall time and memory:
+
+```text
+Command: sleep 0.05
+Wall Time [s]:
+Mean [s]: 0.050123
+Std. Dev. [s]: 0.000456
+Median [s]: 0.050100
+Min [s]: 0.049900
+Max [s]: 0.050700
+Outliers: 0
+95% CI [s]: 0.050000 .. 0.050246
+
+Memory Peak Resident [B]:
+Mean [B]: 4345856
+Std. Dev. [B]: 14482
+Median [B]: 4345856
+Min [B]: 4329472
+Max [B]: 4349952
+Outliers: 0
+```
+
+Block headings use `Wall Time`, `CPU Time`, `User Time`, `System Time`, or
+`Memory Peak Resident`, followed by the selected unit symbol in brackets. With
+no suffix, time uses `s` and memory uses `B`. Time values print six decimal
+places in the selected unit. Memory values in `B` are rounded to whole bytes;
+other memory units print three decimal places. Confidence interval bounds use
+the primary metric's unit and precision. Outliers are counted per metric.
+
+The `Command:` line uses the display name, including a substituted command name
+and unused-parameter suffix when present. The primary metric block alone has
+the 95% confidence interval. For commands after the first it also has the
+effect-size line, for example:
+
+```text
+Effect size vs first (Cohen's d): +4.09
+```
+
+The [statistics reference](measurement.md#statistics) gives the formulas,
+warnings, and cases where these lines show `N/A`. CI and effect size are
+report-only and do not add fields to exports.
+
+## Export
+
+`--export-json FILE`, `--export-csv FILE`, and `--export-markdown FILE` write
+results after all commands finish successfully. Each also accepts the long
+equals form, for example `--export-json=FILE`. Different export options may be
+given together, but each option may appear only once. A missing or empty value,
+or `-` for stdout, is a usage error. Export files are overwritten (truncated).
+An open, write, or close failure prints `hyperfart: cannot write export file
+"<path>" (iostat=<n>)` on stderr and exits 1. Exports are written in JSON, CSV,
+then Markdown order before the report; a failure writing a later export can leave
+earlier exports written. A failing command exits before any export file is
+created or modified, unless the failure is accepted by `--ignore-failure`.
+Ignored failures are exported with their actual exit code or `null` for a
+signal. No export is written to standard output.
+
+`metadata.start_time` records the session start, captured after option parsing
+and the shell-syntax guard and before shell calibration or any benchmark run;
+it is not the export write time. The formats follow hyperfine 2.0.0 for the five
+CPU and memory metrics (commit `c5161524980522320c7d3425e714cc0965a869a5`,
+`src/metric.rs`, `src/export/*`). The start-time capture point matches hyperfine
+2.0.0, which builds metadata before the scheduler runs
+(`src/export/json/metadata.rs:11-19`). See [compatibility](compatibility.md) for
+format divergences.
+
+### JSON
+
+`schema_version` is 2. The top-level keys are `schema_version`, `metadata`,
+`primary_metric`, and `results`. `primary_metric` is the first selected metric
+name (`time_wall_clock` by default). Metadata contains `hyperfart_version`
+(`0.1.0`), `start_time` as a UTC RFC 3339 timestamp with seconds, and `platform`
+with `os` and `architecture` from `uname`.
+
+JSON includes all five metrics regardless of `--metrics` selection and uses
+canonical seconds and bytes. Each result contains:
+
+- `command`, the substituted command line; `name` follows only when the
+  substituted command name differs from the command line.
+- `measurements`, one entry per recorded run in order. Each has
+  `time_wall_clock`, `time_cpu`, `time_user`, `time_system`, and
+  `memory_peak_resident` in that order, plus `exit_code` (or `null` for a
+  signal). Time metrics are `{value: seconds, unit: "second"}` and memory is
+  `{value: bytes, unit: "byte"}`.
+- `parameters` when non-empty, an object with sorted parameter names and
+  `{"value": "<string>"}` for each.
+- `summary`, containing the same five metrics in the same order, each with
+  `unit`, `count`, `mean`, `stddev`, `median`, `min`, and `max`. `stddev` is
+  null when count is 1.
+
+The file uses two-space indentation, LF line endings, and a final newline.
+
+### CSV
+
+The header begins with `command`, followed for each selected metric in selection
+order by `<metric>_unit,<metric>_mean,<metric>_stddev,<metric>_median,<metric>_min,<metric>_max`.
+The first column is the substituted command name when one was given, otherwise
+the substituted command line, without the unused-parameter suffix. A unit
+suffix selects the symbol and divides numeric values by its scale at full
+real64 round-trip precision; without a suffix the units are `s` and `B`.
+
+The default header matches hyperfine 2.0.0's default wall-clock plus memory
+header:
+
+```text
+command,time_wall_clock_unit,time_wall_clock_mean,time_wall_clock_stddev,time_wall_clock_median,time_wall_clock_min,time_wall_clock_max,memory_peak_resident_unit,memory_peak_resident_mean,memory_peak_resident_stddev,memory_peak_resident_median,memory_peak_resident_min,memory_peak_resident_max
+```
+
+When parameters are present, `parameter_<name>` columns follow in sorted name
+order. There is one row per expanded command in execution order. Fields are
+bare unless they contain a comma, double quote, CR, or LF; quoted fields double
+internal quotes. The stddev field is empty when count is 1. Lines end in LF,
+including the final line.
+
+### Markdown
+
+Only the primary metric is exported. The table header is
+`| Command | Mean <Label> [<unit>] | Change | Factor |` with divider
+`|:---|---:|---:|:---|`. Labels match the console report. The command cell uses
+the display name, including the unused-parameter suffix when present. It
+escapes `|` as `\|` and uses a backtick delimiter one longer than the longest
+backtick run in the command.
+
+An explicit primary-metric unit is used when given. Otherwise the first nonzero
+primary mean selects the largest unit whose scale does not exceed its absolute
+value: `ns`, `µs`, `ms`, `s`, `min`, or `h` for time; `B`, `KiB`, `MiB`, `GiB`,
+or `TiB` for memory. Values below the smallest scale use `ns` or `B`; a zero
+list uses `s` or `B`, respectively. Values are divided by the unit scale and
+print three decimal places for `s`, one decimal place otherwise. Standard
+deviation is omitted when count is 1.
+
+For commands after the first, Change is `100 * (mean / reference_mean - 1)` as
+a signed one-decimal percent, `0.0%` when rounded to zero, or `N/A` when the
+reference mean is zero. Factor is `(N.Nx faster)` or `(N.Nx slower)` for time,
+and `(N.Nx less)` or `(N.Nx more)` for memory, only when the reference mean is
+positive and the ratio is at least 1.3 or at most 0.7. An infinite ratio uses
+`∞`.
