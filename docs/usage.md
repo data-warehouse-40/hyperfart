@@ -62,8 +62,8 @@ command beginning with `-` is parsed as an option; `--` is not implemented.
   command: `hyperfart: warning: ignored <K> failing run for command '<display
   text>'`, with `failing runs` for K other than 1. JSON records the actual exit
   code or `null` for a signal. The warning does not change the exit status.
-- `--show-output`: repeatable boolean compatibility no-op; child stdout and
-  stderr are already inherited on every run. The equals form is rejected.
+- `--show-output`: inherit child stdout and stderr instead of suppressing them.
+  The flag is repeatable; the equals form is rejected.
 - `--metrics LIST`, `--metrics=LIST`: select metrics for the report, CSV, and
   Markdown. Presets are `default` (wall clock and memory), `time` (wall clock,
   CPU, user, system), and `all` (the four time metrics and memory). Otherwise
@@ -119,10 +119,13 @@ unbalanced quotes, operators, and shell syntax. Empty or whitespace-only command
 text is a usage error in either mode. The shell program is resolved via `PATH`
 by `posix_spawnp`.
 
-The child inherits stdin, stdout, stderr, and the environment, subject to
-`--env` overrides and the per-run `HYPERFINE_ITERATION` value described below.
-The environment pointer is resolved with
-`dlsym(RTLD_DEFAULT, "environ")` on Linux/glibc and `_NSGetEnviron()` on macOS.
+Benchmark and lifecycle children read stdin from `/dev/null`. Their stdout and
+stderr go to `/dev/null` by default, or are inherited with `--show-output`.
+Shell calibration output is suppressed even with `--show-output`. Children
+inherit the environment, subject to `--env` overrides and the per-run
+`HYPERFINE_ITERATION` value described below. The environment pointer is resolved
+with `dlsym(RTLD_DEFAULT, "environ")` on Linux/glibc and `_NSGetEnviron()` on
+macOS.
 See [measurement](measurement.md) for the timer bracket and shell calibration.
 
 ### Direct-mode shell syntax guard
@@ -166,11 +169,11 @@ calibration are outside recorded runs. The
 [measurement reference](measurement.md#timing) describes the bracket.
 
 Lifecycle commands use the selected shell in shell mode, or `sh` in direct
-mode. They inherit output, see parameter substitutions and the benchmark's
-`--env` overrides, and are not affected by `--ignore-failure`. On a benchmark,
-prepare, setup, or conclude failure, hyperfart exits before cleanup and writes
-no report or export. Multiple setup or cleanup values, per-lifecycle `--env`
-counts, and output suppression are not supported.
+mode. They follow the stream policy above, see parameter substitutions and the
+benchmark's `--env` overrides, and are not affected by `--ignore-failure`. On a
+benchmark, prepare, setup, or conclude failure, hyperfart exits before cleanup
+and writes no report or export. Multiple setup or cleanup values and
+per-lifecycle `--env` counts are not supported.
 
 Overrides are process-wide for the duration of each expanded benchmark.
 Variables not overridden are inherited unchanged except for

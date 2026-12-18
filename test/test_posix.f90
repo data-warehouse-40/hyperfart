@@ -29,6 +29,8 @@ program test_posix
   logical :: ok, exited, signaled, child_valid, env_present, env_updates_ok
   integer :: exit_code, term_signal, spawn_status
   integer :: child_exit_code, env_status, env_index
+  integer :: fd_index, repeat_index
+  logical :: fd_before(0:1023), fds_unchanged
   integer(c_int) :: rc_sigint
   type(c_funptr) :: previous_handler
   character(len=:), allocatable :: message, env_value, long_value
@@ -37,6 +39,12 @@ program test_posix
   type(prepared_command_t) :: prepared, prepared_second
 
   interface
+    function c_fcntl_getfd(fd, command) bind(c, name="fcntl") result(rc)
+      import :: c_int
+      integer(c_int), value :: fd, command
+      integer(c_int) :: rc
+    end function c_fcntl_getfd
+
     function c_signal(sig, handler) bind(c, name="signal") result(old)
       import :: c_int, c_funptr
       integer(c_int), value :: sig
@@ -58,6 +66,24 @@ program test_posix
   end interface
 
   failures = 0
+
+  do fd_index = 0, 1023
+     fd_before(fd_index) = c_fcntl_getfd(int(fd_index, c_int), 1_c_int) /= -1_c_int
+  end do
+  call tokenize('/nonexistent-hyperfart-stream-test', tokens, spawn_status, message)
+  do repeat_index = 1, 20
+     call prepare_command(tokens, prepared, spawn_status, message, .false.)
+     call check_int(spawn_status, 0, 'stream actions: prepare missing command')
+     call run_prepared_command(prepared, spawn_status, message)
+     call check_int(spawn_status, 1, 'stream actions: missing command fails')
+     call release_command(prepared)
+  end do
+  fds_unchanged = .true.
+  do fd_index = 0, 1023
+     if ((c_fcntl_getfd(int(fd_index, c_int), 1_c_int) /= -1_c_int) .neqv. &
+         fd_before(fd_index)) fds_unchanged = .false.
+  end do
+  call check_true(fds_unchanged, 'stream actions: descriptors unchanged after spawn errors')
 
   t1 = monotonic_seconds(ok)
   call check_true(ok, 'monotonic_seconds reports success')

@@ -130,9 +130,9 @@ program hyperfart
      if (opts%shell_mode) then
         call build_shell_command(opts%shell_argv, opts%commands(cmd_index)%text, &
                                  shell_command_argv)
-        call prepare_command(shell_command_argv, prepared, spawn_status, message)
+        call prepare_command(shell_command_argv, prepared, spawn_status, message, opts%show_output)
      else
-        call prepare_command(opts%commands(cmd_index)%argv, prepared, spawn_status, message)
+        call prepare_command(opts%commands(cmd_index)%argv, prepared, spawn_status, message, opts%show_output)
      end if
      if (spawn_status /= 0) then
         call exit_with_error('command "' // opts%commands(cmd_index)%text // &
@@ -148,7 +148,7 @@ program hyperfart
            call build_shell_command(default_shell_argv, &
                                     opts%commands(cmd_index)%prepare_text, prepare_argv)
         end if
-        call prepare_command(prepare_argv, prepared_prepare, spawn_status, message)
+        call prepare_command(prepare_argv, prepared_prepare, spawn_status, message, opts%show_output)
         if (spawn_status /= 0) then
            call exit_with_error("preparation command '" // &
                 opts%commands(cmd_index)%prepare_text // "' failed: " // message, 1)
@@ -365,7 +365,7 @@ contains
     else
        call build_shell_command(default_shell_argv, command_text, lifecycle_argv)
     end if
-    call prepare_command(lifecycle_argv, prepared_command, prep_status, prep_message)
+    call prepare_command(lifecycle_argv, prepared_command, prep_status, prep_message, opts%show_output)
     if (prep_status /= 0) then
        call exit_with_error(kind // " command '" // command_text // "' failed: " // &
                             prep_message, 1)

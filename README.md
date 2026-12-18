@@ -7,9 +7,9 @@ statistics. The default report shows wall time and peak resident memory.
 ## Build and test
 
 Supported platforms are Linux with glibc on x86-64 or AArch64, and macOS on
-x86-64 or arm64. Building requires Make and GNU Fortran with Fortran 2023
-support; tests also require Python 3. The build was tested with GNU Fortran
-(Solus) 15.2.1 20260604 on Linux and Homebrew GNU Fortran 16.2.0 on macOS.
+x86-64 or arm64. Building requires Make, a C compiler, and GNU Fortran with
+Fortran 2023 support; tests also require Python 3. The build was tested with GNU
+Fortran (Solus) 15.2.1 20260604 on Linux and Homebrew GNU Fortran 16.2.0 on macOS.
 On macOS, install the Xcode command line tools and GNU Fortran, for example
 with `brew install gcc`.
 
@@ -41,7 +41,8 @@ expand a parameter across several benchmark commands:
 ./bin/hyperfart -L delay 0.05,0.10 'sleep {delay}'
 ```
 
-Child output is inherited. Use `./bin/hyperfart --help` for the CLI synopsis.
+Child output is suppressed by default; use `--show-output` to inherit it.
+Use `./bin/hyperfart --help` for the CLI synopsis.
 
 ## Reference
 

@@ -18,9 +18,22 @@ module posix_mod
     type(c_ptr), allocatable :: cargv(:)
     type(c_ptr) :: program = c_null_ptr
     type(c_ptr) :: environ_address = c_null_ptr
+    type(c_ptr) :: file_actions = c_null_ptr
   end type prepared_command_t
 
   interface
+    function c_spawn_actions_create(actions, show_output) bind(c, name="hyperfart_spawn_actions_create") result(rc)
+      import :: c_ptr, c_int
+      type(c_ptr), intent(out) :: actions
+      integer(c_int), value :: show_output
+      integer(c_int) :: rc
+    end function c_spawn_actions_create
+
+    subroutine c_spawn_actions_destroy(actions) bind(c, name="hyperfart_spawn_actions_destroy")
+      import :: c_ptr
+      type(c_ptr), value :: actions
+    end subroutine c_spawn_actions_destroy
+
     function c_clock_gettime(clk_id, tp) bind(c, name="clock_gettime") result(rc)
       import :: c_int, timespec_t
       integer(c_int), value :: clk_id
@@ -182,14 +195,17 @@ contains
     end if
   end subroutine unset_process_environment
 
-  subroutine prepare_command(argv, prepared, status_code, message)
+  subroutine prepare_command(argv, prepared, status_code, message, show_output)
     type(string_t), intent(in) :: argv(:)
     type(prepared_command_t), intent(inout) :: prepared
     integer, intent(out) :: status_code
     character(len=:), allocatable, intent(out) :: message
+    logical, intent(in), optional :: show_output
 
     type(c_ptr) :: environ_address
     integer :: n, i, j, total_length, offset
+    integer(c_int) :: rc, output_flag
+    character(len=32) :: number_buffer
 
     call release_command(prepared)
     status_code = 1
@@ -229,6 +245,17 @@ contains
     end if
     ! The environment vector can move after setenv; retain its address, not its value.
     prepared%environ_address = environ_address
+    output_flag = 0_c_int
+    if (present(show_output)) then
+       if (show_output) output_flag = 1_c_int
+    end if
+    rc = c_spawn_actions_create(prepared%file_actions, output_flag)
+    if (rc /= 0_c_int) then
+       write(number_buffer, '(I0)') int(rc)
+       message = 'cannot prepare child streams: errno ' // trim(number_buffer)
+       call release_command(prepared)
+       return
+    end if
     status_code = 0
   end subroutine prepare_command
 
@@ -265,7 +292,7 @@ contains
 
     call c_f_pointer(prepared%environ_address, envp_ptr)
     pid = 0_c_int
-    rc = c_posix_spawnp(pid, prepared%program, c_null_ptr, c_null_ptr, &
+    rc = c_posix_spawnp(pid, prepared%program, prepared%file_actions, c_null_ptr, &
                         prepared%cargv, envp_ptr)
     if (rc /= 0_c_int) then
        write(number_buffer, '(I0)') int(rc)
@@ -326,6 +353,8 @@ contains
 
     if (associated(prepared%buffer)) deallocate(prepared%buffer)
     if (allocated(prepared%cargv)) deallocate(prepared%cargv)
+    if (c_associated(prepared%file_actions)) call c_spawn_actions_destroy(prepared%file_actions)
+    prepared%file_actions = c_null_ptr
     prepared%program = c_null_ptr
     prepared%environ_address = c_null_ptr
   end subroutine release_command
