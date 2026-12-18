@@ -108,7 +108,7 @@ else
 fi
 
 # environment inheritance checks
-env_out=$(HYPERFART_TEST_ENV=hyperfart-env-value "$BIN" --runs 1 \
+env_out=$(HYPERFART_TEST_ENV=hyperfart-env-value "$BIN" --show-output --runs 1 \
     '/usr/bin/printenv HYPERFART_TEST_ENV' 2>/dev/null)
 env_rc=$?
 if [ "$env_rc" -eq 0 ] && printf '%s\n' "$env_out" | grep -Fxq 'hyperfart-env-value'; then
@@ -117,7 +117,7 @@ else
     fail "environment passes HYPERFART_TEST_ENV to child (exit $env_rc)"
 fi
 
-path_out=$("$BIN" --runs 1 '/usr/bin/printenv PATH' 2>/dev/null)
+path_out=$("$BIN" --show-output --runs 1 '/usr/bin/printenv PATH' 2>/dev/null)
 path_rc=$?
 path_line=$(printf '%s\n' "$path_out" | sed -n '1p')
 if [ "$path_rc" -eq 0 ] && [ "$path_line" = "${PATH:-}" ]; then
@@ -127,7 +127,7 @@ else
 fi
 
 if [ "${HOME+x}" = x ]; then
-    home_out=$("$BIN" --runs 1 '/usr/bin/printenv HOME' 2>/dev/null)
+    home_out=$("$BIN" --show-output --runs 1 '/usr/bin/printenv HOME' 2>/dev/null)
     home_rc=$?
     home_line=$(printf '%s\n' "$home_out" | sed -n '1p')
     if [ "$home_rc" -eq 0 ] && [ "$home_line" = "$HOME" ]; then
@@ -494,7 +494,7 @@ else
     fail "shell mode compound sleep mean in [0.08, $shell_mean_max] (mean=$shell_mean)"
 fi
 
-shell_printf_out=$("$BIN" -S --runs 1 'printf "shell:%s\n" "$((1+2))"' 2>/dev/null)
+shell_printf_out=$("$BIN" --show-output -S --runs 1 'printf "shell:%s\n" "$((1+2))"' 2>/dev/null)
 shell_printf_rc=$?
 if [ "$shell_printf_rc" -eq 0 ] && printf '%s\n' "$shell_printf_out" | grep -Fxq 'shell:3'; then
     pass "-S executes shell arithmetic and printf"
@@ -544,7 +544,7 @@ else
 fi
 
 calc_cmd="printf '%s\\n' \"\$((1+2))\""
-default_out=$("$BIN" --shell=default --runs 1 "$calc_cmd" 2>/dev/null)
+default_out=$("$BIN" --show-output --shell=default --runs 1 "$calc_cmd" 2>/dev/null)
 default_rc=$?
 if [ "$default_rc" -eq 0 ] && printf '%s\n' "$default_out" | grep -Fxq '3'; then
     pass "--shell=default executes shell syntax"
@@ -552,7 +552,7 @@ else
     fail "--shell=default executes shell syntax (exit $default_rc)"
 fi
 
-none_out=$("$BIN" --shell none --runs 1 "$calc_cmd" 2>/dev/null)
+none_out=$("$BIN" --show-output --shell none --runs 1 "$calc_cmd" 2>/dev/null)
 none_rc=$?
 if [ "$none_rc" -eq 0 ] && printf '%s\n' "$none_out" | grep -Fq '$((1+2))' && \
    ! printf '%s\n' "$none_out" | grep -Fxq '3'; then
@@ -561,7 +561,7 @@ else
     fail "--shell none passes shell syntax as literal arguments (exit $none_rc)"
 fi
 
-n_out=$("$BIN" -N --runs 1 "$calc_cmd" 2>/dev/null)
+n_out=$("$BIN" --show-output -N --runs 1 "$calc_cmd" 2>/dev/null)
 n_rc=$?
 if [ "$n_rc" -eq 0 ] && printf '%s\n' "$n_out" | grep -Fq '$((1+2))' && \
    ! printf '%s\n' "$n_out" | grep -Fxq '3'; then
@@ -570,7 +570,7 @@ else
     fail "-N passes shell syntax as literal arguments (exit $n_rc)"
 fi
 
-n_env_out=$(HYPERFART_TEST_ENV=hyperfart-n-value "$BIN" -N --runs 1 \
+n_env_out=$(HYPERFART_TEST_ENV=hyperfart-n-value "$BIN" --show-output -N --runs 1 \
     '/usr/bin/printenv HYPERFART_TEST_ENV' 2>/dev/null)
 n_env_rc=$?
 if [ "$n_env_rc" -eq 0 ] && printf '%s\n' "$n_env_out" | grep -Fxq 'hyperfart-n-value'; then
@@ -579,7 +579,7 @@ else
     fail "-N direct execution inherits environment (exit $n_env_rc)"
 fi
 
-s_calc_out=$("$BIN" -S --runs 1 "$calc_cmd" 2>/dev/null)
+s_calc_out=$("$BIN" --show-output -S --runs 1 "$calc_cmd" 2>/dev/null)
 s_calc_rc=$?
 if [ "$s_calc_rc" -eq 0 ] && printf '%s\n' "$s_calc_out" | grep -Fxq '3'; then
     pass "-S evaluates arithmetic command to 3"
@@ -754,7 +754,7 @@ else
     fail "default direct leading assignment exits 2 with guidance (exit $assign_rc)"
 fi
 
-n_literal_out=$("$BIN" -N --runs 1 'echo hello && echo world' 2>/dev/null)
+n_literal_out=$("$BIN" --show-output -N --runs 1 'echo hello && echo world' 2>/dev/null)
 n_literal_rc=$?
 if [ "$n_literal_rc" -eq 0 ] && \
    printf '%s\n' "$n_literal_out" | grep -Fxq 'hello && echo world'; then
@@ -763,7 +763,7 @@ else
     fail "-N bypasses guard and passes operator literally (exit $n_literal_rc)"
 fi
 
-none_literal_out=$("$BIN" --shell=none --runs 1 'echo hello && echo world' 2>/dev/null)
+none_literal_out=$("$BIN" --show-output --shell=none --runs 1 'echo hello && echo world' 2>/dev/null)
 none_literal_rc=$?
 if [ "$none_literal_rc" -eq 0 ] && \
    printf '%s\n' "$none_literal_out" | grep -Fxq 'hello && echo world'; then
@@ -772,7 +772,7 @@ else
     fail "--shell=none bypasses guard and passes operator literally (exit $none_literal_rc)"
 fi
 
-shell_interpreted_out=$("$BIN" -S --runs 1 'echo hello && echo world' 2>/dev/null)
+shell_interpreted_out=$("$BIN" --show-output -S --runs 1 'echo hello && echo world' 2>/dev/null)
 shell_interpreted_rc=$?
 if [ "$shell_interpreted_rc" -eq 0 ] && \
    printf '%s\n' "$shell_interpreted_out" | grep -Fxq 'hello' && \
@@ -783,7 +783,7 @@ else
     fail "-S guard bypass executes shell interpretation (exit $shell_interpreted_rc)"
 fi
 
-quoted_out=$("$BIN" --runs 1 'echo "a && b"' 2>/dev/null)
+quoted_out=$("$BIN" --show-output --runs 1 'echo "a && b"' 2>/dev/null)
 quoted_rc=$?
 if [ "$quoted_rc" -eq 0 ] && printf '%s\n' "$quoted_out" | grep -Fxq 'a && b'; then
     pass "default direct accepts quoted operator"
@@ -791,7 +791,7 @@ else
     fail "default direct accepts quoted operator (exit $quoted_rc)"
 fi
 
-escaped_out=$("$BIN" --runs 1 'echo \&\&' 2>/dev/null)
+escaped_out=$("$BIN" --show-output --runs 1 'echo \&\&' 2>/dev/null)
 escaped_rc=$?
 if [ "$escaped_rc" -eq 0 ] && printf '%s\n' "$escaped_out" | grep -Fxq '&&'; then
     pass "default direct accepts escaped operator"
@@ -799,7 +799,7 @@ else
     fail "default direct accepts escaped operator (exit $escaped_rc)"
 fi
 
-attached_out=$("$BIN" --runs 1 'echo hello>out' 2>/dev/null)
+attached_out=$("$BIN" --show-output --runs 1 'echo hello>out' 2>/dev/null)
 attached_rc=$?
 if [ "$attached_rc" -eq 0 ] && \
    printf '%s\n' "$attached_out" | grep -Fxq 'hello>out'; then
@@ -1021,7 +1021,7 @@ else
 fi
 
 list_out_file="$tmpdir/list-order.out"
-"$BIN" -L x a,b --runs 1 "printf '%s\n' {x}" > "$list_out_file" 2>/dev/null
+"$BIN" --show-output -L x a,b --runs 1 "printf '%s\n' {x}" > "$list_out_file" 2>/dev/null
 list_rc=$?
 if [ "$list_rc" -eq 0 ] && python3 - "$list_out_file" <<'PY'
 import sys
@@ -1038,7 +1038,7 @@ else
 fi
 
 ref_out_file="$tmpdir/reference-order.out"
-"$BIN" --runs 1 -L par1 a,b -L par2 z,y \
+"$BIN" --show-output --runs 1 -L par1 a,b -L par2 z,y \
     "printf 'c0:%s:%s\n' {par1} {par2}" \
     "printf 'c1:%s:%s\n' {par1} {par2}" > "$ref_out_file" 2>/dev/null
 ref_rc=$?
@@ -1252,7 +1252,7 @@ fi
 
 param_guard_err=$("$BIN" -L x 'a && b' --runs 1 'echo {x}' 2>&1 >/dev/null)
 param_guard_rc=$?
-param_literal_out=$("$BIN" -N -L x 'a && b' --runs 1 'echo {x}' 2>/dev/null)
+param_literal_out=$("$BIN" --show-output -N -L x 'a && b' --runs 1 'echo {x}' 2>/dev/null)
 param_literal_rc=$?
 if [ "$param_guard_rc" -eq 2 ] && \
    printf '%s\n' "$param_guard_err" | grep -Fq "unquoted shell syntax ('&&')" && \
@@ -1264,7 +1264,7 @@ else
 fi
 
 shell_param_file="$tmpdir/shell-param.out"
-"$BIN" -S -L x '1,2' --runs 1 'echo $(({x}+1))' > "$shell_param_file" 2>/dev/null
+"$BIN" --show-output -S -L x '1,2' --runs 1 'echo $(({x}+1))' > "$shell_param_file" 2>/dev/null
 shell_param_rc=$?
 if [ "$shell_param_rc" -eq 0 ] && python3 - "$shell_param_file" <<'PY'
 import sys
@@ -1291,7 +1291,7 @@ fi
 
 # --env checks
 unset A10ENV B10ENV P
-env_one=$("$BIN" --env 'A10ENV=one B10ENV="two words"' --runs 1 \
+env_one=$("$BIN" --show-output --env 'A10ENV=one B10ENV="two words"' --runs 1 \
     '/usr/bin/printenv A10ENV' 2>/dev/null)
 env_one_rc=$?
 if [ "$env_one_rc" -eq 0 ] && printf '%s\n' "$env_one" | grep -Fxq 'one'; then
@@ -1300,7 +1300,7 @@ else
     fail "--env assigns A10ENV=one in direct mode (exit $env_one_rc)"
 fi
 
-env_both=$("$BIN" --env 'A10ENV=one B10ENV="two words"' --runs 1 \
+env_both=$("$BIN" --show-output --env 'A10ENV=one B10ENV="two words"' --runs 1 \
     '/usr/bin/env' 2>/dev/null)
 env_both_rc=$?
 if [ "$env_both_rc" -eq 0 ] && \
@@ -1311,7 +1311,7 @@ else
     fail "--env quoted value reaches direct child (exit $env_both_rc)"
 fi
 
-shell_env_both=$("$BIN" -S --env 'A10ENV=one B10ENV="two words"' --runs 1 \
+shell_env_both=$("$BIN" --show-output -S --env 'A10ENV=one B10ENV="two words"' --runs 1 \
     '/usr/bin/env' 2>/dev/null)
 shell_env_rc=$?
 if [ "$shell_env_rc" -eq 0 ] && \
@@ -1324,7 +1324,7 @@ fi
 
 env_prep_file="$tmpdir/env-prep"
 : > "$env_prep_file"
-env_prep_out=$("$BIN" --env 'A10ENV=prepone' \
+env_prep_out=$("$BIN" --show-output --env 'A10ENV=prepone' \
     --prepare "printenv A10ENV >> $env_prep_file" --runs 1 \
     '/usr/bin/printenv A10ENV' 2>/dev/null)
 env_prep_rc=$?
@@ -1349,7 +1349,7 @@ else
     fail "--env applies to shell mode prepare and benchmark child (exit $shell_env_prep_rc)"
 fi
 
-restore_out=$(A10ENV=original "$BIN" --env 'A10ENV=first' --env '' --runs 1 \
+restore_out=$(A10ENV=original "$BIN" --show-output --env 'A10ENV=first' --env '' --runs 1 \
     '/usr/bin/printenv A10ENV' '/usr/bin/printenv A10ENV' 2>/dev/null)
 restore_rc=$?
 restore_lines=$(printf '%s\n' "$restore_out" | grep -Ex 'first|original')
@@ -1360,7 +1360,7 @@ else
     fail "--env restores original value between commands (exit $restore_rc)"
 fi
 
-absent_restore_out=$(env -u A10ENV "$BIN" -S --env 'A10ENV=only1' --env '' --runs 1 \
+absent_restore_out=$(env -u A10ENV "$BIN" --show-output -S --env 'A10ENV=only1' --env '' --runs 1 \
     'if [ -n "${A10ENV+x}" ]; then echo "set:$A10ENV"; else echo unset; fi' \
     'if [ -n "${A10ENV+x}" ]; then echo "set:$A10ENV"; else echo unset; fi' \
     2>/dev/null)
@@ -1374,7 +1374,7 @@ else
     fail "--env restores absent variable between commands (exit $absent_restore_rc)"
 fi
 
-kept_out=$(HYPERFART_TEST_ENV=kept "$BIN" --env '' --runs 1 \
+kept_out=$(HYPERFART_TEST_ENV=kept "$BIN" --show-output --env '' --runs 1 \
     '/usr/bin/printenv HYPERFART_TEST_ENV' 2>/dev/null)
 kept_rc=$?
 if [ "$kept_rc" -eq 0 ] && printf '%s\n' "$kept_out" | grep -Fxq 'kept'; then
@@ -1385,7 +1385,7 @@ fi
 env -u A10ENV "$BIN" --env '' --runs 1 '/usr/bin/printenv A10ENV' >/dev/null 2>&1
 check_eq "--env empty text leaves absent variable absent" 1 "$?"
 
-p_out=$(env -u P "$BIN" --env 'P={x}' -L x 1,2 --runs 1 \
+p_out=$(env -u P "$BIN" --show-output --env 'P={x}' -L x 1,2 --runs 1 \
     '/usr/bin/printenv P' 2>/dev/null)
 p_rc=$?
 p_lines=$(printf '%s\n' "$p_out" | grep -Ex '1|2')
@@ -1396,7 +1396,7 @@ else
     fail "--env substitutes placeholders per expanded command (exit $p_rc)"
 fi
 
-two_env_out=$(env -u A10ENV "$BIN" --env 'A10ENV=one' --env 'A10ENV=two' \
+two_env_out=$(env -u A10ENV "$BIN" --show-output --env 'A10ENV=one' --env 'A10ENV=two' \
     -L x 1,2 --runs 1 '/usr/bin/printenv A10ENV' 2>/dev/null)
 two_env_rc=$?
 two_env_lines=$(printf '%s\n' "$two_env_out" | grep -Ex 'one|two')
@@ -1523,10 +1523,10 @@ default_shown_out=$("$BIN" --runs 1 "printf 'shown\n'" 2>/dev/null)
 default_shown_rc=$?
 if [ "$shown_rc" -eq 0 ] && [ "$default_shown_rc" -eq 0 ] && \
    printf '%s\n' "$shown_out" | grep -Fxq 'shown' && \
-   printf '%s\n' "$default_shown_out" | grep -Fxq 'shown'; then
-    pass "--show-output accepted and output remains inherited"
+   ! printf '%s\n' "$default_shown_out" | grep -Fxq 'shown'; then
+    pass "--show-output inherits output and default suppresses it"
 else
-    fail "--show-output accepted and output remains inherited (exit $shown_rc/$default_shown_rc)"
+    fail "--show-output inherits output and default suppresses it (exit $shown_rc/$default_shown_rc)"
 fi
 
 help_out=$("$BIN" --help 2>/dev/null)
@@ -1627,7 +1627,7 @@ printf '%s\n' "$*" >> "$LIFESHELL_LOG"
 exec /bin/sh "$@"
 SH
 chmod +x "$lifesh"
-life_shell_out=$(LIFESHELL_LOG="$lifesh_log" "$BIN" --shell "$lifesh" \
+life_shell_out=$(LIFESHELL_LOG="$lifesh_log" "$BIN" --show-output --shell "$lifesh" \
     --setup 'echo setup-ran' --cleanup 'echo cleanup-ran' \
     --warmup 0 --runs 1 'true' 2>/dev/null)
 life_shell_rc=$?
@@ -2485,7 +2485,7 @@ else
     fail "long equals forms accepted for runs warmup lifecycle env name exports (exit $eq_rc)"
 fi
 
-eq_env_out=$("$BIN" --runs=1 --env=HYPERFART_EQ_VALUE=present \
+eq_env_out=$("$BIN" --show-output --runs=1 --env=HYPERFART_EQ_VALUE=present \
     '/usr/bin/printenv HYPERFART_EQ_VALUE' 2>/dev/null)
 eq_env_rc=$?
 if [ "$eq_env_rc" -eq 0 ] && printf '%s\n' "$eq_env_out" | grep -Fxq 'present'; then

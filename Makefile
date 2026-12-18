@@ -19,6 +19,10 @@ else ifeq ($(HOST_OS),Darwin)
   ifeq ($(filter $(HOST_ARCH),x86_64 arm64),)
     $(error Unsupported macOS architecture: $(HOST_ARCH))
   endif
+  # Use the same compiler driver defaults for C and Fortran on macOS.
+  ifeq ($(origin CC),default)
+    CC = $(FC)
+  endif
   OS_SRC = src/os_darwin.f90
 else
   $(error Unsupported operating system: $(HOST_OS))
@@ -27,13 +31,13 @@ endif
 LIB_SRCS = src/statistics.f90 src/outliers.f90 src/tokenizer.f90 src/parameters.f90 src/environment.f90 src/shell_syntax.f90 src/metrics.f90 src/cli.f90 src/posix.f90 src/report.f90 src/string_builder.f90 src/export.f90
 LIB_OBJS = $(patsubst src/%.f90,$(BUILD_DIR)/%.o,$(LIB_SRCS))
 OS_OBJECT = $(patsubst src/%.f90,%.o,$(OS_SRC))
-APP_OBJS = $(BUILD_DIR)/$(OS_OBJECT) $(LIB_OBJS) $(BUILD_DIR)/main.o
+APP_OBJS = $(BUILD_DIR)/$(OS_OBJECT) $(LIB_OBJS) $(BUILD_DIR)/main.o $(BUILD_DIR)/spawn_actions.o
 
 TEST_BINS = $(BIN_DIR)/test_statistics $(BIN_DIR)/test_tokenizer \
             $(BIN_DIR)/test_parameters $(BIN_DIR)/test_environment \
             $(BIN_DIR)/test_shell_syntax \
             $(BIN_DIR)/test_metrics $(BIN_DIR)/test_cli $(BIN_DIR)/test_posix \
-            $(BIN_DIR)/test_export
+            $(BIN_DIR)/test_export $(BIN_DIR)/test_spawn_actions
 
 .PHONY: build test clean
 
@@ -49,8 +53,10 @@ test: build $(TEST_BINS)
 	./$(BIN_DIR)/test_cli
 	./$(BIN_DIR)/test_export
 	./$(BIN_DIR)/test_posix
+	./$(BIN_DIR)/test_spawn_actions
 	sh test/cli_tests.sh ./$(BIN_DIR)/hyperfart
 	python3 test/test_iteration.py ./$(BIN_DIR)/hyperfart
+	python3 test/test_streams.py ./$(BIN_DIR)/hyperfart
 
 clean:
 	rm -rf $(BUILD_DIR) $(TEST_BUILD_DIR) $(BIN_DIR)
@@ -94,6 +100,10 @@ $(BUILD_DIR)/$(OS_OBJECT): $(OS_SRC) src/os_rusage.inc src/os_platform.inc
 $(BUILD_DIR)/posix.o: src/posix.f90 $(BUILD_DIR)/tokenizer.o $(BUILD_DIR)/$(OS_OBJECT)
 	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
 	$(FC) $(FFLAGS) -J $(MOD_DIR) -I $(MOD_DIR) -c $< -o $@
+
+$(BUILD_DIR)/spawn_actions.o: src/spawn_actions.c
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -Wall -Wextra -c $< -o $@
 
 $(BUILD_DIR)/report.o: src/report.f90 $(BUILD_DIR)/parameters.o $(BUILD_DIR)/metrics.o
 	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
@@ -155,6 +165,10 @@ $(TEST_BUILD_DIR)/posix.o: src/posix.f90 $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BU
 	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
 	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) -c $< -o $@
 
+$(TEST_BUILD_DIR)/spawn_actions.o: src/spawn_actions.c
+	@mkdir -p $(TEST_BUILD_DIR)
+	$(CC) $(CFLAGS) -Wall -Wextra -c $< -o $@
+
 $(TEST_BUILD_DIR)/report.o: src/report.f90 $(TEST_BUILD_DIR)/parameters.o $(TEST_BUILD_DIR)/metrics.o
 	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
 	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) -c $< -o $@
@@ -195,9 +209,13 @@ $(BIN_DIR)/test_cli: test/test_cli.f90 $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUIL
 	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
 	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) $< $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/parameters.o $(TEST_BUILD_DIR)/environment.o $(TEST_BUILD_DIR)/metrics.o $(TEST_BUILD_DIR)/cli.o -o $@
 
-$(BIN_DIR)/test_posix: test/test_posix.f90 $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/posix.o $(TEST_BUILD_DIR)/$(OS_OBJECT)
+$(BIN_DIR)/test_posix: test/test_posix.f90 $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/posix.o $(TEST_BUILD_DIR)/$(OS_OBJECT) $(TEST_BUILD_DIR)/spawn_actions.o
 	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
-	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) $< $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/posix.o $(TEST_BUILD_DIR)/$(OS_OBJECT) -o $@
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) $< $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/posix.o $(TEST_BUILD_DIR)/$(OS_OBJECT) $(TEST_BUILD_DIR)/spawn_actions.o -o $@
+
+$(BIN_DIR)/test_spawn_actions: test/test_spawn_actions.c $(TEST_BUILD_DIR)/spawn_actions.o
+	@mkdir -p $(BIN_DIR)
+	$(CC) $(CFLAGS) -Wall -Wextra $< $(TEST_BUILD_DIR)/spawn_actions.o -o $@
 
 $(BIN_DIR)/test_export: test/test_export.f90 $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/parameters.o $(TEST_BUILD_DIR)/export.o $(TEST_BUILD_DIR)/report.o $(TEST_BUILD_DIR)/metrics.o $(TEST_BUILD_DIR)/string_builder.o $(TEST_BUILD_DIR)/$(OS_OBJECT)
 	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)

@@ -19,10 +19,6 @@ and formatting are in [output](output.md).
   diagnostic wording, exits 2 where hyperfine exits 1, and its diagnostic does
   not mention `--env` even though `--env` is implemented. Explicit `-N` and
   `--shell=none` bypass the guard in both tools.
-- `--show-output` is a compatibility no-op: hyperfart inherits child stdout
-  and stderr on every run. hyperfine 2.0.0 suppresses child output by default
-  and inherits it only with `--show-output` or `--output=inherit`. hyperfart
-  has no output-suppression option.
 - Windows `cmd.exe` shell handling is not implemented; the Unix default shell
   is `sh`.
 - `--output`, `--input`, hardware-counter metrics (CPU cycles, instructions,

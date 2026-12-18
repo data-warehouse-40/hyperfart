@@ -1142,7 +1142,7 @@ contains
            '  -c, --cleanup CMD     shell command to run once after all runs for each command' // new_line('a') // &
            '      --env VALUE       environment assignments for command and prepare children' // new_line('a') // &
            '  -i, --ignore-failure[=MODE]  ignore non-zero exits (all-non-zero or code list)' // new_line('a') // &
-           '      --show-output     accepted for compatibility; child output is always inherited' // new_line('a') // &
+           '      --show-output     inherit child stdout and stderr' // new_line('a') // &
            '      --metrics LIST    metrics to report/export: default, time, all, or metric[:unit] names' // new_line('a') // &
            '                        (default: time_wall_clock,memory_peak_resident)' // new_line('a') // &
            '  -P, --parameter-scan VAR MIN MAX  scan VAR from MIN to MAX' // new_line('a') // &
