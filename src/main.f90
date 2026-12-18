@@ -44,12 +44,14 @@ program hyperfart
   integer, allocatable :: run_exit_codes(:)
   character(len=:), allocatable :: message
   character(len=:), allocatable :: shell_operator
+  character(len=:), allocatable :: saved_iteration
   real(real64) :: t_start, t_end, shell_startup
   real(real64) :: shell_startup_user, shell_startup_system
   real(real64) :: run_wall, run_user, run_system, run_cpu, run_rss
   integer(int64) :: start_epoch
   logical :: clock_ok, has_prepare, has_setup, has_conclude, has_cleanup
   logical :: child_valid, accepted_failure
+  logical :: iteration_present
   integer :: argc, i, cmd_index, run_index, status, spawn_status, metric_index
   integer :: child_exit_code, stored_code, ignored_failures, primary_metric
 
@@ -124,6 +126,7 @@ program hyperfart
 
   do cmd_index = 1, size(opts%commands)
      call apply_command_environment(opts%commands(cmd_index)%env, saved_env)
+     call get_process_environment('HYPERFINE_ITERATION', saved_iteration, iteration_present)
      if (opts%shell_mode) then
         call build_shell_command(opts%shell_argv, opts%commands(cmd_index)%text, &
                                  shell_command_argv)
@@ -173,6 +176,7 @@ program hyperfart
      end if
 
      do run_index = 1, opts%warmup
+        call set_iteration(run_index - 1, .true.)
         if (has_prepare) then
            call run_prepared_command(prepared_prepare, spawn_status, message)
            if (spawn_status /= 0) then
@@ -195,6 +199,7 @@ program hyperfart
      allocate(run_exit_codes(opts%runs))
      ignored_failures = 0
      do run_index = 1, opts%runs
+        call set_iteration(run_index - 1, .false.)
         if (has_prepare) then
            call run_prepared_command(prepared_prepare, spawn_status, message)
            if (spawn_status /= 0) then
@@ -234,6 +239,7 @@ program hyperfart
                                       opts%commands(cmd_index)%conclude_text, prepared_conclude)
         end if
      end do
+     call restore_iteration(saved_iteration, iteration_present)
      if (has_cleanup) then
         call run_lifecycle_command('cleanup', opts%commands(cmd_index)%cleanup_text, &
                                    prepared_cleanup)
@@ -320,6 +326,33 @@ program hyperfart
   call terminate_process(0)
 
 contains
+
+  subroutine set_iteration(index, warmup)
+    integer, intent(in) :: index
+    logical, intent(in) :: warmup
+    character(len=32) :: number
+    character(len=:), allocatable :: value
+    integer :: set_status
+
+    write(number, '(I0)') index
+    value = trim(number)
+    if (warmup) value = 'warmup-' // value
+    call set_process_environment('HYPERFINE_ITERATION', value, set_status)
+    if (set_status /= 0) call exit_with_error("cannot set environment variable 'HYPERFINE_ITERATION'", 1)
+  end subroutine set_iteration
+
+  subroutine restore_iteration(value, present)
+    character(len=*), intent(in) :: value
+    logical, intent(in) :: present
+    integer :: restore_status
+
+    if (present) then
+       call set_process_environment('HYPERFINE_ITERATION', value, restore_status)
+    else
+       call unset_process_environment('HYPERFINE_ITERATION', restore_status)
+    end if
+    if (restore_status /= 0) call exit_with_error("cannot restore environment variable 'HYPERFINE_ITERATION'", 1)
+  end subroutine restore_iteration
 
   subroutine prepare_lifecycle_command(kind, command_text, prepared_command)
     character(len=*), intent(in) :: kind, command_text

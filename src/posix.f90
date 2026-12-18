@@ -17,7 +17,7 @@ module posix_mod
     character(kind=c_char), pointer :: buffer(:) => null()
     type(c_ptr), allocatable :: cargv(:)
     type(c_ptr) :: program = c_null_ptr
-    type(c_ptr) :: envp = c_null_ptr
+    type(c_ptr) :: environ_address = c_null_ptr
   end type prepared_command_t
 
   interface
@@ -189,7 +189,6 @@ contains
     character(len=:), allocatable, intent(out) :: message
 
     type(c_ptr) :: environ_address
-    type(c_ptr), pointer :: envp_ptr
     integer :: n, i, j, total_length, offset
 
     call release_command(prepared)
@@ -228,8 +227,8 @@ contains
        call release_command(prepared)
        return
     end if
-    call c_f_pointer(environ_address, envp_ptr)
-    prepared%envp = envp_ptr
+    ! The environment vector can move after setenv; retain its address, not its value.
+    prepared%environ_address = environ_address
     status_code = 0
   end subroutine prepare_command
 
@@ -247,6 +246,7 @@ contains
     logical :: exited, signaled
     integer :: exit_code, term_signal
     type(rusage_t) :: usage
+    type(c_ptr), pointer :: envp_ptr
 
     status_code = 1
     message = ''
@@ -263,9 +263,10 @@ contains
     flush(output_unit)
     flush(error_unit)
 
+    call c_f_pointer(prepared%environ_address, envp_ptr)
     pid = 0_c_int
     rc = c_posix_spawnp(pid, prepared%program, c_null_ptr, c_null_ptr, &
-                        prepared%cargv, prepared%envp)
+                        prepared%cargv, envp_ptr)
     if (rc /= 0_c_int) then
        write(number_buffer, '(I0)') int(rc)
        message = 'posix_spawnp failed with errno ' // trim(number_buffer)
@@ -326,7 +327,7 @@ contains
     if (associated(prepared%buffer)) deallocate(prepared%buffer)
     if (allocated(prepared%cargv)) deallocate(prepared%cargv)
     prepared%program = c_null_ptr
-    prepared%envp = c_null_ptr
+    prepared%environ_address = c_null_ptr
   end subroutine release_command
 
   subroutine spawn_command(argv, status_code, message)

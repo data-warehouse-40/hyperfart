@@ -120,7 +120,8 @@ text is a usage error in either mode. The shell program is resolved via `PATH`
 by `posix_spawnp`.
 
 The child inherits stdin, stdout, stderr, and the environment, subject to
-`--env` overrides. The environment pointer is resolved with
+`--env` overrides and the per-run `HYPERFINE_ITERATION` value described below.
+The environment pointer is resolved with
 `dlsym(RTLD_DEFAULT, "environ")` on Linux/glibc and `_NSGetEnviron()` on macOS.
 See [measurement](measurement.md) for the timer bracket and shell calibration.
 
@@ -172,8 +173,20 @@ no report or export. Multiple setup or cleanup values, per-lifecycle `--env`
 counts, and output suppression are not supported.
 
 Overrides are process-wide for the duration of each expanded benchmark.
-Variables not overridden are inherited unchanged. Before the next benchmark,
-each overridden name is restored to its previous value or absence.
+Variables not overridden are inherited unchanged except for
+`HYPERFINE_ITERATION` during runs. Before the next benchmark, each overridden
+name is restored to its previous value or absence.
+
+For each expanded benchmark, warmup runs set `HYPERFINE_ITERATION` to
+`warmup-0`, `warmup-1`, and so on. Recorded runs set it to `0`, `1`, and so on.
+The prepare command, benchmark child, and conclude command for a run receive the
+same value. This per-run value overrides both an inherited value and an `--env`
+assignment. Setup and cleanup see the inherited value or the benchmark's
+`--env` assignment, including an absent or empty value. Numbering restarts for
+each expanded benchmark. These phase values follow hyperfine 2.0.0 at commit
+`c5161524980522320c7d3425e714cc0965a869a5`,
+[`src/benchmark/executor.rs`](https://github.com/sharkdp/hyperfine/blob/c5161524980522320c7d3425e714cc0965a869a5/src/benchmark/executor.rs)
+and `src/benchmark/mod.rs`.
 
 ## Parameters and preparation
 

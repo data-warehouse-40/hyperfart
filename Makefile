@@ -50,6 +50,7 @@ test: build $(TEST_BINS)
 	./$(BIN_DIR)/test_export
 	./$(BIN_DIR)/test_posix
 	sh test/cli_tests.sh ./$(BIN_DIR)/hyperfart
+	python3 test/test_iteration.py ./$(BIN_DIR)/hyperfart
 
 clean:
 	rm -rf $(BUILD_DIR) $(TEST_BUILD_DIR) $(BIN_DIR)
