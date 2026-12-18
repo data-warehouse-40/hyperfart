@@ -26,14 +26,15 @@ program test_posix
   integer :: failures
   real(real64) :: t1, t2, elapsed
   real(real64) :: user_time, system_time, max_rss, ein_user, ein_system, ein_rss
-  logical :: ok, exited, signaled, child_valid, env_present
+  logical :: ok, exited, signaled, child_valid, env_present, env_updates_ok
   integer :: exit_code, term_signal, spawn_status
-  integer :: child_exit_code, env_status
+  integer :: child_exit_code, env_status, env_index
   integer(c_int) :: rc_sigint
   type(c_funptr) :: previous_handler
   character(len=:), allocatable :: message, env_value, long_value
+  character(len=64) :: env_name
   type(string_t), allocatable :: tokens(:)
-  type(prepared_command_t) :: prepared
+  type(prepared_command_t) :: prepared, prepared_second
 
   interface
     function c_signal(sig, handler) bind(c, name="signal") result(old)
@@ -219,6 +220,43 @@ program test_posix
   call check_int(env_status, 0, 'environment long unset final status 0')
   call get_process_environment('HYPERFART_POSIX_ENV_TEST_13', env_value, env_present)
   call check_true(.not. env_present, 'environment long absent after unset')
+
+  ! Both commands are prepared before the environment vector is grown.
+  call tokenize('sh -c ''test "$HYPERFART_POSIX_DYNAMIC" = "$HYPERFART_POSIX_EXPECT"''', &
+                tokens, spawn_status, message)
+  call prepare_command(tokens, prepared, spawn_status, message)
+  call check_int(spawn_status, 0, 'dynamic environment: prepare first command')
+  call tokenize('sh -c ''test "${HYPERFART_POSIX_DYNAMIC+set}" = set''', &
+                tokens, spawn_status, message)
+  call prepare_command(tokens, prepared_second, spawn_status, message)
+  call check_int(spawn_status, 0, 'dynamic environment: prepare second command')
+  env_updates_ok = .true.
+  do env_index = 1, 128
+     write(env_name, '(A,I0)') 'HYPERFART_POSIX_GROW_', env_index
+     call set_process_environment(trim(env_name), repeat('v', 64), env_status)
+     if (env_status /= 0) env_updates_ok = .false.
+  end do
+  call check_true(env_updates_ok, 'dynamic environment: add 128 values')
+  call set_process_environment('HYPERFART_POSIX_DYNAMIC', long_value, env_status)
+  call check_int(env_status, 0, 'dynamic environment: set long value')
+  call set_process_environment('HYPERFART_POSIX_EXPECT', long_value, env_status)
+  call check_int(env_status, 0, 'dynamic environment: set expected long value')
+  call run_prepared_command(prepared, spawn_status, message)
+  call check_int(spawn_status, 0, 'dynamic environment: first command sees long value')
+  call run_prepared_command(prepared_second, spawn_status, message)
+  call check_int(spawn_status, 0, 'dynamic environment: second command sees added value')
+  call set_process_environment('HYPERFART_POSIX_DYNAMIC', 'short', env_status)
+  call check_int(env_status, 0, 'dynamic environment: replace with short value')
+  call set_process_environment('HYPERFART_POSIX_EXPECT', 'short', env_status)
+  call check_int(env_status, 0, 'dynamic environment: set expected short value')
+  call run_prepared_command(prepared, spawn_status, message)
+  call check_int(spawn_status, 0, 'dynamic environment: first command sees short value')
+  call unset_process_environment('HYPERFART_POSIX_DYNAMIC', env_status)
+  call check_int(env_status, 0, 'dynamic environment: unset value')
+  call run_prepared_command(prepared_second, spawn_status, message)
+  call check_int(spawn_status, 1, 'dynamic environment: second command sees unset value')
+  call release_command(prepared)
+  call release_command(prepared_second)
 
   call tokenize('sleep 0.2', tokens, spawn_status, message)
   call check_int(spawn_status, 0, 'EINTR: tokenize sleep 0.2')
