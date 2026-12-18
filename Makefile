@@ -19,6 +19,10 @@ else ifeq ($(HOST_OS),Darwin)
   ifeq ($(filter $(HOST_ARCH),x86_64 arm64),)
     $(error Unsupported macOS architecture: $(HOST_ARCH))
   endif
+  # Use the same compiler driver defaults for C and Fortran on macOS.
+  ifeq ($(origin CC),default)
+    CC = $(FC)
+  endif
   OS_SRC = src/os_darwin.f90
 else
   $(error Unsupported operating system: $(HOST_OS))
