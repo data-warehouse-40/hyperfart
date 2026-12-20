@@ -1314,6 +1314,45 @@ Decisions settled in increment 5:
 All options described in this plan are implemented. Remaining differences are
 the explicit exceptions above and the platform and instrument limits below.
 
+## Code overhaul
+
+The first code-overhaul increment makes `src/metrics.f90` the canonical owner of
+shared metric formatting. `is_zero`, `format_fixed`, `format_metric_value`,
+`format_change_value`, and `format_factor_value` are defined once in
+`src/metrics.f90`; `src/report.f90` and `src/export.f90` call them. The increment
+removes the duplicate report and export change/factor helpers, the duplicate
+metric-value formatter in `report.f90`, `metric_export_label`, the local
+`result_run_count` alias in `export.f90`, and the duplicate `is_zero` in
+export.f90. It also removes the unused warmup parameter and no-op branch from
+`should_warn_ignored_failure` in `src/report.f90` and the
+`warmup_ignored_failures` bookkeeping in `src/main.f90`; ignored recorded
+failures still trigger one warning per command, and ignored warmup failures
+alone do not.
+
+The shared change and factor helpers follow the pinned reference
+`Stats::change_from`, `format_change_from`, and `format_factor_from` rules in
+`/tmp/hf-ref-impl/src/metric.rs`: baseline zero uses exact equality, subnormal
+baselines are nonzero, change prints signed one decimal percent with `0.0%`
+normalization and `NaN%`, `+inf%`, or `-inf%` for non-finite results, and factor
+prints the infinity symbol only for infinite ratios. The metric-value formatter
+uses three decimals for symbol `s` and one decimal otherwise. This increment
+changes no CLI parsing, console report or export layout, diagnostics, exit
+status, or platform behavior; the differential status split remains 307 probes
+with 220 match, 83 diverge, 4 unavailable, and 0 nondeterministic. No
+performance or size claim is made.
+
+Remaining audit candidates, in proposed order:
+
+1. Deduplicate export markup wrappers in `src/export.f90` (Markdown, AsciiDoc,
+   and org-mode table row assembly).
+2. Consolidate integer/string formatting (`int_to_str` and `int_text`) and
+   C/POSIX bindings (`errno_text`, syscall wrappers, CLI `c_access`, and
+   terminal helpers in `src/spawn_actions.c` and `src/posix.f90`).
+3. Decompose the monolithic `parse_cli` in `src/cli.f90`.
+4. Decompose the `render_report` body in `src/report.f90` and the benchmark
+   loop in `src/main.f90`.
+5. Record measurement baselines and update the user-facing documentation and
+   project statement.
 
 ## Verification commands
 

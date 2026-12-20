@@ -1,18 +1,19 @@
 program test_metrics
   use, intrinsic :: iso_fortran_env, only: real64, output_unit, error_unit
+  use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_positive_inf
   use metrics_mod, only: metric_wall_clock, metric_cpu, metric_user, metric_system, &
                          metric_memory_peak_resident, metric_cpu_cycles, &
                          metric_instructions, metric_cache_references, &
                          metric_cache_misses, metric_branch_misses, metric_count, &
                          metric_selection_t, platform_linux, platform_macos, &
                          platform_other, parse_metrics_selection, parse_metric_unit, &
-                         metric_name, metric_label, metric_export_label, metric_unit_symbol, metric_json_unit, &
+                         metric_name, metric_label, metric_unit_symbol, metric_json_unit, &
                          metric_is_memory, metric_is_time, metric_is_counter, &
                          metric_direction, metric_unit_scale, metric_unit_scale_for, &
                          metric_unit_expected_text, metric_selection_symbol, &
-                         metric_scaled_value, select_metric_unit, &
-                         format_metric_markdown_value, metric_from_name, &
-                         metric_allowed_text, metric_ensure_available, &
+                         metric_scaled_value, select_metric_unit, is_zero, &
+                         format_metric_value, format_change_value, format_factor_value, &
+                         metric_from_name, metric_allowed_text, metric_ensure_available, &
                          check_metric_availability
   implicit none
 
@@ -33,6 +34,7 @@ program test_metrics
   call test_counter_selection_and_units()
   call test_counter_unit_errors()
   call test_counter_units_and_formatting()
+  call test_shared_change_and_factor_formatting()
   call test_metric_availability()
   call test_post_collection_availability()
 
@@ -69,11 +71,10 @@ contains
     call check_eq(metric_label(metric_cache_misses), 'Cache misses', 'label cache misses')
     call check_eq(metric_label(metric_branch_misses), 'Branch misses', &
                   'label branch misses')
-    call check_eq(metric_export_label(metric_cpu), metric_label(metric_cpu), &
-                  'export label cpu matches report label')
-    call check_eq(metric_export_label(metric_memory_peak_resident), &
-                  metric_label(metric_memory_peak_resident), &
-                  'export label memory matches report label')
+    call check_eq(metric_label(metric_cpu), 'CPU time', &
+                  'report label cpu direct')
+    call check_eq(metric_label(metric_memory_peak_resident), 'Memory', &
+                  'report label memory direct')
     call check_eq(metric_unit_symbol(metric_wall_clock), 's', 'symbol wall')
     call check_eq(metric_unit_symbol(metric_memory_peak_resident), 'B', 'symbol memory')
     call check_eq(metric_unit_symbol(metric_cpu_cycles), 'count', 'symbol cpu cycles')
@@ -458,22 +459,24 @@ contains
     call select_metric_unit(metric_memory_peak_resident, 2199023255552.0_real64, symbol)
     call check_eq(symbol, 'TiB', 'memory TiB unit')
 
-    call check_eq(format_metric_markdown_value(metric_wall_clock, 0.05_real64, 's'), &
+    call check_eq(format_metric_value(metric_wall_clock, 0.05_real64, 's'), &
                   '0.050', 'time seconds value precision 3')
-    call check_eq(format_metric_markdown_value(metric_wall_clock, 0.0005_real64, 'ms'), &
+    call check_eq(format_metric_value(metric_wall_clock, 0.0005_real64, 'ms'), &
                   '0.5', 'time ms value precision 1')
-    call check_eq(format_metric_markdown_value(metric_wall_clock, 1.0_real64, 'ms'), &
+    call check_eq(format_metric_value(metric_wall_clock, 1.0_real64, 'ms'), &
                   '1000.0', 'time explicit ms precision 1')
-    call check_eq(format_metric_markdown_value(metric_wall_clock, 120.0_real64, 'min'), &
+    call check_eq(format_metric_value(metric_wall_clock, 120.0_real64, 'min'), &
                   '2.0', 'time explicit min precision 1')
-    call check_eq(format_metric_markdown_value(metric_cpu, 0.5_real64, 'ms'), &
+    call check_eq(format_metric_value(metric_cpu, 0.5_real64, 'ms'), &
                   '500.0', 'cpu ms value precision 1')
-    call check_eq(format_metric_markdown_value(metric_memory_peak_resident, &
+    call check_eq(format_metric_value(metric_memory_peak_resident, &
                   3670016.0_real64, 'MiB'), '3.5', 'memory MiB value precision 1')
-    call check_eq(format_metric_markdown_value(metric_memory_peak_resident, &
+    call check_eq(format_metric_value(metric_memory_peak_resident, &
                   1024.0_real64, 'B'), '1024.0', 'memory B value precision 1')
-    call check_eq(format_metric_markdown_value(metric_memory_peak_resident, &
+    call check_eq(format_metric_value(metric_memory_peak_resident, &
                   0.0_real64, 'B'), '0.0', 'memory zero value')
+    call check_eq(format_metric_value(metric_memory_peak_resident, &
+                  2048.0_real64, 'KiB'), '2.0', 'memory KiB value precision 1')
   end subroutine test_units_and_formatting
 
   subroutine test_directions()
@@ -604,13 +607,83 @@ contains
                     'counter scale helper M')
     call check_near(metric_unit_scale_for(metric_cpu_cycles, 'B'), 1.0e9_real64, &
                     'counter scale helper B')
-    call check_eq(format_metric_markdown_value(metric_cpu_cycles, 500.0_real64, &
+    call check_eq(format_metric_value(metric_cpu_cycles, 500.0_real64, &
                   'count'), '500.0', 'counter count formatting')
-    call check_eq(format_metric_markdown_value(metric_cpu_cycles, 1500.0_real64, &
+    call check_eq(format_metric_value(metric_cpu_cycles, 1500.0_real64, &
                   'k'), '1.5', 'counter k formatting')
-    call check_eq(format_metric_markdown_value(metric_cpu_cycles, 2.5e9_real64, &
+    call check_eq(format_metric_value(metric_cpu_cycles, 2.5e6_real64, &
+                  'M'), '2.5', 'counter M formatting')
+    call check_eq(format_metric_value(metric_cpu_cycles, 2.5e9_real64, &
                   'B'), '2.5', 'counter B formatting')
   end subroutine test_counter_units_and_formatting
+
+  subroutine test_shared_change_and_factor_formatting()
+    real(real64) :: sub, tiny_sub, nan, infinity
+
+    sub = tiny(1.0_real64) / 2.0_real64
+    tiny_sub = sub / 1.0e5_real64
+    nan = ieee_value(0.0_real64, ieee_quiet_nan)
+    infinity = ieee_value(0.0_real64, ieee_positive_inf)
+
+    call check_true(is_zero(0.0_real64), 'is zero at zero')
+    call check_true(is_zero(sub), 'is zero at subnormal')
+    call check_true(.not. is_zero(1.0_real64), 'is zero nonzero')
+
+    call check_eq(format_change_value(0.0_real64, 0.0_real64), 'N/A', &
+                  'change N/A when baseline zero')
+    call check_eq(format_change_value(0.0_real64, -0.0_real64), 'N/A', &
+                  'change N/A when baseline negative zero')
+    call check_eq(format_change_value(0.01_real64, 0.01_real64), '0.0%', &
+                  'change rounded zero normalized')
+    call check_eq(format_change_value(0.02_real64, 0.01_real64), '+100.0%', &
+                  'change positive')
+    call check_eq(format_change_value(0.005_real64, 0.01_real64), '-50.0%', &
+                  'change negative')
+    call check_eq(format_change_value(sub, sub), '0.0%', &
+                  'change subnormal baseline nonzero')
+    call check_eq(format_change_value(2.0_real64 * sub, sub), '+100.0%', &
+                  'change subnormal baseline ratio')
+    call check_eq(format_change_value(1.0_real64, nan), 'NaN%', &
+                  'change NaN baseline')
+    call check_eq(format_change_value(nan, 1.0_real64), 'NaN%', &
+                  'change NaN current')
+    call check_eq(format_change_value(1.0_real64, sub), '+inf%', &
+                  'change positive infinity')
+    call check_eq(format_change_value(1.0_real64, -sub), '-inf%', &
+                  'change negative infinity')
+
+    call check_eq(format_factor_value(0.01_real64, 0.0_real64, metric_wall_clock), '', &
+                  'factor empty when baseline zero')
+    call check_eq(format_factor_value(0.01_real64, -1.0_real64, metric_wall_clock), '', &
+                  'factor empty when baseline negative')
+    call check_eq(format_factor_value(0.01_real64, 0.01_real64, metric_wall_clock), '', &
+                  'factor empty below threshold')
+    call check_eq(format_factor_value(1.2999_real64, 1.0_real64, metric_wall_clock), '', &
+                  'factor empty below 1.3 boundary')
+    call check_eq(format_factor_value(130.0_real64, 100.0_real64, metric_wall_clock), &
+                  '(1.3x slower)', 'factor 1.3 boundary slower')
+    call check_eq(format_factor_value(0.7001_real64, 1.0_real64, metric_wall_clock), '', &
+                  'factor empty above 0.7 boundary')
+    call check_eq(format_factor_value(70.0_real64, 100.0_real64, metric_cpu), &
+                  '(1.4x faster)', 'factor 0.7 boundary faster')
+    call check_eq(format_factor_value(10.0_real64, 100.0_real64, metric_instructions), &
+                  '(10.0x less)', 'factor counter decrease less')
+    call check_eq(format_factor_value(1000.0_real64, 100.0_real64, &
+                  metric_memory_peak_resident), '(10.0x more)', 'factor memory increase more')
+    call check_eq(format_factor_value(0.0_real64, 1.0_real64, metric_wall_clock), &
+                  '(' // char(226) // char(136) // char(158) // 'x faster)', &
+                  'factor zero current infinite')
+    call check_eq(format_factor_value(0.0_real64, 1.0_real64, metric_instructions), &
+                  '(' // char(226) // char(136) // char(158) // 'x less)', &
+                  'factor zero counter infinite less')
+    call check_eq(format_factor_value(tiny_sub, sub, metric_wall_clock), &
+                  '(100000.0x faster)', 'factor subnormal finite ratio')
+    call check_eq(format_factor_value(infinity, 1.0_real64, metric_wall_clock), &
+                  '(' // char(226) // char(136) // char(158) // 'x slower)', &
+                  'factor infinite current')
+    call check_eq(format_factor_value(nan, 1.0_real64, metric_wall_clock), '', &
+                  'factor empty for NaN current')
+  end subroutine test_shared_change_and_factor_formatting
 
   subroutine test_metric_availability()
     logical :: ok

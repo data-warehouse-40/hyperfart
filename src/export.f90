@@ -9,9 +9,10 @@ module export_mod
                          metric_system, metric_memory_peak_resident, metric_cpu_cycles, &
                          metric_instructions, metric_cache_references, metric_cache_misses, &
                          metric_branch_misses, metric_selection_t, metric_name, &
-                         metric_label, metric_export_label, metric_json_unit, metric_direction, &
-                         metric_is_counter, metric_selection_symbol, metric_scaled_value, &
-                         select_metric_unit, format_metric_markdown_value, normalize_fixed
+                         metric_label, metric_json_unit, metric_is_counter, &
+                         metric_selection_symbol, metric_scaled_value, select_metric_unit, &
+                         is_zero, format_metric_value, format_change_value, &
+                         format_factor_value
   use parameters_mod, only: parameter_value_t, sorted_parameter_order
   use string_builder_mod, only: string_builder_t, sb_init, sb_reset, &
                                 sb_append, sb_append_char, sb_to_string
@@ -292,24 +293,11 @@ contains
            ' (os error ' // int_to_str(err) // ')'
   end function write_error_message
 
-  pure function is_zero(value) result(z)
-    real(real64), intent(in) :: value
-    logical :: z
-    z = abs(value) < tiny(1.0_real64)
-  end function is_zero
-
   pure function same_real(a, b) result(equal)
     real(real64), intent(in) :: a, b
     logical :: equal
     equal = transfer(a, 0_int64) == transfer(b, 0_int64)
   end function same_real
-
-  pure function result_run_count(result) result(count)
-    type(command_result_t), intent(in) :: result
-    integer :: count
-
-    count = result_metric_run_count(result)
-  end function result_run_count
 
   pure function metric_sample_value(result, metric, index) result(value)
     type(command_result_t), intent(in) :: result
@@ -604,55 +592,6 @@ contains
     text = trim(buffer)
   end function format_utc
 
-  pure function format_change(mean_value, reference_mean) result(text)
-    real(real64), intent(in) :: mean_value, reference_mean
-    character(len=:), allocatable :: text
-    character(len=64) :: buffer
-    real(real64) :: change
-
-    if (is_zero(reference_mean)) then
-       text = 'N/A'
-       return
-    end if
-    change = 100.0_real64 * (mean_value / reference_mean - 1.0_real64)
-    write(buffer, '(SP,F0.1)') change
-    text = normalize_fixed(buffer)
-    if (text == '+0.0' .or. text == '-0.0') text = '0.0'
-    text = text // '%'
-  end function format_change
-
-  pure function format_factor(mean_value, reference_mean, metric) result(text)
-    real(real64), intent(in) :: mean_value, reference_mean
-    integer, intent(in) :: metric
-    character(len=:), allocatable :: text
-    character(len=64) :: buffer
-    character(len=:), allocatable :: factor_text
-    real(real64) :: factor
-    logical :: decrease
-
-    text = ''
-    if (reference_mean <= 0.0_real64) return
-    if (.not. (mean_value >= 1.3_real64 * reference_mean .or. &
-               mean_value <= 0.7_real64 * reference_mean)) return
-    decrease = mean_value < reference_mean
-    if (decrease .and. is_zero(mean_value)) then
-       factor_text = char(226) // char(136) // char(158)
-    else
-       if (decrease) then
-          factor = reference_mean / mean_value
-       else
-          factor = mean_value / reference_mean
-       end if
-       if (.not. ieee_is_finite(factor)) then
-          factor_text = char(226) // char(136) // char(158)
-       else
-          write(buffer, '(F0.1)') factor
-          factor_text = normalize_fixed(buffer)
-       end if
-    end if
-    text = '(' // factor_text // 'x ' // metric_direction(metric, decrease) // ')'
-  end function format_factor
-
   pure function escape_markup_pipes(command) result(out)
     character(len=*), intent(in) :: command
     character(len=:), allocatable :: out
@@ -776,7 +715,7 @@ contains
        end do
        call select_metric_unit(primary_metric, unit_source, unit_symbol)
     end if
-    label = metric_export_label(primary_metric)
+    label = metric_label(primary_metric)
 
     call sb_init(builder)
     if (style == 1) then
@@ -797,11 +736,11 @@ contains
     end if
 
     do i = 1, size(results)
-       mean_cell = format_metric_markdown_value(primary_metric, &
+       mean_cell = format_metric_value(primary_metric, &
             results(i)%metrics(primary_metric)%mean, unit_symbol)
-       count = result_run_count(results(i))
+       count = result_metric_run_count(results(i))
        if (count > 1) then
-          stddev_cell = format_metric_markdown_value(primary_metric, &
+          stddev_cell = format_metric_value(primary_metric, &
                results(i)%metrics(primary_metric)%stddev, unit_symbol)
           mean_cell = mean_cell // ' ' // char(194) // char(177) // ' ' // stddev_cell
        end if
@@ -809,11 +748,11 @@ contains
           change_cell = ''
           factor_cell = ''
        else
-          change_cell = format_change(results(i)%metrics(primary_metric)%mean, &
-                                      results(1)%metrics(primary_metric)%mean)
-          factor_cell = format_factor(results(i)%metrics(primary_metric)%mean, &
-                                      results(1)%metrics(primary_metric)%mean, &
-                                      primary_metric)
+          change_cell = format_change_value(results(i)%metrics(primary_metric)%mean, &
+                                            results(1)%metrics(primary_metric)%mean)
+          factor_cell = format_factor_value(results(i)%metrics(primary_metric)%mean, &
+                                            results(1)%metrics(primary_metric)%mean, &
+                                            primary_metric)
        end if
        display_command = result_display_name(results(i))
        escaped = escape_markup_pipes(display_command)
@@ -997,7 +936,7 @@ contains
     end if
     call sb_append_char(builder, achar(10))
     do i = 1, size(results)
-       count = result_run_count(results(i))
+       count = result_metric_run_count(results(i))
        if (allocated(results(i)%name)) then
           call sb_append(builder, csv_field(results(i)%name))
        else
@@ -1180,7 +1119,7 @@ contains
     integer :: k, param_index, count, metric, j, later_metric
     logical :: later
 
-    count = result_run_count(result)
+    count = result_metric_run_count(result)
     if (count > 0) call sb_append_char(builder, achar(10))
     call sb_append(builder, '      ]')
     if (result_has_parameters(result)) then
@@ -1313,7 +1252,7 @@ contains
     call append_json_header(builder, start_time, os_name, arch_name, primary_metric)
     do i = 1, size(results)
        call append_json_result_start(builder, i, results(i))
-       count = result_run_count(results(i))
+       count = result_metric_run_count(results(i))
        do j = 1, count
           call append_json_measurement(builder, results(i), j)
        end do
@@ -1402,7 +1341,7 @@ contains
     call append_json_header(builder, start_time, os_name, arch_name, primary_metric)
     do i = 1, size(results)
        call append_json_result_start(builder, i, results(i))
-       count = result_run_count(results(i))
+       count = result_metric_run_count(results(i))
        do j = 1, count
           call append_json_measurement(builder, results(i), j)
           if (builder%length >= json_chunk_size) then

@@ -3,12 +3,13 @@ program test_export
   use report_mod, only: command_result_t, render_report, print_results, &
                         warning_fast_shell_message, warning_ignored_failure_message, &
                         warning_initial_outlier_message, format_warning_line, &
-                        format_display_value, format_change_value, format_factor_value, &
+                        format_display_value, &
                         should_warn_fast_shell, should_warn_ignored_failure, &
                         format_retained_ci_value
   use metrics_mod, only: metric_count, metric_wall_clock, metric_cpu, metric_user, &
                          metric_system, metric_memory_peak_resident, metric_cpu_cycles, &
-                         metric_branch_misses, metric_selection_t, parse_metrics_selection
+                         metric_branch_misses, metric_selection_t, parse_metrics_selection, &
+                         format_change_value, format_factor_value
   use export_mod, only: json_escape, csv_field, format_number, format_display_number, &
                         format_utc, markdown_command, format_markdown, format_json, &
                         format_csv, format_asciidoc, format_orgmode, write_json_export
@@ -1102,12 +1103,12 @@ contains
                     'fast shell warning requires shell mode')
     call check_true(.not. should_warn_fast_shell(.true., .true., .true., 0.001_real64), &
                     'fast shell warning excludes debug mode')
-    call check_true(.not. should_warn_ignored_failure(0, 2), &
-                    'ignored warning ignores warmup failures')
-    call check_true(should_warn_ignored_failure(1, 0), &
+    call check_true(.not. should_warn_ignored_failure(0), &
+                    'ignored warning absent without recorded failures')
+    call check_true(should_warn_ignored_failure(1), &
                     'ignored warning for recorded failure')
-    call check_true(.not. should_warn_ignored_failure(0, 0), &
-                    'ignored warning absent without failures')
+    call check_true(should_warn_ignored_failure(2), &
+                    'ignored warning for multiple recorded failures')
 
     call check_eq(warning_fast_shell_message(), &
          'Command took less than 5 ms to complete. Note that the wall-clock ' // &

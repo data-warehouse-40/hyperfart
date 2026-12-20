@@ -1,5 +1,6 @@
 module metrics_mod
   use, intrinsic :: iso_fortran_env, only: real64
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan
   implicit none
   private
   public :: metric_wall_clock, metric_cpu, metric_user, metric_system, &
@@ -7,11 +8,12 @@ module metrics_mod
             metric_cache_references, metric_cache_misses, metric_branch_misses, &
             metric_count, metric_selection_t, platform_linux, platform_macos, &
             platform_other, parse_metrics_selection, parse_metric_unit, metric_name, &
-            metric_label, metric_export_label, metric_unit_symbol, metric_json_unit, metric_is_memory, &
+            metric_label, metric_unit_symbol, metric_json_unit, metric_is_memory, &
             metric_is_time, metric_is_counter, metric_direction, metric_unit_scale, &
             metric_unit_scale_for, metric_unit_expected_text, metric_selection_symbol, &
-            metric_scaled_value, select_metric_unit, &
-            format_metric_markdown_value, normalize_fixed, metric_from_name, &
+            metric_scaled_value, select_metric_unit, is_zero, format_fixed, &
+            format_metric_value, format_change_value, format_factor_value, &
+            normalize_fixed, metric_from_name, &
             metric_allowed_text, metric_ensure_available, check_metric_availability
 
   type :: metric_selection_t
@@ -144,13 +146,6 @@ contains
        label = 'Unknown'
     end select
   end function metric_label
-
-  pure function metric_export_label(metric) result(label)
-    integer, intent(in) :: metric
-    character(len=:), allocatable :: label
-
-    label = metric_label(metric)
-  end function metric_export_label
 
   pure function metric_unit_symbol(metric) result(symbol)
     integer, intent(in) :: metric
@@ -595,6 +590,13 @@ contains
     z = abs(value) < tiny(1.0_real64)
   end function is_zero
 
+  pure function is_exact_zero(value) result(z)
+    real(real64), intent(in) :: value
+    logical :: z
+    z = (.not. ieee_is_nan(value)) .and. &
+        .not. (value > 0.0_real64 .or. value < 0.0_real64)
+  end function is_exact_zero
+
   pure function metric_unit_scale(symbol) result(scale)
     character(len=*), intent(in) :: symbol
     real(real64) :: scale
@@ -710,21 +712,92 @@ contains
     end if
   end subroutine select_metric_unit
 
-  pure function format_metric_markdown_value(metric, value_base, symbol) result(text)
-    integer, intent(in) :: metric
-    real(real64), intent(in) :: value_base
-    character(len=*), intent(in) :: symbol
+  pure function format_fixed(value, precision) result(text)
+    real(real64), intent(in) :: value
+    integer, intent(in) :: precision
     character(len=:), allocatable :: text
     character(len=64) :: buffer
+
+    select case (precision)
+    case (6)
+       write(buffer, '(F0.6)') value
+    case (3)
+       write(buffer, '(F0.3)') value
+    case default
+       write(buffer, '(F0.1)') value
+    end select
+    text = normalize_fixed(buffer)
+  end function format_fixed
+
+  pure function format_metric_value(metric, value, symbol) result(text)
+    integer, intent(in) :: metric
+    real(real64), intent(in) :: value
+    character(len=*), intent(in) :: symbol
+    character(len=:), allocatable :: text
     real(real64) :: scale
+    integer :: precision
 
     scale = metric_unit_scale_for(metric, symbol)
-    if (.not. metric_is_memory(metric) .and. symbol == 's') then
-       write(buffer, '(F0.3)') value_base / scale
-    else
-       write(buffer, '(F0.1)') value_base / scale
+    precision = merge(3, 1, symbol == 's')
+    text = format_fixed(value / scale, precision)
+  end function format_metric_value
+
+  pure function format_change_value(current_mean, baseline_mean) result(text)
+    real(real64), intent(in) :: current_mean, baseline_mean
+    character(len=:), allocatable :: text
+    character(len=64) :: buffer
+    real(real64) :: change
+
+    if (is_exact_zero(baseline_mean)) then
+       text = 'N/A'
+       return
     end if
-    text = normalize_fixed(buffer)
-  end function format_metric_markdown_value
+    change = 100.0_real64 * (current_mean / baseline_mean - 1.0_real64)
+    if (ieee_is_nan(change)) then
+       text = 'NaN%'
+       return
+    end if
+    if (.not. ieee_is_finite(change)) then
+       if (change > 0.0_real64) then
+          text = '+inf%'
+       else
+          text = '-inf%'
+       end if
+       return
+    end if
+    write(buffer, '(SP,F0.1)') change
+    text = normalize_fixed(trim(buffer)) // '%'
+    if (text == '+0.0%' .or. text == '-0.0%') text = '0.0%'
+  end function format_change_value
+
+  pure function format_factor_value(current_mean, baseline_mean, metric) result(text)
+    real(real64), intent(in) :: current_mean, baseline_mean
+    integer, intent(in) :: metric
+    character(len=:), allocatable :: text
+    character(len=:), allocatable :: factor_text
+    real(real64) :: factor
+    logical :: decrease
+
+    text = ''
+    if (.not. (baseline_mean > 0.0_real64)) return
+    if (.not. (current_mean >= 1.3_real64 * baseline_mean .or. &
+               current_mean <= 0.7_real64 * baseline_mean)) return
+    decrease = current_mean < baseline_mean
+    if (is_exact_zero(current_mean)) then
+       factor_text = char(226) // char(136) // char(158)
+    else
+       if (decrease) then
+          factor = baseline_mean / current_mean
+       else
+          factor = current_mean / baseline_mean
+       end if
+       if (.not. ieee_is_finite(factor) .and. .not. ieee_is_nan(factor)) then
+          factor_text = char(226) // char(136) // char(158)
+       else
+          factor_text = format_fixed(factor, 1)
+       end if
+    end if
+    text = '(' // factor_text // 'x ' // metric_direction(metric, decrease) // ')'
+  end function format_factor_value
 
 end module metrics_mod

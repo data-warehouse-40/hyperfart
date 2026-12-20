@@ -87,7 +87,6 @@ program hyperfart
   integer :: child_exit_code, stored_code, ignored_failures, primary_metric
   logical :: child_signaled
   integer :: style_option, report_status, width_value
-  integer :: warmup_ignored_failures
   logical :: style_enabled, color_enabled, warning_color_enabled, compact_report
   logical :: stdout_tty, width_ok, any_inherit_output, term_present, no_color_present
   logical :: clicolor_present, clicolor_force_present
@@ -321,7 +320,6 @@ program hyperfart
         end if
      end if
 
-     warmup_ignored_failures = 0
      do run_index = 1, opts%warmup
         call set_iteration(run_index - 1, .true.)
         if (has_prepare) then
@@ -342,7 +340,6 @@ program hyperfart
                                     child_valid, child_exit_code, child_signaled, &
                                     warmup_when(run_index - 1), accepted_failure, &
                                     stored_code)
-           if (accepted_failure) warmup_ignored_failures = warmup_ignored_failures + 1
         end if
         if (has_conclude) then
            if (opts%debug_mode) then
@@ -641,8 +638,7 @@ program hyperfart
      end do
      warn_fast = should_warn_fast_shell(wall_selected, opts%shell_mode, &
           opts%debug_mode, min_wall)
-     warn_ignored = should_warn_ignored_failure(ignored_failures, &
-          warmup_ignored_failures)
+     warn_ignored = should_warn_ignored_failure(ignored_failures)
      initial_outlier = is_initial_outlier( &
           results(cmd_index)%metrics(primary_metric)%samples)
      warn_outlier = initial_outlier
