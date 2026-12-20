@@ -54,8 +54,7 @@ Hyperfine is the compatibility reference and an excellent tool.
   [Usage](docs/usage.md): options, execution modes, lifecycle commands,
   parameters, and failures.
 - <a id="report"></a><a id="export"></a>[Output](docs/output.md): console
-  report, units, and JSON, CSV, and Markdown
-  exports.
+  report, units, and JSON, CSV, Markdown, AsciiDoc, and org-mode exports.
 - [Measurement](docs/measurement.md): timing, calibration, resource usage,
   statistics, and platform caveats.
 - <a id="divergences-from-hyperfine"></a>[Compatibility](docs/compatibility.md):

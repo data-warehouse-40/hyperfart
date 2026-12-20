@@ -9,8 +9,7 @@ program test_cli
   use environment_mod, only: env_assignment_t
   use metrics_mod, only: metric_wall_clock, metric_cpu, metric_user, metric_system, &
                          metric_memory_peak_resident, metric_cpu_cycles, &
-                         metric_instructions, metric_cache_references, &
-                         metric_cache_misses, metric_branch_misses, &
+                         metric_instructions, metric_branch_misses, &
                          platform_linux, platform_macos
   implicit none
 
@@ -39,9 +38,11 @@ program test_cli
   call check_int(opts%warmup, 0, 'defaults: warmup = 0')
   call check_false(opts%show_help, 'defaults: show_help false')
   call check_false(opts%show_version, 'defaults: show_version false')
+  call check_false(allocated(opts%export_asciidoc), 'defaults: export_asciidoc absent')
   call check_false(allocated(opts%export_json), 'defaults: export_json absent')
   call check_false(allocated(opts%export_csv), 'defaults: export_csv absent')
   call check_false(allocated(opts%export_markdown), 'defaults: export_markdown absent')
+  call check_false(allocated(opts%export_orgmode), 'defaults: export_orgmode absent')
   call check_false(opts%shell_mode, 'defaults: shell_mode false')
   call check_false(opts%shell_explicit, 'defaults: shell_explicit false')
   call check_false(allocated(opts%shell_argv), 'defaults: shell_argv absent')
@@ -243,6 +244,12 @@ program test_cli
   call check_int(status, 0, '--version: parse status 0')
   call check_true(opts%show_version, '--version: show_version true')
 
+  call parse_cli([arg('--export-asciidoc'), arg('out.adoc'), arg('true')], opts, status, message)
+  call check_int(status, 0, '--export-asciidoc: parse status 0')
+  call check_true(allocated(opts%export_asciidoc), '--export-asciidoc: field allocated')
+  call check_char(opts%export_asciidoc, 'out.adoc', '--export-asciidoc: path value')
+  call check_false(allocated(opts%export_json), '--export-asciidoc: json absent')
+
   call parse_cli([arg('--export-json'), arg('out.json'), arg('true')], opts, status, message)
   call check_int(status, 0, '--export-json: parse status 0')
   call check_true(allocated(opts%export_json), '--export-json: field allocated')
@@ -260,19 +267,34 @@ program test_cli
   call check_true(allocated(opts%export_markdown), '--export-markdown: field allocated')
   call check_char(opts%export_markdown, 'out.md', '--export-markdown: path value')
 
-  call parse_cli([arg('--export-json'), arg('j.json'), arg('--export-csv'), arg('c.csv'), &
-                  arg('--export-markdown'), arg('m.md'), arg('true')], opts, status, message)
+  call parse_cli([arg('--export-orgmode'), arg('out.org'), arg('true')], opts, status, message)
+  call check_int(status, 0, '--export-orgmode: parse status 0')
+  call check_true(allocated(opts%export_orgmode), '--export-orgmode: field allocated')
+  call check_char(opts%export_orgmode, 'out.org', '--export-orgmode: path value')
+
+  call parse_cli([arg('--export-asciidoc'), arg('a.adoc'), arg('--export-json'), arg('j.json'), &
+                  arg('--export-csv'), arg('c.csv'), arg('--export-markdown'), arg('m.md'), &
+                  arg('--export-orgmode'), arg('o.org'), arg('true')], opts, status, message)
   call check_int(status, 0, 'multiple export options: parse status 0')
+  call check_char(opts%export_asciidoc, 'a.adoc', 'multiple export options: asciidoc path')
   call check_char(opts%export_json, 'j.json', 'multiple export options: json path')
   call check_char(opts%export_csv, 'c.csv', 'multiple export options: csv path')
   call check_char(opts%export_markdown, 'm.md', 'multiple export options: markdown path')
+  call check_char(opts%export_orgmode, 'o.org', 'multiple export options: orgmode path')
 
+  call parse_cli([arg('--export-asciidoc')], opts, status, message)
+  call check_int(status, 2, 'missing value for --export-asciidoc exits 2')
   call parse_cli([arg('--export-json')], opts, status, message)
   call check_int(status, 2, 'missing value for --export-json exits 2')
   call parse_cli([arg('--export-csv')], opts, status, message)
   call check_int(status, 2, 'missing value for --export-csv exits 2')
   call parse_cli([arg('--export-markdown')], opts, status, message)
   call check_int(status, 2, 'missing value for --export-markdown exits 2')
+  call parse_cli([arg('--export-orgmode')], opts, status, message)
+  call check_int(status, 2, 'missing value for --export-orgmode exits 2')
+  call parse_cli([arg('--export-asciidoc'), arg(''), arg('true')], opts, status, message)
+  call check_int(status, 0, 'empty value for --export-asciidoc accepted at parse')
+  call check_char(opts%export_asciidoc, '', 'empty --export-asciidoc preserves empty path')
   call parse_cli([arg('--export-json'), arg(''), arg('true')], opts, status, message)
   call check_int(status, 0, 'empty value for --export-json accepted at parse')
   call check_char(opts%export_json, '', 'empty --export-json preserves empty path')
@@ -280,12 +302,25 @@ program test_cli
   call check_int(status, 0, 'empty value for --export-csv accepted at parse')
   call parse_cli([arg('--export-markdown'), arg(''), arg('true')], opts, status, message)
   call check_int(status, 0, 'empty value for --export-markdown accepted at parse')
+  call parse_cli([arg('--export-orgmode'), arg(''), arg('true')], opts, status, message)
+  call check_int(status, 0, 'empty value for --export-orgmode accepted at parse')
+  call parse_cli([arg('--export-asciidoc'), arg('-'), arg('true')], opts, status, message)
+  call check_int(status, 0, 'dash value for --export-asciidoc accepted')
+  call check_char(opts%export_asciidoc, '-', 'dash --export-asciidoc preserves target')
   call parse_cli([arg('--export-json'), arg('-'), arg('true')], opts, status, message)
-  call check_int(status, 2, 'dash value for --export-json exits 2')
+  call check_int(status, 0, 'dash value for --export-json accepted')
+  call check_char(opts%export_json, '-', 'dash --export-json preserves target')
   call parse_cli([arg('--export-csv'), arg('-'), arg('true')], opts, status, message)
-  call check_int(status, 2, 'dash value for --export-csv exits 2')
+  call check_int(status, 0, 'dash value for --export-csv accepted')
   call parse_cli([arg('--export-markdown'), arg('-'), arg('true')], opts, status, message)
-  call check_int(status, 2, 'dash value for --export-markdown exits 2')
+  call check_int(status, 0, 'dash value for --export-markdown accepted')
+  call parse_cli([arg('--export-orgmode'), arg('-'), arg('true')], opts, status, message)
+  call check_int(status, 0, 'dash value for --export-orgmode accepted')
+  call parse_cli([arg('--export-asciidoc'), arg('a.adoc'), arg('--export-asciidoc'), &
+                  arg('b.adoc'), arg('true')], opts, status, message)
+  call check_int(status, 2, 'duplicate --export-asciidoc exits 2')
+  call check_true(index(message, "--export-asciidoc <FILE>") > 0, &
+                  'duplicate --export-asciidoc wording')
   call parse_cli([arg('--export-json'), arg('a.json'), arg('--export-json'), arg('b.json'), &
                   arg('true')], opts, status, message)
   call check_int(status, 2, 'duplicate --export-json exits 2')
@@ -295,9 +330,17 @@ program test_cli
   call parse_cli([arg('--export-markdown'), arg('a.md'), arg('--export-markdown'), &
                   arg('b.md'), arg('true')], opts, status, message)
   call check_int(status, 2, 'duplicate --export-markdown exits 2')
+  call parse_cli([arg('--export-orgmode'), arg('a.org'), arg('--export-orgmode'), &
+                  arg('b.org'), arg('true')], opts, status, message)
+  call check_int(status, 2, 'duplicate --export-orgmode exits 2')
+  call check_true(index(message, "--export-orgmode <FILE>") > 0, &
+                  'duplicate --export-orgmode wording')
+  call check_true(index(usage_text(), '--export-asciidoc') > 0, &
+                  'usage lists --export-asciidoc')
   call check_true(index(usage_text(), '--export-json') > 0, 'usage lists --export-json')
   call check_true(index(usage_text(), '--export-csv') > 0, 'usage lists --export-csv')
   call check_true(index(usage_text(), '--export-markdown') > 0, 'usage lists --export-markdown')
+  call check_true(index(usage_text(), '--export-orgmode') > 0, 'usage lists --export-orgmode')
   call check_true(index(usage_text(), '-S') > 0, 'usage lists -S')
   call check_true(index(usage_text(), '-N') > 0, 'usage lists -N')
   call check_true(index(usage_text(), '--shell') > 0, 'usage lists --shell')
@@ -1211,24 +1254,38 @@ program test_cli
   call parse_cli([arg('--warmup='), arg('true')], opts, status, message)
   call check_int(status, 2, '--warmup= empty exits 2')
 
-  call parse_cli([arg('--export-json=out.json'), arg('--export-csv=out.csv'), &
-                  arg('--export-markdown=out.md'), arg('true')], opts, status, message)
+  call parse_cli([arg('--export-asciidoc=a.adoc'), arg('--export-json=out.json'), &
+                  arg('--export-csv=out.csv'), arg('--export-markdown=out.md'), &
+                  arg('--export-orgmode=out.org'), arg('true')], opts, status, message)
   call check_int(status, 0, 'export equals forms status 0')
+  call check_char(opts%export_asciidoc, 'a.adoc', '--export-asciidoc= value')
   call check_char(opts%export_json, 'out.json', '--export-json= value')
   call check_char(opts%export_csv, 'out.csv', '--export-csv= value')
   call check_char(opts%export_markdown, 'out.md', '--export-markdown= value')
+  call check_char(opts%export_orgmode, 'out.org', '--export-orgmode= value')
+  call parse_cli([arg('--export-asciidoc='), arg('true')], opts, status, message)
+  call check_int(status, 0, '--export-asciidoc= empty accepted at parse')
   call parse_cli([arg('--export-json='), arg('true')], opts, status, message)
   call check_int(status, 0, '--export-json= empty accepted at parse')
   call parse_cli([arg('--export-csv='), arg('true')], opts, status, message)
   call check_int(status, 0, '--export-csv= empty accepted at parse')
   call parse_cli([arg('--export-markdown='), arg('true')], opts, status, message)
   call check_int(status, 0, '--export-markdown= empty accepted at parse')
+  call parse_cli([arg('--export-orgmode='), arg('true')], opts, status, message)
+  call check_int(status, 0, '--export-orgmode= empty accepted at parse')
+  call parse_cli([arg('--export-asciidoc=-'), arg('true')], opts, status, message)
+  call check_int(status, 0, '--export-asciidoc= dash accepted')
   call parse_cli([arg('--export-json=-'), arg('true')], opts, status, message)
-  call check_int(status, 2, '--export-json= dash exits 2')
+  call check_int(status, 0, '--export-json= dash accepted')
   call parse_cli([arg('--export-csv=-'), arg('true')], opts, status, message)
-  call check_int(status, 2, '--export-csv= dash exits 2')
+  call check_int(status, 0, '--export-csv= dash accepted')
   call parse_cli([arg('--export-markdown=-'), arg('true')], opts, status, message)
-  call check_int(status, 2, '--export-markdown= dash exits 2')
+  call check_int(status, 0, '--export-markdown= dash accepted')
+  call parse_cli([arg('--export-orgmode=-'), arg('true')], opts, status, message)
+  call check_int(status, 0, '--export-orgmode= dash accepted')
+  call parse_cli([arg('--export-asciidoc=a.adoc'), arg('--export-asciidoc=b.adoc'), &
+                  arg('true')], opts, status, message)
+  call check_int(status, 2, 'repeated --export-asciidoc= exits 2')
   call parse_cli([arg('--export-json=a.json'), arg('--export-json=b.json'), &
                   arg('true')], opts, status, message)
   call check_int(status, 2, 'repeated --export-json= exits 2')
@@ -1238,6 +1295,9 @@ program test_cli
   call parse_cli([arg('--export-markdown=a.md'), arg('--export-markdown=b.md'), &
                   arg('true')], opts, status, message)
   call check_int(status, 2, 'repeated --export-markdown= exits 2')
+  call parse_cli([arg('--export-orgmode=a.org'), arg('--export-orgmode=b.org'), &
+                  arg('true')], opts, status, message)
+  call check_int(status, 2, 'repeated --export-orgmode= exits 2')
   call parse_cli([arg('--export-json=a.json'), arg('--export-json'), arg('b.json'), &
                   arg('true')], opts, status, message)
   call check_int(status, 2, 'mixed --export-json and --export-json= exits 2')

@@ -7,7 +7,7 @@ module metrics_mod
             metric_cache_references, metric_cache_misses, metric_branch_misses, &
             metric_count, metric_selection_t, platform_linux, platform_macos, &
             platform_other, parse_metrics_selection, parse_metric_unit, metric_name, &
-            metric_label, metric_unit_symbol, metric_json_unit, metric_is_memory, &
+            metric_label, metric_export_label, metric_unit_symbol, metric_json_unit, metric_is_memory, &
             metric_is_time, metric_is_counter, metric_direction, metric_unit_scale, &
             metric_unit_scale_for, metric_unit_expected_text, metric_selection_symbol, &
             metric_scaled_value, select_metric_unit, &
@@ -144,6 +144,36 @@ contains
        label = 'Unknown'
     end select
   end function metric_label
+
+  pure function metric_export_label(metric) result(label)
+    integer, intent(in) :: metric
+    character(len=:), allocatable :: label
+
+    select case (metric)
+    case (metric_wall_clock)
+       label = 'Wall Time'
+    case (metric_cpu)
+       label = 'CPU time'
+    case (metric_user)
+       label = 'User time'
+    case (metric_system)
+       label = 'System time'
+    case (metric_memory_peak_resident)
+       label = 'Memory'
+    case (metric_cpu_cycles)
+       label = 'CPU cycles'
+    case (metric_instructions)
+       label = 'Instructions'
+    case (metric_cache_references)
+       label = 'Cache references'
+    case (metric_cache_misses)
+       label = 'Cache misses'
+    case (metric_branch_misses)
+       label = 'Branch misses'
+    case default
+       label = 'Unknown'
+    end select
+  end function metric_export_label
 
   pure function metric_unit_symbol(metric) result(symbol)
     integer, intent(in) :: metric

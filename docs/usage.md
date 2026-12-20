@@ -102,24 +102,28 @@ Options implemented by later increments are still rejected.
   command before each warmup and recorded run, outside the timer bracket.
   Repeatable; supply one value or one per expanded benchmark. Failure stops with
   exit 1 and the reference `The preparation command failed: ...` diagnostic,
-  without a report; configured export files remain empty.
+  without a report; configured export files remain empty for a failure on the
+  first benchmark, or hold the completed results of earlier benchmarks.
 - `-s CMD`, `--setup CMD`, `--setup=CMD`, `-sCMD`, `-s=CMD`: run one shell
   command once per expanded benchmark, before warmup and prepare.
   Repeating the option is a parse error. Failure exits 1 with the reference
   `The setup command failed: ...` diagnostic, without a report; configured
-  export files remain empty.
+  export files remain empty for a failure on the first benchmark, or hold the
+  completed results of earlier benchmarks.
 - `-C CMD`, `--conclude CMD`, `--conclude=CMD`, `-CCMD`, `-C=CMD`: run a shell
   command after each warmup and recorded run, outside the timer bracket.
   Repeatable; supply one value or one per expanded benchmark. Failure exits 1
   with the reference `The conclusion command failed: ...` diagnostic, without a
-  report; configured export files remain empty.
+  report; configured export files remain empty for a failure on the first
+  benchmark, or hold the completed results of earlier benchmarks.
 - `-c CMD`, `--cleanup CMD`, `--cleanup=CMD`, `-cCMD`, `-c=CMD`: run one shell
   command once per expanded benchmark after recorded runs and before restoring
   the environment. Repeating the option is a parse error. The command's report
   is printed after its recorded runs and before cleanup. Failure exits 1 with
   the reference `The cleanup command failed: ...` diagnostic, leaving the
-  printed report and the export files created and truncated during option
-  handling (empty until the final write).
+  printed report and the export files with the results of earlier completed
+  benchmarks (or empty files from option handling when the first benchmark's
+  cleanup fails).
 - `--env VALUE`, `--env=VALUE`: repeatable environment overrides. Each value is
   split into words using direct-command quoting; each word splits at its first
   `=` into `NAME=VALUE`. NAME must match `[A-Za-z_][A-Za-z0-9_]*`; VALUE may be
@@ -258,23 +262,36 @@ Options implemented by later increments are still rejected.
   1 with the reference `--shell` diagnostics. `-S`/`-N` combined with each other
   or `--shell`, or repeated `-S`/`-N`, are parse errors with exit 2.
 - `-h`, `--help`: print help and exit 0. The help uses hyperfart identity and
-  lists only options accepted in this increment.
+  lists only options accepted in the current implementation, including all
+  five export options; `--style` remains unimplemented.
 - `-V`, `--version`: print `hyperfart 0.1.0` and exit 0.
+- `--export-asciidoc FILE`, `--export-asciidoc=FILE`: write an AsciiDoc table
+  to FILE.
 - `--export-json FILE`, `--export-json=FILE`: write JSON to FILE.
 - `--export-csv FILE`, `--export-csv=FILE`: write CSV to FILE.
-- `--export-markdown FILE`, `--export-markdown=FILE`: write Markdown to FILE.
-  Export options accept an empty path at parse time; an empty path fails before
-  benchmarking with exit 1 and the reference create diagnostic. `-` for stdout
-  remains rejected until the export increment. Repeating an export option is a
-  parse error. Configured export files are created and truncated in JSON, CSV,
-  Markdown order during option handling after the shell-syntax guard and option
-  validation, before direct-mode tokenization and empty-command validation,
-  calibration, and benchmark runs; a guard failure creates no file, while a
-  direct-mode tokenization or empty-command failure exits 1 after creating the
-  configured files empty. Files are written once after all commands complete in
-  this increment;
-  intermediate rewriting after each completed benchmark remains for increment
-  3b. See [export behavior](output.md#export) for restrictions and failures.
+- `--export-markdown FILE`, `--export-markdown=FILE`: write a Markdown table
+  to FILE.
+- `--export-orgmode FILE`, `--export-orgmode=FILE`: write an Emacs org-mode
+  table to FILE.
+  All five export options accept an empty path at parse time; an empty path
+  fails before benchmarking with exit 1 and the reference create diagnostic.
+  A target of `-` writes to standard output for every export format and does
+  not create a file named `-`. Repeating an export option is a parse error, and
+  a missing value exits 2. Configured file targets are created and truncated in
+  AsciiDoc, JSON, CSV, Markdown, org-mode order during option handling after the
+  shell-syntax guard and option validation, before direct-mode tokenization and
+  empty-command validation, calibration, and benchmark runs; a guard failure
+  creates no file, while a direct-mode tokenization or empty-command failure
+  exits 1 after creating the configured files empty. After each completed
+  benchmark, hyperfart truncates and rewrites every configured file exporter
+  with the results accumulated so far. A failed command does not write for that
+  command, so a later failure leaves the completed results of earlier
+  benchmarks in the files, while a failure before the first benchmark leaves
+  empty files and a cleanup failure on the first benchmark leaves the files
+  from option handling. Standard-output exporters emit only after the final
+  benchmark completes, in the same AsciiDoc, JSON, CSV, Markdown, org-mode
+  order, and emit nothing if any command fails. See
+  [export behavior](output.md#export) for formats, placement, and failures.
 - Removed `--reference` option: recognized only to return the reference removal
   guidance as a parse error with exit 2.
 
@@ -382,10 +399,13 @@ are not affected by `--ignore-failure`. Each command's report is printed after
 its recorded runs and before its cleanup command, with confidence intervals and
 Cohen's d computed when that command completes. A setup, prepare, conclude, or
 benchmark failure exits 1 before that command's report; configured export files
-already exist as empty files from option handling. A cleanup failure exits 1
-leaving the printed report and the empty export files. A later command failure
-leaves earlier commands' reports printed and the export files empty. Multiple
-setup or cleanup values and per-lifecycle `--env` counts are not supported.
+already exist from option handling and contain the completed results of earlier
+benchmarks, or are empty when the failure occurs on the first benchmark. A
+cleanup failure exits 1 leaving the printed report and the export files with
+the results of earlier completed benchmarks, or empty on the first benchmark.
+A later command failure leaves earlier commands' reports printed and their
+results exported. Multiple setup or cleanup values and per-lifecycle `--env`
+counts are not supported.
 Failure diagnostics include the lifecycle kind, substituted command, exit
 status or signal cause, and the reference hint including `Append ' || true' to
 the command if this failure can be ignored.`
@@ -429,7 +449,7 @@ order to the display name; an empty parameter name produces the reference
 suffix form ` ( = value)`. The base display name is the environment-prefixed
 substituted command when `--env` assignments exist and no explicit name was
 given, or the substituted explicit name otherwise. CSV uses the base name;
-console and Markdown use the base name plus the unused suffix; JSON marks
+console and markup exports use the base name plus the unused suffix; JSON marks
 `name` only when the base name differs from `command` and includes the sorted
 substituted `environment` object. Names and lifecycle command text also receive
 substitutions; see [output](output.md) for name and parameter fields.
@@ -463,9 +483,11 @@ as `the first benchmark run` or `warmup iteration 1`, and the reference
 ignore-failure and show-output hints. Reports are printed per command after its
 recorded runs and before cleanup, so a failure in a later command or in cleanup
 leaves earlier reports printed. Configured export files are created and
-truncated during option handling, so a failure before the final write leaves
-them empty; a guard failure creates none. See `--ignore-failure` above for
-accepted benchmark failures. The low-run warning applies only to explicit
+truncated during option handling and rewritten after each completed benchmark,
+so a failure before the first benchmark leaves them empty, a cleanup failure on
+the first benchmark leaves them empty, and a later failure leaves the completed
+results of earlier benchmarks; a guard failure creates none. See
+`--ignore-failure` above for accepted benchmark failures. The low-run warning applies only to explicit
 `-r N` with N below 10 before calibration; automatic selection and bounded
 `-m`/`-M` selections do not print it. The ignored-failure warning wording
 remains as in hyperfart; the reference warning policy is scheduled for the

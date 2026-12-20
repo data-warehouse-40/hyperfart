@@ -75,9 +75,11 @@ module cli_mod
     integer :: warmup = 0
     logical :: show_help = .false.
     logical :: show_version = .false.
+    character(len=:), allocatable :: export_asciidoc
     character(len=:), allocatable :: export_json
     character(len=:), allocatable :: export_csv
     character(len=:), allocatable :: export_markdown
+    character(len=:), allocatable :: export_orgmode
     logical :: shell_mode = .false.
     logical :: shell_explicit = .false.
     type(string_t), allocatable :: shell_argv(:)
@@ -190,12 +192,16 @@ contains
        token = '--shell <SHELL>'
     case ('--ignore-failure')
        token = '--ignore-failure[=<MODE>]'
+    case ('--export-asciidoc')
+       token = '--export-asciidoc <FILE>'
     case ('--export-csv')
        token = '--export-csv <FILE>'
     case ('--export-json')
        token = '--export-json <FILE>'
     case ('--export-markdown')
        token = '--export-markdown <FILE>'
+    case ('--export-orgmode')
+       token = '--export-orgmode <FILE>'
     case ('--show-output')
        token = '--show-output'
     case ('--output')
@@ -265,7 +271,8 @@ contains
     logical :: runs_set, min_runs_option_set, max_runs_option_set
     logical :: min_time_set, min_time_ok
     logical :: warmup_set, show_output_set
-    logical :: export_json_set, export_csv_set, export_markdown_set
+    logical :: export_asciidoc_set, export_json_set, export_csv_set, &
+               export_markdown_set, export_orgmode_set
     logical :: shell_value_set, option_terminator, conflict_pending
     logical :: saw_default_shell, saw_no_shell, shell_option_seen
     logical :: has_eq, has_attached, ok_value, skip_usage, input_set
@@ -323,9 +330,11 @@ contains
     show_output_set = .false.
     input_set = .false.
     input_value = ''
+    export_asciidoc_set = .false.
     export_json_set = .false.
     export_csv_set = .false.
     export_markdown_set = .false.
+    export_orgmode_set = .false.
     shell_value_set = .false.
     option_terminator = .false.
     conflict_pending = .false.
@@ -676,10 +685,14 @@ contains
              command_name_values(command_name_count)%s = value
              call add_usage('--command-name <NAME>')
 
-          case ('--export-json', '--export-csv', '--export-markdown')
+          case ('--export-asciidoc', '--export-json', '--export-csv', &
+                '--export-markdown', '--export-orgmode')
              call next_value(usage_token_for(long_name), has_eq, eq_value, value, ok_value)
              if (.not. ok_value) return
-             if (long_name == '--export-json' .and. export_json_set) then
+             if (long_name == '--export-asciidoc' .and. export_asciidoc_set) then
+                call fail_repeated('--export-asciidoc <FILE>')
+                return
+             else if (long_name == '--export-json' .and. export_json_set) then
                 call fail_repeated('--export-json <FILE>')
                 return
              else if (long_name == '--export-csv' .and. export_csv_set) then
@@ -688,13 +701,15 @@ contains
              else if (long_name == '--export-markdown' .and. export_markdown_set) then
                 call fail_repeated('--export-markdown <FILE>')
                 return
-             end if
-             if (value == '-') then
-                call fail_legacy_usage('option ' // long_name // &
-                     ' cannot write to standard output')
+             else if (long_name == '--export-orgmode' .and. export_orgmode_set) then
+                call fail_repeated('--export-orgmode <FILE>')
                 return
              end if
              select case (long_name)
+             case ('--export-asciidoc')
+                export_asciidoc_set = .true.
+                allocate(character(len=len(value)) :: opts%export_asciidoc)
+                opts%export_asciidoc = value
              case ('--export-json')
                 export_json_set = .true.
                 allocate(character(len=len(value)) :: opts%export_json)
@@ -703,10 +718,14 @@ contains
                 export_csv_set = .true.
                 allocate(character(len=len(value)) :: opts%export_csv)
                 opts%export_csv = value
-             case default
+             case ('--export-markdown')
                 export_markdown_set = .true.
                 allocate(character(len=len(value)) :: opts%export_markdown)
                 opts%export_markdown = value
+             case default
+                export_orgmode_set = .true.
+                allocate(character(len=len(value)) :: opts%export_orgmode)
+                opts%export_orgmode = value
              end select
              call add_usage(usage_token_for(long_name))
 
@@ -1759,8 +1778,9 @@ contains
          case ('--reference', '--help', '--version', '--show-output', '--runs', &
                '--warmup', '--min-runs', '--max-runs', '--metrics', '--env', &
                '--setup', '--prepare', '--conclude', '--cleanup', &
-               '--command-name', '--export-json', '--export-csv', &
-               '--export-markdown', '--ignore-failure', '--shell', &
+               '--command-name', '--export-asciidoc', '--export-json', &
+               '--export-csv', '--export-markdown', '--export-orgmode', &
+               '--ignore-failure', '--shell', &
                '--parameter-scan', '--parameter-step-size', '--parameter-list', &
                '--output', '--input', '--min-benchmarking-time', '--debug-mode')
             known = .true.
@@ -1784,14 +1804,13 @@ contains
       character(len=1), parameter :: nl = achar(10)
       character(len=:), allocatable :: suggestion, usage_line, msg
       integer :: k
-      character(len=24), parameter :: long_names(18) = [character(len=24) :: &
+      character(len=24), parameter :: long_names(20) = [character(len=24) :: &
            '--runs', '--warmup', '--min-runs', '--max-runs', '--metrics', &
            '--env', '--setup', '--prepare', '--conclude', '--cleanup', &
            '--parameter-scan', '--parameter-list', '--command-name', &
-           '--export-json', '--output', '--input', '--min-benchmarking-time', &
-           '--debug-mode']
-      ! Later increments add --style, --export-asciidoc, and --export-orgmode
-      ! to the accepted option set and help text.
+           '--export-asciidoc', '--export-json', '--export-orgmode', &
+           '--output', '--input', '--min-benchmarking-time', '--debug-mode']
+      ! Later increments add --style to the accepted option set and help text.
 
       suggestion = ''
       if (len(token) > 2) then
@@ -2501,9 +2520,9 @@ contains
 
     nl = achar(10)
     ell = ellipsis_text()
-    ! This help lists only accepted options. Later increments add --style,
-    ! --export-asciidoc, and --export-orgmode around the export options.
-    ! --min-benchmarking-time and --debug-mode remain hidden.
+    ! This help lists only accepted options. Later increments add --style
+    ! around the export options. --min-benchmarking-time and --debug-mode
+    ! remain hidden.
 
     text = 'A command-line benchmarking tool.' // nl // nl // &
          'Usage: hyperfart [OPTIONS] <command>...' // nl // nl // &
@@ -2608,6 +2627,9 @@ contains
          '          Ignore failures of the benchmarked programs. Without a value or with' // nl // &
          '          ''all-non-zero'', all non-zero exit codes are ignored. You can also provide' // nl // &
          '          a comma-separated list of exit codes to ignore (e.g., --ignore-failure=1,2).' // nl // &
+         '      --export-asciidoc <FILE>' // nl // &
+         '          Export the primary metric summary statistics as an AsciiDoc table to' // nl // &
+         '          the given FILE. The unit can be set with --metrics METRIC:UNIT.' // nl // &
          '      --export-csv <FILE>' // nl // &
          '          Export summary statistics for all selected metrics as CSV to the given' // nl // &
          '          FILE. Column names are prefixed with the metric name. Use the explicitly' // nl // &
@@ -2618,6 +2640,10 @@ contains
          '      --export-markdown <FILE>' // nl // &
          '          Export the primary metric summary statistics as a Markdown table to the' // nl // &
          '          given FILE. The unit can be set with --metrics METRIC:UNIT.' // nl // &
+         '      --export-orgmode <FILE>' // nl // &
+         '          Export the primary metric summary statistics as an Emacs org-mode' // nl // &
+         '          table to the given FILE. The unit can be set with --metrics' // nl // &
+         '          METRIC:UNIT.' // nl // &
          '      --show-output' // nl // &
          '          Print the stdout and stderr of the benchmark instead of suppressing it.' // nl // &
          '          This will increase the time it takes for benchmarks to run, so it should' // nl // &
