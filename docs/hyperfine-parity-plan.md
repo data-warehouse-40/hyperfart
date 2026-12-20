@@ -172,7 +172,11 @@ statement is limited to the probe condition recorded in the report.
     `fail_ignored_specific_signal_code`;
   - parameter edge cases: empty names (`param_list_empty_name_csv`,
     `param_scan_empty_name_csv`) and duplicate names
-    (`param_list_duplicate_name_probe`).
+    (`param_list_duplicate_name_probe`);
+  - empty lifecycle values (`--setup=`, `--prepare=`, `--conclude=`,
+    `--cleanup=`, and their short equals forms) accepted and run as empty shell
+    commands. The built pin was measured directly on the audit host: all eight
+    equals forms and their separate empty-value forms exit 0.
   - Help/version identity is accepted behavior but remains divergent by the
     decision 3 identity exception; `--`, short forms on `-r1`/`-r=1`/`-w0`/
     `-n=foo`, repeated `--shell`, and `-r 1` ignore-failure probes remain
@@ -389,8 +393,10 @@ restart match the reference. The randomized offset variable is missing:
 
 ### Lifecycle commands
 
-Lifecycle order, shell selection, substitution, environment, and setup,
-prepare, conclude, and benchmark failure stops match. Divergences:
+Lifecycle order, shell selection, substitution, environment, empty lifecycle
+values, and setup, prepare, conclude, and benchmark failure stops match.
+Empty lifecycle values are executed as empty commands through the selected
+shell. Divergences:
 
 - Cleanup failure: the reference prints the completed benchmark report before
   running cleanup and creates export files during option handling, so a
@@ -508,8 +514,11 @@ unit match for tested cases. Divergences:
   (`export_csv_empty_file`, `exit_export_empty_path` match). Missing-directory
   and directory-path errors exit 1 with matching reference diagnostics; the
   probes remain divergent only for the hyperfart low-run warning on `-r 1`
-  (`exit_export_missing_dir`, `exit_export_directory_path`). Guard failure
-  creates no export file and exits 1 in both (`export_guard_no_file` matches).
+  (`exit_export_missing_dir`, `exit_export_directory_path`). Write failures
+  exit 1 with the reference `Failed to export results` diagnostic; the
+  regression test writes JSON, CSV, and Markdown to `/dev/full` when available
+  and expects `No space left on device (os error 28)`. Guard failure creates no
+  export file and exits 1 in both (`export_guard_no_file` matches).
 - Markdown labels: the reference uses `Mean Memory [...]` and `Mean CPU time
   [...]`; hyperfart uses `Mean Memory Peak Resident [...]` and `Mean CPU Time
   [...]` (`export_markdown_memory_primary`, `export_markdown_cpu_primary`,
@@ -835,7 +844,7 @@ increments or to documentation outside the increment 3a scope:
   `export_json_failure_creates_empty_file`,
   `export_json_intermediate_partial`). The statement needs qualification when
   the export increment is implemented. Signal `exit_code` values and export
-  create/write diagnostics are updated in 3a.
+  create and write diagnostics are updated in 3a.
 - `docs/output.md` says hyperfart emits normalized scientific notation where
   the measured reference classes are shortest decimal or integer
   (`export_csv_numeric_format`, `export_json_notation`); this remains for the

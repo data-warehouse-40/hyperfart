@@ -259,7 +259,7 @@ contains
 
     character(len=len(text)) :: trimmed
     character(len=:), allocatable :: allowed, element, element_name, unit_text
-    character(len=:), allocatable :: unit_symbol
+    character(len=:), allocatable :: unit_display, unit_symbol
     type(metric_selection_t), allocatable :: chosen(:)
     real(real64) :: unit_scale
     integer :: n, i, start, count, metric, j, colon
@@ -394,11 +394,16 @@ contains
          call parse_metric_unit(metric, unit_text, unit_symbol, unit_scale, unit_valid)
          if (.not. unit_valid) then
             status = 1
+            if (unit_text == 'us') then
+               unit_display = micro_unit()
+            else
+               unit_display = unit_text
+            end if
             if (metric_is_memory(metric)) then
-               message = "Unit '" // unit_text // "' is not valid for metric '" // &
+               message = "Unit '" // unit_display // "' is not valid for metric '" // &
                     element_name // "'. Expected one of: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB"
             else
-               message = "Unit '" // unit_text // "' is not valid for metric '" // &
+               message = "Unit '" // unit_display // "' is not valid for metric '" // &
                     element_name // "'. Expected one of: ns, " // micro_unit() // &
                     ', ms, s, min, h'
             end if

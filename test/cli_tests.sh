@@ -475,6 +475,19 @@ else
     fail "export unwritable path exits 1 with diagnostic (exit $export_error_rc)"
 fi
 
+if [ -e /dev/full ] && [ -w /dev/full ]; then
+    for fmt in json csv markdown; do
+        full_err=$("$BIN" --runs 1 "--export-$fmt" /dev/full true 2>&1 >/dev/null)
+        full_rc=$?
+        if [ "$full_rc" -eq 1 ] && \
+           printf '%s\n' "$full_err" | grep -Fq "Error: Failed to export results to '/dev/full': No space left on device (os error 28)"; then
+            pass "$fmt export write failure exits 1 with reference diagnostic"
+        else
+            fail "$fmt export write failure exits 1 with reference diagnostic (exit $full_rc)"
+        fi
+    done
+fi
+
 fresh="$tmpdir/fresh"
 mkdir "$fresh"
 "$BIN" --runs 1 --export-json "$fresh/out.json" --export-csv "$fresh/out.csv" \
@@ -1657,6 +1670,25 @@ else
     fail "lifecycle commands use the selected custom shell in shell mode (exit $life_shell_rc)"
 fi
 
+empty_life_log="$tmpdir/empty-life.log"
+: > "$empty_life_log"
+LIFESHELL_LOG="$empty_life_log" "$BIN" --shell "$lifesh" \
+    --setup= --prepare= --conclude= --cleanup= --warmup 0 --runs 1 'true' >/dev/null 2>&1
+empty_life_rc=$?
+if [ "$empty_life_rc" -eq 0 ] && python3 - "$empty_life_log" <<'PY'
+import sys
+
+lines = open(sys.argv[1]).read().splitlines()
+expected = ['-c '] * 50 + ['-c ', '-c ', '-c true', '-c ', '-c ']
+if lines != expected:
+    raise SystemExit('empty lifecycle shell log differs: %r' % (lines,))
+PY
+then
+    pass "empty lifecycle values run through the selected shell"
+else
+    fail "empty lifecycle values run through the selected shell (exit $empty_life_rc)"
+fi
+
 fail_setup_json="$tmpdir/fail-setup.json"
 fail_setup_out=$("$BIN" --setup 'false' --runs 1 --export-json "$fail_setup_json" \
     'true' 2>"$tmpdir/fail-setup.err")
@@ -1730,17 +1762,27 @@ metrics_usage_fail() {
     fi
 }
 
-metrics_usage_allowed() {
+metrics_validation_error() {
+    label=$1
+    expected=$2
+    shift 2
+    err=$("$@" 2>&1 >/dev/null)
+    rc=$?
+    if [ "$rc" -eq 1 ] && printf '%s\n' "$err" | grep -Fq "$expected"; then
+        pass "$label"
+    else
+        fail "$label (exit $rc)"
+    fi
+}
+
+metrics_counter_rejected() {
     label=$1
     shift
     err=$("$@" 2>&1 >/dev/null)
     rc=$?
-    if { [ "$rc" -eq 1 ] && \
-         { printf '%s\n' "$err" | grep -Fq 'Expected one of:' || \
-           printf '%s\n' "$err" | grep -Fq 'was selected more than once'; }; } || \
-       { [ "$rc" -eq 2 ] && \
-         printf '%s\n' "$err" | grep -Fq 'time_wall_clock' && \
-         printf '%s\n' "$err" | grep -Fq 'memory_peak_resident'; }; then
+    if [ "$rc" -eq 2 ] && \
+       printf '%s\n' "$err" | grep -Fq "hyperfart: invalid --metrics value: unknown metric" && \
+       printf '%s\n' "$err" | grep -Fq 'allowed metrics: time_wall_clock, time_cpu, time_user, time_system, memory_peak_resident'; then
         pass "$label"
     else
         fail "$label (exit $rc)"
@@ -1758,31 +1800,42 @@ check_eq "--metrics memory-first list exits 0" 0 "$?"
 metrics_usage_fail "missing --metrics value exits 2" "$BIN" --metrics
 metrics_usage_fail "repeated --metrics option exits 2" "$BIN" \
     --metrics time --metrics=all 'true'
-metrics_usage_allowed "empty --metrics value exits 1 with reference diagnostic" "$BIN" \
-    --metrics '' 'true'
-metrics_usage_allowed "empty --metrics= value exits 1 with reference diagnostic" "$BIN" \
-    --metrics= 'true'
-metrics_usage_allowed "counter --metrics name remains rejected with exit 2" "$BIN" \
+metrics_validation_error "empty --metrics value exits 1 with reference diagnostic" \
+    "Error: Unknown metric ''. Expected one of:" "$BIN" --metrics '' 'true'
+metrics_validation_error "empty --metrics= value exits 1 with reference diagnostic" \
+    "Error: Unknown metric ''. Expected one of:" "$BIN" --metrics= 'true'
+metrics_validation_error "unknown --metrics name exits 1 with reference diagnostic" \
+    "Error: Unknown metric 'bogus'. Expected one of:" "$BIN" --metrics bogus 'true'
+metrics_counter_rejected "counter --metrics name remains rejected with exit 2" "$BIN" \
     --metrics cpu_cycles 'true'
-metrics_usage_allowed "duplicate --metrics name exits 1 with reference diagnostic" "$BIN" \
+metrics_validation_error "duplicate --metrics name exits 1 with reference diagnostic" \
+    "Error: Metric 'time_cpu' was selected more than once" "$BIN" \
     --metrics time_cpu,time_cpu 'true'
-metrics_usage_allowed "preset mixed --metrics exits 1 with reference diagnostic" "$BIN" \
+metrics_validation_error "preset mixed --metrics exits 1 with reference diagnostic" \
+    "Error: Unknown metric 'time'. Expected one of:" "$BIN" \
     --metrics time,time_cpu 'true'
-metrics_usage_allowed "preset repeated --metrics exits 1 with reference diagnostic" "$BIN" \
+metrics_validation_error "preset repeated --metrics exits 1 with reference diagnostic" \
+    "Error: Unknown metric 'time'. Expected one of:" "$BIN" \
     --metrics time,time 'true'
 "$BIN" --metrics time_wall_clock:ms --runs 1 'true' >/dev/null 2>&1
 check_eq "metric unit suffix exits 0" 0 "$?"
-metrics_usage_allowed "metric empty unit exits 1 with reference diagnostic" "$BIN" \
+metrics_validation_error "metric empty unit exits 1 with reference diagnostic" \
+    "Error: Unit '' is not valid for metric 'time_wall_clock'. Expected one of:" "$BIN" \
     --metrics time_wall_clock: 'true'
-metrics_usage_allowed "metric mismatched unit exits 1 with reference diagnostic" "$BIN" \
+metrics_validation_error "metric mismatched unit exits 1 with reference diagnostic" \
+    "Error: Unit 'MiB' is not valid for metric 'time_wall_clock'. Expected one of:" "$BIN" \
     --metrics time_wall_clock:MiB 'true'
-metrics_usage_allowed "memory mismatched unit exits 1 with reference diagnostic" "$BIN" \
+metrics_validation_error "memory mismatched unit exits 1 with reference diagnostic" \
+    "Error: Unit 'ms' is not valid for metric 'memory_peak_resident'. Expected one of:" "$BIN" \
     --metrics memory_peak_resident:ms 'true'
-metrics_usage_allowed "metric duplicate different units exits 1 with reference diagnostic" "$BIN" \
+metrics_validation_error "metric duplicate different units exits 1 with reference diagnostic" \
+    "Error: Metric 'time_wall_clock' was selected more than once" "$BIN" \
     --metrics time_wall_clock:ms,time_wall_clock:s 'true'
-metrics_usage_allowed "preset metric unit exits 1 with reference diagnostic" "$BIN" \
+metrics_validation_error "preset metric unit exits 1 with reference diagnostic" \
+    "Error: Unknown metric 'time'. Expected one of:" "$BIN" \
     --metrics time:ms 'true'
-metrics_usage_allowed "empty --metrics element exits 1 with reference diagnostic" "$BIN" \
+metrics_validation_error "empty --metrics element exits 1 with reference diagnostic" \
+    "Error: Unknown metric ''. Expected one of:" "$BIN" \
     --metrics time_wall_clock,,time_cpu 'true'
 
 "$BIN" --runs 1 'sleep 0.05' > "$tmpdir/metrics-default.out" 2>/dev/null
@@ -2509,10 +2562,14 @@ fi
 
 "$BIN" --runs=1 --env= --export-json "$tmpdir/env-empty.json" 'true' >/dev/null 2>&1
 check_eq "--env= empty equals form exits 0" 0 "$?"
-check_export_usage "--prepare= empty value exits 2" "$BIN" --prepare= true
-check_export_usage "--setup= empty value exits 2" "$BIN" --setup= true
-check_export_usage "--conclude= empty value exits 2" "$BIN" --conclude= true
-check_export_usage "--cleanup= empty value exits 2" "$BIN" --cleanup= true
+for opt in --prepare= --setup= --conclude= --cleanup= -p= -s= -C= -c=; do
+    "$BIN" "$opt" --runs 1 true >/dev/null 2>&1
+    check_eq "$opt empty equals value exits 0" 0 "$?"
+done
+for opt in --prepare --setup --conclude --cleanup -p -s -C -c; do
+    "$BIN" "$opt" '' --runs 1 true >/dev/null 2>&1
+    check_eq "$opt empty separate value exits 0" 0 "$?"
+done
 "$BIN" --env=bad true >/dev/null 2>&1
 check_eq "--env= invalid value exits 1" 1 "$?"
 "$BIN" --runs=0 true >/dev/null 2>&1

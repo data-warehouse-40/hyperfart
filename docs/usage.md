@@ -31,23 +31,23 @@ Options implemented by later increments are still rejected.
   count exits 1. The display name is the substituted name, or the substituted
   command if no name was given, followed by any unused-parameter suffix. See
   [output](output.md) for how names appear in each format.
-- `-p CMD`, `--prepare CMD`, `--prepare=CMD`, `-pCMD`, `-p=CMD`: run a non-empty
-  shell command before each warmup and recorded run, outside the timer bracket.
+- `-p CMD`, `--prepare CMD`, `--prepare=CMD`, `-pCMD`, `-p=CMD`: run a shell
+  command before each warmup and recorded run, outside the timer bracket.
   Repeatable; supply one value or one per expanded benchmark. Failure stops with
   exit 1 and the reference `The preparation command failed: ...` diagnostic,
   without a report or export.
-- `-s CMD`, `--setup CMD`, `--setup=CMD`, `-sCMD`, `-s=CMD`: run one non-empty
-  shell command once per expanded benchmark, before warmup and prepare.
+- `-s CMD`, `--setup CMD`, `--setup=CMD`, `-sCMD`, `-s=CMD`: run one shell
+  command once per expanded benchmark, before warmup and prepare.
   Repeating the option is a parse error. Failure exits 1 with the reference
   `The setup command failed: ...` diagnostic, without a report or export.
-- `-C CMD`, `--conclude CMD`, `--conclude=CMD`, `-CCMD`, `-C=CMD`: run a
-  non-empty shell command after each warmup and recorded run, outside the timer
-  bracket. Repeatable; supply one value or one per expanded benchmark. Failure
-  exits 1 with the reference `The conclusion command failed: ...` diagnostic,
-  without a report or export.
-- `-c CMD`, `--cleanup CMD`, `--cleanup=CMD`, `-cCMD`, `-c=CMD`: run one
-  non-empty shell command once per expanded benchmark after recorded runs and
-  before restoring the environment. Repeating the option is a parse error.
+- `-C CMD`, `--conclude CMD`, `--conclude=CMD`, `-CCMD`, `-C=CMD`: run a shell
+  command after each warmup and recorded run, outside the timer bracket.
+  Repeatable; supply one value or one per expanded benchmark. Failure exits 1
+  with the reference `The conclusion command failed: ...` diagnostic, without a
+  report or export.
+- `-c CMD`, `--cleanup CMD`, `--cleanup=CMD`, `-cCMD`, `-c=CMD`: run one shell
+  command once per expanded benchmark after recorded runs and before restoring
+  the environment. Repeating the option is a parse error.
   Failure exits 1 with the reference `The cleanup command failed: ...`
   diagnostic, without a report; export timing still follows the current
   hyperfart success-only write policy.
@@ -99,11 +99,14 @@ Options implemented by later increments are still rejected.
   suffix. Empty ranges, non-positive steps, more than 100000 values, malformed
   numbers, and numeric range errors exit 1 with the reference diagnostics.
   Scan output values preserve the input decimal scale. Only one scan is allowed;
-  conflicts and the missing-step requirement are parse errors with exit 2.
+  conflicts and `-D` without `-P` are parse errors with exit 2. A decimal scan
+  without `-D` exits 1 with the reference step-size diagnostic.
 - `-D DELTA`, `--parameter-step-size DELTA`, `--parameter-step-size=DELTA`,
   `-DDELTA`, `-D=DELTA`: positive scan step; requires `-P`, conflicts with `-L`,
-  and may appear once. Empty, malformed, zero, and negative decimal steps exit 1
-  with the reference parameter diagnostics.
+  and may appear once. Empty, malformed, zero, and negative steps given as an
+  attached or equals value (for example `-D=-1` or `-D-1`) exit 1 with the
+  reference parameter diagnostics; a separate negative token such as `-D -1`
+  is a parse error with exit 2 because the leading `-` starts an option.
 - `-L VAR VALUES`, `--parameter-list VAR VALUES`: comma-separated values for
   `{VAR}`; repeat for a Cartesian product. `\,` becomes a comma, `\\` becomes
   a backslash, and other backslash pairs keep both characters. Empty tokens and
@@ -212,11 +215,12 @@ calibration are outside recorded runs. The
 [measurement reference](measurement.md#timing) describes the bracket.
 
 Lifecycle commands use the selected shell in shell mode, or `sh` in direct
-mode. They follow the stream policy above, see parameter substitutions and the
-benchmark's `--env` overrides, and are not affected by `--ignore-failure`. On a
-benchmark, prepare, setup, or conclude failure, hyperfart exits 1 before cleanup
-and writes no report or export. Multiple setup or cleanup values and
-per-lifecycle `--env` counts are not supported. Failure diagnostics include the
+mode. Empty lifecycle values are accepted and run as an empty shell command.
+Lifecycle commands follow the stream policy above, see parameter substitutions
+and the benchmark's `--env` overrides, and are not affected by
+`--ignore-failure`. On a benchmark, prepare, setup, or conclude failure,
+hyperfart exits 1 before cleanup and writes no report or export. Multiple setup
+or cleanup values and per-lifecycle `--env` counts are not supported. Failure diagnostics include the
 lifecycle kind, substituted command, exit status or signal cause, and the
 reference hint including `Append ' || true' to the command if this failure can
 be ignored.`

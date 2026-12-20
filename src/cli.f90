@@ -428,10 +428,6 @@ contains
                 call fail_repeated('--setup <CMD>')
                 return
              end if
-             if (len(value) == 0) then
-                call fail_legacy_usage('option --setup requires a non-empty value')
-                return
-             end if
              setup_set = .true.
              setup_arg = value
              call add_usage('--setup <CMD>')
@@ -439,10 +435,6 @@ contains
           case ('--prepare')
              call next_value('--prepare <CMD>', has_eq, eq_value, value, ok_value)
              if (.not. ok_value) return
-             if (len(value) == 0) then
-                call fail_legacy_usage('option --prepare requires a non-empty value')
-                return
-             end if
              prepare_count = prepare_count + 1
              prepare_values(prepare_count)%s = value
              call add_usage('--prepare <CMD>')
@@ -450,10 +442,6 @@ contains
           case ('--conclude')
              call next_value('--conclude <CMD>', has_eq, eq_value, value, ok_value)
              if (.not. ok_value) return
-             if (len(value) == 0) then
-                call fail_legacy_usage('option --conclude requires a non-empty value')
-                return
-             end if
              conclude_count = conclude_count + 1
              conclude_values(conclude_count)%s = value
              call add_usage('--conclude <CMD>')
@@ -463,10 +451,6 @@ contains
              if (.not. ok_value) return
              if (cleanup_set) then
                 call fail_repeated('--cleanup <CMD>')
-                return
-             end if
-             if (len(value) == 0) then
-                call fail_legacy_usage('option --cleanup requires a non-empty value')
                 return
              end if
              cleanup_set = .true.
@@ -836,10 +820,6 @@ contains
              command_name_values(command_name_count)%s = value
              call add_usage('--command-name <NAME>')
           case ('-p')
-             if (len(value) == 0) then
-                call fail_legacy_usage('option -p requires a non-empty value')
-                return
-             end if
              prepare_count = prepare_count + 1
              prepare_values(prepare_count)%s = value
              call add_usage('--prepare <CMD>')
@@ -848,28 +828,16 @@ contains
                 call fail_repeated('--setup <CMD>')
                 return
              end if
-             if (len(value) == 0) then
-                call fail_legacy_usage('option -s requires a non-empty value')
-                return
-             end if
              setup_set = .true.
              setup_arg = value
              call add_usage('--setup <CMD>')
           case ('-C')
-             if (len(value) == 0) then
-                call fail_legacy_usage('option -C requires a non-empty value')
-                return
-             end if
              conclude_count = conclude_count + 1
              conclude_values(conclude_count)%s = value
              call add_usage('--conclude <CMD>')
           case ('-c')
              if (cleanup_set) then
                 call fail_repeated('--cleanup <CMD>')
-                return
-             end if
-             if (len(value) == 0) then
-                call fail_legacy_usage('option -c requires a non-empty value')
                 return
              end if
              cleanup_set = .true.
@@ -1898,7 +1866,7 @@ contains
          '          shell: the selected shell, or the platform shell when this option is' // nl // &
          '          omitted or set to "none".' // nl // &
          '  -S' // nl // &
-         '          An alias for ''--shell=default'' (sh on Unix, cmd.exe on Windows).' // nl // &
+         '          An alias for ''--shell=default'' (sh on Unix).' // nl // &
          '  -N' // nl // &
          '          An alias for ''--shell=none''.' // nl // &
          '  -i, --ignore-failure[=<MODE>]' // nl // &

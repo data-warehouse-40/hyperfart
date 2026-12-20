@@ -16,11 +16,15 @@ hyperfart's current side are named where they exist.
 ## CLI and parsing
 
 The differential report records 160 matching probes, 143 diverging probes, and
-4 unavailable probes after increment 3a. Every implemented option now uses the
-reference clap parsing rules, exit-code split, and diagnostic structure with
-`hyperfart` identity. The remaining CLI and diagnostic divergences are the
-identity substitution, the unchanged warning policy, options assigned to later
-increments, and the documented parameter-scan exception.
+4 unavailable probes after increment 3a. Implemented increment-3a behaviors use
+the reference clap parsing rules, exit-code split, and diagnostic structure with
+`hyperfart` identity. Remaining exceptions are the identity substitution, the
+unchanged warning policy, the documented parameter-scan exception, and
+pre-existing behaviors assigned to later increments that still use the old
+`hyperfart:` diagnostics and exit 2. Those later-increment behaviors include
+stdout export `-`, AsciiDoc and org-mode exports, hardware-counter metric names
+and units, `--input`, `--output`, `--style`, hidden and bound run options, and
+the other options listed under option acceptance below.
 
 - Scope: program identity in help, version, usage lines, and the guard
   example. Hyperfart accepts `-h`/`--help` and `-V`/`--version` with exit 0,
@@ -67,7 +71,10 @@ increments, and the documented parameter-scan exception.
   rejection of an abbreviated option.
 - Scope: short option syntax. Hyperfart accepts attached values and short
   equals forms for implemented single-value options (`-r1`, `-r=1`, `-w0`,
-  `-nfoo`, `-n=foo`, `-ptrue`, `-s=`, `-c=`, `-C=`, `-p=`, `-D=`).
+  `-nfoo`, `-n=foo`, `-ptrue`, `-s=`, `-c=`, `-C=`, `-p=`, `-D=`). Empty
+  lifecycle values are accepted for `--setup`, `--prepare`, `--conclude`, and
+  `--cleanup` in long, short, equals, attached, and separate forms, and run as
+  an empty command through the selected shell.
   Parameter-scan and parameter-list still take separate values; attached or
   equals forms return the reference multi-value parse error with exit 2.
   Evidence: `cli_short_attached_name`, `cli_short_attached_prepare`,
@@ -176,7 +183,9 @@ increments, and the documented parameter-scan exception.
   `The <kind> command failed: ... Append ' || true' to the command if this
   failure can be ignored.` Spawn failures include the OS error string, for
   example `No such file or directory (os error 2)`. Export failures use
-  `Could not create export file '<path>': <system error> (os error <n>)`.
+  `Could not create export file '<path>': <system error> (os error <n>)` for
+  open failures and `Failed to export results to '<path>': <system error> (os
+  error <n>)` for write or close failures.
   Evidence: `exit_runtime_not_found`, `fail_first_command_diagnostic`,
   `fail_warmup_failure_diagnostic`, `fail_signal_diagnostic`, and
   `shell_custom_unterminated` match. Remaining diagnostic divergences are the
@@ -241,8 +250,10 @@ increments, and the documented parameter-scan exception.
   (`-w 1 -r 1 --setup ... --prepare ... --conclude ... --cleanup ... '<child logoffset>'`),
   `iter_offset_varies` (`-r 3 '<child logoffset checkprev>'`),
   `iter_offset_shell_calibration`. Tests: differential probe only.
-- Scope: `HYPERFINE_ITERATION` and lifecycle ordering matched. Warmup uses
-  `warmup-0`, `warmup-1`; recorded runs use `0`, `1`; prepare, benchmark, and
+- Scope: `HYPERFINE_ITERATION` and lifecycle ordering matched. Empty lifecycle
+  values are accepted and run as empty commands through the selected shell.
+  Warmup uses `warmup-0`, `warmup-1`; recorded runs use `0`, `1`; prepare,
+  benchmark, and
   conclude receive the per-run value; setup and cleanup receive the inherited
   or `--env` value; numbering restarts per expanded benchmark. Evidence:
   `iter_warmup_recorded_direct`, `iter_warmup_recorded_shell`,
@@ -410,10 +421,14 @@ increments, and the documented parameter-scan exception.
   directory-path failures exit 1 with the same reference create diagnostic
   (`No such file or directory (os error 2)` and `Is a directory (os error
   21)`); the probes remain divergent only because hyperfart prints its
-  low-run warning on `-r 1`. Evidence: `export_csv_empty_file`,
-  `exit_export_empty_path`, `exit_export_missing_dir`,
-  `exit_export_directory_path`. Tests: `test/cli_tests.sh` asserts empty path
-  exit 1 and create diagnostics, and unwritable path exit 1.
+  low-run warning on `-r 1`. Write failures exit 1 with the reference
+  `Failed to export results` diagnostic; `test/cli_tests.sh` checks JSON, CSV,
+  and Markdown writes to `/dev/full` when that device is available, expecting
+  `No space left on device (os error 28)`. Evidence:
+  `export_csv_empty_file`, `exit_export_empty_path`,
+  `exit_export_missing_dir`, `exit_export_directory_path`. Tests:
+  `test/cli_tests.sh` asserts empty path exit 1 and create diagnostics,
+  unwritable path exit 1, and write failure handling on `/dev/full`.
 - Scope: guard failure and export creation. Both leave no export file when the
   guard fails; both now exit 1. Evidence: `export_guard_no_file`
   (`-r 1 --export-json out.json 'true && true'`) matches. Tests: differential

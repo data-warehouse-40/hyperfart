@@ -129,19 +129,32 @@ contains
   end subroutine test_selection_lists
 
   subroutine test_selection_errors()
-    call expect_error('', 'empty selection')
-    call expect_error('   ', 'whitespace selection')
-    call expect_error('cpu_cycles', 'unknown metric')
-    call expect_error('time_wall_clock,cpu_cycles', 'unknown second metric')
-    call expect_error('time_wall_clock,time_wall_clock', 'duplicate metric')
-    call expect_error('time_wall_clock,,time_cpu', 'empty element')
-    call expect_error(',time_wall_clock', 'leading comma')
-    call expect_error('time_wall_clock,', 'trailing comma')
-    call expect_error('default,time_cpu', 'preset default combined')
-    call expect_error('time,time_wall_clock', 'preset time combined')
-    call expect_error('all,time_wall_clock', 'preset all combined')
-    call expect_error('time,time', 'preset time repeated')
-    call expect_error('default,default', 'preset default repeated')
+    call expect_validation_error('', unknown_metric_message(''), 'empty selection')
+    call expect_validation_error('   ', unknown_metric_message(''), 'whitespace selection')
+    call expect_validation_error('bogus', unknown_metric_message('bogus'), 'unknown metric')
+    call expect_validation_error('time_wall_clock,bogus', unknown_metric_message('bogus'), &
+                                 'unknown second metric')
+    call expect_counter_rejection('cpu_cycles', 'cpu_cycles', 'counter metric rejected')
+    call expect_counter_rejection('time_wall_clock,cpu_cycles', 'cpu_cycles', &
+                                 'counter second metric rejected')
+    call expect_validation_error('time_wall_clock,time_wall_clock', &
+         "Metric 'time_wall_clock' was selected more than once", 'duplicate metric')
+    call expect_validation_error('time_wall_clock,,time_cpu', unknown_metric_message(''), &
+                                 'empty element')
+    call expect_validation_error(',time_wall_clock', unknown_metric_message(''), &
+                                 'leading comma')
+    call expect_validation_error('time_wall_clock,', unknown_metric_message(''), &
+                                 'trailing comma')
+    call expect_validation_error('default,time_cpu', unknown_metric_message('default'), &
+                                 'preset default combined')
+    call expect_validation_error('time,time_wall_clock', unknown_metric_message('time'), &
+                                 'preset time combined')
+    call expect_validation_error('all,time_wall_clock', unknown_metric_message('all'), &
+                                 'preset all combined')
+    call expect_validation_error('time,time', unknown_metric_message('time'), &
+                                 'preset time repeated')
+    call expect_validation_error('default,default', unknown_metric_message('default'), &
+                                 'preset default repeated')
   end subroutine test_selection_errors
 
   subroutine test_metric_units_parsing()
@@ -225,31 +238,66 @@ contains
   end subroutine check_memory_unit
 
   subroutine test_unit_errors()
-    call expect_error('time_wall_clock:', 'time empty unit')
-    call expect_error('memory_peak_resident:', 'memory empty unit')
-    call expect_error('time_wall_clock:foo', 'time unknown unit')
-    call expect_error('memory_peak_resident:foo', 'memory unknown unit')
-    call expect_error('time_wall_clock:MiB', 'time mismatched MiB unit')
-    call expect_error('time_wall_clock:kB', 'time mismatched kB unit')
-    call expect_error('time_wall_clock:B', 'time mismatched B unit')
-    call expect_error('time_wall_clock:S', 'time unit case sensitive')
-    call expect_error('memory_peak_resident:ms', 'memory mismatched ms unit')
-    call expect_error('memory_peak_resident:s', 'memory mismatched s unit')
-    call expect_error('memory_peak_resident:us', 'memory mismatched us unit')
-    call expect_error('memory_peak_resident:KIB', 'memory unit case sensitive')
-    call expect_error('default:ms', 'preset default with unit')
-    call expect_error('time:ms', 'preset time with unit')
-    call expect_error('all:MiB', 'preset all with unit')
-    call expect_error('time_wall_clock:ms:foo', 'metric with two colons')
+    character(len=:), allocatable :: micro, time_units, memory_units
+
+    micro = char(194) // char(181) // 's'
+    time_units = 'ns, ' // micro // ', ms, s, min, h'
+    memory_units = 'B, kB, MB, GB, TB, KiB, MiB, GiB, TiB'
+    call expect_validation_error('time_wall_clock:', &
+         unit_error_message('', 'time_wall_clock', time_units), 'time empty unit')
+    call expect_validation_error('memory_peak_resident:', &
+         unit_error_message('', 'memory_peak_resident', memory_units), &
+         'memory empty unit')
+    call expect_validation_error('time_wall_clock:foo', &
+         unit_error_message('foo', 'time_wall_clock', time_units), 'time unknown unit')
+    call expect_validation_error('memory_peak_resident:foo', &
+         unit_error_message('foo', 'memory_peak_resident', memory_units), &
+         'memory unknown unit')
+    call expect_validation_error('time_wall_clock:MiB', &
+         unit_error_message('MiB', 'time_wall_clock', time_units), &
+         'time mismatched MiB unit')
+    call expect_validation_error('time_wall_clock:kB', &
+         unit_error_message('kB', 'time_wall_clock', time_units), &
+         'time mismatched kB unit')
+    call expect_validation_error('time_wall_clock:B', &
+         unit_error_message('B', 'time_wall_clock', time_units), &
+         'time mismatched B unit')
+    call expect_validation_error('time_wall_clock:S', &
+         unit_error_message('S', 'time_wall_clock', time_units), &
+         'time unit case sensitive')
+    call expect_validation_error('memory_peak_resident:ms', &
+         unit_error_message('ms', 'memory_peak_resident', memory_units), &
+         'memory mismatched ms unit')
+    call expect_validation_error('memory_peak_resident:s', &
+         unit_error_message('s', 'memory_peak_resident', memory_units), &
+         'memory mismatched s unit')
+    call expect_validation_error('memory_peak_resident:us', &
+         unit_error_message(micro, 'memory_peak_resident', memory_units), &
+         'memory mismatched us unit')
+    call expect_validation_error('memory_peak_resident:KIB', &
+         unit_error_message('KIB', 'memory_peak_resident', memory_units), &
+         'memory unit case sensitive')
+    call expect_validation_error('default:ms', unknown_metric_message('default'), &
+                                 'preset default with unit')
+    call expect_validation_error('time:ms', unknown_metric_message('time'), &
+                                 'preset time with unit')
+    call expect_validation_error('all:MiB', unknown_metric_message('all'), &
+                                 'preset all with unit')
+    call expect_validation_error('time_wall_clock:ms:foo', &
+         unit_error_message('ms:foo', 'time_wall_clock', time_units), &
+         'metric with two colons')
   end subroutine test_unit_errors
 
   subroutine test_duplicate_units()
-    call expect_error('time_wall_clock:ms,time_wall_clock:s', &
-                      'duplicate time metric with different units')
-    call expect_error('memory_peak_resident:MiB,memory_peak_resident:B', &
-                      'duplicate memory metric with different units')
-    call expect_error('time_cpu:us,time_cpu:' // char(194) // char(181) // 's', &
-                      'duplicate metric ascii and micro units')
+    call expect_validation_error('time_wall_clock:ms,time_wall_clock:s', &
+         "Metric 'time_wall_clock' was selected more than once", &
+         'duplicate time metric with different units')
+    call expect_validation_error('memory_peak_resident:MiB,memory_peak_resident:B', &
+         "Metric 'memory_peak_resident' was selected more than once", &
+         'duplicate memory metric with different units')
+    call expect_validation_error('time_cpu:us,time_cpu:' // char(194) // char(181) // 's', &
+         "Metric 'time_cpu' was selected more than once", &
+         'duplicate metric ascii and micro units')
   end subroutine test_duplicate_units
 
   subroutine test_unit_scale_helpers()
@@ -385,21 +433,47 @@ contains
                   'memory increase more')
   end subroutine test_directions
 
-  subroutine expect_error(text, label)
-    character(len=*), intent(in) :: text, label
+  subroutine expect_validation_error(text, expected_message, label)
+    character(len=*), intent(in) :: text, expected_message, label
     type(metric_selection_t), allocatable :: selection(:)
     integer :: status
     character(len=:), allocatable :: message
 
     call parse_metrics_selection(text, selection, status, message)
-    call check_true(status /= 0, label // ' rejected')
+    call check_int(status, 1, label // ' rejected with status 1')
     call check_int(size(selection), 0, label // ' selection empty')
-    call check_true(len(message) > 0, label // ' has message')
-    call check_true(index(message, 'Expected one of:') > 0 .or. &
-                    index(message, 'was selected more than once') > 0 .or. &
-                    index(message, 'allowed metrics:') > 0, &
-                    label // ' message has diagnostic structure')
-  end subroutine expect_error
+    call check_eq(message, expected_message, label // ' message')
+  end subroutine expect_validation_error
+
+  subroutine expect_counter_rejection(text, counter_name, label)
+    character(len=*), intent(in) :: text, counter_name, label
+    type(metric_selection_t), allocatable :: selection(:)
+    integer :: status
+    character(len=:), allocatable :: message
+
+    call parse_metrics_selection(text, selection, status, message)
+    call check_int(status, 3, label // ' rejected with status 3')
+    call check_int(size(selection), 0, label // ' selection empty')
+    call check_eq(message, "unknown metric '" // counter_name // &
+                 "'; allowed metrics: " // metric_allowed_text(), label // ' message')
+  end subroutine expect_counter_rejection
+
+  function unknown_metric_message(name) result(message)
+    character(len=*), intent(in) :: name
+    character(len=:), allocatable :: message
+
+    message = "Unknown metric '" // name // "'. Expected one of: time_wall_clock, " // &
+         'time_cpu, time_user, time_system, memory_peak_resident, cpu_cycles, ' // &
+         'instructions, cache_references, cache_misses, branch_misses'
+  end function unknown_metric_message
+
+  function unit_error_message(unit_name, metric_name, expected_units) result(message)
+    character(len=*), intent(in) :: unit_name, metric_name, expected_units
+    character(len=:), allocatable :: message
+
+    message = "Unit '" // unit_name // "' is not valid for metric '" // metric_name // &
+         "'. Expected one of: " // expected_units
+  end function unit_error_message
 
   subroutine check_eq(actual, expected, label)
     character(len=*), intent(in) :: actual, expected, label
