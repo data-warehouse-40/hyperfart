@@ -179,9 +179,12 @@ CI`, and Cohen's d), and instrument limits.
   `cli_hidden_min_benchmarking_time` now match. The initial-run outlier warning
   is timing-dependent and is normalized out of differential observations;
   `test/cli_tests.sh` asserts its exact wording and the fast-shell and
-  ignored-failure warnings directly. Tests also check that explicit `-r 9` and
-  `-r 10` print no low-run warning and that bounded and debug selections add no
-  warnings.
+  ignored-failure warnings directly. The initial-outlier fixture uses a 1.0 s
+  first run versus 0.01 s later runs; the earlier 0.2 s fixture failed on two
+  macOS CI jobs with different hint checks, so the wider separation hardens the
+  outlier threshold against macOS timing noise. Tests also check that explicit
+  `-r 9` and `-r 10` print no low-run warning and that bounded and debug
+  selections add no warnings.
 
 ## Exit status and diagnostics
 

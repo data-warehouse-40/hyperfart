@@ -4045,7 +4045,7 @@ fi
 outlier_dir="$tmpdir/outlier"
 mkdir -p "$outlier_dir"
 rm -f "$outlier_dir/outlier-state"
-outlier_err=$( (cd "$outlier_dir" && "$BIN_ABS" -r 6 "sh -c 'if [ ! -f outlier-state ]; then touch outlier-state; sleep 0.2; else sleep 0.01; fi'" >/dev/null) 2>&1 )
+outlier_err=$( (cd "$outlier_dir" && "$BIN_ABS" -r 6 "sh -c 'if [ ! -f outlier-state ]; then touch outlier-state; sleep 1.0; else sleep 0.01; fi'" >/dev/null) 2>&1 )
 outlier_rc=$?
 if [ "$outlier_rc" -eq 0 ] && \
    printf '%s\n' "$outlier_err" | grep -Fq '  Warning: The first benchmarking run for this command was significantly slower than the rest (' && \
@@ -4055,7 +4055,7 @@ else
     fail "initial-run outlier warning uses reference message and default hints (exit $outlier_rc)"
 fi
 rm -f "$outlier_dir/outlier-state"
-outlier_prepare_err=$( (cd "$outlier_dir" && "$BIN_ABS" -r 6 --prepare true "sh -c 'if [ ! -f outlier-state ]; then touch outlier-state; sleep 0.2; else sleep 0.01; fi'" >/dev/null) 2>&1 )
+outlier_prepare_err=$( (cd "$outlier_dir" && "$BIN_ABS" -r 6 --prepare true "sh -c 'if [ ! -f outlier-state ]; then touch outlier-state; sleep 1.0; else sleep 0.01; fi'" >/dev/null) 2>&1 )
 outlier_prepare_rc=$?
 if [ "$outlier_prepare_rc" -eq 0 ] && \
    printf '%s\n' "$outlier_prepare_err" | grep -Fq "You are already using the '--prepare' option which can be used"; then

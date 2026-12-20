@@ -454,9 +454,14 @@ statement is limited to the probe condition recorded in the report.
   and checks exact retained-line syntax; `test_export.f90` asserts exact table,
   single-run, comparison, color, compact, retained-line, and warning text;
   `test_statistics.f90` adds initial-outlier and identical-sample Cohen's d
-  cases. The baseline differential flake evidence is the 13 nondeterministic
-  probes reported on `921f6e81`; after the retained-outlier normalization rule
-  two full runs reported 0 nondeterministic probes.
+  cases. The initial-run outlier fixture uses a 1.0 s first run versus 0.01 s
+  later runs after macOS CI failed the 0.2 s fixture on two jobs (run
+  `50672693288` job `156360154967` failed the default-hint check; run
+  `50672686018` job `156360132378` failed the prepare-hint check), where
+  macOS timing noise reduced the first-sample modified z-score below the
+  threshold. The baseline differential flake evidence is the 13
+  nondeterministic probes reported on `921f6e81`; after the retained-outlier
+  normalization rule two full runs reported 0 nondeterministic probes.
 
 ## Confirmed divergences
 
