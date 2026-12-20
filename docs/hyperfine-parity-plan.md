@@ -1722,6 +1722,151 @@ run. The report should mark the unsupported probes unavailable or record the
 reference error, and permission-dependent counters need a separate environment
 decision.
 
+## Test timing hardening
+
+The PR #15 macOS CI jobs failed two timing-sensitive assertions in
+`test/cli_tests.sh` at head `98e805eac2b973b67b3ec95ef036d8ab7343eb5b`.
+Job `156376561120` in run `50677881674` failed the memory-first CSV wall
+mean check (`0.045 <= float(row[8]) <= 0.2`, single `sleep 0.05` sample) and
+the fast-shell warning check. Job `156376548115` in run `50677877499` at the
+same head passed the memory-first check and failed the fast-shell warning
+check. Reruns of both workflows passed. On `main`, run `50675611081` at
+`4c4c811` failed the fast-shell warning check on macOS, while runs at
+`179771a` and `2206017` passed it.
+
+The observed failures match load-dependent wall-time variance. The
+memory-first check failed when one `sleep 0.05` sample measured above 0.2 s.
+The fast-shell warning appears only when the measured shell-mode wall mean is
+below the production 5 ms threshold, so a single `-S -r 1 -w 0 true`
+invocation on a loaded macOS runner can measure above 5 ms and emit no
+warning. This diagnosis is derived from the assertion ranges and the warning
+condition in `src/report.f90`; the macOS runner load was not measured by this
+session.
+
+This increment changes only `test/cli_tests.sh` and this plan. It changes no
+production source, warning threshold, report or export format, CLI behavior,
+`Makefile`, CI workflow, user documentation, `bench/`, or `STATE.md`.
+
+### Hardened assertions
+
+- Benchmark mean for `--runs 5 -w 1 'sleep 0.05'` (`test/cli_tests.sh`,
+  benchmark mean check): changed `[0.045, 0.2]` to `[0.045, 10.0]`. The lower
+  bound is timing-safe because a `sleep 0.05` command cannot finish far below
+  its requested duration. The upper bound rejects gross unit or scaling errors
+  (1000x) and keeps over 100x headroom above the expected mean under host
+  load. Heading, table row, unit, and precision checks are unchanged.
+- Shell-mode compound mean for `-S --runs 5 --warmup 1 'sleep 0.05 && sleep
+  0.05'` (`test/cli_tests.sh`, shell mode compound check): removed the
+  platform-specific `0.2` and `0.5` upper bounds and use `[0.08, 10.0]` on
+  both platforms. The lower bound keeps the check for a missing sleep duration
+  or lost shell calibration. The upper bound rejects gross scaling errors
+  without depending on macOS shell startup overhead.
+- Default report single-sample `sleep 0.05` wall band (`test/cli_tests.sh`,
+  default report check): changed `[0.045, 0.2]` to `[0.045, 10.0]`. Row labels,
+  units, memory positivity, outliers line, and primary CI unit checks are
+  unchanged.
+- JSON metrics sanity single-sample `sleep 0.05` wall band
+  (`test/cli_tests.sh`, JSON sanity check): changed `[0.045, 0.2]` to a finite
+  check with `[0.045, 10.0]`. CPU sum, nonnegative CPU and user and system
+  values, memory positivity, key order, counter shape, and single-run summary
+  checks are unchanged.
+- Start-time upper tolerances around the `sleep 1` JSON check
+  (`test/cli_tests.sh`, JSON `start_time` check): widened the two upper bounds
+  from 5.0 s to 30.0 s and kept the 0.5 s lower bound. The lower bound keeps
+  the proof that the timestamp was captured before completion. The widened
+  upper bounds still reject a future or session-unrelated timestamp without
+  depending on CI scheduling.
+- Prepare timing check (`test/cli_tests.sh`, prepare check): replaced the stale
+  `Mean [s]:` parse with a parse of the current `  Wall Time` console table row
+  for `--prepare 'sleep 0.5' --warmup 0 --runs 2 'true'` and a bounded check
+  `0 < mean < 0.25`. The old parse selected an empty `prep_mean` because the
+  report no longer prints `Mean [s]:`; `awk -v m=""` treated `m + 0` as `0`
+  and passed with `prep_mean=[]` and `awk_rc=0` when measured on this host at
+  `db73f334`. The new check requires a parsed table value and keeps a 0.5 s
+  prepare duration at twice the upper bound, so a timed prepare fails while a
+  fast benchmark with 0.5 s of preparation stays inside the bound.
+
+### Memory-first CSV assertion
+
+The old assertion checked exact header order, `B` and `s` units, positive
+memory mean, and `0.045 <= float(row[8]) <= 0.2` on the single wall sample.
+The new assertion keeps the exact header order, checks the exact command
+`sleep 0.05`, keeps the `B` and `s` units, requires empty single-run stddev
+fields in columns 3 and 9, parses every wall and memory statistic as a finite
+number, requires equal mean, median, min, and max for each metric when count
+is 1 (columns 2, 4, 5, 6 and 8, 10, 11, 12), and requires positive memory and
+wall means. It rejects empty fields, malformed or non-finite numbers, wrong
+units, wrong header order, and inconsistent single-run statistics. It no
+longer fails because one `sleep 0.05` sample exceeds a tight wall upper bound.
+
+### Fast-shell warning retry policy
+
+The test keeps the exact expected stderr string with its leading blank
+separator line and `  Warning: Command took less than 5 ms to complete. ...`,
+keeps exit status 0, keeps the no-low-run-warning grep, and fails on any
+unexpected stderr. It invokes `"$BIN" -S -r 1 -w 0 true` at most 10 times:
+
+- An attempt passes when exit status is 0, stderr equals the exact expected
+  string, and no `warning: only` line appears.
+- A non-empty stderr that differs from the expected string fails immediately
+  with the expected and observed strings in the diagnostic. A wrong message is
+  not retried away.
+- A non-zero exit status fails immediately with the attempt count, exit
+  status, and stderr.
+- An empty stderr with exit status 0 means the measured shell wall time did
+  not cross the 5 ms threshold. The test retries until the bound is exhausted.
+- When the bound is exhausted, the test fails with the attempt count, last exit
+  status, and last stderr.
+
+The production 5 ms threshold and warning text are unchanged. Deterministic
+unit coverage in `test/test_export.f90` remains: `should_warn_fast_shell` is
+checked at `0.004999` and the strict `0.005` boundary, with wall-metric,
+shell-mode, and debug-mode exclusions; the exact warning message and
+plain/yellow warning line formatting are asserted. `test/test_cli.f90` checks
+warning color resolution. No deterministic unit test change was needed.
+
+### Audit of remaining timing-sensitive assertions
+
+| Assertion | Location in `test/cli_tests.sh` | Classification | Action |
+|---|---|---|---|
+| Benchmark mean `--runs 5 -w 1 'sleep 0.05'` | lines 68-111 | fragile upper bound | hardened to `[0.045, 10.0]` |
+| Two-command `sleep 0.05` vs `sleep 0.10` ordering | lines 113-132 | safe relative same-run check | unchanged |
+| Shell compound mean | lines 786-804 | fragile platform-specific upper bound | hardened to `[0.08, 10.0]` |
+| Prepare command not timed | lines 1465-1482 | stale vacuous parse | fixed |
+| Default report `sleep 0.05` wall band | lines 2105-2150 | fragile upper bound | hardened to `[0.045, 10.0]` |
+| Memory-first CSV wall band | lines 2574-2626 | fragile upper bound | replaced with format and single-run consistency checks |
+| JSON sanity `sleep 0.05` wall band | lines 2701-2758 | fragile upper bound | hardened to finite `[0.045, 10.0]` |
+| Unit JSON wall summary `< 5.0` | lines 3138-3139 | safe 100x upper bound | unchanged |
+| Unit CSV wall mean `> 10.0` ms | lines 3172-3173 | safe lower bound | unchanged |
+| Fast-shell warning single invocation | lines 4062-4095 | fragile threshold crossing | bounded retry of 10 attempts |
+| Initial-run outlier `sleep 1.0` vs `sleep 0.01` | lines 4097-4117 | safe separation after PR #12 | unchanged |
+| Timestamp tolerances around `sleep 1` | lines 1014-1044 | load-dependent upper bound | widened 5.0 s to 30.0 s |
+| Markdown Change/Factor against JSON means | lines 449-461 | safe same-run relative check | unchanged |
+| Report CI midpoint against table mean | lines 1182-1196 | safe same-run printed-precision check | unchanged |
+| `--metrics time` CPU sum and positivity | lines 2154-2187 | safe positivity and same-run sum | unchanged |
+| Shell export measured wall `<=` external wall | lines 927-984 | safe enclosing interval | unchanged |
+| `test/test_iteration.py` and `test/test_streams.py` | those files | safe timeouts and event-count checks | unchanged |
+
+The initial-run outlier fixture at lines 4097-4117 keeps its 1.0 s first run
+and 0.01 s later runs after the PR #12 hardening. It has no absolute duration
+threshold; the warning depends on the first sample remaining a clear outlier
+among six runs. The two-command ordering check, Markdown Change/Factor check,
+CI midpoint check, `--metrics time` CPU sum, and shell export enclosing-wall
+check compare values from the same run and do not contain a tight absolute
+wall band. `test/test_iteration.py` and `test/test_streams.py` use subprocess
+timeouts (25 s to 90 s) and event counts without measured-duration bounds.
+
+Remaining verification and CI limits: no macOS host is available locally, so
+macOS behavior is observed only through CI. The bounded retry does not change
+the 5 ms production threshold and cannot pass when every attempt measures above
+the threshold; a reliable failure after 10 attempts remains a STOP-and-surface
+condition. Hardware counter collection remains unavailable on hosts that deny
+counter access, and the permission-denied path remains covered by deterministic
+pure tests and skip-unavailable integration paths. The differential report
+remains Linux x86_64 only and was not refreshed by this increment; macOS
+reference parity, Windows behavior, and deferred macOS reference measurements
+remain unprobed as recorded under Not probed and instrument limits.
+
 ## Tracked findings outside this increment
 
 Increment 1 closed the tracked findings for child I/O, randomized offset,
