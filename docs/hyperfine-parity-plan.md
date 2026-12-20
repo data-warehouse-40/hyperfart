@@ -1629,16 +1629,23 @@ tool-ranking evidence.
 
 ### Tracked candidates (not implemented)
 
-1. **Size and optimization flags.** The unstripped candidate is 1,848,072 bytes
-   and the stripped copy is 1,811,400 bytes, against a stripped reference of
-   1,390,536 bytes. The candidate build uses no explicit optimization flag and
-   has no production strip step. Proposed bounded next step: a separate
-   experiment that builds candidate variants with explicit Fortran optimization
-   flags and with a strip step, runs `make test`, and measures size, wall time,
-   CPU time, and peak RSS under this same procedure. Any size or runtime
-   comparison must match stripping state before a claim is made. This is a
-   hypothesis to test, not a claim that optimization or stripping improves the
-   measured result.
+1. **Size and optimization flags (experiment completed; adoption deferred).**
+   The [Build-flag and stripping experiment](#build-flag-and-stripping-experiment)
+   measured baseline, `O2`, `O3`, and `Os` builds and stripping policies on
+   branch `experiment/build-variants-linux-x86_64` with evidence in
+   `bench/build-variants-linux-x86_64.json`. `O2` and `O3` emitted
+   `-Wmaybe-uninitialized` warnings during production compilation, and `Os`
+   emitted one `-Wmaybe-uninitialized` warning during test compilation with
+   `-fcheck=all`; all three are non-viable under the warning-clean gate
+   criterion, so the current flags stay and the tracked next step is a separate
+   source change to resolve those warnings before rerunning the experiment.
+   Baseline link-time stripping is warning-clean, passed all tests and
+   differential parity, and reduced the binary from 1,848,072 to 1,811,400
+   bytes; the proposed bounded adoption change for a separate PR is to append
+   `-Wl,-s` to the production link recipe only, leaving test link recipes
+   unchanged, with no runtime superiority claim. Any size or runtime comparison
+   must match stripping state; these measurements are limited to the recorded
+   binaries, host, commands, and two passes.
 2. **Tool-specific peak RSS measurement.** The Python spawn parent sets a
    26.4 MB Linux `ru_maxrss` floor that hides tool-specific peak RSS on these
    workloads, while the tools' own CSV reports record about 4.3 MB to 4.4 MB for
@@ -1671,6 +1678,439 @@ Remaining goal phases, in proposed order:
    keep documentation links, anchors, and option lists checked against
    `--help` and the differential report, and schedule refreshes of the
    differential report and deferred macOS/permission measurements.
+
+## Build-flag and stripping experiment
+
+The build-flag and stripping experiment ran on branch
+`experiment/build-variants-linux-x86_64` from `main` at
+`ad96a398f15ace823e789280c4e20b4bbb0078d2`. The run used
+`bench/build-variants-linux-x86_64.py` and wrote
+`bench/build-variants-linux-x86_64.json` during
+2026-12-20T21:11:31Z to 2026-12-20T21:24:29Z (778.77 s). No production
+source, `Makefile`, test, CI workflow, `README.md`, other user documentation,
+`STATE.md`, `bench/baseline-linux-x86_64.json`,
+`bench/differential-linux-x86_64.json`, or historical `bench/` file changed.
+The script verified the protected paths and `Makefile` hash against the
+baseline source commit and confirmed that the committed baseline and
+differential evidence hashes were unchanged after the run. The worktree was
+clean at run start and run end; the script removed its temporary directory and
+all temporary binaries and differential reports. Adoption of a build
+configuration is deferred to a separate bounded PR after review.
+
+The host and toolchain matched the measurement baseline: Solus 4.9, Linux
+`7.3.8-378.current` x86_64 with glibc 2.44, AMD Ryzen 9 9950X3D 16-Core
+Processor with 32 logical CPUs, GNU Fortran and GCC 15.2.1 20260604, GNU Make
+4.4.1, GNU strip (GNU Binutils) 2.47.0, file-5.48, and Python 3.14.11. No
+macOS host or macOS reference binary was available. The reference binary
+`/tmp/hf-ref-impl/target/release/hyperfine` was re-verified as 1,390,536 bytes,
+sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+`--version` `hyperfine 2.0.0`, pin
+`c5161524980522320c7d3425e714cc0965a869a5`, ELF stripped state, source checkout
+commit matching the pin, and `[profile.release]` lines `lto = true`,
+`strip = true`, and `codegen-units = 1`.
+
+### Baseline reproduction and variant builds
+
+Baseline reproduction matched the committed facts. `make clean && make build`
+produced an unstripped `bin/hyperfart` of 1,848,072 bytes with sha256
+`47e934e39ccc1275a37c20b92d3708f2a0b3e98b0e90eb142f4f3736e7c5556c`; a
+temporary `strip --strip-all` copy was 1,811,400 bytes with sha256
+`4cb5a4271d08eb036ccef5405a308f3d879c40e9fe28844c0ae2f708ca593342`. The full
+`make clean && make build && make test` gate exited 0 with no compiler
+warnings.
+
+Each variant was built with `make clean && make build FFLAGS='<flags>'` and
+gated with `make clean && make build FFLAGS='<flags>' && make test
+FFLAGS='<flags>'`. `TEST_FFLAGS` expanded to `<flags> -fcheck=all` in every
+gate; for example, the recorded test compile line for `Os` is
+`gfortran -std=f2023 -Wall -Wextra -I src -Os -fcheck=all -J build-test/mod -I
+build-test/mod -c src/statistics.f90 -o build-test/statistics.o`. Each variant
+`--version` printed `hyperfart 0.1.0` with exit 0 in both the unstripped binary
+and the separate stripped copy. All four full gates exited 0 and ran the
+complete test suite.
+
+| Variant | FFLAGS | Unstripped size | Unstripped sha256 | Separate stripped size | Separate stripped sha256 | Build warnings | Full gate | Viable |
+| --- | --- | ---: | --- | ---: | --- | ---: | --- | --- |
+| `baseline` | `-std=f2023 -Wall -Wextra -I src` | 1,848,072 | `47e934e39ccc1275a37c20b92d3708f2a0b3e98b0e90eb142f4f3736e7c5556c` | 1,811,400 | `4cb5a4271d08eb036ccef5405a308f3d879c40e9fe28844c0ae2f708ca593342` | 0 | exit 0, warnings 0, tests passed true | true |
+| `O2` | `-std=f2023 -Wall -Wextra -I src -O2` | 489,904 | `c7cc6825282096bf85dab038d756473327d61e01a459a7ed619c0e2c14224b96` | 455,624 | `929a46e19ad282d4ac4c5f58125102aaf48bbf59cf66d553fd45bb669f6eb5cf` | 2 | exit 0, warnings 5, tests passed true | false |
+| `O3` | `-std=f2023 -Wall -Wextra -I src -O3` | 526,728 | `ebbf520d55b3d14425d89b666f6905e15fe1e6bc891538c6190d3e2c64668ea8` | 492,488 | `f524453739c640fac30ee3163326186c5d8ea254dae7c26a559c83d9df9c2c7e` | 2 | exit 0, warnings 5, tests passed true | false |
+| `Os` | `-std=f2023 -Wall -Wextra -I src -Os` | 416,632 | `71e0451275812d219d880d65ec3c8929786ddb7d1431bece7f9d3a6a6e62034f` | 381,896 | `9cd6a2f65e26428d8bab7c3471bbddd66f51d297d4af4cff6d6bd843d5016ee0` | 0 | exit 0, warnings 1, tests passed true | false |
+
+All unstripped variant binaries had `file` state `ELF 64-bit LSB pie
+executable, x86-64, version 1 (SYSV), dynamically linked, interpreter
+/usr/lib64/ld-linux-x86-64.so.2, BuildID[sha1]=<id>, for GNU/Linux 6.1.0, with
+debug_info, not stripped` with BuildIDs `c67fd40a5083d144eeccf0edcba28b0e15c7f639`
+(baseline), `b6e5e210eee6d1be36bf179d00f8acf47a098267` (`O2`),
+`61c759635fb4fb8a931268687bfb02add84a1640` (`O3`), and
+`a58a09bdd5dbab75ca80c6680b5fbfb334710ad8` (`Os`). Each separate stripped copy
+preserved its BuildID and had `file` state `stripped`. The warning count column
+records production build warnings; the full gate warning counts include test
+compilation with `-fcheck=all`.
+
+`O2` and `O3` production builds emitted two `-Wmaybe-uninitialized` warnings
+each. In `O2`, the warnings were `src/cli.f90:1543:11` on `.scan_step` and
+`src/report.f90:467:59` on `.change_text`; in `O3`, they were
+`src/cli.f90:2659:17` on `.scan_step` and `src/report.f90:467:59` on
+`.change_text`. Their full gates emitted five warning lines, adding
+`src/cli.f90:1711:38` on `output_policies.dim[0].ubound` and a repeat of the
+production warning set during the test compile. `Os` production build emitted
+no warnings, but its full gate test compile with `-fcheck=all` emitted one
+warning: `src/cli.f90:1711:38` `Warning: 'output_policies.dim[0].ubound' may
+be used uninitialized [-Wmaybe-uninitialized]`. The spelling above normalizes
+the compiler's Unicode quote marks to ASCII; the exact compiler output is
+recorded in `bench/build-variants-linux-x86_64.json`. The experiment did not suppress
+warnings or alter tests, so `O2`, `O3`, and `Os` are marked non-viable under
+the warning-clean gate criterion. All three passed all tests and all three
+preserved differential parity (see below).
+
+The optional `O2 -g0` variant was skipped. ELF section totals for the
+unstripped binaries were `.debug_*` 1,665 bytes (baseline), 1,659 bytes (`O2`),
+1,660 bytes (`O3`), and 1,661 bytes (`Os`), and symbol tables `.symtab` plus
+`.strtab` were 34,294 bytes (baseline), 31,920 bytes (`O2`), 31,876 bytes
+(`O3`), and 32,370 bytes (`Os`). The recorded materiality threshold was 65,536
+bytes of debug sections; the `.debug_*` total is about 1.6 KiB in each binary,
+so `-g0` would remove no material debug size. The size differences from
+optimization and stripping come from code generation and symbol tables.
+
+### Stripping policy
+
+For the baseline and the leading size candidate `Os`, link-time stripping was
+built with `make clean && make build FFLAGS='<flags>'` and then relinking the
+production binary with the recorded link line plus `-Wl,-s` appended. The
+exact relink commands were:
+
+```sh
+gfortran -std=f2023 -Wall -Wextra -I src build/os_linux.o build/statistics.o build/outliers.o build/tokenizer.o build/parameters.o build/environment.o build/shell_syntax.o build/metrics.o build/cli.o build/posix.o build/report.o build/string_builder.o build/export.o build/main.o build/spawn_actions.o -o bin/hyperfart -Wl,-s
+gfortran -std=f2023 -Wall -Wextra -I src -Os build/os_linux.o build/statistics.o build/outliers.o build/tokenizer.o build/parameters.o build/environment.o build/shell_syntax.o build/metrics.o build/cli.o build/posix.o build/report.o build/string_builder.o build/export.o build/main.o build/spawn_actions.o -o bin/hyperfart -Wl,-s
+```
+
+The production compile and relink were warning-clean for both. The full
+`make test FFLAGS='<flags>'` gate ran with the link-time stripped production
+binary in `bin/hyperfart`, left the production binary hash unchanged, and
+passed all tests. The baseline link-time strip gate had no compiler warnings;
+the `Os` link-time strip gate had the same one `test`-compile warning on
+`output_policies.dim[0].ubound`.
+
+| Variant | Link-time size | Link-time sha256 | Link-time BuildID | Separate strip size | Separate strip sha256 | Link-time file state | Link gate | Viable |
+| --- | ---: | --- | --- | ---: | --- | --- | --- | --- |
+| `baseline` | 1,811,400 | `1fdf6e20b77b62c3a6ea851fabe79ad6c089b58597b73262802c1de5f111a443` | `12881697502cc7e5883e5c1449e197d8e5e7681b` | 1,811,400 | `4cb5a4271d08eb036ccef5405a308f3d879c40e9fe28844c0ae2f708ca593342` (BuildID `c67fd40a5083d144eeccf0edcba28b0e15c7f639`) | `ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /usr/lib64/ld-linux-x86-64.so.2, BuildID[sha1]=12881697502cc7e5883e5c1449e197d8e5e7681b, for GNU/Linux 6.1.0, stripped` | exit 0, link/compile clean true, test warnings 0, tests passed true | true |
+| `Os` | 381,896 | `e8fa7977fe286f6b0f5c29d015017e1ccca1c8456091c366878aa6ab1817d5ef` | `d567cf21b784daf1335b6d1d81f4623abca28911` | 381,896 | `9cd6a2f65e26428d8bab7c3471bbddd66f51d297d4af4cff6d6bd843d5016ee0` (BuildID `a58a09bdd5dbab75ca80c6680b5fbfb334710ad8`) | `ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /usr/lib64/ld-linux-x86-64.so.2, BuildID[sha1]=d567cf21b784daf1335b6d1d81f4623abca28911, for GNU/Linux 6.1.0, stripped` | exit 0, link/compile clean true, test warnings 1, tests passed true | false |
+
+Link-time strip and separate strip produced the same size for both variants:
+1,811,400 bytes for baseline and 381,896 bytes for `Os`. The sha256 values
+differ because the linker generated a different GNU BuildID for the stripped
+link output than for the unstripped link output stripped after linking; the
+evidence records both BuildIDs and notes the difference. The `Os` link-time
+binary keeps the `Os` warning non-viability, so it is not adoptable as an
+optimized configuration.
+
+Passing the strip flag through `FFLAGS` was probed on the baseline with
+`make clean && make build FFLAGS='-std=f2023 -Wall -Wextra -I src -Wl,-s'` and
+`make test FFLAGS='-std=f2023 -Wall -Wextra -I src -Wl,-s'`. Both commands
+exited 0 with no compiler warnings and all tests passed. Because `TEST_FFLAGS`
+expands `FFLAGS`, the flag reached every test link: the production binary was
+stripped (1,811,400 bytes, sha256
+`1fdf6e20b77b62c3a6ea851fabe79ad6c089b58597b73262802c1de5f111a443`) and
+`bin/test_statistics` was also stripped (67,912 bytes, sha256
+`920fbd4733420fae0a80ea779c95906c6ba608bb843a158e2faaf1fa03aa3430`). The
+stripping comparison therefore used the separate relink command so test
+binaries remained unstripped.
+
+### Measurement procedure and host conditions
+
+Each measured state ran two complete passes of
+`bench/baseline-linux-x86_64.py` sequentially. Each pass used 15 timed
+invocations and 2 discarded warmup invocations per workload and tool,
+alternating candidate-first on even sample indexes and reference-first on odd
+sample indexes, with workloads `--warmup 0 --runs 20 true`,
+`--warmup 2 --runs 10 "sleep 0.05"`, and `-S --warmup 0 --runs 20 true`, plus
+3 interleaved invocations per tool of
+`--warmup 2 --runs 10 --export-csv <temp-file> "sleep 0.05"`. The external
+instrument records `time.monotonic_ns()` around `os.posix_spawn` and
+`os.wait4`, `ru_utime` and `ru_stime`, and `ru_maxrss * 1024` bytes. All 12
+passes exited 0 with no failed or timed-out invocation. Raw per-sample values,
+order sequences, warmups, summaries, load averages, and the full instrument
+description for each pass are embedded in
+`bench/build-variants-linux-x86_64.json`; the committed baseline evidence is
+unchanged.
+
+| State | Pass | Host load capture | Readable CPU MHz | Measurement process VmRSS KiB | External RSS floor bytes (all tools/workloads) |
+| --- | ---: | --- | ---: | ---: | ---: |
+| `baseline_unstripped` | 1 | `1.89 2.14 1.90 2/2757 496101` | 624.194 | 24392 | 26,361,856 |
+| `O2_unstripped` | 1 | `1.14 1.94 1.84 1/2759 499964` | 624.194 | 24500 | 25,395,200 |
+| `O3_unstripped` | 1 | `1.28 1.90 1.83 3/2781 503827` | 5462.242 | 24500 | 25,841,664 |
+| `Os_unstripped` | 1 | `1.78 1.97 1.86 3/2768 507697` | 5399.171 | 24392 | 25,354,240 |
+| `baseline_link_stripped` | 1 | `1.51 1.89 1.83 2/2756 511560` | 5478.166 | 24404 | 26,378,240 |
+| `Os_link_stripped` | 1 | `1.48 1.85 1.82 2/2753 515423` | 5490.201 | 24492 | 25,817,088 |
+| `baseline_unstripped` | 2 | `1.48 1.82 1.81 4/2769 519286` | 5364.978 | 24432 | 26,529,792 |
+| `O2_unstripped` | 2 | `2.87 2.11 1.90 2/2760 523149` | 3972.434 | 24428 | 26,066,944 |
+| `O3_unstripped` | 2 | `2.51 2.08 1.90 2/2767 527012` | 5479.120 | 24436 | 25,165,824 |
+| `Os_unstripped` | 2 | `2.00 2.00 1.88 2/2767 530875` | 5526.113 | 24440 | 25,837,568 |
+| `baseline_link_stripped` | 2 | `1.72 1.93 1.86 1/2761 534745` | 624.194 | 24468 | 26,554,368 |
+| `Os_link_stripped` | 2 | `1.29 1.81 1.82 1/2745 538608` | 5526.715 | 24412 | 25,919,488 |
+
+The top-level host capture recorded load average `3.43 2.35 1.84 2/2770
+205305` and readable frequency 5,436.546 MHz. Pass start load averages ranged
+from `1.14 1.94 1.84` to `2.87 2.11 1.90`, and readable frequencies ranged
+from 624.194 MHz to 5,526.715 MHz. The host was shared and no CPU governor,
+frequency, `perf_event_paranoid`, or cache state was changed.
+
+### Measured wall time
+
+All 15 timed samples per row have `n = 15`; seconds are rounded to six decimal
+places here and raw floats are in the evidence JSON. Pass 1 and pass 2 are
+separate complete runs.
+
+| State | Workload | Tool | Pass 1 mean | Pass 1 median | Pass 1 sd | Pass 2 mean | Pass 2 median | Pass 2 sd |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `baseline_unstripped` | `direct_true_r20` | candidate | 0.004357 | 0.004353 | 0.000200 | 0.004091 | 0.004079 | 0.000093 |
+| `baseline_unstripped` | `direct_true_r20` | reference | 0.004706 | 0.004648 | 0.000133 | 0.004449 | 0.004309 | 0.000264 |
+| `baseline_unstripped` | `direct_sleep005_r10` | candidate | 0.611459 | 0.610880 | 0.001694 | 0.610321 | 0.607448 | 0.008008 |
+| `baseline_unstripped` | `direct_sleep005_r10` | reference | 0.612244 | 0.612265 | 0.002878 | 0.609546 | 0.607298 | 0.004530 |
+| `baseline_unstripped` | `shell_true_r20` | candidate | 0.036969 | 0.036790 | 0.000824 | 0.037662 | 0.037482 | 0.000606 |
+| `baseline_unstripped` | `shell_true_r20` | reference | 0.038184 | 0.038259 | 0.000486 | 0.038365 | 0.038320 | 0.000509 |
+| `O2_unstripped` | `direct_true_r20` | candidate | 0.004255 | 0.004230 | 0.000165 | 0.003998 | 0.004003 | 0.000143 |
+| `O2_unstripped` | `direct_true_r20` | reference | 0.004752 | 0.004726 | 0.000153 | 0.004348 | 0.004305 | 0.000283 |
+| `O2_unstripped` | `direct_sleep005_r10` | candidate | 0.611417 | 0.611756 | 0.002124 | 0.607118 | 0.606755 | 0.001389 |
+| `O2_unstripped` | `direct_sleep005_r10` | reference | 0.611904 | 0.611494 | 0.004848 | 0.608149 | 0.606929 | 0.002802 |
+| `O2_unstripped` | `shell_true_r20` | candidate | 0.037735 | 0.037442 | 0.000904 | 0.037005 | 0.036768 | 0.000733 |
+| `O2_unstripped` | `shell_true_r20` | reference | 0.039709 | 0.039336 | 0.001542 | 0.038343 | 0.038110 | 0.001121 |
+| `O3_unstripped` | `direct_true_r20` | candidate | 0.004519 | 0.004545 | 0.000290 | 0.004711 | 0.004735 | 0.000145 |
+| `O3_unstripped` | `direct_true_r20` | reference | 0.004959 | 0.004984 | 0.000365 | 0.005200 | 0.005192 | 0.000124 |
+| `O3_unstripped` | `direct_sleep005_r10` | candidate | 0.609879 | 0.606647 | 0.007468 | 0.608038 | 0.606819 | 0.003431 |
+| `O3_unstripped` | `direct_sleep005_r10` | reference | 0.609083 | 0.607250 | 0.004591 | 0.609076 | 0.607391 | 0.004409 |
+| `O3_unstripped` | `shell_true_r20` | candidate | 0.037609 | 0.037210 | 0.000875 | 0.038177 | 0.037737 | 0.001311 |
+| `O3_unstripped` | `shell_true_r20` | reference | 0.038801 | 0.038079 | 0.001305 | 0.040182 | 0.039399 | 0.001732 |
+| `Os_unstripped` | `direct_true_r20` | candidate | 0.004268 | 0.004285 | 0.000328 | 0.003904 | 0.003879 | 0.000117 |
+| `Os_unstripped` | `direct_true_r20` | reference | 0.004590 | 0.004443 | 0.000372 | 0.004426 | 0.004320 | 0.000282 |
+| `Os_unstripped` | `direct_sleep005_r10` | candidate | 0.607714 | 0.606973 | 0.002662 | 0.607734 | 0.606685 | 0.003102 |
+| `Os_unstripped` | `direct_sleep005_r10` | reference | 0.608143 | 0.607651 | 0.001567 | 0.608382 | 0.607151 | 0.003186 |
+| `Os_unstripped` | `shell_true_r20` | candidate | 0.036918 | 0.036620 | 0.000556 | 0.037177 | 0.037088 | 0.000680 |
+| `Os_unstripped` | `shell_true_r20` | reference | 0.038078 | 0.037715 | 0.000999 | 0.038247 | 0.037903 | 0.001255 |
+| `baseline_link_stripped` | `direct_true_r20` | candidate | 0.004048 | 0.004008 | 0.000149 | 0.004241 | 0.004213 | 0.000151 |
+| `baseline_link_stripped` | `direct_true_r20` | reference | 0.004302 | 0.004210 | 0.000233 | 0.004710 | 0.004668 | 0.000182 |
+| `baseline_link_stripped` | `direct_sleep005_r10` | candidate | 0.607677 | 0.606793 | 0.002486 | 0.613192 | 0.612615 | 0.002720 |
+| `baseline_link_stripped` | `direct_sleep005_r10` | reference | 0.607319 | 0.607256 | 0.000432 | 0.612994 | 0.612162 | 0.002827 |
+| `baseline_link_stripped` | `shell_true_r20` | candidate | 0.037429 | 0.037238 | 0.000867 | 0.036955 | 0.036683 | 0.001074 |
+| `baseline_link_stripped` | `shell_true_r20` | reference | 0.038137 | 0.037981 | 0.000836 | 0.038245 | 0.038207 | 0.000383 |
+| `Os_link_stripped` | `direct_true_r20` | candidate | 0.004276 | 0.004143 | 0.000328 | 0.004285 | 0.004263 | 0.000130 |
+| `Os_link_stripped` | `direct_true_r20` | reference | 0.004591 | 0.004565 | 0.000304 | 0.004674 | 0.004680 | 0.000105 |
+| `Os_link_stripped` | `direct_sleep005_r10` | candidate | 0.608121 | 0.606758 | 0.003750 | 0.612622 | 0.612691 | 0.000758 |
+| `Os_link_stripped` | `direct_sleep005_r10` | reference | 0.608868 | 0.607356 | 0.004073 | 0.613915 | 0.613407 | 0.001147 |
+| `Os_link_stripped` | `shell_true_r20` | candidate | 0.038009 | 0.038039 | 0.000471 | 0.036716 | 0.036585 | 0.000755 |
+| `Os_link_stripped` | `shell_true_r20` | reference | 0.039295 | 0.039264 | 0.000678 | 0.038175 | 0.038245 | 0.000510 |
+
+### Measured CPU time and peak RSS
+
+All rows have `n = 15`; seconds are rounded to six decimal places. Peak RSS was
+constant within each pass (`stdev = 0`, `min = max = mean`) for candidate and
+reference alike, so the table shows the shared floor. Min and max for CPU and
+RSS are in the evidence JSON.
+
+| State | Workload | Pass | User mean (cand / ref) | User sd (cand / ref) | System mean (cand / ref) | System sd (cand / ref) | Peak RSS bytes (cand = ref, sd 0) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `baseline_unstripped` | `direct_true_r20` | 1 | 0.003451 / 0.003914 | 0.000663 / 0.000745 | 0.000947 / 0.000986 | 0.000623 / 0.000720 | 26,361,856 |
+| `baseline_unstripped` | `direct_true_r20` | 2 | 0.003400 / 0.003762 | 0.000402 / 0.000586 | 0.000689 / 0.000770 | 0.000426 / 0.000617 | 26,529,792 |
+| `baseline_unstripped` | `direct_sleep005_r10` | 1 | 0.004863 / 0.005265 | 0.001436 / 0.001155 | 0.005120 / 0.004823 | 0.001842 / 0.001432 | 26,361,856 |
+| `baseline_unstripped` | `direct_sleep005_r10` | 2 | 0.004666 / 0.004936 | 0.001089 / 0.001467 | 0.002714 / 0.002122 | 0.001957 / 0.001076 | 26,529,792 |
+| `baseline_unstripped` | `shell_true_r20` | 1 | 0.028035 / 0.028711 | 0.001685 / 0.001710 | 0.008861 / 0.009917 | 0.001748 / 0.001693 | 26,361,856 |
+| `baseline_unstripped` | `shell_true_r20` | 2 | 0.027984 / 0.030169 | 0.001599 / 0.001944 | 0.009640 / 0.008428 | 0.001895 / 0.002199 | 26,529,792 |
+| `O2_unstripped` | `direct_true_r20` | 1 | 0.003442 / 0.003905 | 0.000539 / 0.000915 | 0.000832 / 0.001021 | 0.000493 / 0.000858 | 25,395,200 |
+| `O2_unstripped` | `direct_true_r20` | 2 | 0.003376 / 0.003710 | 0.000456 / 0.000578 | 0.000623 / 0.000720 | 0.000502 / 0.000424 | 26,066,944 |
+| `O2_unstripped` | `direct_sleep005_r10` | 1 | 0.005016 / 0.004742 | 0.001707 / 0.001154 | 0.004495 / 0.004906 | 0.002148 / 0.002182 | 25,395,200 |
+| `O2_unstripped` | `direct_sleep005_r10` | 2 | 0.004102 / 0.004331 | 0.000896 / 0.000846 | 0.001929 / 0.001956 | 0.000961 / 0.000880 | 26,066,944 |
+| `O2_unstripped` | `shell_true_r20` | 1 | 0.028743 / 0.029860 | 0.001947 / 0.002429 | 0.008956 / 0.009876 | 0.002037 / 0.002040 | 25,395,200 |
+| `O2_unstripped` | `shell_true_r20` | 2 | 0.028363 / 0.029119 | 0.001209 / 0.001580 | 0.008559 / 0.009448 | 0.001350 / 0.001822 | 26,066,944 |
+| `O3_unstripped` | `direct_true_r20` | 1 | 0.003494 / 0.004038 | 0.000550 / 0.000569 | 0.001029 / 0.001035 | 0.000573 / 0.000581 | 25,841,664 |
+| `O3_unstripped` | `direct_true_r20` | 2 | 0.003689 / 0.004169 | 0.000560 / 0.000736 | 0.000997 / 0.001127 | 0.000586 / 0.000781 | 25,165,824 |
+| `O3_unstripped` | `direct_sleep005_r10` | 1 | 0.004738 / 0.004093 | 0.001683 / 0.000874 | 0.002256 / 0.002778 | 0.002479 / 0.001874 | 25,841,664 |
+| `O3_unstripped` | `direct_sleep005_r10` | 2 | 0.004211 / 0.004044 | 0.000818 / 0.001134 | 0.001910 / 0.002761 | 0.000901 / 0.001433 | 25,165,824 |
+| `O3_unstripped` | `shell_true_r20` | 1 | 0.028275 / 0.029327 | 0.001886 / 0.002033 | 0.009294 / 0.009575 | 0.001806 / 0.002210 | 25,841,664 |
+| `O3_unstripped` | `shell_true_r20` | 2 | 0.028580 / 0.029580 | 0.001776 / 0.001975 | 0.009477 / 0.010823 | 0.001667 / 0.002960 | 25,165,824 |
+| `Os_unstripped` | `direct_true_r20` | 1 | 0.003630 / 0.003556 | 0.000421 / 0.000695 | 0.000638 / 0.001115 | 0.000438 / 0.000659 | 25,354,240 |
+| `Os_unstripped` | `direct_true_r20` | 2 | 0.003281 / 0.003434 | 0.000438 / 0.000583 | 0.000627 / 0.001085 | 0.000438 / 0.000637 | 25,837,568 |
+| `Os_unstripped` | `direct_sleep005_r10` | 1 | 0.004063 / 0.004434 | 0.000806 / 0.000948 | 0.002231 / 0.002691 | 0.001098 / 0.000977 | 25,354,240 |
+| `Os_unstripped` | `direct_sleep005_r10` | 2 | 0.004084 / 0.004127 | 0.000805 / 0.001192 | 0.001870 / 0.002385 | 0.000837 / 0.001267 | 25,837,568 |
+| `Os_unstripped` | `shell_true_r20` | 1 | 0.028032 / 0.028623 | 0.002275 / 0.001330 | 0.008819 / 0.009628 | 0.002347 / 0.001045 | 25,354,240 |
+| `Os_unstripped` | `shell_true_r20` | 2 | 0.027994 / 0.029578 | 0.002022 / 0.002207 | 0.009087 / 0.008905 | 0.001786 / 0.001795 | 25,837,568 |
+| `baseline_link_stripped` | `direct_true_r20` | 1 | 0.003426 / 0.003685 | 0.000294 / 0.000637 | 0.000622 / 0.000702 | 0.000261 / 0.000590 | 26,378,240 |
+| `baseline_link_stripped` | `direct_true_r20` | 2 | 0.003294 / 0.003453 | 0.000442 / 0.000620 | 0.000980 / 0.001391 | 0.000416 / 0.000639 | 26,554,368 |
+| `baseline_link_stripped` | `direct_sleep005_r10` | 1 | 0.003821 / 0.004848 | 0.000980 / 0.000863 | 0.002224 / 0.001796 | 0.000987 / 0.000753 | 26,378,240 |
+| `baseline_link_stripped` | `direct_sleep005_r10` | 2 | 0.005066 / 0.004920 | 0.001818 / 0.001469 | 0.005810 / 0.006087 | 0.001867 / 0.001606 | 26,554,368 |
+| `baseline_link_stripped` | `shell_true_r20` | 1 | 0.028645 / 0.028508 | 0.001488 / 0.002066 | 0.008726 / 0.009850 | 0.002074 / 0.002001 | 26,378,240 |
+| `baseline_link_stripped` | `shell_true_r20` | 2 | 0.027792 / 0.028659 | 0.001904 / 0.002045 | 0.009128 / 0.010022 | 0.001920 / 0.002047 | 26,554,368 |
+| `Os_link_stripped` | `direct_true_r20` | 1 | 0.003551 / 0.003468 | 0.000541 / 0.000627 | 0.000725 / 0.001216 | 0.000620 / 0.000777 | 25,817,088 |
+| `Os_link_stripped` | `direct_true_r20` | 2 | 0.003400 / 0.003778 | 0.000500 / 0.000716 | 0.000916 / 0.001094 | 0.000521 / 0.000723 | 25,919,488 |
+| `Os_link_stripped` | `direct_sleep005_r10` | 1 | 0.004093 / 0.004384 | 0.000748 / 0.000936 | 0.001848 / 0.002360 | 0.000766 / 0.001121 | 25,817,088 |
+| `Os_link_stripped` | `direct_sleep005_r10` | 2 | 0.004747 / 0.005518 | 0.001664 / 0.002284 | 0.006112 / 0.006419 | 0.001622 / 0.002457 | 25,919,488 |
+| `Os_link_stripped` | `shell_true_r20` | 1 | 0.028674 / 0.030099 | 0.001885 / 0.001945 | 0.009168 / 0.009456 | 0.001783 / 0.002075 | 25,817,088 |
+| `Os_link_stripped` | `shell_true_r20` | 2 | 0.027778 / 0.027695 | 0.001877 / 0.001537 | 0.008931 / 0.010974 | 0.001973 / 0.001620 | 25,919,488 |
+
+### Reported CSV observation
+
+Each pass ran 3 interleaved invocations per tool with `--warmup 2 --runs 10
+--export-csv <temp-file> "sleep 0.05"` and parsed the single CSV row with the
+`csv` module; `time_wall_clock_unit` was `s` and
+`memory_peak_resident_unit` was `B`. The table gives the minimum-to-maximum
+reported mean across the 3 invocations per tool; individual rows and reported
+stdev values are in the evidence JSON.
+
+| State | Pass | Candidate wall mean range (s) | Reference wall mean range (s) | Candidate memory mean range (B) | Reference memory mean range (B) |
+| --- | ---: | --- | --- | --- | --- |
+| `baseline_unstripped` | 1 | 0.050739 to 0.051484 | 0.050743 to 0.050898 | 4366336.0 to 4370432.0 | 4349132.8 to 4369612.8 |
+| `baseline_unstripped` | 2 | 0.050462 to 0.050844 | 0.050479 to 0.050520 | 4368793.6 to 4370841.6 | 4345446.4 to 4369612.8 |
+| `O2_unstripped` | 1 | 0.050480 to 0.050878 | 0.050464 to 0.050491 | 4357734.4 to 4370432.0 | 4369612.8 to 4371251.2 |
+| `O2_unstripped` | 2 | 0.050489 to 0.051530 | 0.050482 to 0.050523 | 4352819.2 to 4370841.6 | 4368384.0 to 4369612.8 |
+| `O3_unstripped` | 1 | 0.050428 to 0.050890 | 0.050528 to 0.050532 | 4353228.8 to 4369612.8 | 4345036.8 to 4370841.6 |
+| `O3_unstripped` | 2 | 0.050517 to 0.051338 | 0.050492 to 0.050528 | 4366745.6 to 4371660.8 | 4349542.4 to 4369612.8 |
+| `Os_unstripped` | 1 | 0.050487 to 0.051042 | 0.050498 to 0.050552 | 4347904.0 to 4370022.4 | 4350361.6 to 4368384.0 |
+| `Os_unstripped` | 2 | 0.050517 to 0.050958 | 0.050518 to 0.050868 | 4347494.4 to 4369612.8 | 4349542.4 to 4369612.8 |
+| `baseline_link_stripped` | 1 | 0.050513 to 0.050845 | 0.050490 to 0.050577 | 4347084.8 to 4370022.4 | 4356915.2 to 4370022.4 |
+| `baseline_link_stripped` | 2 | 0.051055 to 0.052672 | 0.050980 to 0.051031 | 4340531.2 to 4370841.6 | 4330700.8 to 4369203.2 |
+| `Os_link_stripped` | 1 | 0.050496 to 0.051262 | 0.050459 to 0.050702 | 4367974.4 to 4370432.0 | 4365516.8 to 4370841.6 |
+| `Os_link_stripped` | 2 | 0.050833 to 0.051421 | 0.050907 to 0.050986 | 4338892.8 to 4371251.2 | 4356096.0 to 4370432.0 |
+
+### Repeatability and measured comparisons
+
+The two passes do not establish a wall-time or CPU-time improvement for any
+optimized variant or strip state. For example, `baseline_unstripped`
+`direct_true_r20` candidate wall mean moved from 0.004357 s in pass 1 to
+0.004091 s in pass 2 (median 0.004353 s to 0.004079 s), while `Os_unstripped`
+moved from 0.004268 s to 0.003904 s and the reference moved from 0.004590 s to
+0.004426 s in those same states. `baseline_unstripped` `shell_true_r20`
+candidate wall mean moved from 0.036969 s to 0.037662 s, and
+`baseline_link_stripped` `direct_sleep005_r10` candidate wall mean moved from
+0.607677 s to 0.613192 s; the reference mean for that row moved from 0.607319 s
+to 0.612994 s. The candidate and reference wall-time shifts between passes for
+the optimized variants ranged from about 0.00002 s to 0.0043 s, which is on the
+same scale as the differences between adjacent rows and as the recorded sample
+standard deviations (0.0001 s to 0.0080 s), and the host load average changed
+between passes. CPU means and sample standard
+deviations also overlap across passes, and `wait4` CPU includes reaped child
+CPU. Some optimized states show lower means on individual rows, such as
+`Os_unstripped` `direct_true_r20` candidate means of 0.004268 s and 0.003904 s
+against 0.004357 s and 0.004091 s for `baseline_unstripped`, but the pass shifts,
+sample dispersion (0.0001 s to 0.0080 s), and shared host conditions do not
+separate those differences from noise; no optimized or stripped state shows a
+wall, user-CPU, system-CPU, or peak-RSS improvement over baseline that holds
+across both passes and all three workloads with separation beyond recorded
+dispersion. Peak RSS was identical for
+candidate and reference in every row at the shared inherited-parent floor
+(25,165,824 bytes to 26,554,368 bytes), so the external RSS measurement cannot
+resolve tool differences; the tools' own CSV memory means clustered between
+4,330,700.8 B and 4,371,660.8 B across all rows.
+
+The deterministic size results are separate from those time and RSS results.
+Separate stripping reduced the baseline from 1,848,072 to 1,811,400 bytes
+(36,672 bytes, 1.98%); applying optimization reduced the unstripped binary to
+489,904 bytes (`O2`), 526,728 bytes (`O3`), and 416,632 bytes (`Os`), and the
+corresponding separate stripped sizes were 455,624, 492,488, and 381,896 bytes.
+The size ordering `Os < O2 < O3` held in both unstripped and separate stripped
+states. Relative to the stripped reference of 1,390,536 bytes, the matched
+stripped states are `Os` 381,896 bytes (1,008,640 bytes smaller), baseline
+link-stripped 1,811,400 bytes (420,864 bytes larger), `O2` separate-stripped
+455,624 bytes (934,912 bytes smaller), and `O3` separate-stripped 492,488 bytes
+(898,048 bytes smaller). The unstripped baseline and unstripped optimized
+binaries are in a different stripping state from the stripped reference, so
+their sizes are not compared as a matched stripping-state claim. These are
+measurements for the listed binaries, flags, commands, host, and toolchain.
+
+`Os` is the leading size candidate among the optimized variants, and its
+time behavior was measured in both unstripped and link-stripped states. Its
+wall and CPU results are not consistently better than `O2` or `O3` across both
+passes: for example, `direct_true_r20` candidate wall means for `O2` were
+0.004255 s and 0.003998 s, for `O3` 0.004519 s and 0.004711 s, and for `Os`
+0.004268 s and 0.003904 s; `direct_sleep005_r10` candidate wall means ranged
+0.6068 s to 0.6127 s across all three variants and passes. The non-viability
+of `Os` comes from the test-compile warning under `-fcheck=all`, and the
+non-viability of `O2` and `O3` comes from production-build warnings as well.
+
+The baseline link-time stripped binary and the separate stripped copy have the
+same size and different hashes because of the BuildID difference recorded
+above. Link-time stripping avoids a separate post-link tool step and keeps the
+Makefile change to the production link line; separate stripping leaves the link
+line unchanged and adds a strip step that produces the same size. Both strip
+the symbol tables (34,294 bytes for baseline; 32,370 bytes for `Os`) and the
+`.debug_*` sections (about 1.6 KiB in every unstripped variant).
+
+Instrument limits apply to every table in this section. The external `wait4`
+peak RSS includes pages inherited from the Python measurement process, and the
+observed floor was 25.2 MB to 26.6 MB, so tool-specific peak RSS differences
+below that floor are not resolved. `wait4` CPU totals include benchmark-child
+CPU reaped by the tool, so tool-only CPU is not separated, especially in shell
+mode. Wall time includes Python spawn and wait overhead and tool startup, so
+differences near that overhead are not resolved. The measurement reads no
+hardware counters or instruction counts. The host was shared, load average and
+readable CPU frequency varied, and no governor or cache state was changed.
+Page cache was warm after the discarded warmups. No macOS host or reference
+was available, and small workloads such as `true` approach process and
+scheduler resolution. Two passes reduce the risk of a single-pass claim but do
+not establish a general size, speed, or memory property.
+
+### Differential parity for measured binaries
+
+Each differential run used `test/differential_hyperfine.py` with the reference
+binary, the candidate binary, a temporary report path, and the recorded
+provenance flags `--reference-commit
+c5161524980522320c7d3425e714cc0965a869a5`, `--reference-build-command "cargo
++1.99.1 build --release --locked"`, and `--reference-toolchain "rustc 1.99.1
+(58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"`. Each run
+executed 307 probes with 2 repeats per probe, exited 0, and wrote a temporary
+report that was hashed and then removed. Against the committed
+`bench/differential-linux-x86_64.json` (307 probes, 220 match, 83 diverge, 4
+unavailable, 0 nondeterministic), every run had the same summary counts, zero
+per-probe status differences, and zero nondeterministic probes.
+
+| Candidate | Candidate size | Candidate sha256 | Probes | Match | Diverge | Unavailable | Nondeterministic | Status differences | Report sha256 |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `O2` unstripped | 489,904 | `c7cc6825282096bf85dab038d756473327d61e01a459a7ed619c0e2c14224b96` | 307 | 220 | 83 | 4 | 0 | 0 | `658d8f4386a98821bca109dc7d794f52d307c965353d9e1e04487c3e7e0ab629` |
+| `O3` unstripped | 526,728 | `ebbf520d55b3d14425d89b666f6905e15fe1e6bc891538c6190d3e2c64668ea8` | 307 | 220 | 83 | 4 | 0 | 0 | `3fff22839b07b0d665025f330e3a9d5a6121bebd8afe9a290e4cd4ca217d9b9c` |
+| `Os` unstripped | 416,632 | `71e0451275812d219d880d65ec3c8929786ddb7d1431bece7f9d3a6a6e62034f` | 307 | 220 | 83 | 4 | 0 | 0 | `cd9d31cdafe867dc8f2f3932dc3902282c8c1667cf55448d62dd7f7e637da238` |
+| `baseline` link_stripped | 1,811,400 | `1fdf6e20b77b62c3a6ea851fabe79ad6c089b58597b73262802c1de5f111a443` | 307 | 220 | 83 | 4 | 0 | 0 | `ea6143859122c33fd637d664f5fe2435d268b0101a1797b7cee77c2cb8441ead` |
+| `Os` link_stripped | 381,896 | `e8fa7977fe286f6b0f5c29d015017e1ccca1c8456091c366878aa6ab1817d5ef` | 307 | 220 | 83 | 4 | 0 | 0 | `57f9e059f6e188a6b5793286d09e84ae6e2a966a1dab0348390bcfd6e1ae7b10` |
+
+Optimization flags and stripping did not change any probe status or introduce
+nondeterminism in these runs. Parity is preserved for all five measured
+binaries; the warning failures, not parity, mark `O2`, `O3`, and `Os`
+non-viable.
+
+### Recommendation
+
+Keep the current production flags `FFLAGS = -std=f2023 -Wall -Wextra -I src`
+in this PR. Do not adopt `-O2`, `-O3`, or `-Os` now: each optimized variant
+fails the warning-clean gate criterion (`O2` and `O3` during production
+compilation; `Os` during test compilation with `-fcheck=all`), even though all
+tests passed and differential parity held. Recorded tracked next step: resolve
+the `-Wmaybe-uninitialized` warnings in `src/cli.f90` and `src/report.f90` in a
+separate source change, then rerun this experiment before considering an
+optimization flag. The optimized variants have large measured size reductions
+(489,904 to 526,728 bytes unstripped and 381,896 to 492,488 bytes stripped
+against 1,848,072 and 1,811,400 bytes for baseline), so the size question is
+worth revisiting after the warnings are fixed; no measured wall, CPU, or peak
+RSS advantage is established by these two passes.
+
+Recommend adopting link-time stripping of the current baseline binary in a
+separate bounded PR after review. The baseline link-time stripped binary
+preserves warning-clean build and full test gate, passed all 307 differential
+probes with the same 220/83/4/0 split and zero status differences, and reduces
+the production binary from 1,848,072 to 1,811,400 bytes (36,672 bytes, 1.98%)
+as a deterministic, repeated measurement. It removes the ~34 KiB symbol tables and the ~1.6 KiB `.debug_*` sections and
+has no resolved wall/CPU/peak-RSS difference from baseline unstripped. The proposed bounded `Makefile` change for
+that separate PR is to append `-Wl,-s` to the production link recipe
+`$(FC) $(FFLAGS) $(APP_OBJS) $(PLATFORM_LDFLAGS) -o $@`, or to pass the same
+link-only flag through a dedicated link variable used in that recipe, so the
+test link recipes remain unchanged and test binaries stay unstripped; then run
+`make clean && make build && make test` and the full differential harness. This
+PR does not make that `Makefile` change. Separate stripping reaches the same
+size but produces a different BuildID and adds a post-link step; link-time
+stripping is the single-command alternative recorded by the experiment. The
+stripped baseline remains 420,864 bytes larger than the stripped reference
+binary, so this recommendation records a measured size reduction and does not
+claim reference size parity or runtime improvement. The script's final
+`make clean && make build && make test` on the unmodified production
+configuration exited 0 with no compiler warnings.
+
 
 ## Verification commands
 
