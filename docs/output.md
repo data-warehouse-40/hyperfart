@@ -195,11 +195,11 @@ the same binary64 value, retained `.0` for integral floating-point values
 (`0.123`, `0.000332658`), and scientific notation only at ryu's extreme
 exponents (for example `1e-7` and `1e+16`). Counter measurement `value` fields
 remain integer literals (`216813`). Summary statistics, including counter
-summaries, are floating-point values and use the same ryu notation. The
-shortest-round-trip statement does not cover subnormal inputs or negative
-zero; in debug mode, `--debug-mode -r 1 'sleep -0.0'` produces `0.0` where
-the reference produces `-0.0`, and `--debug-mode -r 1 'sleep 5e-324'` produces
-`0.0` where the reference produces `5e-324`. The file uses two-space
+summaries, are floating-point values and use the same ryu notation. Tracked
+limit: the shortest-round-trip statement does not cover subnormal inputs or
+negative zero. In debug mode, `--debug-mode -r 1 'sleep -0.0'` produces `0.0`
+where the reference produces `-0.0`, and `--debug-mode -r 1 'sleep 5e-324'`
+produces `0.0` where the reference produces `5e-324`. The file uses two-space
 indentation, LF line endings, and a final newline.
 
 ### CSV
@@ -216,15 +216,16 @@ For finite normal binary64 values, CSV numeric fields use Rust `f64` Display
 notation: shortest round-trip decimal with no scientific exponent, positive
 zero prints `0`, nonzero integral values print without a decimal point (`123`,
 `1024`), and non-integral values print at full round-trip precision (`0.123`).
-The shortest-round-trip statement does not cover subnormal inputs or negative
-zero; in debug mode, `--debug-mode -r 1 'sleep -0.0'` produces `0` where the
-reference produces `-0`, and `--debug-mode -r 1 'sleep 5e-324'` produces `0`
-where the reference produces a decimal approximation. A selected metric that
-is unavailable in every result (`--metrics all` with skipped counters) is
-omitted from the header and rows. A metric available in at least one result
-stays in the header; a command missing that metric keeps its unit field and
-emits empty statistic fields. CSV counter columns follow the same `_unit`
-through `_max` layout in selection order.
+Tracked limit: the shortest-round-trip statement does not cover subnormal
+inputs or negative zero. In debug mode, `--debug-mode -r 1 'sleep -0.0'`
+produces `0` where the reference produces `-0`, and
+`--debug-mode -r 1 'sleep 5e-324'` produces `0` where the reference produces
+a decimal approximation. A selected metric that is unavailable in every
+result (`--metrics all` with skipped counters) is omitted from the header and
+rows. A metric available in at least one result stays in the header; a command
+missing that metric keeps its unit field and emits empty statistic fields. CSV
+counter columns follow the same `_unit` through `_max` layout in selection
+order.
 
 The default header matches hyperfine 2.0.0's default wall-clock plus memory
 header:
