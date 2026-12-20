@@ -15,42 +15,42 @@ hyperfart's current side are named where they exist.
 
 ## CLI and parsing
 
-The differential report records 160 matching probes, 143 diverging probes, and
-4 unavailable probes after increment 3a. Implemented increment-3a behaviors use
-the reference clap parsing rules, exit-code split, and diagnostic structure with
-`hyperfart` identity. Remaining exceptions are the identity substitution, the
-unchanged warning policy, the documented parameter-scan exception, and
-pre-existing behaviors assigned to later increments that still use the old
-`hyperfart:` diagnostics and exit 2. Those later-increment behaviors include
-stdout export `-`, AsciiDoc and org-mode exports, hardware-counter metric names
-and units, `--input`, `--output`, `--style`, hidden and bound run options, and
-the other options listed under option acceptance below.
+The differential report records 184 matching probes, 119 diverging probes, and
+4 unavailable probes after increment 1. Implemented behaviors use the reference
+clap parsing rules, exit-code split, and diagnostic structure with `hyperfart`
+identity. Remaining exceptions are the identity substitution, the unchanged
+warning policy, the documented parameter-scan exception, retained console
+report presentation, the intermediate export-write split, and behaviors owned
+by later increments. Those later-increment behaviors include stdout export `-`,
+AsciiDoc and org-mode exports, hardware-counter metric names and units,
+`--style`, hidden and bound run options, and the other options listed under
+option acceptance below.
 
 - Scope: program identity in help, version, usage lines, and the guard
   example. Hyperfart accepts `-h`/`--help` and `-V`/`--version` with exit 0,
-  prints `hyperfart 0.1.0`, and lists only options accepted through increment
-  3a in reference option order. Hyperfine prints `hyperfine 2.0.0` and lists
-  options whose behavior belongs to later increments (`-m`, `-M`, `--style`,
-  `--input`, `--output`, AsciiDoc, org-mode). Parse errors carry a `Usage:`
-  line with `hyperfart` as the program name, and the guard assignment example
-  uses `hyperfart --env`. Evidence: `cli_help_long`, `cli_help_short`,
+  prints `hyperfart 0.1.0`, and lists only options accepted through increment 1
+  in reference option order, including `--output` and `--input`. Hyperfine
+  prints `hyperfine 2.0.0` and lists options whose behavior belongs to later
+  increments (`-m`, `-M`, `--style`, AsciiDoc, org-mode). Parse errors carry a
+  `Usage:` line with `hyperfart` as the program name, and the guard assignment
+  example uses `hyperfart --env`. Evidence: `cli_help_long`, `cli_help_short`,
   `cli_version_long`, `cli_version_short`, `cli_help_with_command`,
   `cli_version_with_command`, `cli_unknown_long`, `cli_unknown_short`,
   `cli_missing_command`, `cli_equals_param_list`, `cli_equals_param_scan`,
   `cli_repeated_runs`, `cli_repeated_warmup`, `cli_repeated_metrics`,
   `cli_repeated_show_output`, `cli_conflict_shell_short`,
   `cli_conflict_shell_long`, `cli_conflict_no_shell_long`,
-  `cli_show_output_equals`, `cli_abbrev_option`, `cli_standalone_unit_option`,
-  `exit_runs_negative`, `exit_warmup_negative`,
-  `exit_no_command_after_options`, `exit_param_scan_negative_step`,
-  `exit_param_scan_missing_values`, `exit_param_list_step_conflict`,
-  `exit_param_step_without_scan`, `exit_setup_repeated`,
-  `exit_cleanup_repeated`, `exit_export_duplicate`,
-  `exit_missing_command_after_dd`, `exit_guard_assignment`,
-  `guard_assignment`. Tests: `test_cli.f90` asserts hyperfart help identity,
-  parse-error structure and classification; `test/cli_tests.sh` asserts
-  `-h`/`-V`, `--reference`, repeated/conflict wording, and hyperfart usage
-  lines.
+  `cli_conflict_show_output_output`, `cli_show_output_equals`,
+  `cli_abbrev_option`, `cli_standalone_unit_option`, `exit_runs_negative`,
+  `exit_warmup_negative`, `exit_no_command_after_options`,
+  `exit_param_scan_negative_step`, `exit_param_scan_missing_values`,
+  `exit_param_list_step_conflict`, `exit_param_step_without_scan`,
+  `exit_setup_repeated`, `exit_cleanup_repeated`, `exit_export_duplicate`,
+  `exit_missing_command_after_dd`, `exit_guard_assignment`, `guard_assignment`.
+  Tests: `test_cli.f90` asserts hyperfart help identity, parse-error structure
+  and classification, and the `--output`/`--input` help lines;
+  `test/cli_tests.sh` asserts `-h`/`-V`, `--reference`, repeated/conflict
+  wording including `--show-output` with `--output`, and hyperfart usage lines.
 - Scope: `--` option terminator. Hyperfart accepts `--`, including commands
   beginning with `-`. Evidence: `cli_double_dash` (`-r 1 -- true`) now exits 0
   like the reference; the probe remains divergent because hyperfart prints its
@@ -62,13 +62,16 @@ the other options listed under option acceptance below.
   (`cli_hidden_reference_value`, `cli_hidden_reference_bare` match). Hidden
   `--min-benchmarking-time` and `--debug-mode` remain rejected until increment
   2 (`cli_hidden_min_benchmarking_time`, `cli_hidden_debug_mode`).
-  `--input`, `--output`, `--style`, `--export-asciidoc`, and
-  `--export-orgmode` remain rejected until increments 1, 3b, and 5
-  (`cli_equals_output_input`, `cli_conflict_show_output_output`,
-  `cli_conflict_show_output_style`, `cli_repeated_style`,
+  `--input` and `--output` are implemented in increment 1 with their equals,
+  repeat, conflict, and validation rules; `cli_equals_output_input` now
+  matches, and `cli_conflict_show_output_output` differs only in the
+  `hyperfart` usage identity. `--style`, `--export-asciidoc`, and
+  `--export-orgmode` remain rejected until increments 3b and 5
+  (`cli_conflict_show_output_style`, `cli_repeated_style`,
   `export_markdown_asciidoc`, `export_markdown_orgmode`). Tests:
-  `test_cli.f90` and `test/cli_tests.sh` assert `--reference` guidance and
-  rejection of an abbreviated option.
+  `test_cli.f90` asserts `--reference` guidance, `--input`/`--output` forms and
+  diagnostics, and rejection of an abbreviated option; `test/cli_tests.sh`
+  covers the integration cases.
 - Scope: short option syntax. Hyperfart accepts attached values and short
   equals forms for implemented single-value options (`-r1`, `-r=1`, `-w0`,
   `-nfoo`, `-n=foo`, `-ptrue`, `-s=`, `-c=`, `-C=`, `-p=`, `-D=`). Empty
@@ -126,10 +129,12 @@ the other options listed under option acceptance below.
 - Scope: conflict and unknown-option diagnostics. Shell conflicts (`-S` with
   `-N` or `--shell`, `-N` with `--shell`) and repeated single-value options now
   use the reference clap wording with `hyperfart` as the program name.
-  Conflicts that involve options assigned to later increments
-  (`-m 2 -M 1`, `--show-output` with `--output` or `--style`) remain rejected
-  as unknown later options (`cli_conflict_min_max`,
-  `cli_conflict_show_output_output`, `cli_conflict_show_output_style`).
+  The `--show-output`/`--output` conflict in either order now matches the
+  reference wording and exit 2; `cli_conflict_show_output_output` diverges only
+  on the `hyperfart` usage identity. Conflicts involving options assigned to
+  later increments (`-m 2 -M 1`, `--show-output` with `--style`) remain
+  rejected as unknown later options (`cli_conflict_min_max`,
+  `cli_conflict_show_output_style`).
   `cli_standalone_unit_option` remains divergent only by the program name in
   the usage line. Tests: `test_cli.f90` and `test/cli_tests.sh` assert the
   conflict wording and exit 2.
@@ -142,9 +147,8 @@ the other options listed under option acceptance below.
   `cli_short_attached_warmup`, `cli_short_n_equals`,
   `cli_repeated_shell_long`, `cli_ignore_failure_empty_equals`,
   `cli_ignore_failure_whitespace_codes`,
-  `cli_ignore_failure_out_of_range_code`, `exit_export_missing_dir`,
-  `exit_export_directory_path`, `shell_missing_executable_calibration`, and
-  `fail_ignored_all_warning`. Warning policy and wording are assigned to
+  `cli_ignore_failure_out_of_range_code`,
+  `shell_missing_executable_calibration`, and `fail_ignored_all_warning`. Warning policy and wording are assigned to
   increment 5. Tests: `test/cli_tests.sh` keeps the existing warning
   assertions.
 
@@ -172,7 +176,9 @@ the other options listed under option acceptance below.
   `exit_metrics_missing_value`, `exit_export_missing_value`,
   `exit_env_missing_value`, `shell_custom_unterminated`,
   `param_direct_unterminated_quote`, and `guard_expanded_parameters`.
-  Tests: `test_cli.f90` classifies parser and validation statuses;
+  Increment 1 added 24 more matching probes listed in
+  [hyperfine-parity-plan](hyperfine-parity-plan.md#matched-behaviors), including
+  the input/output validation and export-creation cases. Tests: `test_cli.f90` classifies parser and validation statuses;
   `test/cli_tests.sh` checks exit 1 and exit 2 cases end to end.
 - Scope: diagnostic wording. Errors use `Error:` for post-clap validation and
   runtime failures and `error:` with the reference clap block for parse
@@ -191,9 +197,9 @@ the other options listed under option acceptance below.
   `shell_custom_unterminated` match. Remaining diagnostic divergences are the
   `hyperfart` program name in parse usage lines and the guard assignment
   example (`guard_assignment`, `exit_guard_assignment`), the low-run warning
-  on `-r 1` export and calibration failures, and later-increment export and
-  counter fields. Tests: `test/cli_tests.sh` asserts spawn, child, lifecycle,
-  export, and guard diagnostics.
+  on `-r 1` calibration failures and ignored-failure runs, and later-increment
+  export and counter fields. Tests: `test/cli_tests.sh` asserts spawn, child,
+  lifecycle, export, and guard diagnostics.
 - Scope: signal handling and signal JSON exit codes. Hyperfart maps a signal
   to `128 + signal` in stored exit codes, JSON, and specific-code matching,
   and reports `was terminated by a signal`. A listed specific code such as
@@ -202,7 +208,8 @@ the other options listed under option acceptance below.
   `fail_signal_exit_code_json` and `fail_ignored_signal_all_exit_code`, both
   reference and candidate write `"exit_code": 137`; those probes remain
   divergent only because the JSON metadata key/version, hardware counters,
-  and summary ordering belong to the export and metrics increments. Tests:
+  summary ordering, and numeric notation belong to the export and metrics
+  increments. Tests:
   `test_posix.f90` asserts `128 + 9` for SIGKILL and `128 + 15` for SIGTERM;
   `test_export.f90` asserts numeric `exit_code` output; `test/cli_tests.sh`
   checks ignored SIGTERM JSON `143` and specific SIGKILL code `137`.
@@ -220,65 +227,59 @@ the other options listed under option acceptance below.
 
 ## Child streams, lifecycle, and iteration environment
 
-- Scope: implemented child stream behavior. Default child stdin is empty,
-  stdout and stderr are suppressed by default, `--show-output` inherits both,
-  lifecycle commands follow the same stream policy, warmup markers match, and
-  shell calibration output is suppressed in both tools. Evidence:
-  `stream_stdin_default`, `stream_stdout_suppressed`, `stream_show_output`,
-  `stream_lifecycle_suppressed`, `stream_lifecycle_show_output`,
-  `stream_warmup_recorded_markers`, `stream_calibration_suppressed`
-  (`--shell ./shell-wrapper --show-output -r 1 '<child bench>'`). Tests:
-  differential probes; existing `test/test_streams.py` covers hyperfart's
-  stream behavior.
-- Scope: `--input` and `--output`. Hyperfine implements `--input null|FILE` and
-  `--output null|pipe|inherit|FILE`, applies the output policy per command and
-  to lifecycle and warmup commands, and recreates the output file per run.
-  Hyperfart rejects both options with exit 2. Evidence:
-  `stream_stdin_input_null` (`--input null -r 1 '<child bench>'`),
-  `stream_stdin_input_file`, `stream_output_null`,
-  `stream_output_pipe`, `stream_output_inherit`, `stream_output_file`
-  (`--output=./captured.log -r 1 '<child bench>'`),
+- Scope: child input and output policies. Every launch in benchmark, warmup,
+  setup, prepare, conclude, and cleanup uses the command's policy: `--input
+  null|FILE` with the file reopened per launch, `--output
+  null|pipe|inherit|FILE` with pipe draining before `wait4` and per-launch file
+  truncation, and stderr sent to `/dev/null` for `null`, `pipe`, and file
+  policies. Shell calibration uses `null` output with the configured input
+  policy. Per-command `--output` counts, `--output foo` rejection, `--input`
+  missing-file validation, repeats, and equals forms match the reference
+  diagnostics and exit statuses. Evidence: `stream_stdin_default`,
+  `stream_stdin_input_null`, `stream_stdin_input_file`,
+  `stream_stdout_suppressed`, `stream_show_output`, `stream_output_null`,
+  `stream_output_pipe`, `stream_output_inherit`, `stream_output_file`,
   `stream_output_file_truncates`, `stream_output_per_command`,
-  `stream_output_warmup_lifecycle_policy`, `exit_output_policy_invalid`
-  (`--output foo -r 1 true`, reference exit 1, hyperfart exit 2). Tests:
-  differential probe only; existing tests do not implement these options.
-- Scope: `HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET`. Hyperfine sets this variable
-  to a random string of `X` characters shorter than 4096 on every child launch,
-  including setup, prepare, conclude, cleanup, benchmark, and shell calibration;
-  values differ across launches. Hyperfart does not set the variable. Evidence:
-  `iter_offset_presence_direct`
-  (`-w 1 -r 1 --setup ... --prepare ... --conclude ... --cleanup ... '<child logoffset>'`),
-  `iter_offset_varies` (`-r 3 '<child logoffset checkprev>'`),
-  `iter_offset_shell_calibration`. Tests: differential probe only.
+  `stream_output_warmup_lifecycle_policy`, `stream_lifecycle_suppressed`,
+  `stream_lifecycle_show_output`, `stream_warmup_recorded_markers`,
+  `stream_calibration_suppressed`, `cli_equals_output_input`,
+  `exit_input_missing`, `exit_input_missing_equals`,
+  `exit_output_policy_invalid`, `exit_output_count_mismatch` all match. Tests:
+  `test_cli.f90`, `test_posix.f90`, `test_streams.py`, and
+  `test/cli_tests.sh`.
+- Scope: `HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET`. Every child launch,
+  including setup, prepare, conclude, cleanup, benchmark, warmup, and all 50
+  shell calibration launches in direct and shell modes, receives a fresh
+  X-only value of length `0..4095` from `/dev/urandom` with a bounded fallback.
+  The value overrides inherited and `--env` assignments for that launch and is
+  restored in the parent. Evidence: `iter_offset_presence_direct`,
+  `iter_offset_varies`, and `iter_offset_shell_calibration` now match. Tests:
+  `test_iteration.py` covers presence, range, variation, override, and
+  calibration; `test_posix.f90` checks parent restoration.
 - Scope: `HYPERFINE_ITERATION` and lifecycle ordering matched. Empty lifecycle
   values are accepted and run as empty commands through the selected shell.
   Warmup uses `warmup-0`, `warmup-1`; recorded runs use `0`, `1`; prepare,
-  benchmark, and
-  conclude receive the per-run value; setup and cleanup receive the inherited
-  or `--env` value; numbering restarts per expanded benchmark. Evidence:
-  `iter_warmup_recorded_direct`, `iter_warmup_recorded_shell`,
+  benchmark, and conclude receive the per-run value; setup and cleanup receive
+  the inherited or `--env` value; numbering restarts per expanded benchmark.
+  Evidence: `iter_warmup_recorded_direct`, `iter_warmup_recorded_shell`,
   `iter_lifecycle_parent_direct`, `iter_lifecycle_parent_shell`,
   `iter_env_override_lifecycle`, `iter_env_empty_override`,
   `iter_expanded_params_restart`, `iter_expanded_env_per_command`,
   `life_order_direct`, `life_order_shell`, `life_parameters_substitution`,
   `life_env_visibility`, `life_direct_mode_uses_shell`,
-  `life_prepare_warmup_count`. Tests: differential probes; existing
-  `test/test_iteration.py` and `test/test_streams.py` cover hyperfart's side.
-- Scope: cleanup failure state. Hyperfine prints the completed benchmark report
-  before running cleanup and creates export files during option handling, so a
-  cleanup failure leaves a report and an empty export file when the failure
-  occurs before the intermediate write. Hyperfart prints no report and writes
-  no export file. Evidence: `life_failure_cleanup`
-  (`-r 1 --cleanup false true`; the probe uses a failing child command),
-  `life_failure_cleanup_export`. Tests: differential probe only;
-  `test/cli_tests.sh` asserts hyperfart's no-report, no-export behavior.
-- Scope: setup failure with export. Hyperfine creates the export file during
-  argument handling, leaving an empty file when setup fails before any
-  benchmark; hyperfart creates no file. Evidence:
-  `life_failure_setup_export`
-  (`-r 1 --export-json out.json --setup '<failing setup>' '<child bench>'`).
-  Tests: differential probe only; `test/cli_tests.sh` asserts hyperfart
-  creates no export on setup failure.
+  `life_prepare_warmup_count` match. Tests: `test/test_iteration.py` and
+  `test/test_streams.py`.
+- Scope: report-before-cleanup ordering and export creation. Export files are
+  created and truncated during option handling in JSON, CSV, Markdown order
+  after the shell guard and option validation. Each command's report is printed
+  after its recorded runs and before cleanup, so cleanup failure leaves the
+  printed report and an empty export file. Setup and prepare failures leave no
+  report and an empty export file. Evidence: `life_failure_setup_export`,
+  `export_json_failure_creates_empty_file`, and
+  `export_later_exporter_failure` now match; `life_failure_cleanup` and
+  `life_failure_cleanup_export` match on exit status, file state, and ordering
+  and diverge only on the retained console report layout. Tests:
+  `test_streams.py` and `test/cli_tests.sh` assert the report and file states.
 
 ## Run-count selection and bounds
 
@@ -358,16 +359,20 @@ the other options listed under option acceptance below.
   metrics in summary. Hyperfart emits the five time and memory metrics in
   measurement order and omits counters. Evidence: `export_json_basic` (`-r 2
   --export-json out.json true`), `export_json_single_run`,
-  `export_json_parameters`, `metrics_preset_default_json`,
+  `export_json_parameters`, `export_json_name`, `metrics_preset_default_json`,
   `metrics_preset_time_json`, `metrics_counter_json_shape`. Tests:
   differential probes; `test/cli_tests.sh` asserts hyperfart's metadata key and
-  five-metric JSON schema.
-- Scope: JSON environment and name fields. With `--env`, hyperfine includes an
-  `environment` object and an environment-prefixed `name` when no explicit name
-  is given; hyperfart omits both. Evidence: `export_json_environment` (`-r 1
-  --env A=1 --export-json out.json true`), `metrics_json_environment`. Tests:
-  differential probe only; `test_export.f90` asserts hyperfart's current JSON
-  shape without environment.
+  five-metric JSON schema; `test_export.f90` asserts the environment and name
+  fields with the existing metadata unchanged.
+- Scope: JSON environment and name fields. Increment 1 emits the sorted
+  `environment` object of substituted `--env` assignments omitted when empty,
+  and emits `name` when the base display name differs from `command`. These
+  fields and their placement match the reference. Probes
+  `export_json_environment` and `metrics_json_environment` still diverge
+  because they compare the entire JSON file, including the later-increment
+  metadata key/version, hardware counters, summary ordering, and numeric
+  notation; the environment, name, and metadata-key fields themselves are
+  asserted by `test_export.f90` and `test/cli_tests.sh`.
 - Scope: numeric notation. Hyperfine JSON and CSV use shortest decimal values
   or integers for whole-valued fields (measured classes `dec` and `int`);
   hyperfart uses normalized scientific notation (class `sci`). Evidence:
@@ -402,31 +407,33 @@ the other options listed under option acceptance below.
   `export_stdout_markdown_style_none`, `export_multiple_all_formats`. Tests:
   differential probes; `test/cli_tests.sh` asserts hyperfart rejects `-` and
   supports only JSON, CSV, and Markdown.
-- Scope: export file creation and intermediate writes. Hyperfine creates
-  export files during argument handling and rewrites file targets after each
-  completed benchmark. Hyperfart writes exports only after all commands
-  succeed. A failed first command leaves an empty reference file and no
-  hyperfart file; a later failure leaves a partial reference JSON file and no
-  hyperfart file; a failure creating a later export leaves an earlier
-  reference file empty while hyperfart has already written its earlier file.
-  Evidence: `export_json_failure_creates_empty_file` (`-r 1 --export-json
-  out.json false`), `export_json_intermediate_partial` (`-r 1 --export-json
-  out.json true false`), `export_later_exporter_failure` (`-r 1 --export-json
-  out.json --export-csv missing/out.csv true`). Tests: differential probes;
-  `test/cli_tests.sh` asserts hyperfart leaves no export file on a failing
-  command.
-- Scope: export error exit and diagnostics. Empty export paths now exit 1
-  before benchmarking with `Error: Could not create export file '': No such
-  file or directory (os error 2)`, matching hyperfine. Missing-directory and
+- Scope: export file creation and intermediate writes. Increment 1 creates and
+  truncates export files in JSON, CSV, Markdown order during option handling
+  after the shell guard and option validation. A failed first command, a later
+  command failure, a setup/prepare/conclude failure, a cleanup failure, and a
+  later exporter create failure therefore leave the earlier created files in
+  their empty truncated state, matching the reference's creation timing.
+  `export_json_failure_creates_empty_file`,
+  `export_later_exporter_failure`, and `life_failure_setup_export` now match;
+  the cleanup probes match on file state. Hyperfart still writes export
+  contents once at completion rather than after each completed benchmark, so a
+  later command failure leaves an empty file instead of the reference's partial
+  JSON file (`export_json_intermediate_partial`). Intermediate rewriting is
+  deferred to increment 3b; `test_streams.py` and `test/cli_tests.sh` assert
+  the empty-file states and the deferred split is documented in
+  [output](output.md#export).
+- Scope: export error exit and diagnostics. Empty export paths exit 1 during
+  option handling with `Error: Could not create export file '': No such file or
+  directory (os error 2)`, matching hyperfine. Missing-directory and
   directory-path failures exit 1 with the same reference create diagnostic
   (`No such file or directory (os error 2)` and `Is a directory (os error
-  21)`); the probes remain divergent only because hyperfart prints its
-  low-run warning on `-r 1`. Write failures exit 1 with the reference
-  `Failed to export results` diagnostic; `test/cli_tests.sh` checks JSON, CSV,
-  and Markdown writes to `/dev/full` when that device is available, expecting
-  `No space left on device (os error 28)`. Evidence:
-  `export_csv_empty_file`, `exit_export_empty_path`,
-  `exit_export_missing_dir`, `exit_export_directory_path`. Tests:
+  21)`), and because export creation precedes the low-run warning the
+  `exit_export_missing_dir` and `exit_export_directory_path` probes now match.
+  Write failures exit 1 with the reference `Failed to export results`
+  diagnostic; `test/cli_tests.sh` checks JSON, CSV, and Markdown writes to
+  `/dev/full` when that device is available, expecting `No space left on device
+  (os error 28)`. Evidence: `export_csv_empty_file`, `exit_export_empty_path`,
+  `exit_export_missing_dir`, `exit_export_directory_path` match. Tests:
   `test/cli_tests.sh` asserts empty path exit 1 and create diagnostics,
   unwritable path exit 1, and write failure handling on `/dev/full`.
 - Scope: guard failure and export creation. Both leave no export file when the
@@ -495,17 +502,22 @@ the other options listed under option acceptance below.
   match. Tests: `test_cli.f90` asserts empty-name suffixes and duplicate exit
   status; `test/cli_tests.sh` checks empty-name display and duplicate
   diagnostic.
-- Scope: environment-prefixed display names and unused parameters. Hyperfine
-  displays `PROBE_A=1 sleep 0.02` (and `PROBE_A=fixed sleep 0.02 (x = 1)` when
-  the parameter is not used in the command or environment) and treats an
-  environment placeholder as using the parameter. Hyperfart displays
-  `sleep 0.02 (x = 1)` in both cases and does not prefix environment overrides
-  to the display name. Evidence: `param_unused_env_markdown` (`-L x 1,2 --env
-  'PROBE_A={x}' -r 5 --export-markdown out.md 'sleep 0.02'`),
-  `param_unused_env_fixed_markdown`, `export_json_environment`,
-  `metrics_json_environment`. Tests: differential probe only; existing
-  `test_iteration.py` and `test/cli_tests.sh` cover environment precedence but
-  not reference display names. This belongs to increment 1.
+- Scope: environment-prefixed display names and unused parameters. Increment 1
+  matches the reference: without `-n`, the base name is the substituted
+  environment assignments in `--env` order formatted as `NAME=<shell-quoted
+  value>` joined by spaces followed by the substituted command line; with `-n`
+  the base name is the substituted name without an environment prefix. A
+  parameter counts as used when `{name}` appears in the command template or in
+  any raw `--env` value template before substitution; otherwise the unused
+  suffix appends in definition order. CSV uses the base name, console and
+  Markdown use the base name plus suffix, and JSON carries `name` only when the
+  base name differs from `command` plus the sorted substituted `environment`
+  object. Evidence: `param_unused_env_markdown`,
+  `param_unused_env_fixed_markdown` now match; JSON fields are asserted in
+  `test_export.f90` and `test/cli_tests.sh` while the JSON probes remain
+  divergent on later-increment fields. Tests: `test_cli.f90` covers placeholder
+  use, quoting, and explicit-name behavior; `test_environment.f90` covers shell
+  quoting; `test_export.f90` covers JSON/CSV/Markdown forms.
 - Scope: shell option validation. Empty, whitespace-only, and unterminated
   `--shell` values exit 1 with the reference diagnostics; repeated `--shell`
   uses the last value; `-S`/`-N` conflict rules match the reference parse
@@ -541,11 +553,13 @@ the other options listed under option acceptance below.
 
 ## Partial failure and session behavior
 
-- Scope: later command failure. Hyperfine prints the report for a completed
-  earlier command before failing a later command; hyperfart prints no report
-  for the earlier command and exits 1. Evidence: `fail_later_command` (`-r 10
-  true false`). Tests: differential probe only; `test/cli_tests.sh` asserts
-  hyperfart's failure behavior on a single command.
+- Scope: later command failure. Hyperfart now prints each command's report
+  before cleanup and before the next command, so an earlier completed command's
+  report is printed before a later command fails with exit 1.
+  `fail_later_command` (`-r 10 true false`) still diverges only on the retained
+  console report layout for the printed first command. Evidence:
+  `fail_later_command`; file creation and report ordering are covered by
+  `test_streams.py` and `test/cli_tests.sh`.
 - Scope: ignored failure warnings. Hyperfine prints one `Warning: Ignoring
   non-zero exit code.` message for ignored failures; hyperfart prints the count
   and command name and adds the low-run warning below 10 runs. Evidence:
@@ -558,13 +572,15 @@ the other options listed under option acceptance below.
   diagnostic. Evidence: `fail_ignored_specific_signal_code` and
   `fail_signal_diagnostic` match. `fail_signal_exit_code_json` and
   `fail_ignored_signal_all_exit_code` remain divergent only because JSON
-  metadata key/version, hardware counters, and summary ordering belong to
-  later increments; both observations record `"exit_code": 137`. Lifecycle
-  failure diagnostics match the reference wrapped form; `life_failure_setup_export`
-  and `life_failure_cleanup` remain divergent on export creation timing and
-  report-before-cleanup ordering from increment 1/3b. Tests: `test_posix.f90`,
-  `test_export.f90`, and `test/cli_tests.sh` cover signal mapping, JSON output,
-  and lifecycle diagnostics.
+  metadata key/version, hardware counters, summary ordering, and numeric
+  notation belong to later increments; both observations record
+  `"exit_code": 137`. Lifecycle failure diagnostics match the reference wrapped
+  form; `life_failure_setup_export` now matches and
+  `life_failure_cleanup`/`life_failure_cleanup_export` match on exit status,
+  empty export file state, and report-before-cleanup ordering while diverging
+  only on the retained console report layout. Tests: `test_posix.f90`,
+  `test_export.f90`, `test_streams.py`, and `test/cli_tests.sh` cover signal
+  mapping, JSON output, lifecycle diagnostics, and report/export states.
 
 ## Explicit compatibility exceptions
 

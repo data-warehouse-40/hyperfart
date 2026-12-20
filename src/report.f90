@@ -6,7 +6,7 @@ module report_mod
                          metric_selection_symbol, metric_scaled_value
   implicit none
   private
-  public :: command_result_t, print_results
+  public :: command_result_t, env_pair_t, print_result, print_results
 
   type :: metric_statistics_t
     real(real64) :: mean = 0.0_real64
@@ -18,11 +18,17 @@ module report_mod
     real(real64), allocatable :: samples(:)
   end type metric_statistics_t
 
+  type :: env_pair_t
+    character(len=:), allocatable :: name
+    character(len=:), allocatable :: value
+  end type env_pair_t
+
   type :: command_result_t
     character(len=:), allocatable :: command_text
     character(len=:), allocatable :: name
     character(len=:), allocatable :: display_text
     type(parameter_value_t), allocatable :: parameters(:)
+    type(env_pair_t), allocatable :: environment(:)
     type(metric_statistics_t) :: metrics(metric_count)
     integer, allocatable :: exit_codes(:)
     real(real64) :: ci_lower = 0.0_real64
@@ -38,10 +44,28 @@ contains
     type(command_result_t), intent(in) :: results(:)
     integer, intent(in) :: unit
     type(metric_selection_t), intent(in), optional :: selection(:)
+    integer :: i
+
+    do i = 1, size(results)
+       if (present(selection)) then
+          call print_result(results(i), unit, selection, i)
+       else
+          call print_result(results(i), unit, index=i)
+       end if
+    end do
+  end subroutine print_results
+
+  subroutine print_result(result, unit, selection, index)
+    type(command_result_t), intent(in) :: result
+    integer, intent(in) :: unit
+    type(metric_selection_t), intent(in), optional :: selection(:)
+    integer, intent(in), optional :: index
     type(metric_selection_t), allocatable :: metrics(:)
     character(len=:), allocatable :: command_label, unit_symbol
-    integer :: i, k, metric
+    integer :: k, metric, result_index
 
+    result_index = 1
+    if (present(index)) result_index = index
     if (present(selection)) then
        allocate(metrics(size(selection)))
        metrics = selection
@@ -53,50 +77,48 @@ contains
        metrics(2)%scale = 1.0_real64
     end if
 
-    do i = 1, size(results)
-       if (i > 1) write(unit, '(A)') ''
-       if (allocated(results(i)%display_text)) then
-          command_label = results(i)%display_text
-       else
-          command_label = results(i)%command_text
-       end if
-       write(unit, '(A)') 'Command: ' // command_label
-       do k = 1, size(metrics)
-          if (k > 1) write(unit, '(A)') ''
-          metric = metrics(k)%metric
-          unit_symbol = metric_selection_symbol(metrics(k))
-          write(unit, '(A)') metric_label(metric) // ' [' // unit_symbol // ']:'
-          write(unit, '(A)') 'Mean [' // unit_symbol // ']: ' // &
-               format_metric_value(metrics(k), results(i)%metrics(metric)%mean)
-          write(unit, '(A)') 'Std. Dev. [' // unit_symbol // ']: ' // &
-               format_metric_value(metrics(k), results(i)%metrics(metric)%stddev)
-          write(unit, '(A)') 'Median [' // unit_symbol // ']: ' // &
-               format_metric_value(metrics(k), results(i)%metrics(metric)%median)
-          write(unit, '(A)') 'Min [' // unit_symbol // ']: ' // &
-               format_metric_value(metrics(k), results(i)%metrics(metric)%minimum)
-          write(unit, '(A)') 'Max [' // unit_symbol // ']: ' // &
-               format_metric_value(metrics(k), results(i)%metrics(metric)%maximum)
-          write(unit, '(A,I0)') 'Outliers: ', results(i)%metrics(metric)%outliers
-          if (k == 1) then
-             if (results(i)%ci_valid) then
-                write(unit, '(A)') '95% CI [' // unit_symbol // ']: ' // &
-                     format_metric_value(metrics(k), results(i)%ci_lower) // &
-                     ' .. ' // format_metric_value(metrics(k), results(i)%ci_upper)
+    if (result_index > 1) write(unit, '(A)') ''
+    if (allocated(result%display_text)) then
+       command_label = result%display_text
+    else
+       command_label = result%command_text
+    end if
+    write(unit, '(A)') 'Command: ' // command_label
+    do k = 1, size(metrics)
+       if (k > 1) write(unit, '(A)') ''
+       metric = metrics(k)%metric
+       unit_symbol = metric_selection_symbol(metrics(k))
+       write(unit, '(A)') metric_label(metric) // ' [' // unit_symbol // ']:'
+       write(unit, '(A)') 'Mean [' // unit_symbol // ']: ' // &
+            format_metric_value(metrics(k), result%metrics(metric)%mean)
+       write(unit, '(A)') 'Std. Dev. [' // unit_symbol // ']: ' // &
+            format_metric_value(metrics(k), result%metrics(metric)%stddev)
+       write(unit, '(A)') 'Median [' // unit_symbol // ']: ' // &
+            format_metric_value(metrics(k), result%metrics(metric)%median)
+       write(unit, '(A)') 'Min [' // unit_symbol // ']: ' // &
+            format_metric_value(metrics(k), result%metrics(metric)%minimum)
+       write(unit, '(A)') 'Max [' // unit_symbol // ']: ' // &
+            format_metric_value(metrics(k), result%metrics(metric)%maximum)
+       write(unit, '(A,I0)') 'Outliers: ', result%metrics(metric)%outliers
+       if (k == 1) then
+          if (result%ci_valid) then
+             write(unit, '(A)') '95% CI [' // unit_symbol // ']: ' // &
+                  format_metric_value(metrics(k), result%ci_lower) // &
+                  ' .. ' // format_metric_value(metrics(k), result%ci_upper)
+          else
+             write(unit, '(A)') '95% CI [' // unit_symbol // ']: N/A'
+          end if
+          if (result_index > 1) then
+             if (result%effect_valid) then
+                write(unit, '(A)') "Effect size vs first (Cohen's d): " // &
+                                   format_effect(result%effect_size)
              else
-                write(unit, '(A)') '95% CI [' // unit_symbol // ']: N/A'
-             end if
-             if (i > 1) then
-                if (results(i)%effect_valid) then
-                   write(unit, '(A)') "Effect size vs first (Cohen's d): " // &
-                                      format_effect(results(i)%effect_size)
-                else
-                   write(unit, '(A)') "Effect size vs first (Cohen's d): N/A"
-                end if
+                write(unit, '(A)') "Effect size vs first (Cohen's d): N/A"
              end if
           end if
-       end do
+       end if
     end do
-  end subroutine print_results
+  end subroutine print_result
 
   function format_metric_value(selection, value) result(text)
     type(metric_selection_t), intent(in) :: selection

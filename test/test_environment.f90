@@ -2,7 +2,7 @@ program test_environment
   use, intrinsic :: iso_fortran_env, only: output_unit, error_unit
   use parameters_mod, only: parameter_value_t
   use environment_mod, only: env_assignment_t, parse_environment_assignments, &
-                             substitute_environment_values
+                             substitute_environment_values, shell_quote
   implicit none
 
   type(env_assignment_t), allocatable :: assignments(:), substituted(:)
@@ -86,6 +86,16 @@ program test_environment
   substituted = substitute_environment_values(assignments(1:1), params)
   call check_assignment(substituted, 'A', '{x}', 'substitute without params keeps placeholder')
 
+  call check_text(shell_quote('plain'), 'plain', 'shell quote plain')
+  call check_text(shell_quote(''), '''''', 'shell quote empty')
+  call check_text(shell_quote('x y'), '''x y''', 'shell quote space')
+  call check_text(shell_quote('a=b'), '''a=b''', 'shell quote equals')
+  call check_text(shell_quote("a'b"), "'a'\''b'", 'shell quote single quote')
+  call check_text(shell_quote('a' // achar(10) // 'b'), "'a" // achar(10) // "b'", &
+                  'shell quote newline')
+  call check_text(shell_quote('a!b'), 'a!b', 'shell quote leaves exclamation')
+  call check_text(shell_quote(']'), ']', 'shell quote leaves right bracket')
+
   if (allocated(assignments)) deallocate(assignments)
   if (allocated(substituted)) deallocate(substituted)
   if (allocated(params)) deallocate(params)
@@ -98,6 +108,17 @@ program test_environment
   write(output_unit, '(A)') 'passed: environment assignments'
 
 contains
+
+  subroutine check_text(actual, expected, label)
+    character(len=*), intent(in) :: actual, expected, label
+    if (actual == expected) then
+       write(output_unit, '(A)') 'ok: ' // label
+    else
+       write(error_unit, '(A,A,A,A,A,A)') 'FAIL: ', label, ' actual=[', &
+            actual, '] expected=[', expected // ']'
+       failures = failures + 1
+    end if
+  end subroutine check_text
 
   subroutine check_assignment(list, name, expected, label)
     type(env_assignment_t), intent(in) :: list(:)

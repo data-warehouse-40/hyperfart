@@ -3,7 +3,9 @@ program test_cli
   use tokenizer_mod, only: string_t
   use cli_mod, only: cli_options_t, parse_cli, parse_integer, usage_text, &
                      clamp_adjusted_time, failure_mode_raise, &
-                     failure_mode_all_nonzero, failure_mode_codes
+                     failure_mode_all_nonzero, failure_mode_codes, &
+                     input_null, input_file, output_null, output_pipe, &
+                     output_inherit, output_file
   use environment_mod, only: env_assignment_t
   use metrics_mod, only: metric_wall_clock, metric_cpu, metric_user, metric_system, &
                          metric_memory_peak_resident
@@ -1343,6 +1345,161 @@ program test_cli
   call check_int(status, 0, 'empty export path accepted at parse')
   call parse_cli([arg('-r'), arg('1'), arg('-S'), arg('   ')], opts, status, message)
   call check_int(status, 0, 'shell whitespace command accepted at parse')
+
+  ! Increment 1 regression tests: child stream policies, environment display
+  ! names, and placeholder-based parameter use.
+  call parse_cli([arg('true')], opts, status, message)
+  call check_int(opts%input_policy, input_null, 'defaults: input policy null')
+  call check_int(opts%commands(1)%output_policy, output_null, &
+                 'defaults: command output policy null')
+  call check_false(allocated(opts%commands(1)%output_path), &
+                   'defaults: command output path absent')
+
+  call parse_cli([arg('--input'), arg('null'), arg('true')], opts, status, message)
+  call check_int(status, 0, '--input null parse status 0')
+  call check_int(opts%input_policy, input_null, '--input null policy')
+  call parse_cli([arg('--input=null'), arg('true')], opts, status, message)
+  call check_int(status, 0, '--input=null parse status 0')
+  call check_int(opts%input_policy, input_null, '--input=null policy')
+  call parse_cli([arg('--input'), arg('/dev/null'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 0, '--input existing path parse status 0')
+  call check_int(opts%input_policy, input_file, '--input existing path policy')
+  call check_char(opts%input_path, '/dev/null', '--input existing path value')
+  call parse_cli([arg('--input=/dev/null'), arg('true')], opts, status, message)
+  call check_int(status, 0, '--input= existing path parse status 0')
+  call check_char(opts%input_path, '/dev/null', '--input= existing path value')
+  call parse_cli([arg('--input'), arg('missing-file-xyz'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 1, '--input missing file exits 1')
+  call check_true(index(message, "The file 'missing-file-xyz' specified as '--input'") > 0, &
+                  '--input missing diagnostic')
+  call parse_cli([arg('--input=missing-file-xyz'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 1, '--input= missing file exits 1')
+  call parse_cli([arg('--input'), arg('null'), arg('--input'), arg('null'), &
+                  arg('true')], opts, status, message)
+  call check_int(status, 2, 'repeated --input exits 2')
+  call check_true(index(message, "the argument '--input <WHERE>' cannot be used multiple times") > 0, &
+                  'repeated --input wording')
+  call parse_cli([arg('--input')], opts, status, message)
+  call check_int(status, 2, 'missing --input value exits 2')
+  call check_true(index(message, "a value is required for '--input <WHERE>'") > 0, &
+                  'missing --input value wording')
+
+  call parse_cli([arg('--output=null'), arg('true')], opts, status, message)
+  call check_int(status, 0, '--output=null parse status 0')
+  call check_int(opts%commands(1)%output_policy, output_null, '--output=null policy')
+  call parse_cli([arg('--output'), arg('pipe'), arg('true')], opts, status, message)
+  call check_int(status, 0, '--output pipe parse status 0')
+  call check_int(opts%commands(1)%output_policy, output_pipe, '--output pipe policy')
+  call parse_cli([arg('--output=inherit'), arg('true')], opts, status, message)
+  call check_int(status, 0, '--output=inherit parse status 0')
+  call check_int(opts%commands(1)%output_policy, output_inherit, &
+                 '--output=inherit policy')
+  call parse_cli([arg('--output=./foo'), arg('true')], opts, status, message)
+  call check_int(status, 0, '--output ./foo accepted')
+  call check_int(opts%commands(1)%output_policy, output_file, '--output ./foo kind')
+  call check_char(opts%commands(1)%output_path, './foo', '--output ./foo path')
+  call parse_cli([arg('--output'), arg('dir/foo'), arg('true')], opts, status, message)
+  call check_int(status, 0, '--output dir/foo accepted')
+  call check_char(opts%commands(1)%output_path, 'dir/foo', '--output dir/foo path')
+  call parse_cli([arg('--output'), arg('/tmp/foo'), arg('true')], opts, status, message)
+  call check_int(status, 0, '--output /tmp/foo accepted')
+  call check_char(opts%commands(1)%output_path, '/tmp/foo', '--output /tmp/foo path')
+  call parse_cli([arg('--output'), arg('foo'), arg('true')], opts, status, message)
+  call check_int(status, 1, '--output foo exits 1')
+  call check_true(index(message, "Unknown output policy 'foo'. Use './foo' to output to a file named 'foo'.") > 0, &
+                  '--output foo wording')
+  call parse_cli([arg('--output'), arg('null'), arg('--output'), arg('./two.log'), &
+                  arg('true'), arg('true')], opts, status, message)
+  call check_int(status, 0, 'per-command --output count matches')
+  call check_int(opts%commands(1)%output_policy, output_null, &
+                 'per-command --output first kind')
+  call check_int(opts%commands(2)%output_policy, output_file, &
+                 'per-command --output second kind')
+  call check_char(opts%commands(2)%output_path, './two.log', &
+                  'per-command --output second path')
+  call parse_cli([arg('--output'), arg('null'), arg('--output'), arg('null'), &
+                  arg('true'), arg('true'), arg('true')], opts, status, message)
+  call check_int(status, 1, '--output count mismatch exits 1')
+  call check_true(index(message, "The '--output' option has to be provided just once or N times, where N=3") > 0, &
+                  '--output count mismatch wording')
+  call parse_cli([arg('--output'), arg('null'), arg('--output'), arg('pipe'), &
+                  arg('-L'), arg('x'), arg('1,2'), arg('true')], opts, status, message)
+  call check_int(status, 0, '--output count matches expanded commands')
+  call check_int(opts%commands(1)%output_policy, output_null, &
+                 'expanded output first')
+  call check_int(opts%commands(2)%output_policy, output_pipe, &
+                 'expanded output second')
+  call parse_cli([arg('--output')], opts, status, message)
+  call check_int(status, 2, 'missing --output value exits 2')
+  call parse_cli([arg('--show-output'), arg('--output'), arg('null'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 2, '--show-output conflict with --output exits 2')
+  call check_true(index(message, "the argument '--show-output' cannot be used with '--output <WHERE>'") > 0, &
+                  '--show-output first conflict wording')
+  call check_true(index(message, 'Usage: hyperfart --show-output') > 0, &
+                  '--show-output first conflict usage')
+  call parse_cli([arg('--output'), arg('null'), arg('--show-output'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 2, '--output conflict with --show-output exits 2')
+  call check_true(index(message, "the argument '--output <WHERE>' cannot be used with '--show-output'") > 0, &
+                  '--output first conflict wording')
+  call parse_cli([arg('--show-output'), arg('-r'), arg('1'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 0, '--show-output sets inherit output policy')
+  call check_int(opts%commands(1)%output_policy, output_inherit, &
+                 '--show-output command policy inherit')
+
+  call parse_cli([arg('-L'), arg('x'), arg('1,2'), arg('--env'), arg('PROBE_A={x}'), &
+                  arg('true')], opts, status, message)
+  call check_int(status, 0, 'env placeholder parse status 0')
+  call check_char(opts%commands(1)%display_text, 'PROBE_A=1 true', &
+                  'env placeholder display first')
+  call check_char(opts%commands(2)%display_text, 'PROBE_A=2 true', &
+                  'env placeholder display second')
+  call check_char(opts%commands(1)%base_name, 'PROBE_A=1 true', &
+                  'env placeholder base name first')
+  call parse_cli([arg('-L'), arg('x'), arg('1,2'), arg('--env'), arg('PROBE_A=fixed'), &
+                  arg('true')], opts, status, message)
+  call check_int(status, 0, 'fixed env parse status 0')
+  call check_char(opts%commands(1)%display_text, 'PROBE_A=fixed true (x = 1)', &
+                  'fixed env display includes unused suffix')
+  call check_char(opts%commands(1)%base_name, 'PROBE_A=fixed true', &
+                  'fixed env base name omits suffix')
+  call parse_cli([arg('--env'), arg("PROBE_A='x y' PROBE_B=""a'b"" PROBE_C=''"), &
+                  arg('true')], opts, status, message)
+  call check_int(status, 0, 'quoted env display parse status 0')
+  call check_char(opts%commands(1)%display_text, &
+                  "PROBE_A='x y' PROBE_B='a'\''b' PROBE_C='' true", &
+                  'environment display shell quoting')
+  call parse_cli([arg('-L'), arg('x'), arg('1,2'), arg('--env'), arg('PROBE_A=fixed'), &
+                  arg('-n'), arg('label-{x}'), arg('true')], opts, status, message)
+  call check_int(status, 0, 'explicit name with env parse status 0')
+  call check_char(opts%commands(1)%display_text, 'label-1 (x = 1)', &
+                  'explicit name display omits env prefix and keeps suffix')
+  call check_char(opts%commands(1)%base_name, 'label-1', &
+                  'explicit name base name omits env prefix')
+  call parse_cli([arg('--env'), arg('A=1 B=two'), arg('true')], opts, status, message)
+  call check_char(opts%commands(1)%display_text, 'A=1 B=two true', &
+                  'multiple env display order')
+  call parse_cli([arg('--env'), arg('A=1 A=2 B=3'), arg('true')], &
+                 opts, status, message)
+  call check_char(opts%commands(1)%display_text, 'A=2 B=3 true', &
+                  'duplicate env last wins in display order')
+
+  call check_true(index(usage_text(), '--output <WHERE>') > 0, &
+                  'usage lists --output')
+  call check_true(index(usage_text(), '--input <WHERE>') > 0, &
+                  'usage lists --input')
+  call check_true(index(usage_text(), '--output <WHERE>') < &
+                  index(usage_text(), '--input <WHERE>'), &
+                  'usage lists --output before --input')
+  call check_false(index(usage_text(), '--style') > 0, &
+                   'usage omits later --style')
+  call check_false(index(usage_text(), '--min-runs') > 0, &
+                   'usage omits later --min-runs')
 
   call parse_integer('42', value, ios)
   call check_int(ios, 0, 'parse_integer 42 succeeds')

@@ -28,6 +28,7 @@ program test_export
   call test_markdown_metric_primary()
   call test_selected_csv_and_json()
   call test_command_names_exports()
+  call test_environment_exports()
   call test_unit_scaled_csv()
   call test_unit_scaled_markdown()
   call test_unit_scaled_report()
@@ -612,6 +613,77 @@ contains
                         'markdown unnamed display cell')
   end subroutine test_command_names_exports
 
+  subroutine test_environment_exports()
+    type(command_result_t), allocatable :: results(:), plain(:)
+    character(len=:), allocatable :: json_text, csv_text, md_text
+
+    allocate(results(2))
+    results(1)%command_text = 'true'
+    results(1)%name = 'A=1 B=two true'
+    results(1)%display_text = 'A=1 B=two true (x = 1)'
+    allocate(results(1)%environment(2))
+    results(1)%environment(1)%name = 'B'
+    results(1)%environment(1)%value = 'two'
+    results(1)%environment(2)%name = 'A'
+    results(1)%environment(2)%value = '1'
+    call set_metrics(results(1), [0.5_real64], &
+         0.5_real64, 0.0_real64, 0.5_real64, 0.5_real64, 0.5_real64)
+
+    results(2)%command_text = 'sleep 0.01'
+    results(2)%name = 'label'
+    results(2)%display_text = 'label'
+    allocate(results(2)%environment(1))
+    results(2)%environment(1)%name = 'A'
+    results(2)%environment(1)%value = 'x y'
+    call set_metrics(results(2), [0.4_real64], &
+         0.4_real64, 0.0_real64, 0.4_real64, 0.4_real64, 0.4_real64)
+
+    json_text = format_json(results, '2026-01-01T00:00:00Z', 'Linux', 'x86_64')
+    call check_contains(json_text, &
+         '"command": "true",' // achar(10) // &
+         '      "name": "A=1 B=two true",' // achar(10) // &
+         '      "measurements": [', &
+         'json environment-prefixed name follows command')
+    call check_contains(json_text, &
+         '      "environment": {' // achar(10) // &
+         '        "A": "1",' // achar(10) // &
+         '        "B": "two"' // achar(10) // &
+         '      },' // achar(10) // &
+         '      "summary": {', &
+         'json environment object sorted before summary')
+    call check_contains(json_text, &
+         '"command": "sleep 0.01",' // achar(10) // &
+         '      "name": "label",' // achar(10) // &
+         '      "measurements": [', &
+         'json explicit name with environment differs from command')
+    call check_int(count_occurrences(json_text, '      "environment": '), 2, &
+                   'json emits environment for both commands')
+
+    csv_text = format_csv(results)
+    call check_contains(csv_text, achar(10) // 'A=1 B=two true,s,', &
+                        'csv first column uses environment-prefixed base name')
+    call check_false_contains(csv_text, '(x = 1)', &
+                              'csv omits unused suffix')
+    call check_contains(csv_text, achar(10) // 'label,s,', &
+                        'csv explicit name without environment prefix')
+
+    md_text = format_markdown(results)
+    call check_contains(md_text, '| `A=1 B=two true (x = 1)` |', &
+                        'markdown uses environment display name with suffix')
+    call check_contains(md_text, '| `label` |', &
+                        'markdown explicit name omits environment prefix')
+
+    allocate(plain(1))
+    plain(1)%command_text = 'true'
+    call set_metrics(plain(1), [0.5_real64], &
+         0.5_real64, 0.0_real64, 0.5_real64, 0.5_real64, 0.5_real64)
+    json_text = format_json(plain, '2026-01-01T00:00:00Z', 'Linux', 'x86_64')
+    call check_false_contains(json_text, '"environment"', &
+                              'json omits environment when empty')
+    call check_false_contains(json_text, '"name"', &
+                              'json omits name when equal to command')
+  end subroutine test_environment_exports
+
   subroutine test_unit_scaled_csv()
     type(command_result_t), allocatable :: results(:)
     type(metric_selection_t), allocatable :: selection(:)
@@ -1059,6 +1131,16 @@ contains
     open(newunit=unit_number, file=path, status='old', iostat=ios)
     if (ios == 0) close(unit_number, status='delete', iostat=ios)
   end subroutine remove_file
+
+  subroutine check_false_contains(text, needle, label)
+    character(len=*), intent(in) :: text, needle, label
+    if (index(text, needle) == 0) then
+       write(output_unit, '(A)') 'ok: ' // label
+    else
+       write(error_unit, '(A,A,A,A,A)') 'FAIL: ', label, ' found [', needle, ']'
+       failures = failures + 1
+    end if
+  end subroutine check_false_contains
 
   subroutine check_eq(actual, expected, label)
     character(len=*), intent(in) :: actual, expected, label

@@ -77,6 +77,176 @@ def run_case(mode, show_output, fail_phase=None):
         print(f"ok: {mode} show={show_output} failure={fail_phase} ({len(events)} events)")
 
 
+def run_new_case():
+    with tempfile.TemporaryDirectory(prefix="hyperfart-policy-") as temp:
+        root = Path(temp)
+        input_file = root / "input.txt"
+        input_file.write_text("FILE-DATA\n", encoding="utf-8")
+        log = root / "events.jsonl"
+
+        # Input policies: FILE is reopened for each launch, null leaves stdin empty.
+        result = subprocess.run(
+            [binary, "--input", str(input_file), "-r", "2", command(log, "bench")],
+            text=True, capture_output=True, timeout=20)
+        assert result.returncode == 0, result.stderr
+        events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+        assert [e[2] for e in events] == ["FILE-DATA\n", "FILE-DATA\n"], events
+        log.unlink()
+        result = subprocess.run(
+            [binary, "--input", "null", "-r", "2", command(log, "bench")],
+            input="PARENT-STDIN\n", text=True, capture_output=True, timeout=20)
+        assert result.returncode == 0, result.stderr
+        events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+        assert [e[2] for e in events] == ["", ""], events
+
+        # Output policies for a single benchmark run.
+        log.unlink()
+        result = subprocess.run(
+            [binary, "--output=null", "-r", "1", command(log, "bench")],
+            text=True, capture_output=True, timeout=20)
+        assert result.returncode == 0
+        assert "CHILD_STDOUT_bench" not in result.stdout
+        assert "CHILD_STDERR_bench" not in result.stderr
+
+        result = subprocess.run(
+            [binary, "--output=pipe", "-r", "1", command(log, "bench")],
+            text=True, capture_output=True, timeout=20)
+        assert result.returncode == 0
+        assert "CHILD_STDOUT_bench" not in result.stdout
+        assert "CHILD_STDERR_bench" not in result.stderr
+
+        big = root / "bigout.py"
+        big.write_text("import sys\nsys.stdout.write('x' * 200000)\nsys.stdout.flush()\n",
+                       encoding="utf-8")
+        result = subprocess.run(
+            [binary, "--output=pipe", "-r", "1",
+             shlex.join([sys.executable, str(big)])],
+            text=True, capture_output=True, timeout=15)
+        assert result.returncode == 0, result.stderr
+        assert "xxxx" not in result.stdout
+
+        result = subprocess.run(
+            [binary, "--output=inherit", "-r", "1", command(log, "bench")],
+            text=True, capture_output=True, timeout=20)
+        assert result.returncode == 0
+        assert "CHILD_STDOUT_bench" in result.stdout
+        assert "CHILD_STDERR_bench" in result.stderr
+
+        captured = root / "captured.log"
+        result = subprocess.run(
+            [binary, "--output=./captured.log", "-r", "2", command(log, "bench")],
+            cwd=str(root), text=True, capture_output=True, timeout=20)
+        assert result.returncode == 0, result.stderr
+        assert captured.read_text(encoding="utf-8") == "CHILD_STDOUT_bench\n"
+        assert "CHILD_STDERR_bench" not in result.stderr
+
+        result = subprocess.run(
+            [binary, "--output=./one.log", "--output=./two.log", "-r", "1",
+             command(log, "one"), command(log, "two")],
+            cwd=str(root), text=True, capture_output=True, timeout=20)
+        assert result.returncode == 0, result.stderr
+        assert (root / "one.log").read_text(encoding="utf-8") == "CHILD_STDOUT_one\n"
+        assert (root / "two.log").read_text(encoding="utf-8") == "CHILD_STDOUT_two\n"
+
+        result = subprocess.run(
+            [binary, "--output=./captured.log", "-w", "1", "-r", "1",
+             "--setup", command(log, "setup"),
+             "--prepare", command(log, "prepare"),
+             "--conclude", command(log, "conclude"),
+             "--cleanup", command(log, "cleanup"),
+             command(log, "benchmark")],
+            cwd=str(root), text=True, capture_output=True, timeout=20)
+        assert result.returncode == 0, result.stderr
+        assert captured.read_text(encoding="utf-8") == "CHILD_STDOUT_cleanup\n"
+
+        # Shell calibration output stays suppressed even with inherit output.
+        shell = root / "shell-wrapper"
+        shell.write_text("#!/bin/sh\n"
+                         "if [ \"$2\" = '' ]; then\n"
+                         "  echo CALIBRATION_STDOUT\n"
+                         "  echo CALIBRATION_STDERR >&2\n"
+                         "fi\n"
+                         "exec /bin/sh \"$@\"\n", encoding="utf-8")
+        shell.chmod(0o755)
+        result = subprocess.run(
+            [binary, "--shell", str(shell), "--output=inherit", "-r", "1",
+             command(log, "bench")],
+            text=True, capture_output=True, timeout=25)
+        assert result.returncode == 0, result.stderr
+        assert "CALIBRATION_STDOUT" not in result.stdout
+        assert "CALIBRATION_STDERR" not in result.stderr
+        assert "CHILD_STDOUT_bench" in result.stdout
+        print("ok: input/output policies, pipe drain, per-launch recreation, calibration")
+
+
+def run_export_order_case():
+    with tempfile.TemporaryDirectory(prefix="hyperfart-order-") as temp:
+        root = Path(temp)
+
+        missing = subprocess.run(
+            [binary, "--input", "missing.txt", "-r", "1", "true"],
+            cwd=str(root), text=True, capture_output=True, timeout=20)
+        assert missing.returncode == 1
+        assert "Error: The file 'missing.txt' specified as '--input' does not exist" in missing.stderr
+
+        invalid = subprocess.run(
+            [binary, "--output", "foo", "-r", "1", "true"],
+            cwd=str(root), text=True, capture_output=True, timeout=20)
+        assert invalid.returncode == 1
+        assert "Unknown output policy 'foo'. Use './foo' to output to a file named 'foo'." in invalid.stderr
+
+        conflict = subprocess.run(
+            [binary, "--show-output", "--output", "null", "-r", "1", "true"],
+            cwd=str(root), text=True, capture_output=True, timeout=20)
+        assert conflict.returncode == 2
+        assert "the argument '--show-output' cannot be used with '--output <WHERE>'" in conflict.stderr
+
+        out = root / "setup.json"
+        setup = subprocess.run(
+            [binary, "-r", "1", "--setup", "exit 5", "--export-json", "setup.json", "true"],
+            cwd=str(root), text=True, capture_output=True, timeout=20)
+        assert setup.returncode == 1
+        assert "Command:" not in setup.stdout
+        assert out.exists() and out.read_text(encoding="utf-8") == ""
+
+        out = root / "cleanup.json"
+        cleanup = subprocess.run(
+            [binary, "-r", "1", "--cleanup", "exit 8", "--export-json", "cleanup.json",
+             "true"],
+            cwd=str(root), text=True, capture_output=True, timeout=20)
+        assert cleanup.returncode == 1
+        assert "Command: true" in cleanup.stdout
+        assert "The cleanup command failed" in cleanup.stderr
+        assert out.exists() and out.read_text(encoding="utf-8") == ""
+
+        out = root / "earlier.json"
+        later = subprocess.run(
+            [binary, "-r", "1", "--export-json", "earlier.json",
+             "--export-csv", "missing/out.csv", "true"],
+            cwd=str(root), text=True, capture_output=True, timeout=20)
+        assert later.returncode == 1
+        assert "Could not create export file 'missing/out.csv'" in later.stderr
+        assert out.exists() and out.read_text(encoding="utf-8") == ""
+
+        guard_out = root / "guard.json"
+        guard = subprocess.run(
+            [binary, "-r", "1", "--export-json", "guard.json", "true && true"],
+            cwd=str(root), text=True, capture_output=True, timeout=20)
+        assert guard.returncode == 1
+        assert not guard_out.exists()
+
+        later_cmd = subprocess.run(
+            [binary, "-r", "1", "true", "false"],
+            cwd=str(root), text=True, capture_output=True, timeout=20)
+        assert later_cmd.returncode == 1
+        assert "Command: true" in later_cmd.stdout
+        assert "Command: false" not in later_cmd.stdout
+        print("ok: policy diagnostics, export creation timing, and report before cleanup")
+
+
+run_new_case()
+run_export_order_case()
+
 for mode in ("direct", "shell"):
     for show in (False, True):
         for phase in (None, "setup", "prepare", "benchmark", "conclude", "cleanup"):

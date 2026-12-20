@@ -13,7 +13,7 @@ end module test_posix_alarm_mod
 
 program test_posix
   use, intrinsic :: iso_c_binding, only: c_int, c_funptr, c_funloc, c_null_funptr
-  use, intrinsic :: iso_fortran_env, only: real64, output_unit, error_unit
+  use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit, error_unit
   use tokenizer_mod, only: string_t, tokenize
   use posix_mod, only: monotonic_seconds, spawn_command, decode_wait_status, &
                        prepared_command_t, prepare_command, run_prepared_command, &
@@ -23,6 +23,8 @@ program test_posix
   implicit none
 
   integer(c_int), parameter :: sigalrm = 14_c_int
+  integer, parameter :: child_input_null = 0, child_input_file = 1
+  integer, parameter :: child_output_pipe = 1, child_output_file = 3
   integer :: failures
   real(real64) :: t1, t2, elapsed
   real(real64) :: user_time, system_time, max_rss, ein_user, ein_system, ein_rss
@@ -30,10 +32,11 @@ program test_posix
   integer :: exit_code, term_signal, spawn_status
   integer :: child_exit_code, env_status, env_index
   integer :: fd_index, repeat_index
-  logical :: fd_before(0:1023), fds_unchanged
+  logical :: fd_before(0:1023), fds_unchanged, restore_present
   integer(c_int) :: rc_sigint
   type(c_funptr) :: previous_handler
   character(len=:), allocatable :: message, env_value, long_value
+  character(len=:), allocatable :: input_path, output_path, file_text, restore_value
   character(len=64) :: env_name
   type(string_t), allocatable :: tokens(:)
   type(prepared_command_t) :: prepared, prepared_second
@@ -72,7 +75,7 @@ program test_posix
   end do
   call tokenize('/nonexistent-hyperfart-stream-test', tokens, spawn_status, message)
   do repeat_index = 1, 20
-     call prepare_command(tokens, prepared, spawn_status, message, .false.)
+     call prepare_command(tokens, prepared, spawn_status, message)
      call check_int(spawn_status, 0, 'stream actions: prepare missing command')
      call run_prepared_command(prepared, spawn_status, message)
      call check_int(spawn_status, 1, 'stream actions: missing command fails')
@@ -286,6 +289,80 @@ program test_posix
   call release_command(prepared)
   call release_command(prepared_second)
 
+  ! Randomized offset is present on each launch and restored in the parent.
+  call set_process_environment('HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET', &
+                               'parent-sentinel', env_status)
+  call check_int(env_status, 0, 'offset: set parent sentinel')
+  call tokenize("sh -c 'v=$HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET; " // &
+                "case ""$v"" in *[!X]*) exit 9;; esac; test ${#v} -lt 4096'", &
+                tokens, spawn_status, message)
+  call check_int(spawn_status, 0, 'offset: tokenize offset check')
+  call prepare_command(tokens, prepared, spawn_status, message)
+  call check_int(spawn_status, 0, 'offset: prepare offset check')
+  call run_prepared_command(prepared, spawn_status, message)
+  call check_int(spawn_status, 0, 'offset: child sees X-only offset under 4096')
+  call get_process_environment('HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET', &
+                               restore_value, restore_present)
+  call check_true(restore_present, 'offset: parent sentinel still present')
+  call check_true(restore_value == 'parent-sentinel', &
+                  'offset: parent sentinel value restored')
+  call unset_process_environment('HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET', env_status)
+  call check_int(env_status, 0, 'offset: unset parent value')
+  call run_prepared_command(prepared, spawn_status, message)
+  call check_int(spawn_status, 0, 'offset: child sees offset with parent unset')
+  call get_process_environment('HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET', &
+                               restore_value, restore_present)
+  call check_true(.not. restore_present, 'offset: parent stays unset after launch')
+  call release_command(prepared)
+
+  ! Per-launch input reopen and output file truncation.
+  input_path = temp_path('posix-input.txt')
+  output_path = temp_path('posix-output.txt')
+  open(newunit=env_index, file=input_path, status='replace', action='write', &
+       iostat=env_status)
+  call check_int(env_status, 0, 'policy: create input file')
+  write(env_index, '(A)') 'POSIX-INPUT'
+  close(env_index)
+  call tokenize('cat', tokens, spawn_status, message)
+  call check_int(spawn_status, 0, 'policy: tokenize cat')
+  call prepare_command(tokens, prepared, spawn_status, message, &
+                       child_input_file, input_path, child_output_file, output_path)
+  call check_int(spawn_status, 0, 'policy: prepare cat with file policies')
+  call run_prepared_command(prepared, spawn_status, message)
+  call check_int(spawn_status, 0, 'policy: file run 1 exits 0')
+  call run_prepared_command(prepared, spawn_status, message)
+  call check_int(spawn_status, 0, 'policy: file run 2 exits 0')
+  call read_text_file(output_path, file_text, env_updates_ok)
+  call check_true(env_updates_ok, 'policy: output file readable')
+  call check_true(file_text == 'POSIX-INPUT' // achar(10), &
+                  'policy: each launch reopened input and truncated output')
+  call release_command(prepared)
+
+  ! Pipe output is drained before wait4 even for a large payload.
+  call tokenize("sh -c 'yes x | head -c 200000'", tokens, spawn_status, message)
+  call check_int(spawn_status, 0, 'policy: tokenize large pipe writer')
+  call prepare_command(tokens, prepared, spawn_status, message, &
+                       child_input_null, '', child_output_pipe, '')
+  call check_int(spawn_status, 0, 'policy: prepare large pipe writer')
+  call run_prepared_command(prepared, spawn_status, message)
+  call check_int(spawn_status, 0, 'policy: pipe drains large payload')
+  call release_command(prepared)
+
+  ! File-open failure is reported as an I/O launch failure (status 2).
+  call tokenize('true', tokens, spawn_status, message)
+  call prepare_command(tokens, prepared, spawn_status, message, &
+                       child_input_null, '', child_output_file, &
+                       '/nonexistent-hyperfart-dir/out.txt')
+  call check_int(spawn_status, 0, 'policy: prepare output-open failure command')
+  call run_prepared_command(prepared, spawn_status, message)
+  call check_int(spawn_status, 2, 'policy: output open failure status 2')
+  call check_true(index(message, 'No such file or directory (os error 2)') > 0, &
+                  'policy: output open failure os error message')
+  call release_command(prepared)
+
+  call remove_path(input_path)
+  call remove_path(output_path)
+
   call tokenize('sleep 0.2', tokens, spawn_status, message)
   call check_int(spawn_status, 0, 'EINTR: tokenize sleep 0.2')
   call prepare_command(tokens, prepared, spawn_status, message)
@@ -321,6 +398,63 @@ program test_posix
   write(output_unit, '(A)') 'passed: posix layer'
 
 contains
+
+  function temp_path(name) result(path)
+    character(len=*), intent(in) :: name
+    character(len=:), allocatable :: path
+    character(len=256) :: tmpdir
+    integer :: length, status
+
+    call get_environment_variable('TMPDIR', tmpdir, length=length, status=status)
+    if (status == 0 .and. length > 0) then
+       path = tmpdir(1:length) // '/hyperfart-' // name
+    else
+       path = '/tmp/hyperfart-' // name
+    end if
+  end function temp_path
+
+  subroutine read_text_file(path, text, ok)
+    character(len=*), intent(in) :: path
+    character(len=:), allocatable, intent(out) :: text
+    logical, intent(out) :: ok
+    integer :: unit_number, ios
+    integer(int64) :: file_size
+
+    text = ''
+    ok = .false.
+    open(newunit=unit_number, file=path, status='old', action='read', &
+         access='stream', form='unformatted', iostat=ios)
+    if (ios /= 0) return
+    inquire(unit=unit_number, size=file_size)
+    if (file_size < 0_int64) then
+       close(unit_number)
+       return
+    end if
+    if (allocated(text)) deallocate(text)
+    allocate(character(len=int(file_size)) :: text)
+    if (file_size > 0_int64) then
+       read(unit_number, iostat=ios) text
+       if (ios /= 0) then
+          close(unit_number)
+          text = ''
+          return
+       end if
+    end if
+    close(unit_number, iostat=ios)
+    if (ios /= 0) then
+       text = ''
+       return
+    end if
+    ok = .true.
+  end subroutine read_text_file
+
+  subroutine remove_path(path)
+    character(len=*), intent(in) :: path
+    integer :: unit_number, ios
+
+    open(newunit=unit_number, file=path, status='old', iostat=ios)
+    if (ios == 0) close(unit_number, status='delete', iostat=ios)
+  end subroutine remove_path
 
   subroutine check_int(actual, expected, label)
     integer, intent(in) :: actual, expected

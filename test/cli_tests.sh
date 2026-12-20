@@ -493,10 +493,37 @@ mkdir "$fresh"
 "$BIN" --runs 1 --export-json "$fresh/out.json" --export-csv "$fresh/out.csv" \
     --export-markdown "$fresh/out.md" 'false' >/dev/null 2>"$tmpdir/false.err"
 false_rc=$?
-if [ "$false_rc" -eq 1 ] && [ -s "$tmpdir/false.err" ] && [ -z "$(ls -A "$fresh")" ]; then
-    pass "failing command leaves no export files"
+if [ "$false_rc" -eq 1 ] && [ -s "$tmpdir/false.err" ] && \
+   [ -f "$fresh/out.json" ] && [ ! -s "$fresh/out.json" ] && \
+   [ -f "$fresh/out.csv" ] && [ ! -s "$fresh/out.csv" ] && \
+   [ -f "$fresh/out.md" ] && [ ! -s "$fresh/out.md" ]; then
+    pass "failing command leaves empty export files"
 else
-    fail "failing command leaves no export files (exit $false_rc)"
+    fail "failing command leaves empty export files (exit $false_rc)"
+fi
+
+invalid_direct_json="$tmpdir/direct-invalid.json"
+invalid_direct_err=$("$BIN" --export-json "$invalid_direct_json" -r 1 \
+    "echo 'unterminated" 2>&1 >/dev/null)
+invalid_direct_rc=$?
+if [ "$invalid_direct_rc" -eq 1 ] && \
+   printf '%s\n' "$invalid_direct_err" | grep -Fq "Failed to parse command" && \
+   [ -f "$invalid_direct_json" ] && [ ! -s "$invalid_direct_json" ]; then
+    pass "direct tokenization failure leaves empty export file"
+else
+    fail "direct tokenization failure leaves empty export file (exit $invalid_direct_rc)"
+fi
+
+empty_direct_json="$tmpdir/direct-empty.json"
+empty_direct_err=$("$BIN" --export-json "$empty_direct_json" -r 1 '   ' \
+    2>&1 >/dev/null)
+empty_direct_rc=$?
+if [ "$empty_direct_rc" -eq 1 ] && \
+   [ "$empty_direct_err" = "Error: Can not execute empty command" ] && \
+   [ -f "$empty_direct_json" ] && [ ! -s "$empty_direct_json" ]; then
+    pass "whitespace-only direct command leaves empty export file"
+else
+    fail "whitespace-only direct command leaves empty export file (exit $empty_direct_rc)"
 fi
 
 # shell mode checks
@@ -1237,11 +1264,11 @@ prep_fail_out=$("$BIN" --prepare 'false' --runs 1 --export-json "$prep_fail_json
     'true' 2>"$tmpdir/prep-fail.err")
 prep_fail_rc=$?
 if [ "$prep_fail_rc" -eq 1 ] && [ -z "$prep_fail_out" ] && \
-   [ ! -e "$prep_fail_json" ] && \
+   [ -f "$prep_fail_json" ] && [ ! -s "$prep_fail_json" ] && \
    grep -Fq "Error: The preparation command failed: Command 'false' terminated with non-zero exit code 1" "$tmpdir/prep-fail.err"; then
-    pass "prepare failure exits 1 with diagnostic and no report or export"
+    pass "prepare failure exits 1 with diagnostic, no report, and empty export file"
 else
-    fail "prepare failure exits 1 with diagnostic and no report or export (exit $prep_fail_rc)"
+    fail "prepare failure exits 1 with diagnostic, no report, and empty export file (exit $prep_fail_rc)"
 fi
 
 prep_list_file="$tmpdir/prep-list"
@@ -1693,39 +1720,39 @@ fail_setup_json="$tmpdir/fail-setup.json"
 fail_setup_out=$("$BIN" --setup 'false' --runs 1 --export-json "$fail_setup_json" \
     'true' 2>"$tmpdir/fail-setup.err")
 fail_setup_rc=$?
-if [ "$fail_setup_rc" -eq 1 ] && [ ! -e "$fail_setup_json" ] && \
+if [ "$fail_setup_rc" -eq 1 ] && [ -f "$fail_setup_json" ] && [ ! -s "$fail_setup_json" ] && \
    ! printf '%s\n' "$fail_setup_out" | grep -Fq 'Command:' && \
    grep -Fq "Error: The setup command failed: Command 'false' terminated with non-zero exit code 1" \
        "$tmpdir/fail-setup.err"; then
-    pass "setup failure exits 1 with message and no report or export"
+    pass "setup failure exits 1 with message, no report, and empty export file"
 else
-    fail "setup failure exits 1 with message and no report or export (exit $fail_setup_rc)"
+    fail "setup failure exits 1 with message, no report, and empty export file (exit $fail_setup_rc)"
 fi
 
 fail_conclude_json="$tmpdir/fail-conclude.json"
 fail_conclude_out=$("$BIN" --conclude 'false' --warmup 1 --runs 1 \
     --export-json "$fail_conclude_json" 'true' 2>"$tmpdir/fail-conclude.err")
 fail_conclude_rc=$?
-if [ "$fail_conclude_rc" -eq 1 ] && [ ! -e "$fail_conclude_json" ] && \
+if [ "$fail_conclude_rc" -eq 1 ] && [ -f "$fail_conclude_json" ] && [ ! -s "$fail_conclude_json" ] && \
    ! printf '%s\n' "$fail_conclude_out" | grep -Fq 'Command:' && \
    grep -Fq "Error: The conclusion command failed: Command 'false' terminated with non-zero exit code 1" \
        "$tmpdir/fail-conclude.err"; then
-    pass "conclusion failure exits 1 with message and no report or export"
+    pass "conclusion failure exits 1 with message, no report, and empty export file"
 else
-    fail "conclusion failure exits 1 with message and no report or export (exit $fail_conclude_rc)"
+    fail "conclusion failure exits 1 with message, no report, and empty export file (exit $fail_conclude_rc)"
 fi
 
 fail_cleanup_json="$tmpdir/fail-cleanup.json"
 fail_cleanup_out=$("$BIN" --cleanup 'false' --runs 1 --export-json "$fail_cleanup_json" \
     'true' 2>"$tmpdir/fail-cleanup.err")
 fail_cleanup_rc=$?
-if [ "$fail_cleanup_rc" -eq 1 ] && [ ! -e "$fail_cleanup_json" ] && \
-   ! printf '%s\n' "$fail_cleanup_out" | grep -Fq 'Command:' && \
+if [ "$fail_cleanup_rc" -eq 1 ] && [ -f "$fail_cleanup_json" ] && [ ! -s "$fail_cleanup_json" ] && \
+   printf '%s\n' "$fail_cleanup_out" | grep -Fq 'Command: true' && \
    grep -Fq "Error: The cleanup command failed: Command 'false' terminated with non-zero exit code 1" \
        "$tmpdir/fail-cleanup.err"; then
-    pass "cleanup failure exits 1 with message and no report or export"
+    pass "cleanup failure prints report, leaves empty export file, and exits 1"
 else
-    fail "cleanup failure exits 1 with message and no report or export (exit $fail_cleanup_rc)"
+    fail "cleanup failure prints report, leaves empty export file, and exits 1 (exit $fail_cleanup_rc)"
 fi
 
 fail_ignore_err=$("$BIN" -i --conclude 'false' --runs 1 'true' 2>&1 >/dev/null)
@@ -2763,12 +2790,12 @@ else
 fi
 if printf '%s\n' "$short_help_out" | grep -Fq -- '--min-runs' || \
    printf '%s\n' "$short_help_out" | grep -Fq -- '--style' || \
-   printf '%s\n' "$short_help_out" | grep -Fq -- '--input' || \
-   printf '%s\n' "$short_help_out" | grep -Fq -- '--output' || \
-   printf '%s\n' "$short_help_out" | grep -Fq -- '--export-asciidoc'; then
-    fail "help lists only accepted increment 3a options"
+   printf '%s\n' "$short_help_out" | grep -Fq -- '--export-asciidoc' || \
+   ! printf '%s\n' "$short_help_out" | grep -Fq -- '--output <WHERE>' || \
+   ! printf '%s\n' "$short_help_out" | grep -Fq -- '--input <WHERE>'; then
+    fail "help lists implemented options and omits later options"
 else
-    pass "help lists only accepted increment 3a options"
+    pass "help lists implemented options and omits later options"
 fi
 
 "$BIN" -r 10 -- true >/dev/null 2>&1
@@ -2974,6 +3001,192 @@ then
     pass "12-decimal parameter scan accepted as documented compatibility exception"
 else
     fail "12-decimal parameter scan accepted as documented compatibility exception (exit $tiny_rc)"
+fi
+
+# increment 1 child policy, environment display, and export checks
+input_err=$("$BIN" --input missing-file-xyz -r 1 true 2>&1 >/dev/null)
+input_rc=$?
+if [ "$input_rc" -eq 1 ] && \
+   [ "$input_err" = "Error: The file 'missing-file-xyz' specified as '--input' does not exist" ]; then
+    pass "--input missing file exits 1 with reference diagnostic"
+else
+    fail "--input missing file exits 1 with reference diagnostic (exit $input_rc)"
+fi
+input_eq_err=$("$BIN" --input=missing-file-xyz -r 1 true 2>&1 >/dev/null)
+input_eq_rc=$?
+if [ "$input_eq_rc" -eq 1 ] && \
+   [ "$input_eq_err" = "Error: The file 'missing-file-xyz' specified as '--input' does not exist" ]; then
+    pass "--input= missing file exits 1 with reference diagnostic"
+else
+    fail "--input= missing file exits 1 with reference diagnostic (exit $input_eq_rc)"
+fi
+output_bad_err=$("$BIN" --output foo -r 1 true 2>&1 >/dev/null)
+output_bad_rc=$?
+if [ "$output_bad_rc" -eq 1 ] && \
+   [ "$output_bad_err" = "Error: Unknown output policy 'foo'. Use './foo' to output to a file named 'foo'." ]; then
+    pass "--output single-component path exits 1 with reference diagnostic"
+else
+    fail "--output single-component path exits 1 with reference diagnostic (exit $output_bad_rc)"
+fi
+output_count_err=$("$BIN" --output null --output null -r 1 true true true 2>&1 >/dev/null)
+output_count_rc=$?
+if [ "$output_count_rc" -eq 1 ] && \
+   printf '%s\n' "$output_count_err" | grep -Fq "The '--output' option has to be provided just once or N times, where N=3"; then
+    pass "--output count mismatch exits 1 with reference diagnostic"
+else
+    fail "--output count mismatch exits 1 with reference diagnostic (exit $output_count_rc)"
+fi
+conflict_output_err=$("$BIN" --show-output --output null -r 1 true 2>&1 >/dev/null)
+conflict_output_rc=$?
+if [ "$conflict_output_rc" -eq 2 ] && \
+   printf '%s\n' "$conflict_output_err" | grep -Fq "error: the argument '--show-output' cannot be used with '--output <WHERE>'"; then
+    pass "--show-output conflicts with --output with exit 2"
+else
+    fail "--show-output conflicts with --output with exit 2 (exit $conflict_output_rc)"
+fi
+repeated_input_err=$("$BIN" --input null --input null -r 1 true 2>&1 >/dev/null)
+repeated_input_rc=$?
+if [ "$repeated_input_rc" -eq 2 ] && \
+   printf '%s\n' "$repeated_input_err" | grep -Fq "the argument '--input <WHERE>' cannot be used multiple times"; then
+    pass "repeated --input exits 2 with reference diagnostic"
+else
+    fail "repeated --input exits 2 with reference diagnostic (exit $repeated_input_rc)"
+fi
+missing_output_err=$("$BIN" --output 2>&1 >/dev/null)
+missing_output_rc=$?
+if [ "$missing_output_rc" -eq 2 ] && \
+   printf '%s\n' "$missing_output_err" | grep -Fq "a value is required for '--output <WHERE>'"; then
+    pass "missing --output value exits 2"
+else
+    fail "missing --output value exits 2 (exit $missing_output_rc)"
+fi
+
+out_input_file="$tmpdir/cli-input.txt"
+printf 'CLI-INPUT' > "$out_input_file"
+input_read_out=$("$BIN" --input "$out_input_file" --show-output -r 1 cat 2>/dev/null)
+input_read_rc=$?
+if [ "$input_read_rc" -eq 0 ] && printf '%s\n' "$input_read_out" | grep -Fq 'CLI-INPUT'; then
+    pass "--input FILE feeds each child from the file"
+else
+    fail "--input FILE feeds each child from the file (exit $input_read_rc)"
+fi
+out_policy_file="$tmpdir/cli-captured.log"
+"$BIN" "--output=$out_policy_file" -r 1 'echo CLI-FIRST' >/dev/null 2>&1
+out_policy_rc=$?
+"$BIN" "--output=$out_policy_file" -r 1 'echo CLI-SECOND' >/dev/null 2>&1
+out_policy_rc2=$?
+if [ "$out_policy_rc" -eq 0 ] && [ "$out_policy_rc2" -eq 0 ] && \
+   [ "$(cat "$out_policy_file")" = "CLI-SECOND" ]; then
+    pass "--output FILE captures stdout and truncates per launch"
+else
+    fail "--output FILE captures stdout and truncates per launch (exit $out_policy_rc/$out_policy_rc2)"
+fi
+cat > "$tmpdir/emit-pipe" <<'SH'
+#!/bin/sh
+printf 'PIPE-MARKER\n'
+SH
+chmod +x "$tmpdir/emit-pipe"
+pipe_out=$("$BIN" --output=pipe -r 1 "$tmpdir/emit-pipe" 2>/dev/null)
+pipe_rc=$?
+if [ "$pipe_rc" -eq 0 ] && ! printf '%s\n' "$pipe_out" | grep -Fq 'PIPE-MARKER'; then
+    pass "--output=pipe drains and discards stdout"
+else
+    fail "--output=pipe drains and discards stdout (exit $pipe_rc)"
+fi
+cat > "$tmpdir/emit-inherit" <<'SH'
+#!/bin/sh
+printf 'INHERIT-MARKER\n'
+SH
+chmod +x "$tmpdir/emit-inherit"
+inherit_out=$("$BIN" --output=inherit -r 1 "$tmpdir/emit-inherit" 2>/dev/null)
+inherit_rc=$?
+if [ "$inherit_rc" -eq 0 ] && printf '%s\n' "$inherit_out" | grep -Fq 'INHERIT-MARKER'; then
+    pass "--output=inherit passes child stdout through"
+else
+    fail "--output=inherit passes child stdout through (exit $inherit_rc)"
+fi
+cat > "$tmpdir/emit-one" <<'SH'
+#!/bin/sh
+printf 'ONE'
+SH
+cat > "$tmpdir/emit-two" <<'SH'
+#!/bin/sh
+printf 'TWO'
+SH
+chmod +x "$tmpdir/emit-one" "$tmpdir/emit-two"
+per_cmd_one="$tmpdir/per-one.log"
+per_cmd_two="$tmpdir/per-two.log"
+"$BIN" "--output=$per_cmd_one" "--output=$per_cmd_two" -r 1 "$tmpdir/emit-one" "$tmpdir/emit-two" >/dev/null 2>&1
+per_cmd_rc=$?
+if [ "$per_cmd_rc" -eq 0 ] && [ "$(cat "$per_cmd_one")" = "ONE" ] && \
+   [ "$(cat "$per_cmd_two")" = "TWO" ]; then
+    pass "per-command --output policies apply to each command"
+else
+    fail "per-command --output policies apply to each command (exit $per_cmd_rc)"
+fi
+
+env_json="$tmpdir/env-display.json"
+"$BIN" -r 1 --env 'A=1 PROBE_B=two' --export-json "$env_json" true >/dev/null 2>&1
+env_json_rc=$?
+if [ "$env_json_rc" -eq 0 ] && python3 - "$env_json" <<'PY'
+import json
+import sys
+raw = open(sys.argv[1], encoding='utf-8').read()
+doc = json.loads(raw)
+result = doc['results'][0]
+if result['command'] != 'true':
+    raise SystemExit('json command differs')
+if result.get('name') != 'A=1 PROBE_B=two true':
+    raise SystemExit('json environment name differs: %r' % (result.get('name'),))
+if result.get('environment') != {'A': '1', 'PROBE_B': 'two'}:
+    raise SystemExit('json environment object differs: %r' % (result.get('environment'),))
+if '"environment": {\n        "A": "1",\n        "PROBE_B": "two"\n      },' not in raw:
+    raise SystemExit('json environment object order differs')
+if doc['metadata'].get('hyperfart_version') != '0.1.0' or doc['schema_version'] != 2:
+    raise SystemExit('json metadata changed unexpectedly')
+PY
+then
+    pass "JSON environment object, name, and metadata unchanged"
+else
+    fail "JSON environment object, name, and metadata unchanged (exit $env_json_rc)"
+fi
+env_md="$tmpdir/env-display.md"
+"$BIN" -L x 1,2 --env 'PROBE_A={x}' -r 5 --export-markdown "$env_md" 'sleep 0.02' >/dev/null 2>&1
+env_md_rc=$?
+env_md_fixed="$tmpdir/env-display-fixed.md"
+"$BIN" -L x 1,2 --env 'PROBE_A=fixed' -r 5 --export-markdown "$env_md_fixed" 'sleep 0.02' >/dev/null 2>&1
+env_md_fixed_rc=$?
+if [ "$env_md_rc" -eq 0 ] && [ "$env_md_fixed_rc" -eq 0 ] && \
+   python3 - "$env_md" "$env_md_fixed" <<'PY'
+import sys
+used = open(sys.argv[1], encoding='utf-8').read()
+fixed = open(sys.argv[2], encoding='utf-8').read()
+if '| `PROBE_A=1 sleep 0.02` |' not in used or '(x = 1)' in used:
+    raise SystemExit('env placeholder markdown differs: %r' % (used,))
+if '| `PROBE_A=fixed sleep 0.02 (x = 1)` |' not in fixed:
+    raise SystemExit('fixed env markdown differs: %r' % (fixed,))
+PY
+then
+    pass "environment-prefixed display names and unused placeholder detection"
+else
+    fail "environment-prefixed display names and unused placeholder detection (exit $env_md_rc/$env_md_fixed_rc)"
+fi
+early_json="$tmpdir/early.json"
+early_err=$("$BIN" --export-json "$early_json" --export-csv "$tmpdir/missing/out.csv" -r 1 true 2>&1 >/dev/null)
+early_rc=$?
+if [ "$early_rc" -eq 1 ] && [ -f "$early_json" ] && [ ! -s "$early_json" ] && \
+   printf '%s\n' "$early_err" | grep -Fq "Could not create export file"; then
+    pass "later exporter failure leaves earlier export file truncated"
+else
+    fail "later exporter failure leaves earlier export file truncated (exit $early_rc)"
+fi
+later_out=$("$BIN" -r 1 true false 2>/dev/null)
+later_rc=$?
+if [ "$later_rc" -eq 1 ] && printf '%s\n' "$later_out" | grep -Fq 'Command: true' && \
+   ! printf '%s\n' "$later_out" | grep -Fq 'Command: false'; then
+    pass "later command failure leaves earlier report printed"
+else
+    fail "later command failure leaves earlier report printed (exit $later_rc)"
 fi
 
 if [ "$failures" -gt 0 ]; then

@@ -2,7 +2,7 @@ module export_mod
   use, intrinsic :: iso_c_binding
   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   use, intrinsic :: iso_fortran_env, only: real64, int64
-  use report_mod, only: command_result_t
+  use report_mod, only: command_result_t, env_pair_t
   use metrics_mod, only: metric_count, metric_wall_clock, metric_cpu, metric_user, &
                          metric_system, metric_memory_peak_resident, metric_selection_t, &
                          metric_name, metric_label, metric_json_unit, &
@@ -16,7 +16,7 @@ module export_mod
   private
   public :: json_escape, csv_field, format_number, format_utc, &
             markdown_command, format_json, format_csv, format_markdown, current_epoch, &
-            write_json_export, write_csv_export, write_markdown_export
+            create_export_file, write_json_export, write_csv_export, write_markdown_export
 
   integer, parameter :: json_chunk_size = 65536
   integer, parameter :: json_metric_order(metric_count) = [ &
@@ -79,6 +79,35 @@ contains
     has = .false.
     if (allocated(result%parameters)) has = size(result%parameters) > 0
   end function result_has_parameters
+
+  pure function result_has_environment(result) result(has)
+    type(command_result_t), intent(in) :: result
+    logical :: has
+
+    has = .false.
+    if (allocated(result%environment)) has = size(result%environment) > 0
+  end function result_has_environment
+
+  pure function sorted_env_order(env) result(order)
+    type(env_pair_t), intent(in) :: env(:)
+    integer, allocatable :: order(:)
+    integer :: i, j, key
+
+    allocate(order(size(env)))
+    do i = 1, size(env)
+       order(i) = i
+    end do
+    do i = 2, size(order)
+       key = order(i)
+       j = i - 1
+       do while (j >= 1)
+          if (env(order(j))%name <= env(key)%name) exit
+          order(j + 1) = order(j)
+          j = j - 1
+       end do
+       order(j + 1) = key
+    end do
+  end function sorted_env_order
 
   pure subroutine find_parameter(params, name, value, found)
     type(parameter_value_t), intent(in) :: params(:)
@@ -822,7 +851,7 @@ contains
   pure subroutine append_json_result_end(builder, result)
     type(string_builder_t), intent(inout) :: builder
     type(command_result_t), intent(in) :: result
-    integer, allocatable :: order(:)
+    integer, allocatable :: order(:), env_order(:)
     integer :: k, param_index, count, metric
 
     count = result_run_count(result)
@@ -851,16 +880,33 @@ contains
           call sb_append(builder, '        }')
        end do
        call sb_append_char(builder, achar(10))
-       call sb_append(builder, '      },')
-       call sb_append_char(builder, achar(10))
-       call sb_append(builder, '      "summary": {')
-       call sb_append_char(builder, achar(10))
-    else
+       call sb_append(builder, '      }')
+    end if
+    if (result_has_environment(result)) then
+       env_order = sorted_env_order(result%environment)
        call sb_append(builder, ',')
        call sb_append_char(builder, achar(10))
-       call sb_append(builder, '      "summary": {')
+       call sb_append(builder, '      "environment": {')
        call sb_append_char(builder, achar(10))
+       do k = 1, size(env_order)
+          if (k > 1) then
+             call sb_append_char(builder, ',')
+             call sb_append_char(builder, achar(10))
+          end if
+          param_index = env_order(k)
+          call sb_append(builder, '        "')
+          call sb_append(builder, json_escape(result%environment(param_index)%name))
+          call sb_append(builder, '": "')
+          call sb_append(builder, json_escape(result%environment(param_index)%value))
+          call sb_append(builder, '"')
+       end do
+       call sb_append_char(builder, achar(10))
+       call sb_append(builder, '      }')
     end if
+    call sb_append(builder, ',')
+    call sb_append_char(builder, achar(10))
+    call sb_append(builder, '      "summary": {')
+    call sb_append_char(builder, achar(10))
     do k = 1, metric_count
        metric = json_metric_order(k)
        call sb_append(builder, '        "' // metric_name(metric) // '": {')
@@ -1017,6 +1063,17 @@ contains
     end if
     call finish_export_stream(stream, path, status_code, message)
   end subroutine write_json_file
+
+  subroutine create_export_file(path, status_code, message)
+    character(len=*), intent(in) :: path
+    integer, intent(out) :: status_code
+    character(len=:), allocatable, intent(out) :: message
+    type(c_ptr) :: stream
+
+    call open_export_stream(path, stream, status_code, message)
+    if (status_code /= 0) return
+    call close_export_stream(stream)
+  end subroutine create_export_file
 
   subroutine write_json_export(results, start_epoch, path, status_code, message, primary)
     type(command_result_t), intent(in) :: results(:)

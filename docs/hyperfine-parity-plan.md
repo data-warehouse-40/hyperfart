@@ -28,6 +28,16 @@ The increment 3a implementation baseline is commit
 exited 0 at that baseline. Increment 3a changes the parsing, validation, exit
 policy, diagnostics, signal mapping, and parameter edge cases described below.
 
+The increment 1 baseline is commit
+`41b3a80ed6be9cfff559b9bc6444545024079734` (main after the increment 3a squash
+merge `c5a2ddb662849a04c5076eb66ed7404743d39017` and a ledger commit);
+`make clean && make build && make test` exited 0 at that baseline in a clean
+archive. The baseline differential report recorded 160 `match`, 143 `diverge`,
+0 `nondeterministic`, and 4 `unavailable`. Increment 1 changes child input and
+output policies, randomized environment offset, environment display names and
+placeholder-based parameter use, export file creation timing, and
+report-before-cleanup ordering as described below.
+
 The direction remains to match parity first and then add scientifically
 grounded capabilities. Hyperfart retains its confidence intervals and Cohen's
 d. Their exact presentation is an open decision, not an opt-in removal.
@@ -114,25 +124,27 @@ status compare the fields listed in each probe's `focus`; variation in other
 recorded fields remains under `unfocused_repeat_differences`. The report
 records this scope in its metadata.
 
-The increment 3a audit result is 307 probes: 160 `match`, 143 `diverge`, 0
-`nondeterministic`, and 4 `unavailable`. The initial audit before increment 3a
-recorded 108 `match`, 195 `diverge`, 0 `nondeterministic`, and 4 `unavailable`;
-52 probes moved from divergent to matching in this increment. The remaining
-divergences belong to the identity substitution, the unchanged warning policy,
-later increments, and the documented 12-decimal parameter-scan exception.
+The increment 1 audit result is 307 probes: 184 `match`, 119 `diverge`, 0
+`nondeterministic`, and 4 `unavailable`. The previous increment 3a report
+recorded 160 `match`, 143 `diverge`, 0 `nondeterministic`, and 4 `unavailable`;
+24 probes moved from divergent to matching in increment 1. A repeat full run
+produced the same statuses. The remaining divergences belong to the identity
+substitution, the unchanged warning policy, retained console report layout,
+the deferred intermediate export-write split, later increments, and the
+documented 12-decimal parameter-scan exception.
 
 | Area | Probes | Match | Diverge | Unavailable |
 | --- | ---: | ---: | ---: | ---: |
-| CLI surface and parsing (`cli`) | 55 | 18 | 37 | 0 |
-| Exits and diagnostics (`exits`) | 51 | 33 | 18 | 0 |
-| Child streams (`streams`) | 16 | 7 | 9 | 0 |
-| Iteration environment (`iteration`) | 11 | 8 | 3 | 0 |
-| Lifecycle commands (`lifecycle`) | 15 | 12 | 3 | 0 |
+| CLI surface and parsing (`cli`) | 55 | 19 | 36 | 0 |
+| Exits and diagnostics (`exits`) | 51 | 39 | 12 | 0 |
+| Child streams (`streams`) | 16 | 16 | 0 | 0 |
+| Iteration environment (`iteration`) | 11 | 11 | 0 | 0 |
+| Lifecycle commands (`lifecycle`) | 15 | 13 | 2 | 0 |
 | Run-count selection and bounds (`runs`) | 14 | 3 | 11 | 0 |
 | Metrics and units (`metrics`) | 36 | 21 | 13 | 2 |
-| Exports (`exports`) | 29 | 9 | 20 | 0 |
+| Exports (`exports`) | 29 | 11 | 18 | 0 |
 | Report output (`report`) | 20 | 0 | 20 | 0 |
-| Parameters, names, shells, guards (`parameters`, `shells`, `guards`) | 40 | 35 | 5 | 0 |
+| Parameters, names, shells, guards (`parameters`, `shells`, `guards`) | 40 | 37 | 3 | 0 |
 | Partial failure and session (`failures`) | 18 | 14 | 4 | 0 |
 | Platform (`platform`) | 2 | 0 | 0 | 2 |
 
@@ -140,6 +152,36 @@ later increments, and the documented 12-decimal parameter-scan exception.
 
 The following probes established matching behavior on the Linux host. Each
 statement is limited to the probe condition recorded in the report.
+
+- Increment 1 child I/O, randomized offset, environment display, and
+  export/cleanup state:
+  - `--input` and `--output` policies across benchmark, warmup, lifecycle, and
+    calibration launches, including per-launch file recreation, pipe draining,
+    per-command counts, validation, and equals/repeat forms:
+    `cli_equals_output_input`, `exit_input_missing`,
+    `exit_input_missing_equals`, `exit_output_policy_invalid`,
+    `exit_output_count_mismatch`, `stream_stdin_input_null`,
+    `stream_stdin_input_file`, `stream_output_null`, `stream_output_pipe`,
+    `stream_output_inherit`, `stream_output_file`,
+    `stream_output_file_truncates`, `stream_output_per_command`,
+    `stream_output_warmup_lifecycle_policy`. All 16 stream probes now match.
+  - Randomized environment offset presence, X-only value range, variation,
+    and shell calibration inclusion: `iter_offset_presence_direct`,
+    `iter_offset_varies`, `iter_offset_shell_calibration`. All 11 iteration
+    probes now match.
+  - Environment-prefixed display names and placeholder-based parameter use:
+    `param_unused_env_markdown`, `param_unused_env_fixed_markdown`.
+  - Export creation and cleanup failure file state: `life_failure_setup_export`,
+    `export_json_failure_creates_empty_file`,
+    `export_later_exporter_failure`; `exit_export_missing_dir` and
+    `exit_export_directory_path` also moved to matching because export creation
+    precedes the low-run warning. `life_failure_cleanup` and
+    `life_failure_cleanup_export` match on exit status, file state, and
+    report-before-cleanup ordering while diverging on the retained report
+    layout.
+  - Tests: `test_cli.f90`, `test_environment.f90`, `test_export.f90`,
+    `test_posix.f90`, `test_streams.py`, `test_iteration.py`, and
+    `test/cli_tests.sh`.
 
 - Increment 3a CLI, validation, diagnostics, and signals:
   - short attached/equals forms `cli_short_attached_name`,
@@ -283,26 +325,29 @@ against the pinned source and repeated directly on the audit host.
 Increment 3a resolved the parser mechanics for implemented options, short
 attached and equals forms, `--`, repeated-option rules, conflicts among
 implemented options, `--reference` removal guidance, short help/version flags,
-and validation classifications. The remaining CLI divergences are bounded:
+and validation classifications. Increment 1 adds `--input` and `--output`
+parsing, validation, equals forms, per-command counts, path component rules,
+and the `--show-output` conflict. The remaining CLI divergences are bounded:
 
 - Help and version identity: hyperfart prints its own help (listing only
-  options accepted through 3a) and `hyperfart 0.1.0`; the reference prints
-  `hyperfine 2.0.0` and lists later options (`cli_help_long`,
-  `cli_help_short`, `cli_version_long`, `cli_version_short`,
-  `cli_help_with_command`, `cli_version_with_command`). This is the identity
-  exception in decision 3.
+  options accepted through increment 1, including `--output` and `--input`)
+  and `hyperfart 0.1.0`; the reference prints `hyperfine 2.0.0` and lists later
+  options (`cli_help_long`, `cli_help_short`, `cli_version_long`,
+  `cli_version_short`, `cli_help_with_command`, `cli_version_with_command`).
+  This is the identity exception.
 - Program-name substitution in parse usage lines and the guard example:
   wording and structure match the reference with `hyperfart` in place of
   `hyperfine` (`cli_unknown_long`, `cli_unknown_short`, `cli_missing_command`,
   `cli_equals_param_list`, `cli_equals_param_scan`, `cli_repeated_runs`,
   `cli_repeated_warmup`, `cli_repeated_metrics`, `cli_repeated_show_output`,
   `cli_conflict_shell_short`, `cli_conflict_shell_long`,
-  `cli_conflict_no_shell_long`, `cli_show_output_equals`,
-  `cli_abbrev_option`, `cli_standalone_unit_option`, `exit_runs_negative`,
-  `exit_warmup_negative`, `exit_no_command_after_options`,
-  `exit_param_scan_negative_step`, `exit_param_scan_missing_values`,
-  `exit_param_list_step_conflict`, `exit_param_step_without_scan`,
-  `exit_setup_repeated`, `exit_cleanup_repeated`, `exit_export_duplicate`,
+  `cli_conflict_no_shell_long`, `cli_conflict_show_output_output`,
+  `cli_show_output_equals`, `cli_abbrev_option`,
+  `cli_standalone_unit_option`, `exit_runs_negative`, `exit_warmup_negative`,
+  `exit_no_command_after_options`, `exit_param_scan_negative_step`,
+  `exit_param_scan_missing_values`, `exit_param_list_step_conflict`,
+  `exit_param_step_without_scan`, `exit_setup_repeated`,
+  `exit_cleanup_repeated`, `exit_export_duplicate`,
   `exit_missing_command_after_dd`, `exit_guard_assignment`,
   `guard_assignment`).
 - Warning-policy residual on `-r 1`: the parsed behavior, exit status, and
@@ -312,16 +357,14 @@ and validation classifications. The remaining CLI divergences are bounded:
   `cli_short_attached_warmup`, `cli_short_n_equals`,
   `cli_repeated_shell_long`, `cli_ignore_failure_empty_equals`,
   `cli_ignore_failure_whitespace_codes`,
-  `cli_ignore_failure_out_of_range_code`, `exit_export_missing_dir`,
-  `exit_export_directory_path`, `shell_missing_executable_calibration`.
+  `cli_ignore_failure_out_of_range_code`,
+  `shell_missing_executable_calibration`.
 - Options assigned to later increments remain rejected: `--min-benchmarking-time`
   and `--debug-mode` (increment 2), `-m`/`-M` and `cli_conflict_min_max`
-  (increment 2), `--input`/`--output` (increment 1), `--style` (increment 5),
-  `--export-asciidoc`/`--export-orgmode` (increment 3b), and conflicts or
-  equals forms that involve those options (`cli_equals_output_input`,
-  `cli_conflict_show_output_output`, `cli_conflict_show_output_style`,
-  `cli_repeated_style`, `cli_hidden_min_benchmarking_time`,
-  `cli_hidden_debug_mode`).
+  (increment 2), `--style` (increment 5), `--export-asciidoc`/`--export-orgmode`
+  (increment 3b), and conflicts or equals forms that involve those options
+  (`cli_conflict_show_output_style`, `cli_repeated_style`,
+  `cli_hidden_min_benchmarking_time`, `cli_hidden_debug_mode`).
 - The 12-decimal parameter scan exception remains documented under explicit
   compatibility exceptions (`param_scan_decimal_12_places`).
 
@@ -331,85 +374,75 @@ Increment 3a adopted the reference exit-code split: clap parse, syntax,
 missing-value, repeated, and conflict errors exit 2; post-clap validation,
 shell parsing, environment, parameter, metrics, export-path, guard,
 whitespace-command, direct-tokenization, and runtime failures exit 1.
-Diagnostics now follow the reference structure and wording with `hyperfart`
+Diagnostics follow the reference structure and wording with `hyperfart`
 identity: `error:` clap blocks, `Error:` validation/runtime messages, phase and
 hint wording for child failures, wrapped lifecycle failures, spawn errors with
-the OS error string, export create/write errors, and signal wording. The 52
-probes that moved to matching include the shell, metrics, environment,
-parameter, count, guard, whitespace, direct-tokenization, runtime, warmup,
-signal diagnostic, and signal ignore cases listed under matched behaviors.
+the OS error string, export create/write errors, and signal wording. Increment
+1 resolved the input/output validation and export-path probes
+`cli_equals_output_input`, `exit_input_missing`,
+`exit_input_missing_equals`, `exit_output_policy_invalid`,
+`exit_output_count_mismatch`, `exit_export_missing_dir`, and
+`exit_export_directory_path`.
 
 Remaining divergences in this area are:
 
-- Program-name substitution in usage lines and the guard example (decision 2
-  and 3), listed under CLI surface and parsing.
-- Low-run warning on `-r 1` before export and calibration errors and before
-  ignored-failure failures (`exit_export_missing_dir`,
-  `exit_export_directory_path`, `shell_missing_executable_calibration`,
+- Program-name substitution in usage lines and the guard example, listed under
+  CLI surface and parsing.
+- Low-run warning on `-r 1` before calibration errors and ignored-failure
+  failures (`shell_missing_executable_calibration`,
   `cli_ignore_failure_out_of_range_code`, `fail_ignored_all_warning`). This is
   the unchanged warning policy assigned to increment 5.
-- Options whose reference error comes only from an unimplemented option
-  (`exit_input_missing`, `exit_input_missing_equals`,
-  `exit_output_policy_invalid`, `exit_output_count_mismatch`) retain their
-  current rejection until increments 1 and 3b.
-- JSON metadata, hardware counters, and summary ordering keep
+- JSON metadata, hardware counters, summary ordering, and numeric notation keep
   `fail_signal_exit_code_json` and `fail_ignored_signal_all_exit_code`
-  divergent even though both tools now record `"exit_code": 137` for SIGKILL
-  and hyperfart records `128 + signal` in stored codes; those fields belong to
+  divergent even though both tools record `"exit_code": 137` for SIGKILL and
+  hyperfart records `128 + signal` in stored codes; those fields belong to
   increments 3b and 4.
 
 ### Child streams
 
-Implemented child stream behavior matches for default stdin, default
-suppression, `--show-output`, lifecycle phases, warmup markers, and shell
-calibration suppression. The divergences are the missing reference options:
-
-- `--input null` and `--input FILE` are implemented by the reference and
-  rejected by hyperfart (`stream_stdin_input_null`, `stream_stdin_input_file`).
-  With no `--input` both tools give the child an empty stdin
-  (`stream_stdin_default`).
-- `--output=null`, `--output=pipe`, `--output=inherit`, and a file path with
-  more than one component are implemented by the reference and rejected by
-  hyperfart (`stream_output_null`, `stream_output_pipe`,
-  `stream_output_inherit`, `stream_output_file`,
-  `stream_output_file_truncates`, `stream_output_per_command`,
-  `stream_output_warmup_lifecycle_policy`). The reference recreates the output
-  file per run and applies the policy to lifecycle commands and warmup runs.
-  `--output foo` exits 1 in the reference and 2 in hyperfart
-  (`exit_output_policy_invalid`).
+All 16 child stream probes match after increment 1. `--input null` and
+`--input FILE` (reopened per launch), `--output null|pipe|inherit|FILE`
+(drained pipe before `wait4`, per-launch file truncation, stderr to
+`/dev/null` for non-inherit policies), per-command output counts, warmup and
+lifecycle policy coverage, and calibration output suppression match
+(`stream_stdin_default`, `stream_stdin_input_null`,
+`stream_stdin_input_file`, `stream_stdout_suppressed`, `stream_show_output`,
+`stream_output_null`, `stream_output_pipe`, `stream_output_inherit`,
+`stream_output_file`, `stream_output_file_truncates`,
+`stream_output_per_command`, `stream_output_warmup_lifecycle_policy`,
+`stream_lifecycle_suppressed`, `stream_lifecycle_show_output`,
+`stream_warmup_recorded_markers`, `stream_calibration_suppressed`). Tests:
+`test_cli.f90`, `test_posix.f90`, `test_streams.py`, and
+`test/cli_tests.sh`.
 
 ### Iteration environment
 
-`HYPERFINE_ITERATION` values, lifecycle precedence, and expanded-benchmark
-restart match the reference. The randomized offset variable is missing:
-
-- The reference sets `HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET` to a string of
-  `X` characters shorter than 4096 on every child launch, including setup,
-  prepare, conclude, cleanup, benchmark, and shell calibration launches. Values
-  differ across launches. Hyperfart does not set the variable
-  (`iter_offset_presence_direct`, `iter_offset_varies`,
-  `iter_offset_shell_calibration`; the report records presence, format, and
-  repeat comparison, not raw offset values).
+All 11 iteration probes match. `HYPERFINE_ITERATION` values, lifecycle
+precedence, and expanded-benchmark restart match, and
+`HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET` is set on every child launch
+including setup, prepare, conclude, cleanup, benchmark, warmup, and all 50
+shell calibration launches in direct and shell modes. The value is a fresh
+X-only string of length `0..4095` from `/dev/urandom` with a bounded time/pid
+fallback, overrides inherited and `--env` assignments for the launch, and is
+restored in the parent. Evidence: `iter_offset_presence_direct`,
+`iter_offset_varies`, `iter_offset_shell_calibration`, and the other iteration
+probes. Tests: `test_iteration.py` covers presence, range, variation,
+override, and calibration; `test_posix.f90` checks parent restoration.
 
 ### Lifecycle commands
 
 Lifecycle order, shell selection, substitution, environment, empty lifecycle
-values, and setup, prepare, conclude, and benchmark failure stops match.
-Empty lifecycle values are executed as empty commands through the selected
-shell. Divergences:
-
-- Cleanup failure: the reference prints the completed benchmark report before
-  running cleanup and creates export files during option handling, so a
-  cleanup failure leaves a report and an empty export file when cleanup fails
-  before the intermediate write. Hyperfart prints no report and writes no
-  export file (`life_failure_cleanup`, command `-r 1 --cleanup false true`;
-  `life_failure_cleanup_export`).
-- Setup failure with `--export-json`: the reference leaves an empty export
-  file because files are created during argument handling; hyperfart creates
-  no file (`life_failure_setup_export`).
-- Lifecycle failure diagnostics now use the reference wrapped wording and
-  hints; the remaining divergences in `life_failure_setup_export` and
-  `life_failure_cleanup` are the report/export ordering above.
+values, and setup, prepare, conclude, and benchmark failure stops match. Empty
+lifecycle values are executed as empty commands through the selected shell.
+Increment 1 creates and truncates export files during option handling and
+prints each command's report before its cleanup, so setup, prepare, and
+conclude failures leave no report and an empty export file, and cleanup
+failure leaves the printed report and an empty export file.
+`life_failure_setup_export`, `life_failure_cleanup`, and
+`life_failure_cleanup_export` match on exit status, file state, and ordering;
+the two cleanup probes remain divergent only on the retained console report
+layout (`life_failure_cleanup`, `life_failure_cleanup_export`). Tests:
+`test_streams.py` and `test/cli_tests.sh`.
 
 ### Run-count selection and bounds
 
@@ -482,14 +515,16 @@ unit match for tested cases. Divergences:
   and summary, sorts summary keys alphabetically, and includes all collected
   metrics in summary; hyperfart emits the five base metrics in measurement
   order (`export_json_basic`, `export_json_single_run`,
-  `export_json_parameters`).
-- JSON environment and name: with `--env`, the reference includes an
-  `environment` object and an environment-prefixed `name` such as `A=1 true`
-  when no explicit name is given; hyperfart omits both
-  (`export_json_environment`, `metrics_json_environment`). The reference
-  also includes an environment-prefixed display name in CSV and Markdown;
-  hyperfart does not (`param_unused_env_markdown`,
-  `param_unused_env_fixed_markdown`).
+  `export_json_parameters`, `export_json_name`).
+- JSON environment and name: increment 1 emits the sorted `environment` object
+  of substituted `--env` assignments (omitted when empty) and `name` when the
+  base display name differs from `command`, including environment-prefixed
+  base names. CSV uses the environment-prefixed base name without the unused
+  suffix and Markdown/console use the display name with it. The fields are
+  correct and covered by `test_export.f90` and `test/cli_tests.sh`, but
+  `export_json_environment` and `metrics_json_environment` remain divergent
+  because they compare the entire JSON file, whose metadata identity, hardware
+  counters, summary ordering, and numeric notation belong to later increments.
 - Numeric notation: reference JSON and CSV emit shortest decimal values or
   integers for whole-valued fields (measured classes `dec`, `int`); hyperfart
   emits normalized scientific notation (measured class `sci`)
@@ -500,22 +535,24 @@ unit match for tested cases. Divergences:
   and `-` with exit 2 (`export_markdown_asciidoc`,
   `export_markdown_orgmode`, `export_stdout_json`, `export_stdout_csv`,
   `export_stdout_markdown_style_none`, `export_multiple_all_formats`).
-- Export file creation and write timing: the reference creates export files
-  during argument handling and writes file exports after each completed
-  benchmark. Hyperfart writes only after all commands succeed. Therefore a
-  failed first command leaves an empty reference export file and no hyperfart
-  file (`export_json_failure_creates_empty_file`); a later command failure
-  leaves a partial reference JSON file and no hyperfart file
-  (`export_json_intermediate_partial`); and a failure creating a later export
-  leaves an empty earlier reference file versus a populated earlier hyperfart
-  file (`export_later_exporter_failure`).
-- Export error exit codes and diagnostics: empty export paths now fail before
-  benchmarking with exit 1 and the reference create diagnostic in both tools
+- Export file creation and write timing: increment 1 creates and truncates
+  export files in JSON, CSV, Markdown order during option handling after the
+  shell guard and option validation. Failed first commands, later command
+  failures, lifecycle failures, and later exporter create failures therefore
+  leave earlier files empty as the reference does;
+  `export_json_failure_creates_empty_file`, `export_later_exporter_failure`,
+  and `life_failure_setup_export` match. Hyperfart writes contents once at
+  completion, not after each completed benchmark; intermediate rewriting after
+  each benchmark remains deferred to increment 3b, so
+  `export_json_intermediate_partial` remains divergent (empty versus partial
+  JSON).
+- Export error exit codes and diagnostics: empty export paths fail during
+  option handling with exit 1 and the reference create diagnostic
   (`export_csv_empty_file`, `exit_export_empty_path` match). Missing-directory
-  and directory-path errors exit 1 with matching reference diagnostics; the
-  probes remain divergent only for the hyperfart low-run warning on `-r 1`
-  (`exit_export_missing_dir`, `exit_export_directory_path`). Write failures
-  exit 1 with the reference `Failed to export results` diagnostic; the
+  and directory-path errors exit 1 with matching reference diagnostics and now
+  match because creation precedes the low-run warning
+  (`exit_export_missing_dir`, `exit_export_directory_path` match). Write
+  failures exit 1 with the reference `Failed to export results` diagnostic; the
   regression test writes JSON, CSV, and Markdown to `/dev/full` when available
   and expects `No space left on device (os error 28)`. Guard failure creates no
   export file and exits 1 in both (`export_guard_no_file` matches).
@@ -576,10 +613,11 @@ command parsing (`param_direct_unterminated_quote`), and guard errors
 
 - The 12-decimal parameter scan exception remains documented under explicit
   compatibility exceptions (`param_scan_decimal_12_places`).
-- Environment-prefixed display names and unused-parameter detection across
-  `--env` values remain for increment 1 (`param_unused_env_markdown`,
-  `param_unused_env_fixed_markdown`, `export_json_environment`,
-  `metrics_json_environment`).
+- Increment 1 resolved environment-prefixed display names and
+  placeholder-based parameter use: `param_unused_env_markdown` and
+  `param_unused_env_fixed_markdown` match, and JSON `environment`/`name` plus
+  CSV/Markdown forms are covered by `test_cli.f90`, `test_environment.f90`,
+  `test_export.f90`, and `test/cli_tests.sh`.
 - Guard assignment example uses `hyperfart` instead of `hyperfine`
   (`guard_assignment`, `exit_guard_assignment`), the identity exception.
 
@@ -592,13 +630,16 @@ record 137 in `fail_signal_exit_code_json` and
 `fail_ignored_signal_all_exit_code`, which still diverge on later JSON
 metadata and counter fields). Remaining divergences:
 
-- Later command failure report ordering and intermediate export state remain for
-  increment 1/3b (`fail_later_command`, `export_json_intermediate_partial`).
+- Later command failure now prints the earlier report before the later failure;
+  `fail_later_command` remains divergent only on the retained console report
+  layout. Intermediate export state remains for increment 3b
+  (`export_json_intermediate_partial`).
 - Ignored-failure warning wording and placement remain for increment 5
   (`fail_ignored_all_warning`).
-- Lifecycle cleanup and setup export ordering remain for increment 1/3b
-  (`life_failure_setup_export`, `life_failure_cleanup`,
-  `life_failure_cleanup_export`).
+- Lifecycle setup/cleanup export file state and report-before-cleanup ordering
+  are implemented in increment 1; `life_failure_setup_export` matches and
+  `life_failure_cleanup`/`life_failure_cleanup_export` diverge only on the
+  retained console report layout.
 
 ## Not probed and instrument limits
 
@@ -626,13 +667,13 @@ metadata and counter fields). Remaining divergences:
   bounded `--min-benchmarking-time` values, or real commands bounded by
   `-m`, `-M`, and `-r`. No unbounded timing loops were run.
 
-## Revised dependency order for increments 1–5
+## Revised dependency order for increments 2–5
 
 Option acceptance lands in the increment that implements the option's
-behavior. Increment 3a therefore parses, validates, and diagnoses only options
-already implemented by hyperfart.
+behavior. Increment 1 is implemented here on top of increment 3a; later
+increments still reject their options until implemented.
 
-1. **Increment 3a (implemented here): CLI parsing, validation, exit policy,
+1. **Increment 3a (implemented): CLI parsing, validation, exit policy,
    diagnostics, signals, and parameter edge cases.** Applies reference clap
    parsing and validation rules to the implemented option set, adds `--`,
    short attached/equals forms, `-h`/`-V`, repeated-option and conflict rules,
@@ -640,16 +681,19 @@ already implemented by hyperfart.
    structure with `hyperfart` identity, ignore-failure grammar and
    `128 + signal` handling, whitespace-only command classification, empty and
    duplicate parameter-name behavior, and the documented 12-decimal scan
-   exception. Options still rejected after 3a: `--input`, `--output` (increment
-   1); `-m`/`--min-runs`, `-M`/`--max-runs`, `--min-benchmarking-time`,
-   `--debug-mode` (increment 2); `--style` (increment 5);
-   `--export-asciidoc`, `--export-orgmode`, and `-` for existing export flags
-   (increment 3b); hardware-counter metric names and units (increment 4).
-2. **Increment 1: child I/O, lifecycle, iteration environment, and randomized
-   offset.** Depends on 3a parsing rules. Adds `--input`/`--output` with their
-   runtime behavior, randomized environment offset, cleanup failure
-   report/export ordering, and environment-prefixed display names and
-   placeholder detection in `--env`.
+   exception.
+2. **Increment 1 (implemented here): child I/O, lifecycle ordering,
+   environment display, randomized offset, and export creation.** Depends on
+   3a parsing rules. Adds `--input`/`--output` parsing and runtime behavior,
+   per-launch randomized environment offset, report-before-cleanup ordering,
+   export file creation/truncation during option handling, environment-prefixed
+   display names, and placeholder-based unused-parameter detection across
+   `--env` values. Intermediate export rewriting after each benchmark remains
+   in increment 3b. Options still rejected after increment 1:
+   `-m`/`--min-runs`, `-M`/`--max-runs`, `--min-benchmarking-time`,
+   `--debug-mode` (2); `--style` (5); `--export-asciidoc`, `--export-orgmode`,
+   and `-` for existing export flags (3b); hardware-counter metric names and
+   units (4).
 3. **Increment 4: metrics and platform availability.** Adds hardware counters,
    counter units, JSON counter shape, `--metrics all` counter inclusion, and
    shell availability rules. Moves before increment 2 and 3b because exported
@@ -660,16 +704,16 @@ already implemented by hyperfart.
    on increment 1 for lifecycle overhead and child launch semantics.
 5. **Increment 3b and increment 5: exports and report presentation.** Increment
    3b adds AsciiDoc and org-mode exports, stdout `-` exports, numeric export
-   notation, JSON metadata/summary/environment/name changes, and export
-   creation/write ordering with increment 1 and 4. Increment 5 adds `--style`
-   parsing with terminal/report presentation, labels, units, terminal compact
-   layout, and warning policy; it depends on metrics units, run-count display,
-   and the open decisions on retained confidence intervals, Cohen's d, outlier
-   display, and warnings.
+   notation, JSON metadata/summary changes, and intermediate export rewriting
+   after each completed benchmark (the split deferred from increment 1).
+   Increment 5 adds `--style` parsing with terminal/report presentation,
+   labels, units, terminal compact layout, and warning policy; it depends on
+   metrics units, run-count display, and the open decisions on retained
+   confidence intervals, Cohen's d, outlier display, and warnings.
 
 ## Settled decisions and open decisions
 
-Settled by the audit and the pin:
+Settled by the audit, the pin, and increments 3a and 1:
 
 - The reference is the built pin `c5161524...` from the `v2.0.0` tag
   relationship stated above. `/usr/bin/hyperfine` is not used.
@@ -702,33 +746,66 @@ Settled by the audit and the pin:
   `-P d 0.123456789012 0.123456789013 -D 0.000000000001` as an explicit
   compatibility exception.
 - Option acceptance lands with the behavior increment. Options still rejected
-  after 3a: `--input`, `--output` (1); `-m`/`--min-runs`, `-M`/`--max-runs`,
+  after increment 1: `-m`/`--min-runs`, `-M`/`--max-runs`,
   `--min-benchmarking-time`, `--debug-mode` (2); `--style` (5);
   `--export-asciidoc`, `--export-orgmode`, stdout `-` (3b); hardware-counter
   metric names and units (4). Hidden `--reference` returns removal guidance
   with parse-error exit 2.
 
-Open decisions requiring the architect or human:
+Decisions settled in increment 1:
 
-- Export write timing and failure state for increment 1/3b: match reference
-  file creation during argument handling and intermediate writes after each
-  benchmark, or keep hyperfart's success-only write policy; decide cleanup
-  failure report and export state.
-- Randomized environment offset for increment 1: implement
-  `HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET` on all child launches or record an
-  explicit exception with rationale and tests.
+1. **`--input` and `--output` policies.** Match the reference
+   `CommandInputPolicy` (`null` or existing file path, reopened per launch) and
+   `CommandOutputPolicy` (`null`, `pipe`, `inherit`, or file path with more
+   than one component), per-command output count rules, repeat/missing/conflict
+   parse rules, and runtime diagnostics. Apply the output policy to benchmark,
+   warmup, setup, prepare, conclude, and cleanup launches; shell calibration
+   uses `null` output with the configured input policy. Pipe output is drained
+   before `wait4`. Default remains `null` input and `null` output;
+   `--show-output` selects `inherit`.
+2. **Randomized environment offset.** Set
+   `HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET` on every child launch, including
+   all 50 shell calibration launches, to a fresh X-only string of length
+   `0..4095`. Read two bytes from `/dev/urandom` with rejection sampling; the
+   fallback mixes time and process id. Override inherited and `--env`
+   assignments for the launch and restore the parent environment afterward.
+3. **Environment display names and placeholder use.** Without `-n`, prefix
+   the base name with substituted assignments in `--env` order formatted as
+   `NAME=<shell-quoted value>` joined by spaces and followed by a space and the
+   substituted command line. With `-n`, use the substituted name with no
+   environment prefix. A parameter is used when `{name}` appears in the command
+   template or in any raw `--env` value template. Console and Markdown include
+   the unused suffix; CSV uses the base name without it; JSON emits `name` only
+   when the base name differs from `command` and emits a sorted `environment`
+   object omitted when empty.
+4. **Export file creation and report-before-cleanup ordering.** Create and
+   truncate configured export files in JSON, CSV, Markdown order during option
+   handling after the shell guard and option validation, before calibration and
+   benchmark runs. A guard failure creates no file; a create failure leaves
+   earlier files truncated. Print each command's report after its recorded runs
+   and before its cleanup, computing CI and Cohen's d as it completes and
+   preserving the retained block layout, CI, Cohen's d, and outlier lines.
+5. **Intermediate export split.** File contents are written once at completion
+   in increment 1; rewriting after each completed benchmark, exporter formats,
+   metadata, numeric notation, and summary ordering remain in increment 3b
+   (with JSON metadata/counters fields also depending on increment 4). A failure
+   after an earlier command leaves the created export file empty rather than
+   partially written until 3b.
+6. **Retained report presentation.** Per-command printing does not change the
+   existing console block layout, confidence intervals, Cohen's d, or outlier
+   lines; the reference table layout, auto units, labels, `--style`, terminal
+   layout, and warning policy remain assigned to increment 5.
+
+Open decisions requiring the architect or human for later increments:
+
 - Automatic run-count policy for increment 2: implement automatic selection,
   bounds, hidden `--min-benchmarking-time`, and hidden `--debug-mode` behavior;
   decide how adaptive tests stay deterministic and whether any sampling policy
   is a scientific exception.
-- Environment-prefixed display names and unused-parameter detection across
-  `--env` values for increment 1; decide whether to match the reference in
-  JSON, CSV, Markdown, and console output.
 - Export schema and notation for increments 3b/4: numeric export notation,
   JSON metadata key/version, summary key set and ordering, no-unit counter
-  summaries, environment and name fields, and stdout export leading/trailing
-  newlines; decide textual compatibility versus an explicit equivalence
-  exception.
+  summaries, and stdout export leading/trailing newlines; decide textual
+  compatibility versus an explicit equivalence exception.
 - Report presentation for increment 5: decide the layout for retained 95%
   confidence intervals and Cohen's d, outlier counts versus reference outlier
   warnings, automatic units, labels, `--style` colors, terminal compact
@@ -776,9 +853,8 @@ Open decisions requiring the architect or human:
   difference; whether to merge it into the presentation decision remains open.
 
 Unimplemented features are gaps to implement, not compatibility exceptions.
-Examples are `--input`, `--output`, `--style`, AsciiDoc and org-mode exports,
-stdout export, hardware counters, run bounds, hidden options, and randomized
-environment offset.
+Examples are `--style`, AsciiDoc and org-mode exports, stdout export, hardware
+counters, run bounds, hidden options, and intermediate export rewriting.
 
 ## Verification commands
 
@@ -831,45 +907,29 @@ permission-dependent counters need a separate environment decision.
 
 ## Tracked findings outside this increment
 
-These findings remain for later updates because their behavior belongs to later
-increments or to documentation outside the increment 3a scope:
+Increment 1 closed the tracked findings for child I/O, randomized offset,
+environment display/unused detection, and export creation/report cleanup
+ordering; `docs/usage.md`, `docs/output.md`, and `docs/compatibility.md` now
+describe the implemented behavior and the deferred intermediate export split.
+These findings remain for later increments:
 
-- `docs/output.md` says the export formats follow hyperfine 2.0.0 for the five
-  CPU and memory metrics. The audit measured differences in metadata key and
-  version value, JSON summary metric set and ordering, environment and name
-  fields, CSV and JSON numeric notation, Markdown metric labels, and export
-  creation/write timing (`export_json_basic`, `export_json_environment`,
-  `export_json_notation`, `export_csv_numeric_format`,
-  `export_markdown_memory_primary`, `export_markdown_cpu_primary`,
-  `export_json_failure_creates_empty_file`,
-  `export_json_intermediate_partial`). The statement needs qualification when
-  the export increment is implemented. Signal `exit_code` values and export
-  create and write diagnostics are updated in 3a.
-- `docs/output.md` says hyperfart emits normalized scientific notation where
-  the measured reference classes are shortest decimal or integer
-  (`export_csv_numeric_format`, `export_json_notation`); this remains for the
-  export and metrics increments.
-- `docs/usage.md` documents current hyperfart behavior that still belongs to
-  later increments: `--input`/`--output`, hidden and bound run options,
-  `--style`, hardware-counter metric names and units, cleanup failure without
-  report or export, parameter-unused detection that ignores `--env` values,
-  environment-prefixed display names, fixed 10-run default, success-only export
-  writes, stdout export, and the low-run/fast-shell warning policy
-  (`stream_stdin_input_null`, `stream_output_null`, `runs_auto_default_debug`,
-  `report_style_none`, `metrics_counter_cpu_cycles`, `life_failure_cleanup`,
-  `param_unused_env_markdown`, `export_json_environment`,
-  `export_json_failure_creates_empty_file`, `export_stdout_json`,
-  `report_low_run_warning`, `report_fast_shell_warning`). The 3a-tracked
-  statements for short options, repeated `--show-output`, empty and duplicate
-  parameter names, repeated `--shell`, ignore-failure grammar, exit-status
-  split, guard diagnostics, whitespace commands, signal codes, and the
-  12-decimal exception are updated in `docs/usage.md` and
-  `docs/compatibility.md`.
+- Export content schema and notation in `docs/output.md`: metadata key/version
+  identity, JSON summary metric set and ordering, hardware counter fields,
+  CSV and JSON numeric notation, Markdown metric labels, and intermediate
+  rewriting after each completed benchmark remain for increments 3b and 4
+  (`export_json_basic`, `export_json_notation`,
+  `export_csv_numeric_format`, `export_markdown_memory_primary`,
+  `export_markdown_cpu_primary`, `export_json_intermediate_partial`).
+- `docs/usage.md` documents current behavior for options and policies owned by
+  later increments: hidden and bound run options, `--style`,
+  hardware-counter metric names and units, fixed 10-run default, stdout export,
+  and the low-run/fast-shell warning policy (`runs_auto_default_debug`,
+  `report_style_none`, `metrics_counter_cpu_cycles`, `export_stdout_json`,
+  `report_low_run_warning`, `report_fast_shell_warning`).
 - `docs/measurement.md` and `docs/output.md` state that hyperfart reports a
   sample standard deviation of 0 for one run in the console while JSON uses
   null and CSV uses an empty field; that is hyperfart's current behavior.
-  `docs/compatibility.md` previously claimed hyperfine divided by n - 1 without
-  a guard. The reference measurement source guards `stddev` with `n > 1`, and
+  The reference measurement source guards `stddev` with `n > 1`, and
   `export_json_single_run` observed `"stddev": null` for both tools; the
   compatibility document has been corrected. No change to
   `docs/measurement.md` is required for hyperfart's own documented behavior,

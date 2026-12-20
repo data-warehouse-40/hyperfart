@@ -120,16 +120,27 @@ contains
     used = index(template, placeholder) > 0
   end function parameter_is_used
 
-  pure function parameter_unused_suffix(template, params) result(suffix)
+  pure function parameter_unused_suffix(template, params, env_templates) result(suffix)
     character(len=*), intent(in) :: template
     type(parameter_value_t), intent(in) :: params(:)
+    type(string_t), intent(in), optional :: env_templates(:)
     character(len=:), allocatable :: suffix
-    integer :: p, count
+    logical :: used
+    integer :: p, count, j
 
     suffix = ''
     count = 0
     do p = 1, size(params)
-       if (.not. parameter_is_used(template, params(p)%name)) then
+       used = parameter_is_used(template, params(p)%name)
+       if (.not. used .and. present(env_templates)) then
+          do j = 1, size(env_templates)
+             if (parameter_is_used(env_templates(j)%s, params(p)%name)) then
+                used = .true.
+                exit
+             end if
+          end do
+       end if
+       if (.not. used) then
           if (count > 0) suffix = suffix // ', '
           suffix = suffix // params(p)%name // ' = ' // params(p)%value
           count = count + 1

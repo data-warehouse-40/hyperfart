@@ -28,38 +28,48 @@ Options implemented by later increments are still rejected.
   expanded benchmark, or the name count must equal the expanded count. Without
   parameter options, names apply to positional commands in order; later
   commands remain unnamed. More names than commands or an invalid expanded
-  count exits 1. The display name is the substituted name, or the substituted
-  command if no name was given, followed by any unused-parameter suffix. See
-  [output](output.md) for how names appear in each format.
+  count exits 1. With a name, the base display name is the substituted name and
+  has no environment prefix. Without a name, the base display name is the
+  substituted command line, prefixed by the substituted `--env` assignments as
+  `NAME=<shell-quoted value>` in `--env` order when any exist. The console and
+  Markdown display name appends any unused-parameter suffix to the base name.
+  See [output](output.md) for how names appear in each format.
 - `-p CMD`, `--prepare CMD`, `--prepare=CMD`, `-pCMD`, `-p=CMD`: run a shell
   command before each warmup and recorded run, outside the timer bracket.
   Repeatable; supply one value or one per expanded benchmark. Failure stops with
   exit 1 and the reference `The preparation command failed: ...` diagnostic,
-  without a report or export.
+  without a report; configured export files remain empty.
 - `-s CMD`, `--setup CMD`, `--setup=CMD`, `-sCMD`, `-s=CMD`: run one shell
   command once per expanded benchmark, before warmup and prepare.
   Repeating the option is a parse error. Failure exits 1 with the reference
-  `The setup command failed: ...` diagnostic, without a report or export.
+  `The setup command failed: ...` diagnostic, without a report; configured
+  export files remain empty.
 - `-C CMD`, `--conclude CMD`, `--conclude=CMD`, `-CCMD`, `-C=CMD`: run a shell
   command after each warmup and recorded run, outside the timer bracket.
   Repeatable; supply one value or one per expanded benchmark. Failure exits 1
   with the reference `The conclusion command failed: ...` diagnostic, without a
-  report or export.
+  report; configured export files remain empty.
 - `-c CMD`, `--cleanup CMD`, `--cleanup=CMD`, `-cCMD`, `-c=CMD`: run one shell
   command once per expanded benchmark after recorded runs and before restoring
-  the environment. Repeating the option is a parse error.
-  Failure exits 1 with the reference `The cleanup command failed: ...`
-  diagnostic, without a report; export timing still follows the current
-  hyperfart success-only write policy.
+  the environment. Repeating the option is a parse error. The command's report
+  is printed after its recorded runs and before cleanup. Failure exits 1 with
+  the reference `The cleanup command failed: ...` diagnostic, leaving the
+  printed report and the export files created and truncated during option
+  handling (empty until the final write).
 - `--env VALUE`, `--env=VALUE`: repeatable environment overrides. Each value is
   split into words using direct-command quoting; each word splits at its first
   `=` into `NAME=VALUE`. NAME must match `[A-Za-z_][A-Za-z0-9_]*`; VALUE may be
   empty and contain `=`. Duplicate names within one value keep the last
   assignment. Supply one occurrence for all expanded benchmarks or one per
   expanded benchmark. Parameter placeholders in values are substituted without
-  rescanning. `--env ''` and `--env=` apply no overrides. Invalid assignments,
-  missing values, invalid names, and count mismatches exit 1 with the reference
-  diagnostics.
+  rescanning; a placeholder in any raw `--env` value marks that parameter as
+  used for the unused-parameter suffix. Substituted assignments prefix the
+  display name when no explicit `--command-name` is given, with values quoted
+  using the reference shell-quoting rules (`''` for empty values, single
+  quotes around values containing spaces or shell-special characters, and
+  embedded single quotes written as `'\''`). `--env ''` and `--env=` apply no
+  overrides. Invalid assignments, missing values, invalid names, and count
+  mismatches exit 1 with the reference diagnostics.
 - `-i`, `--ignore-failure`, `--ignore-failure=MODE`, `-i=MODE`: accept failing
   benchmark runs. With no value, with an empty value (`--ignore-failure=`,
   `-i=`), or with `all-non-zero`, non-zero exit codes and signal terminations
@@ -77,7 +87,35 @@ Options implemented by later increments are still rejected.
   with `failing runs` for K other than 1. JSON records the actual exit code, or
   `128 + signal` for a signal. The warning does not change the exit status.
 - `--show-output`: inherit child stdout and stderr instead of suppressing them.
-  Repeating the flag is a parse error; the equals form is rejected.
+  It sets the output policy to `inherit` for all commands. Repeating the flag
+  is a parse error; the equals form is rejected. It conflicts with `--output`
+  in either order, and the conflict is a parse error with exit 2 and the
+  reference `cannot be used with` wording.
+- `--output WHERE`, `--output=WHERE`: child output policy. `null` redirects
+  stdout and stderr to `/dev/null` (the default), `pipe` feeds stdout through a
+  pipe that hyperfart drains and discards while stderr goes to `/dev/null`,
+  `inherit` leaves stdout and stderr inherited, and a file path with more than
+  one path component (`./foo`, `dir/foo`, `/tmp/foo`) writes stdout to that
+  file while stderr goes to `/dev/null`. The file is opened and truncated
+  separately for each child launch, so every launch replaces the previous
+  content. A single-component path such as `foo` exits 1 with
+  `Unknown output policy 'foo'. Use './foo' to output to a file named 'foo'.`
+  The option is repeatable per command: one value applies to all commands, or
+  N values must equal the expanded command count; a mismatch exits 1 with the
+  reference count diagnostic. The policy applies to benchmark, warmup, setup,
+  prepare, conclude, and cleanup launches. Shell calibration always uses
+  `null` output. A file-open failure at launch exits 1 with the raw system
+  error (`Error: No such file or directory (os error 2)`) for benchmark and
+  warmup launches. Setup, prepare, conclude, and cleanup launches wrap it as
+  `Error: The <kind> command failed: <system error> (os error <n>) Append ' || true' to the command if this failure can be ignored.`,
+  where `<kind>` is `setup`, `preparation`, `conclusion`, or `cleanup`.
+- `--input WHERE`, `--input=WHERE`: child input source. `null` reads from
+  `/dev/null` (the default); any other value must name an existing path and is
+  opened for each child launch so every run reads from the start. A missing
+  path exits 1 with
+  `The file '<path>' specified as '--input' does not exist`. Missing values
+  exit 2; repeating `--input` exits 2 with the reference repeated-argument
+  wording. Parent descriptors are closed after each spawn.
 - `--metrics LIST`, `--metrics=LIST`: select metrics for the report, CSV, and
   Markdown. Presets are `default` (wall clock and memory), `time` (wall clock,
   CPU, user, system), and `all` (the four time metrics and memory). Otherwise
@@ -130,8 +168,15 @@ Options implemented by later increments are still rejected.
   Export options accept an empty path at parse time; an empty path fails before
   benchmarking with exit 1 and the reference create diagnostic. `-` for stdout
   remains rejected until the export increment. Repeating an export option is a
-  parse error. See [export behavior](output.md#export) for restrictions and
-  failures.
+  parse error. Configured export files are created and truncated in JSON, CSV,
+  Markdown order during option handling after the shell-syntax guard and option
+  validation, before direct-mode tokenization and empty-command validation,
+  calibration, and benchmark runs; a guard failure creates no file, while a
+  direct-mode tokenization or empty-command failure exits 1 after creating the
+  configured files empty. Files are written once after all commands complete in
+  this increment;
+  intermediate rewriting after each completed benchmark remains for increment
+  3b. See [export behavior](output.md#export) for restrictions and failures.
 - Removed `--reference` option: recognized only to return the reference removal
   guidance as a parse error with exit 2.
 
@@ -158,16 +203,25 @@ An empty command argument (`''`) is a parse error with exit 2. A whitespace-only
 command is accepted at parse time: direct mode fails at runtime with exit 1 and
 `Error: Can not execute empty command`; shell mode passes the whitespace text to
 the shell. An unterminated direct quote fails before benchmarking with exit 1
-and `Error: Failed to parse command '<text>': missing closing quote`. Shell mode
-passes unbalanced quotes to the shell.
+and `Error: Failed to parse command '<text>': missing closing quote`. Both
+direct-mode validation failures occur after export file creation, so configured
+export files exist and are empty. Shell mode passes unbalanced quotes to the
+shell.
 
-Benchmark and lifecycle children read stdin from `/dev/null`. Their stdout and
-stderr go to `/dev/null` by default, or are inherited with `--show-output`.
-Shell calibration output is suppressed even with `--show-output`. Children
-inherit the environment, subject to `--env` overrides and the per-run
-`HYPERFINE_ITERATION` value described below. The environment pointer is resolved
-with `dlsym(RTLD_DEFAULT, "environ")` on Linux/glibc and `_NSGetEnviron()` on
-macOS.
+Benchmark, warmup, prepare, setup, conclude, and cleanup children use the
+command's input and output policies. `--input null` gives the child
+`/dev/null`; `--input FILE` reopens the file per launch. `--output null`
+suppresses stdout and stderr; `--output inherit` inherits both; `--output pipe`
+captures stdout in a pipe drained before `wait4` and sends stderr to
+`/dev/null`; `--output FILE` opens and truncates the file per launch for stdout
+and sends stderr to `/dev/null`. The defaults are `--input null` and
+`--output null`; `--show-output` selects `inherit`. Shell calibration uses
+`null` output even when commands inherit output, uses the configured input
+policy, and still receives the randomized offset below. Children inherit the
+environment, subject to `--env` overrides, the per-run `HYPERFINE_ITERATION`
+value, and the per-launch randomized offset described below. The environment
+pointer is resolved with `dlsym(RTLD_DEFAULT, "environ")` on Linux/glibc and
+`_NSGetEnviron()` on macOS.
 See [measurement](measurement.md) for the timer bracket and shell calibration.
 
 ### Direct-mode shell syntax guard
@@ -216,14 +270,19 @@ calibration are outside recorded runs. The
 
 Lifecycle commands use the selected shell in shell mode, or `sh` in direct
 mode. Empty lifecycle values are accepted and run as an empty shell command.
-Lifecycle commands follow the stream policy above, see parameter substitutions
-and the benchmark's `--env` overrides, and are not affected by
-`--ignore-failure`. On a benchmark, prepare, setup, or conclude failure,
-hyperfart exits 1 before cleanup and writes no report or export. Multiple setup
-or cleanup values and per-lifecycle `--env` counts are not supported. Failure diagnostics include the
-lifecycle kind, substituted command, exit status or signal cause, and the
-reference hint including `Append ' || true' to the command if this failure can
-be ignored.`
+Lifecycle commands follow the command's output policy and the configured input
+policy, see parameter substitutions and the benchmark's `--env` overrides, and
+are not affected by `--ignore-failure`. Each command's report is printed after
+its recorded runs and before its cleanup command, with confidence intervals and
+Cohen's d computed when that command completes. A setup, prepare, conclude, or
+benchmark failure exits 1 before that command's report; configured export files
+already exist as empty files from option handling. A cleanup failure exits 1
+leaving the printed report and the empty export files. A later command failure
+leaves earlier commands' reports printed and the export files empty. Multiple
+setup or cleanup values and per-lifecycle `--env` counts are not supported.
+Failure diagnostics include the lifecycle kind, substituted command, exit
+status or signal cause, and the reference hint including `Append ' || true' to
+the command if this failure can be ignored.`
 
 Overrides are process-wide for the duration of each expanded benchmark.
 Variables not overridden are inherited unchanged except for
@@ -241,15 +300,33 @@ each expanded benchmark. These phase values follow hyperfine 2.0.0 at commit
 [`src/benchmark/executor.rs`](https://github.com/sharkdp/hyperfine/blob/c5161524980522320c7d3425e714cc0965a869a5/src/benchmark/executor.rs)
 and `src/benchmark/mod.rs`.
 
+Every child launch sets `HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET` to a fresh
+string of `X` characters whose length is in `0..4095`. This covers setup,
+prepare, conclude, cleanup, benchmark, warmup, and all 50 shell calibration
+launches in direct and shell modes. The value overrides inherited and `--env`
+assignments for that launch and does not remain changed in the parent
+environment after the launch. The length comes from two bytes read from
+`/dev/urandom` with rejection sampling; if that device cannot be read,
+hyperfart falls back to a time and process-id mix. The reference is
+`src/util/randomized_environment_offset.rs` and `src/benchmark/executor.rs` at
+the pinned commit (Mytkowicz, 2009, "Producing Wrong Data Without Doing
+Anything Obviously Wrong!").
+
 ## Parameters and preparation
 
 With parameter options, each positional command is a template. A placeholder
 `{name}` is substituted left to right in one pass; substituted text is not
 rescanned. A parameter is used when its placeholder appears literally in the
-original command template. Unused parameters append ` (name = value, ...)` in
-definition order to the display name; an empty parameter name produces the
-reference suffix form ` ( = value)`. Names and lifecycle command text also
-receive substitutions; see [output](output.md) for name and parameter fields.
+original command template or in any raw `--env` value template before
+substitution. Unused parameters append ` (name = value, ...)` in definition
+order to the display name; an empty parameter name produces the reference
+suffix form ` ( = value)`. The base display name is the environment-prefixed
+substituted command when `--env` assignments exist and no explicit name was
+given, or the substituted explicit name otherwise. CSV uses the base name;
+console and Markdown use the base name plus the unused suffix; JSON marks
+`name` only when the base name differs from `command` and includes the sorted
+substituted `environment` object. Names and lifecycle command text also receive
+substitutions; see [output](output.md) for name and parameter fields.
 
 For `-L`, positional commands are innermost in input order, followed by
 parameter lists in CLI order with the last list outermost. With commands `c0` =
@@ -274,10 +351,14 @@ Name assignment, parameter and prepare semantics follow hyperfine 2.0.0
 Exit status is 0 on success, 1 on post-parse validation, guard, and runtime
 errors, and 2 on parse, syntax, missing-value, repeated-option, and conflict
 errors. A spawn or wait failure, unaccepted non-zero child exit, or signal
-termination stops execution with an `Error:` diagnostic on stderr and no report
-or export. Benchmark failures state the substituted command, exit code or signal
-cause, phase such as `the first benchmark run` or `warmup iteration 1`, and the
-reference ignore-failure and show-output hints. See `--ignore-failure` above for
+termination stops execution with an `Error:` diagnostic on stderr. Benchmark
+failures state the substituted command, exit code or signal cause, phase such
+as `the first benchmark run` or `warmup iteration 1`, and the reference
+ignore-failure and show-output hints. Reports are printed per command after its
+recorded runs and before cleanup, so a failure in a later command or in cleanup
+leaves earlier reports printed. Configured export files are created and
+truncated during option handling, so a failure before the final write leaves
+them empty; a guard failure creates none. See `--ignore-failure` above for
 accepted benchmark failures. The low-run warning for fewer than 10 recorded runs
 and the ignored-failure warning wording remain as they are in hyperfart; the
 reference warning policy is scheduled for the report increment. Export failures

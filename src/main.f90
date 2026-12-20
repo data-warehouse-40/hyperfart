@@ -1,8 +1,9 @@
 program hyperfart
   use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit, error_unit
   use tokenizer_mod, only: string_t
-  use cli_mod, only: cli_options_t, parse_cli, usage_text, clamp_adjusted_time, &
-                     failure_mode_all_nonzero, failure_mode_codes
+  use cli_mod, only: cli_options_t, command_t, parse_cli, usage_text, &
+                     clamp_adjusted_time, failure_mode_all_nonzero, &
+                     failure_mode_codes, output_null
   use environment_mod, only: env_assignment_t
   use shell_syntax_mod, only: starts_with_assignment, first_unquoted_operator
   use posix_mod, only: monotonic_seconds, prepared_command_t, prepare_command, &
@@ -14,9 +15,9 @@ program hyperfart
   use outliers_mod, only: count_outliers
   use metrics_mod, only: metric_count, metric_wall_clock, metric_cpu, metric_user, &
                          metric_system, metric_memory_peak_resident, metric_selection_t
-  use report_mod, only: command_result_t, print_results
+  use report_mod, only: command_result_t, env_pair_t, print_result
   use export_mod, only: write_json_export, write_csv_export, write_markdown_export, &
-                        current_epoch
+                        create_export_file, current_epoch
   implicit none
 
   type :: saved_env_t
@@ -53,6 +54,7 @@ program hyperfart
   logical :: child_valid, accepted_failure
   logical :: iteration_present
   integer :: argc, i, cmd_index, run_index, status, spawn_status, metric_index
+  integer :: env_index
   integer :: child_exit_code, stored_code, ignored_failures, primary_metric
   logical :: child_signaled
 
@@ -107,22 +109,16 @@ program hyperfart
   end if
 
   if (allocated(opts%export_json)) then
-     if (len(opts%export_json) == 0) then
-        call exit_with_error("Could not create export file '': " // &
-             "No such file or directory (os error 2)", 1)
-     end if
+     call create_export_file(opts%export_json, status, message)
+     if (status /= 0) call exit_with_error(message, 1)
   end if
   if (allocated(opts%export_csv)) then
-     if (len(opts%export_csv) == 0) then
-        call exit_with_error("Could not create export file '': " // &
-             "No such file or directory (os error 2)", 1)
-     end if
+     call create_export_file(opts%export_csv, status, message)
+     if (status /= 0) call exit_with_error(message, 1)
   end if
   if (allocated(opts%export_markdown)) then
-     if (len(opts%export_markdown) == 0) then
-        call exit_with_error("Could not create export file '': " // &
-             "No such file or directory (os error 2)", 1)
-     end if
+     call create_export_file(opts%export_markdown, status, message)
+     if (status /= 0) call exit_with_error(message, 1)
   end if
 
   if (.not. opts%shell_mode) then
@@ -162,15 +158,20 @@ program hyperfart
                            shell_startup_system)
   end if
 
+  primary_metric = opts%metric_selection(1)%metric
   do cmd_index = 1, size(opts%commands)
      call apply_command_environment(opts%commands(cmd_index)%env, saved_env)
      call get_process_environment('HYPERFINE_ITERATION', saved_iteration, iteration_present)
      if (opts%shell_mode) then
         call build_shell_command(opts%shell_argv, opts%commands(cmd_index)%text, &
                                  shell_command_argv)
-        call prepare_command(shell_command_argv, prepared, spawn_status, message, opts%show_output)
+        call prepare_child(shell_command_argv, prepared, spawn_status, message, &
+                           opts%commands(cmd_index)%output_policy, &
+                           command_output_path(opts%commands(cmd_index)))
      else
-        call prepare_command(opts%commands(cmd_index)%argv, prepared, spawn_status, message, opts%show_output)
+        call prepare_child(opts%commands(cmd_index)%argv, prepared, spawn_status, &
+                           message, opts%commands(cmd_index)%output_policy, &
+                           command_output_path(opts%commands(cmd_index)))
      end if
      if (spawn_status /= 0) then
         call exit_with_error("Failed to run command '" // &
@@ -186,7 +187,9 @@ program hyperfart
            call build_shell_command(default_shell_argv, &
                                     opts%commands(cmd_index)%prepare_text, prepare_argv)
         end if
-        call prepare_command(prepare_argv, prepared_prepare, spawn_status, message, opts%show_output)
+        call prepare_child(prepare_argv, prepared_prepare, spawn_status, message, &
+                           opts%commands(cmd_index)%output_policy, &
+                           command_output_path(opts%commands(cmd_index)))
         if (spawn_status /= 0) then
            call exit_with_error('The preparation command failed: Failed to run command ''' // &
                 opts%commands(cmd_index)%prepare_text // ''': ' // message // &
@@ -224,7 +227,7 @@ program hyperfart
            if (spawn_status /= 0) then
               call fail_intermediate('preparation', opts%commands(cmd_index)%prepare_text, &
                    message, child_valid, child_exit_code, child_signaled, &
-                   warmup_when(run_index - 1))
+                   warmup_when(run_index - 1), spawn_status == 2)
            end if
         end if
         call run_prepared_command(prepared, spawn_status, message, child_exit_code, &
@@ -252,7 +255,7 @@ program hyperfart
            if (spawn_status /= 0) then
               call fail_intermediate('preparation', opts%commands(cmd_index)%prepare_text, &
                    message, child_valid, child_exit_code, child_signaled, &
-                   benchmark_when(run_index - 1))
+                   benchmark_when(run_index - 1), spawn_status == 2)
            end if
         end if
         t_start = monotonic_seconds(clock_ok)
@@ -291,6 +294,57 @@ program hyperfart
         end if
      end do
      call restore_iteration(saved_iteration, iteration_present)
+
+     results(cmd_index)%command_text = opts%commands(cmd_index)%text
+     if (allocated(opts%commands(cmd_index)%base_name)) then
+        if (opts%commands(cmd_index)%base_name /= &
+            opts%commands(cmd_index)%text) then
+           results(cmd_index)%name = opts%commands(cmd_index)%base_name
+        end if
+     end if
+     results(cmd_index)%display_text = opts%commands(cmd_index)%display_text
+     results(cmd_index)%parameters = opts%commands(cmd_index)%parameters
+     if (size(opts%commands(cmd_index)%env) > 0) then
+        allocate(results(cmd_index)%environment(size(opts%commands(cmd_index)%env)))
+        do env_index = 1, size(opts%commands(cmd_index)%env)
+           results(cmd_index)%environment(env_index)%name = &
+                opts%commands(cmd_index)%env(env_index)%name
+           results(cmd_index)%environment(env_index)%value = &
+                opts%commands(cmd_index)%env(env_index)%value
+        end do
+     end if
+     do metric_index = 1, metric_count
+        allocate(results(cmd_index)%metrics(metric_index)%samples(opts%runs))
+        results(cmd_index)%metrics(metric_index)%samples = &
+             run_metric_samples(1:opts%runs, metric_index)
+        results(cmd_index)%metrics(metric_index)%mean = &
+             mean(results(cmd_index)%metrics(metric_index)%samples)
+        results(cmd_index)%metrics(metric_index)%stddev = &
+             sample_stddev(results(cmd_index)%metrics(metric_index)%samples)
+        results(cmd_index)%metrics(metric_index)%median = &
+             median(results(cmd_index)%metrics(metric_index)%samples)
+        results(cmd_index)%metrics(metric_index)%minimum = &
+             minimum_value(results(cmd_index)%metrics(metric_index)%samples)
+        results(cmd_index)%metrics(metric_index)%maximum = &
+             maximum_value(results(cmd_index)%metrics(metric_index)%samples)
+        results(cmd_index)%metrics(metric_index)%outliers = &
+             count_outliers(results(cmd_index)%metrics(metric_index)%samples)
+     end do
+     deallocate(run_metric_samples)
+     call move_alloc(run_exit_codes, results(cmd_index)%exit_codes)
+
+     call mean_ci95(results(cmd_index)%metrics(primary_metric)%samples, &
+                    results(cmd_index)%ci_lower, results(cmd_index)%ci_upper, &
+                    results(cmd_index)%ci_valid)
+     if (cmd_index > 1) then
+        call cohens_d(results(cmd_index)%metrics(primary_metric)%samples, &
+                      results(1)%metrics(primary_metric)%samples, &
+                      results(cmd_index)%effect_size, results(cmd_index)%effect_valid)
+     end if
+     call print_result(results(cmd_index), output_unit, opts%metric_selection, &
+                       cmd_index)
+     flush(output_unit)
+
      if (has_cleanup) then
         call run_lifecycle_command('cleanup', opts%commands(cmd_index)%cleanup_text, &
                                    prepared_cleanup, 'a non-benchmark run')
@@ -311,43 +365,6 @@ program hyperfart
                 opts%commands(cmd_index)%display_text // "'"
         end if
         flush(error_unit)
-     end if
-
-     results(cmd_index)%command_text = opts%commands(cmd_index)%text
-     if (allocated(opts%commands(cmd_index)%name)) then
-        results(cmd_index)%name = opts%commands(cmd_index)%name
-     end if
-     results(cmd_index)%display_text = opts%commands(cmd_index)%display_text
-     results(cmd_index)%parameters = opts%commands(cmd_index)%parameters
-     do metric_index = 1, metric_count
-        allocate(results(cmd_index)%metrics(metric_index)%samples(opts%runs))
-        results(cmd_index)%metrics(metric_index)%samples = &
-             run_metric_samples(1:opts%runs, metric_index)
-        results(cmd_index)%metrics(metric_index)%mean = &
-             mean(results(cmd_index)%metrics(metric_index)%samples)
-        results(cmd_index)%metrics(metric_index)%stddev = &
-             sample_stddev(results(cmd_index)%metrics(metric_index)%samples)
-        results(cmd_index)%metrics(metric_index)%median = &
-             median(results(cmd_index)%metrics(metric_index)%samples)
-        results(cmd_index)%metrics(metric_index)%minimum = &
-             minimum_value(results(cmd_index)%metrics(metric_index)%samples)
-        results(cmd_index)%metrics(metric_index)%maximum = &
-             maximum_value(results(cmd_index)%metrics(metric_index)%samples)
-        results(cmd_index)%metrics(metric_index)%outliers = &
-             count_outliers(results(cmd_index)%metrics(metric_index)%samples)
-     end do
-     deallocate(run_metric_samples)
-     call move_alloc(run_exit_codes, results(cmd_index)%exit_codes)
-  end do
-
-  primary_metric = opts%metric_selection(1)%metric
-  do i = 1, size(results)
-     call mean_ci95(results(i)%metrics(primary_metric)%samples, &
-                    results(i)%ci_lower, results(i)%ci_upper, results(i)%ci_valid)
-     if (i > 1) then
-        call cohens_d(results(i)%metrics(primary_metric)%samples, &
-                      results(1)%metrics(primary_metric)%samples, &
-                      results(i)%effect_size, results(i)%effect_valid)
      end if
   end do
 
@@ -372,11 +389,39 @@ program hyperfart
      if (status /= 0) call exit_with_error(message, 1)
   end if
 
-  call print_results(results, output_unit, opts%metric_selection)
-  flush(output_unit)
   call terminate_process(0)
 
 contains
+
+  subroutine prepare_child(argv, prepared_command, prep_status, prep_message, &
+                           out_kind, out_path)
+    type(string_t), intent(in) :: argv(:)
+    type(prepared_command_t), intent(inout) :: prepared_command
+    integer, intent(out) :: prep_status
+    character(len=:), allocatable, intent(out) :: prep_message
+    integer, intent(in) :: out_kind
+    character(len=*), intent(in) :: out_path
+    character(len=:), allocatable :: in_path
+
+    if (allocated(opts%input_path)) then
+       in_path = opts%input_path
+    else
+       in_path = ''
+    end if
+    call prepare_command(argv, prepared_command, prep_status, prep_message, &
+                         opts%input_policy, in_path, out_kind, out_path)
+  end subroutine prepare_child
+
+  function command_output_path(command) result(path)
+    type(command_t), intent(in) :: command
+    character(len=:), allocatable :: path
+
+    if (allocated(command%output_path)) then
+       path = command%output_path
+    else
+       path = ''
+    end if
+  end function command_output_path
 
   subroutine set_iteration(index, warmup)
     integer, intent(in) :: index
@@ -416,7 +461,9 @@ contains
     else
        call build_shell_command(default_shell_argv, command_text, lifecycle_argv)
     end if
-    call prepare_command(lifecycle_argv, prepared_command, prep_status, prep_message, opts%show_output)
+    call prepare_child(lifecycle_argv, prepared_command, prep_status, prep_message, &
+                       opts%commands(cmd_index)%output_policy, &
+                       command_output_path(opts%commands(cmd_index)))
     if (prep_status /= 0) then
        call exit_with_error('The ' // kind // ' command failed: Failed to run command ''' // &
             command_text // ''': ' // prep_message // &
@@ -435,17 +482,27 @@ contains
                               lc_exit_code, lc_child_valid, child_signaled=lc_signaled)
     if (lifecycle_status /= 0) then
        call fail_intermediate(kind, command_text, lifecycle_message, &
-            lc_child_valid, lc_exit_code, lc_signaled, when_phrase)
+            lc_child_valid, lc_exit_code, lc_signaled, when_phrase, &
+            lifecycle_status == 2)
     end if
   end subroutine run_lifecycle_command
 
   subroutine fail_intermediate(kind, command_text, run_message, &
-                               child_valid_in, child_code, child_signaled_in, when_phrase)
+                               child_valid_in, child_code, child_signaled_in, &
+                               when_phrase, io_error)
     character(len=*), intent(in) :: kind, command_text, run_message, when_phrase
     integer, intent(in) :: child_code
     logical, intent(in) :: child_valid_in, child_signaled_in
+    logical, intent(in), optional :: io_error
     character(len=:), allocatable :: cause, inner
 
+    if (present(io_error)) then
+       if (io_error) then
+          call exit_with_error('The ' // kind // ' command failed: ' // &
+               run_message // &
+               " Append ' || true' to the command if this failure can be ignored.", 1)
+       end if
+    end if
     if (.not. child_valid_in) then
        call exit_with_error('The ' // kind // ' command failed: Failed to run command ''' // &
             command_text // ''': ' // run_message // &
@@ -514,6 +571,9 @@ contains
     accepted_failure_out = .false.
     stored_exit_code = 0
     if (run_status == 0) return
+    if (run_status == 2) then
+       call exit_with_error(run_message, 1)
+    end if
     if (.not. child_valid_in) then
        call exit_with_error("Failed to run command '" // command_text // "': " // &
             run_message, 1)
@@ -607,7 +667,8 @@ contains
 
     allocate(argv(0))
     call build_shell_command(shell_argv, '', argv)
-    call prepare_command(argv, calibration_command, calibration_status, calibration_message)
+    call prepare_child(argv, calibration_command, calibration_status, &
+                       calibration_message, output_null, '')
     if (calibration_status /= 0) then
        call fail_calibration(shell_argv)
     end if
