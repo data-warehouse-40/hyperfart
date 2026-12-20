@@ -1,13 +1,19 @@
 program test_metrics
   use, intrinsic :: iso_fortran_env, only: real64, output_unit, error_unit
   use metrics_mod, only: metric_wall_clock, metric_cpu, metric_user, metric_system, &
-                         metric_memory_peak_resident, metric_count, metric_selection_t, &
-                         parse_metrics_selection, parse_metric_unit, metric_name, &
-                         metric_label, metric_unit_symbol, metric_json_unit, &
-                         metric_is_memory, metric_direction, metric_unit_scale, &
-                         metric_selection_symbol, metric_scaled_value, &
-                         select_metric_unit, format_metric_markdown_value, &
-                         metric_from_name, metric_allowed_text
+                         metric_memory_peak_resident, metric_cpu_cycles, &
+                         metric_instructions, metric_cache_references, &
+                         metric_cache_misses, metric_branch_misses, metric_count, &
+                         metric_selection_t, platform_linux, platform_macos, &
+                         platform_other, parse_metrics_selection, parse_metric_unit, &
+                         metric_name, metric_label, metric_unit_symbol, metric_json_unit, &
+                         metric_is_memory, metric_is_time, metric_is_counter, &
+                         metric_direction, metric_unit_scale, metric_unit_scale_for, &
+                         metric_unit_expected_text, metric_selection_symbol, &
+                         metric_scaled_value, select_metric_unit, &
+                         format_metric_markdown_value, metric_from_name, &
+                         metric_allowed_text, metric_ensure_available, &
+                         check_metric_availability
   implicit none
 
   integer :: failures
@@ -24,6 +30,11 @@ program test_metrics
   call test_unit_scale_helpers()
   call test_units_and_formatting()
   call test_directions()
+  call test_counter_selection_and_units()
+  call test_counter_unit_errors()
+  call test_counter_units_and_formatting()
+  call test_metric_availability()
+  call test_post_collection_availability()
 
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, ' metrics assertion(s)'
@@ -34,9 +45,11 @@ contains
 
   subroutine test_metric_metadata()
     integer, parameter :: expected(metric_count) = [metric_wall_clock, metric_cpu, &
-         metric_user, metric_system, metric_memory_peak_resident]
+         metric_user, metric_system, metric_memory_peak_resident, metric_cpu_cycles, &
+         metric_instructions, metric_cache_references, metric_cache_misses, &
+         metric_branch_misses]
 
-    call check_int(metric_count, 5, 'metric count is 5')
+    call check_int(metric_count, 10, 'metric count is 10')
     call check_eq(metric_name(metric_wall_clock), 'time_wall_clock', 'name wall')
     call check_eq(metric_name(metric_cpu), 'time_cpu', 'name cpu')
     call check_eq(metric_name(metric_user), 'time_user', 'name user')
@@ -49,23 +62,60 @@ contains
     call check_eq(metric_label(metric_system), 'System Time', 'label system')
     call check_eq(metric_label(metric_memory_peak_resident), 'Memory Peak Resident', &
                   'label memory')
+    call check_eq(metric_label(metric_cpu_cycles), 'CPU cycles', 'label cpu cycles')
+    call check_eq(metric_label(metric_instructions), 'Instructions', 'label instructions')
+    call check_eq(metric_label(metric_cache_references), 'Cache references', &
+                  'label cache references')
+    call check_eq(metric_label(metric_cache_misses), 'Cache misses', 'label cache misses')
+    call check_eq(metric_label(metric_branch_misses), 'Branch misses', &
+                  'label branch misses')
     call check_eq(metric_unit_symbol(metric_wall_clock), 's', 'symbol wall')
     call check_eq(metric_unit_symbol(metric_memory_peak_resident), 'B', 'symbol memory')
+    call check_eq(metric_unit_symbol(metric_cpu_cycles), 'count', 'symbol cpu cycles')
+    call check_eq(metric_unit_symbol(metric_branch_misses), 'count', &
+                  'symbol branch misses')
     call check_eq(metric_json_unit(metric_wall_clock), 'second', 'json unit wall')
     call check_eq(metric_json_unit(metric_cpu), 'second', 'json unit cpu')
     call check_eq(metric_json_unit(metric_memory_peak_resident), 'byte', &
                   'json unit memory')
+    call check_eq(metric_json_unit(metric_instructions), 'count', &
+                  'json unit instructions')
     call check_true(metric_is_memory(metric_memory_peak_resident), 'memory is memory')
     call check_true(.not. metric_is_memory(metric_wall_clock), 'wall is not memory')
+    call check_true(metric_is_time(metric_wall_clock), 'wall is time')
+    call check_true(.not. metric_is_time(metric_memory_peak_resident), &
+                    'memory is not time')
+    call check_true(metric_is_counter(metric_cpu_cycles), 'cpu cycles is counter')
+    call check_true(.not. metric_is_counter(metric_memory_peak_resident), &
+                    'memory is not counter')
     call check_int(metric_from_name('time_cpu'), metric_cpu, 'from name cpu')
     call check_int(metric_from_name('memory_peak_resident'), &
                    metric_memory_peak_resident, 'from name memory')
-    call check_int(metric_from_name('cpu_cycles'), 0, 'from name unknown is 0')
+    call check_int(metric_from_name('cpu_cycles'), metric_cpu_cycles, &
+                   'from name cpu cycles')
+    call check_int(metric_from_name('instructions'), metric_instructions, &
+                   'from name instructions')
+    call check_int(metric_from_name('cache_references'), metric_cache_references, &
+                   'from name cache references')
+    call check_int(metric_from_name('cache_misses'), metric_cache_misses, &
+                   'from name cache misses')
+    call check_int(metric_from_name('branch_misses'), metric_branch_misses, &
+                   'from name branch misses')
+    call check_int(metric_from_name('bogus'), 0, 'from name unknown is 0')
+    call check_eq(metric_name(metric_cpu_cycles), 'cpu_cycles', 'name cpu cycles')
+    call check_eq(metric_name(metric_instructions), 'instructions', 'name instructions')
+    call check_eq(metric_name(metric_cache_references), 'cache_references', &
+                  'name cache references')
+    call check_eq(metric_name(metric_cache_misses), 'cache_misses', 'name cache misses')
+    call check_eq(metric_name(metric_branch_misses), 'branch_misses', &
+                  'name branch misses')
     call check_int(size(expected), metric_count, 'canonical metric order size')
     call check_true(index(metric_allowed_text(), 'time_wall_clock') > 0, &
                     'allowed text lists wall')
     call check_true(index(metric_allowed_text(), 'memory_peak_resident') > 0, &
                     'allowed text lists memory')
+    call check_true(index(metric_allowed_text(), 'branch_misses') > 0, &
+                    'allowed text lists counters')
   end subroutine test_metric_metadata
 
   subroutine test_selection_presets()
@@ -95,8 +145,16 @@ contains
 
     call parse_metrics_selection('all', selection, status, message)
     call check_int(status, 0, 'preset all status 0')
-    call check_int(size(selection), 5, 'preset all count 5')
-    call check_int(selection(5)%metric, metric_memory_peak_resident, 'preset all last memory')
+    call check_int(size(selection), 10, 'preset all count 10')
+    call check_int(selection(5)%metric, metric_memory_peak_resident, 'preset all fifth memory')
+    call check_int(selection(6)%metric, metric_cpu_cycles, 'preset all sixth cpu cycles')
+    call check_int(selection(7)%metric, metric_instructions, 'preset all seventh instructions')
+    call check_int(selection(8)%metric, metric_cache_references, &
+                   'preset all eighth cache references')
+    call check_int(selection(9)%metric, metric_cache_misses, &
+                   'preset all ninth cache misses')
+    call check_int(selection(10)%metric, metric_branch_misses, &
+                   'preset all last branch misses')
 
     call parse_metrics_selection('  default  ', selection, status, message)
     call check_int(status, 0, 'preset trimmed default status 0')
@@ -134,9 +192,6 @@ contains
     call expect_validation_error('bogus', unknown_metric_message('bogus'), 'unknown metric')
     call expect_validation_error('time_wall_clock,bogus', unknown_metric_message('bogus'), &
                                  'unknown second metric')
-    call expect_counter_rejection('cpu_cycles', 'cpu_cycles', 'counter metric rejected')
-    call expect_counter_rejection('time_wall_clock,cpu_cycles', 'cpu_cycles', &
-                                 'counter second metric rejected')
     call expect_validation_error('time_wall_clock,time_wall_clock', &
          "Metric 'time_wall_clock' was selected more than once", 'duplicate metric')
     call expect_validation_error('time_wall_clock,,time_cpu', unknown_metric_message(''), &
@@ -431,7 +486,185 @@ contains
                   'memory decrease less')
     call check_eq(metric_direction(metric_memory_peak_resident, .false.), 'more', &
                   'memory increase more')
+    call check_eq(metric_direction(metric_cpu_cycles, .true.), 'less', &
+                  'counter decrease less')
+    call check_eq(metric_direction(metric_branch_misses, .false.), 'more', &
+                  'counter increase more')
   end subroutine test_directions
+
+  subroutine test_counter_selection_and_units()
+    type(metric_selection_t), allocatable :: selection(:)
+    integer :: status
+    character(len=:), allocatable :: message
+
+    call parse_metrics_selection('cpu_cycles,instructions,cache_references,' // &
+         'cache_misses,branch_misses', selection, status, message)
+    call check_int(status, 0, 'counter list status 0')
+    call check_int(size(selection), 5, 'counter list count 5')
+    call check_int(selection(1)%metric, metric_cpu_cycles, 'counter list first')
+    call check_int(selection(2)%metric, metric_instructions, 'counter list second')
+    call check_int(selection(3)%metric, metric_cache_references, 'counter list third')
+    call check_int(selection(4)%metric, metric_cache_misses, 'counter list fourth')
+    call check_int(selection(5)%metric, metric_branch_misses, 'counter list fifth')
+
+    call expect_validation_error('cpu_cycles,cpu_cycles', &
+         "Metric 'cpu_cycles' was selected more than once", 'duplicate counter metric')
+    call expect_validation_error('cpu_cycles:count,cpu_cycles:B', &
+         "Metric 'cpu_cycles' was selected more than once", &
+         'duplicate counter metric with different units')
+
+    call parse_metrics_selection('cpu_cycles:count,instructions:k,' // &
+         'cache_references:M,cache_misses:B,branch_misses', selection, status, message)
+    call check_int(status, 0, 'counter explicit units status 0')
+    call check_int(size(selection), 5, 'counter explicit units count 5')
+    call check_eq(selection(1)%unit_symbol, 'count', 'counter unit count symbol')
+    call check_near(selection(1)%scale, 1.0_real64, 'counter unit count scale')
+    call check_eq(selection(2)%unit_symbol, 'k', 'counter unit k symbol')
+    call check_near(selection(2)%scale, 1.0e3_real64, 'counter unit k scale')
+    call check_eq(selection(3)%unit_symbol, 'M', 'counter unit M symbol')
+    call check_near(selection(3)%scale, 1.0e6_real64, 'counter unit M scale')
+    call check_eq(selection(4)%unit_symbol, 'B', 'counter unit B symbol')
+    call check_near(selection(4)%scale, 1.0e9_real64, 'counter unit B scale')
+    call check_false(allocated(selection(5)%unit_symbol), 'counter no unit absent')
+    call check_eq(metric_selection_symbol(selection(5)), 'count', &
+                  'counter base symbol count')
+    call check_near(metric_scaled_value(selection(4), 2.5e9_real64), 2.5_real64, &
+                    'counter B scaled value')
+  end subroutine test_counter_selection_and_units
+
+  subroutine test_counter_unit_errors()
+    character(len=:), allocatable :: micro, time_units, memory_units, counter_units
+
+    micro = char(194) // char(181) // 's'
+    time_units = 'ns, ' // micro // ', ms, s, min, h'
+    memory_units = 'B, kB, MB, GB, TB, KiB, MiB, GiB, TiB'
+    counter_units = 'count, k, M, B'
+    call expect_validation_error('cpu_cycles:ms', &
+         unit_error_message('ms', 'cpu_cycles', counter_units), 'counter rejects ms')
+    call expect_validation_error('cpu_cycles:MiB', &
+         unit_error_message('MiB', 'cpu_cycles', counter_units), 'counter rejects MiB')
+    call expect_validation_error('cpu_cycles:us', &
+         unit_error_message(micro, 'cpu_cycles', counter_units), &
+         'counter rejects normalized us')
+    call expect_validation_error('cpu_cycles:', &
+         unit_error_message('', 'cpu_cycles', counter_units), 'counter empty unit')
+    call expect_validation_error('time_wall_clock:count', &
+         unit_error_message('count', 'time_wall_clock', time_units), &
+         'time rejects count unit')
+    call expect_validation_error('time_wall_clock:k', &
+         unit_error_message('k', 'time_wall_clock', time_units), &
+         'time rejects k unit')
+    call expect_validation_error('time_wall_clock:M', &
+         unit_error_message('M', 'time_wall_clock', time_units), &
+         'time rejects M unit')
+    call expect_validation_error('memory_peak_resident:count', &
+         unit_error_message('count', 'memory_peak_resident', memory_units), &
+         'memory rejects count unit')
+    call expect_validation_error('memory_peak_resident:k', &
+         unit_error_message('k', 'memory_peak_resident', memory_units), &
+         'memory rejects k unit')
+    call expect_validation_error('memory_peak_resident:M', &
+         unit_error_message('M', 'memory_peak_resident', memory_units), &
+         'memory rejects M unit')
+    call check_eq(metric_unit_expected_text(metric_wall_clock), time_units, &
+                  'expected time unit text')
+    call check_eq(metric_unit_expected_text(metric_memory_peak_resident), memory_units, &
+                  'expected memory unit text')
+    call check_eq(metric_unit_expected_text(metric_cpu_cycles), counter_units, &
+                  'expected counter unit text')
+  end subroutine test_counter_unit_errors
+
+  subroutine test_counter_units_and_formatting()
+    character(len=:), allocatable :: symbol
+
+    call select_metric_unit(metric_cpu_cycles, 0.0_real64, symbol)
+    call check_eq(symbol, 'count', 'counter zero unit count')
+    call select_metric_unit(metric_cpu_cycles, 999.0_real64, symbol)
+    call check_eq(symbol, 'count', 'counter below k unit count')
+    call select_metric_unit(metric_cpu_cycles, 1000.0_real64, symbol)
+    call check_eq(symbol, 'k', 'counter k threshold unit k')
+    call select_metric_unit(metric_instructions, 2000.0_real64, symbol)
+    call check_eq(symbol, 'k', 'counter k unit')
+    call select_metric_unit(metric_instructions, 1.0e6_real64, symbol)
+    call check_eq(symbol, 'M', 'counter M threshold unit M')
+    call select_metric_unit(metric_cache_references, 2.5e6_real64, symbol)
+    call check_eq(symbol, 'M', 'counter M unit')
+    call select_metric_unit(metric_cache_misses, 1.0e9_real64, symbol)
+    call check_eq(symbol, 'B', 'counter B threshold unit B')
+    call select_metric_unit(metric_branch_misses, 2.5e9_real64, symbol)
+    call check_eq(symbol, 'B', 'counter B unit')
+    call check_near(metric_unit_scale_for(metric_cpu_cycles, 'k'), 1.0e3_real64, &
+                    'counter scale helper k')
+    call check_near(metric_unit_scale_for(metric_cpu_cycles, 'M'), 1.0e6_real64, &
+                    'counter scale helper M')
+    call check_near(metric_unit_scale_for(metric_cpu_cycles, 'B'), 1.0e9_real64, &
+                    'counter scale helper B')
+    call check_eq(format_metric_markdown_value(metric_cpu_cycles, 500.0_real64, &
+                  'count'), '500.0', 'counter count formatting')
+    call check_eq(format_metric_markdown_value(metric_cpu_cycles, 1500.0_real64, &
+                  'k'), '1.5', 'counter k formatting')
+    call check_eq(format_metric_markdown_value(metric_cpu_cycles, 2.5e9_real64, &
+                  'B'), '2.5', 'counter B formatting')
+  end subroutine test_counter_units_and_formatting
+
+  subroutine test_metric_availability()
+    logical :: ok
+    character(len=:), allocatable :: message
+
+    call metric_ensure_available(metric_cpu_cycles, .false., platform_linux, ok, message)
+    call check_true(ok, 'linux direct counter available')
+    call check_eq(message, '', 'linux direct counter message empty')
+    call metric_ensure_available(metric_cpu_cycles, .true., platform_linux, ok, message)
+    call check_false(ok, 'linux shell counter unavailable')
+    call check_eq(message, "Metric 'cpu_cycles' is unavailable when a shell is enabled", &
+                  'linux shell counter message')
+    call metric_ensure_available(metric_branch_misses, .false., platform_other, ok, message)
+    call check_false(ok, 'other platform counter unavailable')
+    call check_eq(message, "Metric 'branch_misses' is unavailable on this platform", &
+                  'other platform counter message')
+    call metric_ensure_available(metric_cpu_cycles, .false., platform_macos, ok, message)
+    call check_true(ok, 'macOS direct cpu cycles available')
+    call metric_ensure_available(metric_instructions, .false., platform_macos, ok, message)
+    call check_true(ok, 'macOS direct instructions available')
+    call metric_ensure_available(metric_cache_references, .false., platform_macos, &
+                                 ok, message)
+    call check_false(ok, 'macOS direct cache references unavailable')
+    call check_eq(message, "Metric 'cache_references' is unavailable on macOS", &
+                  'macOS cache references message')
+    call metric_ensure_available(metric_branch_misses, .true., platform_macos, &
+                                 ok, message)
+    call check_false(ok, 'macOS shell branch misses unavailable')
+    call check_eq(message, "Metric 'branch_misses' is unavailable when a shell is enabled", &
+                  'macOS shell message precedes macOS message')
+    call metric_ensure_available(metric_wall_clock, .true., platform_other, ok, message)
+    call check_true(ok, 'time metric available on other platform')
+    call metric_ensure_available(metric_memory_peak_resident, .true., platform_macos, &
+                                 ok, message)
+    call check_true(ok, 'memory metric available on macOS shell')
+  end subroutine test_metric_availability
+
+  subroutine test_post_collection_availability()
+    type(metric_selection_t), allocatable :: selection(:)
+    logical :: present(metric_count), ok
+    character(len=:), allocatable :: message
+    integer :: status
+
+    call parse_metrics_selection('cpu_cycles,instructions', selection, status, message)
+    call check_int(status, 0, 'post collection selection status 0')
+    present = .true.
+    present(metric_cpu_cycles) = .false.
+    call check_metric_availability(selection, present, 'my command', .false., ok, message)
+    call check_false(ok, 'post collection absent explicit counter fails')
+    call check_eq(message, "Metric 'cpu_cycles' is unavailable for 'my command'. " // &
+         'Check platform support and hardware-counter permissions.', &
+         'post collection explicit message')
+    call check_metric_availability(selection, present, 'my command', .true., ok, message)
+    call check_true(ok, 'post collection skip unavailable passes')
+    call check_eq(message, '', 'post collection skip message empty')
+    present = .true.
+    call check_metric_availability(selection, present, 'my command', .false., ok, message)
+    call check_true(ok, 'post collection all present passes')
+  end subroutine test_post_collection_availability
 
   subroutine expect_validation_error(text, expected_message, label)
     character(len=*), intent(in) :: text, expected_message, label
@@ -444,19 +677,6 @@ contains
     call check_int(size(selection), 0, label // ' selection empty')
     call check_eq(message, expected_message, label // ' message')
   end subroutine expect_validation_error
-
-  subroutine expect_counter_rejection(text, counter_name, label)
-    character(len=*), intent(in) :: text, counter_name, label
-    type(metric_selection_t), allocatable :: selection(:)
-    integer :: status
-    character(len=:), allocatable :: message
-
-    call parse_metrics_selection(text, selection, status, message)
-    call check_int(status, 3, label // ' rejected with status 3')
-    call check_int(size(selection), 0, label // ' selection empty')
-    call check_eq(message, "unknown metric '" // counter_name // &
-                 "'; allowed metrics: " // metric_allowed_text(), label // ' message')
-  end subroutine expect_counter_rejection
 
   function unknown_metric_message(name) result(message)
     character(len=*), intent(in) :: name

@@ -1,9 +1,22 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <spawn.h>
+#include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include <unistd.h>
+
+#ifdef __linux__
+#include <linux/perf_event.h>
+#include <sys/syscall.h>
+#endif
+
+#ifdef __APPLE__
+#include <libproc.h>
+#include <signal.h>
+#include <sys/wait.h>
+#endif
 
 void hyperfart_child_io_destroy(void *pointer);
 
@@ -216,4 +229,149 @@ int hyperfart_random_offset_length(int *length)
         *length = (int)(mix % 4096ULL);
         return 0;
     }
+}
+
+
+#ifdef __linux__
+struct hyperfart_counter_group {
+    int fds[5];
+};
+#endif
+
+void *hyperfart_counters_begin(void)
+{
+#ifdef __linux__
+    static const uint32_t configs[5] = {
+        PERF_COUNT_HW_CPU_CYCLES,
+        PERF_COUNT_HW_INSTRUCTIONS,
+        PERF_COUNT_HW_CACHE_REFERENCES,
+        PERF_COUNT_HW_CACHE_MISSES,
+        PERF_COUNT_HW_BRANCH_MISSES
+    };
+    struct hyperfart_counter_group *group = calloc(1, sizeof(*group));
+    long group_leader = -1;
+    int i;
+
+    if (group == NULL) return NULL;
+    for (i = 0; i < 5; ++i) group->fds[i] = -1;
+    for (i = 0; i < 5; ++i) {
+        struct perf_event_attr attr;
+        long fd;
+
+        memset(&attr, 0, sizeof(attr));
+        attr.type = PERF_TYPE_HARDWARE;
+        attr.size = (uint32_t)sizeof(attr);
+        attr.config = (uint64_t)configs[i];
+        attr.disabled = 1;
+        attr.enable_on_exec = 1;
+        attr.inherit = 1;
+        attr.exclude_kernel = 1;
+        attr.exclude_hv = 1;
+        fd = syscall(SYS_perf_event_open, &attr, 0, -1, group_leader,
+                     (unsigned long)PERF_FLAG_FD_CLOEXEC);
+        if (fd < 0) continue;
+        group->fds[i] = (int)fd;
+        if (group_leader == -1) group_leader = fd;
+    }
+    return group;
+#else
+    return NULL;
+#endif
+}
+
+void hyperfart_counters_fill_macos(int64_t cycles, int64_t instructions,
+                                    int64_t *values, int *present)
+{
+    int i;
+
+    for (i = 0; i < 5; ++i) {
+        values[i] = 0;
+        present[i] = 0;
+    }
+    if (cycles > 0) {
+        values[0] = cycles;
+        present[0] = 1;
+    }
+    if (instructions > 0) {
+        values[1] = instructions;
+        present[1] = 1;
+    }
+}
+
+void hyperfart_counters_before_reap(int pid, int64_t *values, int *present)
+{
+    int i;
+
+    for (i = 0; i < 5; ++i) {
+        values[i] = 0;
+        present[i] = 0;
+    }
+#ifdef __APPLE__
+    {
+        siginfo_t info;
+        struct rusage_info_v4 usage;
+        int rc;
+
+        memset(&info, 0, sizeof(info));
+        do {
+            rc = waitid(P_PID, (id_t)pid, &info, WEXITED | WNOWAIT);
+        } while (rc != 0 && errno == EINTR);
+        if (rc != 0) return;
+        memset(&usage, 0, sizeof(usage));
+        if (proc_pid_rusage(pid, RUSAGE_INFO_V4, (rusage_info_t *)&usage) != 0)
+            return;
+        hyperfart_counters_fill_macos((int64_t)usage.ri_cycles,
+                                      (int64_t)usage.ri_instructions,
+                                      values, present);
+    }
+#else
+    (void)pid;
+#endif
+}
+
+void hyperfart_counters_finish(void *pointer, int64_t *values, int *present)
+{
+#ifdef __linux__
+    struct hyperfart_counter_group *group = pointer;
+    int i;
+
+    if (group == NULL) return;
+    for (i = 0; i < 5; ++i) {
+        uint64_t raw = 0;
+        ssize_t got;
+        int fd = group->fds[i];
+
+        if (fd < 0) continue;
+        do {
+            got = read(fd, &raw, sizeof(raw));
+        } while (got < 0 && errno == EINTR);
+        if (got == (ssize_t)sizeof(raw)) {
+            values[i] = raw > (uint64_t)INT64_MAX ? INT64_MAX : (int64_t)raw;
+            present[i] = 1;
+        }
+        close(fd);
+        group->fds[i] = -1;
+    }
+    free(group);
+#else
+    (void)pointer;
+    (void)values;
+    (void)present;
+#endif
+}
+
+void hyperfart_counters_abort(void *pointer)
+{
+#ifdef __linux__
+    struct hyperfart_counter_group *group = pointer;
+    int i;
+
+    if (group == NULL) return;
+    for (i = 0; i < 5; ++i) {
+        if (group->fds[i] >= 0) close(group->fds[i]);
+    }
+    free(group);
+#else
+    (void)pointer;
+#endif
 }

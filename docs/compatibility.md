@@ -15,23 +15,23 @@ hyperfart's current side are named where they exist.
 
 ## CLI and parsing
 
-The differential report records 184 matching probes, 119 diverging probes, and
-4 unavailable probes after increment 1. Implemented behaviors use the reference
+The differential report records 192 matching probes, 111 diverging probes, and
+4 unavailable probes after increment 4. Implemented behaviors use the reference
 clap parsing rules, exit-code split, and diagnostic structure with `hyperfart`
 identity. Remaining exceptions are the identity substitution, the unchanged
 warning policy, the documented parameter-scan exception, retained console
 report presentation, the intermediate export-write split, and behaviors owned
 by later increments. Those later-increment behaviors include stdout export `-`,
-AsciiDoc and org-mode exports, hardware-counter metric names and units,
-`--style`, hidden and bound run options, and the other options listed under
-option acceptance below.
+AsciiDoc and org-mode exports, `--style`, hidden and bound run options, and the
+other options listed under option acceptance below.
 
 - Scope: program identity in help, version, usage lines, and the guard
   example. Hyperfart accepts `-h`/`--help` and `-V`/`--version` with exit 0,
-  prints `hyperfart 0.1.0`, and lists only options accepted through increment 1
-  in reference option order, including `--output` and `--input`. Hyperfine
-  prints `hyperfine 2.0.0` and lists options whose behavior belongs to later
-  increments (`-m`, `-M`, `--style`, AsciiDoc, org-mode). Parse errors carry a
+  prints `hyperfart 0.1.0`, and lists only options accepted through increment 4
+  in reference option order, including `--output`, `--input`, and the counter
+  metric names and units. Hyperfine prints `hyperfine 2.0.0` and lists options
+  whose behavior belongs to later increments (`-m`, `-M`, `--style`, AsciiDoc,
+  org-mode). Parse errors carry a
   `Usage:` line with `hyperfart` as the program name, and the guard assignment
   example uses `hyperfart --env`. Evidence: `cli_help_long`, `cli_help_short`,
   `cli_version_long`, `cli_version_short`, `cli_help_with_command`,
@@ -198,7 +198,8 @@ option acceptance below.
   `hyperfart` program name in parse usage lines and the guard assignment
   example (`guard_assignment`, `exit_guard_assignment`), the low-run warning
   on `-r 1` calibration failures and ignored-failure runs, and later-increment
-  export and counter fields. Tests: `test/cli_tests.sh` asserts spawn, child,
+  JSON metadata, summary ordering, and numeric notation fields. Tests:
+  `test/cli_tests.sh` asserts spawn, child,
   lifecycle, export, and guard diagnostics.
 - Scope: signal handling and signal JSON exit codes. Hyperfart maps a signal
   to `128 + signal` in stored exit codes, JSON, and specific-code matching,
@@ -207,9 +208,8 @@ option acceptance below.
   `fail_ignored_specific_signal_code` match. In
   `fail_signal_exit_code_json` and `fail_ignored_signal_all_exit_code`, both
   reference and candidate write `"exit_code": 137`; those probes remain
-  divergent only because the JSON metadata key/version, hardware counters,
-  summary ordering, and numeric notation belong to the export and metrics
-  increments. Tests:
+  divergent only because the JSON metadata key/version, summary ordering, and
+  numeric notation belong to later increments. Tests:
   `test_posix.f90` asserts `128 + 9` for SIGKILL and `128 + 15` for SIGTERM;
   `test_export.f90` asserts numeric `exit_code` output; `test/cli_tests.sh`
   checks ignored SIGTERM JSON `143` and specific SIGKILL code `137`.
@@ -308,31 +308,44 @@ option acceptance below.
 
 ## Metrics and units
 
-- Scope: hardware counters. Hyperfine supports `cpu_cycles`, `instructions`,
-  `cache_references`, `cache_misses`, and `branch_misses` with units `count`,
-  `k`, `M`, and `B`. On the audit Linux host all five are available in direct
-  mode. Hyperfart rejects these metric names with exit 2. Evidence:
-  `metrics_counter_cpu_cycles` (`--metrics cpu_cycles --export-csv out.csv -r 1
-  true`), `metrics_counter_instructions`,
-  `metrics_counter_cache_references`, `metrics_counter_cache_misses`,
-  `metrics_counter_branch_misses`, `metrics_counter_json_shape`,
+- Scope: hardware counters matched. Hyperfine supports `cpu_cycles`,
+  `instructions`, `cache_references`, `cache_misses`, and `branch_misses` with
+  units `count`, `k`, `M`, and `B`. On the audit Linux host all five are
+  available in direct mode, and hyperfart collects and exports them in the
+  measured probes. Evidence: `metrics_counter_cpu_cycles`
+  (`--metrics cpu_cycles --export-csv out.csv -r 1 true`),
+  `metrics_counter_instructions`, `metrics_counter_cache_references`,
+  `metrics_counter_cache_misses`, `metrics_counter_branch_misses`, and
   `metrics_counter_units_csv`
-  (`--metrics cpu_cycles:count,instructions:k,cache_references:M,cache_misses:B --export-csv out.csv -r 1 true`).
-  Tests: differential probe only; `test_cli.f90` asserts hyperfart rejects
-  unknown metrics.
-- Scope: `--metrics all`. In direct mode the reference includes all ten
-  metrics in CSV; hyperfart's `all` includes only the five time and memory
-  metrics. In shell mode the reference filters counters and both tools emit the
-  five base metrics. Evidence: `metrics_preset_all_raw_csv`
-  (`--metrics all --export-csv out.csv -r 1 true`),
-  `metrics_preset_all_shell_csv` (`-S --metrics all --export-csv out.csv -r 1
-  true`). Tests: differential probes; `test/cli_tests.sh` asserts hyperfart's
-  five-metric shell output but does not implement counters.
-- Scope: explicit counters with a shell. Hyperfine rejects the selection with
-  exit 1 (`Metric 'cpu_cycles' is unavailable when a shell is enabled`);
-  hyperfart rejects the unknown metric with exit 2 and different text.
-  Evidence: `metrics_shell_explicit_counter`
-  (`-S --metrics cpu_cycles -r 1 true`). Tests: differential probe only.
+  (`--metrics cpu_cycles:count,instructions:k,cache_references:M,cache_misses:B
+  --export-csv out.csv -r 1 true`) now match. Tests: `test_metrics.f90`,
+  `test_export.f90`, `test_posix.f90`, `test_spawn_actions.c`, and
+  `test/cli_tests.sh`.
+- Scope: counter JSON shape remains partially divergent. Hyperfart measurement
+  entries use `{"value": <integer>}` with no unit and summary counter entries
+  omit `unit`, matching the reference field shapes, but
+  `metrics_counter_json_shape`, `metrics_preset_default_json`, and
+  `metrics_preset_time_json` still diverge on metadata identity (`hyperfart_version`
+  versus `hyperfine_version`), summary key ordering, and numeric notation for
+  base and summary fields. Evidence: those three probes and
+  `export_json_basic`. Tests: `test_export.f90` asserts integer measurement
+  literals, omitted counter units, placement after memory and before
+  `exit_code`, and summary omission when incomplete; `test/cli_tests.sh`
+  validates counter JSON integers and summary keys when collection is
+  available.
+- Scope: `--metrics all` matched. Direct Linux mode includes all ten metrics in
+  the reference and hyperfart CSV; shell mode filters counters and both tools
+  emit the five base metrics. Direct macOS pre-run filtering selects the five
+  base metrics plus `cpu_cycles` and `instructions` from the pinned source;
+  this platform rule is source-derived and not measured against a macOS
+  reference. Evidence: `metrics_preset_all_raw_csv`, `metrics_preset_all_shell_csv`
+  match; `test_cli.f90` checks Linux direct ten, Linux shell five, macOS direct
+  seven, and macOS shell five, all with the skip-unavailable flag.
+- Scope: explicit counters with a shell matched. The reference rejects the
+  selection with exit 1 (`Metric 'cpu_cycles' is unavailable when a shell is
+  enabled`); hyperfart emits the same exit and diagnostic. Evidence:
+  `metrics_shell_explicit_counter` (`-S --metrics cpu_cycles -r 1 true`)
+  matches. Tests: `test_metrics.f90`, `test_cli.f90`, and `test/cli_tests.sh`.
 - Scope: base metrics and units matched. CSV headers, order, unit symbols, and
   explicit scaling match for the five time and memory metrics; all time units
   `ns`, `us`, `µs`, `ms`, `min`, `h` and memory units `B`, `kB`, `MB`, `GB`,
@@ -343,60 +356,78 @@ option acceptance below.
   `metrics_unit_time_micro`, `metrics_unit_time_multi`,
   `metrics_unit_memory_B` through `metrics_unit_memory_TiB`. Tests:
   differential probes and existing `test_metrics.f90`.
-- Scope: errors for invalid metric selections and units follow the exit-code
-  divergence above; `--metrics` invalid names, units, empty, duplicate, preset
-  with unit, and missing values exit 1 in hyperfine and 2 in hyperfart
+- Scope: invalid metric selections and units matched. `--metrics` invalid
+  names, units, empty, duplicate, preset with unit, missing value, and
+  cross-kind counter/time/memory units exit 1 with the reference diagnostic
   (`exit_metrics_unknown` through `exit_metrics_preset_unit`,
-  `exit_metrics_missing_value`). Tests: differential probes; existing
-  `test_cli.f90` and `test/cli_tests.sh` assert hyperfart's exit 2.
+  `exit_metrics_missing_value` match). Tests: `test_metrics.f90`,
+  `test_cli.f90`, and `test/cli_tests.sh` assert the status and wording,
+  including the `us` to `µs` normalization in unit errors.
+- Scope: platform and permission limits. Explicit counters are validated before
+  guard, export creation, and calibration: unsupported platforms report
+  `Metric '<name>' is unavailable on this platform`, and macOS rejects the
+  cache and branch counters with `Metric '<name>' is unavailable on macOS`.
+  These platform diagnostics are source-derived and tested synthetically in
+  `test_metrics.f90` and `test_cli.f90`. If collection returns no value for an
+  explicit metric, the first recorded run fails with `Metric '<name>' is
+  unavailable for '<command line>'. Check platform support and hardware-counter
+  permissions.`; `test_metrics.f90` covers this pure seam. Permission-denied
+  collection remains unprobed on the audit host, and macOS counter collection is
+  compile/test-covered on macOS CI but not measured against a macOS reference.
 
 ## Exports
 
 - Scope: JSON metadata and result fields. Hyperfine uses `hyperfine_version`
   with value `2.0.0`; hyperfart uses `hyperfart_version` with value `0.1.0`.
-  Hyperfine JSON includes collected hardware counters in measurements and
-  summary, sorts summary keys alphabetically, and includes all collected
-  metrics in summary. Hyperfart emits the five time and memory metrics in
-  measurement order and omits counters. Evidence: `export_json_basic` (`-r 2
-  --export-json out.json true`), `export_json_single_run`,
-  `export_json_parameters`, `export_json_name`, `metrics_preset_default_json`,
-  `metrics_preset_time_json`, `metrics_counter_json_shape`. Tests:
-  differential probes; `test/cli_tests.sh` asserts hyperfart's metadata key and
-  five-metric JSON schema; `test_export.f90` asserts the environment and name
-  fields with the existing metadata unchanged.
+  Both now include collected hardware counters in measurements and summary,
+  with `{"value": <integer>}` measurements without `unit` and counter summary
+  entries without `unit`. Hyperfart keeps its metadata key, measurement-order
+  summary ordering rather than alphabetical key order, and scientific numeric
+  notation. Evidence: `export_json_basic` (`-r 2 --export-json out.json true`),
+  `export_json_single_run`, `export_json_parameters`, `export_json_name`,
+  `metrics_preset_default_json`, `metrics_preset_time_json`, and
+  `metrics_counter_json_shape`. Tests: differential probes;
+  `test/cli_tests.sh` asserts hyperfart's metadata key and the base plus
+  collected-counter JSON schema; `test_export.f90` asserts counter integer
+  literals, omitted counter units, environment and name fields, and the
+  existing metadata unchanged.
 - Scope: JSON environment and name fields. Increment 1 emits the sorted
   `environment` object of substituted `--env` assignments omitted when empty,
   and emits `name` when the base display name differs from `command`. These
   fields and their placement match the reference. Probes
   `export_json_environment` and `metrics_json_environment` still diverge
   because they compare the entire JSON file, including the later-increment
-  metadata key/version, hardware counters, summary ordering, and numeric
-  notation; the environment, name, and metadata-key fields themselves are
-  asserted by `test_export.f90` and `test/cli_tests.sh`.
+  metadata key/version, summary ordering, and numeric notation; the
+  environment, name, and metadata-key fields themselves are asserted by
+  `test_export.f90` and `test/cli_tests.sh`.
 - Scope: numeric notation. Hyperfine JSON and CSV use shortest decimal values
   or integers for whole-valued fields (measured classes `dec` and `int`);
-  hyperfart uses normalized scientific notation (class `sci`). Evidence:
-  `export_json_notation` (`-r 2 --export-json out.json true`),
-  `export_csv_numeric_format` (`-r 2 --export-csv out.csv true`). Tests:
-  differential probes; `test_export.f90` asserts hyperfart's scientific CSV
-  formatting.
+  hyperfart counter measurement values are integer literals, while time,
+  memory, summary, and CSV statistic fields keep normalized scientific notation
+  (class `sci`). Evidence: `export_json_notation` (`-r 2 --export-json out.json
+  true`), `export_csv_numeric_format` (`-r 2 --export-csv out.csv true`). Tests:
+  differential probes; `test_export.f90` asserts counter measurement integer
+  literals and hyperfart's scientific CSV formatting.
 - Scope: CSV schema matched. CSV headers, rows, parameter columns and order,
   quoting, truncation, and selected metric units match the reference when
   numeric notation is excluded from the comparison. Evidence:
   `export_csv_basic`, `export_csv_parameters_order`,
   `export_csv_quoting`, `export_csv_truncate_overwrite`,
-  `export_csv_selected_units`. Tests: differential probes and existing
-  `test/cli_tests.sh` / `test_export.f90`.
+  `export_csv_selected_units`, `metrics_counter_units_csv`. Tests:
+  differential probes and existing `test/cli_tests.sh` / `test_export.f90`.
 - Scope: Markdown labels. Hyperfine uses `Mean Memory [...]` and `Mean CPU
   time [...]`; hyperfart uses `Mean Memory Peak Resident [...]` and `Mean CPU
-  Time [...]`. Markdown table structure, comparison columns, automatic time
-  unit, and single-run omission match for tested cases. Evidence:
+  Time [...]`. Counter primary labels and automatic counter units follow the
+  reference labels and count/k/M/B selection; Markdown table structure,
+  comparison columns, automatic time unit, single-run omission, and factor
+  directions match for tested cases. Evidence:
   `export_markdown_memory_primary` (`-r 1 --metrics memory_peak_resident
   --export-markdown out.md true`), `export_markdown_cpu_primary` (`-r 2
   --metrics time_cpu --export-markdown out.md true`),
   `metrics_auto_units_memory_markdown`, `export_markdown_two_commands`,
   `export_markdown_single_run`. Tests: differential probes; `test/cli_tests.sh`
-  asserts hyperfart's Markdown structure and labels.
+  asserts hyperfart's Markdown structure and labels; `test_export.f90` asserts
+  a counter primary Markdown table.
 - Scope: export formats and stdout target. Hyperfine supports AsciiDoc,
   org-mode, and `-` for stdout (writing the export after the final benchmark
   with a leading blank line). Hyperfart rejects `--export-asciidoc`,
@@ -467,13 +498,16 @@ option acceptance below.
   `report_tty_auto_wide`, `report_tty_default_narrow`,
   `report_tty_default_wide`. Tests: differential probes only.
 - Scope: automatic report units. Hyperfine selects display units from the
-  measured value; hyperfart's default report uses the selected base units
-  (`s`, `B`) and fixed precision. The Markdown automatic time unit matched for
-  tested cases, and memory Markdown auto unit matched, but the report text
-  differs. Evidence: `report_auto_units_sleep` (`-r 1 'sleep 0.05'`),
-  `report_units_explicit`, `metrics_auto_units_markdown`. Tests: differential
-  probes; existing `test/cli_tests.sh` asserts hyperfart's six-decimal report
-  format and base units.
+  measured value; hyperfart's report keeps the selected base units (`s`, `B`)
+  for time and memory and selects count/k/M/B automatically for counters when
+  no suffix is explicit. The Markdown automatic time unit matched for tested
+  cases, and memory Markdown auto unit matched, but the report text differs.
+  Counter blocks use the reference labels and units while the block layout
+  remains hyperfart's. Evidence: `report_auto_units_sleep` (`-r 1 'sleep
+  0.05'`), `report_units_explicit`, `metrics_auto_units_markdown`. Tests:
+  differential probes; existing `test/cli_tests.sh` asserts hyperfart's
+  six-decimal report format and base units, and `test_export.f90` asserts
+  counter blocks, automatic counter units, and skip-unavailable omission.
 - Scope: warnings and outlier display. Hyperfine warns for fast shell commands
   and omitted low-run checks; hyperfart warns below 10 runs and reports outlier
   counts per metric. The reference initial-run outlier warning is timing
@@ -572,9 +606,8 @@ option acceptance below.
   diagnostic. Evidence: `fail_ignored_specific_signal_code` and
   `fail_signal_diagnostic` match. `fail_signal_exit_code_json` and
   `fail_ignored_signal_all_exit_code` remain divergent only because JSON
-  metadata key/version, hardware counters, summary ordering, and numeric
-  notation belong to later increments; both observations record
-  `"exit_code": 137`. Lifecycle failure diagnostics match the reference wrapped
+  metadata key/version, summary ordering, and numeric notation belong to later
+  increments; both observations record `"exit_code": 137`. Lifecycle failure diagnostics match the reference wrapped
   form; `life_failure_setup_export` now matches and
   `life_failure_cleanup`/`life_failure_cleanup_export` match on exit status,
   empty export file state, and report-before-cleanup ordering while diverging
@@ -624,9 +657,10 @@ option acceptance below.
 
 Windows `cmd.exe` shell handling is not implemented in hyperfart; the Unix
 default shell is `sh`. Windows and macOS behavior was not measured against a
-built reference in this audit. macOS counter availability (`cpu_cycles` and
-`instructions` only) and permission-denied counter behavior remain
-source-derived or unprobed; the audit host is Linux x86_64 with
-`perf_event_paranoid = 2`, where all five counters were available in direct
-mode. See `docs/hyperfine-parity-plan.md` for the platform and instrument
-limits.
+built reference in this audit. The macOS counter path (`cpu_cycles` and
+`instructions` only, with cache and branch counters rejected pre-run) is
+source-derived and compile/test-covered on macOS CI; macOS reference behavior
+is not measured. Permission-denied counter collection remains unprobed. The
+audit host is Linux x86_64 with `perf_event_paranoid = 2`, where all five
+counters were available in direct mode. See
+`docs/hyperfine-parity-plan.md` for the platform and instrument limits.

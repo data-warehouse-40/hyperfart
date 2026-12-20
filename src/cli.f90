@@ -8,7 +8,8 @@ module cli_mod
   use environment_mod, only: env_assignment_t, parse_environment_assignments, &
        substitute_environment_values, shell_quote
   use metrics_mod, only: metric_wall_clock, metric_memory_peak_resident, &
-       metric_selection_t, parse_metrics_selection
+       metric_selection_t, parse_metrics_selection, platform_linux, &
+       metric_ensure_available
   implicit none
   private
   public :: command_t, cli_options_t, parse_cli, parse_integer, usage_text, &
@@ -82,6 +83,7 @@ module cli_mod
     type(metric_selection_t), allocatable :: metric_selection(:)
     type(string_t), allocatable :: command_names(:)
     logical :: show_output = .false.
+    logical :: skip_unavailable_metrics = .false.
     integer :: input_policy = input_null
     character(len=:), allocatable :: input_path
     type(command_t), allocatable :: commands(:)
@@ -199,11 +201,12 @@ contains
     end select
   end function usage_token_for
 
-  subroutine parse_cli(args, opts, status, message)
+  subroutine parse_cli(args, opts, status, message, platform_kind_in)
     type(string_t), intent(in) :: args(:)
     type(cli_options_t), intent(out) :: opts
     integer, intent(out) :: status
     character(len=:), allocatable, intent(out) :: message
+    integer, intent(in), optional :: platform_kind_in
 
     type(command_t), allocatable :: commands(:)
     type(command_t), allocatable :: expanded(:)
@@ -232,6 +235,7 @@ contains
     character(len=:), allocatable :: shell_value_raw, shell_first_selector
     character(len=:), allocatable :: conflict_first, conflict_second
     character(len=:), allocatable :: metrics_raw, failure_raw, input_value
+    character(len=:), allocatable :: metrics_trimmed, metric_availability_message
     character(len=:), allocatable :: attached_value, failure_reason
     type(string_t), allocatable :: usage_tokens(:)
     integer :: i, nargs, ncmd, n, eq_pos
@@ -240,8 +244,9 @@ contains
     integer :: scan_status, env_status, ios1, ios2, ios3, imin, imax, istep
     integer :: total, entry_index, cmd_index, list_index, value_index, list_j, d
     integer :: usage_count, metrics_status, output_count, policy_index
+    integer :: platform_kind_value, metric_index
     logical :: scan_set, step_set, advanced, failure_set, codes_ok
-    logical :: setup_set, cleanup_set, metrics_set
+    logical :: setup_set, cleanup_set, metrics_set, metric_available
     logical :: runs_set, warmup_set, show_output_set
     logical :: export_json_set, export_csv_set, export_markdown_set
     logical :: shell_value_set, option_terminator, conflict_pending
@@ -258,7 +263,13 @@ contains
     opts%shell_explicit = .false.
     opts%failure_mode = failure_mode_raise
     opts%show_output = .false.
+    opts%skip_unavailable_metrics = .false.
     opts%input_policy = input_null
+    if (present(platform_kind_in)) then
+       platform_kind_value = platform_kind_in
+    else
+       platform_kind_value = platform_linux
+    end if
     opts%input_path = ''
     allocate(opts%metric_selection(2))
     opts%metric_selection(1)%metric = metric_wall_clock
@@ -997,13 +1008,26 @@ contains
     if (metrics_set) then
        call parse_metrics_selection(metrics_raw, opts%metric_selection, &
                                     metrics_status, metrics_message)
-       if (metrics_status == 3) then
-          status = 2
-          message = 'hyperfart: invalid --metrics value: ' // metrics_message
-          return
-       else if (metrics_status /= 0) then
+       if (metrics_status /= 0) then
           call fail_validation(metrics_message)
           return
+       end if
+       metrics_trimmed = metrics_raw
+       call trim_whitespace(metrics_trimmed)
+       if (metrics_trimmed == 'all') then
+          call filter_available_metrics(opts%metric_selection, opts%shell_mode, &
+                                        platform_kind_value)
+          opts%skip_unavailable_metrics = .true.
+       else
+          do metric_index = 1, size(opts%metric_selection)
+             call metric_ensure_available(opts%metric_selection(metric_index)%metric, &
+                  opts%shell_mode, platform_kind_value, metric_available, &
+                  metric_availability_message)
+             if (.not. metric_available) then
+                call fail_validation(metric_availability_message)
+                return
+             end if
+          end do
        end if
     end if
 
@@ -1835,6 +1859,43 @@ contains
       opts%shell_mode = .true.
     end subroutine select_shell_value
 
+    subroutine filter_available_metrics(selection, shell_enabled, platform)
+      type(metric_selection_t), allocatable, intent(inout) :: selection(:)
+      logical, intent(in) :: shell_enabled
+      integer, intent(in) :: platform
+      type(metric_selection_t), allocatable :: kept(:), result(:)
+      character(len=:), allocatable :: availability_message
+      integer :: k, count
+      logical :: available
+
+      allocate(kept(max(size(selection), 1)))
+      count = 0
+      do k = 1, size(selection)
+         call metric_ensure_available(selection(k)%metric, shell_enabled, platform, &
+                                      available, availability_message)
+         if (.not. available) cycle
+         count = count + 1
+         kept(count)%metric = selection(k)%metric
+         kept(count)%scale = selection(k)%scale
+         if (allocated(selection(k)%unit_symbol)) then
+            allocate(character(len=len(selection(k)%unit_symbol)) :: &
+                 kept(count)%unit_symbol)
+            kept(count)%unit_symbol = selection(k)%unit_symbol
+         end if
+      end do
+      allocate(result(count))
+      do k = 1, count
+         result(k)%metric = kept(k)%metric
+         result(k)%scale = kept(k)%scale
+         if (allocated(kept(k)%unit_symbol)) then
+            allocate(character(len=len(kept(k)%unit_symbol)) :: &
+                 result(k)%unit_symbol)
+            result(k)%unit_symbol = kept(k)%unit_symbol
+         end if
+      end do
+      call move_alloc(result, selection)
+    end subroutine filter_available_metrics
+
   end subroutine parse_cli
 
   subroutine parse_failure_codes(text, codes, valid, reason)
@@ -2037,7 +2098,10 @@ contains
          '            Time: time_wall_clock, time_cpu, time_user, time_system' // nl // &
          '              Units: ns, us, ms, s, min, h' // nl // &
          '            Memory: memory_peak_resident' // nl // &
-         '              Units: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB' // nl // nl // &
+         '              Units: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB' // nl // &
+         '            Counters: cpu_cycles, instructions, cache_references,' // nl // &
+         '              cache_misses, branch_misses' // nl // &
+         '              Units: count, k (thousand), M (million), B (billion)' // nl // nl // &
          '          Examples:' // nl // &
          '            --metrics time_cpu,time_user' // nl // &
          '            --metrics memory_peak_resident:MiB,time_wall_clock:ms' // nl // &

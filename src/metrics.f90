@@ -3,13 +3,16 @@ module metrics_mod
   implicit none
   private
   public :: metric_wall_clock, metric_cpu, metric_user, metric_system, &
-            metric_memory_peak_resident, metric_count, metric_selection_t, &
-            parse_metrics_selection, parse_metric_unit, metric_name, metric_label, &
-            metric_unit_symbol, metric_json_unit, metric_is_memory, &
-            metric_direction, metric_unit_scale, metric_selection_symbol, &
+            metric_memory_peak_resident, metric_cpu_cycles, metric_instructions, &
+            metric_cache_references, metric_cache_misses, metric_branch_misses, &
+            metric_count, metric_selection_t, platform_linux, platform_macos, &
+            platform_other, parse_metrics_selection, parse_metric_unit, metric_name, &
+            metric_label, metric_unit_symbol, metric_json_unit, metric_is_memory, &
+            metric_is_time, metric_is_counter, metric_direction, metric_unit_scale, &
+            metric_unit_scale_for, metric_unit_expected_text, metric_selection_symbol, &
             metric_scaled_value, select_metric_unit, &
             format_metric_markdown_value, normalize_fixed, metric_from_name, &
-            metric_allowed_text
+            metric_allowed_text, metric_ensure_available, check_metric_availability
 
   type :: metric_selection_t
     integer :: metric = 0
@@ -22,7 +25,15 @@ module metrics_mod
   integer, parameter :: metric_user = 3
   integer, parameter :: metric_system = 4
   integer, parameter :: metric_memory_peak_resident = 5
-  integer, parameter :: metric_count = 5
+  integer, parameter :: metric_cpu_cycles = 6
+  integer, parameter :: metric_instructions = 7
+  integer, parameter :: metric_cache_references = 8
+  integer, parameter :: metric_cache_misses = 9
+  integer, parameter :: metric_branch_misses = 10
+  integer, parameter :: metric_count = 10
+  integer, parameter :: platform_linux = 1
+  integer, parameter :: platform_macos = 2
+  integer, parameter :: platform_other = 3
 
   real(real64), parameter :: scale_ns = 1.0e-9_real64
   real(real64), parameter :: scale_us = 1.0e-6_real64
@@ -40,7 +51,8 @@ contains
 
   pure function metric_allowed_text() result(text)
     character(len=:), allocatable :: text
-    text = 'time_wall_clock, time_cpu, time_user, time_system, memory_peak_resident'
+    text = 'time_wall_clock, time_cpu, time_user, time_system, memory_peak_resident, ' // &
+           'cpu_cycles, instructions, cache_references, cache_misses, branch_misses'
   end function metric_allowed_text
 
   pure function metric_from_name(name) result(metric)
@@ -58,6 +70,16 @@ contains
        metric = metric_system
     case ('memory_peak_resident')
        metric = metric_memory_peak_resident
+    case ('cpu_cycles')
+       metric = metric_cpu_cycles
+    case ('instructions')
+       metric = metric_instructions
+    case ('cache_references')
+       metric = metric_cache_references
+    case ('cache_misses')
+       metric = metric_cache_misses
+    case ('branch_misses')
+       metric = metric_branch_misses
     case default
        metric = 0
     end select
@@ -78,6 +100,16 @@ contains
        name = 'time_system'
     case (metric_memory_peak_resident)
        name = 'memory_peak_resident'
+    case (metric_cpu_cycles)
+       name = 'cpu_cycles'
+    case (metric_instructions)
+       name = 'instructions'
+    case (metric_cache_references)
+       name = 'cache_references'
+    case (metric_cache_misses)
+       name = 'cache_misses'
+    case (metric_branch_misses)
+       name = 'branch_misses'
     case default
        name = 'unknown'
     end select
@@ -98,6 +130,16 @@ contains
        label = 'System Time'
     case (metric_memory_peak_resident)
        label = 'Memory Peak Resident'
+    case (metric_cpu_cycles)
+       label = 'CPU cycles'
+    case (metric_instructions)
+       label = 'Instructions'
+    case (metric_cache_references)
+       label = 'Cache references'
+    case (metric_cache_misses)
+       label = 'Cache misses'
+    case (metric_branch_misses)
+       label = 'Branch misses'
     case default
        label = 'Unknown'
     end select
@@ -107,7 +149,9 @@ contains
     integer, intent(in) :: metric
     character(len=:), allocatable :: symbol
 
-    if (metric == metric_memory_peak_resident) then
+    if (metric_is_counter(metric)) then
+       symbol = 'count'
+    else if (metric == metric_memory_peak_resident) then
        symbol = 'B'
     else
        symbol = 's'
@@ -118,7 +162,9 @@ contains
     integer, intent(in) :: metric
     character(len=:), allocatable :: unit_name
 
-    if (metric == metric_memory_peak_resident) then
+    if (metric_is_counter(metric)) then
+       unit_name = 'count'
+    else if (metric == metric_memory_peak_resident) then
        unit_name = 'byte'
     else
        unit_name = 'second'
@@ -132,22 +178,105 @@ contains
     is_memory = metric == metric_memory_peak_resident
   end function metric_is_memory
 
+  pure function metric_is_time(metric) result(is_time)
+    integer, intent(in) :: metric
+    logical :: is_time
+
+    is_time = metric == metric_wall_clock .or. metric == metric_cpu .or. &
+         metric == metric_user .or. metric == metric_system
+  end function metric_is_time
+
+  pure function metric_is_counter(metric) result(is_counter)
+    integer, intent(in) :: metric
+    logical :: is_counter
+
+    is_counter = metric >= metric_cpu_cycles .and. metric <= metric_branch_misses
+  end function metric_is_counter
+
+  pure function metric_unit_expected_text(metric) result(text)
+    integer, intent(in) :: metric
+    character(len=:), allocatable :: text
+
+    if (metric_is_time(metric)) then
+       text = 'ns, ' // micro_unit() // ', ms, s, min, h'
+    else if (metric_is_memory(metric)) then
+       text = 'B, kB, MB, GB, TB, KiB, MiB, GiB, TiB'
+    else
+       text = 'count, k, M, B'
+    end if
+  end function metric_unit_expected_text
+
+  pure subroutine metric_ensure_available(metric, shell_enabled, platform, ok, message)
+    integer, intent(in) :: metric, platform
+    logical, intent(in) :: shell_enabled
+    logical, intent(out) :: ok
+    character(len=:), allocatable, intent(out) :: message
+
+    ok = .true.
+    message = ''
+    if (.not. metric_is_counter(metric)) return
+    if (shell_enabled) then
+       ok = .false.
+       message = "Metric '" // metric_name(metric) // &
+            "' is unavailable when a shell is enabled"
+       return
+    end if
+    if (platform /= platform_linux .and. platform /= platform_macos) then
+       ok = .false.
+       message = "Metric '" // metric_name(metric) // "' is unavailable on this platform"
+       return
+    end if
+    if (platform == platform_macos .and. metric /= metric_cpu_cycles .and. &
+        metric /= metric_instructions) then
+       ok = .false.
+       message = "Metric '" // metric_name(metric) // "' is unavailable on macOS"
+       return
+    end if
+  end subroutine metric_ensure_available
+
+  pure subroutine check_metric_availability(selection, present, command_line, &
+                                            skip_unavailable, ok, message)
+    type(metric_selection_t), intent(in) :: selection(:)
+    logical, intent(in) :: present(:)
+    character(len=*), intent(in) :: command_line
+    logical, intent(in) :: skip_unavailable
+    logical, intent(out) :: ok
+    character(len=:), allocatable, intent(out) :: message
+    integer :: i, metric
+    logical :: available
+
+    ok = .true.
+    message = ''
+    if (skip_unavailable) return
+    do i = 1, size(selection)
+       metric = selection(i)%metric
+       available = .false.
+       if (metric >= 1 .and. metric <= size(present)) available = present(metric)
+       if (.not. available) then
+          ok = .false.
+          message = "Metric '" // metric_name(metric) // "' is unavailable for '" // &
+               command_line // "'. Check platform support and hardware-counter permissions."
+          return
+       end if
+    end do
+  end subroutine check_metric_availability
+
   pure function metric_direction(metric, decrease) result(direction)
     integer, intent(in) :: metric
     logical, intent(in) :: decrease
     character(len=:), allocatable :: direction
 
-    if (metric_is_memory(metric)) then
-       if (decrease) then
-          direction = 'less'
-       else
-          direction = 'more'
-       end if
-    else
+    if (metric_is_time(metric)) then
        if (decrease) then
           direction = 'faster'
        else
           direction = 'slower'
+       end if
+    else
+       if (decrease) then
+          direction = 'less'
+       else
+          direction = 'more'
        end if
     end if
   end function metric_direction
@@ -193,6 +322,23 @@ contains
        case ('TiB')
           symbol = 'TiB'
           scale = scale_tib
+       case default
+          return
+       end select
+    else if (metric_is_counter(metric)) then
+       select case (text)
+       case ('count')
+          symbol = 'count'
+          scale = 1.0_real64
+       case ('k')
+          symbol = 'k'
+          scale = scale_kb
+       case ('M')
+          symbol = 'M'
+          scale = scale_mb
+       case ('B')
+          symbol = 'B'
+          scale = scale_gb
        case default
           return
        end select
@@ -258,7 +404,7 @@ contains
     character(len=:), allocatable, intent(out) :: message
 
     character(len=len(text)) :: trimmed
-    character(len=:), allocatable :: allowed, element, element_name, unit_text
+    character(len=:), allocatable :: element, element_name, unit_text
     character(len=:), allocatable :: unit_display, unit_symbol
     type(metric_selection_t), allocatable :: chosen(:)
     real(real64) :: unit_scale
@@ -269,7 +415,6 @@ contains
     allocate(selection(0))
     status = 0
     message = ''
-    allowed = metric_allowed_text()
     trimmed = adjustl(text)
     n = len_trim(trimmed)
     if (n == 0) then
@@ -296,12 +441,17 @@ contains
        return
     else if (trimmed(1:n) == 'all') then
        deallocate(selection)
-       allocate(selection(5))
+       allocate(selection(metric_count))
        call set_selection_item(selection(1), metric_wall_clock, .false., '', 1.0_real64)
        call set_selection_item(selection(2), metric_cpu, .false., '', 1.0_real64)
        call set_selection_item(selection(3), metric_user, .false., '', 1.0_real64)
        call set_selection_item(selection(4), metric_system, .false., '', 1.0_real64)
        call set_selection_item(selection(5), metric_memory_peak_resident, .false., '', 1.0_real64)
+       call set_selection_item(selection(6), metric_cpu_cycles, .false., '', 1.0_real64)
+       call set_selection_item(selection(7), metric_instructions, .false., '', 1.0_real64)
+       call set_selection_item(selection(8), metric_cache_references, .false., '', 1.0_real64)
+       call set_selection_item(selection(9), metric_cache_misses, .false., '', 1.0_real64)
+       call set_selection_item(selection(10), metric_branch_misses, .false., '', 1.0_real64)
        status = 0
        return
     end if
@@ -366,13 +516,6 @@ contains
          element_name = element
          unit_text = ''
       end if
-      if (element_name == 'cpu_cycles' .or. element_name == 'instructions' .or. &
-          element_name == 'cache_references' .or. &
-          element_name == 'cache_misses' .or. element_name == 'branch_misses') then
-         status = 3
-         message = "unknown metric '" // element_name // "'; allowed metrics: " // allowed
-         return
-      end if
       metric = metric_from_name(element_name)
       if (metric == 0) then
          status = 1
@@ -399,14 +542,9 @@ contains
             else
                unit_display = unit_text
             end if
-            if (metric_is_memory(metric)) then
-               message = "Unit '" // unit_display // "' is not valid for metric '" // &
-                    element_name // "'. Expected one of: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB"
-            else
-               message = "Unit '" // unit_display // "' is not valid for metric '" // &
-                    element_name // "'. Expected one of: ns, " // micro_unit() // &
-                    ', ms, s, min, h'
-            end if
+            message = "Unit '" // unit_display // "' is not valid for metric '" // &
+                 element_name // "'. Expected one of: " // &
+                 metric_unit_expected_text(metric)
             return
          end if
       end if
@@ -487,6 +625,26 @@ contains
     end if
   end function metric_unit_scale
 
+  pure function metric_unit_scale_for(metric, symbol) result(scale)
+    integer, intent(in) :: metric
+    character(len=*), intent(in) :: symbol
+    real(real64) :: scale
+
+    if (metric_is_counter(metric)) then
+       if (symbol == 'k') then
+          scale = scale_kb
+       else if (symbol == 'M') then
+          scale = scale_mb
+       else if (symbol == 'B') then
+          scale = scale_gb
+       else
+          scale = 1.0_real64
+       end if
+    else
+       scale = metric_unit_scale(symbol)
+    end if
+  end function metric_unit_scale_for
+
   pure subroutine select_metric_unit(metric, mean_value, symbol)
     integer, intent(in) :: metric
     real(real64), intent(in) :: mean_value
@@ -496,12 +654,26 @@ contains
     if (is_zero(mean_value)) then
        if (metric_is_memory(metric)) then
           symbol = 'B'
+       else if (metric_is_counter(metric)) then
+          symbol = 'count'
        else
           symbol = 's'
        end if
        return
     end if
     magnitude = abs(mean_value)
+    if (metric_is_counter(metric)) then
+       if (magnitude >= scale_gb) then
+          symbol = 'B'
+       else if (magnitude >= scale_mb) then
+          symbol = 'M'
+       else if (magnitude >= scale_kb) then
+          symbol = 'k'
+       else
+          symbol = 'count'
+       end if
+       return
+    end if
     if (metric_is_memory(metric)) then
        if (magnitude >= scale_tib) then
           symbol = 'TiB'
@@ -539,7 +711,7 @@ contains
     character(len=64) :: buffer
     real(real64) :: scale
 
-    scale = metric_unit_scale(symbol)
+    scale = metric_unit_scale_for(metric, symbol)
     if (.not. metric_is_memory(metric) .and. symbol == 's') then
        write(buffer, '(F0.3)') value_base / scale
     else

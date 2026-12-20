@@ -2,11 +2,15 @@ module export_mod
   use, intrinsic :: iso_c_binding
   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   use, intrinsic :: iso_fortran_env, only: real64, int64
-  use report_mod, only: command_result_t, env_pair_t
+  use report_mod, only: command_result_t, env_pair_t, result_metric_present, &
+                        result_metric_complete, result_metric_run_count, &
+                        result_counter_value
   use metrics_mod, only: metric_count, metric_wall_clock, metric_cpu, metric_user, &
-                         metric_system, metric_memory_peak_resident, metric_selection_t, &
-                         metric_name, metric_label, metric_json_unit, &
-                         metric_direction, metric_selection_symbol, metric_scaled_value, &
+                         metric_system, metric_memory_peak_resident, metric_cpu_cycles, &
+                         metric_instructions, metric_cache_references, metric_cache_misses, &
+                         metric_branch_misses, metric_selection_t, metric_name, &
+                         metric_label, metric_json_unit, metric_direction, &
+                         metric_is_counter, metric_selection_symbol, metric_scaled_value, &
                          select_metric_unit, format_metric_markdown_value, normalize_fixed
   use parameters_mod, only: parameter_value_t, sorted_parameter_order
   use string_builder_mod, only: string_builder_t, sb_init, sb_reset, &
@@ -21,7 +25,8 @@ module export_mod
   integer, parameter :: json_chunk_size = 65536
   integer, parameter :: json_metric_order(metric_count) = [ &
        metric_wall_clock, metric_cpu, metric_user, metric_system, &
-       metric_memory_peak_resident]
+       metric_memory_peak_resident, metric_cpu_cycles, metric_instructions, &
+       metric_cache_references, metric_cache_misses, metric_branch_misses]
 
   interface
     function c_time(tloc) bind(c, name="time") result(t)
@@ -141,6 +146,15 @@ contains
     write(buffer, '(I0)') value
     text = trim(buffer)
   end function int_to_str
+
+  pure function int64_to_str(value) result(text)
+    integer(int64), intent(in) :: value
+    character(len=:), allocatable :: text
+    character(len=32) :: buffer
+
+    write(buffer, '(I0)') value
+    text = trim(buffer)
+  end function int64_to_str
 
   function errno_text(err) result(text)
     integer, intent(in) :: err
@@ -280,10 +294,7 @@ contains
     type(command_result_t), intent(in) :: result
     integer :: count
 
-    count = 0
-    if (allocated(result%metrics(metric_wall_clock)%samples)) then
-       count = size(result%metrics(metric_wall_clock)%samples)
-    end if
+    count = result_metric_run_count(result)
   end function result_run_count
 
   pure function metric_sample_value(result, metric, index) result(value)
@@ -653,10 +664,10 @@ contains
     character(len=:), allocatable :: text
     character(len=:), allocatable :: param_value, param_name, name
     type(string_builder_t) :: builder
-    type(metric_selection_t), allocatable :: selected(:)
+    type(metric_selection_t), allocatable :: selected(:), kept(:)
     integer, allocatable :: order(:)
-    integer :: i, k, count, metric
-    logical :: has_params, found
+    integer :: i, k, count, metric, filtered_count
+    logical :: has_params, found, included, complete
 
     if (present(metrics)) then
        allocate(selected(size(metrics)))
@@ -668,6 +679,28 @@ contains
        selected(2)%metric = metric_memory_peak_resident
        selected(2)%scale = 1.0_real64
     end if
+
+    allocate(kept(max(size(selected), 1)))
+    filtered_count = 0
+    do k = 1, size(selected)
+       included = .false.
+       do i = 1, size(results)
+          if (result_metric_complete(results(i), selected(k)%metric)) then
+             included = .true.
+             exit
+          end if
+       end do
+       if (included) then
+          filtered_count = filtered_count + 1
+          kept(filtered_count) = selected(k)
+       end if
+    end do
+    deallocate(selected)
+    allocate(selected(filtered_count))
+    do k = 1, filtered_count
+       selected(k) = kept(k)
+    end do
+    deallocate(kept)
 
     call sb_init(builder)
     call sb_append(builder, 'command')
@@ -700,25 +733,34 @@ contains
        end if
        do k = 1, size(selected)
           metric = selected(k)%metric
+          complete = result_metric_complete(results(i), metric)
           call sb_append_char(builder, ',')
           call sb_append(builder, metric_selection_symbol(selected(k)))
           call sb_append_char(builder, ',')
-          call sb_append(builder, format_number(metric_scaled_value(selected(k), &
-               results(i)%metrics(metric)%mean)))
+          if (complete) then
+             call sb_append(builder, format_number(metric_scaled_value(selected(k), &
+                  results(i)%metrics(metric)%mean)))
+          end if
           call sb_append_char(builder, ',')
-          if (count > 1) then
+          if (complete .and. count > 1) then
              call sb_append(builder, format_number(metric_scaled_value(selected(k), &
                   results(i)%metrics(metric)%stddev)))
           end if
           call sb_append_char(builder, ',')
-          call sb_append(builder, format_number(metric_scaled_value(selected(k), &
-               results(i)%metrics(metric)%median)))
+          if (complete) then
+             call sb_append(builder, format_number(metric_scaled_value(selected(k), &
+                  results(i)%metrics(metric)%median)))
+          end if
           call sb_append_char(builder, ',')
-          call sb_append(builder, format_number(metric_scaled_value(selected(k), &
-               results(i)%metrics(metric)%minimum)))
+          if (complete) then
+             call sb_append(builder, format_number(metric_scaled_value(selected(k), &
+                  results(i)%metrics(metric)%minimum)))
+          end if
           call sb_append_char(builder, ',')
-          call sb_append(builder, format_number(metric_scaled_value(selected(k), &
-               results(i)%metrics(metric)%maximum)))
+          if (complete) then
+             call sb_append(builder, format_number(metric_scaled_value(selected(k), &
+                  results(i)%metrics(metric)%maximum)))
+          end if
        end do
        if (has_params) then
           do k = 1, size(order)
@@ -831,6 +873,17 @@ contains
     call sb_append_char(builder, achar(10))
     do k = 1, metric_count
        metric = json_metric_order(k)
+       if (metric_is_counter(metric)) then
+          if (.not. result_metric_present(result, metric, index)) cycle
+          call sb_append(builder, '          "' // metric_name(metric) // '": {')
+          call sb_append_char(builder, achar(10))
+          call sb_append(builder, '            "value": ')
+          call sb_append(builder, int64_to_str(result_counter_value(result, metric, index)))
+          call sb_append_char(builder, achar(10))
+          call sb_append(builder, '          },')
+          call sb_append_char(builder, achar(10))
+          cycle
+       end if
        call sb_append(builder, '          "' // metric_name(metric) // '": {')
        call sb_append_char(builder, achar(10))
        call sb_append(builder, '            "value": ')
@@ -852,7 +905,8 @@ contains
     type(string_builder_t), intent(inout) :: builder
     type(command_result_t), intent(in) :: result
     integer, allocatable :: order(:), env_order(:)
-    integer :: k, param_index, count, metric
+    integer :: k, param_index, count, metric, j, later_metric
+    logical :: later
 
     count = result_run_count(result)
     if (count > 0) call sb_append_char(builder, achar(10))
@@ -909,10 +963,15 @@ contains
     call sb_append_char(builder, achar(10))
     do k = 1, metric_count
        metric = json_metric_order(k)
+       if (metric_is_counter(metric)) then
+          if (.not. result_metric_complete(result, metric)) cycle
+       end if
        call sb_append(builder, '        "' // metric_name(metric) // '": {')
        call sb_append_char(builder, achar(10))
-       call sb_append(builder, '          "unit": "' // metric_json_unit(metric) // '",')
-       call sb_append_char(builder, achar(10))
+       if (.not. metric_is_counter(metric)) then
+          call sb_append(builder, '          "unit": "' // metric_json_unit(metric) // '",')
+          call sb_append_char(builder, achar(10))
+       end if
        call sb_append(builder, '          "count": ')
        call sb_append(builder, int_to_str(count))
        call sb_append(builder, ',')
@@ -941,7 +1000,16 @@ contains
        call sb_append(builder, format_number(result%metrics(metric)%maximum))
        call sb_append_char(builder, achar(10))
        call sb_append(builder, '        }')
-       if (k < metric_count) call sb_append_char(builder, ',')
+       later = .false.
+       do j = k + 1, metric_count
+          later_metric = json_metric_order(j)
+          if (metric_is_counter(later_metric)) then
+             if (.not. result_metric_complete(result, later_metric)) cycle
+          end if
+          later = .true.
+          exit
+       end do
+       if (later) call sb_append_char(builder, ',')
        call sb_append_char(builder, achar(10))
     end do
     call sb_append(builder, '      }')

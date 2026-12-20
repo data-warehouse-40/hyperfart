@@ -226,8 +226,11 @@ if platform.get('architecture') != expected_arch:
     raise SystemExit('platform.architecture differs: %r' % (platform.get('architecture'),))
 if doc['primary_metric'] != 'time_wall_clock':
     raise SystemExit('primary_metric differs')
-metric_names = ['time_wall_clock', 'time_cpu', 'time_user', 'time_system',
-                'memory_peak_resident']
+base_names = ['time_wall_clock', 'time_cpu', 'time_user', 'time_system',
+              'memory_peak_resident']
+counter_names = ['cpu_cycles', 'instructions', 'cache_references',
+                 'cache_misses', 'branch_misses']
+metric_names = base_names + counter_names
 time_metrics = {'time_wall_clock', 'time_cpu', 'time_user', 'time_system'}
 results = doc['results']
 if [entry['command'] for entry in results] != ['sleep 0.01', 'sleep 0.02']:
@@ -239,10 +242,22 @@ for result in results:
     if len(measurements) != 2:
         raise SystemExit('measurement count is not 2')
     samples = {name: [] for name in metric_names}
+    present_counters = None
     for measurement in measurements:
-        if list(measurement.keys()) != metric_names + ['exit_code']:
-            raise SystemExit('measurement keys differ: %r' % (list(measurement.keys()),))
-        for name in metric_names:
+        keys = list(measurement.keys())
+        if keys[-1] != 'exit_code':
+            raise SystemExit('measurement keys differ: %r' % (keys,))
+        metric_keys = keys[:-1]
+        if metric_keys[:5] != base_names:
+            raise SystemExit('measurement base keys differ: %r' % (metric_keys,))
+        counters = metric_keys[5:]
+        if counters != [name for name in counter_names if name in counters]:
+            raise SystemExit('measurement counter keys differ: %r' % (counters,))
+        if present_counters is None:
+            present_counters = set(counters)
+        elif set(counters) != present_counters:
+            raise SystemExit('measurement counter presence differs across runs')
+        for name in base_names:
             metric = measurement[name]
             if list(metric.keys()) != ['value', 'unit']:
                 raise SystemExit('%s keys differ' % name)
@@ -259,6 +274,14 @@ for result in results:
             if name == 'memory_peak_resident' and value <= 0:
                 raise SystemExit('memory_peak_resident value is not positive')
             samples[name].append(float(value))
+        for name in counters:
+            metric = measurement[name]
+            if list(metric.keys()) != ['value']:
+                raise SystemExit('counter %s keys differ: %r' % (name, list(metric.keys())))
+            value = metric['value']
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise SystemExit('counter %s value is not a nonnegative integer: %r' % (name, value))
+            samples[name].append(float(value))
         if measurement['exit_code'] != 0:
             raise SystemExit('exit_code is not 0')
     for measurement in measurements:
@@ -269,10 +292,17 @@ for result in results:
                             rel_tol=1e-9, abs_tol=1e-12):
             raise SystemExit('time_cpu is not time_user + time_system')
     summary = result['summary']
-    if list(summary.keys()) != metric_names:
-        raise SystemExit('summary metric keys differ: %r' % (list(summary.keys()),))
+    summary_keys = list(summary.keys())
+    if summary_keys[:5] != base_names:
+        raise SystemExit('summary base metric keys differ: %r' % (summary_keys,))
+    summary_counters = summary_keys[5:]
+    if summary_counters != [name for name in counter_names if name in summary_counters]:
+        raise SystemExit('summary counter keys differ: %r' % (summary_counters,))
+    if set(summary_counters) != (present_counters or set()):
+        raise SystemExit('summary counter completion differs: %r vs %r' % (
+            summary_counters, present_counters))
     expected_keys = {'unit', 'count', 'mean', 'stddev', 'median', 'min', 'max'}
-    for name in metric_names:
+    for name in base_names:
         metric_summary = summary[name]
         if set(metric_summary.keys()) != expected_keys:
             raise SystemExit('summary keys differ for %s: %r' % (
@@ -297,6 +327,17 @@ for result in results:
             if not math.isclose(actual, expected, rel_tol=1e-9, abs_tol=1e-12):
                 raise SystemExit('summary %s mismatch for %s: %r vs %r' % (
                     field, name, actual, expected))
+    for name in summary_counters:
+        metric_summary = summary[name]
+        if set(metric_summary.keys()) != {'count', 'mean', 'stddev', 'median', 'min', 'max'}:
+            raise SystemExit('counter summary keys differ for %s: %r' % (
+                name, sorted(metric_summary.keys())))
+        if metric_summary['count'] != 2 or metric_summary['stddev'] is None:
+            raise SystemExit('counter summary count/stddev differs for %s' % name)
+        values = samples[name]
+        mean = sum(values) / len(values)
+        if not math.isclose(metric_summary['mean'], mean, rel_tol=1e-9, abs_tol=1e-12):
+            raise SystemExit('counter summary mean mismatch for %s' % name)
 PY
 then
     pass "export JSON structure and values"
@@ -1802,20 +1843,6 @@ metrics_validation_error() {
     fi
 }
 
-metrics_counter_rejected() {
-    label=$1
-    shift
-    err=$("$@" 2>&1 >/dev/null)
-    rc=$?
-    if [ "$rc" -eq 2 ] && \
-       printf '%s\n' "$err" | grep -Fq "hyperfart: invalid --metrics value: unknown metric" && \
-       printf '%s\n' "$err" | grep -Fq 'allowed metrics: time_wall_clock, time_cpu, time_user, time_system, memory_peak_resident'; then
-        pass "$label"
-    else
-        fail "$label (exit $rc)"
-    fi
-}
-
 "$BIN" --metrics time --runs 1 'true' >/dev/null 2>&1
 check_eq "--metrics time exits 0" 0 "$?"
 "$BIN" --metrics=time --runs 1 'true' >/dev/null 2>&1
@@ -1833,8 +1860,36 @@ metrics_validation_error "empty --metrics= value exits 1 with reference diagnost
     "Error: Unknown metric ''. Expected one of:" "$BIN" --metrics= 'true'
 metrics_validation_error "unknown --metrics name exits 1 with reference diagnostic" \
     "Error: Unknown metric 'bogus'. Expected one of:" "$BIN" --metrics bogus 'true'
-metrics_counter_rejected "counter --metrics name remains rejected with exit 2" "$BIN" \
-    --metrics cpu_cycles 'true'
+shell_counter_err=$("$BIN" -S --metrics cpu_cycles -r 1 'true' 2>&1 >/dev/null)
+shell_counter_rc=$?
+if [ "$shell_counter_rc" -eq 1 ] && \
+   [ "$shell_counter_err" = "Error: Metric 'cpu_cycles' is unavailable when a shell is enabled" ]; then
+    pass "explicit counter with shell exits 1 with reference diagnostic"
+else
+    fail "explicit counter with shell exits 1 with reference diagnostic (exit $shell_counter_rc: $shell_counter_err)"
+fi
+metrics_validation_error "counter rejects time unit" \
+    "Error: Unit 'ms' is not valid for metric 'cpu_cycles'. Expected one of: count, k, M, B" \
+    "$BIN" --metrics cpu_cycles:ms 'true'
+metrics_validation_error "time rejects counter unit" \
+    "Error: Unit 'count' is not valid for metric 'time_wall_clock'. Expected one of:" \
+    "$BIN" --metrics time_wall_clock:count 'true'
+metrics_validation_error "memory rejects counter unit" \
+    "Error: Unit 'k' is not valid for metric 'memory_peak_resident'. Expected one of:" \
+    "$BIN" --metrics memory_peak_resident:k 'true'
+counter_probe_err=$("$BIN" --metrics cpu_cycles --runs 1 'true' 2>&1 >/dev/null)
+counter_probe_rc=$?
+counters_available=0
+if [ "$counter_probe_rc" -eq 0 ]; then
+    counters_available=1
+    pass "explicit cpu_cycles direct run exits 0"
+elif [ "$counter_probe_rc" -eq 1 ] && \
+     printf '%s\n' "$counter_probe_err" | grep -Fq "Error: Metric 'cpu_cycles' is unavailable for 'true'. Check platform support and hardware-counter permissions."; then
+    pass "explicit counter collection unavailable with reference post-collection diagnostic"
+    printf 'skip: hardware counter access unavailable on this host; counter collection checks skipped\n'
+else
+    fail "explicit cpu_cycles direct run or unavailable diagnostic (exit $counter_probe_rc: $counter_probe_err)"
+fi
 metrics_validation_error "duplicate --metrics name exits 1 with reference diagnostic" \
     "Error: Metric 'time_cpu' was selected more than once" "$BIN" \
     --metrics time_cpu,time_cpu 'true'
@@ -1951,11 +2006,19 @@ import re
 import sys
 
 lines = [line for line in open(sys.argv[1]).read().splitlines() if line.strip()]
-headings = ['Wall Time [s]:', 'CPU Time [s]:', 'User Time [s]:',
-            'System Time [s]:', 'Memory Peak Resident [B]:']
-if [line for line in lines if line.endswith(']:')] != headings:
-    raise SystemExit('--metrics all headings differ: %r' % (
-        [line for line in lines if line.endswith(']:')],))
+base_headings = ['Wall Time [s]:', 'CPU Time [s]:', 'User Time [s]:',
+                 'System Time [s]:', 'Memory Peak Resident [B]:']
+counter_headings = ['CPU cycles [', 'Instructions [', 'Cache references [',
+                    'Cache misses [', 'Branch misses [']
+all_headings = [line for line in lines if line.endswith(']:')]
+if all_headings[:5] != base_headings:
+    raise SystemExit('--metrics all base headings differ: %r' % (all_headings,))
+remaining = all_headings[5:]
+for expected_prefix, heading in zip(counter_headings, remaining):
+    if not heading.startswith(expected_prefix):
+        raise SystemExit('--metrics all counter heading order differs: %r' % (remaining,))
+if len(remaining) > 5:
+    raise SystemExit('--metrics all too many counter headings: %r' % (remaining,))
 if len([line for line in lines if line.startswith('95% CI')]) != 1:
     raise SystemExit('--metrics all CI line count differs')
 if not any(line.startswith('95% CI [s]:') for line in lines):
@@ -1967,9 +2030,27 @@ if int(mem_mean[0].split(': ')[1]) <= 0:
     raise SystemExit('--metrics all memory mean is not positive')
 PY
 then
-    pass "--metrics all report has five blocks with primary wall CI"
+    pass "--metrics all report has base blocks and ordered optional counter blocks with primary wall CI"
 else
-    fail "--metrics all report has five blocks with primary wall CI (exit $metrics_all_rc)"
+    fail "--metrics all report has base blocks and ordered optional counter blocks with primary wall CI (exit $metrics_all_rc)"
+fi
+
+"$BIN" -S --metrics all --runs 1 'true' > "$tmpdir/metrics-all-shell.out" 2>/dev/null
+metrics_all_shell_rc=$?
+if [ "$metrics_all_shell_rc" -eq 0 ] && python3 - "$tmpdir/metrics-all-shell.out" <<'PY'
+import sys
+
+lines = [line for line in open(sys.argv[1]).read().splitlines() if line.strip()]
+headings = [line for line in lines if line.endswith(']:')]
+expected = ['Wall Time [s]:', 'CPU Time [s]:', 'User Time [s]:',
+            'System Time [s]:', 'Memory Peak Resident [B]:']
+if headings != expected:
+    raise SystemExit('shell --metrics all headings differ: %r' % (headings,))
+PY
+then
+    pass "shell --metrics all report omits counter blocks"
+else
+    fail "shell --metrics all report omits counter blocks (exit $metrics_all_shell_rc)"
 fi
 
 "$BIN" --metrics memory_peak_resident,time_wall_clock --runs 1 \
@@ -2048,17 +2129,30 @@ import re
 import sys
 
 json_path, csv_path, md_path = sys.argv[1:4]
-metric_names = ['time_wall_clock', 'time_cpu', 'time_user', 'time_system',
-                'memory_peak_resident']
+base_names = ['time_wall_clock', 'time_cpu', 'time_user', 'time_system',
+              'memory_peak_resident']
+counter_names = ['cpu_cycles', 'instructions', 'cache_references',
+                 'cache_misses', 'branch_misses']
 with open(json_path, newline='') as handle:
     doc = json.load(handle)
 if doc['primary_metric'] != 'memory_peak_resident':
     raise SystemExit('selected JSON primary_metric differs')
 measurement = doc['results'][0]['measurements'][0]
-if list(measurement.keys()) != metric_names + ['exit_code']:
+keys = list(measurement.keys())
+if keys[-1] != 'exit_code' or keys[:5] != base_names:
     raise SystemExit('selected JSON measurement keys differ')
-if list(doc['results'][0]['summary'].keys()) != metric_names:
+if keys[5:-1] != [name for name in counter_names if name in keys[5:-1]]:
+    raise SystemExit('selected JSON measurement counters differ')
+for name in keys[5:-1]:
+    if list(measurement[name].keys()) != ['value']:
+        raise SystemExit('selected JSON counter keys differ')
+    if not isinstance(measurement[name]['value'], int):
+        raise SystemExit('selected JSON counter value is not int')
+summary_keys = list(doc['results'][0]['summary'].keys())
+if summary_keys[:5] != base_names:
     raise SystemExit('selected JSON summary keys differ')
+if summary_keys[5:] != [name for name in counter_names if name in summary_keys[5:]]:
+    raise SystemExit('selected JSON counter summary keys differ')
 with open(csv_path, newline='') as handle:
     rows = list(csv.reader(handle))
 header = ['command',
@@ -2134,23 +2228,125 @@ import sys
 
 with open(sys.argv[1], newline='') as handle:
     rows = list(csv.reader(handle))
-metrics = ['time_wall_clock', 'time_cpu', 'time_user', 'time_system',
-           'memory_peak_resident']
-header = ['command']
-for name in metrics:
-    header += [name + '_unit', name + '_mean', name + '_stddev',
-               name + '_median', name + '_min', name + '_max']
-if rows[0] != header:
-    raise SystemExit('--metrics all CSV header differs: %r' % (rows[0],))
-if len(rows) != 2 or len(rows[1]) != 31:
+base_metrics = ['time_wall_clock', 'time_cpu', 'time_user', 'time_system',
+                'memory_peak_resident']
+counter_metrics = ['cpu_cycles', 'instructions', 'cache_references',
+                   'cache_misses', 'branch_misses']
+expected_header = ['command']
+for name in base_metrics:
+    expected_header += [name + '_unit', name + '_mean', name + '_stddev',
+                        name + '_median', name + '_min', name + '_max']
+if rows[0][:len(expected_header)] != expected_header:
+    raise SystemExit('--metrics all base CSV header differs: %r' % (rows[0],))
+rest = rows[0][len(expected_header):]
+expected_rest = []
+for name in counter_metrics:
+    expected_rest += [name + '_unit', name + '_mean', name + '_stddev',
+                      name + '_median', name + '_min', name + '_max']
+if rest != expected_rest[:len(rest)]:
+    raise SystemExit('--metrics all counter CSV header differs: %r' % (rest,))
+if len(rows) != 2 or len(rows[1]) != len(rows[0]):
     raise SystemExit('--metrics all CSV shape differs')
-if rows[1][1] != 's' or rows[1][25] != 'B':
-    raise SystemExit('--metrics all CSV units differ')
+for unit_index in range(1, len(rows[0]), 6):
+    unit = rows[1][unit_index]
+    if rows[0][unit_index].endswith('_unit'):
+        if rows[0][unit_index].startswith(('cpu_cycles', 'instructions', 'cache_references', 'cache_misses', 'branch_misses')):
+            if unit != 'count':
+                raise SystemExit('--metrics all counter CSV unit differs: %r' % unit)
+        elif rows[0][unit_index].startswith('time_'):
+            if unit != 's':
+                raise SystemExit('--metrics all time CSV unit differs: %r' % unit)
+        elif rows[0][unit_index].startswith('memory_peak_resident'):
+            if unit != 'B':
+                raise SystemExit('--metrics all memory CSV unit differs: %r' % unit)
 PY
 then
-    pass "--metrics all CSV header has all five metrics in order"
+    pass "--metrics all CSV header has base metrics and ordered optional counters"
 else
-    fail "--metrics all CSV header has all five metrics in order (exit $all_csv_rc)"
+    fail "--metrics all CSV header has base metrics and ordered optional counters (exit $all_csv_rc)"
+fi
+
+if [ "$counters_available" -eq 1 ]; then
+    counter_csv="$tmpdir/metrics-counters.csv"
+    counter_json="$tmpdir/metrics-counters.json"
+    if [ "$(uname -s)" = "Darwin" ]; then
+        counter_metrics='cpu_cycles,instructions'
+    else
+        counter_metrics='cpu_cycles,instructions,cache_references,cache_misses,branch_misses'
+    fi
+    "$BIN" --metrics "$counter_metrics" --runs 2 \
+        --export-csv "$counter_csv" --export-json "$counter_json" 'true' >/dev/null 2>&1
+    counter_export_rc=$?
+    if [ "$counter_export_rc" -eq 0 ] && python3 - "$counter_csv" "$counter_json" <<'PY'
+import csv
+import json
+import sys
+
+csv_path, json_path = sys.argv[1:3]
+with open(csv_path, newline='') as handle:
+    rows = list(csv.reader(handle))
+counter_names = ['cpu_cycles', 'instructions', 'cache_references',
+                 'cache_misses', 'branch_misses']
+selected = [name for name in counter_names if name + '_unit' in rows[0]]
+if not selected or selected[0] != 'cpu_cycles':
+    raise SystemExit('counter CSV has no selected counters: %r' % (rows[0],))
+expected_header = ['command']
+for name in selected:
+    expected_header += [name + '_unit', name + '_mean', name + '_stddev',
+                        name + '_median', name + '_min', name + '_max']
+if rows[0] != expected_header:
+    raise SystemExit('counter CSV header differs: %r' % (rows[0],))
+if len(rows) != 2:
+    raise SystemExit('counter CSV row count differs')
+for row in rows[1:]:
+    if len(row) != len(rows[0]):
+        raise SystemExit('counter CSV column count differs')
+    for index in range(1, len(row), 6):
+        if row[index] != 'count':
+            raise SystemExit('counter CSV default unit is not count: %r' % row[index])
+        for field in row[index + 1:index + 6]:
+            if field == '':
+                raise SystemExit('counter CSV has empty statistic field')
+with open(json_path, newline='') as handle:
+    doc = json.load(handle)
+base_names = ['time_wall_clock', 'time_cpu', 'time_user', 'time_system',
+              'memory_peak_resident']
+for result in doc['results']:
+    for measurement in result['measurements']:
+        keys = list(measurement.keys())
+        if keys[-1] != 'exit_code' or keys[:5] != base_names:
+            raise SystemExit('counter JSON measurement keys differ: %r' % (keys,))
+        counters = keys[5:-1]
+        if counters != [name for name in counter_names if name in counters]:
+            raise SystemExit('counter JSON measurement counter order differs: %r' % (counters,))
+        if set(counters) != set(selected):
+            raise SystemExit('counter JSON selected counters differ: %r vs %r' % (counters, selected))
+        for name in counters:
+            metric = measurement[name]
+            if list(metric.keys()) != ['value']:
+                raise SystemExit('counter JSON measurement keys differ for %s' % name)
+            value = metric['value']
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise SystemExit('counter JSON value is not a nonnegative integer: %r' % (value,))
+    summary = result['summary']
+    for name in selected:
+        if name not in summary:
+            raise SystemExit('counter JSON summary missing %s' % name)
+        summary_keys = set(summary[name].keys())
+        if summary_keys != {'count', 'mean', 'stddev', 'median', 'min', 'max'}:
+            raise SystemExit('counter JSON summary keys differ for %s: %r' % (name, sorted(summary_keys)))
+        if summary[name]['count'] != 2 or summary[name]['stddev'] is None:
+            raise SystemExit('counter JSON summary count or stddev differs for %s' % name)
+PY
+    then
+        pass "counter CSV columns/units and JSON integer values without unit"
+    elif [ "$counter_export_rc" -eq 1 ] && \
+         printf '%s\n' "$("$BIN" --metrics "$counter_metrics" --runs 1 'true' 2>&1 >/dev/null)" | \
+         grep -Fq "Check platform support and hardware-counter permissions."; then
+        printf 'skip: some hardware counters unavailable during collection; counter export test skipped\n'
+    else
+        fail "counter CSV/JSON collection export (exit $counter_export_rc)"
+    fi
 fi
 
 memwall_csv="$tmpdir/metrics-memwall.csv"
@@ -2268,13 +2464,23 @@ import sys
 
 with open(sys.argv[1], newline='') as handle:
     doc = json.load(handle)
-metric_names = ['time_wall_clock', 'time_cpu', 'time_user', 'time_system',
-                'memory_peak_resident']
+base_names = ['time_wall_clock', 'time_cpu', 'time_user', 'time_system',
+              'memory_peak_resident']
+counter_names = ['cpu_cycles', 'instructions', 'cache_references',
+                 'cache_misses', 'branch_misses']
 if doc['primary_metric'] != 'time_wall_clock':
     raise SystemExit('sleep 0.05 primary metric differs')
 measurement = doc['results'][0]['measurements'][0]
-if list(measurement.keys()) != metric_names + ['exit_code']:
+keys = list(measurement.keys())
+if keys[-1] != 'exit_code' or keys[:5] != base_names:
     raise SystemExit('sleep 0.05 measurement keys differ')
+if keys[5:-1] != [name for name in counter_names if name in keys[5:-1]]:
+    raise SystemExit('sleep 0.05 measurement counters differ')
+for name in keys[5:-1]:
+    if list(measurement[name].keys()) != ['value']:
+        raise SystemExit('sleep 0.05 counter keys differ')
+    if not isinstance(measurement[name]['value'], int):
+        raise SystemExit('sleep 0.05 counter value is not int')
 wall = float(measurement['time_wall_clock']['value'])
 cpu = float(measurement['time_cpu']['value'])
 user = float(measurement['time_user']['value'])
@@ -2291,8 +2497,11 @@ if memory <= 0:
 if measurement['exit_code'] != 0:
     raise SystemExit('sleep 0.05 exit_code is not 0')
 summary = doc['results'][0]['summary']
-if list(summary.keys()) != metric_names:
+summary_keys = list(summary.keys())
+if summary_keys[:5] != base_names:
     raise SystemExit('sleep 0.05 summary keys differ')
+if summary_keys[5:] != [name for name in counter_names if name in summary_keys[5:]]:
+    raise SystemExit('sleep 0.05 summary counters differ')
 if summary['memory_peak_resident']['unit'] != 'byte':
     raise SystemExit('sleep 0.05 memory summary unit differs')
 if summary['memory_peak_resident']['count'] != 1 or \

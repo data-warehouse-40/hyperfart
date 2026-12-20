@@ -28,6 +28,8 @@ program test_posix
   integer :: failures
   real(real64) :: t1, t2, elapsed
   real(real64) :: user_time, system_time, max_rss, ein_user, ein_system, ein_rss
+  integer(int64) :: collected_counters(5)
+  logical :: collected_present(5), any_counter
   logical :: ok, exited, signaled, child_valid, env_present, env_updates_ok
   integer :: exit_code, term_signal, spawn_status
   integer :: child_exit_code, env_status, env_index
@@ -185,6 +187,33 @@ program test_posix
   call check_true(max_rss > 0.0_real64, 'wait4 sleep 0.05 max rss positive')
   call check_true(max_rss >= 1024.0_real64 .and. max_rss < 1.0e12_real64, &
                   'wait4 sleep 0.05 max rss plausible bytes')
+  call release_command(prepared)
+
+  call tokenize('true', tokens, spawn_status, message)
+  call check_int(spawn_status, 0, 'tokenize true for counter collection')
+  call prepare_command(tokens, prepared, spawn_status, message)
+  call check_int(spawn_status, 0, 'prepare true for counter collection')
+  call run_prepared_command(prepared, spawn_status, message, &
+                            collect_counters=.true., &
+                            counter_values=collected_counters, &
+                            counter_present=collected_present)
+  call check_int(spawn_status, 0, 'counter collection run exits 0')
+  call check_true(all(collected_counters >= 0_int64), &
+                  'counter values nonnegative')
+  any_counter = any(collected_present)
+  if (any_counter) then
+     write(output_unit, '(A)') 'ok: hardware counter collection present on host'
+  else
+     write(output_unit, '(A)') &
+          'skip: hardware counter collection unavailable (permission or platform)'
+  end if
+  call run_prepared_command(prepared, spawn_status, message, &
+                            collect_counters=.false., &
+                            counter_values=collected_counters, &
+                            counter_present=collected_present)
+  call check_int(spawn_status, 0, 'counter collection disabled run exits 0')
+  call check_true(.not. any(collected_present), &
+                  'counter collection disabled leaves counters absent')
   call release_command(prepared)
 
   call tokenize('false', tokens, spawn_status, message)

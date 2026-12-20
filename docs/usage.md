@@ -118,16 +118,47 @@ Options implemented by later increments are still rejected.
   wording. Parent descriptors are closed after each spawn.
 - `--metrics LIST`, `--metrics=LIST`: select metrics for the report, CSV, and
   Markdown. Presets are `default` (wall clock and memory), `time` (wall clock,
-  CPU, user, system), and `all` (the four time metrics and memory). Otherwise
-  supply a comma-separated list of `metric` or `metric:unit` elements. The
-  implemented names are `time_wall_clock`, `time_cpu`, `time_user`,
-  `time_system`, and `memory_peak_resident`. Order is preserved and the first
-  metric is primary. Units are listed in [output](output.md#units). Unknown
-  names, duplicate metrics, invalid or mismatched units, presets with units or
-  combined with other selections, and empty values exit 1 with the reference
-  `Unknown metric`/`Unit ...`/`Metric ... was selected more than once`
-  diagnostics. Hardware-counter names remain rejected until the metrics
-  increment. A missing value or repeated `--metrics` exits 2.
+  CPU, user, system), and `all` (available metrics for the selected execution
+  mode and platform). Otherwise supply a comma-separated list of `metric` or
+  `metric:unit` elements. The implemented names are `time_wall_clock`,
+  `time_cpu`, `time_user`, `time_system`, `memory_peak_resident`, `cpu_cycles`,
+  `instructions`, `cache_references`, `cache_misses`, and `branch_misses`.
+  Order is preserved and the first metric is primary. Units are listed in
+  [output](output.md#units); time units apply to time metrics, memory units to
+  memory, and `count`, `k`, `M`, `B` to counters, with cross-kind units
+  rejected. Unknown names, duplicate metrics, invalid or mismatched units,
+  presets with units or combined with other selections, and empty values exit 1
+  with the reference `Unknown metric`/`Unit ...`/`Metric ... was selected more
+  than once` diagnostics. A missing value or repeated `--metrics` exits 2.
+
+  Hardware counters are collected only for recorded direct-mode benchmark runs
+  on supported platforms: Linux x86_64/AArch64 and macOS x86_64/arm64. They are
+  not collected for warmup runs, lifecycle commands, shell calibration, or
+  shell-mode benchmarks. Before any guard, export, or calibration action,
+  explicit counter selections are rejected with exit 1 when unavailable:
+  `Metric '<name>' is unavailable when a shell is enabled` with a shell,
+  `Metric '<name>' is unavailable on this platform` on an unsupported platform,
+  and `Metric '<name>' is unavailable on macOS` for the three cache and branch
+  counters on macOS. The macOS `cpu_cycles` and `instructions` path is derived
+  from the reference source and is not measured against a macOS reference
+  binary.
+
+  `--metrics all` filters by platform and execution mode and sets the
+  skip-unavailable behavior: direct Linux selects all ten metrics, shell mode
+  selects the five time and memory metrics, and direct macOS selects the five
+  time and memory metrics plus `cpu_cycles` and `instructions`. Linux direct
+  runs attempt all five counters for every recorded run even when the selected
+  metrics are only time and memory, because JSON includes all collected
+  metrics. If hardware permissions or hardware support prevent a counter from
+  being collected, an explicit selection exits 1 immediately after the first
+  recorded run with `Metric '<name>' is unavailable for '<command line>'.
+  Check platform support and hardware-counter permissions.` Under
+  `--metrics all`, the unavailable metric is marked incomplete and omitted from
+  the report, CSV columns when unavailable across all results, Markdown primary
+  selection (the primary remains wall clock), and JSON measurements and summary
+  entries where the reference omits it. Permission-denied collection was not
+  probed on the audit host; it requires changing `perf_event_paranoid` or using
+  a restricted account.
 - `-P VAR MIN MAX`, `--parameter-scan VAR MIN MAX`: scan the inclusive range,
   replacing `{VAR}` in command and lifecycle text. Parameter options take
   separate values; attached or equals forms produce the reference clap
@@ -223,6 +254,13 @@ value, and the per-launch randomized offset described below. The environment
 pointer is resolved with `dlsym(RTLD_DEFAULT, "environ")` on Linux/glibc and
 `_NSGetEnviron()` on macOS.
 See [measurement](measurement.md) for the timer bracket and shell calibration.
+Hardware counters are collected only around recorded direct-mode benchmark
+launches: warmup runs, prepare, setup, conclude, cleanup, shell calibration,
+and shell-mode benchmarks do not collect counters. Linux uses
+`perf_event_open` with five hardware events grouped under one leader and read
+raw 64-bit counts after `wait4`; macOS uses `waitid` with `WNOWAIT` and
+`proc_pid_rusage` before `wait4` and reports only nonzero cycle and instruction
+counts. No new runtime dependency is required.
 
 ### Direct-mode shell syntax guard
 
@@ -361,5 +399,6 @@ truncated during option handling, so a failure before the final write leaves
 them empty; a guard failure creates none. See `--ignore-failure` above for
 accepted benchmark failures. The low-run warning for fewer than 10 recorded runs
 and the ignored-failure warning wording remain as they are in hyperfart; the
-reference warning policy is scheduled for the report increment. Export failures
-are described in [output](output.md#export).
+reference warning policy is scheduled for the report increment. Unavailable explicit counters fail after the first recorded run with the
+counter permission diagnostic and exit 1. Export failures are described in
+[output](output.md#export).

@@ -3,9 +3,10 @@ module os_bindings
   implicit none
   private
   public :: timespec_t, timeval_t, rusage_t, clock_monotonic, errno_eintr, rss_scale, &
-            c_errno_location, environment_address, get_platform
+            c_errno_location, environment_address, get_platform, platform_kind
 
   integer(c_int), parameter :: clock_monotonic = 1_c_int, errno_eintr = 4_c_int
+  integer, parameter :: platform_kind = 1
   integer, parameter :: rss_scale = 1024
   type, bind(c) :: timespec_t
     integer(c_long) :: tv_sec, tv_nsec
