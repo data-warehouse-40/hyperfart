@@ -277,6 +277,7 @@ contains
     if (present(include_separator)) include_sep = include_separator
     report_status = 0
     err_message = ''
+    change_text = ''
 
     if (present(selection)) then
        allocate(metrics(size(selection)))

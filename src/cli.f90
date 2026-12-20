@@ -449,6 +449,7 @@ contains
     scan_name = ''
     scan_min = ''
     scan_max = ''
+    scan_step = ''
     shell_value_raw = ''
     shell_first_selector = ''
     conflict_first = ''
@@ -1369,13 +1370,11 @@ contains
        opts%max_runs_set = .false.
     end if
 
-    if (output_count > 0) then
-       allocate(output_policies(output_count))
-       do i = 1, output_count
-          call parse_output_policy(output_values(i)%s, output_policies(i))
-          if (status /= 0) return
-       end do
-    end if
+    allocate(output_policies(output_count))
+    do i = 1, output_count
+       call parse_output_policy(output_values(i)%s, output_policies(i))
+       if (status /= 0) return
+    end do
 
     shell_selectors = 0
     if (opts%debug_mode) then

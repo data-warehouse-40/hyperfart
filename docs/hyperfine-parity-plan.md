@@ -1637,8 +1637,13 @@ tool-ranking evidence.
    `-Wmaybe-uninitialized` warnings during production compilation, and `Os`
    emitted one `-Wmaybe-uninitialized` warning during test compilation with
    `-fcheck=all`; all three are non-viable under the warning-clean gate
-   criterion, so the current flags stay and the tracked next step is a separate
-   source change to resolve those warnings before rerunning the experiment.
+   criterion for that experiment, so the current flags stayed in place. The
+   warning-resolution increment recorded under
+   [Warning resolution for optimized builds](#warning-resolution-for-optimized-builds)
+   removes those warnings; `O2`, `O3`, and `Os` are warning-clean and
+   parity-preserving, and the tracked next step is to re-measure the
+   warning-fixed variants and update the experiment script baseline before any
+   adoption.
    Baseline link-time stripping is warning-clean, passed all tests and
    differential parity, and reduced the binary from 1,848,072 to 1,811,400
    bytes; the proposed bounded adoption change for a separate PR is to append
@@ -2110,6 +2115,219 @@ binary, so this recommendation records a measured size reduction and does not
 claim reference size parity or runtime improvement. The script's final
 `make clean && make build && make test` on the unmodified production
 configuration exited 0 with no compiler warnings.
+
+
+### Warning resolution for optimized builds
+
+This subsection records a source increment after the PR #17 build-variant
+measurements. It resolves the `-Wmaybe-uninitialized` warnings without changing
+CLI behavior, diagnostics, report or export bytes, tests, `Makefile`, or
+compiler warning flags. The PR #17 tables above remain the record of that run.
+All commands below ran with GNU Fortran (Solus) 15.2.1 20260604 on the same
+Solus 4.9 Linux x86_64 host. Compiler blocks are quoted verbatim, including the
+compiler's Unicode quotation marks around symbol names.
+
+#### Root causes and changes
+
+- `.scan_step` in `src/cli.f90`: `scan_step` is a deferred-length allocatable
+  character local. It is assigned only at the `--parameter-step-size`
+  assignment sites, at the same point `step_set` becomes `.true.`, and every
+  read is guarded by `if (step_set)`. `step_set` starts `.false.`, conflict
+  validation returns before range generation, and the `--parameter-scan`
+  conflict path stops parsing, so no reachable path reads `scan_step` before
+  assignment. The warning is a compiler analysis false positive across the
+  parse loop and `step_set` guard. The fix adds `scan_step = ''` with the other
+  scan locals in `parse_cli`; the initialization has no observable effect
+  because no path uses the empty value. Production `O2` reported the warning at
+  `src/cli.f90:1543:11` and production `O3` at `src/cli.f90:2659:17`, with the
+  declaration note at `src/cli.f90:1752:29` in both cases.
+- `.change_text` in `src/report.f90`: `change_text` is a deferred-length
+  allocatable character local in `render_report`. It is assigned at the
+  comparison branch for each printed metric row and read in the styling loop
+  only under `if (comparison)`; the header row exits the change and factor
+  columns through `if (row_index == 0 .and. is_change) exit` before the styling
+  assignment. Every reachable read follows assignment, and the warning at the
+  deferred-length allocatable assignment is a compiler analysis false positive.
+  The fix initializes `change_text = ''` next to `err_message = ''`. Every
+  reachable use overwrites this value before reading it, so row contents,
+  spacing, color placement, and output bytes are unchanged. Both `O2` and `O3`
+  reported the warning at `src/report.f90:467:59` with the declaration note at
+  `src/report.f90:555:32`.
+- `output_policies.dim[0].ubound` in `src/cli.f90`: `output_policies` was
+  allocated inside `if (output_count > 0)` before option validation, and used
+  inside a later `else if (output_count > 0)` block. Every path to the use had
+  `output_count > 0` and passed the allocation, but the `-fcheck=all` bounds
+  check did not prove that the descriptor was allocated and warned at
+  `src/cli.f90:1711:38`, with the declaration note at `src/cli.f90:339:43`.
+  The fix moves `allocate(output_policies(output_count))` out of the `if` so it
+  executes unconditionally before the loop that parses each `--output` policy.
+  `allocate(output_policies(0))` is valid Fortran when `--output` is absent, and
+  the following loop runs zero iterations; repeated or single `--output`
+  handling is unchanged. The warning appeared only during test compilation with
+  `-fcheck=all` for `O2`, `O3`, and `Os`, never in `Os` production compilation.
+
+Before the fixes, the exact production warning blocks were:
+
+`O2` production build:
+
+```
+src/cli.f90:1543:11:
+
+ 1543 |        if (step_set) then
+      |           ^
+Warning: ‘.scan_step’ may be used uninitialized [-Wmaybe-uninitialized]
+src/cli.f90:1752:29:
+
+ 1752 |     end function integer_text
+      |                             ^
+note: ‘.scan_step’ was declared here
+src/report.f90:467:59:
+
+  467 |                 change_text = rows(r)%cells(ncols - 1)%text
+      |                                                           ^
+Warning: ‘.change_text’ may be used uninitialized [-Wmaybe-uninitialized]
+src/report.f90:555:32:
+
+  555 |   end subroutine report_unit_for
+      |                                ^
+note: ‘.change_text’ was declared here
+```
+
+`O3` production build:
+
+```
+src/cli.f90:2659:17:
+
+ 2659 |     n = len(text)
+      |                 ^
+Warning: ‘.scan_step’ may be used uninitialized [-Wmaybe-uninitialized]
+src/cli.f90:1752:29:
+
+ 1752 |     end function integer_text
+      |                             ^
+note: ‘.scan_step’ was declared here
+src/report.f90:467:59:
+
+  467 |                 change_text = rows(r)%cells(ncols - 1)%text
+      |                                                           ^
+Warning: ‘.change_text’ may be used uninitialized [-Wmaybe-uninitialized]
+src/report.f90:555:32:
+
+  555 |   end subroutine report_unit_for
+      |                                ^
+note: ‘.change_text’ was declared here
+```
+
+The only other warning block, emitted by the `-fcheck=all` test compilation in
+`O2`, `O3`, and `Os` full gates (and repeated with `.scan_step` and
+`.change_text` in the `O2` and `O3` test compilation), was:
+
+```
+src/cli.f90:1711:38:
+
+ 1711 |           expanded(i)%output_policy = output_policies(policy_index)%kind
+      |                                      ^
+Warning: ‘output_policies.dim[0].ubound’ may be used uninitialized [-Wmaybe-uninitialized]
+src/cli.f90:339:43:
+
+  339 |     type(output_policy_t), allocatable :: output_policies(:)
+      |                                           ^~~~~~~~~~~~~~~~~~
+note: ‘output_policies.dim[0].ubound’ was declared here
+```
+
+Before-fix warning counts matched the PR #17 evidence: default production build
+0 and full gate 0; `O2` production build 2 and full gate 5; `O3` production
+build 2 and full gate 5; `Os` production build 0 and full gate 1. In the
+`O2` and `O3` full gates the test compile emitted `.scan_step` at
+`src/cli.f90:1543:11`, `output_policies.dim[0].ubound` at
+`src/cli.f90:1711:38`, and `.change_text` at `src/report.f90:467:59`; the
+`O3` test compile used the `1543:11` `.scan_step` site rather than the `2659:17`
+production site.
+
+After the fixes, all four production builds and all four full gates emitted
+zero compiler warnings or errors; the compiler diagnostic output was empty.
+The changes are `scan_step = ''` at `src/cli.f90:452`, unconditional
+`allocate(output_policies(output_count))` at `src/cli.f90:1373` replacing the
+guarded block at original lines 1372-1378, and `change_text = ''` at
+`src/report.f90:280`. No warning suppression flags were added. The four
+configurations were:
+
+- default: `-std=f2023 -Wall -Wextra -I src`
+- `O2`: `-std=f2023 -Wall -Wextra -I src -O2`
+- `O3`: `-std=f2023 -Wall -Wextra -I src -O3`
+- `Os`: `-std=f2023 -Wall -Wextra -I src -Os`
+
+Each configuration ran both `make clean && make build FFLAGS='<flags>'` and
+`make clean && make build FFLAGS='<flags>' && make test FFLAGS='<flags>'`;
+all exited 0, all tests passed, and `TEST_FFLAGS` expanded to
+`<flags> -fcheck=all` as shown by the test compile lines. The normal default
+`make clean && make build && make test` gate also exited 0 with zero warnings
+and all tests passing.
+
+| Variant | FFLAGS | Post-fix unstripped size | Post-fix unstripped sha256 | Post-fix stripped size | Post-fix stripped sha256 | Production build warnings | Full gate warnings | Gate exit |
+| --- | --- | ---: | --- | ---: | --- | ---: | ---: | ---: |
+| `default` | `-std=f2023 -Wall -Wextra -I src` | 1,848,072 | `b490cfad8b74e970deb62d72932775c8cd0af0451a7dce38750c3250ee83d74f` | 1,811,400 | `4cc49855c835ad9ce51cc359725a345b031c5cf3a0088b99adb8bd11b794563f` | 0 | 0 | 0 |
+| `O2` | `-std=f2023 -Wall -Wextra -I src -O2` | 489,904 | `97ff90b20646da27ca6d6380d2b605912118fb1c7f4584dcde8dac14c079c306` | 455,624 | `0b0e3cdf19977698898f2d703366e8fc328ee44da81ca0026c5fec59165d65a8` | 0 | 0 | 0 |
+| `O3` | `-std=f2023 -Wall -Wextra -I src -O3` | 526,728 | `189c63a4ab23ed02abe7561db7cd783a6c37b30ec19892e8a1dbbf87e3146917` | 492,488 | `2525c59e81d1ee1e7da6952fcf418639dc5b5c58fed88aed1ad7490ffe4d3718` | 0 | 0 | 0 |
+| `Os` | `-std=f2023 -Wall -Wextra -I src -Os` | 416,640 | `4e2a1264362b4d1d34b95faae6381bea67c986d80eaec3f3a50f61f9addcda8e` | 381,896 | `ce24e09701f671faa6a87898ac39d7f9184c4748b38ac62727b5258760ec8868` | 0 | 0 | 0 |
+
+The stripped entries use a temporary `strip --strip-all` copy of each unstripped
+binary. The source changes altered all binary hashes relative to PR #17. The
+default, `O2`, and `O3` unstripped and stripped sizes did not change; the `Os`
+unstripped size increased by 8 bytes from 416,632 to 416,640 and its stripped
+size stayed 381,896 bytes.
+
+#### Differential verification
+
+Each differential run used `test/differential_hyperfine.py` with the same
+reference binary, provenance flags, 307 probes, 2 repeats per probe, and the
+committed report comparison as the PR #17 procedure. All four runs exited 0,
+reported 220 match, 83 diverge, 4 unavailable, and 0 nondeterministic, and had
+zero per-probe status differences from `bench/differential-linux-x86_64.json`.
+The temporary reports were hashed and removed. The committed differential,
+build-variant, and baseline evidence files remained unchanged at sha256
+`08624d52d47b130c587fc09d11f2c3f32a1f4d934baa65949e142376d4b2ea9a`,
+`51fde479c39c83c47bd3121be97a02fa52fddd49b4decf0546c26dee5dd4a8cf`, and
+`8db997a913024e259ce36449db3dbea718de9460e225666f1a950fb8505838e2`.
+
+| Candidate | Size | Sha256 | Probes | Match | Diverge | Unavailable | Nondeterministic | Status differences | Temporary report sha256 |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `default` | 1,848,072 | `b490cfad8b74e970deb62d72932775c8cd0af0451a7dce38750c3250ee83d74f` | 307 | 220 | 83 | 4 | 0 | 0 | `838325a70d20acb09f0c36cfec8ab1884ac94e88251248f0822a6742e72bc8f8` |
+| `O2` | 489,904 | `97ff90b20646da27ca6d6380d2b605912118fb1c7f4584dcde8dac14c079c306` | 307 | 220 | 83 | 4 | 0 | 0 | `93cd0dde9cea6ad17506e3cf6965eae0d4f21a7d54ebd98abd9da5b9c9cb934f` |
+| `O3` | 526,728 | `189c63a4ab23ed02abe7561db7cd783a6c37b30ec19892e8a1dbbf87e3146917` | 307 | 220 | 83 | 4 | 0 | 0 | `c6fe1897394d2283385a52875e289bfb5a90e390d2c095b03676df4279a7eeb0` |
+| `Os` | 416,640 | `4e2a1264362b4d1d34b95faae6381bea67c986d80eaec3f3a50f61f9addcda8e` | 307 | 220 | 83 | 4 | 0 | 0 | `ba197eadc432e9e58792698543a94f7a326d02724a219e90e024d3e334872149` |
+
+#### Updated experiment status and next steps
+
+`O2`, `O3`, and `Os` are now warning-clean in both production compilation and
+full `-fcheck=all` test gates and preserve differential parity, so optimization
+flags may be considered for adoption in a later bounded PR. The next bounded
+adoption order is to re-measure size, wall time, CPU time, and RSS for these
+warning-fixed variants and compare them with the baseline using the existing
+experiment procedure, then adopt a named configuration only if it is
+warning-clean, parity-preserving, and defensibly better on the recorded
+measurements. This increment does not adopt optimization flags or stripping in
+`Makefile`, and its tests and differential runs do not establish a runtime
+superiority claim.
+
+`bench/build-variants-linux-x86_64.py` hardcodes the baseline source commit
+`ad96a398f15ace823e789280c4e20b4bbb0078d2`, the pre-fix baseline binary
+hashes (`47e934e39ccc1275a37c20b92d3708f2a0b3e98b0e90eb142f4f3736e7c5556c`
+unstripped and `4cb5a4271d08eb036ccef5405a308f3d879c40e9fe28844c0ae2f708ca593342`
+stripped), and protected-path diff expectations including `src`. After this
+source change the protected diff is non-empty and the baseline hashes differ,
+so the adoption PR must update that baseline configuration or start a fresh
+experiment run before using the script. The committed
+`bench/differential-linux-x86_64.json` still describes the pre-fix default
+binary with sha256
+`47e934e39ccc1275a37c20b92d3708f2a0b3e98b0e90eb142f4f3736e7c5556c`; if the
+production binary changes in the adoption PR, that PR should regenerate the
+report with `test/differential_hyperfine.py` and keep the expected
+220/83/4/0 status split.
+
+Remaining limits are the same as recorded for the experiment: macOS is not
+measured, the Linux host measurement conditions and two-pass dispersion limits
+apply, and no wall-time, CPU-time, or peak-RSS superiority claim is made.
 
 
 ## Verification commands
