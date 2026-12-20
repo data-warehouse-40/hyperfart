@@ -1383,13 +1383,284 @@ claims that remain unmeasured are the size, wall-time, CPU-time, and peak-RSS
 comparison goals, permission-denied counter collection, macOS reference
 behavior, and interactive progress rendering.
 
+## Measurement baseline
+
+The measurement-baseline increment ran on branch
+`measurement-baseline-linux-x86_64` from `main` at
+`2206017a4f89d94176189f797722103f24da23b7`. `make clean && make build && make test`
+exited 0 at that baseline before measurement. No production source, test,
+`Makefile`, CI workflow, `README.md`, other documentation, `STATE.md`, or
+historical `bench/` file changed.
+
+### Host and toolchain
+
+Values below were recorded by `bench/baseline-linux-x86_64.py` in
+`bench/baseline-linux-x86_64.json` during the committed run
+(2026-12-20T20:43:51Z to 2026-12-20T20:44:17Z, 25.96 s).
+
+- Kernel: `Linux 7.3.8-378.current x86_64 GNU/Linux`, Solus 4.9 Serenity,
+  glibc 2.44.
+- CPU: AMD Ryzen 9 9950X3D 16-Core Processor, 32 logical CPUs. Readable
+  `scaling_cur_freq` at host capture: 4,268,375 kHz (4,268.375 MHz); the
+  repeatability run read 624,194 kHz (624.194 MHz), so the frequency reading
+  varies with host activity.
+- Memory: `/proc/meminfo` MemTotal 195,455,324 kB (200,146,251,776 bytes).
+- `perf_event_paranoid`: 2.
+- Load average (`/proc/loadavg`) before and after each workload block:
+  `direct_true_r20` 0.57 1.15 1.09 (1/2787) to 0.57 1.15 1.09 (1/2794);
+  `direct_sleep005_r10` 0.57 1.15 1.09 (1/2794) to 0.41 1.08 1.06 (1/2774);
+  `shell_true_r20` 0.41 1.08 1.06 (1/2773) to 0.54 1.09 1.07 (1/2761);
+  CSV observation 0.54 1.09 1.07 (1/2761) to 0.54 1.09 1.07 (1/2763).
+  The repeatability run recorded 1-minute load averages between 0.43 and 0.54
+  before and after its blocks.
+- Python 3.14.11; GNU Fortran (Solus) 15.2.1 20260604; gcc (Solus) 15.2.1
+  20260604; GNU Make 4.4.1; GNU strip (GNU Binutils) 2.47.0; file-5.48.
+- Resolved system paths: `true` `/usr/bin/true`, `sleep` `/usr/bin/sleep`,
+  `sh` `/usr/bin/sh`. The full `PATH` string is in the evidence JSON.
+- No macOS host, macOS reference binary, or hardware-counter measurement was
+  available; no macOS or counter result is claimed.
+
+### Build, binary sizes, and provenance
+
+Build command (run outside the script at baseline):
+`make clean && make build && make test`, exit 0. Makefile flags:
+`FC = gfortran`, `FFLAGS = -std=f2023 -Wall -Wextra -I src`,
+`TEST_FFLAGS = $(FFLAGS) -fcheck=all` (expanded
+`-std=f2023 -Wall -Wextra -I src -fcheck=all`), C compilation of
+`src/spawn_actions.c` with `$(CC) $(CFLAGS) -Wall -Wextra -c $< -o $@`, and link
+with `$(FC) $(FFLAGS) $(APP_OBJS) $(PLATFORM_LDFLAGS) -o $@`. The Makefile has
+no production `strip` recipe. The script does not build or modify the binary;
+it records the build flags from `Makefile` and the build command and gate
+result from the caller.
+
+| Binary | Path | State | Size (bytes) | sha256 |
+|---|---|---|---:|---|
+| hyperfart | `bin/hyperfart` | unstripped, `with debug_info, not stripped` | 1,848,072 | `47e934e39ccc1275a37c20b92d3708f2a0b3e98b0e90eb142f4f3736e7c5556c` |
+| hyperfart stripped copy | temporary copy, removed after measurement | `stripped` | 1,811,400 | `4cb5a4271d08eb036ccef5405a308f3d879c40e9fe28844c0ae2f708ca593342` |
+| hyperfine reference | `/tmp/hf-ref-impl/target/release/hyperfine` | `stripped` | 1,390,536 | `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf` |
+
+The candidate `file` output is `ELF 64-bit LSB pie executable, x86-64,
+version 1 (SYSV), dynamically linked, interpreter
+/usr/lib64/ld-linux-x86-64.so.2,
+BuildID[sha1]=c67fd40a5083d144eeccf0edcba28b0e15c7f639, for GNU/Linux 6.1.0,
+with debug_info, not stripped`; `--version` prints `hyperfart 0.1.0`. The
+stripped copy was produced at
+`/tmp/hyperfart-baseline-heoffi6p/hyperfart.stripped` with
+`strip --strip-all` (GNU strip 2.47.0), its `--version` output and exit status
+matched the unstripped candidate, and the temporary copy was removed after
+measurement. Its `file` output is `ELF 64-bit LSB pie executable, x86-64,
+version 1 (SYSV), dynamically linked, interpreter
+/usr/lib64/ld-linux-x86-64.so.2,
+BuildID[sha1]=c67fd40a5083d144eeccf0edcba28b0e15c7f639, for GNU/Linux 6.1.0,
+stripped`. The reference `file` output is `ELF 64-bit LSB pie executable,
+x86-64, version 1 (SYSV), dynamically linked, interpreter
+/usr/lib64/ld-linux-x86-64.so.2,
+BuildID[sha1]=4540fa05526d843e98f509186c1494fa2e5c77ad, for GNU/Linux 6.1.0,
+stripped`; `--version` prints `hyperfine 2.0.0`.
+
+Reference provenance matches the plan: pin
+`c5161524980522320c7d3425e714cc0965a869a5` (source checkout commit
+`c5161524980522320c7d3425e714cc0965a869a5`), built with
+`cargo +1.99.1 build --release --locked`, toolchain `rustc 1.99.1
+(58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)`, with
+`[profile.release]` settings `lto = true`, `strip = true`, and
+`codegen-units = 1` in `Cargo.toml`.
+
+Size comparison requires matching stripping states. The stripped candidate
+copy is 420,864 bytes larger than the stripped reference binary; the unstripped
+candidate is 1,848,072 bytes. These are measurements for these binaries under
+the listed build commands and flags, not a general size claim.
+
+### Procedure and instrument
+
+Script: `bench/baseline-linux-x86_64.py` (Python 3 standard library only).
+Evidence: `bench/baseline-linux-x86_64.json`. Recorded values: 15 timed
+invocations per workload and tool, 2 discarded warmup invocations per workload
+and tool, 30 s per-invocation timeout, 300 s global budget. Interleaving
+alternates by sample index: candidate-first on even indexes, reference-first on
+odd indexes; warmups and CSV observation invocations use the same policy. Timed
+and warmup invocations redirect tool stdout and stderr to `/dev/null`.
+
+Workloads:
+
+- `direct_true_r20`: `--warmup 0 --runs 20 true`.
+- `direct_sleep005_r10`: `--warmup 2 --runs 10 "sleep 0.05"`, where
+  `"sleep 0.05"` is one positional argument.
+- `shell_true_r20`: `-S --warmup 0 --runs 20 true`.
+
+For each invocation the script reads `time.monotonic_ns()` immediately before
+`os.posix_spawn` and immediately after `os.wait4(pid, 0)` returns. User and
+system CPU are `wait4` rusage `ru_utime` and `ru_stime` in seconds; peak RSS is
+`ru_maxrss * 1024` bytes on Linux. A `threading.Timer` sends `SIGKILL` to the
+child process group after the per-invocation timeout; `wait4` still reaps the
+child and the evidence records `timed_out`, exit status or signal, and failure
+details. Any failed or timed-out invocation is recorded and the script exits 1
+after writing evidence. Summary statistics use `n`, mean (`statistics.fmean`),
+median (`statistics.median`), sample standard deviation with divisor `n - 1`
+(`statistics.stdev`; null for `n < 2`), minimum, and maximum. Raw per-sample
+values, order sequence, warmup results, load averages, and failure records are
+in the evidence JSON.
+
+### Measured external tool-process results
+
+All values are from the committed evidence run; seconds are rounded to six
+decimal places for display and raw floats are in the JSON. `n = 15` for each
+row. `peak_rss_bytes` is in bytes with `stdev = 0` for every row.
+
+| Workload | Tool | Metric | n | Mean | Median | Stdev | Min | Max |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| `direct_true_r20` | candidate | `wall_seconds` | 15 | 0.004283 | 0.004171 | 0.000228 | 0.004039 | 0.004649 |
+| `direct_true_r20` | candidate | `user_seconds` | 15 | 0.003543 | 0.003524 | 0.000642 | 0.002649 | 0.004521 |
+| `direct_true_r20` | candidate | `system_seconds` | 15 | 0.000790 | 0.000677 | 0.000526 | 0.000147 | 0.001534 |
+| `direct_true_r20` | candidate | `peak_rss_bytes` | 15 | 26415104 | 26415104 | 0 | 26415104 | 26415104 |
+| `direct_true_r20` | reference | `wall_seconds` | 15 | 0.004711 | 0.004716 | 0.000156 | 0.004493 | 0.005138 |
+| `direct_true_r20` | reference | `user_seconds` | 15 | 0.003796 | 0.003782 | 0.000749 | 0.002725 | 0.004730 |
+| `direct_true_r20` | reference | `system_seconds` | 15 | 0.001113 | 0.001055 | 0.000793 | 0.000000 | 0.002253 |
+| `direct_true_r20` | reference | `peak_rss_bytes` | 15 | 26415104 | 26415104 | 0 | 26415104 | 26415104 |
+| `direct_sleep005_r10` | candidate | `wall_seconds` | 15 | 0.612583 | 0.611927 | 0.003110 | 0.609565 | 0.622847 |
+| `direct_sleep005_r10` | candidate | `user_seconds` | 15 | 0.004739 | 0.004496 | 0.001509 | 0.001848 | 0.007330 |
+| `direct_sleep005_r10` | candidate | `system_seconds` | 15 | 0.005436 | 0.005388 | 0.001943 | 0.001863 | 0.009532 |
+| `direct_sleep005_r10` | candidate | `peak_rss_bytes` | 15 | 26415104 | 26415104 | 0 | 26415104 | 26415104 |
+| `direct_sleep005_r10` | reference | `wall_seconds` | 15 | 0.612322 | 0.612234 | 0.001713 | 0.609096 | 0.614976 |
+| `direct_sleep005_r10` | reference | `user_seconds` | 15 | 0.005444 | 0.005436 | 0.001315 | 0.003134 | 0.007040 |
+| `direct_sleep005_r10` | reference | `system_seconds` | 15 | 0.005194 | 0.004915 | 0.001659 | 0.001592 | 0.008463 |
+| `direct_sleep005_r10` | reference | `peak_rss_bytes` | 15 | 26415104 | 26415104 | 0 | 26415104 | 26415104 |
+| `shell_true_r20` | candidate | `wall_seconds` | 15 | 0.037116 | 0.037209 | 0.000287 | 0.036516 | 0.037524 |
+| `shell_true_r20` | candidate | `user_seconds` | 15 | 0.027566 | 0.027360 | 0.001641 | 0.023283 | 0.030592 |
+| `shell_true_r20` | candidate | `system_seconds` | 15 | 0.009557 | 0.009508 | 0.001808 | 0.005945 | 0.014055 |
+| `shell_true_r20` | candidate | `peak_rss_bytes` | 15 | 26415104 | 26415104 | 0 | 26415104 | 26415104 |
+| `shell_true_r20` | reference | `wall_seconds` | 15 | 0.038445 | 0.038426 | 0.000506 | 0.037743 | 0.039305 |
+| `shell_true_r20` | reference | `user_seconds` | 15 | 0.028211 | 0.028134 | 0.002441 | 0.024894 | 0.032836 |
+| `shell_true_r20` | reference | `system_seconds` | 15 | 0.010693 | 0.011131 | 0.002259 | 0.006234 | 0.013493 |
+| `shell_true_r20` | reference | `peak_rss_bytes` | 15 | 26415104 | 26415104 | 0 | 26415104 | 26415104 |
+
+### Reported CSV observation for `direct_sleep005_r10`
+
+Separately from the external table, the script ran 3 interleaved invocations
+per tool with `--warmup 2 --runs 10 --export-csv <temp-file> "sleep 0.05"`,
+parsed the single CSV row with the `csv` module, and recorded the tool-reported
+values. Export-file work is included in the external process measurement of
+these invocations, which is recorded in the evidence JSON; these rows are not
+merged into the 15-sample external table. `time_wall_clock_unit` is `s` and
+`memory_peak_resident_unit` is `B`.
+
+| Tool | Invocation | Wall mean (s) | Wall stdev (s) | Memory mean (B) | Memory stdev (B) |
+|---|---:|---:|---:|---:|---:|
+| candidate | 0 | 0.051005 | 0.001041 | 4370432.0 | 2730.7 |
+| reference | 0 | 0.050665 | 0.000149 | 4352000.0 | 48242.9 |
+| reference | 1 | 0.050936 | 0.000354 | 4322099.2 | 100827.8 |
+| candidate | 1 | 0.050796 | 0.000134 | 4369203.2 | 3885.8 |
+| candidate | 2 | 0.050806 | 0.000308 | 4371251.2 | 2590.5 |
+| reference | 2 | 0.050682 | 0.000184 | 4362649.6 | 20746.8 |
+
+### Repeatability comparison
+
+Two complete runs to separate temporary outputs exited 0 with no failed or
+timed-out invocation and identical reference size, sha256, and version. The
+committed evidence file is a byte-identical copy of the first run
+(`/tmp/baseline-run1.json`); the second run was written to
+`/tmp/baseline-run2.json` and was not committed. Wall time in seconds:
+
+| Workload | Tool | Run 1 mean | Run 1 median | Run 1 stdev | Run 2 mean | Run 2 median | Run 2 stdev |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `direct_true_r20` | candidate | 0.004283 | 0.004171 | 0.000228 | 0.004278 | 0.004255 | 0.000125 |
+| `direct_true_r20` | reference | 0.004711 | 0.004716 | 0.000156 | 0.004669 | 0.004664 | 0.000108 |
+| `direct_sleep005_r10` | candidate | 0.612583 | 0.611927 | 0.003110 | 0.611011 | 0.610833 | 0.002220 |
+| `direct_sleep005_r10` | reference | 0.612322 | 0.612234 | 0.001713 | 0.610575 | 0.609873 | 0.002070 |
+| `shell_true_r20` | candidate | 0.037116 | 0.037209 | 0.000287 | 0.037226 | 0.037039 | 0.000792 |
+| `shell_true_r20` | reference | 0.038445 | 0.038426 | 0.000506 | 0.038670 | 0.038358 | 0.001005 |
+
+CPU time in seconds:
+
+| Workload | Tool | Metric | Run 1 mean | Run 1 median | Run 1 stdev | Run 2 mean | Run 2 median | Run 2 stdev |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| `direct_true_r20` | candidate | `user_seconds` | 0.003543 | 0.003524 | 0.000642 | 0.003297 | 0.003049 | 0.000506 |
+| `direct_true_r20` | candidate | `system_seconds` | 0.000790 | 0.000677 | 0.000526 | 0.000995 | 0.001135 | 0.000525 |
+| `direct_true_r20` | reference | `user_seconds` | 0.003796 | 0.003782 | 0.000749 | 0.003774 | 0.003835 | 0.000735 |
+| `direct_true_r20` | reference | `system_seconds` | 0.001113 | 0.001055 | 0.000793 | 0.001054 | 0.001028 | 0.000760 |
+| `direct_sleep005_r10` | candidate | `user_seconds` | 0.004739 | 0.004496 | 0.001509 | 0.005559 | 0.005749 | 0.001192 |
+| `direct_sleep005_r10` | candidate | `system_seconds` | 0.005436 | 0.005388 | 0.001943 | 0.003683 | 0.003772 | 0.001964 |
+| `direct_sleep005_r10` | reference | `user_seconds` | 0.005444 | 0.005436 | 0.001315 | 0.005612 | 0.006041 | 0.001564 |
+| `direct_sleep005_r10` | reference | `system_seconds` | 0.005194 | 0.004915 | 0.001659 | 0.003430 | 0.002797 | 0.002108 |
+| `shell_true_r20` | candidate | `user_seconds` | 0.027566 | 0.027360 | 0.001641 | 0.028584 | 0.028836 | 0.001352 |
+| `shell_true_r20` | candidate | `system_seconds` | 0.009557 | 0.009508 | 0.001808 | 0.008636 | 0.008411 | 0.001556 |
+| `shell_true_r20` | reference | `user_seconds` | 0.028211 | 0.028134 | 0.002441 | 0.028878 | 0.029060 | 0.001977 |
+| `shell_true_r20` | reference | `system_seconds` | 0.010693 | 0.011131 | 0.002259 | 0.010273 | 0.010706 | 0.001956 |
+
+Peak RSS was 26,415,104 bytes (`stdev = 0`, `n = 15`) for every workload and
+tool in run 1, and 26,640,384 bytes (`stdev = 0`, `n = 15`) in run 2. The host
+section records measurement-process `VmRSS`/`VmHWM` 24,380 KiB in run 1 and
+24,492 KiB in run 2; the external peak RSS is the Linux inherited-parent floor
+from the Python measurement process and does not resolve tool-specific peak
+RSS. The CSV observation wall means ranged 0.050665 s to 0.051005 s in run 1 and
+0.050538 s to 0.052051 s in run 2; memory means ranged 4,322,099.2 B to
+4,370,432.0 B in run 1 and 4,342,988.8 B to 4,370,432.0 B in run 2.
+
+Run 1 and run 2 disagree in `direct_sleep005_r10` wall central tendency by more
+than 0.001 s: candidate mean 0.612583 s versus 0.611011 s (median 0.611927 s
+versus 0.610833 s), reference mean 0.612322 s versus 0.610575 s (median
+0.612234 s versus 0.609873 s). Those differences are within 1.5 recorded
+sample standard deviations for that row (0.0017 s to 0.0031 s). The other four workload/tool rows differ by at most 0.0003 s in
+mean and median. CPU means and dispersions show `wait4` timer granularity,
+especially on the `true` workloads, and are reported rather than treated as
+tool-ranking evidence.
+
+### Instrument limits
+
+- `wait4` CPU totals include CPU used by benchmark children that the tool
+  reaped, so this measurement cannot separate tool-only CPU from child CPU,
+  especially in shell mode.
+- Peak RSS is the tool process's `ru_maxrss`, not a separate measurement of
+  descendant peak RSS. On Linux it also includes pages inherited from the
+  spawning Python process before `exec`; the observed 26.4 MB floor dominated
+  all external peak RSS values in this run.
+- Wall time includes Python spawn and wait overhead and tool startup;
+  differences near that overhead cannot be resolved by this instrument.
+- The measurement reads no hardware counters or instruction counts.
+- The host is shared; load average and CPU frequency are recorded where
+  readable, and no CPU governor, frequency, `perf_event_paranoid`, or cache
+  state is changed.
+- Page cache is warm after the discarded warmup invocations; `drop_caches` is
+  not used because it requires privilege and would change the system state.
+- No macOS host or macOS reference binary is available; no macOS result is
+  claimed.
+- Small workloads such as `true` approach process and scheduler resolution;
+  dispersion is reported rather than treating a single run as a claim.
+
+### Tracked candidates (not implemented)
+
+1. **Size and optimization flags.** The unstripped candidate is 1,848,072 bytes
+   and the stripped copy is 1,811,400 bytes, against a stripped reference of
+   1,390,536 bytes. The candidate build uses no explicit optimization flag and
+   has no production strip step. Proposed bounded next step: a separate
+   experiment that builds candidate variants with explicit Fortran optimization
+   flags and with a strip step, runs `make test`, and measures size, wall time,
+   CPU time, and peak RSS under this same procedure. Any size or runtime
+   comparison must match stripping state before a claim is made. This is a
+   hypothesis to test, not a claim that optimization or stripping improves the
+   measured result.
+2. **Tool-specific peak RSS measurement.** The Python spawn parent sets a
+   26.4 MB Linux `ru_maxrss` floor that hides tool-specific peak RSS on these
+   workloads, while the tools' own CSV reports record about 4.3 MB to 4.4 MB for
+   the `sleep 0.05` workload. Proposed bounded next step: a separate measurement
+   using a lower-resident spawner or a documented external RSS sampling method,
+   with the same commands and workload matrix, to test whether tool peak RSS
+   differs beyond the CSV-reported values.
+3. **Tool-only CPU separation.** `wait4` CPU sums include reaped benchmark
+   children, so the external CPU columns do not separate tool CPU from child
+   CPU. Proposed bounded next step: a separate experiment that records the
+   tools' own reported user and system CPU fields alongside the external
+   `wait4` values for the same workloads and documents the difference; that
+   still cannot separate tool-only CPU in shell mode without a different
+   instrument, so tool-only CPU claims stay unmeasured until such an instrument
+   is chosen.
+
 Remaining goal phases, in proposed order:
 
-1. **Measurement baselines.** Record executable size, wall time, CPU time, and
-   peak RSS for hyperfart and the named pinned reference binary
-   (`c5161524980522320c7d3425e714cc0965a869a5`, `hyperfine 2.0.0`) with binary
-   hashes, build flags, host, load, commands, sample counts, variance, and
-   instrument limits. Label every result as a measurement under those
+1. **Measurement baselines (completed).** The Linux x86_64 measured baseline is
+   recorded in [Measurement baseline](#measurement-baseline) and
+   `bench/baseline-linux-x86_64.json`, produced by
+   `bench/baseline-linux-x86_64.py`. Results are measurements under the stated
    conditions; unmeasured size, speed, or memory claims stay goals or
    hypotheses.
 2. **Code-overhaul candidates.** Complete the four remaining items in the
