@@ -15,26 +15,27 @@ hyperfart's current side are named where they exist.
 
 ## CLI and parsing
 
-The differential report records 197 matching probes, 106 diverging probes, and
-4 unavailable probes after increment 2. Implemented behaviors use the reference
-clap parsing rules, exit-code split, and diagnostic structure with `hyperfart`
-identity. Remaining exceptions are the identity substitution, the unchanged
-warning policy, the documented parameter-scan exception, retained console
-report presentation, the intermediate export-write split, and behaviors owned
-by later increments. Those later-increment behaviors include stdout export `-`,
-AsciiDoc and org-mode exports, `--style`, and the other options listed under
-option acceptance below.
+The differential report records 203 matching probes, 100 diverging probes, and
+4 unavailable probes after increment 3b. Implemented behaviors use the reference
+clap parsing rules, exit-code split, diagnostic structure, export formats,
+schema, notation, and intermediate writes, with `hyperfart` identity. Remaining
+divergences are explained by the identity substitution, the unchanged warning
+policy, the documented parameter-scan exception, retained console report
+presentation, `--style` behavior owned by increment 5, and instrument limits.
 
 - Scope: program identity in help, version, usage lines, and the guard
   example. Hyperfart accepts `-h`/`--help` and `-V`/`--version` with exit 0,
-  prints `hyperfart 0.1.0`, and lists only options accepted through increment 2
-  in reference option order, including `-m`/`--min-runs`, `-M`/`--max-runs`,
-  `--output`, `--input`, and the counter metric names and units. Hidden
+  prints `hyperfart 0.1.0`, and lists only options accepted in the current
+  implementation in reference option order, including `-m`/`--min-runs`,
+  `-M`/`--max-runs`, `--output`, `--input`, the counter metric names and units,
+  and all five export options (`--export-asciidoc`, `--export-csv`,
+  `--export-json`, `--export-markdown`, `--export-orgmode`). Hidden
   `--min-benchmarking-time` and `--debug-mode` are omitted from help as in the
-  reference. Hyperfine prints `hyperfine 2.0.0` and lists options whose behavior
-  belongs to later increments (`--style`, AsciiDoc, org-mode). Parse errors carry a
-  `Usage:` line with `hyperfart` as the program name, and the guard assignment
-  example uses `hyperfart --env`. Evidence: `cli_help_long`, `cli_help_short`,
+  reference. Hyperfine prints `hyperfine 2.0.0` and lists `--style`, whose
+  behavior belongs to increment 5. Parse errors carry a `Usage:` line with
+  `hyperfart` as the program name, and the guard assignment example uses
+  `hyperfart --env`. `exit_export_duplicate` remains divergent only on that
+  `Usage: hyperfart` program-name identity. Evidence: `cli_help_long`, `cli_help_short`,
   `cli_version_long`, `cli_version_short`, `cli_help_with_command`,
   `cli_version_with_command`, `cli_unknown_long`, `cli_unknown_short`,
   `cli_missing_command`, `cli_equals_param_list`, `cli_equals_param_scan`,
@@ -71,10 +72,11 @@ option acceptance below.
   implemented in increment 1 with their equals, repeat, conflict, and
   validation rules; `cli_equals_output_input` matches, and
   `cli_conflict_show_output_output` differs only in the `hyperfart` usage
-  identity. `--style`, `--export-asciidoc`, and `--export-orgmode` remain
-  rejected until increments 3b and 5 (`cli_conflict_show_output_style`,
-  `cli_repeated_style`, `export_markdown_asciidoc`,
-  `export_markdown_orgmode`). Tests: `test_cli.f90` asserts `--reference`
+  identity. `--export-asciidoc` and `--export-orgmode` are implemented in
+  increment 3b and match the reference help, parse, repeat, and missing-value
+  behavior with `hyperfart` identity; `--style` remains rejected until
+  increment 5 (`cli_conflict_show_output_style`, `cli_repeated_style`).
+  Tests: `test_cli.f90` asserts `--reference`
   guidance, `--input`/`--output` forms and diagnostics, run-bound and hidden
   option parsing, and rejection of an abbreviated option; `test/cli_tests.sh`
   covers the integration cases.
@@ -209,9 +211,8 @@ option acceptance below.
   `hyperfart` program name in parse usage lines and the guard assignment
   example (`guard_assignment`, `exit_guard_assignment`), the low-run warning
   on explicit `-r 1` calibration failures, ignored-failure runs, and accepted
-  hidden-option behavior (`cli_hidden_min_benchmarking_time`), and
-  later-increment JSON metadata, summary ordering, and numeric notation
-  fields. Tests:
+  hidden-option behavior (`cli_hidden_min_benchmarking_time`), and the JSON
+  metadata identity exception. Tests:
   `test/cli_tests.sh` asserts spawn, child,
   lifecycle, export, and guard diagnostics.
 - Scope: signal handling and signal JSON exit codes. Hyperfart maps a signal
@@ -221,8 +222,8 @@ option acceptance below.
   `fail_ignored_specific_signal_code` match. In
   `fail_signal_exit_code_json` and `fail_ignored_signal_all_exit_code`, both
   reference and candidate write `"exit_code": 137`; those probes remain
-  divergent only because the JSON metadata key/version, summary ordering, and
-  numeric notation belong to later increments. Tests:
+  divergent only on the JSON metadata identity exception and match after
+  identity substitution. Tests:
   `test_posix.f90` asserts `128 + 9` for SIGKILL and `128 + 15` for SIGTERM;
   `test_export.f90` asserts numeric `exit_code` output; `test/cli_tests.sh`
   checks ignored SIGTERM JSON `143` and specific SIGKILL code `137`.
@@ -284,11 +285,14 @@ option acceptance below.
   `life_prepare_warmup_count` match. Tests: `test/test_iteration.py` and
   `test/test_streams.py`.
 - Scope: report-before-cleanup ordering and export creation. Export files are
-  created and truncated during option handling in JSON, CSV, Markdown order
-  after the shell guard and option validation. Each command's report is printed
-  after its recorded runs and before cleanup, so cleanup failure leaves the
-  printed report and an empty export file. Setup and prepare failures leave no
-  report and an empty export file. Evidence: `life_failure_setup_export`,
+  created and truncated during option handling in AsciiDoc, JSON, CSV,
+  Markdown, org-mode order after the shell guard and option validation. Each
+  command's report is printed after its recorded runs and before cleanup.
+  Cleanup failure leaves the printed report, and setup and prepare failures
+  leave no report. For any of these failures, export files are empty when the
+  failure occurs on the first benchmark and hold the completed results of
+  earlier benchmarks otherwise; see the
+  [export section](output.md#export). Evidence: `life_failure_setup_export`,
   `export_json_failure_creates_empty_file`, and
   `export_later_exporter_failure` now match; `life_failure_cleanup` and
   `life_failure_cleanup_export` match on exit status, file state, and ordering
@@ -353,18 +357,20 @@ option acceptance below.
   --export-csv out.csv -r 1 true`) now match. Tests: `test_metrics.f90`,
   `test_export.f90`, `test_posix.f90`, `test_spawn_actions.c`, and
   `test/cli_tests.sh`.
-- Scope: counter JSON shape remains partially divergent. Hyperfart measurement
-  entries use `{"value": <integer>}` with no unit and summary counter entries
-  omit `unit`, matching the reference field shapes, but
-  `metrics_counter_json_shape`, `metrics_preset_default_json`, and
-  `metrics_preset_time_json` still diverge on metadata identity (`hyperfart_version`
-  versus `hyperfine_version`), summary key ordering, and numeric notation for
-  base and summary fields. Evidence: those three probes and
-  `export_json_basic`. Tests: `test_export.f90` asserts integer measurement
-  literals, omitted counter units, placement after memory and before
-  `exit_code`, and summary omission when incomplete; `test/cli_tests.sh`
-  validates counter JSON integers and summary keys when collection is
-  available.
+- Scope: counter JSON shape matched modulo metadata identity. Hyperfart
+  measurement entries use `{"value": <integer>}` with no unit and summary
+  counter entries omit `unit`, matching the reference field shapes, and
+  summary keys are alphabetical over all complete collected metrics. The whole
+  file probes `metrics_counter_json_shape`, `metrics_preset_default_json`,
+  `metrics_preset_time_json`, and `metrics_json_environment` remain divergent
+  only on the metadata identity line (`hyperfart_version` `0.1.0` versus
+  `hyperfine_version` `2.0.0`), which is the explicit exception below.
+  Evidence: those probes and `export_json_basic`. Tests: `test_export.f90`
+  asserts integer measurement literals, omitted counter units, placement after
+  memory and before `exit_code`, alphabetical summary keys, decimal float
+  counter summary statistics, and summary omission when incomplete;
+  `test/cli_tests.sh` validates counter JSON integers and summary ordering when
+  collection is available.
 - Scope: `--metrics all` matched. Direct Linux mode includes all ten metrics in
   the reference and hyperfart CSV; shell mode filters counters and both tools
   emit the five base metrics. Direct macOS pre-run filtering selects the five
@@ -409,100 +415,135 @@ option acceptance below.
 
 ## Exports
 
-- Scope: JSON metadata and result fields. Hyperfine uses `hyperfine_version`
-  with value `2.0.0`; hyperfart uses `hyperfart_version` with value `0.1.0`.
-  Both now include collected hardware counters in measurements and summary,
-  with `{"value": <integer>}` measurements without `unit` and counter summary
-  entries without `unit`. Hyperfart keeps its metadata key, measurement-order
-  summary ordering rather than alphabetical key order, and scientific numeric
-  notation. Evidence: `export_json_basic` (`-r 2 --export-json out.json true`),
-  `export_json_single_run`, `export_json_parameters`, `export_json_name`,
-  `metrics_preset_default_json`, `metrics_preset_time_json`, and
-  `metrics_counter_json_shape`. Tests: differential probes;
-  `test/cli_tests.sh` asserts hyperfart's metadata key and the base plus
-  collected-counter JSON schema; `test_export.f90` asserts counter integer
-  literals, omitted counter units, environment and name fields, and the
-  existing metadata unchanged.
-- Scope: JSON environment and name fields. Increment 1 emits the sorted
-  `environment` object of substituted `--env` assignments omitted when empty,
-  and emits `name` when the base display name differs from `command`. These
-  fields and their placement match the reference. Probes
-  `export_json_environment` and `metrics_json_environment` still diverge
-  because they compare the entire JSON file, including the later-increment
-  metadata key/version, summary ordering, and numeric notation; the
-  environment, name, and metadata-key fields themselves are asserted by
-  `test_export.f90` and `test/cli_tests.sh`.
-- Scope: numeric notation. Hyperfine JSON and CSV use shortest decimal values
-  or integers for whole-valued fields (measured classes `dec` and `int`);
-  hyperfart counter measurement values are integer literals, while time,
-  memory, summary, and CSV statistic fields keep normalized scientific notation
-  (class `sci`). Evidence: `export_json_notation` (`-r 2 --export-json out.json
-  true`), `export_csv_numeric_format` (`-r 2 --export-csv out.csv true`). Tests:
-  differential probes; `test_export.f90` asserts counter measurement integer
-  literals and hyperfart's scientific CSV formatting.
+- Scope: JSON metadata identity exception. Hyperfine writes
+  `hyperfine_version` `2.0.0`; hyperfart writes `hyperfart_version` `0.1.0` as
+  the explicit compatibility exception below. With only those two metadata
+  values substituted, all 16 diverging JSON-effect probes match on every field:
+  schema version 2, `start_time` and `platform`, `primary_metric`, result
+  `command`/`name`/`parameters`/`environment` order, measurement order and
+  units, counter integer literals without units, alphabetical summary keys over
+  all complete collected metrics, and numeric notation. Evidence:
+  `export_json_basic`, `export_json_single_run`, `export_json_parameters`,
+  `export_json_name`, `export_json_environment`, `export_json_notation`,
+  `export_json_start_time`, `export_json_intermediate_partial`,
+  `export_multiple_supported`, `export_multiple_all_formats`,
+  `metrics_preset_default_json`, `metrics_preset_time_json`,
+  `metrics_counter_json_shape`, `metrics_json_environment`,
+  `fail_signal_exit_code_json`, and `fail_ignored_signal_all_exit_code`.
+  Tests: the differential report and an identity-substitution check over those
+  probes; `test_export.f90` asserts the exact JSON schema, identity exception,
+  alphabetical summary ordering, complete-metric inclusion, counter shapes, and
+  notation; `test/cli_tests.sh` parses the JSON schema, order, and values.
+- Scope: JSON summary schema and ordering matched. Summary keys are sorted
+  alphabetically by metric name (`branch_misses`, `cache_misses`,
+  `cache_references`, `cpu_cycles`, `instructions`, `memory_peak_resident`,
+  `time_cpu`, `time_system`, `time_user`, `time_wall_clock`) and include every
+  collected metric with a complete summary across the command's recorded runs,
+  regardless of `--metrics` selection. A metric missing from any run is
+  omitted. Summary fields keep optional `unit` (`second` or `byte`, omitted for
+  counters), `count`, `mean`, `stddev` (null for count 1), `median`, `min`, and
+  `max`. Measurement field order and counter presence remain as matched in
+  increment 4. Evidence: JSON probes above and
+  `metrics_counter_json_shape`; the whole-file divergence is identity only.
+  Tests: `test_export.f90` asserts alphabetical summary order, all complete
+  metrics, counter integer literals with decimal float summary statistics, and
+  omitted counter units; `test/cli_tests.sh` checks summary ordering and
+  complete counter inclusion.
+- Scope: numeric notation matched. For finite normal binary64 values, JSON
+  uses serde_json/ryu shortest round-trip notation: integral floats retain
+  `.0` (`0.0`, `123.0`, `216813.0`), non-integral decimals omit trailing
+  zeros (`0.123`, `0.000332658`), counter measurement values remain integer
+  literals, and scientific notation appears only at ryu's extreme exponents
+  (observed `1e-7` and `1e+16`). For finite normal binary64 values, CSV uses
+  Rust `f64` Display: no scientific exponent, positive zero prints `0`,
+  nonzero integral values omit a decimal point (`123`, `1024`), and
+  non-integral values print at full round-trip precision. The
+  shortest-round-trip statement does not cover subnormal inputs or negative
+  zero. Tracked hidden-debug boundary: `--debug-mode -r 1 'sleep -0.0'`
+  produces JSON `0.0` and CSV `0` where the reference produces `-0.0` and
+  `-0`, and `--debug-mode -r 1 'sleep 5e-324'` produces JSON `0.0` and CSV `0`
+  where the reference produces `5e-324` and a decimal approximation. Normal
+  measured values match. Evidence: `export_csv_numeric_format` now matches
+  (classes `dec` and `int`); `export_json_notation` records matching classes
+  and effects and diverges only on metadata identity. Tests:
+  `test_export.f90` covers zero, integral, fractional, round-trip edge values,
+  negative values, and CSV no-exponent formatting.
 - Scope: CSV schema matched. CSV headers, rows, parameter columns and order,
-  quoting, truncation, and selected metric units match the reference when
-  numeric notation is excluded from the comparison. Evidence:
-  `export_csv_basic`, `export_csv_parameters_order`,
-  `export_csv_quoting`, `export_csv_truncate_overwrite`,
-  `export_csv_selected_units`, `metrics_counter_units_csv`. Tests:
-  differential probes and existing `test/cli_tests.sh` / `test_export.f90`.
-- Scope: Markdown labels. Hyperfine uses `Mean Memory [...]` and `Mean CPU
-  time [...]`; hyperfart uses `Mean Memory Peak Resident [...]` and `Mean CPU
-  Time [...]`. Counter primary labels and automatic counter units follow the
-  reference labels and count/k/M/B selection; Markdown table structure,
-  comparison columns, automatic time unit, single-run omission, and factor
-  directions match for tested cases. Evidence:
-  `export_markdown_memory_primary` (`-r 1 --metrics memory_peak_resident
-  --export-markdown out.md true`), `export_markdown_cpu_primary` (`-r 2
-  --metrics time_cpu --export-markdown out.md true`),
-  `metrics_auto_units_memory_markdown`, `export_markdown_two_commands`,
-  `export_markdown_single_run`. Tests: differential probes; `test/cli_tests.sh`
-  asserts hyperfart's Markdown structure and labels; `test_export.f90` asserts
-  a counter primary Markdown table.
-- Scope: export formats and stdout target. Hyperfine supports AsciiDoc,
-  org-mode, and `-` for stdout (writing the export after the final benchmark
-  with a leading blank line). Hyperfart rejects `--export-asciidoc`,
-  `--export-orgmode`, and `-` with exit 2. Evidence:
-  `export_markdown_asciidoc` (`-r 1 --export-asciidoc out.adoc true`),
-  `export_markdown_orgmode` (`-r 1 --export-orgmode out.org true`),
-  `export_stdout_json` (`-r 1 --export-json - true`), `export_stdout_csv`,
-  `export_stdout_markdown_style_none`, `export_multiple_all_formats`. Tests:
-  differential probes; `test/cli_tests.sh` asserts hyperfart rejects `-` and
-  supports only JSON, CSV, and Markdown.
-- Scope: export file creation and intermediate writes. Increment 1 creates and
-  truncates export files in JSON, CSV, Markdown order during option handling
-  after the shell guard and option validation. A failed first command, a later
-  command failure, a setup/prepare/conclude failure, a cleanup failure, and a
-  later exporter create failure therefore leave the earlier created files in
-  their empty truncated state, matching the reference's creation timing.
+  quoting, truncation, selected metric units, base or explicit unit scaling,
+  unavailable-across-all omission, and empty statistic fields for a command
+  missing one metric match the reference with the new notation. Evidence:
+  `export_csv_basic`, `export_csv_parameters_order`, `export_csv_quoting`,
+  `export_csv_truncate_overwrite`, `export_csv_selected_units`,
+  `metrics_counter_units_csv`. Tests: differential probes and `test/cli_tests.sh`
+  / `test_export.f90`.
+- Scope: Markdown, AsciiDoc, and org-mode labels and layout matched. Export
+  labels use the reference mapping (`Wall Time`, `CPU time`, `User time`,
+  `System time`, `Memory`, `CPU cycles`, `Instructions`, `Cache references`,
+  `Cache misses`, `Branch misses`); console labels remain unchanged until
+  increment 5. Commands use the display name with environment prefix and unused
+  suffix, `|` escaped as `\|` before wrapping, Markdown backtick delimiters
+  longer than any backtick run, AsciiDoc `[cols="<,>,>,<"]` with cell lines and
+  blank lines before rows, and org-mode two-space row joins with `=` command
+  wrapping. Automatic and explicit units, single-run stddev omission,
+  change/factor columns, and the unavailable-primary diagnostic match the
+  reference. Evidence: `export_markdown_memory_primary`,
+  `export_markdown_cpu_primary`, `export_markdown_asciidoc`,
+  `export_markdown_orgmode`, `export_markdown_two_commands`,
+  `export_markdown_single_run`, `metrics_auto_units_memory_markdown` all match.
+  Tests: `test_export.f90` asserts exact Markdown, AsciiDoc, and org-mode tables,
+  labels, escaping, explicit and automatic units, empty cells, and the
+  unavailable-primary error; `test/cli_tests.sh` checks AsciiDoc and org-mode
+  file structure and Markdown memory/CPU labels.
+- Scope: stdout target. All five export options accept `-`; creation and
+  intermediate writes skip `-` and do not create a file named `-`. Stdout
+  exporters emit only after the final benchmark completes, in AsciiDoc, JSON,
+  CSV, Markdown, org-mode order, and emit nothing when any command fails. Each
+  block writes one empty line before the serialized content and one newline
+  after it, so each block is preceded by one newline and ends with an extra
+  trailing newline. Evidence: `export_stdout_json` and `export_stdout_csv` now
+  exit 0; their export suffixes match the reference after identity substitution
+  and they remain divergent only because focused stdout includes the retained
+  console report layout (and JSON identity). `export_stdout_markdown_style_none`
+  remains divergent because `--style none` belongs to increment 5. Tests:
+  `test/cli_tests.sh` covers `-` for all five formats, placement, trailing
+  newline, no file named `-`, and multiple stdout exporter order;
+  `test_streams.py` checks stdout ordering and placement.
+- Scope: export file creation and intermediate writes matched. Configured file
+  exporters are created and truncated in AsciiDoc, JSON, CSV, Markdown,
+  org-mode order during option handling after the shell guard and option
+  validation. A guard failure creates no file; a create failure leaves earlier
+  files truncated; empty paths fail with the reference create diagnostic. After
+  each completed benchmark, every configured file exporter is truncated and
+  rewritten with the accumulated results in the same order, after report,
+  cleanup, environment restoration, and current warnings, including in debug
+  mode. A failed command produces no write for that command: setup, prepare,
+  benchmark, conclude, or cleanup failures leave the state from earlier
+  completed benchmarks, or empty files when the first benchmark fails. A
+  later write failure exits 1 with the reference diagnostic and stops the run.
+  Evidence: `export_json_intermediate_partial`, `export_multiple_supported`,
+  and `export_multiple_all_formats` match after the JSON identity substitution;
   `export_json_failure_creates_empty_file`,
-  `export_later_exporter_failure`, and `life_failure_setup_export` now match;
-  the cleanup probes match on file state. Hyperfart still writes export
-  contents once at completion rather than after each completed benchmark, so a
-  later command failure leaves an empty file instead of the reference's partial
-  JSON file (`export_json_intermediate_partial`). Intermediate rewriting is
-  deferred to increment 3b; `test_streams.py` and `test/cli_tests.sh` assert
-  the empty-file states and the deferred split is documented in
-  [output](output.md#export).
-- Scope: export error exit and diagnostics. Empty export paths exit 1 during
-  option handling with `Error: Could not create export file '': No such file or
-  directory (os error 2)`, matching hyperfine. Missing-directory and
-  directory-path failures exit 1 with the same reference create diagnostic
-  (`No such file or directory (os error 2)` and `Is a directory (os error
-  21)`), and because export creation precedes the low-run warning the
-  `exit_export_missing_dir` and `exit_export_directory_path` probes now match.
-  Write failures exit 1 with the reference `Failed to export results`
-  diagnostic; `test/cli_tests.sh` checks JSON, CSV, and Markdown writes to
-  `/dev/full` when that device is available, expecting `No space left on device
-  (os error 28)`. Evidence: `export_csv_empty_file`, `exit_export_empty_path`,
-  `exit_export_missing_dir`, `exit_export_directory_path` match. Tests:
-  `test/cli_tests.sh` asserts empty path exit 1 and create diagnostics,
-  unwritable path exit 1, and write failure handling on `/dev/full`.
-- Scope: guard failure and export creation. Both leave no export file when the
-  guard fails; both now exit 1. Evidence: `export_guard_no_file`
+  `export_later_exporter_failure`, `export_guard_no_file`, and the lifecycle
+  export-state probes match. Tests: `test/cli_tests.sh` and `test_streams.py`
+  assert partial JSON/CSV/Markdown/AsciiDoc/org-mode content after a later
+  command failure, empty files on first-command setup/conclude/cleanup
+  failures, and `/dev/full` intermediate write failure on the first command.
+- Scope: export error diagnostics matched. Empty export paths, missing
+  directories, directory paths, and write failures use the reference
+  diagnostics and exit 1; `test/cli_tests.sh` checks all five formats on
+  `/dev/full` when available, expecting `No space left on device (os error 28)`.
+  Evidence: `export_csv_empty_file`, `exit_export_empty_path`,
+  `exit_export_missing_dir`, and `exit_export_directory_path` match. Tests:
+  `test/cli_tests.sh` covers create errors for all five formats and write
+  failures including a multi-command intermediate write.
+- Scope: guard failure and export creation matched. Both leave no export file
+  when the guard fails; both exit 1. Evidence: `export_guard_no_file`
   (`-r 1 --export-json out.json 'true && true'`) matches. Tests: differential
-  probe and existing `test/cli_tests.sh`.
+  probe and `test/cli_tests.sh`.
+- Scope: tracked increment 5 debug boundary. Pre-existing on `main`:
+  `--debug-mode -r 1 'sleep 1.7976931348623157e308'` exits 2 with a Fortran
+  runtime error `End of record` at `src/report.f90:290` before export. No code
+  change is part of increment 3b; the failure is tracked for increment 5.
 
 ## Console report
 
@@ -511,9 +552,10 @@ option acceptance below.
   optional `Change` and `Factor` columns. Hyperfart prints `Command: name`
   followed by per-metric blocks with `Mean`, `Std. Dev.`, `Median`, `Min`,
   `Max`, `Outliers`, `95% CI`, and an `Effect size vs first (Cohen's d)` line
-  after the first command. Labels also differ (`CPU time`/`Memory` versus
-  `CPU Time`/`Memory Peak Resident`), the reference report has no `Outliers:`
-  line, and single-run layout differs. Evidence: `report_default_nontty`
+  after the first command. Console labels also differ (`CPU time`/`Memory`
+  versus `CPU Time`/`Memory Peak Resident`; export labels now match the
+  reference), the reference report has no `Outliers:` line, and single-run
+  layout differs. Evidence: `report_default_nontty`
   (`-r 10 true`), `report_two_commands` (`-r 10 'sleep 0.01' 'sleep 0.02'`),
   `report_single_run`, `report_command_names`,
   `report_parameter_unused_suffix`, `report_units_explicit`,
@@ -639,9 +681,9 @@ option acceptance below.
   `128 + signal` in JSON; signal failures use the phase and ignore-failure hint
   diagnostic. Evidence: `fail_ignored_specific_signal_code` and
   `fail_signal_diagnostic` match. `fail_signal_exit_code_json` and
-  `fail_ignored_signal_all_exit_code` remain divergent only because JSON
-  metadata key/version, summary ordering, and numeric notation belong to later
-  increments; both observations record `"exit_code": 137`. Lifecycle failure diagnostics match the reference wrapped
+  `fail_ignored_signal_all_exit_code` remain divergent only on the JSON metadata
+  identity exception; both observations record `"exit_code": 137` and match
+  after identity substitution. Lifecycle failure diagnostics match the reference wrapped
   form; `life_failure_setup_export` now matches and
   `life_failure_cleanup`/`life_failure_cleanup_export` match on exit status,
   empty export file state, and report-before-cleanup ordering while diverging
@@ -665,6 +707,21 @@ option acceptance below.
   `param_scan_decimal_12_places` in `bench/differential-linux-x86_64.json`.
   Tests: `test_cli.f90` accepts 12 decimal places and the exact probe range;
   `test/cli_tests.sh` checks the two exported values.
+- **JSON metadata identity.** Scope: JSON exports and whole-file JSON probe
+  comparisons. Hyperfine writes `"hyperfine_version": "2.0.0"`; hyperfart
+  writes `"hyperfart_version": "0.1.0"`. All other JSON metadata, schema,
+  field order, summary ordering, counter shapes, and numeric values match the
+  reference after substituting those two metadata values. Rationale: the
+  decision fixes `hyperfart` as the program identity and its version string;
+  the field name follows the project name. Evidence: 16 JSON-effect probes in
+  `bench/differential-linux-x86_64.json` match after substituting only the
+  metadata key and value, and `export_stdout_json` matches in its export suffix
+  after the same substitution. Tests: `test_export.f90` and `test/cli_tests.sh`
+  assert `hyperfart_version` `0.1.0` alongside the full reference JSON schema,
+  ordering, and notation; the differential substitution check is reproducible
+  from the committed report. The falsifier is any JSON difference outside that
+  metadata line.
+
 - **Retained confidence interval and Cohen's d in the console report.** Scope:
   console report only; exports do not include these fields. The reference
   report prints a table with mean, standard deviation, minimum, and maximum;

@@ -241,7 +241,43 @@ def run_export_order_case():
         assert later_cmd.returncode == 1
         assert "Command: true" in later_cmd.stdout
         assert "Command: false" not in later_cmd.stdout
-        print("ok: policy diagnostics, export creation timing, and report before cleanup")
+
+        partial_json = root / "partial.json"
+        partial_csv = root / "partial.csv"
+        partial_md = root / "partial.md"
+        partial = subprocess.run(
+            [binary, "-r", "1", "--export-json", "partial.json",
+             "--export-csv", "partial.csv", "--export-markdown", "partial.md",
+             "true", "false"],
+            cwd=str(root), text=True, capture_output=True, timeout=20)
+        assert partial.returncode == 1
+        doc = json.loads(partial_json.read_text(encoding="utf-8"))
+        assert len(doc["results"]) == 1
+        assert doc["results"][0]["command"] == "true"
+        csv_lines = partial_csv.read_text(encoding="utf-8").splitlines()
+        assert len(csv_lines) == 2 and csv_lines[1].startswith("true,")
+        markdown = partial_md.read_text(encoding="utf-8")
+        assert "| `true` |" in markdown and "false" not in markdown
+
+        stdout_run = subprocess.run(
+            [binary, "--debug-mode", "-r", "1", "--export-markdown", "-",
+             "--export-json", "-", "--export-asciidoc", "-", "--export-orgmode", "-",
+             "--export-csv", "-", "sleep 0.123"],
+            cwd=str(root), text=True, capture_output=True, timeout=20)
+        assert stdout_run.returncode == 0, stdout_run.stderr
+        markers = [
+            '[cols="<,>,>,<"]',
+            '"schema_version": 2',
+            "command,time_wall_clock_unit",
+            "| Command | Mean Wall Time [ms]",
+            "| Command  |  Mean Wall Time [ms]",
+        ]
+        positions = [stdout_run.stdout.find(marker) for marker in markers]
+        assert all(position >= 0 for position in positions), positions
+        assert positions == sorted(positions), positions
+        assert stdout_run.stdout.endswith("\n\n")
+        assert not (root / "-").exists()
+        print("ok: policy diagnostics, export creation timing, partial writes, and report before cleanup")
 
 
 run_new_case()

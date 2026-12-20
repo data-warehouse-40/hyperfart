@@ -85,43 +85,59 @@ report-only and do not add fields to exports.
 
 ## Export
 
-`--export-json FILE`, `--export-csv FILE`, and `--export-markdown FILE` accept
-the long equals form, for example `--export-json=FILE`. Different export
-options may be given together, but each option may appear only once. A missing
-value, or `-` for stdout, is a usage error. An empty path is accepted at parse
-time and fails during option handling with exit 1 and the reference create
-diagnostic.
+`--export-asciidoc FILE`, `--export-json FILE`, `--export-csv FILE`,
+`--export-markdown FILE`, and `--export-orgmode FILE` each accept the long
+equals form, for example `--export-json=FILE`. Different export options may be
+given together, but each option may appear only once. A missing value exits 2.
+An empty path is accepted at parse time and fails during option handling with
+exit 1 and the reference create diagnostic. Every export option accepts `-` as
+the standard-output target; `-` does not create a file named `-`.
 
-Configured export files are created and truncated in JSON, CSV, Markdown order
-during option handling, after the shell-syntax guard and option validation,
-before direct-mode tokenization and empty-command validation, and before
-calibration and benchmark runs. A guard failure creates no export file; a
-direct-mode tokenization or empty-command failure exits 1 and leaves the
-configured export files created and empty.
-A create failure prints `Error: Could not create export file '<path>': <system
-error> (os error <n>)` and exits 1, leaving earlier created files truncated.
-A write or close failure prints `Error: Failed to export results to '<path>':
-<system error> (os error <n>)` and exits 1; reports for completed commands have
-already been printed. In this increment the files are written once after all
-commands complete. Rewriting them after each completed benchmark is deferred to
-increment 3b, so a failure in a later command leaves the export files empty
-rather than partially written. This differs from hyperfine's intermediate
-writes; see [compatibility](compatibility.md#exports). A cleanup failure leaves
-the printed report and empty export files. Ignored failures are exported with
-their actual exit code; a signal termination exports `128 + signal` (for example
-`137` for SIGKILL and `143` for SIGTERM). No export is written to standard
-output.
+Configured file exporters are created and truncated in AsciiDoc, JSON, CSV,
+Markdown, org-mode order during option handling, after the shell-syntax guard
+and option validation, before direct-mode tokenization and empty-command
+validation, calibration, and benchmark runs. A guard failure creates no export
+file; a direct-mode tokenization or empty-command failure exits 1 and leaves
+the configured export files created and empty. A create failure prints
+`Error: Could not create export file '<path>': <system error> (os error <n>)`
+and exits 1, leaving earlier created files truncated. A write or close failure
+prints `Error: Failed to export results to '<path>': <system error> (os error
+<n>)` and exits 1; reports for completed commands have already been printed.
+
+After each completed benchmark, hyperfart truncates and rewrites every
+configured file exporter with the accumulated results of all benchmarks
+completed so far, in AsciiDoc, JSON, CSV, Markdown, org-mode order. The
+reference calls the same intermediate write after each benchmark; this also
+applies in debug mode. A failed command does not write for that command. A
+failure before the first benchmark leaves the files created and empty; a setup,
+prepare, conclude, benchmark, or cleanup failure on the first benchmark also
+leaves them empty; a failure in a later command leaves the completed results of
+earlier benchmarks in the files. A successful multi-command run ends with
+complete files. Ignored failures are exported with their actual exit code; a
+signal termination exports `128 + signal` (for example `137` for SIGKILL and
+`143` for SIGTERM).
+
+Standard-output exporters emit only after the final benchmark completes, in
+AsciiDoc, JSON, CSV, Markdown, org-mode order, even when file exporters are
+also configured. They emit nothing when any command fails. For each stdout
+exporter hyperfart writes one empty line, then the serialized content, then a
+newline, so each block is preceded by one blank line and ends with an extra
+trailing newline (the content already ends with a newline). Multiple stdout
+exporters emit their blocks sequentially in the same order. A write failure on
+standard output surfaces an error through the existing export error handling.
 
 `metadata.start_time` records the session start, captured after option parsing
 and the shell-syntax guard and before shell calibration or any benchmark run;
 it is not the export write time. The formats follow hyperfine 2.0.0 for the ten
-metrics and counter fields (commit
+metrics, counter fields, summary ordering, and numeric notation (commit
 `c5161524980522320c7d3425e714cc0965a869a5`, `src/metric.rs`, `src/export/*`),
-with the divergences recorded in [compatibility](compatibility.md):
-`hyperfart_version` metadata identity, JSON summary ordering, numeric export
-notation, and Markdown metric labels remain for later increments. The
-start-time capture point matches hyperfine 2.0.0, which builds metadata before
-the scheduler runs (`src/export/json/metadata.rs:11-19`).
+with the explicit exception that metadata uses `hyperfart_version` (`0.1.0`)
+instead of `hyperfine_version` (`2.0.0`); see
+[compatibility](compatibility.md#exports). The start-time capture point matches
+hyperfine 2.0.0, which builds metadata before the scheduler runs
+(`src/export/json/metadata.rs:11-19`). Export markup labels differ from the
+retained console report labels until increment 5; the console report is
+unchanged.
 
 ### JSON
 
@@ -153,23 +169,38 @@ the system returns nonzero values. Each result contains:
   (`src/util/exit_code.rs`). Time metrics are `{value: seconds, unit:
   "second"}` and memory is `{value: bytes, unit: "byte"}`. Counter entries are
   `{"value": <integer>}` with no `unit`; the measurement value is an integer
-  literal, not scientific notation, and an absent counter is omitted for that
-  run.
+  literal, not a floating-point token, and an absent counter is omitted for
+  that run.
 - `parameters` when non-empty, an object with sorted parameter names and
   `{"value": "<string>"}` for each.
 - `environment` when non-empty, an object of substituted `--env` assignments
   sorted by name. It is omitted when there are no overrides and appears after
   `parameters` (when present) and before `summary`.
-- `summary`, containing the five base metrics in the same order followed by
-  each counter that is present in every recorded run. Base metric entries have
-  `unit`, `count`, `mean`, `stddev`, `median`, `min`, and `max`. Counter summary
-  entries omit `unit` and have `count`, `mean`, `stddev`, `median`, `min`, and
-  `max`. `count` is the command's actual recorded run count, and `stddev` is
-  null when count is 1. Summary ordering remains hyperfart's
-  measurement order rather than hyperfine's alphabetical key order, and
-  summary statistics keep the existing scientific notation until increment 3b.
+- `summary`, an object whose keys are sorted alphabetically by metric name:
+  `branch_misses`, `cache_misses`, `cache_references`, `cpu_cycles`,
+  `instructions`, `memory_peak_resident`, `time_cpu`, `time_system`,
+  `time_user`, `time_wall_clock`. A metric is included when it has a complete
+  summary across every recorded run of that command, regardless of `--metrics`
+  selection; a counter or memory metric missing from any run is omitted. Time
+  metrics are always complete in hyperfart's storage. Base metric entries have
+  `unit` (`second` or `byte`), `count`, `mean`, `stddev`, `median`, `min`, and
+  `max`; counter entries omit `unit` and have `count`, `mean`, `stddev`,
+  `median`, `min`, and `max`. `count` is the command's actual recorded run
+  count, and `stddev` is null when count is 1.
 
-The file uses two-space indentation, LF line endings, and a final newline.
+For finite normal binary64 values, JSON numbers use the reference
+serde_json/ryu notation: shortest decimal representation that round-trips to
+the same binary64 value, retained `.0` for integral floating-point values
+(`0.0`, `123.0`, `216813.0`), no trailing zeros for non-integral decimals
+(`0.123`, `0.000332658`), and scientific notation only at ryu's extreme
+exponents (for example `1e-7` and `1e+16`). Counter measurement `value` fields
+remain integer literals (`216813`). Summary statistics, including counter
+summaries, are floating-point values and use the same ryu notation. Tracked
+limit: the shortest-round-trip statement does not cover subnormal inputs or
+negative zero. In debug mode, `--debug-mode -r 1 'sleep -0.0'` produces `0.0`
+where the reference produces `-0.0`, and `--debug-mode -r 1 'sleep 5e-324'`
+produces `0.0` where the reference produces `5e-324`. The file uses two-space
+indentation, LF line endings, and a final newline.
 
 ### CSV
 
@@ -179,14 +210,22 @@ The first column is the base display name: the substituted explicit name when
 one was given (with no environment prefix), otherwise the substituted
 environment-prefixed command line when `--env` overrides exist, or the
 substituted command line. It never includes the unused-parameter suffix. A unit
-suffix selects the symbol and divides numeric values by its scale at full
-real64 round-trip precision; without a suffix the units are `s` for time, `B`
-for memory, and `count` for counters. A selected metric that is unavailable in
-every result (`--metrics all` with skipped counters) is omitted from the
-header and rows. A metric available in at least one result stays in the header;
-a command missing that metric keeps its unit field and emits empty statistic
-fields. CSV counter columns follow the same `_unit` through `_max` layout in
-selection order.
+suffix selects the symbol and divides numeric values by its scale; without a
+suffix the units are `s` for time, `B` for memory, and `count` for counters.
+For finite normal binary64 values, CSV numeric fields use Rust `f64` Display
+notation: shortest round-trip decimal with no scientific exponent, positive
+zero prints `0`, nonzero integral values print without a decimal point (`123`,
+`1024`), and non-integral values print at full round-trip precision (`0.123`).
+Tracked limit: the shortest-round-trip statement does not cover subnormal
+inputs or negative zero. In debug mode, `--debug-mode -r 1 'sleep -0.0'`
+produces `0` where the reference produces `-0`, and
+`--debug-mode -r 1 'sleep 5e-324'` produces `0` where the reference produces
+a decimal approximation. A selected metric that is unavailable in every
+result (`--metrics all` with skipped counters) is omitted from the header and
+rows. A metric available in at least one result stays in the header; a command
+missing that metric keeps its unit field and emits empty statistic fields. CSV
+counter columns follow the same `_unit` through `_max` layout in selection
+order.
 
 The default header matches hyperfine 2.0.0's default wall-clock plus memory
 header:
@@ -201,14 +240,15 @@ bare unless they contain a comma, double quote, CR, or LF; quoted fields double
 internal quotes. The stddev field is empty when count is 1. Lines end in LF,
 including the final line.
 
-### Markdown
+### Markup exports
 
-Only the primary metric is exported. The table header is
-`| Command | Mean <Label> [<unit>] | Change | Factor |` with divider
-`|:---|---:|---:|:---|`. Labels match the console report. The command cell uses
-the display name, including the environment prefix when present and the
-unused-parameter suffix when present. It escapes `|` as `\|` and uses a
-backtick delimiter one longer than the longest backtick run in the command.
+Markdown, AsciiDoc, and org-mode export only the primary metric, which is the
+first selected metric. Export labels differ from the retained console report
+labels: `Wall Time`, `CPU time`, `User time`, `System time`, `Memory`,
+`CPU cycles`, `Instructions`, `Cache references`, `Cache misses`, and
+`Branch misses`. The command cell uses the display name, including the
+environment prefix and unused-parameter suffix when present. Before wrapping,
+`|` is escaped as `\|` in all three formats.
 
 An explicit primary-metric unit is used when given. Otherwise the first nonzero
 primary mean selects the largest unit whose scale does not exceed its absolute
@@ -217,15 +257,53 @@ or `TiB` for memory; `count`, `k`, `M`, or `B` for counters. Values below the
 smallest scale use `ns`, `B`, or `count`; a zero list uses `s`, `B`, or
 `count`, respectively. Values are divided by the unit scale and print three
 decimal places for `s`, one decimal place otherwise. Standard deviation is
-omitted when count is 1. Counter labels use the counter labels listed above.
-If the primary metric is unavailable in a result, the reference Markdown
-export fails with `Metric '<name>' is unavailable for '<name>'`; CLI execution
-rejects explicit unavailable counters after collection and `--metrics all`
-uses wall time as primary, so this path is not reached through normal CLI use.
+omitted when count is 1.
 
 For commands after the first, Change is `100 * (mean / reference_mean - 1)` as
 a signed one-decimal percent, `0.0%` when rounded to zero, or `N/A` when the
 reference mean is zero. Factor is `(N.Nx faster)` or `(N.Nx slower)` for time,
 and `(N.Nx less)` or `(N.Nx more)` for memory and counters, only when the
 reference mean is positive and the ratio is at least 1.3 or at most 0.7. An
-infinite ratio uses `∞`.
+infinite ratio uses `∞`. If the primary metric is unavailable in a result, the
+reference markup export fails with `Metric '<metric>' is unavailable for
+'<name>'`, where `<name>` is the result's explicit name when present and its
+command line otherwise; CLI execution rejects explicit unavailable counters
+after collection and `--metrics all` uses wall time as primary, so this path is
+not reached through normal CLI use.
+
+Markdown uses `| Command | Mean <Label> [<unit>] | Change | Factor |` with
+divider `|:---|---:|---:|:---|` and rows `| <command> | <mean> ± <stddev> |
+<change> | <factor> |`. The command cell is wrapped in backticks; when the
+escaped command contains backticks, the delimiter is one backtick longer than
+the longest backtick run and pads the content with one space on each side, for
+example `` echo `uname` `` or ```` echo ``` ````.
+
+AsciiDoc emits the four-column alignment `[cols="<,>,>,<"]`, a `|===` header
+marker, one cell line per column with `| ` before non-empty cells and a bare
+`|` for empty cells, a blank line before each row, and a closing `|===` line.
+A single-command table with an automatic microsecond unit is:
+
+```text
+[cols="<,>,>,<"]
+|===
+| Command
+| Mean Wall Time [µs]
+| Change
+| Factor
+
+| `true`
+| 123.0 ± 0.0
+|
+|
+|===
+```
+
+Org-mode emits a header row joined with the reference two-space cell spacing,
+a `|--+--+--+--|` divider, and data rows with commands wrapped in `=`
+characters:
+
+```text
+| Command  |  Mean Wall Time [µs] |  Change |  Factor |
+|--+--+--+--|
+| =true=  |  123.0 ± 0.0 |   |   |
+```

@@ -3,11 +3,10 @@ program test_export
   use report_mod, only: command_result_t, print_results
   use metrics_mod, only: metric_count, metric_wall_clock, metric_cpu, metric_user, &
                          metric_system, metric_memory_peak_resident, metric_cpu_cycles, &
-                         metric_instructions, metric_cache_references, metric_cache_misses, &
                          metric_branch_misses, metric_selection_t, parse_metrics_selection
-  use export_mod, only: json_escape, csv_field, format_number, format_utc, &
-                        markdown_command, format_markdown, format_json, format_csv, &
-                        write_json_export
+  use export_mod, only: json_escape, csv_field, format_number, format_display_number, &
+                        format_utc, markdown_command, format_markdown, format_json, &
+                        format_csv, format_asciidoc, format_orgmode, write_json_export
   implicit none
 
   integer :: failures
@@ -38,6 +37,9 @@ program test_export
   call test_counter_csv_columns()
   call test_counter_incomplete_exports()
   call test_counter_report_and_markdown()
+  call test_asciidoc_orgmode_tables()
+  call test_markup_unavailable()
+  call test_number_notation()
 
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, ' export assertion(s)'
@@ -197,7 +199,8 @@ contains
     call check_contains(json_text, '"count": 2', 'json count 2')
     call check_contains(json_text, '"count": 1', 'json count 1')
     call check_contains(json_text, '"stddev": null', 'json stddev null for count 1')
-    call check_contains(json_text, '7.071067811865', 'json numeric stddev present')
+    call check_contains(json_text, '"stddev": 0.7071067811865476', &
+                        'json numeric stddev present')
     call check_contains(json_text, '"time_wall_clock": {', 'json has wall metric')
     call check_contains(json_text, '"time_cpu": {', 'json has cpu metric')
     call check_contains(json_text, '"time_user": {', 'json has user metric')
@@ -219,9 +222,21 @@ contains
     call check_contains(csv_text, '"cmd,b",s,', 'csv comma command field')
     call check_contains(csv_text, ',,', 'csv empty stddev field for count 1')
     call check_contains(csv_text, ',B,', 'csv default includes memory unit column')
-    call check_eq(format_number(0.0_real64), '0.0', 'number format zero')
-    call check_eq(format_number(1.0_real64), '1.0000000000000000e0', &
-                  'number format exponent zero')
+    call check_eq(format_number(0.0_real64), '0.0', 'json number format zero')
+    call check_eq(format_number(123.0_real64), '123.0', 'json number format integral')
+    call check_eq(format_number(0.123_real64), '0.123', 'json number format decimal')
+    call check_eq(format_number(0.000332658_real64), '0.000332658', &
+                  'json number format small decimal')
+    call check_eq(format_number(216813.0_real64), '216813.0', &
+                  'json number format counter summary')
+    call check_eq(format_display_number(0.0_real64), '0', 'csv number format zero')
+    call check_eq(format_display_number(123.0_real64), '123', 'csv number format integral')
+    call check_eq(format_display_number(1024.0_real64), '1024', &
+                  'csv number format memory integral')
+    call check_eq(format_display_number(0.123_real64), '0.123', &
+                  'csv number format decimal')
+    call check_eq(format_display_number(0.000332658_real64), '0.000332658', &
+                  'csv number format small decimal')
     if (index(format_number(0.0501234567890123_real64), 'D') > 0) then
        call fail('number format has no D exponent')
     else
@@ -377,7 +392,7 @@ contains
     call check_true(first_position > 0, 'json long first measurement present')
     call check_true(last_position > first_position .and. first_position > 0, &
                     'json long last measurement follows first')
-    call check_int(len(json_text), 624473, 'json long fixture length unchanged')
+    call check_int(len(json_text), 569233, 'json long fixture length unchanged')
 
     expected_csv = 'command,time_wall_clock_unit,time_wall_clock_mean,' // &
          'time_wall_clock_stddev,time_wall_clock_median,' // &
@@ -387,35 +402,35 @@ contains
          'memory_peak_resident_min,memory_peak_resident_max' // achar(10) // &
          '"echo ""a""\path|`tick`' // achar(10) // 'x' // achar(1) // &
          char(195) // char(169) // ',b",s,' // &
-         format_number(results(1)%metrics(metric_wall_clock)%mean) // ',' // &
-         format_number(results(1)%metrics(metric_wall_clock)%stddev) // ',' // &
-         format_number(results(1)%metrics(metric_wall_clock)%median) // ',' // &
-         format_number(results(1)%metrics(metric_wall_clock)%minimum) // ',' // &
-         format_number(results(1)%metrics(metric_wall_clock)%maximum) // &
+         format_display_number(results(1)%metrics(metric_wall_clock)%mean) // ',' // &
+         format_display_number(results(1)%metrics(metric_wall_clock)%stddev) // ',' // &
+         format_display_number(results(1)%metrics(metric_wall_clock)%median) // ',' // &
+         format_display_number(results(1)%metrics(metric_wall_clock)%minimum) // ',' // &
+         format_display_number(results(1)%metrics(metric_wall_clock)%maximum) // &
          ',B,' // &
-         format_number(results(1)%metrics(metric_memory_peak_resident)%mean) // ',' // &
-         format_number(results(1)%metrics(metric_memory_peak_resident)%stddev) // ',' // &
-         format_number(results(1)%metrics(metric_memory_peak_resident)%median) // ',' // &
-         format_number(results(1)%metrics(metric_memory_peak_resident)%minimum) // ',' // &
-         format_number(results(1)%metrics(metric_memory_peak_resident)%maximum) // achar(10) // &
-         '"cmd,b ""quoted""",s,' // format_number(results(2)%metrics(metric_wall_clock)%mean) // ',,' // &
-         format_number(results(2)%metrics(metric_wall_clock)%median) // ',' // &
-         format_number(results(2)%metrics(metric_wall_clock)%minimum) // ',' // &
-         format_number(results(2)%metrics(metric_wall_clock)%maximum) // &
-         ',B,' // format_number(results(2)%metrics(metric_memory_peak_resident)%mean) // ',,' // &
-         format_number(results(2)%metrics(metric_memory_peak_resident)%median) // ',' // &
-         format_number(results(2)%metrics(metric_memory_peak_resident)%minimum) // ',' // &
-         format_number(results(2)%metrics(metric_memory_peak_resident)%maximum) // achar(10) // &
-         'many,s,' // format_number(results(3)%metrics(metric_wall_clock)%mean) // ',' // &
-         format_number(results(3)%metrics(metric_wall_clock)%stddev) // ',' // &
-         format_number(results(3)%metrics(metric_wall_clock)%median) // ',' // &
-         format_number(results(3)%metrics(metric_wall_clock)%minimum) // ',' // &
-         format_number(results(3)%metrics(metric_wall_clock)%maximum) // &
-         ',B,' // format_number(results(3)%metrics(metric_memory_peak_resident)%mean) // ',' // &
-         format_number(results(3)%metrics(metric_memory_peak_resident)%stddev) // ',' // &
-         format_number(results(3)%metrics(metric_memory_peak_resident)%median) // ',' // &
-         format_number(results(3)%metrics(metric_memory_peak_resident)%minimum) // ',' // &
-         format_number(results(3)%metrics(metric_memory_peak_resident)%maximum) // achar(10)
+         format_display_number(results(1)%metrics(metric_memory_peak_resident)%mean) // ',' // &
+         format_display_number(results(1)%metrics(metric_memory_peak_resident)%stddev) // ',' // &
+         format_display_number(results(1)%metrics(metric_memory_peak_resident)%median) // ',' // &
+         format_display_number(results(1)%metrics(metric_memory_peak_resident)%minimum) // ',' // &
+         format_display_number(results(1)%metrics(metric_memory_peak_resident)%maximum) // achar(10) // &
+         '"cmd,b ""quoted""",s,' // format_display_number(results(2)%metrics(metric_wall_clock)%mean) // ',,' // &
+         format_display_number(results(2)%metrics(metric_wall_clock)%median) // ',' // &
+         format_display_number(results(2)%metrics(metric_wall_clock)%minimum) // ',' // &
+         format_display_number(results(2)%metrics(metric_wall_clock)%maximum) // &
+         ',B,' // format_display_number(results(2)%metrics(metric_memory_peak_resident)%mean) // ',,' // &
+         format_display_number(results(2)%metrics(metric_memory_peak_resident)%median) // ',' // &
+         format_display_number(results(2)%metrics(metric_memory_peak_resident)%minimum) // ',' // &
+         format_display_number(results(2)%metrics(metric_memory_peak_resident)%maximum) // achar(10) // &
+         'many,s,' // format_display_number(results(3)%metrics(metric_wall_clock)%mean) // ',' // &
+         format_display_number(results(3)%metrics(metric_wall_clock)%stddev) // ',' // &
+         format_display_number(results(3)%metrics(metric_wall_clock)%median) // ',' // &
+         format_display_number(results(3)%metrics(metric_wall_clock)%minimum) // ',' // &
+         format_display_number(results(3)%metrics(metric_wall_clock)%maximum) // &
+         ',B,' // format_display_number(results(3)%metrics(metric_memory_peak_resident)%mean) // ',' // &
+         format_display_number(results(3)%metrics(metric_memory_peak_resident)%stddev) // ',' // &
+         format_display_number(results(3)%metrics(metric_memory_peak_resident)%median) // ',' // &
+         format_display_number(results(3)%metrics(metric_memory_peak_resident)%minimum) // ',' // &
+         format_display_number(results(3)%metrics(metric_memory_peak_resident)%maximum) // achar(10)
     call check_eq(csv_text, expected_csv, 'csv long fixture bytes unchanged')
 
     expected_md = '| Command | Mean Wall Time [s] | Change | Factor |' // achar(10) // &
@@ -466,7 +481,7 @@ contains
     call set_metric(results(2), metric_wall_clock, [0.2_real64], &
          0.2_real64, 0.0_real64, 0.2_real64, 0.2_real64, 0.2_real64)
 
-    expected = '| Command | Mean Memory Peak Resident [MiB] | Change | Factor |' // &
+    expected = '| Command | Mean Memory [MiB] | Change | Factor |' // &
                achar(10) // '|:---|---:|---:|:---|' // achar(10) // &
                '| `small` | 3.5 |  |  |' // achar(10) // &
                '| `large` | 7.0 | +100.0% | (2.0x more) |' // achar(10)
@@ -481,7 +496,7 @@ contains
          7340032.0_real64, 0.0_real64, 7340032.0_real64, 7340032.0_real64, 7340032.0_real64)
     call set_metric(results(2), metric_memory_peak_resident, [3670016.0_real64], &
          3670016.0_real64, 0.0_real64, 3670016.0_real64, 3670016.0_real64, 3670016.0_real64)
-    expected = '| Command | Mean Memory Peak Resident [MiB] | Change | Factor |' // &
+    expected = '| Command | Mean Memory [MiB] | Change | Factor |' // &
                achar(10) // '|:---|---:|---:|:---|' // achar(10) // &
                '| `large` | 7.0 |  |  |' // achar(10) // &
                '| `small` | 3.5 | -50.0% | (2.0x less) |' // achar(10)
@@ -496,7 +511,7 @@ contains
          0.005_real64, 0.0_real64, 0.005_real64, 0.005_real64, 0.005_real64)
     call set_metric(results(2), metric_cpu, [0.015_real64], &
          0.015_real64, 0.0_real64, 0.015_real64, 0.015_real64, 0.015_real64)
-    expected = '| Command | Mean CPU Time [ms] | Change | Factor |' // &
+    expected = '| Command | Mean CPU time [ms] | Change | Factor |' // &
                achar(10) // '|:---|---:|---:|:---|' // achar(10) // &
                '| `one` | 5.0 |  |  |' // achar(10) // &
                '| `two` | 15.0 | +200.0% | (3.0x slower) |' // achar(10)
@@ -532,11 +547,11 @@ contains
          'memory_peak_resident_min,memory_peak_resident_max,' // &
          'time_wall_clock_unit,time_wall_clock_mean,time_wall_clock_stddev,' // &
          'time_wall_clock_median,time_wall_clock_min,time_wall_clock_max' // achar(10) // &
-         'cmd,B,' // format_number(2048.0_real64) // ',,' // &
-         format_number(2048.0_real64) // ',' // format_number(2048.0_real64) // ',' // &
-         format_number(2048.0_real64) // ',s,' // format_number(0.5_real64) // ',,' // &
-         format_number(0.5_real64) // ',' // format_number(0.5_real64) // ',' // &
-         format_number(0.5_real64) // achar(10)
+         'cmd,B,' // format_display_number(2048.0_real64) // ',,' // &
+         format_display_number(2048.0_real64) // ',' // format_display_number(2048.0_real64) // ',' // &
+         format_display_number(2048.0_real64) // ',s,' // format_display_number(0.5_real64) // ',,' // &
+         format_display_number(0.5_real64) // ',' // format_display_number(0.5_real64) // ',' // &
+         format_display_number(0.5_real64) // achar(10)
     call check_eq(csv_text, expected_csv, 'csv selected metrics order and units')
 
     json_text = format_json(results, '2026-01-01T00:00:00Z', 'Linux', 'x86_64', &
@@ -732,16 +747,16 @@ contains
          'memory_peak_resident_unit,memory_peak_resident_mean,' // &
          'memory_peak_resident_stddev,memory_peak_resident_median,' // &
          'memory_peak_resident_min,memory_peak_resident_max' // achar(10) // &
-         'cmd,ms,' // format_number(wall_mean / 1.0e-3_real64) // ',' // &
-         format_number(wall_stddev / 1.0e-3_real64) // ',' // &
-         format_number(wall_median / 1.0e-3_real64) // ',' // &
-         format_number(wall_min / 1.0e-3_real64) // ',' // &
-         format_number(wall_max / 1.0e-3_real64) // &
-         ',MiB,' // format_number(mem_mean / 1048576.0_real64) // ',' // &
-         format_number(mem_stddev / 1048576.0_real64) // ',' // &
-         format_number(mem_median / 1048576.0_real64) // ',' // &
-         format_number(mem_min / 1048576.0_real64) // ',' // &
-         format_number(mem_max / 1048576.0_real64) // achar(10)
+         'cmd,ms,' // format_display_number(wall_mean / 1.0e-3_real64) // ',' // &
+         format_display_number(wall_stddev / 1.0e-3_real64) // ',' // &
+         format_display_number(wall_median / 1.0e-3_real64) // ',' // &
+         format_display_number(wall_min / 1.0e-3_real64) // ',' // &
+         format_display_number(wall_max / 1.0e-3_real64) // &
+         ',MiB,' // format_display_number(mem_mean / 1048576.0_real64) // ',' // &
+         format_display_number(mem_stddev / 1048576.0_real64) // ',' // &
+         format_display_number(mem_median / 1048576.0_real64) // ',' // &
+         format_display_number(mem_min / 1048576.0_real64) // ',' // &
+         format_display_number(mem_max / 1048576.0_real64) // achar(10)
     call check_eq(csv_text, expected_csv, 'csv unit scaling and unit symbols')
 
     call parse_metrics_selection('time_wall_clock:us', selection, status, message)
@@ -749,7 +764,8 @@ contains
     csv_text = format_csv(results, selection)
     call check_contains(csv_text, 'command,time_wall_clock_unit,', 'us csv header')
     call check_contains(csv_text, achar(10) // 'cmd,' // char(194) // char(181) // 's,' // &
-         format_number(wall_mean / 1.0e-6_real64), 'csv ascii us canonical symbol and value')
+         format_display_number(wall_mean / 1.0e-6_real64), &
+         'csv ascii us canonical symbol and value')
 
     json_text = format_json(results, '2026-01-01T00:00:00Z', 'Linux', 'x86_64')
     call check_contains(json_text, &
@@ -819,7 +835,7 @@ contains
     call set_metric(results(2), metric_memory_peak_resident, [2097152.0_real64], &
          2097152.0_real64, 0.0_real64, 2097152.0_real64, &
          2097152.0_real64, 2097152.0_real64)
-    expected = '| Command | Mean Memory Peak Resident [KiB] | Change | Factor |' // &
+    expected = '| Command | Mean Memory [KiB] | Change | Factor |' // &
          achar(10) // '|:---|---:|---:|:---|' // achar(10) // &
          '| `small` | 1024.0 |  |  |' // achar(10) // &
          '| `larger` | 2048.0 | +100.0% | (2.0x more) |' // achar(10)
@@ -996,6 +1012,12 @@ contains
                    'json branch_misses measurement and summary')
     call check_contains(json_text, '"value": 5' // achar(10), &
                         'json branch_misses integer value')
+    call check_true(summary_keys_sorted(json_text), &
+                    'json summary keys sorted alphabetically')
+    call check_contains(json_text, '"instructions": {' // achar(10) // &
+         '          "count": 1,' // achar(10) // &
+         '          "mean": 2000.0,', &
+         'json counter summary mean is decimal float')
   end subroutine test_counter_json_schema
 
   subroutine test_counter_csv_columns()
@@ -1027,22 +1049,22 @@ contains
          'cache_misses_unit,cache_misses_mean,cache_misses_stddev,' // &
          'cache_misses_median,cache_misses_min,cache_misses_max' // achar(10)
     call check_contains(csv_text, header, 'counter CSV header order and columns')
-    row = 'cmd,count,' // trim(format_number(1000.0_real64)) // ',,' // &
-         trim(format_number(1000.0_real64)) // ',' // &
-         trim(format_number(1000.0_real64)) // ',' // &
-         trim(format_number(1000.0_real64)) // ',k,' // &
-         trim(format_number(2.0_real64)) // ',,' // &
-         trim(format_number(2.0_real64)) // ',' // &
-         trim(format_number(2.0_real64)) // ',' // &
-         trim(format_number(2.0_real64)) // ',M,' // &
-         trim(format_number(3.0_real64)) // ',,' // &
-         trim(format_number(3.0_real64)) // ',' // &
-         trim(format_number(3.0_real64)) // ',' // &
-         trim(format_number(3.0_real64)) // ',B,' // &
-         trim(format_number(4.0_real64)) // ',,' // &
-         trim(format_number(4.0_real64)) // ',' // &
-         trim(format_number(4.0_real64)) // ',' // &
-         trim(format_number(4.0_real64)) // achar(10)
+    row = 'cmd,count,' // trim(format_display_number(1000.0_real64)) // ',,' // &
+         trim(format_display_number(1000.0_real64)) // ',' // &
+         trim(format_display_number(1000.0_real64)) // ',' // &
+         trim(format_display_number(1000.0_real64)) // ',k,' // &
+         trim(format_display_number(2.0_real64)) // ',,' // &
+         trim(format_display_number(2.0_real64)) // ',' // &
+         trim(format_display_number(2.0_real64)) // ',' // &
+         trim(format_display_number(2.0_real64)) // ',M,' // &
+         trim(format_display_number(3.0_real64)) // ',,' // &
+         trim(format_display_number(3.0_real64)) // ',' // &
+         trim(format_display_number(3.0_real64)) // ',' // &
+         trim(format_display_number(3.0_real64)) // ',B,' // &
+         trim(format_display_number(4.0_real64)) // ',,' // &
+         trim(format_display_number(4.0_real64)) // ',' // &
+         trim(format_display_number(4.0_real64)) // ',' // &
+         trim(format_display_number(4.0_real64)) // achar(10)
     call check_contains(csv_text, row, 'counter CSV units and scaled values')
   end subroutine test_counter_csv_columns
 
@@ -1070,10 +1092,10 @@ contains
     call check_contains(csv_text, 'cpu_cycles_unit,cpu_cycles_mean,', &
                         'csv keeps metric complete in some result')
     call check_contains(csv_text, achar(10) // 'missing,s,' // &
-         trim(format_number(0.6_real64)) // ',,' // &
-         trim(format_number(0.6_real64)) // ',' // &
-         trim(format_number(0.6_real64)) // ',' // &
-         trim(format_number(0.6_real64)) // ',count,,,,,' // achar(10), &
+         trim(format_display_number(0.6_real64)) // ',,' // &
+         trim(format_display_number(0.6_real64)) // ',' // &
+         trim(format_display_number(0.6_real64)) // ',' // &
+         trim(format_display_number(0.6_real64)) // ',count,,,,,' // achar(10), &
          'csv incomplete command emits unit and empty counter fields')
 
     deallocate(results)
@@ -1144,6 +1166,7 @@ contains
     call check_false_contains(actual, 'CPU cycles', &
                               'report skips unavailable counter when skip set')
 
+    results(1)%metric_present(:, metric_cpu_cycles) = .true.
     results(2)%command_text = 'two'
     call set_counter_fixture(results(2), raw, [.true.])
     call set_metric(results(2), metric_wall_clock, [0.5_real64], 0.5_real64, &
@@ -1159,6 +1182,178 @@ contains
          '| `two` | 300.0 | +100.0% | (2.0x more) |' // achar(10), &
          'markdown counter primary label auto unit and more direction')
   end subroutine test_counter_report_and_markdown
+
+  subroutine test_asciidoc_orgmode_tables()
+    type(command_result_t), allocatable :: results(:)
+    character(len=:), allocatable :: expected, actual, message
+    integer :: status
+
+    allocate(results(2))
+    results(1)%command_text = 'sleep 0.1'
+    results(1)%display_text = 'sleep 0.1'
+    call set_metrics(results(1), [0.09_real64, 0.10_real64, 0.14_real64], &
+         0.11_real64, 0.026457513110645905_real64, 0.10_real64, 0.09_real64, 0.14_real64)
+    results(2)%command_text = 'sleep | `2`'
+    results(2)%display_text = 'sleep | `2`'
+    call set_metrics(results(2), [2.0_real64, 3.0_real64, 4.0_real64], &
+         3.0_real64, 1.0_real64, 3.0_real64, 2.0_real64, 4.0_real64)
+
+    expected = '[cols="<,>,>,<"]' // achar(10) // &
+         '|===' // achar(10) // &
+         '| Command' // achar(10) // &
+         '| Mean Wall Time [ms]' // achar(10) // &
+         '| Change' // achar(10) // &
+         '| Factor' // achar(10) // &
+         achar(10) // &
+         '| `sleep 0.1`' // achar(10) // &
+         '| 110.0 ' // char(194) // char(177) // ' 26.5' // achar(10) // &
+         '|' // achar(10) // &
+         '|' // achar(10) // &
+         achar(10) // &
+         '| `sleep \| `2``' // achar(10) // &
+         '| 3000.0 ' // char(194) // char(177) // ' 1000.0' // achar(10) // &
+         '| +2627.3%' // achar(10) // &
+         '| (27.3x slower)' // achar(10) // &
+         '|===' // achar(10)
+    actual = format_asciidoc(results, status=status, message=message)
+    call check_int(status, 0, 'asciidoc two-command status 0')
+    call check_eq(actual, expected, 'asciidoc two-command table layout')
+
+    expected = '| Command  |  Mean Wall Time [ms] |  Change |  Factor |' // achar(10) // &
+         '|--+--+--+--|' // achar(10) // &
+         '| =sleep 0.1=  |  110.0 ' // char(194) // char(177) // ' 26.5 |   |   |' // &
+         achar(10) // &
+         '| =sleep \| `2`=  |  3000.0 ' // char(194) // char(177) // &
+         ' 1000.0 |  +2627.3% |  (27.3x slower) |' // achar(10)
+    actual = format_orgmode(results, status=status, message=message)
+    call check_int(status, 0, 'orgmode two-command status 0')
+    call check_eq(actual, expected, 'orgmode two-command table layout')
+
+    deallocate(results)
+    allocate(results(1))
+    results(1)%command_text = 'true'
+    results(1)%display_text = 'true'
+    call set_metric(results(1), metric_wall_clock, [0.000123_real64], &
+         0.000123_real64, 0.0_real64, 0.000123_real64, &
+         0.000123_real64, 0.000123_real64)
+    call set_metric(results(1), metric_memory_peak_resident, [3670016.0_real64], &
+         3670016.0_real64, 0.0_real64, 3670016.0_real64, &
+         3670016.0_real64, 3670016.0_real64)
+
+    expected = '[cols="<,>,>,<"]' // achar(10) // &
+         '|===' // achar(10) // &
+         '| Command' // achar(10) // &
+         '| Mean Wall Time [' // char(194) // char(181) // 's]' // achar(10) // &
+         '| Change' // achar(10) // &
+         '| Factor' // achar(10) // &
+         achar(10) // &
+         '| `true`' // achar(10) // &
+         '| 123.0' // achar(10) // &
+         '|' // achar(10) // &
+         '|' // achar(10) // &
+         '|===' // achar(10)
+    actual = format_asciidoc(results, status=status, message=message)
+    call check_int(status, 0, 'asciidoc auto unit status 0')
+    call check_eq(actual, expected, 'asciidoc auto micro unit single run')
+
+    expected = '| Command  |  Mean Wall Time [' // char(194) // char(181) // &
+         's] |  Change |  Factor |' // achar(10) // &
+         '|--+--+--+--|' // achar(10) // &
+         '| =true=  |  123.0 |   |   |' // achar(10)
+    actual = format_orgmode(results, status=status, message=message)
+    call check_eq(actual, expected, 'orgmode auto micro unit single run')
+
+    actual = format_asciidoc(results, metric_wall_clock, 'ms', status, message)
+    call check_contains(actual, '| Mean Wall Time [ms]' // achar(10), &
+                        'asciidoc explicit unit')
+    call check_contains(actual, '| 0.1' // achar(10), 'asciidoc explicit unit value')
+    actual = format_orgmode(results, metric_wall_clock, 'ms', status, message)
+    call check_contains(actual, '| Command  |  Mean Wall Time [ms] |  Change |  Factor |', &
+                        'orgmode explicit unit')
+
+    expected = '[cols="<,>,>,<"]' // achar(10) // &
+         '|===' // achar(10) // &
+         '| Command' // achar(10) // &
+         '| Mean Memory [MiB]' // achar(10) // &
+         '| Change' // achar(10) // &
+         '| Factor' // achar(10) // &
+         achar(10) // &
+         '| `true`' // achar(10) // &
+         '| 3.5' // achar(10) // &
+         '|' // achar(10) // &
+         '|' // achar(10) // &
+         '|===' // achar(10)
+    actual = format_asciidoc(results, metric_memory_peak_resident, status=status, message=message)
+    call check_eq(actual, expected, 'asciidoc memory primary label and unit')
+  end subroutine test_asciidoc_orgmode_tables
+
+  subroutine test_markup_unavailable()
+    type(command_result_t), allocatable :: results(:)
+    character(len=:), allocatable :: text, message
+    integer :: status
+
+    allocate(results(1))
+    results(1)%command_text = 'cmd'
+    results(1)%name = 'alias'
+    call set_metric(results(1), metric_wall_clock, [0.5_real64], &
+         0.5_real64, 0.0_real64, 0.5_real64, 0.5_real64, 0.5_real64)
+    allocate(results(1)%metric_present(1, metric_count))
+    results(1)%metric_present = .false.
+    results(1)%metric_present(1, metric_wall_clock) = .true.
+
+    text = format_asciidoc(results, metric_cpu_cycles, status=status, message=message)
+    call check_int(status, 1, 'asciidoc unavailable primary status 1')
+    call check_eq(message, "Metric 'cpu_cycles' is unavailable for 'alias'", &
+                  'asciidoc unavailable primary diagnostic')
+    call check_eq(text, '', 'asciidoc unavailable primary emits no table')
+    text = format_orgmode(results, metric_cpu_cycles, status=status, message=message)
+    call check_int(status, 1, 'orgmode unavailable primary status 1')
+    call check_eq(message, "Metric 'cpu_cycles' is unavailable for 'alias'", &
+                  'orgmode unavailable primary diagnostic')
+    text = format_markdown(results, metric_cpu_cycles, status=status, message=message)
+    call check_int(status, 1, 'markdown unavailable primary status 1')
+    call check_eq(message, "Metric 'cpu_cycles' is unavailable for 'alias'", &
+                  'markdown unavailable primary diagnostic')
+  end subroutine test_markup_unavailable
+
+  subroutine test_number_notation()
+    call check_eq(format_number(0.30000000000000004_real64), &
+         '0.30000000000000004', 'json shortest roundtrip decimal')
+    call check_eq(format_number(2.6457513110645907_real64), &
+         '2.6457513110645907', 'json square root shortest decimal')
+    call check_eq(format_number(1.0e-7_real64), '1e-7', 'json ryu small exponent')
+    call check_eq(format_number(1.0e16_real64), '1e+16', 'json ryu large exponent')
+    call check_eq(format_number(-0.5_real64), '-0.5', 'json negative decimal')
+    call check_eq(format_display_number(0.30000000000000004_real64), &
+         '0.30000000000000004', 'csv shortest roundtrip decimal')
+    call check_eq(format_display_number(1.0e20_real64), &
+         '100000000000000000000', 'csv large integral without exponent')
+    call check_eq(format_display_number(1.0e-7_real64), '0.0000001', &
+         'csv small decimal without exponent')
+    call check_eq(format_display_number(-1024.0_real64), '-1024', &
+         'csv negative integral')
+  end subroutine test_number_notation
+
+  pure function summary_keys_sorted(json_text) result(sorted)
+    character(len=*), intent(in) :: json_text
+    logical :: sorted
+    character(len=24), parameter :: names(10) = [character(len=24) :: &
+         'branch_misses', 'cache_misses', 'cache_references', 'cpu_cycles', &
+         'instructions', 'memory_peak_resident', 'time_cpu', 'time_system', &
+         'time_user', 'time_wall_clock']
+    integer :: start, pos, previous, k
+
+    sorted = .false.
+    start = index(json_text, '"summary": {')
+    if (start == 0) return
+    previous = 0
+    do k = 1, 10
+       pos = index(json_text(start:), '"' // trim(names(k)) // '": {')
+       if (pos <= 0 .or. pos <= previous) return
+       previous = pos
+    end do
+    sorted = .true.
+  end function summary_keys_sorted
 
   subroutine capture_report(results, text, selection, skip_unavailable)
     type(command_result_t), intent(in) :: results(:)

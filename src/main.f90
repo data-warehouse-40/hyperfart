@@ -20,6 +20,7 @@ program hyperfart
                          check_metric_availability
   use report_mod, only: command_result_t, env_pair_t, print_result
   use export_mod, only: write_json_export, write_csv_export, write_markdown_export, &
+                        write_asciidoc_export, write_orgmode_export, &
                         create_export_file, current_epoch
   implicit none
 
@@ -129,17 +130,35 @@ program hyperfart
      end do
   end if
 
+  if (allocated(opts%export_asciidoc)) then
+     if (opts%export_asciidoc /= '-') then
+        call create_export_file(opts%export_asciidoc, status, message)
+        if (status /= 0) call exit_with_error(message, 1)
+     end if
+  end if
   if (allocated(opts%export_json)) then
-     call create_export_file(opts%export_json, status, message)
-     if (status /= 0) call exit_with_error(message, 1)
+     if (opts%export_json /= '-') then
+        call create_export_file(opts%export_json, status, message)
+        if (status /= 0) call exit_with_error(message, 1)
+     end if
   end if
   if (allocated(opts%export_csv)) then
-     call create_export_file(opts%export_csv, status, message)
-     if (status /= 0) call exit_with_error(message, 1)
+     if (opts%export_csv /= '-') then
+        call create_export_file(opts%export_csv, status, message)
+        if (status /= 0) call exit_with_error(message, 1)
+     end if
   end if
   if (allocated(opts%export_markdown)) then
-     call create_export_file(opts%export_markdown, status, message)
-     if (status /= 0) call exit_with_error(message, 1)
+     if (opts%export_markdown /= '-') then
+        call create_export_file(opts%export_markdown, status, message)
+        if (status /= 0) call exit_with_error(message, 1)
+     end if
+  end if
+  if (allocated(opts%export_orgmode)) then
+     if (opts%export_orgmode /= '-') then
+        call create_export_file(opts%export_orgmode, status, message)
+        if (status /= 0) call exit_with_error(message, 1)
+     end if
   end if
 
   if (.not. opts%shell_mode .and. .not. opts%debug_mode) then
@@ -580,32 +599,91 @@ program hyperfart
         end if
         flush(error_unit)
      end if
+     call write_export_set(cmd_index, .false.)
   end do
 
-  if (allocated(opts%export_json)) then
-     call write_json_export(results, start_epoch, opts%export_json, status, message, &
-                            primary_metric)
-     if (status /= 0) call exit_with_error(message, 1)
-  end if
-  if (allocated(opts%export_csv)) then
-     call write_csv_export(results, opts%export_csv, status, message, &
-                           opts%metric_selection)
-     if (status /= 0) call exit_with_error(message, 1)
-  end if
-  if (allocated(opts%export_markdown)) then
-     if (allocated(opts%metric_selection(1)%unit_symbol)) then
-        call write_markdown_export(results, opts%export_markdown, status, message, &
-                                   primary_metric, opts%metric_selection(1)%unit_symbol)
-     else
-        call write_markdown_export(results, opts%export_markdown, status, message, &
-                                   primary_metric)
-     end if
-     if (status /= 0) call exit_with_error(message, 1)
-  end if
+  call write_export_set(size(opts%commands), .true.)
 
   call terminate_process(0)
 
 contains
+
+  subroutine write_export_set(upto, to_stdout)
+    integer, intent(in) :: upto
+    logical, intent(in) :: to_stdout
+    integer :: write_status
+    character(len=:), allocatable :: write_message
+
+    if (allocated(opts%export_asciidoc)) then
+       if ((opts%export_asciidoc == '-') .eqv. to_stdout) then
+          call write_markup_results(results(1:upto), 2, opts%export_asciidoc, &
+                                    write_status, write_message)
+          if (write_status /= 0) call exit_with_error(write_message, 1)
+       end if
+    end if
+    if (allocated(opts%export_json)) then
+       if ((opts%export_json == '-') .eqv. to_stdout) then
+          call write_json_export(results(1:upto), start_epoch, opts%export_json, &
+                                 write_status, write_message, primary_metric)
+          if (write_status /= 0) call exit_with_error(write_message, 1)
+       end if
+    end if
+    if (allocated(opts%export_csv)) then
+       if ((opts%export_csv == '-') .eqv. to_stdout) then
+          call write_csv_export(results(1:upto), opts%export_csv, write_status, &
+                                write_message, opts%metric_selection)
+          if (write_status /= 0) call exit_with_error(write_message, 1)
+       end if
+    end if
+    if (allocated(opts%export_markdown)) then
+       if ((opts%export_markdown == '-') .eqv. to_stdout) then
+          call write_markup_results(results(1:upto), 1, opts%export_markdown, &
+                                    write_status, write_message)
+          if (write_status /= 0) call exit_with_error(write_message, 1)
+       end if
+    end if
+    if (allocated(opts%export_orgmode)) then
+       if ((opts%export_orgmode == '-') .eqv. to_stdout) then
+          call write_markup_results(results(1:upto), 3, opts%export_orgmode, &
+                                    write_status, write_message)
+          if (write_status /= 0) call exit_with_error(write_message, 1)
+       end if
+    end if
+  end subroutine write_export_set
+
+  subroutine write_markup_results(target_results, kind, path, write_status, write_message)
+    type(command_result_t), intent(in) :: target_results(:)
+    integer, intent(in) :: kind
+    character(len=*), intent(in) :: path
+    integer, intent(out) :: write_status
+    character(len=:), allocatable, intent(out) :: write_message
+
+    if (allocated(opts%metric_selection(1)%unit_symbol)) then
+       select case (kind)
+       case (1)
+          call write_markdown_export(target_results, path, write_status, write_message, &
+               primary_metric, opts%metric_selection(1)%unit_symbol)
+       case (2)
+          call write_asciidoc_export(target_results, path, write_status, write_message, &
+               primary_metric, opts%metric_selection(1)%unit_symbol)
+       case default
+          call write_orgmode_export(target_results, path, write_status, write_message, &
+               primary_metric, opts%metric_selection(1)%unit_symbol)
+       end select
+    else
+       select case (kind)
+       case (1)
+          call write_markdown_export(target_results, path, write_status, write_message, &
+               primary_metric)
+       case (2)
+          call write_asciidoc_export(target_results, path, write_status, write_message, &
+               primary_metric)
+       case default
+          call write_orgmode_export(target_results, path, write_status, write_message, &
+               primary_metric)
+       end select
+    end if
+  end subroutine write_markup_results
 
   subroutine prepare_child(argv, prepared_command, prep_status, prep_message, &
                            out_kind, out_path)

@@ -293,14 +293,14 @@ for result in results:
             raise SystemExit('time_cpu is not time_user + time_system')
     summary = result['summary']
     summary_keys = list(summary.keys())
-    if summary_keys[:5] != base_names:
-        raise SystemExit('summary base metric keys differ: %r' % (summary_keys,))
-    summary_counters = summary_keys[5:]
-    if summary_counters != [name for name in counter_names if name in summary_counters]:
-        raise SystemExit('summary counter keys differ: %r' % (summary_counters,))
+    if summary_keys != sorted(summary_keys):
+        raise SystemExit('summary keys are not alphabetical: %r' % (summary_keys,))
+    summary_counters = [name for name in counter_names if name in summary]
     if set(summary_counters) != (present_counters or set()):
         raise SystemExit('summary counter completion differs: %r vs %r' % (
             summary_counters, present_counters))
+    if set(summary_keys) != set(base_names) | set(summary_counters):
+        raise SystemExit('summary metric set differs: %r' % (summary_keys,))
     expected_keys = {'unit', 'count', 'mean', 'stddev', 'median', 'min', 'max'}
     for name in base_names:
         metric_summary = summary[name]
@@ -486,26 +486,43 @@ check_export_usage() {
 }
 
 check_export_usage "export missing value exits 2 with stderr" "$BIN" --export-json
-check_export_usage "export dash value exits 2 with stderr" "$BIN" --export-json - true
+check_export_usage "asciidoc missing value exits 2 with stderr" "$BIN" --export-asciidoc
+check_export_usage "orgmode missing value exits 2 with stderr" "$BIN" --export-orgmode
 check_export_usage "export duplicate option exits 2 with stderr" "$BIN" \
     --export-json "$tmpdir/a.json" --export-json "$tmpdir/b.json" true
+check_export_usage "asciidoc duplicate option exits 2 with stderr" "$BIN" \
+    --export-asciidoc "$tmpdir/a.adoc" --export-asciidoc "$tmpdir/b.adoc" true
+check_export_usage "orgmode duplicate option exits 2 with stderr" "$BIN" \
+    --export-orgmode "$tmpdir/a.org" --export-orgmode "$tmpdir/b.org" true
+for dupfmt in asciidoc orgmode; do
+    dup_err=$("$BIN" "--export-$dupfmt" "$tmpdir/a" "--export-$dupfmt" "$tmpdir/b" true 2>&1 >/dev/null)
+    if printf '%s\n' "$dup_err" | grep -Fq "the argument '--export-$dupfmt <FILE>' cannot be used multiple times"; then
+        pass "$dupfmt duplicate wording matches reference"
+    else
+        fail "$dupfmt duplicate wording matches reference"
+    fi
+done
 
-empty_export_err=$("$BIN" --export-json '' true 2>&1 >/dev/null)
-empty_export_rc=$?
-if [ "$empty_export_rc" -eq 1 ] && \
-   printf '%s\n' "$empty_export_err" | grep -Fq "Error: Could not create export file '': No such file or directory (os error 2)"; then
-    pass "export empty value exits 1 with create diagnostic"
-else
-    fail "export empty value exits 1 with create diagnostic (exit $empty_export_rc)"
-fi
+for emptyfmt in asciidoc json csv markdown orgmode; do
+    empty_export_err=$("$BIN" "--export-$emptyfmt" '' true 2>&1 >/dev/null)
+    empty_export_rc=$?
+    if [ "$empty_export_rc" -eq 1 ] && \
+       printf '%s\n' "$empty_export_err" | grep -Fq "Error: Could not create export file '': No such file or directory (os error 2)"; then
+        pass "$emptyfmt export empty value exits 1 with create diagnostic"
+    else
+        fail "$emptyfmt export empty value exits 1 with create diagnostic (exit $empty_export_rc)"
+    fi
+done
 
 help_out=$("$BIN" --help 2>/dev/null)
-if printf '%s\n' "$help_out" | grep -Fq -- '--export-json' && \
+if printf '%s\n' "$help_out" | grep -Fq -- '--export-asciidoc' && \
+   printf '%s\n' "$help_out" | grep -Fq -- '--export-json' && \
    printf '%s\n' "$help_out" | grep -Fq -- '--export-csv' && \
-   printf '%s\n' "$help_out" | grep -Fq -- '--export-markdown'; then
-    pass "export options listed in help"
+   printf '%s\n' "$help_out" | grep -Fq -- '--export-markdown' && \
+   printf '%s\n' "$help_out" | grep -Fq -- '--export-orgmode'; then
+    pass "all export options listed in help"
 else
-    fail "export options listed in help"
+    fail "all export options listed in help"
 fi
 
 export_error=$("$BIN" --runs 1 --export-json "$tmpdir/missing-dir/out.json" true 2>&1 >/dev/null)
@@ -517,7 +534,7 @@ else
 fi
 
 if [ -e /dev/full ] && [ -w /dev/full ]; then
-    for fmt in json csv markdown; do
+    for fmt in asciidoc json csv markdown orgmode; do
         full_err=$("$BIN" --runs 1 "--export-$fmt" /dev/full true 2>&1 >/dev/null)
         full_rc=$?
         if [ "$full_rc" -eq 1 ] && \
@@ -527,6 +544,14 @@ if [ -e /dev/full ] && [ -w /dev/full ]; then
             fail "$fmt export write failure exits 1 with reference diagnostic (exit $full_rc)"
         fi
     done
+    full_multi_err=$("$BIN" --runs 1 --export-json /dev/full true true 2>&1 >/dev/null)
+    full_multi_rc=$?
+    if [ "$full_multi_rc" -eq 1 ] && \
+       printf '%s\n' "$full_multi_err" | grep -Fq "Error: Failed to export results to '/dev/full': No space left on device (os error 28)"; then
+        pass "multi-command intermediate write failure exits 1"
+    else
+        fail "multi-command intermediate write failure exits 1 (exit $full_multi_rc)"
+    fi
 fi
 
 fresh="$tmpdir/fresh"
@@ -565,6 +590,170 @@ if [ "$empty_direct_rc" -eq 1 ] && \
     pass "whitespace-only direct command leaves empty export file"
 else
     fail "whitespace-only direct command leaves empty export file (exit $empty_direct_rc)"
+fi
+
+# increment 3b export checks: AsciiDoc, org-mode, stdout, intermediate writes
+case "$BIN" in
+    /*) BIN_ABS="$BIN" ;;
+    *) BIN_ABS="$(pwd)/$BIN" ;;
+esac
+adoc_file="$tmpdir/simple.adoc"
+"$BIN" --debug-mode -r 1 --export-asciidoc "$adoc_file" 'sleep 0.123' >/dev/null 2>&1
+adoc_rc=$?
+adoc_eq="$tmpdir/simple-eq.adoc"
+"$BIN" --debug-mode -r 1 "--export-asciidoc=$adoc_eq" 'sleep 0.123' >/dev/null 2>&1
+adoc_eq_rc=$?
+if [ "$adoc_rc" -eq 0 ] && [ "$adoc_eq_rc" -eq 0 ] && python3 - "$adoc_file" "$adoc_eq" <<'PY'
+import sys
+expected = ('[cols="<,>,>,<"]\n|===\n| Command\n| Mean Wall Time [ms]\n'
+            '| Change\n| Factor\n\n| `sleep 0.123`\n| 123.0\n|\n|\n|===\n')
+path, eq_path = sys.argv[1:3]
+for candidate in (path, eq_path):
+    text = open(candidate, newline='').read()
+    if text != expected:
+        raise SystemExit('AsciiDoc content differs: %r' % (text,))
+PY
+then
+    pass "AsciiDoc export structure and equals form"
+else
+    fail "AsciiDoc export structure and equals form (exit $adoc_rc/$adoc_eq_rc)"
+fi
+
+org_file="$tmpdir/simple.org"
+"$BIN" --debug-mode -r 1 --export-orgmode "$org_file" 'sleep 0.123' >/dev/null 2>&1
+org_rc=$?
+org_eq="$tmpdir/simple-eq.org"
+"$BIN" --debug-mode -r 1 "--export-orgmode=$org_eq" 'sleep 0.123' >/dev/null 2>&1
+org_eq_rc=$?
+if [ "$org_rc" -eq 0 ] && [ "$org_eq_rc" -eq 0 ] && python3 - "$org_file" "$org_eq" <<'PY'
+import sys
+expected = ('| Command  |  Mean Wall Time [ms] |  Change |  Factor |\n'
+            '|--+--+--+--|\n| =sleep 0.123=  |  123.0 |   |   |\n')
+path, eq_path = sys.argv[1:3]
+for candidate in (path, eq_path):
+    text = open(candidate, newline='').read()
+    if text != expected:
+        raise SystemExit('org-mode content differs: %r' % (text,))
+PY
+then
+    pass "org-mode export structure and equals form"
+else
+    fail "org-mode export structure and equals form (exit $org_rc/$org_eq_rc)"
+fi
+
+stdout_dir="$tmpdir/stdout"
+mkdir "$stdout_dir"
+stdout_rc=0
+for fmt in asciidoc json csv markdown orgmode; do
+    (cd "$stdout_dir" && "$BIN_ABS" --debug-mode -r 1 "--export-$fmt" "$stdout_dir/file-$fmt" \
+        'sleep 0.123' >/dev/null 2>&1)
+    file_rc=$?
+    (cd "$stdout_dir" && "$BIN_ABS" --debug-mode -r 1 "--export-$fmt" - \
+        'sleep 0.123' > "$stdout_dir/out-$fmt" 2>/dev/null)
+    dash_rc=$?
+    if [ "$file_rc" -ne 0 ] || [ "$dash_rc" -ne 0 ]; then
+        stdout_rc=1
+    fi
+done
+if [ "$stdout_rc" -eq 0 ] && [ ! -e "$stdout_dir/-" ] && python3 - "$stdout_dir" <<'PY'
+import re
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+for fmt in ("asciidoc", "json", "csv", "markdown", "orgmode"):
+    content = (root / ("file-" + fmt)).read_text(encoding="utf-8")
+    stdout = (root / ("out-" + fmt)).read_text(encoding="utf-8")
+    content_n = re.sub(r'"start_time": "[^"]*"', '"start_time": "T"', content)
+    stdout_n = re.sub(r'"start_time": "[^"]*"', '"start_time": "T"', stdout)
+    if not stdout_n.endswith("\n" + content_n + "\n"):
+        raise SystemExit("stdout %s placement differs" % fmt)
+PY
+then
+    pass "all five export formats write stdout with leading and trailing newlines"
+else
+    fail "all five export formats write stdout with leading and trailing newlines (exit $stdout_rc)"
+fi
+
+dash_help_err=$("$BIN" --export-json - --help 2>&1 >/dev/null)
+dash_help_rc=$?
+if [ "$dash_help_rc" -eq 0 ] && [ -z "$dash_help_err" ]; then
+    pass "dash stdout export accepted by parser"
+else
+    fail "dash stdout export accepted by parser (exit $dash_help_rc)"
+fi
+
+multi_stdout_file="$tmpdir/multi-stdout.txt"
+(cd "$tmpdir" && "$BIN_ABS" --debug-mode -r 1 --export-markdown - --export-json - \
+    --export-asciidoc - --export-orgmode - --export-csv - 'sleep 0.123' \
+    > "$multi_stdout_file" 2>/dev/null)
+multi_stdout_rc=$?
+if [ "$multi_stdout_rc" -eq 0 ] && [ ! -e "$tmpdir/-" ] && \
+   python3 - "$multi_stdout_file" <<'PY'
+import sys
+text = open(sys.argv[1], encoding="utf-8").read()
+markers = [
+    '[cols="<,>,>,<"]',
+    '"schema_version": 2',
+    'command,time_wall_clock_unit',
+    '| Command | Mean Wall Time [ms]',
+    '| Command  |  Mean Wall Time [ms]',
+]
+positions = [text.find(marker) for marker in markers]
+if any(pos < 0 for pos in positions):
+    raise SystemExit('multiple stdout export markers missing: %r' % (positions,))
+if positions != sorted(positions):
+    raise SystemExit('multiple stdout export order differs: %r' % (positions,))
+if not text.endswith('\n\n'):
+    raise SystemExit('multiple stdout export trailing newline differs')
+PY
+then
+    pass "multiple stdout exporters emit in reference order"
+else
+    fail "multiple stdout exporters emit in reference order (exit $multi_stdout_rc)"
+fi
+
+partial_json="$tmpdir/partial.json"
+partial_csv="$tmpdir/partial.csv"
+partial_md="$tmpdir/partial.md"
+partial_adoc="$tmpdir/partial.adoc"
+partial_org="$tmpdir/partial.org"
+"$BIN" -r 1 --export-json "$partial_json" --export-csv "$partial_csv" \
+    --export-markdown "$partial_md" --export-asciidoc "$partial_adoc" \
+    --export-orgmode "$partial_org" true false >/dev/null 2>"$tmpdir/partial.err"
+partial_rc=$?
+if [ "$partial_rc" -eq 1 ] && python3 - "$partial_json" "$partial_csv" "$partial_md" \
+        "$partial_adoc" "$partial_org" <<'PY'
+import json
+import sys
+json_path, csv_path, md_path, adoc_path, org_path = sys.argv[1:6]
+with open(json_path, newline='') as handle:
+    doc = json.load(handle)
+if len(doc['results']) != 1 or doc['results'][0]['command'] != 'true':
+    raise SystemExit('partial JSON results differ: %r' % (doc['results'],))
+csv_lines = open(csv_path, newline='').read().splitlines()
+if len(csv_lines) != 2 or not csv_lines[1].startswith('true,'):
+    raise SystemExit('partial CSV differs: %r' % (csv_lines,))
+for path, needle in ((md_path, '| `true` |'), (adoc_path, '| `true`'),
+                     (org_path, '| =true=  |')):
+    text = open(path, encoding='utf-8').read()
+    if needle not in text or 'false' in text:
+        raise SystemExit('partial markup differs for %s: %r' % (path, text))
+PY
+then
+    pass "later command failure leaves completed benchmark results in all export formats"
+else
+    fail "later command failure leaves completed benchmark results in all export formats (exit $partial_rc)"
+fi
+
+cleanup_multi_csv="$tmpdir/cleanup-multi.csv"
+cleanup_multi_out=$("$BIN" --cleanup false -r 1 --export-json "$tmpdir/cleanup-multi.json" \
+    --export-csv "$cleanup_multi_csv" true 2>"$tmpdir/cleanup-multi.err")
+cleanup_multi_rc=$?
+if [ "$cleanup_multi_rc" -eq 1 ] && [ -f "$cleanup_multi_csv" ] && \
+   [ ! -s "$cleanup_multi_csv" ] && [ ! -s "$tmpdir/cleanup-multi.json" ]; then
+    pass "cleanup failure leaves first-command export files empty"
+else
+    fail "cleanup failure leaves first-command export files empty (exit $cleanup_multi_rc)"
 fi
 
 # shell mode checks
@@ -770,7 +959,7 @@ for measurement in measurements:
     if measurement['exit_code'] != 0:
         raise SystemExit('shell export exit_code is not 0')
 summary = result['summary']
-if list(summary.keys()) != metric_names:
+if list(summary.keys()) != sorted(metric_names):
     raise SystemExit('shell export summary keys differ')
 for name in metric_names:
     metric_summary = summary[name]
@@ -2149,10 +2338,12 @@ for name in keys[5:-1]:
     if not isinstance(measurement[name]['value'], int):
         raise SystemExit('selected JSON counter value is not int')
 summary_keys = list(doc['results'][0]['summary'].keys())
-if summary_keys[:5] != base_names:
-    raise SystemExit('selected JSON summary keys differ')
-if summary_keys[5:] != [name for name in counter_names if name in summary_keys[5:]]:
-    raise SystemExit('selected JSON counter summary keys differ')
+if summary_keys != sorted(summary_keys):
+    raise SystemExit('selected JSON summary keys are not alphabetical: %r' % (summary_keys,))
+if not set(base_names).issubset(set(summary_keys)):
+    raise SystemExit('selected JSON summary base keys differ')
+if any(name not in base_names + counter_names for name in summary_keys):
+    raise SystemExit('selected JSON summary unknown keys differ')
 with open(csv_path, newline='') as handle:
     rows = list(csv.reader(handle))
 header = ['command',
@@ -2173,7 +2364,7 @@ for index, name in [(2, 'mean'), (4, 'median'), (5, 'min'), (6, 'max')]:
         raise SystemExit('selected CSV %s mismatch' % name)
 with open(md_path, newline='') as handle:
     md_lines = handle.read().splitlines()
-if not re.match(r'^\| Command \| Mean Memory Peak Resident \[[^\]]+\] \| Change \| Factor \|$',
+if not re.match(r'^\| Command \| Mean Memory \[[^\]]+\] \| Change \| Factor \|$',
                 md_lines[0]):
     raise SystemExit('selected Markdown header differs: %r' % md_lines[0])
 PY
@@ -2411,7 +2602,7 @@ lines_less = open(less_path).read().splitlines()
 if len(lines_more) != 4 or len(lines_less) != 4:
     raise SystemExit('memory Markdown line count differs')
 header_re = re.compile(
-    r'^\| Command \| Mean Memory Peak Resident \[(B|KiB|MiB|GiB|TiB)\] \| Change \| Factor \|$')
+    r'^\| Command \| Mean Memory \[(B|KiB|MiB|GiB|TiB)\] \| Change \| Factor \|$')
 for lines, json_path in ((lines_more, more_json), (lines_less, less_json)):
     match = header_re.match(lines[0])
     if not match:
@@ -2498,9 +2689,12 @@ if measurement['exit_code'] != 0:
     raise SystemExit('sleep 0.05 exit_code is not 0')
 summary = doc['results'][0]['summary']
 summary_keys = list(summary.keys())
-if summary_keys[:5] != base_names:
-    raise SystemExit('sleep 0.05 summary keys differ')
-if summary_keys[5:] != [name for name in counter_names if name in summary_keys[5:]]:
+if summary_keys != sorted(summary_keys):
+    raise SystemExit('sleep 0.05 summary keys are not alphabetical: %r' % (summary_keys,))
+if not set(base_names).issubset(set(summary_keys)):
+    raise SystemExit('sleep 0.05 summary base keys differ')
+if {name for name in summary_keys if name in counter_names} != \
+   {name for name in keys[5:-1] if name in counter_names}:
     raise SystemExit('sleep 0.05 summary counters differ')
 if summary['memory_peak_resident']['unit'] != 'byte':
     raise SystemExit('sleep 0.05 memory summary unit differs')
@@ -2972,7 +3166,7 @@ import re
 import sys
 
 lines = open(sys.argv[1]).read().splitlines()
-if lines[0] != '| Command | Mean Memory Peak Resident [KiB] | Change | Factor |':
+if lines[0] != '| Command | Mean Memory [KiB] | Change | Factor |':
     raise SystemExit('memory unit Markdown header differs: %r' % (lines[0],))
 cells = [cell.strip() for cell in lines[2].strip('|').split('|')]
 if not re.match(r'^[0-9]+\.[0-9]$', cells[1]):
@@ -3002,7 +3196,8 @@ if ! printf '%s\n' "$short_help_out" | grep -Fq -- '-m, --min-runs <NUM>' || \
    printf '%s\n' "$short_help_out" | grep -Fq -- '--min-benchmarking-time' || \
    printf '%s\n' "$short_help_out" | grep -Fq -- '--debug-mode' || \
    printf '%s\n' "$short_help_out" | grep -Fq -- '--style' || \
-   printf '%s\n' "$short_help_out" | grep -Fq -- '--export-asciidoc' || \
+   ! printf '%s\n' "$short_help_out" | grep -Fq -- '--export-asciidoc' || \
+   ! printf '%s\n' "$short_help_out" | grep -Fq -- '--export-orgmode' || \
    ! printf '%s\n' "$short_help_out" | grep -Fq -- '--output <WHERE>' || \
    ! printf '%s\n' "$short_help_out" | grep -Fq -- '--input <WHERE>'; then
     fail "help lists implemented options and omits hidden and later options"
