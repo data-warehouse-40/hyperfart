@@ -10,7 +10,8 @@ module posix_mod
             run_prepared_command, release_command, spawn_command, &
             decode_wait_status, terminate_process, get_process_environment, &
             set_process_environment, unset_process_environment, platform_kind, &
-            stdout_is_tty, stdout_width
+            stdout_is_tty, stdout_width, to_c_string, errno_text, current_errno, &
+            path_exists, c_time, c_fopen, c_fclose, c_fwrite, c_fflush
 
   integer(c_int), parameter :: wait_options = 0_c_int
 
@@ -134,6 +135,46 @@ module posix_mod
       integer(c_int) :: rc
     end function c_unsetenv
 
+    function c_access(path, mode) bind(c, name="access") result(rc)
+      import :: c_char, c_int
+      character(kind=c_char), intent(in) :: path(*)
+      integer(c_int), value :: mode
+      integer(c_int) :: rc
+    end function c_access
+
+    function c_time(tloc) bind(c, name="time") result(t)
+      import :: c_ptr, c_long
+      type(c_ptr), value :: tloc
+      integer(c_long) :: t
+    end function c_time
+
+    function c_fopen(path, mode) bind(c, name="fopen") result(stream)
+      import :: c_char, c_ptr
+      character(kind=c_char), intent(in) :: path(*)
+      character(kind=c_char), intent(in) :: mode(*)
+      type(c_ptr) :: stream
+    end function c_fopen
+
+    function c_fclose(stream) bind(c, name="fclose") result(rc)
+      import :: c_int, c_ptr
+      type(c_ptr), value :: stream
+      integer(c_int) :: rc
+    end function c_fclose
+
+    function c_fwrite(ptr, size, nmemb, stream) bind(c, name="fwrite") result(written)
+      import :: c_char, c_ptr, c_size_t
+      character(kind=c_char), intent(in) :: ptr(*)
+      integer(c_size_t), value :: size, nmemb
+      type(c_ptr), value :: stream
+      integer(c_size_t) :: written
+    end function c_fwrite
+
+    function c_fflush(stream) bind(c, name="fflush") result(rc)
+      import :: c_int, c_ptr
+      type(c_ptr), value :: stream
+      integer(c_int) :: rc
+    end function c_fflush
+
     function c_strlen(text) bind(c, name="strlen") result(length)
       import :: c_ptr, c_size_t
       type(c_ptr), value :: text
@@ -210,15 +251,15 @@ contains
     seconds = real(ts%tv_sec, real64) + real(ts%tv_nsec, real64) * 1.0e-9_real64
   end function monotonic_seconds
 
-  subroutine get_current_errno(err)
-    integer(c_int), intent(out) :: err
+  function current_errno() result(err)
+    integer :: err
     type(c_ptr) :: ptr
-    integer(c_int), pointer :: err_ptr
+    integer(c_int), pointer :: err_value
 
     ptr = c_errno_location()
-    call c_f_pointer(ptr, err_ptr)
-    err = err_ptr
-  end subroutine get_current_errno
+    call c_f_pointer(ptr, err_value)
+    err = int(err_value)
+  end function current_errno
 
   subroutine to_c_string(text, buffer)
     character(len=*), intent(in) :: text
@@ -232,6 +273,17 @@ contains
     end do
     buffer(n + 1) = c_null_char
   end subroutine to_c_string
+
+  function path_exists(path) result(exists)
+    character(len=*), intent(in) :: path
+    logical :: exists
+    character(kind=c_char), allocatable :: c_path(:)
+    integer(c_int) :: rc
+
+    call to_c_string(path, c_path)
+    rc = c_access(c_path, 0_c_int)
+    exists = rc == 0_c_int
+  end function path_exists
 
   function errno_text(err) result(text)
     integer, intent(in) :: err
@@ -520,7 +572,7 @@ contains
     do
        rc = c_wait4(pid, wait_status, wait_options, usage)
        if (rc /= -1_c_int) exit
-       call get_current_errno(wait_errno)
+       wait_errno = current_errno()
        if (wait_errno == errno_eintr) cycle
        exit
     end do

@@ -1,6 +1,5 @@
 module cli_mod
   use, intrinsic :: iso_fortran_env, only: int64, real64
-  use, intrinsic :: iso_c_binding, only: c_char, c_int, c_null_char
   use tokenizer_mod, only: string_t, tokenize
   use parameters_mod, only: parameter_value_t, split_parameter_list, &
        substitute_parameters, parameter_unused_suffix, duplicate_parameter_names, &
@@ -10,6 +9,7 @@ module cli_mod
   use metrics_mod, only: metric_wall_clock, metric_memory_peak_resident, &
        metric_selection_t, parse_metrics_selection, platform_linux, &
        metric_ensure_available
+  use posix_mod, only: path_exists
   implicit none
   private
   public :: command_t, cli_options_t, parse_cli, parse_integer, parse_float_value, &
@@ -27,14 +27,6 @@ module cli_mod
                         output_style_nocolor = 3, output_style_color = 4, &
                         output_style_none = 5
 
-  interface
-    function c_access(path, mode) bind(c, name="access") result(rc)
-      import :: c_char, c_int
-      character(kind=c_char), intent(in) :: path(*)
-      integer(c_int), value :: mode
-      integer(c_int) :: rc
-    end function c_access
-  end interface
   integer, parameter :: failure_mode_raise = 0
   integer, parameter :: failure_mode_all_nonzero = 1
   integer, parameter :: failure_mode_codes = 2
@@ -2291,23 +2283,6 @@ contains
          policy%path = value_in
       end if
     end subroutine parse_output_policy
-
-    function path_exists(path) result(exists)
-      character(len=*), intent(in) :: path
-      logical :: exists
-      character(kind=c_char), allocatable :: c_path(:)
-      integer :: i, n
-      integer(c_int) :: rc
-
-      n = len(path)
-      allocate(c_path(n + 1))
-      do i = 1, n
-         c_path(i) = path(i:i)
-      end do
-      c_path(n + 1) = c_null_char
-      rc = c_access(c_path, 0_c_int)
-      exists = rc == 0_c_int
-    end function path_exists
 
     subroutine emit_entry(cmd_text, params_in, target)
       character(len=*), intent(in) :: cmd_text
