@@ -1424,10 +1424,52 @@ pre-change report. This increment changes no CLI, console report, export byte,
 diagnostic, exit-status, or platform behavior. No size, speed, or memory claim
 is made.
 
-Remaining code-overhaul candidates, in proposed order:
+The phase 2b code-overhaul increment decomposes `parse_cli` in `src/cli.f90`.
+At baseline `75edf7463fc4e17372f2d4676c8f6dd7fb4745d0`, `parse_cli` spans
+`src/cli.f90:315-2409`; its body before the internal `contains` block is
+`src/cli.f90:315-1733` (1,419 lines), and the 37 existing internal helpers
+occupy `src/cli.f90:1737-2407` (671 lines) and are unchanged in name,
+signature, and behavior. The new orchestration body before `contains` is
+`src/cli.f90:315-484` (170 lines), with executable statements at
+`src/cli.f90:373-483` (111 lines). The new internal phase helpers use host
+association and add no module, derived type, public symbol, or state field:
+`scan_arguments` (`src/cli.f90:1159-1209`, 51 lines), `parse_long_option`
+(`src/cli.f90:1211-1701`, 491 lines), `parse_short_option`
+(`src/cli.f90:1703-2039`, 337 lines), `validate_options`
+(`src/cli.f90:2041-2174`, 134 lines), `expand_commands`
+(`src/cli.f90:2176-2295`, 120 lines), `apply_command_options`
+(`src/cli.f90:2297-2424`, 128 lines), and `finalize_options`
+(`src/cli.f90:2426-2452`, 27 lines).
 
-1. Decompose the monolithic `parse_cli` in `src/cli.f90`.
-2. Decompose the `render_report` body in `src/report.f90` and the benchmark
+Early error exits within a phase return after setting nonzero `status` and
+`message`, and `parse_cli` returns immediately after the phase call. `--help`,
+`--version`, `-h`, and `-V` set a stop flag without incrementing the option
+index, so `parse_cli` runs the existing `conflict_pending` check before the
+help/version check in the original order. The option index increments once after
+each long or short option handler; separate-value consumption and the
+`--reference` branch keep their existing increments. `skip_usage` resets each
+iteration, conflict-field update order and usage-token order are unchanged, and
+the Cartesian-product loop `exit` is unchanged.
+
+The gate `make clean && make build && make test` exited 0 in 53.69 s with zero
+compiler diagnostics. The production binary `bin/hyperfart` is 394,184 bytes,
+sha256 `15cf00d5bcd3ca43a4111625c01ab0f50b85896fdcc750f64b974421719518cd`,
+stripped, and `--version` prints `hyperfart 0.1.0`. The regenerated
+`bench/differential-linux-x86_64.json` (generated 2026-12-20T23:10:45Z, sha256
+`60eb8482f9599f6c4a9f725a5c88d9c89683ea9e383c1e3145f3b3e1caed4d77`) records the
+candidate size 394,184 bytes and sha256
+`15cf00d5bcd3ca43a4111625c01ab0f50b85896fdcc750f64b974421719518cd`, keeps the
+reference metadata at commit `c5161524980522320c7d3425e714cc0965a869a5`, size
+1,390,536 bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, and version
+`hyperfine 2.0.0`, and preserves 307 probes with 220 match, 83 diverge, 4
+unavailable, 0 nondeterministic, and 0 per-probe status differences from the
+pre-change report. No CLI, console, export, diagnostic, exit-status, or platform
+behavior changed. No size, speed, or memory claim is made.
+
+Remaining code-overhaul candidate:
+
+1. Decompose the `render_report` body in `src/report.f90` and the benchmark
    loop in `src/main.f90`.
 
 ## Documentation and project-statement increment
@@ -1730,9 +1772,9 @@ Remaining goal phases, in proposed order:
    `bench/baseline-linux-x86_64.py`. Results are measurements under the stated
    conditions; unmeasured size, speed, or memory claims stay goals or
    hypotheses.
-2. **Code-overhaul candidates.** Complete the two remaining items in the
-   [Code overhaul](#code-overhaul) list: `parse_cli` decomposition and
-   `render_report` plus main-loop decomposition.
+2. **Code-overhaul candidate.** Complete the remaining item in the
+   [Code overhaul](#code-overhaul) list: `render_report` plus main-loop
+   decomposition.
 3. **Verification and CI cleanup.** Review the CI workflow and test gates,
    keep documentation links, anchors, and option lists checked against
    `--help` and the differential report, and schedule refreshes of the
@@ -2700,8 +2742,8 @@ files.
 
 Remaining tracked candidates and limits: tool-specific peak RSS measurement
 using a lower-resident spawner or documented external sampling; tool-only CPU
-separation from reaped benchmark children; the two remaining code-overhaul
-candidates listed under [Code overhaul](#code-overhaul); verification and CI cleanup,
+separation from reaped benchmark children; the remaining code-overhaul
+candidate listed under [Code overhaul](#code-overhaul); verification and CI cleanup,
 including scheduled differential report refreshes; macOS reference parity,
 which remains unprobed because no macOS reference build was run; and
 permission-denied counter probing, which remains unprobed because changing
