@@ -4,21 +4,29 @@ program hyperfart
   use tokenizer_mod, only: string_t
   use cli_mod, only: cli_options_t, command_t, parse_cli, parse_float_value, &
                      usage_text, clamp_adjusted_time, failure_mode_all_nonzero, &
-                     failure_mode_codes, output_null
-  use environment_mod, only: env_assignment_t
+                     failure_mode_codes, output_null, output_inherit, &
+                     output_style_full, output_style_color, output_style_none, &
+                     resolve_output_style, warning_colors_enabled
+  use environment_mod, only: env_assignment_t, shell_quote
   use shell_syntax_mod, only: starts_with_assignment, first_unquoted_operator
   use posix_mod, only: monotonic_seconds, prepared_command_t, prepare_command, &
                        run_prepared_command, release_command, terminate_process, &
                        get_process_environment, set_process_environment, &
-                       unset_process_environment, platform_kind
+                       unset_process_environment, platform_kind, &
+                       stdout_is_tty, stdout_width
   use statistics_mod, only: mean, median, sample_stddev, minimum_value, maximum_value, &
                             mean_ci95, cohens_d
-  use outliers_mod, only: count_outliers
+  use outliers_mod, only: count_outliers, is_initial_outlier
   use metrics_mod, only: metric_count, metric_wall_clock, metric_cpu, metric_user, &
                          metric_system, metric_memory_peak_resident, metric_cpu_cycles, &
                          metric_branch_misses, metric_selection_t, &
                          check_metric_availability
-  use report_mod, only: command_result_t, env_pair_t, print_result
+  use report_mod, only: command_result_t, env_pair_t, render_report, &
+                        write_report_text, warning_fast_shell_message, &
+                        warning_ignored_failure_message, &
+                        warning_initial_outlier_message, format_warning_line, &
+                        should_warn_fast_shell, should_warn_ignored_failure, &
+                        compact_width_threshold
   use export_mod, only: write_json_export, write_csv_export, write_markdown_export, &
                         write_asciidoc_export, write_orgmode_export, &
                         create_export_file, current_epoch
@@ -78,6 +86,16 @@ program hyperfart
   integer :: env_index
   integer :: child_exit_code, stored_code, ignored_failures, primary_metric
   logical :: child_signaled
+  integer :: style_option, report_status, width_value
+  integer :: warmup_ignored_failures
+  logical :: style_enabled, color_enabled, warning_color_enabled, compact_report
+  logical :: stdout_tty, width_ok, any_inherit_output, term_present, no_color_present
+  logical :: clicolor_present, clicolor_force_present
+  logical :: wall_selected, warn_fast, warn_ignored, warn_outlier, initial_outlier
+  character(len=:), allocatable :: style_raw, term_value, no_color_value
+  character(len=:), allocatable :: clicolor_value, clicolor_force_value
+  character(len=:), allocatable :: report_text, report_message
+  real(real64) :: min_wall
 
   argc = command_argument_count()
   allocate(raw_args(argc))
@@ -103,6 +121,37 @@ program hyperfart
      flush(output_unit)
      call terminate_process(0)
   end if
+
+  stdout_tty = stdout_is_tty()
+  width_ok = .false.
+  width_value = 0
+  if (stdout_tty) width_value = stdout_width(width_ok)
+  compact_report = stdout_tty .and. width_ok .and. &
+       width_value < compact_width_threshold
+  any_inherit_output = .false.
+  do cmd_index = 1, size(opts%commands)
+     if (opts%commands(cmd_index)%output_policy == output_inherit) &
+          any_inherit_output = .true.
+  end do
+  call get_process_environment('TERM', term_value, term_present)
+  call get_process_environment('NO_COLOR', no_color_value, no_color_present)
+  call get_process_environment('CLICOLOR', clicolor_value, clicolor_present)
+  call get_process_environment('CLICOLOR_FORCE', clicolor_force_value, &
+                               clicolor_force_present)
+  if (allocated(opts%style)) then
+     style_raw = opts%style
+  else
+     style_raw = ''
+  end if
+  style_option = resolve_output_style(style_raw, opts%style_given, stdout_tty, &
+       any_inherit_output, term_present, term_value, no_color_present, &
+       no_color_value)
+  style_enabled = style_option /= output_style_none
+  color_enabled = style_option == output_style_full .or. &
+       style_option == output_style_color
+  warning_color_enabled = warning_colors_enabled(style_option, stdout_tty, &
+       clicolor_present, clicolor_value, clicolor_force_present, &
+       clicolor_force_value, no_color_present)
 
   if (.not. opts%shell_mode .and. .not. opts%shell_explicit .and. &
       .not. opts%debug_mode) then
@@ -171,17 +220,6 @@ program hyperfart
            call exit_with_error('Can not execute empty command', 1)
         end if
      end do
-  end if
-
-  if (opts%runs_explicit .and. opts%runs < 10_int64) then
-     if (opts%runs == 1_int64) then
-        write(error_unit, '(A,I0,A)') 'hyperfart: warning: only ', opts%runs, &
-             ' recorded run; outlier detection may be unreliable below 10 runs'
-     else
-        write(error_unit, '(A,I0,A)') 'hyperfart: warning: only ', opts%runs, &
-             ' recorded runs; outlier detection may be unreliable below 10 runs'
-     end if
-     flush(error_unit)
   end if
 
   start_epoch = current_epoch()
@@ -283,6 +321,7 @@ program hyperfart
         end if
      end if
 
+     warmup_ignored_failures = 0
      do run_index = 1, opts%warmup
         call set_iteration(run_index - 1, .true.)
         if (has_prepare) then
@@ -303,6 +342,7 @@ program hyperfart
                                     child_valid, child_exit_code, child_signaled, &
                                     warmup_when(run_index - 1), accepted_failure, &
                                     stored_code)
+           if (accepted_failure) warmup_ignored_failures = warmup_ignored_failures + 1
         end if
         if (has_conclude) then
            if (opts%debug_mode) then
@@ -568,9 +608,68 @@ program hyperfart
                       results(1)%metrics(primary_metric)%samples, &
                       results(cmd_index)%effect_size, results(cmd_index)%effect_valid)
      end if
-     call print_result(results(cmd_index), output_unit, opts%metric_selection, &
-                       cmd_index, opts%skip_unavailable_metrics)
-     flush(output_unit)
+     if (style_enabled) then
+        if (cmd_index > 1) then
+           call render_report(results(cmd_index), report_text, &
+                selection=opts%metric_selection, index=cmd_index, &
+                reference=results(1), skip_unavailable=opts%skip_unavailable_metrics, &
+                color_enabled=color_enabled, compact=compact_report, &
+                include_separator=.false., status=report_status, &
+                message=report_message)
+        else
+           call render_report(results(cmd_index), report_text, &
+                selection=opts%metric_selection, index=cmd_index, &
+                skip_unavailable=opts%skip_unavailable_metrics, &
+                color_enabled=color_enabled, compact=compact_report, &
+                include_separator=.false., status=report_status, &
+                message=report_message)
+        end if
+        if (report_status /= 0) call exit_with_error(report_message, 1)
+        call write_report_text(output_unit, report_text)
+        flush(output_unit)
+     end if
+
+     min_wall = huge(1.0_real64)
+     do run_index = 1, size(results(cmd_index)%metrics(metric_wall_clock)%samples)
+        min_wall = min(min_wall, &
+             results(cmd_index)%metrics(metric_wall_clock)%samples(run_index))
+     end do
+     wall_selected = .false.
+     do metric_index = 1, size(opts%metric_selection)
+        if (opts%metric_selection(metric_index)%metric == metric_wall_clock) &
+             wall_selected = .true.
+     end do
+     warn_fast = should_warn_fast_shell(wall_selected, opts%shell_mode, &
+          opts%debug_mode, min_wall)
+     warn_ignored = should_warn_ignored_failure(ignored_failures, &
+          warmup_ignored_failures)
+     initial_outlier = is_initial_outlier( &
+          results(cmd_index)%metrics(primary_metric)%samples)
+     warn_outlier = initial_outlier
+     if (warn_fast .or. warn_ignored .or. warn_outlier) then
+        write(error_unit, '(A)') ' '
+        if (warn_fast) then
+           write(error_unit, '(A)') format_warning_line( &
+                warning_fast_shell_message(), warning_color_enabled)
+        end if
+        if (warn_ignored) then
+           write(error_unit, '(A)') format_warning_line( &
+                warning_ignored_failure_message(), warning_color_enabled)
+        end if
+        if (warn_outlier) then
+           write(error_unit, '(A)') format_warning_line( &
+                warning_initial_outlier_message(opts%metric_selection(1), &
+                     results(cmd_index)%metrics(primary_metric)%samples(1), &
+                     opts%warmup > 0, opts%commands(cmd_index)%has_prepare), &
+                warning_color_enabled)
+        end if
+        flush(error_unit)
+     end if
+
+     if (style_enabled) then
+        write(output_unit, '(A)') ' '
+        flush(output_unit)
+     end if
 
      if (has_cleanup) then
         if (opts%debug_mode) then
@@ -588,17 +687,6 @@ program hyperfart
         if (has_cleanup) call release_command(prepared_cleanup)
      end if
      call restore_command_environment(saved_env)
-     if (ignored_failures > 0) then
-        if (ignored_failures == 1) then
-           write(error_unit, '(A)') "hyperfart: warning: ignored 1 failing run " // &
-                "for command '" // opts%commands(cmd_index)%display_text // "'"
-        else
-           write(error_unit, '(A,I0,A)') 'hyperfart: warning: ignored ', &
-                ignored_failures, " failing runs for command '" // &
-                opts%commands(cmd_index)%display_text // "'"
-        end if
-        flush(error_unit)
-     end if
      call write_export_set(cmd_index, .false.)
   end do
 
@@ -1103,7 +1191,7 @@ contains
     display = ''
     do k = 1, size(shell_argv)
        if (k > 1) display = display // ' '
-       display = display // shell_argv(k)%s
+       display = display // shell_quote(shell_argv(k)%s)
     end do
     call exit_with_error("Could not measure shell execution time. Make sure you can run '" // &
          display // ' -c ""''.', 1)

@@ -5,7 +5,10 @@ program test_cli
                      usage_text, clamp_adjusted_time, failure_mode_raise, &
                      failure_mode_all_nonzero, failure_mode_codes, &
                      input_null, input_file, output_null, output_pipe, &
-                     output_inherit, output_file
+                     output_inherit, output_file, output_style_basic, &
+                     output_style_full, output_style_nocolor, &
+                     output_style_color, output_style_none, &
+                     resolve_output_style, warning_colors_enabled
   use environment_mod, only: env_assignment_t
   use metrics_mod, only: metric_wall_clock, metric_cpu, metric_user, metric_system, &
                          metric_memory_peak_resident, metric_cpu_cycles, &
@@ -60,6 +63,8 @@ program test_cli
   call check_int(opts%metric_selection(2)%metric, metric_memory_peak_resident, &
                  'defaults: second metric memory')
   call check_false(opts%show_output, 'defaults: show_output false')
+  call check_false(opts%style_given, 'defaults: style not given')
+  call check_false(allocated(opts%style), 'defaults: style raw absent')
   call check_false(opts%skip_unavailable_metrics, 'defaults: skip_unavailable false')
   call check_true(allocated(opts%command_names), 'defaults: command_names allocated')
   call check_int(size(opts%command_names), 0, 'defaults: no command names')
@@ -1654,8 +1659,15 @@ program test_cli
   call check_true(index(usage_text(), '--output <WHERE>') < &
                   index(usage_text(), '--input <WHERE>'), &
                   'usage lists --output before --input')
-  call check_false(index(usage_text(), '--style') > 0, &
-                   'usage omits later --style')
+  call check_true(index(usage_text(), '--style <TYPE>') > 0, &
+                  'usage lists --style')
+  call check_true(index(usage_text(), '--ignore-failure[=<MODE>]') < &
+                  index(usage_text(), '--style <TYPE>') .and. &
+                  index(usage_text(), '--style <TYPE>') < &
+                  index(usage_text(), '--export-asciidoc <FILE>'), &
+                  'usage places --style between ignore-failure and export-asciidoc')
+  call check_true(index(usage_text(), 'Set output style type (default: auto).') > 0, &
+                  'usage includes style description')
   call check_true(index(usage_text(), '-m, --min-runs <NUM>') > 0, &
                   'usage lists --min-runs')
   call check_true(index(usage_text(), '-M, --max-runs <NUM>') > 0, &
@@ -1883,6 +1895,116 @@ program test_cli
                   arg('sleep 0.1')], opts, status, message)
   call check_int(status, 0, '--debug-mode skips pre-run counter availability')
 
+  call check_style_value('auto', 'style auto')
+  call check_style_value('basic', 'style basic')
+  call check_style_value('full', 'style full')
+  call check_style_value('nocolor', 'style nocolor')
+  call check_style_value('color', 'style color')
+  call check_style_value('none', 'style none')
+
+  call parse_cli([arg('--style')], opts, status, message)
+  call check_int(status, 2, 'missing --style value exits 2')
+  call check_true(index(message, "error: a value is required for '--style <TYPE>' " // &
+                  'but none was supplied') > 0, 'missing --style diagnostic')
+  call check_true(index(message, '  [possible values: auto, basic, full, nocolor, color, none]') > 0, &
+                  'missing --style possible values line')
+  call parse_cli([arg('--style='), arg('true')], opts, status, message)
+  call check_int(status, 2, 'empty --style= value exits 2')
+  call check_true(index(message, "error: a value is required for '--style <TYPE>' " // &
+                  'but none was supplied') > 0, 'empty --style= missing diagnostic')
+  call parse_cli([arg('--style'), arg('--runs'), arg('1'), arg('true')], opts, status, message)
+  call check_int(status, 2, '--style followed by --runs is missing value')
+  call check_true(index(message, "a value is required for '--style <TYPE>'") > 0, &
+                  '--style --runs missing wording')
+  call parse_cli([arg('--style'), arg('-r'), arg('1'), arg('true')], opts, status, message)
+  call check_int(status, 2, '--style followed by -r is missing value')
+  call check_true(index(message, "a value is required for '--style <TYPE>'") > 0, &
+                  '--style -r missing wording')
+
+  call parse_cli([arg('--style'), arg('foo'), arg('true')], opts, status, message)
+  call check_int(status, 2, 'invalid --style value exits 2')
+  call check_true(index(message, "error: invalid value 'foo' for '--style <TYPE>'") > 0, &
+                  'invalid --style value wording')
+  call check_true(index(message, '  [possible values: auto, basic, full, nocolor, color, none]') > 0, &
+                  'invalid --style possible values line')
+  call check_true(index(message, 'Usage:') == 0, 'invalid --style has no usage line')
+
+  call parse_cli([arg('--style'), arg('none'), arg('--style'), arg('basic'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 2, 'repeated --style exits 2')
+  call check_true(index(message, "error: the argument '--style <TYPE>' cannot be used multiple times") > 0, &
+                  'repeated --style wording')
+  call check_true(index(message, 'Usage: hyperfart [OPTIONS] <command>...') > 0, &
+                  'repeated --style usage identity')
+
+  call parse_cli([arg('--show-output'), arg('--style'), arg('none'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 2, '--show-output with --style exits 2')
+  call check_true(index(message, "the argument '--show-output' cannot be used with '--style <TYPE>'") > 0, &
+                  '--show-output first conflict wording')
+  call check_true(index(message, 'Usage: hyperfart --show-output <command>...') > 0, &
+                  '--show-output first conflict usage')
+  call parse_cli([arg('--style'), arg('none'), arg('--show-output'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 2, '--style with --show-output exits 2')
+  call check_true(index(message, "the argument '--style <TYPE>' cannot be used with '--show-output'") > 0, &
+                  '--style first conflict wording')
+  call check_true(index(message, 'Usage: hyperfart --style <TYPE> <command>...') > 0, &
+                  '--style first conflict usage')
+
+  call parse_cli([arg('--output'), arg('inherit'), arg('--style'), arg('none'), &
+                  arg('true')], opts, status, message)
+  call check_int(status, 0, '--output inherit with --style accepted')
+  call check_int(opts%commands(1)%output_policy, output_inherit, &
+                 '--output inherit keeps inherit policy with --style')
+  call check_char(opts%style, 'none', '--output inherit with --style stores style')
+
+  call check_int(resolve_output_style('basic', .true., .true., .false., .true., &
+       'xterm', .false., ''), output_style_basic, 'resolved explicit basic')
+  call check_int(resolve_output_style('full', .true., .true., .false., .true., &
+       'xterm', .false., ''), output_style_full, 'resolved explicit full')
+  call check_int(resolve_output_style('nocolor', .true., .true., .false., .true., &
+       'xterm', .false., ''), output_style_nocolor, 'resolved explicit nocolor')
+  call check_int(resolve_output_style('color', .true., .true., .false., .true., &
+       'xterm', .false., ''), output_style_color, 'resolved explicit color')
+  call check_int(resolve_output_style('none', .true., .true., .false., .true., &
+       'xterm', .false., ''), output_style_none, 'resolved explicit none')
+  call check_int(resolve_output_style('auto', .true., .false., .false., .true., &
+       'xterm', .false., ''), output_style_basic, 'auto non-tty resolves basic')
+  call check_int(resolve_output_style('', .false., .false., .false., .true., &
+       'xterm', .false., ''), output_style_basic, 'unset non-tty resolves basic')
+  call check_int(resolve_output_style('auto', .true., .true., .true., .true., &
+       'xterm', .false., ''), output_style_basic, 'auto inherit output resolves basic')
+  call check_int(resolve_output_style('auto', .true., .true., .false., .false., &
+       '', .false., ''), output_style_nocolor, 'auto tty unset TERM resolves nocolor')
+  call check_int(resolve_output_style('auto', .true., .true., .false., .true., &
+       'dumb', .false., ''), output_style_nocolor, 'auto tty TERM=dumb resolves nocolor')
+  call check_int(resolve_output_style('auto', .true., .true., .false., .true., &
+       'unknown', .false., ''), output_style_nocolor, 'auto tty TERM=unknown resolves nocolor')
+  call check_int(resolve_output_style('auto', .true., .true., .false., .true., &
+       'xterm', .true., '1'), output_style_nocolor, 'auto tty nonempty NO_COLOR resolves nocolor')
+  call check_int(resolve_output_style('auto', .true., .true., .false., .true., &
+       'xterm', .true., ''), output_style_full, 'auto tty empty NO_COLOR resolves full')
+  call check_int(resolve_output_style('auto', .true., .true., .false., .true., &
+       'xterm', .false., ''), output_style_full, 'auto tty TERM=xterm resolves full')
+
+  call check_true(warning_colors_enabled(output_style_full, .false., .false., '', &
+       .false., '', .false.), 'warning colors full non-tty')
+  call check_true(warning_colors_enabled(output_style_color, .false., .false., '', &
+       .false., '', .false.), 'warning colors color non-tty')
+  call check_true(.not. warning_colors_enabled(output_style_basic, .true., .false., '', &
+       .false., '', .false.), 'warning colors basic disabled')
+  call check_true(.not. warning_colors_enabled(output_style_nocolor, .true., .false., '', &
+       .false., '', .false.), 'warning colors nocolor disabled')
+  call check_true(.not. warning_colors_enabled(output_style_none, .false., .false., '', &
+       .false., '', .false.), 'warning colors none non-tty plain')
+  call check_true(warning_colors_enabled(output_style_none, .true., .false., '', &
+       .false., '', .false.), 'warning colors none tty colored')
+  call check_true(.not. warning_colors_enabled(output_style_none, .true., .false., '', &
+       .false., '', .true.), 'warning colors none tty NO_COLOR disables')
+  call check_true(warning_colors_enabled(output_style_none, .false., .false., '', &
+       .true., '1', .false.), 'warning colors none CLICOLOR_FORCE enables')
+
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, ' CLI assertion(s)'
      stop 1
@@ -1890,6 +2012,19 @@ program test_cli
   write(output_unit, '(A)') 'passed: CLI flag parsing'
 
 contains
+
+  subroutine check_style_value(value, label)
+    character(len=*), intent(in) :: value, label
+
+    call parse_cli([arg('--style'), arg(value), arg('true')], opts, status, message)
+    call check_int(status, 0, label // ' separate status 0')
+    call check_true(opts%style_given, label // ' separate given')
+    call check_char(opts%style, value, label // ' separate stored')
+    call parse_cli([arg('--style=' // value), arg('true')], opts, status, message)
+    call check_int(status, 0, label // ' equals status 0')
+    call check_true(opts%style_given, label // ' equals given')
+    call check_char(opts%style, value, label // ' equals stored')
+  end subroutine check_style_value
 
   subroutine check_env(assignments, name, expected, label)
     type(env_assignment_t), intent(in) :: assignments(:)

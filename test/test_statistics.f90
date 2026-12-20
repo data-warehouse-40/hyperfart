@@ -2,7 +2,7 @@ program test_statistics
   use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit, error_unit
   use statistics_mod, only: mean, median, sample_stddev, minimum_value, maximum_value, &
                             t_critical_95, mean_ci95, cohens_d
-  use outliers_mod, only: count_outliers, outlier_threshold
+  use outliers_mod, only: count_outliers, outlier_threshold, is_initial_outlier
   implicit none
 
   real(real64), parameter :: t_table(30) = [ &
@@ -106,6 +106,17 @@ program test_statistics
   sample(8:9) = 100.0_real64
   call check_int(count_outliers(sample), 2, 'outliers [10]*7 + [100, 100] = 2')
 
+  call check_true(is_initial_outlier([4.0_real64, 0.0_real64, 0.2_real64, -0.2_real64]), &
+                  'initial outlier detects positive first score above threshold')
+  call check_true(.not. is_initial_outlier([-0.2_real64, 0.0_real64, 0.2_real64, 4.0_real64]), &
+                  'initial outlier ignores negative first score')
+  call check_true(.not. is_initial_outlier([0.09_real64, 0.10_real64, 0.14_real64]), &
+                  'initial outlier ignores non-outlier first sample')
+  call check_true(.not. is_initial_outlier([5.0_real64]), &
+                  'initial outlier false for single sample')
+  call check_true(is_initial_outlier([10.0_real64, 1.0_real64, 1.0_real64, 1.0_real64]), &
+                  'initial outlier true for high first value with zero MAD')
+
   do df = 1, 30
      write(table_label, '(A,I0)') 't critical table df ', df
      call check_close(t_critical_95(df), t_table(df), 1.0e-12_real64, trim(table_label))
@@ -149,6 +160,12 @@ program test_statistics
   call check_true(valid, "Cohen's d reversed fixture valid")
   call check_close(d_value, -expected_d, 1.0e-9_real64, &
                    "Cohen's d negative when sample is faster")
+
+  call cohens_d([1.0_real64, 2.0_real64, 3.0_real64], &
+                [1.0_real64, 2.0_real64, 3.0_real64], d_value, valid)
+  call check_true(valid, "Cohen's d identical samples valid")
+  call check_close(d_value, 0.0_real64, 1.0e-12_real64, &
+                   "Cohen's d identical samples zero")
 
   call cohens_d([2.0_real64], [0.09_real64, 0.10_real64, 0.14_real64], d_value, valid)
   call check_true(.not. valid, "Cohen's d sample size 1 invalid")

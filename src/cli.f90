@@ -15,11 +15,17 @@ module cli_mod
   public :: command_t, cli_options_t, parse_cli, parse_integer, parse_float_value, &
             usage_text, clamp_adjusted_time, failure_mode_raise, &
             failure_mode_all_nonzero, failure_mode_codes, input_null, input_file, &
-            output_null, output_pipe, output_inherit, output_file
+            output_null, output_pipe, output_inherit, output_file, &
+            output_style_basic, output_style_full, output_style_nocolor, &
+            output_style_color, output_style_none, style_possible_values, &
+            resolve_output_style, warning_colors_enabled
 
   integer, parameter :: input_null = 0, input_file = 1
   integer, parameter :: output_null = 0, output_pipe = 1, output_inherit = 2, &
                         output_file = 3
+  integer, parameter :: output_style_basic = 1, output_style_full = 2, &
+                        output_style_nocolor = 3, output_style_color = 4, &
+                        output_style_none = 5
 
   interface
     function c_access(path, mode) bind(c, name="access") result(rc)
@@ -93,6 +99,8 @@ module cli_mod
     type(metric_selection_t), allocatable :: metric_selection(:)
     type(string_t), allocatable :: command_names(:)
     logical :: show_output = .false.
+    logical :: style_given = .false.
+    character(len=:), allocatable :: style
     logical :: skip_unavailable_metrics = .false.
     integer :: input_policy = input_null
     character(len=:), allocatable :: input_path
@@ -118,6 +126,97 @@ contains
     adjusted = raw_elapsed - shell_startup
     if (adjusted < 0.0_real64) adjusted = 0.0_real64
   end function clamp_adjusted_time
+
+  pure function style_possible_values() result(text)
+    character(len=:), allocatable :: text
+    text = '  [possible values: auto, basic, full, nocolor, color, none]'
+  end function style_possible_values
+
+  pure function resolve_output_style(style_raw, style_given, stdout_is_tty, &
+       any_inherit_output, term_present, term_value, no_color_present, &
+       no_color_value) result(style)
+    character(len=*), intent(in) :: style_raw, term_value, no_color_value
+    logical, intent(in) :: style_given, stdout_is_tty, any_inherit_output
+    logical, intent(in) :: term_present, no_color_present
+    integer :: style
+    logical :: automatic
+
+    automatic = .false.
+    style = output_style_basic
+    if (style_given) then
+       select case (style_raw)
+       case ('basic')
+          style = output_style_basic
+       case ('full')
+          style = output_style_full
+       case ('nocolor')
+          style = output_style_nocolor
+       case ('color')
+          style = output_style_color
+       case ('none')
+          style = output_style_none
+       case default
+          automatic = .true.
+       end select
+    else
+       automatic = .true.
+    end if
+    if (.not. automatic) return
+    if (.not. stdout_is_tty .or. any_inherit_output) then
+       style = output_style_basic
+    else if ((.not. term_present) .or. term_value == 'unknown' .or. &
+             term_value == 'dumb' .or. &
+             (no_color_present .and. len(no_color_value) > 0)) then
+       style = output_style_nocolor
+    else
+       style = output_style_full
+    end if
+  end function resolve_output_style
+
+  pure function warning_colors_enabled(style, stdout_is_tty, clicolor_present, &
+       clicolor_value, clicolor_force_present, clicolor_force_value, &
+       no_color_present) result(enabled)
+    integer, intent(in) :: style
+    logical, intent(in) :: stdout_is_tty
+    logical, intent(in) :: clicolor_present, clicolor_force_present, no_color_present
+    character(len=*), intent(in) :: clicolor_value, clicolor_force_value
+    logical :: enabled, clicolor, forced_true, forced_false
+
+    select case (style)
+    case (output_style_full, output_style_color)
+       enabled = .true.
+       return
+    case (output_style_basic, output_style_nocolor)
+       enabled = .false.
+       return
+    end select
+
+    clicolor = .true.
+    if (clicolor_present) then
+       if (clicolor_value == '0') clicolor = .false.
+    end if
+    clicolor = clicolor .and. stdout_is_tty
+    forced_true = .false.
+    forced_false = .false.
+    if (clicolor_force_present) then
+       if (clicolor_force_value /= '0') forced_true = .true.
+    end if
+    if (.not. forced_true .and. no_color_present) forced_false = .true.
+    if (forced_true) then
+       enabled = .true.
+    else if (forced_false) then
+       enabled = .false.
+    else
+       enabled = clicolor
+    end if
+  end function warning_colors_enabled
+
+  pure function valid_style_value(value) result(valid)
+    character(len=*), intent(in) :: value
+    logical :: valid
+    valid = value == 'auto' .or. value == 'basic' .or. value == 'full' .or. &
+            value == 'nocolor' .or. value == 'color' .or. value == 'none'
+  end function valid_style_value
 
   pure function starts_with(text, prefix) result(res)
     character(len=*), intent(in) :: text, prefix
@@ -192,6 +291,8 @@ contains
        token = '--shell <SHELL>'
     case ('--ignore-failure')
        token = '--ignore-failure[=<MODE>]'
+    case ('--style')
+       token = '--style <TYPE>'
     case ('--export-asciidoc')
        token = '--export-asciidoc <FILE>'
     case ('--export-csv')
@@ -270,7 +371,7 @@ contains
     logical :: setup_set, cleanup_set, metrics_set, metric_available
     logical :: runs_set, min_runs_option_set, max_runs_option_set
     logical :: min_time_set, min_time_ok
-    logical :: warmup_set, show_output_set
+    logical :: warmup_set, show_output_set, style_set
     logical :: export_asciidoc_set, export_json_set, export_csv_set, &
                export_markdown_set, export_orgmode_set
     logical :: shell_value_set, option_terminator, conflict_pending
@@ -294,6 +395,7 @@ contains
     opts%shell_explicit = .false.
     opts%failure_mode = failure_mode_raise
     opts%show_output = .false.
+    opts%style_given = .false.
     opts%skip_unavailable_metrics = .false.
     opts%input_policy = input_null
     if (present(platform_kind_in)) then
@@ -328,6 +430,7 @@ contains
     min_time_raw = ''
     warmup_set = .false.
     show_output_set = .false.
+    style_set = .false.
     input_set = .false.
     input_value = ''
     export_asciidoc_set = .false.
@@ -458,6 +561,14 @@ contains
                 if (.not. conflict_pending) then
                    conflict_pending = .true.
                    conflict_first = '--output <WHERE>'
+                   conflict_second = '--show-output'
+                end if
+                skip_usage = .true.
+             end if
+             if (style_set) then
+                if (.not. conflict_pending) then
+                   conflict_pending = .true.
+                   conflict_first = '--style <TYPE>'
                    conflict_second = '--show-output'
                 end if
                 skip_usage = .true.
@@ -684,6 +795,38 @@ contains
              command_name_count = command_name_count + 1
              command_name_values(command_name_count)%s = value
              call add_usage('--command-name <NAME>')
+
+          case ('--style')
+             call next_value('--style <TYPE>', has_eq, eq_value, value, ok_value, &
+                             style_possible_values())
+             if (.not. ok_value) return
+             if (style_set) then
+                call fail_repeated('--style <TYPE>')
+                return
+             end if
+             if (len(value) == 0) then
+                call fail_style_parse("a value is required for '--style <TYPE>' " // &
+                     'but none was supplied')
+                return
+             end if
+             if (.not. valid_style_value(value)) then
+                call fail_style_parse("invalid value '" // value // &
+                     "' for '--style <TYPE>'")
+                return
+             end if
+             style_set = .true.
+             opts%style_given = .true.
+             allocate(character(len=len(value)) :: opts%style)
+             opts%style = value
+             if (show_output_set) then
+                if (.not. conflict_pending) then
+                   conflict_pending = .true.
+                   conflict_first = '--show-output'
+                   conflict_second = '--style <TYPE>'
+                end if
+                skip_usage = .true.
+             end if
+             if (.not. skip_usage) call add_usage('--style <TYPE>')
 
           case ('--export-asciidoc', '--export-json', '--export-csv', &
                 '--export-markdown', '--export-orgmode')
@@ -1656,11 +1799,29 @@ contains
       message = msg
     end subroutine fail_validation
 
-    subroutine fail_missing_value(canonical)
+    subroutine fail_missing_value(canonical, possible_values)
       character(len=*), intent(in) :: canonical
-      call fail_parse("a value is required for '" // canonical // &
-           "' but none was supplied", '')
+      character(len=*), intent(in), optional :: possible_values
+      character(len=1), parameter :: nl = achar(10)
+
+      if (present(possible_values)) then
+         status = 2
+         message = 'error: a value is required for ''' // canonical // &
+              ''' but none was supplied' // nl // possible_values // nl // nl // &
+              "For more information, try '--help'."
+      else
+         call fail_parse("a value is required for '" // canonical // &
+              "' but none was supplied", '')
+      end if
     end subroutine fail_missing_value
+
+    subroutine fail_style_parse(msg)
+      character(len=*), intent(in) :: msg
+      character(len=1), parameter :: nl = achar(10)
+      status = 2
+      message = 'error: ' // msg // nl // style_possible_values() // nl // nl // &
+           "For more information, try '--help'."
+    end subroutine fail_style_parse
 
     subroutine fail_invalid_value(canonical, bad_value, reason)
       character(len=*), intent(in) :: canonical, bad_value, reason
@@ -1780,7 +1941,7 @@ contains
                '--setup', '--prepare', '--conclude', '--cleanup', &
                '--command-name', '--export-asciidoc', '--export-json', &
                '--export-csv', '--export-markdown', '--export-orgmode', &
-               '--ignore-failure', '--shell', &
+               '--ignore-failure', '--style', '--shell', &
                '--parameter-scan', '--parameter-step-size', '--parameter-list', &
                '--output', '--input', '--min-benchmarking-time', '--debug-mode')
             known = .true.
@@ -1804,13 +1965,13 @@ contains
       character(len=1), parameter :: nl = achar(10)
       character(len=:), allocatable :: suggestion, usage_line, msg
       integer :: k
-      character(len=24), parameter :: long_names(20) = [character(len=24) :: &
+      character(len=24), parameter :: long_names(21) = [character(len=24) :: &
            '--runs', '--warmup', '--min-runs', '--max-runs', '--metrics', &
            '--env', '--setup', '--prepare', '--conclude', '--cleanup', &
            '--parameter-scan', '--parameter-list', '--command-name', &
            '--export-asciidoc', '--export-json', '--export-orgmode', &
-           '--output', '--input', '--min-benchmarking-time', '--debug-mode']
-      ! Later increments add --style to the accepted option set and help text.
+           '--output', '--input', '--min-benchmarking-time', '--debug-mode', &
+           '--style']
 
       suggestion = ''
       if (len(token) > 2) then
@@ -1842,11 +2003,13 @@ contains
       end if
     end subroutine fail_unexpected
 
-    subroutine next_value(canonical, attached_present, attached_value, value_out, ok)
+    subroutine next_value(canonical, attached_present, attached_value, value_out, ok, &
+                          possible_values)
       character(len=*), intent(in) :: canonical, attached_value
       logical, intent(in) :: attached_present
       character(len=:), allocatable, intent(out) :: value_out
       logical, intent(out) :: ok
+      character(len=*), intent(in), optional :: possible_values
       character(len=:), allocatable :: next_token
 
       ok = .false.
@@ -1857,14 +2020,22 @@ contains
          return
       end if
       if (i >= nargs) then
-         call fail_missing_value(canonical)
+         if (present(possible_values)) then
+            call fail_missing_value(canonical, possible_values)
+         else
+            call fail_missing_value(canonical)
+         end if
          return
       end if
       next_token = args(i + 1)%s
       if (len(next_token) > 1) then
          if (next_token(1:1) == '-') then
             if (is_known_option_token(next_token)) then
-               call fail_missing_value(canonical)
+               if (present(possible_values)) then
+                  call fail_missing_value(canonical, possible_values)
+               else
+                  call fail_missing_value(canonical)
+               end if
             else
                call fail_unexpected(next_token)
             end if
@@ -2520,9 +2691,8 @@ contains
 
     nl = achar(10)
     ell = ellipsis_text()
-    ! This help lists only accepted options. Later increments add --style
-    ! around the export options. --min-benchmarking-time and --debug-mode
-    ! remain hidden.
+    ! This help lists only accepted options. --min-benchmarking-time and
+    ! --debug-mode remain hidden.
 
     text = 'A command-line benchmarking tool.' // nl // nl // &
          'Usage: hyperfart [OPTIONS] <command>...' // nl // nl // &
@@ -2627,6 +2797,13 @@ contains
          '          Ignore failures of the benchmarked programs. Without a value or with' // nl // &
          '          ''all-non-zero'', all non-zero exit codes are ignored. You can also provide' // nl // &
          '          a comma-separated list of exit codes to ignore (e.g., --ignore-failure=1,2).' // nl // &
+         '      --style <TYPE>' // nl // &
+         '          Set output style type (default: auto). Set this to ''basic'' to disable' // nl // &
+         '          output coloring and interactive elements. Set it to ''full'' to enable' // nl // &
+         '          all effects even if no interactive terminal was detected. Set this to' // nl // &
+         '          ''nocolor'' to keep the interactive output without any colors. Set this' // nl // &
+         '          to ''color'' to keep the colors without any interactive output. Set this' // nl // &
+         '          to ''none'' to disable all the output of the tool.' // nl // &
          '      --export-asciidoc <FILE>' // nl // &
          '          Export the primary metric summary statistics as an AsciiDoc table to' // nl // &
          '          the given FILE. The unit can be set with --metrics METRIC:UNIT.' // nl // &

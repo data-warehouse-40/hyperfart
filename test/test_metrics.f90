@@ -6,7 +6,7 @@ program test_metrics
                          metric_cache_misses, metric_branch_misses, metric_count, &
                          metric_selection_t, platform_linux, platform_macos, &
                          platform_other, parse_metrics_selection, parse_metric_unit, &
-                         metric_name, metric_label, metric_unit_symbol, metric_json_unit, &
+                         metric_name, metric_label, metric_export_label, metric_unit_symbol, metric_json_unit, &
                          metric_is_memory, metric_is_time, metric_is_counter, &
                          metric_direction, metric_unit_scale, metric_unit_scale_for, &
                          metric_unit_expected_text, metric_selection_symbol, &
@@ -57,10 +57,10 @@ contains
     call check_eq(metric_name(metric_memory_peak_resident), 'memory_peak_resident', &
                   'name memory')
     call check_eq(metric_label(metric_wall_clock), 'Wall Time', 'label wall')
-    call check_eq(metric_label(metric_cpu), 'CPU Time', 'label cpu')
-    call check_eq(metric_label(metric_user), 'User Time', 'label user')
-    call check_eq(metric_label(metric_system), 'System Time', 'label system')
-    call check_eq(metric_label(metric_memory_peak_resident), 'Memory Peak Resident', &
+    call check_eq(metric_label(metric_cpu), 'CPU time', 'label cpu')
+    call check_eq(metric_label(metric_user), 'User time', 'label user')
+    call check_eq(metric_label(metric_system), 'System time', 'label system')
+    call check_eq(metric_label(metric_memory_peak_resident), 'Memory', &
                   'label memory')
     call check_eq(metric_label(metric_cpu_cycles), 'CPU cycles', 'label cpu cycles')
     call check_eq(metric_label(metric_instructions), 'Instructions', 'label instructions')
@@ -69,6 +69,11 @@ contains
     call check_eq(metric_label(metric_cache_misses), 'Cache misses', 'label cache misses')
     call check_eq(metric_label(metric_branch_misses), 'Branch misses', &
                   'label branch misses')
+    call check_eq(metric_export_label(metric_cpu), metric_label(metric_cpu), &
+                  'export label cpu matches report label')
+    call check_eq(metric_export_label(metric_memory_peak_resident), &
+                  metric_label(metric_memory_peak_resident), &
+                  'export label memory matches report label')
     call check_eq(metric_unit_symbol(metric_wall_clock), 's', 'symbol wall')
     call check_eq(metric_unit_symbol(metric_memory_peak_resident), 'B', 'symbol memory')
     call check_eq(metric_unit_symbol(metric_cpu_cycles), 'count', 'symbol cpu cycles')
