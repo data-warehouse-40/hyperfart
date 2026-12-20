@@ -65,29 +65,45 @@ rc=$?
 check_eq "false command exit code" 1 "$rc"
 if [ -n "$err" ]; then pass "false command writes stderr"; else fail "false command writes stderr"; fi
 
-# successful benchmark: exit 0, report fields, mean in range
+# successful benchmark: exit 0, report heading, table, retained lines, mean in range
 out=$("$BIN" --runs 5 -w 1 'sleep 0.05' 2>/dev/null)
 rc=$?
 check_eq "benchmark exit code" 0 "$rc"
-case "$out" in
-    *"Command: sleep 0.05"*) pass "benchmark prints command line" ;;
-    *) fail "benchmark prints command line" ;;
-esac
-case "$out" in
-    *"Outliers:"*) pass "benchmark prints Outliers line" ;;
-    *) fail "benchmark prints Outliers line" ;;
-esac
-if printf '%s\n' "$out" | grep -Eq '^Mean \[s\]: [0-9]+\.[0-9]{6}$'; then
-    pass "benchmark Mean line has six decimals and a leading zero"
+if printf '%s\n' "$out" | grep -Fq 'Benchmark 1: sleep 0.05 (5 runs)'; then
+    pass "benchmark prints benchmark heading"
 else
-    fail "benchmark Mean line has six decimals and a leading zero"
+    fail "benchmark prints benchmark heading"
 fi
-if printf '%s\n' "$out" | grep -Eq '^Outliers: [0-9]+$'; then
-    pass "benchmark Outliers line is an integer"
+if printf '%s\n' "$out" | grep -Eq "^Outliers: Wall Time [0-9]+, Memory [0-9]+$"; then
+    pass "benchmark prints retained Outliers line with reference labels"
 else
-    fail "benchmark Outliers line is an integer"
+    fail "benchmark prints retained Outliers line with reference labels"
 fi
-mean=$(printf '%s\n' "$out" | awk -F': ' '/^Mean \[s\]:/ {print $2; exit}')
+if printf '%s\n' "$out" | grep -Eq '^Wall Time$|^Benchmark 1: sleep 0.05 \(5 runs\)$'; then
+    pass "benchmark prints table heading"
+else
+    fail "benchmark prints table heading"
+fi
+if printf '%s\n' "$out" | grep -Eq '^                mean     ±       σ          min     …     max$'; then
+    pass "benchmark prints reference table header"
+else
+    fail "benchmark prints reference table header"
+fi
+if printf '%s\n' "$out" | grep -Eq '^  Wall Time +[0-9]+\.[0-9] (ns|µs|ms|s|min|h) '; then
+    pass "benchmark wall table row has unit and precision"
+else
+    fail "benchmark wall table row has unit and precision"
+fi
+mean=$(printf '%s\n' "$out" | python3 -c '
+import re, sys
+unit = {"ns": 1e-9, "µs": 1e-6, "us": 1e-6, "ms": 1e-3, "s": 1.0, "min": 60.0, "h": 3600.0}
+for line in sys.stdin:
+    if line.startswith("  Wall Time"):
+        match = re.search(r"([0-9.]+)\s*(ns|µs|us|ms|s|min|h)\b", line)
+        if match:
+            print(float(match.group(1)) * unit[match.group(2)])
+        break
+')
 if awk -v m="$mean" 'BEGIN { exit !(m + 0 >= 0.045 && m + 0 <= 0.2) }'; then
     pass "benchmark mean in [0.045, 0.2] (mean=$mean)"
 else
@@ -98,9 +114,17 @@ fi
 out=$("$BIN" --runs 5 'sleep 0.05' 'sleep 0.10' 2>/dev/null)
 rc=$?
 check_eq "two-command exit code" 0 "$rc"
-means=$(printf '%s\n' "$out" | awk -F': ' '/^Mean \[s\]:/ {print $2}')
-first=$(printf '%s\n' "$means" | sed -n '1p')
-second=$(printf '%s\n' "$means" | sed -n '2p')
+set -- $(printf '%s\n' "$out" | python3 -c '
+import re, sys
+unit = {"ns": 1e-9, "µs": 1e-6, "us": 1e-6, "ms": 1e-3, "s": 1.0, "min": 60.0, "h": 3600.0}
+for line in sys.stdin:
+    if line.startswith("  Wall Time"):
+        match = re.search(r"([0-9.]+)\s*(ns|µs|us|ms|s|min|h)\b", line)
+        if match:
+            print(float(match.group(1)) * unit[match.group(2)])
+')
+first=${1:-0}
+second=${2:-0}
 if awk -v a="$first" -v b="$second" 'BEGIN { exit !(b + 0 > a + 0) }'; then
     pass "two-command second mean > first (first=$first second=$second)"
 else
@@ -185,10 +209,12 @@ export_out=$("$BIN" --runs 2 --warmup 1 \
     'sleep 0.01' 'sleep 0.02' 2>"$tmpdir/export.err")
 export_rc=$?
 check_eq "export two-command exit code" 0 "$export_rc"
-case "$export_out" in
-    *"Command: sleep 0.01"*"Command: sleep 0.02"*) pass "export report still printed" ;;
-    *) fail "export report still printed" ;;
-esac
+if printf '%s\n' "$export_out" | grep -Fq 'Benchmark 1: sleep 0.01 (2 runs)' && \
+   printf '%s\n' "$export_out" | grep -Fq 'Benchmark 2: sleep 0.02 (2 runs)'; then
+    pass "export report still printed"
+else
+    fail "export report still printed"
+fi
 
 if python3 - "$tmpdir/out.json" "$(uname -s)" "$(uname -m)" <<'PY'
 import datetime
@@ -760,7 +786,16 @@ fi
 shell_mean_out=$("$BIN" -S --runs 5 --warmup 1 'sleep 0.05 && sleep 0.05' 2>/dev/null)
 shell_mean_rc=$?
 check_eq "shell mode compound command exit code" 0 "$shell_mean_rc"
-shell_mean=$(printf '%s\n' "$shell_mean_out" | awk -F': ' '/^Mean \[s\]:/ {print $2; exit}')
+shell_mean=$(printf '%s\n' "$shell_mean_out" | python3 -c '
+import re, sys
+unit = {"ns": 1e-9, "µs": 1e-6, "us": 1e-6, "ms": 1e-3, "s": 1.0, "min": 60.0, "h": 3600.0}
+for line in sys.stdin:
+    if line.startswith("  Wall Time"):
+        match = re.search(r"([0-9.]+)\s*(ns|µs|us|ms|s|min|h)\b", line)
+        if match:
+            print(float(match.group(1)) * unit[match.group(2)])
+        break
+')
 shell_mean_max=0.2
 if [ "$(uname -s)" = Darwin ]; then
     # macOS shell startup and spawn overhead added about 0.12s on CI (mean 0.22s).
@@ -867,11 +902,12 @@ fi
 
 bad_shell_err=$("$BIN" --shell /nonexistent-shell --runs 1 true 2>&1 >/dev/null)
 bad_shell_rc=$?
-if [ "$bad_shell_rc" -eq 1 ] && \
-   printf '%s\n' "$bad_shell_err" | grep -Fq "Could not measure shell execution time. Make sure you can run '/nonexistent-shell -c"; then
-    pass "missing shell fails calibration with exit 1 and stderr"
+bad_shell_expected="Error: Could not measure shell execution time. Make sure you can run '/nonexistent-shell -c \"\"'."
+if [ "$bad_shell_rc" -eq 1 ] && [ "$bad_shell_err" = "$bad_shell_expected" ] && \
+   ! printf '%s\n' "$bad_shell_err" | grep -Fq 'warning'; then
+    pass "missing shell fails calibration with exit 1 and exact reference stderr"
 else
-    fail "missing shell fails calibration with exit 1 and stderr (exit $bad_shell_rc)"
+    fail "missing shell fails calibration with exit 1 and exact reference stderr (exit $bad_shell_rc)"
 fi
 
 missing_err=$("$BIN" -S --runs 1 '/nonexistent-command' 2>&1 >/dev/null)
@@ -1114,178 +1150,129 @@ if [ "$report_rc" -eq 0 ] && ! grep -Fq 'warning: only' "$report_err" && \
 import re
 import sys
 
-text = open(sys.argv[1]).read()
+text = open(sys.argv[1], encoding='utf-8').read()
 lines = text.splitlines()
-sections = []
-current = None
-for line in lines:
-    if line.startswith('Command: '):
-        current = {'command': line, 'lines': []}
-        sections.append(current)
-    elif current is None:
-        if line.strip():
-            raise SystemExit('report line before first Command: %r' % line)
-    else:
-        current['lines'].append(line)
-if len(sections) != 2:
-    raise SystemExit('expected 2 command sections, got %d' % len(sections))
-if [section['command'] for section in sections] != ['Command: sleep 0.02', 'Command: sleep 0.04']:
-    raise SystemExit('command section order differs: %r' % ([s['command'] for s in sections],))
-
-ci_re = re.compile(r'^95% CI \[s\]: ([-0-9]+\.[0-9]{6}) \.\. ([-0-9]+\.[0-9]{6})$')
-mean_re = re.compile(r'^Mean \[s\]: ([0-9]+\.[0-9]{6})$')
-effect_re = re.compile(r"^Effect size vs first \(Cohen's d\): ([+-][0-9]+\.[0-9]{2})$")
-int_re = re.compile(r'^(Mean|Std\. Dev\.|Median|Min|Max) \[B\]: ([0-9]+)$')
-
-def one_line(block, prefix, label):
-    matches = [line for line in block if line.startswith(prefix)]
-    if len(matches) != 1:
-        raise SystemExit('%s line count is %d' % (label, len(matches)))
-    return matches[0]
-
-for index, section in enumerate(sections, 1):
-    block = section['lines']
-    if 'Wall Time [s]:' not in block or 'Memory Peak Resident [B]:' not in block:
-        raise SystemExit('section %d missing metric heading' % index)
-    wall_start = block.index('Wall Time [s]:')
-    mem_start = block.index('Memory Peak Resident [B]:')
-    if wall_start >= mem_start:
-        raise SystemExit('section %d wall block is not before memory block' % index)
-    wall_lines = [line for line in block[wall_start + 1:mem_start] if line.strip()]
-    mem_lines = [line for line in block[mem_start + 1:] if line.strip()]
-    expected_wall = 7 + (1 if index > 1 else 0)
-    if len(wall_lines) != expected_wall:
-        raise SystemExit('section %d wall line count is %d' % (index, len(wall_lines)))
-    if len(mem_lines) != 6:
-        raise SystemExit('section %d memory line count is %d' % (index, len(mem_lines)))
-
-    ci_line = one_line(wall_lines, '95% CI [s]:', 'wall CI')
-    match = ci_re.match(ci_line)
+if any(line.startswith('Command: ') for line in lines):
+    raise SystemExit('legacy Command line remains in report')
+if any(line.startswith('Mean [') or line.startswith('Std. Dev. [') or
+       line.startswith('Median [') or line.startswith('Wall Time [') or
+       line.startswith('Memory Peak Resident [') for line in lines):
+    raise SystemExit('legacy block layout remains in report')
+titles = [line for line in lines if line.startswith('Benchmark ')]
+if titles != ['Benchmark 1: sleep 0.02 (10 runs)', 'Benchmark 2: sleep 0.04 (10 runs)']:
+    raise SystemExit('benchmark titles differ: %r' % (titles,))
+if not any(re.match(r'^  Wall Time\s+[0-9]+\.[0-9] (ns|µs|ms|s|min|h)\b', line) for line in lines):
+    raise SystemExit('missing wall table row')
+if not any(re.match(r'^  Memory\s+[0-9]+\.[0-9] (B|KiB|MiB|GiB|TiB)\b', line) for line in lines):
+    raise SystemExit('missing memory table row')
+if sum(line.startswith('  Wall Time') for line in lines) != 2:
+    raise SystemExit('expected two wall rows')
+if sum(line.startswith('  Memory') for line in lines) != 2:
+    raise SystemExit('expected two memory rows')
+headers = [line for line in lines if 'mean' in line and 'min' in line and 'max' in line]
+if len(headers) != 2 or any('\u00b1' not in line for line in headers):
+    raise SystemExit('table headers differ: %r' % (headers,))
+outliers = [line for line in lines if line.startswith('Outliers: ')]
+if len(outliers) != 2 or not all(
+        re.match(r'^Outliers: Wall Time [0-9]+, Memory [0-9]+$', line) for line in outliers):
+    raise SystemExit('retained outliers lines differ: %r' % (outliers,))
+ci_lines = [(i, line) for i, line in enumerate(lines) if line.startswith('95% CI ')]
+if len(ci_lines) != 2:
+    raise SystemExit('CI line count differs: %r' % (ci_lines,))
+unit_info = {"ns": 1e-9, "µs": 1e-6, "ms": 1e-3, "s": 1.0, "min": 60.0, "h": 3600.0}
+wall_rows = [line for line in lines if line.startswith('  Wall Time')]
+for index, (line_no, line) in enumerate(ci_lines):
+    match = re.match(r'^95% CI \[([^\]]+)\]: ([-0-9]+\.[0-9]{6}) \.\. ([-0-9]+\.[0-9]{6})$', line)
     if not match:
-        raise SystemExit('section %d CI format differs: %r' % (index, ci_line))
-    lower = float(match.group(1))
-    upper = float(match.group(2))
-    mean_line = one_line(wall_lines, 'Mean [s]:', 'wall Mean')
-    mean_match = mean_re.match(mean_line)
-    if not mean_match:
-        raise SystemExit('section %d Mean format differs' % index)
-    mean = float(mean_match.group(1))
-    if not (lower <= mean <= upper):
-        raise SystemExit('section %d CI does not bracket mean' % index)
-    if abs((lower + upper) / 2.0 - mean) > 2e-6:
-        raise SystemExit('section %d CI is not symmetric around mean' % index)
-    for prefix in ['Std. Dev. [s]:', 'Median [s]:', 'Min [s]:', 'Max [s]:']:
-        one_line(wall_lines, prefix, 'wall ' + prefix)
-    outliers_line = one_line(wall_lines, 'Outliers:', 'wall Outliers')
-    if not re.match(r'^Outliers: [0-9]+$', outliers_line):
-        raise SystemExit('wall Outliers format differs')
-    effects = [line for line in wall_lines if line.startswith("Effect size vs first (Cohen's d):")]
-    if index == 1:
-        if effects:
-            raise SystemExit('first section has an effect line')
-    else:
-        if len(effects) != 1:
-            raise SystemExit('second section effect line count is %d' % len(effects))
-        effect_match = effect_re.match(effects[0])
-        if not effect_match:
-            raise SystemExit('second section effect format differs: %r' % effects[0])
-        if float(effect_match.group(1)) <= 0:
-            raise SystemExit('second section effect is not positive: %r' % effects[0])
-
-    if any(line.startswith('95% CI') or line.startswith('Effect size') for line in mem_lines):
-        raise SystemExit('memory block has CI or effect line')
-    mem_mean_line = one_line(mem_lines, 'Mean [B]:', 'memory Mean')
-    mem_match = int_re.match(mem_mean_line)
-    if not mem_match or int(mem_match.group(2)) <= 0:
-        raise SystemExit('memory Mean format or positivity differs: %r' % mem_mean_line)
-    for prefix in ['Std. Dev. [B]:', 'Median [B]:', 'Min [B]:', 'Max [B]:']:
-        line = one_line(mem_lines, prefix, 'memory ' + prefix)
-        if not int_re.match(line):
-            raise SystemExit('memory value format differs: %r' % line)
-    outliers = one_line(mem_lines, 'Outliers:', 'memory Outliers')
-    if not re.match(r'^Outliers: [0-9]+$', outliers):
-        raise SystemExit('memory Outliers format differs: %r' % outliers)
+        raise SystemExit('CI format differs: %r' % line)
+    unit, lower, upper = match.group(1), float(match.group(2)), float(match.group(3))
+    if lower > upper:
+        raise SystemExit('CI lower exceeds upper: %r' % line)
+    row = wall_rows[index]
+    row_match = re.search(r'([0-9]+\.[0-9]+) (' + '|'.join(re.escape(u) for u in unit_info) + r')\b', row)
+    if not row_match or row_match.group(2) != unit:
+        raise SystemExit('CI unit does not match table row unit: %r vs %r' % (line, row))
+    table_value = float(row_match.group(1))
+    decimals = len(row_match.group(1).split('.')[1])
+    tolerance = 10.0 ** (-decimals)
+    midpoint = (lower + upper) / 2.0
+    if abs(midpoint - table_value) > tolerance + 1e-9:
+        raise SystemExit('CI midpoint does not bracket table mean: %r vs %r' % (line, row))
+effects = [(i, line) for i, line in enumerate(lines) if line.startswith("Effect size vs first (Cohen's d):")]
+if len(effects) != 1:
+    raise SystemExit('effect line count differs: %r' % (effects,))
+effect_match = re.match(r"^Effect size vs first \(Cohen's d\): (N/A|[+-][0-9]+\.[0-9]{2})$", effects[0][1])
+if not effect_match:
+    raise SystemExit('effect line format differs: %r' % (effects[0][1],))
+for i, line in enumerate(lines):
+    if line.startswith('Outliers: '):
+        if not lines[i + 1].startswith('95% CI '):
+            raise SystemExit('CI line does not immediately follow Outliers line')
+        following = lines[i + 2]
+        if following.startswith("Effect size") and following != effects[0][1]:
+            raise SystemExit('unexpected effect line after first command')
+if lines[effects[0][0] - 1] != ci_lines[1][1]:
+    raise SystemExit('effect line does not follow second CI line')
+if lines[-1] != ' ':
+    raise SystemExit('report does not end with reference separator line')
 PY
 then
-    pass "report CI and Cohen's d lines with 10 runs"
+    pass "report table, retained lines, and comparison columns with 10 runs"
 else
-    fail "report CI and Cohen's d lines with 10 runs (exit $report_rc)"
+    fail "report table, retained lines, and comparison columns with 10 runs (exit $report_rc)"
 fi
 
 low_out_file="$tmpdir/low.out"
 low_err="$tmpdir/low.err"
 "$BIN" --runs 1 'true' 'true' > "$low_out_file" 2> "$low_err"
 low_rc=$?
-if [ "$low_rc" -eq 0 ] && \
-   grep -Fq 'hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs' "$low_err" && \
-   [ "$(grep -c 'warning: only' "$low_err")" = "1" ] && \
+if [ "$low_rc" -eq 0 ] && [ ! -s "$low_err" ] && \
    python3 - "$low_out_file" <<'PY'
+import re
 import sys
 
-text = open(sys.argv[1]).read()
-lines = text.splitlines()
-sections = []
-current = None
-for line in lines:
-    if line.startswith('Command: '):
-        current = {'command': line, 'lines': []}
-        sections.append(current)
-    elif current is None:
-        if line.strip():
-            raise SystemExit('report line before first Command: %r' % line)
-    else:
-        current['lines'].append(line)
-if len(sections) != 2:
-    raise SystemExit('expected 2 command sections, got %d' % len(sections))
-for index, section in enumerate(sections, 1):
-    block = section['lines']
-    if 'Wall Time [s]:' not in block or 'Memory Peak Resident [B]:' not in block:
-        raise SystemExit('section %d missing metric heading' % index)
-    wall_start = block.index('Wall Time [s]:')
-    mem_start = block.index('Memory Peak Resident [B]:')
-    if wall_start >= mem_start:
-        raise SystemExit('section %d wall block order differs' % index)
-    wall_lines = [line for line in block[wall_start + 1:mem_start] if line.strip()]
-    mem_lines = [line for line in block[mem_start + 1:] if line.strip()]
-    ci_lines = [line for line in wall_lines if line.startswith('95% CI [s]:')]
-    if ci_lines != ['95% CI [s]: N/A']:
-        raise SystemExit('section %d CI is not N/A: %r' % (index, ci_lines))
-    effects = [line for line in wall_lines if line.startswith("Effect size vs first (Cohen's d):")]
-    if index == 1:
-        if effects:
-            raise SystemExit('first section has an effect line')
-    elif effects != ["Effect size vs first (Cohen's d): N/A"]:
-        raise SystemExit('second section effect is not N/A: %r' % effects)
-    if any(line.startswith('95% CI') or line.startswith('Effect size') for line in mem_lines):
-        raise SystemExit('memory block has CI or effect line')
-    if not any(line.startswith('Mean [B]: ') for line in mem_lines):
-        raise SystemExit('memory block missing Mean line')
+lines = open(sys.argv[1], encoding='utf-8').read().splitlines()
+titles = [line for line in lines if line.startswith('Benchmark ')]
+if titles != ['Benchmark 1: true (1 run)', 'Benchmark 2: true (1 run)']:
+    raise SystemExit('single-run titles differ: %r' % (titles,))
+if sum(line.strip() == 'Value' for line in lines) != 2:
+    raise SystemExit('single-run Value headers differ')
+ci_lines = [line for line in lines if line.startswith('95% CI ')]
+if len(ci_lines) != 2 or not all(re.match(r'^95% CI \[[^\]]+\]: N/A$', line) for line in ci_lines):
+    raise SystemExit('single-run CI lines are not N/A: %r' % (ci_lines,))
+effects = [line for line in lines if line.startswith("Effect size vs first (Cohen's d):")]
+if effects != ["Effect size vs first (Cohen's d): N/A"]:
+    raise SystemExit('single-run effect line differs: %r' % (effects,))
+outliers = [line for line in lines if line.startswith('Outliers: ')]
+if len(outliers) != 2:
+    raise SystemExit('single-run Outliers lines differ: %r' % (outliers,))
 PY
 then
-    pass "runs 1 warning and N/A CI and effect lines"
+    pass "runs 1 prints no warning and N/A CI and effect lines"
 else
-    fail "runs 1 warning and N/A CI and effect lines (exit $low_rc)"
+    fail "runs 1 prints no warning and N/A CI and effect lines (exit $low_rc)"
 fi
 
 "$BIN" --runs 9 'true' >/dev/null 2> "$tmpdir/runs9.err"
 runs9_rc=$?
 "$BIN" --runs 10 'true' >/dev/null 2> "$tmpdir/runs10.err"
 runs10_rc=$?
-if [ "$runs9_rc" -eq 0 ] && \
-   grep -Fq 'hyperfart: warning: only 9 recorded runs; outlier detection may be unreliable below 10 runs' "$tmpdir/runs9.err" && \
-   [ "$runs10_rc" -eq 0 ] && ! grep -Fq 'warning: only' "$tmpdir/runs10.err"; then
-    pass "low-run warning appears at 9 runs and not at 10 runs"
+if [ "$runs9_rc" -eq 0 ] && ! grep -Fq 'warning: only' "$tmpdir/runs9.err" && \
+   ! grep -Fq 'recorded run' "$tmpdir/runs9.err" && \
+   [ "$runs10_rc" -eq 0 ] && ! grep -Fq 'warning: only' "$tmpdir/runs10.err" && \
+   ! grep -Fq 'recorded run' "$tmpdir/runs10.err"; then
+    pass "low-run warning removed at 9 and 10 runs"
 else
-    fail "low-run warning appears at 9 runs and not at 10 runs (exit $runs9_rc/$runs10_rc)"
+    fail "low-run warning removed at 9 and 10 runs (exit $runs9_rc/$runs10_rc)"
 fi
 
 "$BIN" --runs 1 --help > "$tmpdir/help1.out" 2> "$tmpdir/help1.err"
 help1_rc=$?
 if [ "$help1_rc" -eq 0 ] && grep -Fq 'Usage: hyperfart' "$tmpdir/help1.out" && \
-   ! grep -Fq 'warning: only' "$tmpdir/help1.err"; then
-    pass "--help does not print low-run warning"
+   [ ! -s "$tmpdir/help1.err" ]; then
+    pass "--help does not print warnings"
 else
-    fail "--help does not print low-run warning (exit $help1_rc)"
+    fail "--help does not print warnings (exit $help1_rc)"
 fi
 
 guard_low_err=$("$BIN" --runs 1 'true && true' 2>&1 >/dev/null)
@@ -1699,9 +1686,10 @@ ignored_out=$("$BIN" -i --runs 1 --export-json "$ignored_json" 'false' \
     2>"$tmpdir/ignored.err")
 ignored_rc=$?
 if [ "$ignored_rc" -eq 0 ] && \
-   printf '%s\n' "$ignored_out" | grep -Fq 'Command: false' && \
-   grep -Fq "hyperfart: warning: ignored 1 failing run for command 'false'" \
-       "$tmpdir/ignored.err" && \
+   printf '%s\n' "$ignored_out" | grep -Fq 'Benchmark 1: false (1 run)' && \
+   [ "$(sed -n '1p' "$tmpdir/ignored.err")" = " " ] && \
+   [ "$(sed -n '2p' "$tmpdir/ignored.err")" = "  Warning: Ignoring non-zero exit code." ] && \
+   [ "$(wc -l < "$tmpdir/ignored.err" | tr -d ' ')" = "2" ] && \
    python3 - "$ignored_json" <<'PY'
 import json
 import sys
@@ -1747,8 +1735,8 @@ fi
 "$BIN" -i --warmup 1 --runs 1 'false' >/dev/null 2>"$tmpdir/warmup-ignore.err"
 warmup_ignore_rc=$?
 if [ "$warmup_ignore_rc" -eq 0 ] && \
-   grep -Fq "hyperfart: warning: ignored 1 failing run for command 'false'" \
-       "$tmpdir/warmup-ignore.err"; then
+   [ "$(sed -n '2p' "$tmpdir/warmup-ignore.err")" = "  Warning: Ignoring non-zero exit code." ] && \
+   [ "$(grep -c 'Warning: Ignoring non-zero exit code.' "$tmpdir/warmup-ignore.err")" = "1" ]; then
     pass "-i ignores warmup failure and warns once for recorded failure"
 else
     fail "-i ignores warmup failure and warns once for recorded failure (exit $warmup_ignore_rc)"
@@ -1757,11 +1745,11 @@ fi
 "$BIN" -i --runs 2 'false' >/dev/null 2>"$tmpdir/plural-ignore.err"
 plural_ignore_rc=$?
 if [ "$plural_ignore_rc" -eq 0 ] && \
-   grep -Fq "hyperfart: warning: ignored 2 failing runs for command 'false'" \
-       "$tmpdir/plural-ignore.err"; then
-    pass "ignored failure warning uses plural runs for count 2"
+   [ "$(sed -n '2p' "$tmpdir/plural-ignore.err")" = "  Warning: Ignoring non-zero exit code." ] && \
+   [ "$(grep -c 'Warning: Ignoring non-zero exit code.' "$tmpdir/plural-ignore.err")" = "1" ]; then
+    pass "ignored failure warning appears once per command for count 2"
 else
-    fail "ignored failure warning uses plural runs for count 2 (exit $plural_ignore_rc)"
+    fail "ignored failure warning appears once per command for count 2 (exit $plural_ignore_rc)"
 fi
 
 signal_json="$tmpdir/signal.json"
@@ -1769,7 +1757,7 @@ signal_json="$tmpdir/signal.json"
     >/dev/null 2>"$tmpdir/signal-ignore.err"
 signal_rc=$?
 if [ "$signal_rc" -eq 0 ] && \
-   grep -Fq 'ignored 1 failing run for command' "$tmpdir/signal-ignore.err" && \
+   grep -Fq '  Warning: Ignoring non-zero exit code.' "$tmpdir/signal-ignore.err" && \
    python3 - "$signal_json" <<'PY'
 import json
 import sys
@@ -1951,7 +1939,7 @@ fail_setup_out=$("$BIN" --setup 'false' --runs 1 --export-json "$fail_setup_json
     'true' 2>"$tmpdir/fail-setup.err")
 fail_setup_rc=$?
 if [ "$fail_setup_rc" -eq 1 ] && [ -f "$fail_setup_json" ] && [ ! -s "$fail_setup_json" ] && \
-   ! printf '%s\n' "$fail_setup_out" | grep -Fq 'Command:' && \
+   ! printf '%s\n' "$fail_setup_out" | grep -Fq 'Benchmark ' && \
    grep -Fq "Error: The setup command failed: Command 'false' terminated with non-zero exit code 1" \
        "$tmpdir/fail-setup.err"; then
     pass "setup failure exits 1 with message, no report, and empty export file"
@@ -1964,7 +1952,7 @@ fail_conclude_out=$("$BIN" --conclude 'false' --warmup 1 --runs 1 \
     --export-json "$fail_conclude_json" 'true' 2>"$tmpdir/fail-conclude.err")
 fail_conclude_rc=$?
 if [ "$fail_conclude_rc" -eq 1 ] && [ -f "$fail_conclude_json" ] && [ ! -s "$fail_conclude_json" ] && \
-   ! printf '%s\n' "$fail_conclude_out" | grep -Fq 'Command:' && \
+   ! printf '%s\n' "$fail_conclude_out" | grep -Fq 'Benchmark ' && \
    grep -Fq "Error: The conclusion command failed: Command 'false' terminated with non-zero exit code 1" \
        "$tmpdir/fail-conclude.err"; then
     pass "conclusion failure exits 1 with message, no report, and empty export file"
@@ -1977,7 +1965,7 @@ fail_cleanup_out=$("$BIN" --cleanup 'false' --runs 1 --export-json "$fail_cleanu
     'true' 2>"$tmpdir/fail-cleanup.err")
 fail_cleanup_rc=$?
 if [ "$fail_cleanup_rc" -eq 1 ] && [ -f "$fail_cleanup_json" ] && [ ! -s "$fail_cleanup_json" ] && \
-   printf '%s\n' "$fail_cleanup_out" | grep -Fq 'Command: true' && \
+   printf '%s\n' "$fail_cleanup_out" | grep -Fq 'Benchmark 1: true (1 run)' && \
    grep -Fq "Error: The cleanup command failed: Command 'false' terminated with non-zero exit code 1" \
        "$tmpdir/fail-cleanup.err"; then
     pass "cleanup failure prints report, leaves empty export file, and exits 1"
@@ -2115,32 +2103,48 @@ if [ "$metrics_default_rc" -eq 0 ] && python3 - "$tmpdir/metrics-default.out" <<
 import re
 import sys
 
-lines = [line for line in open(sys.argv[1]).read().splitlines() if line.strip()]
-if 'Wall Time [s]:' not in lines or 'Memory Peak Resident [B]:' not in lines:
-    raise SystemExit('default report missing wall or memory heading')
-if lines.index('Wall Time [s]:') >= lines.index('Memory Peak Resident [B]:'):
-    raise SystemExit('default report heading order differs')
-if any(heading in lines for heading in ['CPU Time [s]:', 'User Time [s]:', 'System Time [s]:']):
-    raise SystemExit('default report has non-default time metric block')
-wall_mean = [line for line in lines if line.startswith('Mean [s]:')]
-if len(wall_mean) != 1 or not re.match(r'^Mean \[s\]: [0-9]+\.[0-9]{6}$', wall_mean[0]):
-    raise SystemExit('default report wall Mean format differs: %r' % (wall_mean,))
-value = float(wall_mean[0].split(': ')[1])
-if not (0.045 <= value <= 0.2):
-    raise SystemExit('default report wall mean out of range: %r' % value)
-mem_mean = [line for line in lines if line.startswith('Mean [B]:')]
-if len(mem_mean) != 1 or not re.match(r'^Mean \[B\]: [0-9]+$', mem_mean[0]):
-    raise SystemExit('default report memory Mean format differs: %r' % (mem_mean,))
-if int(mem_mean[0].split(': ')[1]) <= 0:
+lines = open(sys.argv[1], encoding='utf-8').read().splitlines()
+if any(line.startswith('Command: ') or line.endswith(']:') for line in lines):
+    raise SystemExit('legacy report layout remains')
+labels = [line[2:].split()[0:1] for line in lines if line.startswith('  ')]
+def row_value(label):
+    for line in lines:
+        if line.startswith('  ' + label) and (len(line) == 2 + len(label) or line[2 + len(label)] == ' '):
+            return line[2 + len(label):]
+    raise SystemExit('missing row %s' % label)
+def parse_time(text):
+    match = re.search(r'([0-9]+\.[0-9]+) (ns|µs|ms|s|min|h)\b', text)
+    if not match:
+        raise SystemExit('time row format differs: %r' % text)
+    units = {'ns': 1e-9, 'µs': 1e-6, 'ms': 1e-3, 's': 1.0, 'min': 60.0, 'h': 3600.0}
+    return float(match.group(1)) * units[match.group(2)], match.group(2)
+def parse_memory(text):
+    match = re.search(r'([0-9]+\.[0-9]+) (B|KiB|MiB|GiB|TiB)\b', text)
+    if not match:
+        raise SystemExit('memory row format differs: %r' % text)
+    units = {'B': 1.0, 'KiB': 1024.0, 'MiB': 1048576.0, 'GiB': 1073741824.0, 'TiB': 1099511627776.0}
+    return float(match.group(1)) * units[match.group(2)]
+if not any(line.startswith('  Wall Time') for line in lines) or not any(line.startswith('  Memory') for line in lines):
+    raise SystemExit('default report missing wall or memory row')
+if any(line.startswith('  CPU time') or line.startswith('  User time') or line.startswith('  System time') for line in lines):
+    raise SystemExit('default report has non-default time metric row')
+wall_value, wall_unit = parse_time(row_value('Wall Time'))
+if not (0.045 <= wall_value <= 0.2):
+    raise SystemExit('default report wall mean out of range: %r' % wall_value)
+if parse_memory(row_value('Memory')) <= 0:
     raise SystemExit('default report memory mean is not positive')
-ci_lines = [line for line in lines if line.startswith('95% CI')]
-if len(ci_lines) != 1 or not ci_lines[0].startswith('95% CI [s]:'):
+outliers = [line for line in lines if line.startswith('Outliers: ')]
+if outliers != ['Outliers: Wall Time 0, Memory 0'] and not (
+        len(outliers) == 1 and re.match(r'^Outliers: Wall Time [0-9]+, Memory [0-9]+$', outliers[0])):
+    raise SystemExit('default report outliers line differs: %r' % (outliers,))
+ci_lines = [line for line in lines if line.startswith('95% CI ')]
+if len(ci_lines) != 1 or not ci_lines[0].startswith('95% CI [' + wall_unit + ']: '):
     raise SystemExit('default report CI lines differ: %r' % (ci_lines,))
 PY
 then
-    pass "default report prints wall and wait4 memory blocks"
+    pass "default report prints wall and wait4 memory table rows"
 else
-    fail "default report prints wall and wait4 memory blocks (exit $metrics_default_rc)"
+    fail "default report prints wall and wait4 memory table rows (exit $metrics_default_rc)"
 fi
 
 "$BIN" --metrics time --runs 1 'sleep 0.05' > "$tmpdir/metrics-time.out" 2>/dev/null
@@ -2149,43 +2153,46 @@ if [ "$metrics_time_rc" -eq 0 ] && python3 - "$tmpdir/metrics-time.out" <<'PY'
 import re
 import sys
 
-lines = [line for line in open(sys.argv[1]).read().splitlines() if line.strip()]
-headings = ['Wall Time [s]:', 'CPU Time [s]:', 'User Time [s]:', 'System Time [s]:']
-if [line for line in lines if line.endswith(']:')] != headings:
-    raise SystemExit('--metrics time headings differ: %r' % (
-        [line for line in lines if line.endswith(']:')],))
+lines = open(sys.argv[1], encoding='utf-8').read().splitlines()
+labels = ['Wall Time', 'CPU time', 'User time', 'System time']
+units = {'ns': 1e-9, 'µs': 1e-6, 'ms': 1e-3, 's': 1.0, 'min': 60.0, 'h': 3600.0}
 means = {}
-current = None
-for line in lines:
-    if line in headings:
-        current = line
-    elif line.startswith('Mean [s]:'):
-        if current is None or current in means:
-            raise SystemExit('--metrics time Mean association differs')
-        match = re.match(r'^Mean \[s\]: ([0-9]+\.[0-9]{6})$', line)
-        if not match:
-            raise SystemExit('--metrics time Mean format differs: %r' % line)
-        means[current] = float(match.group(1))
-    elif line.startswith('95% CI'):
-        if not line.startswith('95% CI [s]:'):
-            raise SystemExit('--metrics time CI unit differs: %r' % line)
-        if current != 'Wall Time [s]:':
-            raise SystemExit('--metrics time CI is not on wall block: %r' % line)
-if len(means) != 4:
-    raise SystemExit('--metrics time means count differs')
-if means['Wall Time [s]:'] <= 0:
+resolutions = {}
+for label in labels:
+    for line in lines:
+        if line.startswith('  ' + label) and (len(line) == 2 + len(label) or line[2 + len(label)] == ' '):
+            match = re.search(r'([0-9]+\.[0-9]+) (ns|µs|ms|s|min|h)\b', line[2 + len(label):])
+            if not match:
+                raise SystemExit('%s row format differs: %r' % (label, line))
+            decimals = len(match.group(1).split('.')[1])
+            scale = units[match.group(2)]
+            means[label] = float(match.group(1)) * scale
+            resolutions[label] = 0.5 * (10.0 ** (-decimals)) * scale
+            break
+    else:
+        raise SystemExit('missing %s row' % label)
+if list(means) != labels:
+    raise SystemExit('--metrics time row order differs: %r' % (list(means),))
+if means['Wall Time'] <= 0:
     raise SystemExit('--metrics time wall mean is not positive')
-if means['CPU Time [s]:'] < 0 or means['User Time [s]:'] < 0 or means['System Time [s]:'] < 0:
+if means['CPU time'] < 0 or means['User time'] < 0 or means['System time'] < 0:
     raise SystemExit('--metrics time CPU or user or system is negative')
-if abs(means['CPU Time [s]:'] - (means['User Time [s]:'] + means['System Time [s]:'])) > 3e-6:
+tolerance = resolutions['CPU time'] + resolutions['User time'] + resolutions['System time'] + 1e-9
+if abs(means['CPU time'] - (means['User time'] + means['System time'])) > tolerance:
     raise SystemExit('--metrics time CPU mean is not user + system')
-if len([line for line in lines if line.startswith('95% CI')]) != 1:
-    raise SystemExit('--metrics time CI line count differs')
+outliers = [line for line in lines if line.startswith('Outliers: ')]
+if len(outliers) != 1 or not re.match(
+        r'^Outliers: Wall Time [0-9]+, CPU time [0-9]+, User time [0-9]+, System time [0-9]+$',
+        outliers[0]):
+    raise SystemExit('--metrics time retained outliers line differs: %r' % (outliers,))
+ci_lines = [line for line in lines if line.startswith('95% CI ')]
+if len(ci_lines) != 1 or not ci_lines[0].startswith('95% CI ['):
+    raise SystemExit('--metrics time CI line count differs: %r' % (ci_lines,))
 PY
 then
-    pass "--metrics time report has four blocks with primary wall CI"
+    pass "--metrics time report has four table rows with primary wall CI"
 else
-    fail "--metrics time report has four blocks with primary wall CI (exit $metrics_time_rc)"
+    fail "--metrics time report has four table rows with primary wall CI (exit $metrics_time_rc)"
 fi
 
 "$BIN" --metrics all --runs 1 'true' > "$tmpdir/metrics-all.out" 2>/dev/null
@@ -2194,34 +2201,44 @@ if [ "$metrics_all_rc" -eq 0 ] && python3 - "$tmpdir/metrics-all.out" <<'PY'
 import re
 import sys
 
-lines = [line for line in open(sys.argv[1]).read().splitlines() if line.strip()]
-base_headings = ['Wall Time [s]:', 'CPU Time [s]:', 'User Time [s]:',
-                 'System Time [s]:', 'Memory Peak Resident [B]:']
-counter_headings = ['CPU cycles [', 'Instructions [', 'Cache references [',
-                    'Cache misses [', 'Branch misses [']
-all_headings = [line for line in lines if line.endswith(']:')]
-if all_headings[:5] != base_headings:
-    raise SystemExit('--metrics all base headings differ: %r' % (all_headings,))
-remaining = all_headings[5:]
-for expected_prefix, heading in zip(counter_headings, remaining):
-    if not heading.startswith(expected_prefix):
-        raise SystemExit('--metrics all counter heading order differs: %r' % (remaining,))
+lines = [line for line in open(sys.argv[1], encoding='utf-8').read().splitlines() if line.strip()]
+base_labels = ['Wall Time', 'CPU time', 'User time', 'System time', 'Memory']
+counter_labels = ['CPU cycles', 'Instructions', 'Cache references',
+                  'Cache misses', 'Branch misses']
+row_labels = []
+for line in lines:
+    if not line.startswith('  '):
+        continue
+    remainder = line[2:]
+    for label in base_labels + counter_labels:
+        if remainder == label or remainder.startswith(label + ' '):
+            row_labels.append(label)
+            break
+if row_labels[:5] != base_labels:
+    raise SystemExit('--metrics all base row order differs: %r' % (row_labels,))
+remaining = row_labels[5:]
+if remaining != [label for label in counter_labels if label in remaining]:
+    raise SystemExit('--metrics all counter row order differs: %r' % (remaining,))
 if len(remaining) > 5:
-    raise SystemExit('--metrics all too many counter headings: %r' % (remaining,))
-if len([line for line in lines if line.startswith('95% CI')]) != 1:
-    raise SystemExit('--metrics all CI line count differs')
-if not any(line.startswith('95% CI [s]:') for line in lines):
-    raise SystemExit('--metrics all CI is not wall unit')
-mem_mean = [line for line in lines if line.startswith('Mean [B]:')]
-if len(mem_mean) != 1 or not re.match(r'^Mean \[B\]: [0-9]+$', mem_mean[0]):
-    raise SystemExit('--metrics all memory Mean format differs')
-if int(mem_mean[0].split(': ')[1]) <= 0:
-    raise SystemExit('--metrics all memory mean is not positive')
+    raise SystemExit('--metrics all too many counter rows: %r' % (remaining,))
+outliers = [line for line in lines if line.startswith('Outliers: ')]
+if len(outliers) != 1:
+    raise SystemExit('--metrics all Outliers line count differs')
+for label in row_labels:
+    if (label + ' ') not in outliers[0]:
+        raise SystemExit('--metrics all Outliers line misses %s: %r' % (label, outliers[0]))
+ci_lines = [line for line in lines if line.startswith('95% CI ')]
+if len(ci_lines) != 1 or not ci_lines[0].startswith('95% CI ['):
+    raise SystemExit('--metrics all CI line count differs: %r' % (ci_lines,))
+memory_row = [line for line in lines if line.startswith('  Memory ')][0]
+match = re.search(r'([0-9]+\.[0-9]+) (B|KiB|MiB|GiB|TiB)\b', memory_row)
+if not match or float(match.group(1)) <= 0:
+    raise SystemExit('--metrics all memory row format differs: %r' % memory_row)
 PY
 then
-    pass "--metrics all report has base blocks and ordered optional counter blocks with primary wall CI"
+    pass "--metrics all report has base rows and ordered optional counter rows with primary wall CI"
 else
-    fail "--metrics all report has base blocks and ordered optional counter blocks with primary wall CI (exit $metrics_all_rc)"
+    fail "--metrics all report has base rows and ordered optional counter rows with primary wall CI (exit $metrics_all_rc)"
 fi
 
 "$BIN" -S --metrics all --runs 1 'true' > "$tmpdir/metrics-all-shell.out" 2>/dev/null
@@ -2229,17 +2246,24 @@ metrics_all_shell_rc=$?
 if [ "$metrics_all_shell_rc" -eq 0 ] && python3 - "$tmpdir/metrics-all-shell.out" <<'PY'
 import sys
 
-lines = [line for line in open(sys.argv[1]).read().splitlines() if line.strip()]
-headings = [line for line in lines if line.endswith(']:')]
-expected = ['Wall Time [s]:', 'CPU Time [s]:', 'User Time [s]:',
-            'System Time [s]:', 'Memory Peak Resident [B]:']
-if headings != expected:
-    raise SystemExit('shell --metrics all headings differ: %r' % (headings,))
+lines = [line for line in open(sys.argv[1], encoding='utf-8').read().splitlines() if line.strip()]
+base_labels = ['Wall Time', 'CPU time', 'User time', 'System time', 'Memory']
+row_labels = []
+for line in lines:
+    if not line.startswith('  '):
+        continue
+    remainder = line[2:]
+    for label in base_labels + ['CPU cycles', 'Instructions', 'Cache references', 'Cache misses', 'Branch misses']:
+        if remainder == label or remainder.startswith(label + ' '):
+            row_labels.append(label)
+            break
+if row_labels != base_labels:
+    raise SystemExit('shell --metrics all rows differ: %r' % (row_labels,))
 PY
 then
-    pass "shell --metrics all report omits counter blocks"
+    pass "shell --metrics all report omits counter rows"
 else
-    fail "shell --metrics all report omits counter blocks (exit $metrics_all_shell_rc)"
+    fail "shell --metrics all report omits counter rows (exit $metrics_all_shell_rc)"
 fi
 
 "$BIN" --metrics memory_peak_resident,time_wall_clock --runs 1 \
@@ -2249,49 +2273,51 @@ if [ "$metrics_memfirst_rc" -eq 0 ] && python3 - "$tmpdir/metrics-memory-first.o
 import re
 import sys
 
-lines = open(sys.argv[1]).read().splitlines()
+lines = open(sys.argv[1], encoding='utf-8').read().splitlines()
+titles = [line for line in lines if line.startswith('Benchmark ')]
+if titles != ['Benchmark 1: sleep 0.05 (1 run)', 'Benchmark 2: true (1 run)']:
+    raise SystemExit('memory-first titles differ: %r' % (titles,))
 sections = []
 current = None
 for line in lines:
-    if line.startswith('Command: '):
-        current = {'command': line, 'lines': []}
+    if line.startswith('Benchmark '):
+        current = {'title': line, 'lines': []}
         sections.append(current)
     elif current is not None:
         current['lines'].append(line)
 if len(sections) != 2:
     raise SystemExit('memory-first sections count differs: %d' % len(sections))
-if [section['command'] for section in sections] != ['Command: sleep 0.05', 'Command: true']:
-    raise SystemExit('memory-first commands differ')
 effect_count = 0
 for index, section in enumerate(sections, 1):
     block = [line for line in section['lines'] if line.strip()]
-    headings = [line for line in block if line.endswith(']:')]
-    if headings != ['Memory Peak Resident [B]:', 'Wall Time [s]:']:
-        raise SystemExit('section %d memory-first headings differ: %r' % (index, headings))
-    mem_start = block.index('Memory Peak Resident [B]:')
-    wall_start = block.index('Wall Time [s]:')
-    mem_lines = block[mem_start + 1:wall_start]
-    wall_lines = block[wall_start + 1:]
-    mem_ci = [line for line in mem_lines if line.startswith('95% CI [B]:')]
-    if len(mem_ci) != 1:
-        raise SystemExit('section %d memory CI line count differs' % index)
-    if any(line.startswith('95% CI') for line in wall_lines):
-        raise SystemExit('section %d wall block has secondary CI line' % index)
-    effects = [line for line in mem_lines if line.startswith("Effect size vs first (Cohen's d):")]
+    rows = []
+    for line in block:
+        if line.startswith('  Memory'):
+            rows.append('Memory')
+        elif line.startswith('  Wall Time'):
+            rows.append('Wall Time')
+    if rows != ['Memory', 'Wall Time']:
+        raise SystemExit('section %d memory-first rows differ: %r' % (index, rows))
+    outliers = [line for line in block if line.startswith('Outliers: ')]
+    if len(outliers) != 1 or not re.match(r'^Outliers: Memory [0-9]+, Wall Time [0-9]+$', outliers[0]):
+        raise SystemExit('section %d memory-first Outliers line differs: %r' % (index, outliers))
+    ci_lines = [line for line in block if line.startswith('95% CI ')]
+    if len(ci_lines) != 1:
+        raise SystemExit('section %d memory CI line count differs: %r' % (index, ci_lines))
+    mem_row = [line for line in block if line.startswith('  Memory')][0]
+    match = re.search(r'([0-9]+\.[0-9]+) (B|KiB|MiB|GiB|TiB)\b', mem_row)
+    if not match or not ci_lines[0].startswith('95% CI [' + match.group(2) + ']: '):
+        raise SystemExit('section %d memory CI unit differs: %r / %r' % (index, ci_lines[0], mem_row))
+    if float(match.group(1)) <= 0:
+        raise SystemExit('section %d memory mean is not positive' % index)
+    effects = [line for line in block if line.startswith("Effect size vs first (Cohen's d):")]
     if index == 1:
         if effects:
             raise SystemExit('first section has an effect line')
     else:
-        if len(effects) != 1:
-            raise SystemExit('second section effect line count differs')
+        if effects != ["Effect size vs first (Cohen's d): N/A"]:
+            raise SystemExit('second section effect line differs: %r' % (effects,))
         effect_count += 1
-    if any(line.startswith('Effect size') for line in wall_lines):
-        raise SystemExit('section %d wall block has secondary effect line' % index)
-    mem_mean = [line for line in mem_lines if line.startswith('Mean [B]:')]
-    if len(mem_mean) != 1 or not re.match(r'^Mean \[B\]: [0-9]+$', mem_mean[0]):
-        raise SystemExit('section %d memory Mean format differs' % index)
-    if int(mem_mean[0].split(': ')[1]) <= 0:
-        raise SystemExit('section %d memory mean is not positive' % index)
 if effect_count != 1:
     raise SystemExit('memory-first effect count differs: %d' % effect_count)
 if any(line.startswith('95% CI [s]:') for line in lines):
@@ -2757,8 +2783,8 @@ import sys
 
 report_path, json_path, csv_path, md_path = sys.argv[1:5]
 lines = [line for line in open(report_path).read().splitlines()
-         if line.startswith('Command: ')]
-if lines != ['Command: same (x = 1)', 'Command: same (x = 2)']:
+         if line.startswith('Benchmark ')]
+if lines != ['Benchmark 1: same (x = 1) (1 run)', 'Benchmark 2: same (x = 2) (1 run)']:
     raise SystemExit('named parameter report commands differ: %r' % (lines,))
 with open(json_path, newline='') as handle:
     doc = json.load(handle)
@@ -2811,8 +2837,8 @@ import sys
 
 report_path, json_path, csv_path, md_path = sys.argv[1:5]
 lines = [line for line in open(report_path).read().splitlines()
-         if line.startswith('Command: ')]
-if lines != ['Command: name-1 (x = 1)', 'Command: name-2 (x = 2)']:
+         if line.startswith('Benchmark ')]
+if lines != ['Benchmark 1: name-1 (x = 1) (1 run)', 'Benchmark 2: name-2 (x = 2) (1 run)']:
     raise SystemExit('placeholder name report commands differ: %r' % (lines,))
 with open(json_path, newline='') as handle:
     names = [entry.get('name') for entry in json.load(handle)['results']]
@@ -2845,8 +2871,8 @@ import sys
 
 report_path, json_path = sys.argv[1:3]
 lines = [line for line in open(report_path).read().splitlines()
-         if line.startswith('Command: ')]
-if lines != ['Command: scan-1', 'Command: scan-2']:
+         if line.startswith('Benchmark ')]
+if lines != ['Benchmark 1: scan-1 (1 run)', 'Benchmark 2: scan-2 (1 run)']:
     raise SystemExit('named scan report commands differ: %r' % (lines,))
 with open(json_path, newline='') as handle:
     results = json.load(handle)['results']
@@ -2875,8 +2901,8 @@ import sys
 
 report_path, json_path, csv_path, md_path = sys.argv[1:5]
 lines = [line for line in open(report_path).read().splitlines()
-         if line.startswith('Command: ')]
-if lines != ['Command: only', 'Command: true']:
+         if line.startswith('Benchmark ')]
+if lines != ['Benchmark 1: only (1 run)', 'Benchmark 2: true (1 run)']:
     raise SystemExit('positional command-name report differs: %r' % (lines,))
 with open(json_path, newline='') as handle:
     results = json.load(handle)['results']
@@ -2963,8 +2989,8 @@ import sys
 
 report_path, json_path, csv_path = sys.argv[1:4]
 lines = [line for line in open(report_path).read().splitlines()
-         if line.startswith('Command: ')]
-if lines != ['Command: eq-name']:
+         if line.startswith('Benchmark ')]
+if lines != ['Benchmark 1: eq-name (1 run)']:
     raise SystemExit('equals-form report command differs: %r' % (lines,))
 with open(json_path, newline='') as handle:
     entry = json.load(handle)['results'][0]
@@ -3047,28 +3073,28 @@ import re
 import sys
 
 report_path, json_path, csv_path, md_path = sys.argv[1:5]
-lines = [line for line in open(report_path).read().splitlines() if line.strip()]
-headings = [line for line in lines if line.endswith(']:')]
-if headings != ['Wall Time [ms]:', 'Memory Peak Resident [MiB]:']:
-    raise SystemExit('unit report headings differ: %r' % (headings,))
-if not re.match(r'^Mean \[ms\]: [0-9]+\.[0-9]{6}$',
-                [line for line in lines if line.startswith('Mean [ms]:')][0]):
-    raise SystemExit('ms report mean precision differs')
-if not re.match(r'^Std\. Dev\. \[ms\]: [0-9]+\.[0-9]{6}$',
-                [line for line in lines if line.startswith('Std. Dev. [ms]:')][0]):
-    raise SystemExit('ms report stddev precision differs')
+lines = open(report_path, encoding='utf-8').read().splitlines()
+if not any(line == 'Benchmark 1: sleep 0.05 (2 runs)' for line in lines):
+    raise SystemExit('unit report title differs')
+if any(line.startswith('Command: ') or line.endswith(']:') for line in lines):
+    raise SystemExit('unit report retains legacy layout')
+wall_row = [line for line in lines if line.startswith('  Wall Time')]
+memory_row = [line for line in lines if line.startswith('  Memory')]
+if len(wall_row) != 1 or not re.match(
+        r'^  Wall Time\s+[0-9]+\.[0-9] ms\s+±\s+[0-9]+\.[0-9] ms', wall_row[0]):
+    raise SystemExit('ms report wall row differs: %r' % (wall_row,))
+if len(memory_row) != 1 or not re.match(
+        r'^  Memory\s+[0-9]+\.[0-9] MiB\s+±\s+[0-9]+\.[0-9] MiB', memory_row[0]):
+    raise SystemExit('MiB report memory row differs: %r' % (memory_row,))
 ci_lines = [line for line in lines if line.startswith('95% CI [ms]:')]
 if len(ci_lines) != 1 or not re.match(
         r'^95% CI \[ms\]: [-0-9]+\.[0-9]{6} \.\. [-0-9]+\.[0-9]{6}$', ci_lines[0]):
     raise SystemExit('ms report CI format differs: %r' % (ci_lines,))
-if not re.match(r'^Mean \[MiB\]: [0-9]+\.[0-9]{3}$',
-                [line for line in lines if line.startswith('Mean [MiB]:')][0]):
-    raise SystemExit('MiB report mean precision differs')
-if not re.match(r'^Max \[MiB\]: [0-9]+\.[0-9]{3}$',
-                [line for line in lines if line.startswith('Max [MiB]:')][0]):
-    raise SystemExit('MiB report max precision differs')
 if [line for line in lines if line.startswith('95% CI')] != ci_lines:
     raise SystemExit('unit report has unexpected non-primary CI line')
+outliers = [line for line in lines if line.startswith('Outliers: ')]
+if len(outliers) != 1 or not re.match(r'^Outliers: Wall Time [0-9]+, Memory [0-9]+$', outliers[0]):
+    raise SystemExit('unit report Outliers line differs: %r' % (outliers,))
 
 with open(json_path, newline='') as handle:
     doc = json.load(handle)
@@ -3148,8 +3174,10 @@ with open(sys.argv[1], newline='') as handle:
 if rows[1][1] != '\u00b5s':
     raise SystemExit('ASCII us CSV unit is not micro sign: %r' % (rows[1][1],))
 report = open(sys.argv[2], encoding='utf-8').read()
-if 'Wall Time [\u00b5s]:' not in report:
-    raise SystemExit('ASCII us report heading is not micro sign')
+if '95% CI [\u00b5s]:' not in report:
+    raise SystemExit('ASCII us report CI bracket is not micro sign')
+if '\u00b5s' not in report:
+    raise SystemExit('ASCII us report unit is not micro sign')
 PY
 then
     pass "ASCII us maps to canonical micro sign in CSV and report"
@@ -3195,14 +3223,27 @@ if ! printf '%s\n' "$short_help_out" | grep -Fq -- '-m, --min-runs <NUM>' || \
    ! printf '%s\n' "$short_help_out" | grep -Fq -- '-M, --max-runs <NUM>' || \
    printf '%s\n' "$short_help_out" | grep -Fq -- '--min-benchmarking-time' || \
    printf '%s\n' "$short_help_out" | grep -Fq -- '--debug-mode' || \
-   printf '%s\n' "$short_help_out" | grep -Fq -- '--style' || \
+   ! printf '%s\n' "$short_help_out" | grep -Fq -- '--style <TYPE>' || \
+   ! printf '%s\n' "$short_help_out" | grep -Fq -- 'Set output style type (default: auto).' || \
    ! printf '%s\n' "$short_help_out" | grep -Fq -- '--export-asciidoc' || \
    ! printf '%s\n' "$short_help_out" | grep -Fq -- '--export-orgmode' || \
    ! printf '%s\n' "$short_help_out" | grep -Fq -- '--output <WHERE>' || \
-   ! printf '%s\n' "$short_help_out" | grep -Fq -- '--input <WHERE>'; then
-    fail "help lists implemented options and omits hidden and later options"
+   ! printf '%s\n' "$short_help_out" | grep -Fq -- '--input <WHERE>' || \
+   ! python3 - "$short_help_out" <<'PY'
+import sys
+text = sys.argv[1]
+ignore = text.find('--ignore-failure[=<MODE>]')
+style = text.find('--style <TYPE>')
+export = text.find('--export-asciidoc <FILE>')
+if not (0 <= ignore < style < export):
+    raise SystemExit('style help order differs: %r' % ((ignore, style, export),))
+if '[possible values:' in text:
+    raise SystemExit('style possible values should be hidden from help')
+PY
+then
+    fail "help lists implemented options and omits hidden options"
 else
-    pass "help lists implemented options and omits hidden and later options"
+    pass "help lists implemented options and omits hidden options"
 fi
 
 "$BIN" -r 10 -- true >/dev/null 2>&1
@@ -3218,7 +3259,7 @@ fi
 
 short_form_out=$("$BIN" -r10 -w=0 -n=foo -ptrue true 2>/dev/null)
 short_form_rc=$?
-if [ "$short_form_rc" -eq 0 ] && printf '%s\n' "$short_form_out" | grep -Fq 'Command: foo'; then
+if [ "$short_form_rc" -eq 0 ] && printf '%s\n' "$short_form_out" | grep -Fq 'Benchmark 1: foo (10 runs)'; then
     pass "short attached and equals forms parse and run"
 else
     fail "short attached and equals forms parse and run (exit $short_form_rc)"
@@ -3313,8 +3354,8 @@ fi
 empty_name_out=$("$BIN" -L '' a,b -r 10 true 2>/dev/null)
 empty_name_rc=$?
 if [ "$empty_name_rc" -eq 0 ] && \
-   printf '%s\n' "$empty_name_out" | grep -Fq 'Command: true ( = a)' && \
-   printf '%s\n' "$empty_name_out" | grep -Fq 'Command: true ( = b)'; then
+   printf '%s\n' "$empty_name_out" | grep -Fq 'Benchmark 1: true ( = a) (10 runs)' && \
+   printf '%s\n' "$empty_name_out" | grep -Fq 'Benchmark 2: true ( = b) (10 runs)'; then
     pass "empty -L parameter name accepted with reference suffix"
 else
     fail "empty -L parameter name accepted with reference suffix (exit $empty_name_rc)"
@@ -3323,7 +3364,7 @@ fi
 ignore_empty_err=$("$BIN" -r 1 -i= false 2>&1 >/dev/null)
 ignore_empty_rc=$?
 if [ "$ignore_empty_rc" -eq 0 ] && \
-   printf '%s\n' "$ignore_empty_err" | grep -Fq 'ignored 1 failing run for command'; then
+   printf '%s\n' "$ignore_empty_err" | grep -Fq '  Warning: Ignoring non-zero exit code.'; then
     pass "-i= accepts all-non-zero mode"
 else
     fail "-i= accepts all-non-zero mode (exit $ignore_empty_rc)"
@@ -3589,8 +3630,8 @@ else
 fi
 later_out=$("$BIN" -r 1 true false 2>/dev/null)
 later_rc=$?
-if [ "$later_rc" -eq 1 ] && printf '%s\n' "$later_out" | grep -Fq 'Command: true' && \
-   ! printf '%s\n' "$later_out" | grep -Fq 'Command: false'; then
+if [ "$later_rc" -eq 1 ] && printf '%s\n' "$later_out" | grep -Fq 'Benchmark 1: true (1 run)' && \
+   ! printf '%s\n' "$later_out" | grep -Fq 'Benchmark 2: false'; then
     pass "later command failure leaves earlier report printed"
 else
     fail "later command failure leaves earlier report printed (exit $later_rc)"
@@ -3886,6 +3927,233 @@ elif [ "$auto_counter_rc" -eq 1 ] && \
     printf 'skip: hardware counters unavailable during collection; auto-selected counter test skipped\n'
 else
     fail "auto-selected direct runs collect counters on every measurement when available (exit $auto_counter_rc)"
+fi
+
+
+# Increment 5: --style parsing, colors, compact pty layout, and warnings.
+style_values="auto basic full nocolor color none"
+for style_value in $style_values; do
+    "$BIN" -r 1 --style "$style_value" true >/dev/null 2>&1
+    check_eq "--style $style_value exits 0" 0 "$?"
+    "$BIN" -r 1 "--style=$style_value" true >/dev/null 2>&1
+    check_eq "--style=$style_value exits 0" 0 "$?"
+done
+
+esc=$(printf '\033')
+full_out=$("$BIN" -r 1 --style full true 2>/dev/null)
+color_out=$("$BIN" -r 1 --style color true 2>/dev/null)
+basic_out=$("$BIN" -r 1 --style basic true 2>/dev/null)
+nocolor_out=$("$BIN" -r 1 --style nocolor true 2>/dev/null)
+auto_out=$("$BIN" -r 1 --style auto true 2>/dev/null)
+none_out=$("$BIN" -r 1 --style none true 2>/dev/null)
+if printf '%s' "$full_out" | grep -Fq "${esc}[32m" && \
+   printf '%s' "$color_out" | grep -Fq "${esc}[32m" && \
+   printf '%s' "$full_out" | grep -Fq "${esc}[1mBenchmark 1${esc}[0m" && \
+   ! printf '%s' "$basic_out" | grep -Fq "${esc}[" && \
+   ! printf '%s' "$nocolor_out" | grep -Fq "${esc}[" && \
+   ! printf '%s' "$auto_out" | grep -Fq "${esc}[" && \
+   printf '%s\n' "$basic_out" | grep -Fq 'Benchmark 1: true (1 run)' && \
+   [ -z "$none_out" ]; then
+    pass "--style full/color emit ANSI and basic/nocolor/auto/none suppress it on non-TTY"
+else
+    fail "--style full/color emit ANSI and basic/nocolor/auto/none suppress it on non-TTY"
+fi
+
+none_md_out=$("$BIN" -r 1 --style none --export-markdown - true 2>"$tmpdir/none-md.err")
+none_md_rc=$?
+if [ "$none_md_rc" -eq 0 ] && [ ! -s "$tmpdir/none-md.err" ] && \
+   printf '%s\n' "$none_md_out" | grep -Fq '| Command | Mean Wall Time [' && \
+   ! printf '%s\n' "$none_md_out" | grep -Fq 'Benchmark '; then
+    pass "--style none suppresses report and keeps stdout export block"
+else
+    fail "--style none suppresses report and keeps stdout export block (exit $none_md_rc)"
+fi
+
+none_ignore_out=$("$BIN" -r 1 --style none -i false 2>"$tmpdir/none-ignore.err")
+none_ignore_rc=$?
+if [ "$none_ignore_rc" -eq 0 ] && [ -z "$none_ignore_out" ] && \
+   [ "$(sed -n '1p' "$tmpdir/none-ignore.err")" = " " ] && \
+   [ "$(sed -n '2p' "$tmpdir/none-ignore.err")" = "  Warning: Ignoring non-zero exit code." ]; then
+    pass "--style none keeps warnings on stderr and stdout empty"
+else
+    fail "--style none keeps warnings on stderr and stdout empty (exit $none_ignore_rc)"
+fi
+
+style_missing_err=$("$BIN" --style 2>&1 >/dev/null)
+style_missing_rc=$?
+style_empty_err=$("$BIN" --style= true 2>&1 >/dev/null)
+style_empty_rc=$?
+style_invalid_err=$("$BIN" --style foo true 2>&1 >/dev/null)
+style_invalid_rc=$?
+if [ "$style_missing_rc" -eq 2 ] && \
+   printf '%s\n' "$style_missing_err" | grep -Fq "error: a value is required for '--style <TYPE>' but none was supplied" && \
+   printf '%s\n' "$style_missing_err" | grep -Fq '  [possible values: auto, basic, full, nocolor, color, none]' && \
+   ! printf '%s\n' "$style_missing_err" | grep -Fq 'Usage:' && \
+   [ "$style_empty_rc" -eq 2 ] && \
+   printf '%s\n' "$style_empty_err" | grep -Fq "error: a value is required for '--style <TYPE>' but none was supplied" && \
+   [ "$style_invalid_rc" -eq 2 ] && \
+   printf '%s\n' "$style_invalid_err" | grep -Fq "error: invalid value 'foo' for '--style <TYPE>'" && \
+   printf '%s\n' "$style_invalid_err" | grep -Fq '  [possible values: auto, basic, full, nocolor, color, none]' && \
+   ! printf '%s\n' "$style_invalid_err" | grep -Fq 'Usage:'; then
+    pass "--style missing, empty, and invalid diagnostics match reference"
+else
+    fail "--style missing, empty, and invalid diagnostics match reference (rc=$style_missing_rc/$style_empty_rc/$style_invalid_rc)"
+fi
+
+style_rep_err=$("$BIN" --style none --style basic true 2>&1 >/dev/null)
+style_rep_rc=$?
+style_show_style_err=$("$BIN" --show-output --style none true 2>&1 >/dev/null)
+style_show_style_rc=$?
+style_style_show_err=$("$BIN" --style none --show-output true 2>&1 >/dev/null)
+style_style_show_rc=$?
+if [ "$style_rep_rc" -eq 2 ] && \
+   printf '%s\n' "$style_rep_err" | grep -Fq "error: the argument '--style <TYPE>' cannot be used multiple times" && \
+   printf '%s\n' "$style_rep_err" | grep -Fq 'Usage: hyperfart [OPTIONS] <command>...' && \
+   [ "$style_show_style_rc" -eq 2 ] && \
+   printf '%s\n' "$style_show_style_err" | grep -Fq "the argument '--show-output' cannot be used with '--style <TYPE>'" && \
+   printf '%s\n' "$style_show_style_err" | grep -Fq 'Usage: hyperfart --show-output <command>...' && \
+   [ "$style_style_show_rc" -eq 2 ] && \
+   printf '%s\n' "$style_style_show_err" | grep -Fq "the argument '--style <TYPE>' cannot be used with '--show-output'" && \
+   printf '%s\n' "$style_style_show_err" | grep -Fq 'Usage: hyperfart --style <TYPE> <command>...'; then
+    pass "--style repeated and --show-output conflicts match reference"
+else
+    fail "--style repeated and --show-output conflicts match reference (rc=$style_rep_rc/$style_show_style_rc/$style_style_show_rc)"
+fi
+"$BIN" --output inherit --style none -r 1 true >/dev/null 2>&1
+check_eq "--output inherit with --style accepted" 0 "$?"
+
+full_ignore_err=$("$BIN" -r 1 --style full -i false 2>&1 >/dev/null)
+basic_ignore_err=$("$BIN" -r 1 --style basic -i false 2>&1 >/dev/null)
+if printf '%s' "$full_ignore_err" | grep -Fq "${esc}[33mWarning${esc}[0m" && \
+   ! printf '%s' "$basic_ignore_err" | grep -Fq "${esc}[" && \
+   printf '%s\n' "$basic_ignore_err" | grep -Fq '  Warning: Ignoring non-zero exit code.'; then
+    pass "warning color follows effective style"
+else
+    fail "warning color follows effective style"
+fi
+
+fast_err=$("$BIN" -S -r 1 -w 0 true 2>&1 >/dev/null)
+fast_rc=$?
+fast_expected=$(printf " \n  Warning: Command took less than 5 ms to complete. Note that the wall-clock measurements might be inaccurate because hyperfine can not calibrate the shell startup time much more precise than this limit. You can try to use the \`-N\`/\`--shell=none\` option to disable the shell completely.")
+if [ "$fast_rc" -eq 0 ] && [ "$fast_err" = "$fast_expected" ] && \
+   ! printf '%s\n' "$fast_err" | grep -Fq 'warning: only'; then
+    pass "fast shell warning matches reference and has no low-run warning"
+else
+    fail "fast shell warning matches reference and has no low-run warning (exit $fast_rc)"
+fi
+
+outlier_dir="$tmpdir/outlier"
+mkdir -p "$outlier_dir"
+rm -f "$outlier_dir/outlier-state"
+outlier_err=$( (cd "$outlier_dir" && "$BIN_ABS" -r 6 "sh -c 'if [ ! -f outlier-state ]; then touch outlier-state; sleep 1.0; else sleep 0.01; fi'" >/dev/null) 2>&1 )
+outlier_rc=$?
+if [ "$outlier_rc" -eq 0 ] && \
+   printf '%s\n' "$outlier_err" | grep -Fq '  Warning: The first benchmarking run for this command was significantly slower than the rest (' && \
+   printf '%s\n' "$outlier_err" | grep -Fq "You should consider using the '--warmup' option"; then
+    pass "initial-run outlier warning uses reference message and default hints"
+else
+    fail "initial-run outlier warning uses reference message and default hints (exit $outlier_rc)"
+fi
+rm -f "$outlier_dir/outlier-state"
+outlier_prepare_err=$( (cd "$outlier_dir" && "$BIN_ABS" -r 6 --prepare true "sh -c 'if [ ! -f outlier-state ]; then touch outlier-state; sleep 1.0; else sleep 0.01; fi'" >/dev/null) 2>&1 )
+outlier_prepare_rc=$?
+if [ "$outlier_prepare_rc" -eq 0 ] && \
+   printf '%s\n' "$outlier_prepare_err" | grep -Fq "You are already using the '--prepare' option which can be used"; then
+    pass "initial-run outlier warning selects prepare hint"
+else
+    fail "initial-run outlier warning selects prepare hint (exit $outlier_prepare_rc)"
+fi
+
+if python3 - "$BIN_ABS" <<'PY'
+import fcntl
+import os
+import pty
+import select
+import struct
+import subprocess
+import sys
+import termios
+import time
+
+binary = sys.argv[1]
+
+def run_pty(args, width):
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ,
+                struct.pack('HHHH', 24, width, 0, 0))
+    env = {'PATH': os.environ.get('PATH', '/usr/bin:/bin'),
+           'HOME': os.environ.get('HOME', '/tmp'),
+           'TERM': 'xterm-256color', 'LANG': 'C', 'LC_ALL': 'C'}
+    proc = subprocess.Popen([binary] + args, stdin=subprocess.DEVNULL,
+                            stdout=slave, stderr=subprocess.PIPE,
+                            env=env, start_new_session=True)
+    os.close(slave)
+    out = bytearray()
+    err = bytearray()
+    closed = set()
+    err_fd = proc.stderr.fileno()
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        watched = [fd for fd in (master, err_fd) if fd not in closed]
+        if not watched:
+            break
+        ready, _, _ = select.select(watched, [], [], 0.05)
+        for fd in ready:
+            try:
+                data = os.read(fd, 4096)
+            except OSError:
+                data = b''
+            if not data:
+                closed.add(fd)
+                continue
+            if fd == master:
+                out.extend(data)
+            else:
+                err.extend(data)
+        if proc.poll() is not None and all(
+                not select.select([fd], [], [], 0)[0]
+                for fd in (master, err_fd) if fd not in closed):
+            break
+    if proc.poll() is None:
+        proc.kill()
+    proc.wait()
+    return (proc.returncode,
+            bytes(out).replace(b'\r\n', b'\n'),
+            bytes(err).replace(b'\r\n', b'\n'))
+
+def check(name, condition, detail=''):
+    if not condition:
+        raise SystemExit('%s failed %s' % (name, detail))
+
+rc, out, err = run_pty(['-r', '2', '--style', 'auto', 'true'], 60)
+check('narrow auto', rc == 0 and b'\x1b[' in out and
+      b'Wall Time [' in out and b'Memory [' in out and err == b'', (rc, out, err))
+rc, out, err = run_pty(['-r', '2', '--style', 'auto', 'true'], 120)
+check('wide auto', rc == 0 and b'\x1b[' in out and
+      b'Wall Time [' not in out and b'mean' in out, (rc, out))
+rc, out, err = run_pty(['-r', '2', '--style', 'basic', 'true'], 60)
+check('narrow basic', rc == 0 and b'\x1b[' not in out and
+      b'Wall Time [' in out, (rc, out))
+rc, out, err = run_pty(['-r', '2', '--style', 'basic', 'true'], 120)
+check('wide basic', rc == 0 and b'\x1b[' not in out and
+      b'Wall Time [' not in out, (rc, out))
+rc, out, err = run_pty(['-r', '1', '--style', 'full', 'true'], 60)
+check('narrow full', rc == 0 and b'\x1b[' in out, (rc, out))
+rc, out, err = run_pty(['-r', '1', '--style', 'color', 'true'], 120)
+check('wide color', rc == 0 and b'\x1b[' in out, (rc, out))
+rc, out, err = run_pty(['-r', '1', '--style', 'nocolor', 'true'], 60)
+check('narrow nocolor', rc == 0 and b'\x1b[' not in out, (rc, out))
+rc, out, err = run_pty(['-r', '1', '--style', 'none', 'true'], 60)
+check('narrow none', rc == 0 and out == b'', (rc, out))
+rc, out, err = run_pty(['-r', '1', '--style', 'auto', '--output', 'inherit', 'true'], 60)
+check('inherit auto', rc == 0 and b'\x1b[' not in out and
+      b'Wall Time [' in out, (rc, out))
+print('pty style layouts ok')
+PY
+then
+    pass "pty compact and wide layouts and style color selection"
+else
+    fail "pty compact and wide layouts and style color selection"
 fi
 
 if [ "$failures" -gt 0 ]; then

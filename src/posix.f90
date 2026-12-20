@@ -9,7 +9,8 @@ module posix_mod
   public :: timespec_t, monotonic_seconds, prepared_command_t, prepare_command, &
             run_prepared_command, release_command, spawn_command, &
             decode_wait_status, terminate_process, get_process_environment, &
-            set_process_environment, unset_process_environment, platform_kind
+            set_process_environment, unset_process_environment, platform_kind, &
+            stdout_is_tty, stdout_width
 
   integer(c_int), parameter :: wait_options = 0_c_int
 
@@ -63,6 +64,17 @@ module posix_mod
       import :: c_ptr
       type(c_ptr), value :: handle
     end subroutine c_child_io_destroy
+
+    function c_stdout_is_tty() bind(c, name="hyperfart_stdout_is_tty") result(rc)
+      import :: c_int
+      integer(c_int) :: rc
+    end function c_stdout_is_tty
+
+    function c_stdout_width(width) bind(c, name="hyperfart_stdout_width") result(rc)
+      import :: c_int
+      integer(c_int), intent(out) :: width
+      integer(c_int) :: rc
+    end function c_stdout_width
 
     function c_random_offset_length(length) bind(c, name="hyperfart_random_offset_length") result(rc)
       import :: c_int
@@ -162,6 +174,25 @@ module posix_mod
   end interface
 
 contains
+
+  function stdout_is_tty() result(tty)
+    logical :: tty
+    integer(c_int) :: rc
+
+    rc = c_stdout_is_tty()
+    tty = rc /= 0_c_int
+  end function stdout_is_tty
+
+  function stdout_width(ok) result(width)
+    integer :: width
+    logical, intent(out) :: ok
+    integer(c_int) :: raw_width, rc
+
+    raw_width = 0_c_int
+    rc = c_stdout_width(raw_width)
+    ok = rc /= 0_c_int
+    width = int(raw_width)
+  end function stdout_width
 
   function monotonic_seconds(ok) result(seconds)
     real(real64) :: seconds

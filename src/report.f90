@@ -1,16 +1,28 @@
 module report_mod
   use, intrinsic :: iso_fortran_env, only: real64, int64
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   use parameters_mod, only: parameter_value_t
   use metrics_mod, only: metric_count, metric_wall_clock, metric_memory_peak_resident, &
-                         metric_cpu_cycles, metric_label, metric_selection_t, &
-                         metric_is_memory, metric_is_counter, metric_selection_symbol, &
-                         metric_scaled_value, select_metric_unit, metric_unit_scale_for, &
-                         normalize_fixed
+                         metric_cpu_cycles, metric_label, metric_name, &
+                         metric_selection_t, metric_is_memory, metric_is_counter, &
+                         metric_is_time, metric_selection_symbol, &
+                         select_metric_unit, metric_unit_scale_for, normalize_fixed
   implicit none
   private
   public :: command_result_t, env_pair_t, print_result, print_results, &
-            result_metric_present, result_metric_complete, result_metric_run_count, &
-            result_counter_value
+            render_report, result_metric_present, result_metric_complete, &
+            result_metric_run_count, result_counter_value, &
+            format_effect, warning_fast_shell_message, &
+            warning_ignored_failure_message, warning_initial_outlier_message, &
+            format_warning_line, format_display_value, format_report_value, &
+            format_change_value, format_factor_value, format_retained_ci_value, &
+            should_warn_fast_shell, should_warn_ignored_failure, &
+            compact_width_threshold, write_report_text
+
+  integer, parameter :: min_value_width = 7
+  integer, parameter :: min_unit_width = 3
+  integer, parameter :: min_change_width = 14
+  integer, parameter :: compact_width_threshold = 110
 
   type :: metric_statistics_t
     real(real64) :: mean = 0.0_real64
@@ -43,6 +55,15 @@ module report_mod
     real(real64) :: effect_size = 0.0_real64
     logical :: effect_valid = .false.
   end type command_result_t
+
+  type :: cell_t
+    character(len=:), allocatable :: text
+  end type cell_t
+
+  type :: row_t
+    type(cell_t), allocatable :: cells(:)
+    character(len=:), allocatable :: unit
+  end type row_t
 
 contains
 
@@ -118,37 +139,146 @@ contains
     end if
   end function result_counter_value
 
-  subroutine print_results(results, unit, selection, skip_unavailable)
+  subroutine print_results(results, unit, selection, skip_unavailable, &
+                                color_enabled, compact, status, message)
     type(command_result_t), intent(in) :: results(:)
     integer, intent(in) :: unit
     type(metric_selection_t), intent(in), optional :: selection(:)
-    logical, intent(in), optional :: skip_unavailable
-    integer :: i
+    logical, intent(in), optional :: skip_unavailable, color_enabled, compact
+    integer, intent(out), optional :: status
+    character(len=:), allocatable, intent(out), optional :: message
+    character(len=:), allocatable :: text, err_message
+    integer :: i, report_status
 
+    if (present(status)) status = 0
+    if (present(message)) message = ''
     do i = 1, size(results)
        if (present(selection)) then
-          call print_result(results(i), unit, selection, i, skip_unavailable)
+          if (i > 1) then
+             call render_report(results(i), text, selection=selection, index=i, &
+                  reference=results(1), skip_unavailable=skip_unavailable, &
+                  color_enabled=color_enabled, compact=compact, &
+                  include_separator=.true., status=report_status, message=err_message)
+          else
+             call render_report(results(i), text, selection=selection, index=i, &
+                  skip_unavailable=skip_unavailable, color_enabled=color_enabled, &
+                  compact=compact, include_separator=.true., &
+                  status=report_status, message=err_message)
+          end if
        else
-          call print_result(results(i), unit, index=i, skip_unavailable=skip_unavailable)
+          if (i > 1) then
+             call render_report(results(i), text, index=i, reference=results(1), &
+                  skip_unavailable=skip_unavailable, color_enabled=color_enabled, &
+                  compact=compact, include_separator=.true., &
+                  status=report_status, message=err_message)
+          else
+             call render_report(results(i), text, index=i, &
+                  skip_unavailable=skip_unavailable, color_enabled=color_enabled, &
+                  compact=compact, include_separator=.true., &
+                  status=report_status, message=err_message)
+          end if
        end if
+       if (report_status /= 0) then
+          if (present(status)) status = report_status
+          if (present(message)) message = err_message
+          return
+       end if
+       call write_report_text(unit, text)
     end do
   end subroutine print_results
 
-  subroutine print_result(result, unit, selection, index, skip_unavailable)
+  subroutine print_result(result, unit, selection, index, skip_unavailable, &
+                          reference, color_enabled, compact, status, message)
     type(command_result_t), intent(in) :: result
     integer, intent(in) :: unit
     type(metric_selection_t), intent(in), optional :: selection(:)
     integer, intent(in), optional :: index
-    logical, intent(in), optional :: skip_unavailable
+    logical, intent(in), optional :: skip_unavailable, color_enabled, compact
+    type(command_result_t), intent(in), optional :: reference
+    integer, intent(out), optional :: status
+    character(len=:), allocatable, intent(out), optional :: message
+    character(len=:), allocatable :: text, err_message
+    integer :: report_status
+
+    if (present(reference)) then
+       call render_report(result, text, selection=selection, index=index, &
+            reference=reference, skip_unavailable=skip_unavailable, &
+            color_enabled=color_enabled, compact=compact, include_separator=.true., &
+            status=report_status, message=err_message)
+    else
+       call render_report(result, text, selection=selection, index=index, &
+            skip_unavailable=skip_unavailable, color_enabled=color_enabled, &
+            compact=compact, include_separator=.true., &
+            status=report_status, message=err_message)
+    end if
+    if (present(status)) status = report_status
+    if (present(message)) message = err_message
+    if (report_status == 0) call write_report_text(unit, text)
+  end subroutine print_result
+
+  subroutine write_report_text(unit, text)
+    integer, intent(in) :: unit
+    character(len=*), intent(in) :: text
+    integer :: pos, newline_pos
+
+    pos = 1
+    do while (pos <= len(text))
+       newline_pos = index(text(pos:), achar(10))
+       if (newline_pos == 0) then
+          write(unit, '(A)') text(pos:)
+          exit
+       end if
+       if (newline_pos == 1) then
+          write(unit, '(A)') ''
+       else
+          write(unit, '(A)') text(pos:pos + newline_pos - 2)
+       end if
+       pos = pos + newline_pos
+    end do
+  end subroutine write_report_text
+
+  pure subroutine render_report(result, text, selection, index, reference, &
+                                skip_unavailable, color_enabled, compact, &
+                                include_separator, status, message)
+    type(command_result_t), intent(in) :: result
+    character(len=:), allocatable, intent(out) :: text
+    type(metric_selection_t), intent(in), optional :: selection(:)
+    integer, intent(in), optional :: index
+    type(command_result_t), intent(in), optional :: reference
+    logical, intent(in), optional :: skip_unavailable, color_enabled, compact, &
+                                     include_separator
+    integer, intent(out), optional :: status
+    character(len=:), allocatable, intent(out), optional :: message
+
     type(metric_selection_t), allocatable :: metrics(:)
-    character(len=:), allocatable :: command_label, unit_symbol
-    integer :: k, metric, result_index, printed
-    logical :: skip_flag, complete
+    type(row_t), allocatable :: rows(:)
+    character(len=:), allocatable :: display_name, line, cell_text, symbol, &
+                                     styled, padding, sep, err_message, list_text
+    character(len=:), allocatable :: primary_symbol
+    integer, allocatable :: widths(:)
+    integer :: result_index, run_count, ncols, nrows, printed, k, metric
+    integer :: column, r, row_index, width, padding_len, metric_width
+    integer :: unit_width, value_col_end, primary_metric, report_status
+    integer :: row_unit_len, unit_padding
+    real(real64) :: scale_mean, unit_scale, primary_scale, baseline_mean
+    logical :: skip_flag, color_flag, compact_flag, include_sep, comparison
+    logical :: multiple_runs, complete, has_unit, is_change, is_factor
+    logical :: baseline_present, primary_complete, empty_unit, alpha
+    character(len=:), allocatable :: factor_text, change_text
 
     result_index = 1
     if (present(index)) result_index = index
     skip_flag = .false.
     if (present(skip_unavailable)) skip_flag = skip_unavailable
+    color_flag = .false.
+    if (present(color_enabled)) color_flag = color_enabled
+    compact_flag = .false.
+    if (present(compact)) compact_flag = compact
+    include_sep = .true.
+    if (present(include_separator)) include_sep = include_separator
+    report_status = 0
+    err_message = ''
+
     if (present(selection)) then
        allocate(metrics(size(selection)))
        metrics = selection
@@ -160,145 +290,468 @@ contains
        metrics(2)%scale = 1.0_real64
     end if
 
-    if (result_index > 1) write(unit, '(A)') ''
     if (allocated(result%display_text)) then
-       command_label = result%display_text
+       display_name = result%display_text
     else
-       command_label = result%command_text
+       display_name = result%command_text
     end if
-    write(unit, '(A)') 'Command: ' // command_label
+    run_count = result_metric_run_count(result)
+    comparison = present(reference)
+    multiple_runs = run_count > 1
+
+    ncols = merge(5, 2, multiple_runs)
+    if (comparison) ncols = ncols + 2
+    value_col_end = merge(5, 2, multiple_runs)
+
+    allocate(rows(size(metrics) + 1))
+    allocate(rows(1)%cells(ncols))
+    rows(1)%unit = ''
+    rows(1)%cells(1)%text = ''
+    if (multiple_runs) then
+       rows(1)%cells(2)%text = 'mean'
+       rows(1)%cells(3)%text = char(207) // char(131)
+       rows(1)%cells(4)%text = 'min'
+       rows(1)%cells(5)%text = 'max'
+    else
+       rows(1)%cells(2)%text = 'Value'
+    end if
+    if (comparison) then
+       rows(1)%cells(ncols - 1)%text = ''
+       rows(1)%cells(ncols)%text = ''
+    end if
     printed = 0
+    primary_complete = .false.
+    primary_symbol = ''
+    primary_scale = 1.0_real64
+
     do k = 1, size(metrics)
        metric = metrics(k)%metric
        complete = result_metric_complete(result, metric)
-       if (.not. complete .and. skip_flag) cycle
-       printed = printed + 1
-       if (printed > 1) write(unit, '(A)') ''
-       if (metric_is_counter(metric) .and. &
-           .not. allocated(metrics(k)%unit_symbol)) then
-          call select_metric_unit(metric, result%metrics(metric)%mean, unit_symbol)
-       else
-          unit_symbol = metric_selection_symbol(metrics(k))
+       if (.not. complete) then
+          if (.not. skip_flag) then
+             report_status = 1
+             err_message = "Metric '" // metric_name(metric) // &
+                  "' is unavailable for '" // display_name // "'"
+             exit
+          end if
+          cycle
        end if
-       write(unit, '(A)') metric_label(metric) // ' [' // unit_symbol // ']:'
-       write(unit, '(A)') 'Mean [' // unit_symbol // ']: ' // &
-            format_metric_value(metrics(k), unit_symbol, &
-                                result%metrics(metric)%mean)
-       write(unit, '(A)') 'Std. Dev. [' // unit_symbol // ']: ' // &
-            format_metric_value(metrics(k), unit_symbol, &
-                                result%metrics(metric)%stddev)
-       write(unit, '(A)') 'Median [' // unit_symbol // ']: ' // &
-            format_metric_value(metrics(k), unit_symbol, &
-                                result%metrics(metric)%median)
-       write(unit, '(A)') 'Min [' // unit_symbol // ']: ' // &
-            format_metric_value(metrics(k), unit_symbol, &
-                                result%metrics(metric)%minimum)
-       write(unit, '(A)') 'Max [' // unit_symbol // ']: ' // &
-            format_metric_value(metrics(k), unit_symbol, &
-                                result%metrics(metric)%maximum)
-       write(unit, '(A,I0)') 'Outliers: ', result%metrics(metric)%outliers
-       if (printed == 1) then
-          if (result%ci_valid) then
-             write(unit, '(A)') '95% CI [' // unit_symbol // ']: ' // &
-                  format_metric_value(metrics(k), unit_symbol, result%ci_lower) // &
-                  ' .. ' // format_metric_value(metrics(k), unit_symbol, &
-                                                result%ci_upper)
+       printed = printed + 1
+       allocate(rows(1 + printed)%cells(ncols))
+       rows(1 + printed)%cells(1)%text = metric_label(metric)
+       baseline_present = .false.
+       baseline_mean = 0.0_real64
+       if (comparison) then
+          if (result_metric_complete(reference, metric) .and. &
+              result_metric_run_count(reference) > 0) then
+             baseline_present = .true.
+             baseline_mean = reference%metrics(metric)%mean
+          end if
+       end if
+       if (comparison .and. baseline_present .and. &
+           abs(baseline_mean) > 0.0_real64) then
+          scale_mean = baseline_mean
+       else
+          scale_mean = result%metrics(metric)%mean
+       end if
+       call report_unit_for(metrics(k), scale_mean, symbol, unit_scale)
+       if (compact_flag .and. symbol /= 'count') then
+          rows(1 + printed)%cells(1)%text = metric_label(metric) // ' [' // symbol // ']'
+       end if
+       rows(1 + printed)%cells(2)%text = format_report_value(symbol, unit_scale, &
+            result%metrics(metric)%mean)
+       if (multiple_runs) then
+          rows(1 + printed)%cells(3)%text = format_report_value(symbol, unit_scale, &
+               result%metrics(metric)%stddev)
+          rows(1 + printed)%cells(4)%text = format_report_value(symbol, unit_scale, &
+               result%metrics(metric)%minimum)
+          rows(1 + printed)%cells(5)%text = format_report_value(symbol, unit_scale, &
+               result%metrics(metric)%maximum)
+       end if
+       if (comparison) then
+          if (baseline_present) then
+             change_text = format_change_value(result%metrics(metric)%mean, &
+                                               baseline_mean)
+             factor_text = format_factor_value(result%metrics(metric)%mean, &
+                  baseline_mean, metric)
           else
-             write(unit, '(A)') '95% CI [' // unit_symbol // ']: N/A'
+             change_text = 'N/A'
+             factor_text = ''
           end if
-          if (result_index > 1) then
-             if (result%effect_valid) then
-                write(unit, '(A)') "Effect size vs first (Cohen's d): " // &
-                                   format_effect(result%effect_size)
-             else
-                write(unit, '(A)') "Effect size vs first (Cohen's d): N/A"
-             end if
-          end if
+          rows(1 + printed)%cells(ncols - 1)%text = change_text
+          rows(1 + printed)%cells(ncols)%text = factor_text
+       end if
+       if (symbol == 'count') then
+          rows(1 + printed)%unit = ''
+       else
+          rows(1 + printed)%unit = symbol
+       end if
+       if (k == 1) then
+          primary_complete = .true.
+          primary_symbol = symbol
+          primary_scale = unit_scale
        end if
     end do
-  end subroutine print_result
 
-  function format_metric_value(selection, symbol, value) result(text)
-    type(metric_selection_t), intent(in) :: selection
-    character(len=*), intent(in) :: symbol
-    real(real64), intent(in) :: value
-    character(len=:), allocatable :: text
-    real(real64) :: scaled
-    integer :: metric
-
-    metric = selection%metric
-    if (metric_is_counter(metric)) then
-       scaled = value / metric_unit_scale_for(metric, symbol)
-       text = format_counter_value(scaled)
+    if (report_status /= 0) then
+       text = ''
+       if (present(status)) status = report_status
+       if (present(message)) message = err_message
        return
     end if
-    scaled = metric_scaled_value(selection, value)
-    if (metric_is_memory(metric)) then
-       if (symbol == 'B') then
-          text = format_memory_bytes(scaled)
-       else
-          text = format_memory_scaled(scaled)
-       end if
-    else
-       text = format_seconds(scaled)
-    end if
-  end function format_metric_value
+    nrows = printed + 1
 
-  function format_counter_value(value) result(text)
+    unit_width = min_unit_width
+    do r = 1, nrows
+       width = utf8_length(rows(r)%unit)
+       if (width > unit_width) unit_width = width
+    end do
+    metric_width = 0
+    do k = 1, size(metrics)
+       width = utf8_length(metric_label(metrics(k)%metric))
+       if (width > metric_width) metric_width = width
+    end do
+    allocate(widths(ncols))
+    do column = 1, ncols
+       width = 0
+       do r = 1, nrows
+          width = max(width, utf8_length(rows(r)%cells(column)%text))
+       end do
+       if (column == 1) then
+          width = max(width, metric_width)
+       else if (column >= 2 .and. column <= value_col_end) then
+          width = max(width, merge(5, min_value_width, compact_flag))
+       else
+          width = max(width, merge(7, min_change_width, compact_flag))
+       end if
+       widths(column) = width
+    end do
+
+    text = ''
+    text = text // ansi_wrap('Benchmark ' // int_text(result_index), '1', color_flag) // &
+         ': ' // ansi_wrap(display_name, '1;37', color_flag) // ' ' // &
+         ansi_wrap('(' // int_text(run_count) // ' ' // &
+              run_suffix(run_count) // ')', '2', color_flag) // &
+         achar(10)
+
+    do r = 1, nrows
+       row_index = r - 1
+       line = ''
+       do column = 1, ncols
+          cell_text = rows(r)%cells(column)%text
+          is_factor = comparison .and. column == ncols
+          is_change = comparison .and. column >= ncols - 1
+          if (row_index == 0 .and. is_change) exit
+          if (column > 1) then
+             sep = '  '
+             if (multiple_runs .and. column == 3) then
+                sep = ' ' // char(194) // char(177) // ' '
+             else if (multiple_runs .and. column == 5) then
+                sep = ' ' // char(226) // char(128) // char(166) // ' '
+             end if
+             line = line // sep
+          end if
+          padding_len = widths(column) - utf8_length(cell_text)
+          if (padding_len > 0) then
+             padding = repeat(' ', padding_len)
+          else
+             padding = ''
+          end if
+          has_unit = (.not. compact_flag) .and. column >= 2 .and. &
+               column <= value_col_end
+          if (has_unit .and. len(rows(r)%unit) > 0) then
+             cell_text = cell_text // ' ' // rows(r)%unit
+          end if
+          if (is_change) then
+             alpha = .false.
+             if (comparison) then
+                change_text = rows(r)%cells(ncols - 1)%text
+                if (len(change_text) > 0) then
+                   if (change_text(1:1) == '-') then
+                      styled = ansi_wrap(cell_text, '32', color_flag)
+                      alpha = .true.
+                   else if (change_text(1:1) == '+') then
+                      styled = ansi_wrap(cell_text, '31', color_flag)
+                      alpha = .true.
+                   end if
+                end if
+             end if
+             if (.not. alpha) styled = cell_text
+          else if (column == 2 .or. column == 3) then
+             styled = ansi_wrap(cell_text, '32', color_flag)
+          else if (column == 4) then
+             styled = ansi_wrap(cell_text, '36', color_flag)
+          else if (column == 5) then
+             styled = ansi_wrap(cell_text, '35', color_flag)
+          else
+             styled = cell_text
+          end if
+          if (column == 1 .or. is_factor) then
+             line = line // styled // padding
+          else
+             line = line // padding // styled
+          end if
+          if (has_unit .and. unit_width > 0) then
+             row_unit_len = utf8_length(rows(r)%unit)
+             empty_unit = len(rows(r)%unit) == 0
+             unit_padding = unit_width - row_unit_len + merge(1, 0, empty_unit)
+             if (unit_padding > 0) line = line // repeat(' ', unit_padding)
+          end if
+       end do
+       line = trim(line)
+       if (row_index == 1) line = bold_wrap_line(line, color_flag)
+       text = text // '  ' // line // achar(10)
+    end do
+
+    list_text = ''
+    do k = 1, size(metrics)
+       metric = metrics(k)%metric
+       if (.not. result_metric_complete(result, metric)) cycle
+       if (len(list_text) > 0) list_text = list_text // ', '
+       list_text = list_text // metric_label(metric) // ' ' // &
+            int_text(result%metrics(metric)%outliers)
+    end do
+    text = text // 'Outliers: ' // list_text // achar(10)
+
+    if (primary_complete .and. size(metrics) > 0) then
+       primary_metric = metrics(1)%metric
+       if (result%ci_valid) then
+          text = text // '95% CI [' // primary_symbol // ']: ' // &
+               format_retained_ci_value(primary_metric, primary_symbol, &
+                    primary_scale, result%ci_lower) // ' .. ' // &
+               format_retained_ci_value(primary_metric, primary_symbol, &
+                    primary_scale, result%ci_upper) // achar(10)
+       else
+          text = text // '95% CI [' // primary_symbol // ']: N/A' // achar(10)
+       end if
+       if (result_index > 1) then
+          if (result%effect_valid) then
+             text = text // "Effect size vs first (Cohen's d): " // &
+                  format_effect(result%effect_size) // achar(10)
+          else
+             text = text // "Effect size vs first (Cohen's d): N/A" // achar(10)
+          end if
+       end if
+    end if
+
+    if (include_sep) text = text // ' ' // achar(10)
+
+    if (present(status)) status = 0
+    if (present(message)) message = ''
+  end subroutine render_report
+
+  pure subroutine report_unit_for(selection, scale_mean, symbol, scale)
+    type(metric_selection_t), intent(in) :: selection
+    real(real64), intent(in) :: scale_mean
+    character(len=:), allocatable, intent(out) :: symbol
+    real(real64), intent(out) :: scale
+
+    if (allocated(selection%unit_symbol)) then
+       symbol = selection%unit_symbol
+       scale = selection%scale
+    else
+       call select_metric_unit(selection%metric, scale_mean, symbol)
+       scale = metric_unit_scale_for(selection%metric, symbol)
+    end if
+  end subroutine report_unit_for
+
+  pure function utf8_length(text) result(count)
+    character(len=*), intent(in) :: text
+    integer :: count, i, code
+
+    count = 0
+    do i = 1, len(text)
+       code = iachar(text(i:i))
+       if (code < 128 .or. code >= 192) count = count + 1
+    end do
+  end function utf8_length
+
+  pure function int_text(value) result(text)
+    integer, intent(in) :: value
+    character(len=:), allocatable :: text
+    character(len=32) :: buffer
+
+    write(buffer, '(I0)') value
+    text = trim(buffer)
+  end function int_text
+
+  pure function ansi_wrap(text, code, enabled) result(styled)
+    character(len=*), intent(in) :: text, code
+    logical, intent(in) :: enabled
+    character(len=:), allocatable :: styled
+    character(len=1), parameter :: esc = achar(27)
+
+    if (.not. enabled) then
+       styled = text
+    else
+       styled = esc // '[' // code // 'm' // text // esc // '[0m'
+    end if
+  end function ansi_wrap
+
+  pure function bold_wrap_line(line, enabled) result(styled)
+    character(len=*), intent(in) :: line
+    logical, intent(in) :: enabled
+    character(len=:), allocatable :: styled, work, style_seq, reset_seq
+    character(len=1), parameter :: esc = achar(27)
+    integer :: pos, idx, end_pos
+
+    if (.not. enabled) then
+       styled = line
+       return
+    end if
+    style_seq = esc // '[1m'
+    reset_seq = esc // '[0m'
+    work = ''
+    pos = 1
+    do while (pos <= len(line))
+       idx = index(line(pos:), reset_seq)
+       if (idx == 0) then
+          work = work // line(pos:)
+          exit
+       end if
+       end_pos = pos + idx - 1 + len(reset_seq) - 1
+       work = work // line(pos:end_pos) // style_seq
+       pos = end_pos + 1
+    end do
+    styled = style_seq // work // reset_seq
+  end function bold_wrap_line
+
+  pure function run_suffix(count) result(text)
+    integer, intent(in) :: count
+    character(len=:), allocatable :: text
+
+    if (count == 1) then
+       text = 'run'
+    else
+       text = 'runs'
+    end if
+  end function run_suffix
+
+  pure function format_fixed(value, precision) result(text)
     real(real64), intent(in) :: value
+    integer, intent(in) :: precision
     character(len=:), allocatable :: text
     character(len=64) :: buffer
 
-    write(buffer, '(F0.1)') value
-    text = normalize_fixed(trim(buffer))
-  end function format_counter_value
+    select case (precision)
+    case (6)
+       write(buffer, '(F0.6)') value
+    case (3)
+       write(buffer, '(F0.3)') value
+    case default
+       write(buffer, '(F0.1)') value
+    end select
+    text = normalize_fixed(buffer)
+  end function format_fixed
 
-  function format_memory_bytes(value) result(text)
-    real(real64), intent(in) :: value
+  pure function format_report_value(symbol, scale, value) result(text)
+    character(len=*), intent(in) :: symbol
+    real(real64), intent(in) :: scale, value
+    character(len=:), allocatable :: text
+    integer :: precision
+
+    precision = merge(3, 1, symbol == 's')
+    text = format_fixed(value / scale, precision)
+  end function format_report_value
+
+  pure function format_retained_ci_value(metric, symbol, scale, value) result(text)
+    integer, intent(in) :: metric
+    character(len=*), intent(in) :: symbol
+    real(real64), intent(in) :: scale, value
     character(len=:), allocatable :: text
     character(len=64) :: buffer
     integer(int64) :: bytes
 
-    bytes = nint(value, int64)
-    write(buffer, '(I0)') bytes
-    text = trim(buffer)
-  end function format_memory_bytes
+    if (metric_is_counter(metric)) then
+       text = format_fixed(value / scale, 1)
+    else if (metric_is_memory(metric)) then
+       if (symbol == 'B') then
+          bytes = nint(value / scale, int64)
+          write(buffer, '(I0)') bytes
+          text = trim(buffer)
+       else
+          text = format_fixed(value / scale, 3)
+       end if
+    else
+       text = format_fixed(value / scale, 6)
+    end if
+  end function format_retained_ci_value
 
-  function format_memory_scaled(value) result(text)
-    real(real64), intent(in) :: value
+  pure function format_change_value(current_mean, baseline_mean) result(text)
+    real(real64), intent(in) :: current_mean, baseline_mean
     character(len=:), allocatable :: text
     character(len=64) :: buffer
+    real(real64) :: change
+    character(len=:), allocatable :: raw
 
-    write(buffer, '(F0.3)') value
-    text = trim(buffer)
-    if (len(text) >= 1) then
-       if (text(1:1) == '.') then
-          text = '0' // text
-       else if (len(text) >= 2) then
-          if (text(1:2) == '-.') text = '-0' // text(2:)
-       end if
+    if (.not. (abs(baseline_mean) > 0.0_real64)) then
+       text = 'N/A'
+       return
     end if
-  end function format_memory_scaled
+    change = 100.0_real64 * (current_mean / baseline_mean - 1.0_real64)
+    write(buffer, '(SP,F0.1)') change
+    raw = normalize_fixed(trim(buffer))
+    text = raw // '%'
+    if (text == '+0.0%' .or. text == '-0.0%') text = '0.0%'
+  end function format_change_value
 
-  ! F0.6 in gfortran omits the leading zero for magnitudes below one, so add
-  ! it back to always print a digit before the decimal point.
-  function format_seconds(value) result(text)
-    real(real64), intent(in) :: value
+  pure function format_factor_value(current_mean, baseline_mean, metric) result(text)
+    real(real64), intent(in) :: current_mean, baseline_mean
+    integer, intent(in) :: metric
     character(len=:), allocatable :: text
-    character(len=64) :: buffer
+    character(len=:), allocatable :: factor_text
+    real(real64) :: factor
+    logical :: decrease, infinite_factor
 
-    write(buffer, '(F0.6)') value
-    text = trim(buffer)
-    if (len(text) >= 1) then
-       if (text(1:1) == '.') then
-          text = '0' // text
-       else if (len(text) >= 2) then
-          if (text(1:2) == '-.') text = '-0' // text(2:)
+    text = ''
+    if (.not. (baseline_mean > 0.0_real64)) return
+    if (.not. (current_mean >= 1.3_real64 * baseline_mean .or. &
+               current_mean <= 0.7_real64 * baseline_mean)) return
+    decrease = current_mean < baseline_mean
+    if (.not. (abs(current_mean) > 0.0_real64)) then
+       infinite_factor = .true.
+       factor = 0.0_real64
+    else if (decrease) then
+       factor = baseline_mean / current_mean
+       infinite_factor = .not. ieee_is_finite(factor)
+    else
+       factor = current_mean / baseline_mean
+       infinite_factor = .not. ieee_is_finite(factor)
+    end if
+    if (infinite_factor) then
+       factor_text = char(226) // char(136) // char(158)
+    else
+       factor_text = format_fixed(factor, 1)
+    end if
+    if (metric_is_time(metric)) then
+       if (decrease) then
+          text = '(' // factor_text // 'x faster)'
+       else
+          text = '(' // factor_text // 'x slower)'
+       end if
+    else
+       if (decrease) then
+          text = '(' // factor_text // 'x less)'
+       else
+          text = '(' // factor_text // 'x more)'
        end if
     end if
-  end function format_seconds
+  end function format_factor_value
 
-  function format_effect(value) result(text)
+  pure function format_display_value(selection, value) result(text)
+    type(metric_selection_t), intent(in) :: selection
+    real(real64), intent(in) :: value
+    character(len=:), allocatable :: text, symbol
+    real(real64) :: scale
+    integer :: precision
+
+    call report_unit_for(selection, value, symbol, scale)
+    precision = merge(3, 1, symbol == 's')
+    text = format_fixed(value / scale, precision)
+    if (symbol /= 'count') text = text // ' ' // symbol
+  end function format_display_value
+
+  pure function format_effect(value) result(text)
     real(real64), intent(in) :: value
     character(len=:), allocatable :: text
     character(len=64) :: buffer
@@ -316,5 +769,95 @@ contains
     end if
     if (text == '-0.00') text = '+0.00'
   end function format_effect
+
+  pure function warning_fast_shell_message() result(text)
+    character(len=:), allocatable :: text
+    text = 'Command took less than 5 ms to complete. Note that the wall-clock ' // &
+         'measurements might be inaccurate because hyperfine can not calibrate ' // &
+         'the shell startup time much more precise than this limit. You can try ' // &
+         'to use the `-N`/`--shell=none` option to disable the shell completely.'
+  end function warning_fast_shell_message
+
+  pure function warning_ignored_failure_message() result(text)
+    character(len=:), allocatable :: text
+    text = 'Ignoring non-zero exit code.'
+  end function warning_ignored_failure_message
+
+  pure function warning_initial_outlier_message(selection, value, warmup_in_use, &
+                                                prepare_in_use) result(text)
+    type(metric_selection_t), intent(in) :: selection
+    real(real64), intent(in) :: value
+    logical, intent(in) :: warmup_in_use, prepare_in_use
+    character(len=:), allocatable :: text, formatted, hints
+
+    formatted = format_display_value(selection, value)
+    if (selection%metric /= metric_wall_clock) then
+       text = "The first benchmarking run for this command had an unusually high " // &
+            "value for the primary '" // metric_name(selection%metric) // &
+            "' metric (" // formatted // ') compared with the rest.'
+       return
+    end if
+    select case (warmup_in_use)
+    case (.true.)
+       if (prepare_in_use) then
+          hints = "You are already using both the '--warmup' option as well as " // &
+               "the '--prepare' option. Consider re-running the benchmark on a " // &
+               'quiet system. Maybe it was a random outlier. Alternatively, ' // &
+               'consider increasing the warmup count.'
+       else
+          hints = "You are already using the '--warmup' option which helps to fill " // &
+               'these caches before the actual benchmark. You can either try to ' // &
+               'increase the warmup count further or re-run this benchmark on a ' // &
+               'quiet system in case it was a random outlier. Alternatively, ' // &
+               "consider using the '--prepare' option to clear the caches before " // &
+               'each timing run.'
+       end if
+    case default
+       if (prepare_in_use) then
+          hints = "You are already using the '--prepare' option which can be used " // &
+               "to clear caches. If you did not use a cache-clearing command with " // &
+               "'--prepare', you can either try that or consider using the " // &
+               "'--warmup' option to fill those caches before the actual benchmark."
+       else
+          hints = "You should consider using the '--warmup' option to fill those " // &
+               'caches before the actual benchmark. Alternatively, use the ' // &
+               "'--prepare' option to clear the caches before each timing run."
+       end if
+    end select
+    text = 'The first benchmarking run for this command was significantly slower ' // &
+         'than the rest (' // formatted // '). This could be caused by ' // &
+         '(filesystem) caches that were not filled until after the first run. ' // hints
+  end function warning_initial_outlier_message
+
+  pure function format_warning_line(message, color_enabled) result(text)
+    character(len=*), intent(in) :: message
+    logical, intent(in) :: color_enabled
+    character(len=:), allocatable :: text
+
+    if (color_enabled) then
+       text = '  ' // ansi_wrap('Warning', '33', .true.) // ': ' // message
+    else
+       text = '  Warning: ' // message
+    end if
+  end function format_warning_line
+
+  pure function should_warn_fast_shell(wall_selected, shell_mode, debug_mode, &
+                                       minimum_wall) result(warn)
+    logical, intent(in) :: wall_selected, shell_mode, debug_mode
+    real(real64), intent(in) :: minimum_wall
+    logical :: warn
+
+    warn = wall_selected .and. shell_mode .and. (.not. debug_mode) .and. &
+           minimum_wall < 0.005_real64
+  end function should_warn_fast_shell
+
+  pure function should_warn_ignored_failure(recorded_failures, &
+                                            warmup_failures) result(warn)
+    integer, intent(in) :: recorded_failures, warmup_failures
+    logical :: warn
+
+    warn = recorded_failures > 0
+    if (warmup_failures < 0) warn = warn
+  end function should_warn_ignored_failure
 
 end module report_mod

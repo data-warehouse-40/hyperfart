@@ -3,7 +3,7 @@ module outliers_mod
   use statistics_mod, only: median
   implicit none
   private
-  public :: outlier_threshold, modified_zscores, count_outliers
+  public :: outlier_threshold, modified_zscores, count_outliers, is_initial_outlier
 
   ! 1.4826 converts the MAD to a standard-deviation estimator; 10.0 is the
   ! number of standard deviations. The score itself omits the 0.6745 factor,
@@ -49,5 +49,16 @@ contains
        if (abs(zs(i)) > outlier_threshold) count = count + 1
     end do
   end function count_outliers
+
+  pure function is_initial_outlier(xs) result(flag)
+    real(real64), intent(in) :: xs(:)
+    logical :: flag
+    real(real64), allocatable :: zs(:)
+
+    flag = .false.
+    if (size(xs) == 0) return
+    zs = modified_zscores(xs)
+    flag = zs(1) > outlier_threshold
+  end function is_initial_outlier
 
 end module outliers_mod

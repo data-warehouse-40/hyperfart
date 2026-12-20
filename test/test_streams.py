@@ -206,7 +206,7 @@ def run_export_order_case():
             [binary, "-r", "1", "--setup", "exit 5", "--export-json", "setup.json", "true"],
             cwd=str(root), text=True, capture_output=True, timeout=20)
         assert setup.returncode == 1
-        assert "Command:" not in setup.stdout
+        assert "Benchmark" not in setup.stdout
         assert out.exists() and out.read_text(encoding="utf-8") == ""
 
         out = root / "cleanup.json"
@@ -215,7 +215,7 @@ def run_export_order_case():
              "true"],
             cwd=str(root), text=True, capture_output=True, timeout=20)
         assert cleanup.returncode == 1
-        assert "Command: true" in cleanup.stdout
+        assert "Benchmark 1:" in cleanup.stdout
         assert "The cleanup command failed" in cleanup.stderr
         assert out.exists() and out.read_text(encoding="utf-8") == ""
 
@@ -239,8 +239,8 @@ def run_export_order_case():
             [binary, "-r", "1", "true", "false"],
             cwd=str(root), text=True, capture_output=True, timeout=20)
         assert later_cmd.returncode == 1
-        assert "Command: true" in later_cmd.stdout
-        assert "Command: false" not in later_cmd.stdout
+        assert "Benchmark 1: true (1 run)" in later_cmd.stdout
+        assert "Benchmark 2: false" not in later_cmd.stdout
 
         partial_json = root / "partial.json"
         partial_csv = root / "partial.csv"

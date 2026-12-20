@@ -1,6 +1,11 @@
 program test_export
   use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit, error_unit
-  use report_mod, only: command_result_t, print_results
+  use report_mod, only: command_result_t, render_report, print_results, &
+                        warning_fast_shell_message, warning_ignored_failure_message, &
+                        warning_initial_outlier_message, format_warning_line, &
+                        format_display_value, format_change_value, format_factor_value, &
+                        should_warn_fast_shell, should_warn_ignored_failure, &
+                        format_retained_ci_value
   use metrics_mod, only: metric_count, metric_wall_clock, metric_cpu, metric_user, &
                          metric_system, metric_memory_peak_resident, metric_cpu_cycles, &
                          metric_branch_misses, metric_selection_t, parse_metrics_selection
@@ -33,6 +38,7 @@ program test_export
   call test_unit_scaled_markdown()
   call test_unit_scaled_report()
   call test_default_report_bytes()
+  call test_report_table_retained_and_warnings()
   call test_counter_json_schema()
   call test_counter_csv_columns()
   call test_counter_incomplete_exports()
@@ -883,23 +889,19 @@ contains
                                  selection, status, message)
     call check_int(status, 0, 'report unit selection parse status 0')
     call capture_report(results, text=actual, selection=selection)
-    expected = 'Command: label (x = 1)' // achar(10) // &
-         'Wall Time [ms]:' // achar(10) // &
-         'Mean [ms]: 50.123000' // achar(10) // &
-         'Std. Dev. [ms]: 0.456000' // achar(10) // &
-         'Median [ms]: 50.100000' // achar(10) // &
-         'Min [ms]: 49.900000' // achar(10) // &
-         'Max [ms]: 50.700000' // achar(10) // &
-         'Outliers: 1' // achar(10) // &
+    expected = 'Benchmark 1: label (x = 1) (2 runs)' // achar(10) // &
+         '                mean     ' // char(194) // char(177) // '       ' // &
+         char(207) // char(131) // '          min     ' // char(226) // char(128) // &
+         char(166) // '     max' // achar(10) // &
+         '  Wall Time     50.1 ms  ' // char(194) // char(177) // &
+         '     0.5 ms      49.9 ms  ' // char(226) // char(128) // &
+         char(166) // '    50.7 ms' // achar(10) // &
+         '  Memory         3.5 MiB ' // char(194) // char(177) // &
+         '     0.5 MiB      3.0 MiB ' // char(226) // char(128) // &
+         char(166) // '     4.0 MiB' // achar(10) // &
+         'Outliers: Wall Time 1, Memory 2' // achar(10) // &
          '95% CI [ms]: 49.500000 .. 50.700000' // achar(10) // &
-         achar(10) // &
-         'Memory Peak Resident [MiB]:' // achar(10) // &
-         'Mean [MiB]: 3.500' // achar(10) // &
-         'Std. Dev. [MiB]: 0.500' // achar(10) // &
-         'Median [MiB]: 3.500' // achar(10) // &
-         'Min [MiB]: 3.000' // achar(10) // &
-         'Max [MiB]: 4.000' // achar(10) // &
-         'Outliers: 2' // achar(10)
+         ' ' // achar(10)
     call check_eq(actual, expected, 'report unit scaling and formatting snippet')
 
     deallocate(results)
@@ -913,6 +915,12 @@ contains
                         'report Cohen effect size unchanged by unit scaling')
     call check_contains(actual, '95% CI [ms]: 49.500000 .. 50.700000', &
                         'report CI bounds scaled to ms units')
+    call check_true(index(actual, 'Benchmark 2: label (x = 1) (2 runs)') > &
+                    index(actual, '95% CI [ms]: 49.500000 .. 50.700000'), &
+                    'second benchmark report follows first separator')
+    call check_true(index(actual, 'Effect size vs first (Cohen''s d): +2.50') > &
+                    index(actual, '95% CI [ms]: 49.500000 .. 50.700000'), &
+                    'effect line follows CI line')
   end subroutine test_unit_scaled_report
 
   subroutine test_default_report_bytes()
@@ -926,27 +934,238 @@ contains
     call parse_metrics_selection('default', selection, status, message)
     call check_int(status, 0, 'default report selection parse status 0')
     call capture_report(results, text=actual, selection=selection)
-    expected = 'Command: label (x = 1)' // achar(10) // &
-         'Wall Time [s]:' // achar(10) // &
-         'Mean [s]: 0.050123' // achar(10) // &
-         'Std. Dev. [s]: 0.000456' // achar(10) // &
-         'Median [s]: 0.050100' // achar(10) // &
-         'Min [s]: 0.049900' // achar(10) // &
-         'Max [s]: 0.050700' // achar(10) // &
-         'Outliers: 1' // achar(10) // &
-         '95% CI [s]: 0.049500 .. 0.050700' // achar(10) // &
-         achar(10) // &
-         'Memory Peak Resident [B]:' // achar(10) // &
-         'Mean [B]: 3670016' // achar(10) // &
-         'Std. Dev. [B]: 524288' // achar(10) // &
-         'Median [B]: 3670016' // achar(10) // &
-         'Min [B]: 3145728' // achar(10) // &
-         'Max [B]: 4194304' // achar(10) // &
-         'Outliers: 2' // achar(10)
+    expected = 'Benchmark 1: label (x = 1) (2 runs)' // achar(10) // &
+         '                mean     ' // char(194) // char(177) // '       ' // &
+         char(207) // char(131) // '          min     ' // char(226) // char(128) // &
+         char(166) // '     max' // achar(10) // &
+         '  Wall Time     50.1 ms  ' // char(194) // char(177) // &
+         '     0.5 ms      49.9 ms  ' // char(226) // char(128) // &
+         char(166) // '    50.7 ms' // achar(10) // &
+         '  Memory         3.5 MiB ' // char(194) // char(177) // &
+         '     0.5 MiB      3.0 MiB ' // char(226) // char(128) // &
+         char(166) // '     4.0 MiB' // achar(10) // &
+         'Outliers: Wall Time 1, Memory 2' // achar(10) // &
+         '95% CI [ms]: 49.500000 .. 50.700000' // achar(10) // &
+         ' ' // achar(10)
     call check_eq(actual, expected, 'default report bytes unchanged')
     call capture_report(results, text=actual_no_selection)
     call check_eq(actual_no_selection, expected, 'report without selection argument unchanged')
   end subroutine test_default_report_bytes
+
+  subroutine test_report_table_retained_and_warnings()
+    type(command_result_t), allocatable :: results(:), single(:)
+    type(metric_selection_t), allocatable :: selection(:), counter_sel(:), cpu_sel(:)
+    character(len=:), allocatable :: actual, expected, msg, text
+    integer :: status
+    integer(int64) :: raw(5)
+    logical :: flag
+
+    allocate(results(3))
+    results(1)%command_text = 'first'
+    results(1)%display_text = 'first'
+    call set_metric(results(1), metric_wall_clock, [0.01_real64, 0.01_real64], &
+         0.01_real64, 0.0_real64, 0.01_real64, 0.01_real64, 0.01_real64)
+    call set_metric(results(1), metric_memory_peak_resident, [1024.0_real64, 1024.0_real64], &
+         1024.0_real64, 0.0_real64, 1024.0_real64, 1024.0_real64, 1024.0_real64)
+    results(2)%command_text = 'second'
+    results(2)%display_text = 'second'
+    call set_metric(results(2), metric_wall_clock, [0.02_real64, 0.02_real64], &
+         0.02_real64, 0.0_real64, 0.02_real64, 0.02_real64, 0.02_real64)
+    call set_metric(results(2), metric_memory_peak_resident, [2048.0_real64, 2048.0_real64], &
+         2048.0_real64, 0.0_real64, 2048.0_real64, 2048.0_real64, 2048.0_real64)
+    results(2)%ci_valid = .true.
+    results(2)%ci_lower = 0.02_real64
+    results(2)%ci_upper = 0.02_real64
+    results(2)%effect_valid = .true.
+    results(2)%effect_size = 1.25_real64
+    results(3)%command_text = 'third'
+    results(3)%display_text = 'third'
+    call set_metric(results(3), metric_wall_clock, [0.005_real64, 0.005_real64], &
+         0.005_real64, 0.0_real64, 0.005_real64, 0.005_real64, 0.005_real64)
+    call set_metric(results(3), metric_memory_peak_resident, [512.0_real64, 512.0_real64], &
+         512.0_real64, 0.0_real64, 512.0_real64, 512.0_real64, 512.0_real64)
+    results(3)%effect_valid = .false.
+
+    call parse_metrics_selection('time_wall_clock:ms', selection, status, msg)
+    call check_int(status, 0, 'report comparison selection parse status 0')
+    call capture_report(results, text=actual, selection=selection)
+    call check_contains(actual, 'Benchmark 2: second (2 runs)', &
+                        'report comparison second title')
+    call check_contains(actual, 'Wall Time     20.0 ms', &
+                        'report comparison second wall value')
+    call check_contains(actual, '+100.0%', 'report comparison positive change')
+    call check_contains(actual, '(2.0x slower)', 'report comparison slower factor')
+    call check_contains(actual, '95% CI [ms]: 20.000000 .. 20.000000', &
+                        'report comparison CI in ms')
+    call check_contains(actual, "Effect size vs first (Cohen's d): +1.25", &
+                        'report comparison signed Cohen d')
+    call check_contains(actual, 'Benchmark 3: third (2 runs)', &
+                        'report comparison third title')
+    call check_contains(actual, '-50.0%', 'report comparison negative change')
+    call check_contains(actual, '(2.0x faster)', 'report comparison faster factor')
+    call check_contains(actual, "Effect size vs first (Cohen's d): N/A", &
+                        'report comparison N/A Cohen d')
+    call check_contains(actual, ' ' // achar(10), 'report trailing separator')
+
+    call check_eq(format_change_value(0.0_real64, 0.0_real64), 'N/A', &
+                  'change N/A when baseline mean zero')
+    call check_eq(format_change_value(0.01_real64, 0.01_real64), '0.0%', &
+                  'change rounded zero normalized')
+    call check_eq(format_factor_value(0.01_real64, 0.0_real64, metric_wall_clock), '', &
+                  'factor empty when baseline mean zero')
+    call check_eq(format_factor_value(0.01_real64, 0.01_real64, metric_wall_clock), '', &
+                  'factor empty below threshold')
+    call check_eq(format_factor_value(0.0_real64, 1.0_real64, metric_wall_clock), &
+                  '(' // char(226) // char(136) // char(158) // 'x faster)', &
+                  'factor infinite ratio uses infinity symbol')
+
+    allocate(single(1))
+    single(1)%command_text = 'single'
+    single(1)%display_text = 'single'
+    call set_metric(single(1), metric_wall_clock, [0.0001234_real64], &
+         0.0001234_real64, 0.0_real64, 0.0001234_real64, 0.0001234_real64, &
+         0.0001234_real64)
+    call set_metric(single(1), metric_memory_peak_resident, [1048576.0_real64], &
+         1048576.0_real64, 0.0_real64, 1048576.0_real64, 1048576.0_real64, &
+         1048576.0_real64)
+    call parse_metrics_selection('default', selection, status, msg)
+    call capture_report(single, text=actual, selection=selection)
+    expected = 'Benchmark 1: single (1 run)' // achar(10) // &
+         '               Value' // achar(10) // &
+         '  Wall Time    123.4 ' // char(194) // char(181) // 's' // achar(10) // &
+         '  Memory         1.0 MiB' // achar(10) // &
+         'Outliers: Wall Time 0, Memory 0' // achar(10) // &
+         '95% CI [' // char(194) // char(181) // 's]: N/A' // achar(10) // &
+         ' ' // achar(10)
+    call check_eq(actual, expected, 'single-run table and retained lines exact')
+    results(1)%metrics(metric_wall_clock)%outliers = 0
+    results(1)%metrics(metric_memory_peak_resident)%outliers = 0
+    call capture_report(results(1:1), text=actual, selection=selection, &
+                        color_enabled=.true.)
+    call check_contains(actual, char(27) // '[1mBenchmark 1' // char(27) // '[0m', &
+                        'colored report bold benchmark title')
+    call check_contains(actual, char(27) // '[1;37mfirst' // char(27) // '[0m', &
+                        'colored report white bold display name')
+    call check_contains(actual, char(27) // '[2m(2 runs)' // char(27) // '[0m', &
+                        'colored report dimmed run count')
+    call check_contains(actual, char(27) // '[32mmean' // char(27) // '[0m', &
+                        'colored report green mean header')
+    call check_contains(actual, char(27) // '[1mWall Time', &
+                        'colored report first row bold start')
+    call check_contains(actual, char(27) // '[1m' // char(27) // '[0m', &
+                        'colored report first row bold internal reset handling')
+
+    call capture_report(results(1:1), text=actual, selection=selection, &
+                        compact=.true.)
+    call check_contains(actual, 'Wall Time [ms]', 'compact report label includes unit')
+    call check_contains(actual, 'Memory [KiB]', 'compact report memory label includes unit')
+    call check_false_contains(actual, '10.0 ms', 'compact report omits value unit suffix')
+    call check_false_contains(actual, char(27), 'uncolored report has no ANSI escapes')
+
+    allocate(counter_sel(1))
+    raw = [500_int64, 0_int64, 0_int64, 0_int64, 0_int64]
+    deallocate(single)
+    allocate(single(1))
+    single(1)%command_text = 'counter'
+    single(1)%display_text = 'counter'
+    call set_counter_fixture(single(1), raw, [.true.])
+    call set_metric(single(1), metric_wall_clock, [0.5_real64], 0.5_real64, &
+         0.0_real64, 0.5_real64, 0.5_real64, 0.5_real64)
+    single(1)%metrics(metric_cpu_cycles)%mean = 500.0_real64
+    single(1)%metrics(metric_cpu_cycles)%stddev = 0.0_real64
+    single(1)%metrics(metric_cpu_cycles)%minimum = 500.0_real64
+    single(1)%metrics(metric_cpu_cycles)%maximum = 500.0_real64
+    single(1)%ci_valid = .true.
+    single(1)%ci_lower = 400.0_real64
+    single(1)%ci_upper = 600.0_real64
+    call parse_metrics_selection('cpu_cycles', counter_sel, status, msg)
+    call capture_report(single, text=actual, selection=counter_sel)
+    call check_contains(actual, 'CPU cycles', 'counter report label reference style')
+    call check_contains(actual, '500.0', 'counter report auto count value')
+    call check_false_contains(actual, '500.0 count', 'counter base count suffix omitted')
+    call check_contains(actual, '95% CI [count]: 400.0 .. 600.0', &
+                        'counter count retained CI bracket and precision')
+
+    call parse_metrics_selection('time_cpu', cpu_sel, status, msg)
+    call check_eq(format_display_value(cpu_sel(1), 0.5_real64), '500.0 ms', &
+                  'display value auto unit for warning')
+    call check_eq(format_display_value(counter_sel(1), 1234.0_real64), '1.2 k', &
+                  'display value counter auto unit for warning')
+
+    call check_true(should_warn_fast_shell(.true., .true., .false., 0.004999_real64), &
+                    'fast shell warning below threshold')
+    call check_true(.not. should_warn_fast_shell(.true., .true., .false., 0.005_real64), &
+                    'fast shell threshold strict at 0.005')
+    call check_true(.not. should_warn_fast_shell(.false., .true., .false., 0.001_real64), &
+                    'fast shell warning requires wall metric')
+    call check_true(.not. should_warn_fast_shell(.true., .false., .false., 0.001_real64), &
+                    'fast shell warning requires shell mode')
+    call check_true(.not. should_warn_fast_shell(.true., .true., .true., 0.001_real64), &
+                    'fast shell warning excludes debug mode')
+    call check_true(.not. should_warn_ignored_failure(0, 2), &
+                    'ignored warning ignores warmup failures')
+    call check_true(should_warn_ignored_failure(1, 0), &
+                    'ignored warning for recorded failure')
+    call check_true(.not. should_warn_ignored_failure(0, 0), &
+                    'ignored warning absent without failures')
+
+    call check_eq(warning_fast_shell_message(), &
+         'Command took less than 5 ms to complete. Note that the wall-clock ' // &
+         'measurements might be inaccurate because hyperfine can not calibrate ' // &
+         'the shell startup time much more precise than this limit. You can try ' // &
+         'to use the `-N`/`--shell=none` option to disable the shell completely.', &
+         'fast shell warning exact text')
+    call check_eq(warning_ignored_failure_message(), 'Ignoring non-zero exit code.', &
+                  'ignored failure warning exact text')
+    call check_eq(format_warning_line('Ignoring non-zero exit code.', .false.), &
+                  '  Warning: Ignoring non-zero exit code.', &
+                  'warning line plain prefix')
+    call check_eq(format_warning_line('Ignoring non-zero exit code.', .true.), &
+                  '  ' // char(27) // '[33mWarning' // char(27) // '[0m: ' // &
+                  'Ignoring non-zero exit code.', 'warning line yellow prefix')
+
+    msg = warning_initial_outlier_message(cpu_sel(1), 0.5_real64, .false., .false.)
+    call check_eq(msg, &
+         "The first benchmarking run for this command had an unusually high value " // &
+         "for the primary 'time_cpu' metric (500.0 ms) compared with the rest.", &
+         'initial outlier non-wall warning exact text')
+
+    call parse_metrics_selection('time_wall_clock', selection, status, msg)
+    msg = warning_initial_outlier_message(selection(1), 0.2_real64, .false., .false.)
+    call check_contains(msg, '(200.0 ms)', 'initial outlier wall time display value')
+    call check_contains(msg, 'You should consider using the ''--warmup'' option', &
+                        'initial outlier hints neither')
+    msg = warning_initial_outlier_message(selection(1), 0.2_real64, .true., .false.)
+    call check_contains(msg, 'You are already using the ''--warmup'' option which helps', &
+                        'initial outlier hints warmup only')
+    msg = warning_initial_outlier_message(selection(1), 0.2_real64, .false., .true.)
+    call check_contains(msg, 'You are already using the ''--prepare'' option which can be', &
+                        'initial outlier hints prepare only')
+    msg = warning_initial_outlier_message(selection(1), 0.2_real64, .true., .true.)
+    call check_contains(msg, 'You are already using both the ''--warmup'' option as well as', &
+                        'initial outlier hints both')
+
+    flag = .false.
+    deallocate(single, results)
+    allocate(single(1))
+    single(1)%command_text = 'missing'
+    single(1)%display_text = 'missing'
+    call set_metric(single(1), metric_wall_clock, [0.5_real64], 0.5_real64, &
+         0.0_real64, 0.5_real64, 0.5_real64, 0.5_real64)
+    call set_metric(single(1), metric_cpu_cycles, [10.0_real64], 0.0_real64, &
+         0.0_real64, 0.0_real64, 0.0_real64, 0.0_real64)
+    allocate(single(1)%metric_present(1, metric_count))
+    single(1)%metric_present = .true.
+    single(1)%metric_present(1, metric_cpu_cycles) = .false.
+    call parse_metrics_selection('cpu_cycles', counter_sel, status, msg)
+    call render_report(single(1), text, selection=counter_sel, status=status, &
+                       message=msg)
+    call check_int(status, 1, 'report unavailable metric fails when skip not set')
+    call check_eq(msg, "Metric 'cpu_cycles' is unavailable for 'missing'", &
+                  'report unavailable metric message')
+    flag = .true.
+    call check_true(flag, 'report warning test completed')
+  end subroutine test_report_table_retained_and_warnings
 
   subroutine set_counter_fixture(result, raw_values, present_flags)
     type(command_result_t), intent(inout) :: result
@@ -1152,19 +1371,28 @@ contains
     call parse_metrics_selection('cpu_cycles', selection, status, message)
     call check_int(status, 0, 'counter report selection parse status 0')
     call capture_report(results(1:1), text=actual, selection=selection)
-    call check_contains(actual, 'CPU cycles [k]:', 'report counter auto k heading')
-    call check_contains(actual, 'Mean [k]: 150.0', 'report counter auto k mean')
+    call check_contains(actual, '  CPU cycles    150.0 k', &
+                        'report counter auto k row')
+    call check_contains(actual, 'Outliers: CPU cycles 0', &
+                        'report counter outlier retained line')
+    call check_contains(actual, '95% CI [k]: N/A', &
+                        'report counter auto k CI line')
 
     call parse_metrics_selection('cpu_cycles:count', selection, status, message)
     call capture_report(results(1:1), text=actual, selection=selection)
-    call check_contains(actual, 'CPU cycles [count]:', 'report counter explicit count heading')
-    call check_contains(actual, 'Mean [count]: 150000.0', &
-                        'report counter explicit count mean')
+    call check_contains(actual, '  CPU cycles  150000.0', &
+                        'report counter explicit count row')
+    call check_contains(actual, '95% CI [count]: N/A', &
+                        'report counter count CI bracket omits suffix in table only')
+    call check_false_contains(actual, '150000.0 count', &
+                              'report counter base count omits unit suffix')
 
     results(1)%metric_present(:, metric_cpu_cycles) = .false.
     call capture_report(results(1:1), text=actual, selection=selection, skip_unavailable=.true.)
     call check_false_contains(actual, 'CPU cycles', &
                               'report skips unavailable counter when skip set')
+    call check_contains(actual, 'Outliers: ' // achar(10), &
+                        'report retained outliers line when primary skipped')
 
     results(1)%metric_present(:, metric_cpu_cycles) = .true.
     results(2)%command_text = 'two'
@@ -1355,33 +1583,48 @@ contains
     sorted = .true.
   end function summary_keys_sorted
 
-  subroutine capture_report(results, text, selection, skip_unavailable)
+  subroutine capture_report(results, text, selection, skip_unavailable, &
+                             color_enabled, compact)
     type(command_result_t), intent(in) :: results(:)
     character(len=:), allocatable, intent(out) :: text
     type(metric_selection_t), intent(in), optional :: selection(:)
-    logical, intent(in), optional :: skip_unavailable
-    integer :: unit_number, ios
-    character(len=4096) :: line
+    logical, intent(in), optional :: skip_unavailable, color_enabled, compact
+    character(len=:), allocatable :: chunk, err_message
+    integer :: i, report_status
 
-    open(newunit=unit_number, status='scratch', action='readwrite', form='formatted', &
-         iostat=ios)
-    if (ios /= 0) then
-       text = ''
-       return
-    end if
-    if (present(selection)) then
-       call print_results(results, unit_number, selection, skip_unavailable)
-    else
-       call print_results(results, unit_number, skip_unavailable=skip_unavailable)
-    end if
-    rewind(unit_number)
     text = ''
-    do
-       read(unit_number, '(A)', iostat=ios) line
-       if (ios /= 0) exit
-       text = text // trim(line) // achar(10)
+    do i = 1, size(results)
+       if (present(selection)) then
+          if (i > 1) then
+             call render_report(results(i), chunk, selection=selection, index=i, &
+                  reference=results(1), skip_unavailable=skip_unavailable, &
+                  color_enabled=color_enabled, compact=compact, &
+                  include_separator=.true., status=report_status, message=err_message)
+          else
+             call render_report(results(i), chunk, selection=selection, index=i, &
+                  skip_unavailable=skip_unavailable, color_enabled=color_enabled, &
+                  compact=compact, include_separator=.true., &
+                  status=report_status, message=err_message)
+          end if
+       else
+          if (i > 1) then
+             call render_report(results(i), chunk, index=i, reference=results(1), &
+                  skip_unavailable=skip_unavailable, color_enabled=color_enabled, &
+                  compact=compact, include_separator=.true., &
+                  status=report_status, message=err_message)
+          else
+             call render_report(results(i), chunk, index=i, &
+                  skip_unavailable=skip_unavailable, color_enabled=color_enabled, &
+                  compact=compact, include_separator=.true., &
+                  status=report_status, message=err_message)
+          end if
+       end if
+       if (report_status /= 0) then
+          text = text // err_message
+          return
+       end if
+       text = text // chunk
     end do
-    close(unit_number)
   end subroutine capture_report
 
   subroutine set_metric(result, metric, samples, mean_value, stddev_value, &

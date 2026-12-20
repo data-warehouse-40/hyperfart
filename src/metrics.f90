@@ -123,36 +123,6 @@ contains
     case (metric_wall_clock)
        label = 'Wall Time'
     case (metric_cpu)
-       label = 'CPU Time'
-    case (metric_user)
-       label = 'User Time'
-    case (metric_system)
-       label = 'System Time'
-    case (metric_memory_peak_resident)
-       label = 'Memory Peak Resident'
-    case (metric_cpu_cycles)
-       label = 'CPU cycles'
-    case (metric_instructions)
-       label = 'Instructions'
-    case (metric_cache_references)
-       label = 'Cache references'
-    case (metric_cache_misses)
-       label = 'Cache misses'
-    case (metric_branch_misses)
-       label = 'Branch misses'
-    case default
-       label = 'Unknown'
-    end select
-  end function metric_label
-
-  pure function metric_export_label(metric) result(label)
-    integer, intent(in) :: metric
-    character(len=:), allocatable :: label
-
-    select case (metric)
-    case (metric_wall_clock)
-       label = 'Wall Time'
-    case (metric_cpu)
        label = 'CPU time'
     case (metric_user)
        label = 'User time'
@@ -173,6 +143,13 @@ contains
     case default
        label = 'Unknown'
     end select
+  end function metric_label
+
+  pure function metric_export_label(metric) result(label)
+    integer, intent(in) :: metric
+    character(len=:), allocatable :: label
+
+    label = metric_label(metric)
   end function metric_export_label
 
   pure function metric_unit_symbol(metric) result(symbol)

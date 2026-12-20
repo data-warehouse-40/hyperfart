@@ -22,10 +22,12 @@ plus adjusted system. Peak resident memory is not calibrated. Samples, report,
 statistics, outlier detection, and exports use adjusted values. Warmup runs are
 not recorded or adjusted.
 
-A calibration spawn failure or non-zero exit prints `hyperfart: shell
-calibration failed: <reason>` on stderr and exits 1. The count of 50 empty
-commands, mean subtraction, and zero clamp follow hyperfine 2.0.0 (commit
-`c5161524980522320c7d3425e714cc0965a869a5`, `src/benchmark/executor.rs`).
+A calibration spawn failure or non-zero exit exits 1 with
+`Error: Could not measure shell execution time. Make sure you can run '<shell argv...> -c ""'.`
+on stderr, where shell argv tokens are shell-quoted, and prints no warning. The
+count of 50 empty commands, mean subtraction, and zero clamp follow hyperfine
+2.0.0 (commit `c5161524980522320c7d3425e714cc0965a869a5`,
+`src/benchmark/executor.rs`).
 
 ## Resource usage
 
@@ -59,6 +61,13 @@ resource conversions correspond to `src/timer/wall_clock_timer.rs:16-21`,
   and is replaced by `epsilon(1.0_real64)` when zero
   (`src/outlier_detection.rs:11,26`, `src/quantity/statistics.rs:130-147`).
 
+The console report prints a reference-layout table and then retains these
+lines after the table rows:
+
+- `Outliers: <label> <count>[, <label> <count>...]` with one outlier count per
+  complete selected metric in selection order, using the report labels such as
+  `Wall Time` and `Memory`.
+
 The console report adds these primary-metric statistics:
 
 - The two-sided 95% Student t confidence interval on the mean is
@@ -76,17 +85,36 @@ The console report adds these primary-metric statistics:
   memory for `memory_peak_resident`. It is `N/A` when either sample has fewer
   than 2 runs or pooled variance is zero. The first command has no effect line.
 
-When `--runs N` is given explicitly with N below 10, hyperfart prints one
-warning on stderr after help/version handling and the shell-syntax guard, before
-calibration or runs:
-`hyperfart: warning: only <N> recorded run; outlier detection may be unreliable
-below 10 runs`, with `recorded runs` for N other than 1. The warning changes
+Warnings follow the reference policy and print on stderr after each command's
+report and before cleanup. A line containing one space precedes the warning
+block, and each warning line starts with two spaces and `Warning: `; the word
+`Warning` is yellow when the effective style enables warning colors. The three
+warnings are:
+
+- Fast-shell warning when the wall-clock metric is selected in shell mode,
+  outside debug mode, and the minimum wall time is below 5 ms: "Command took
+  less than 5 ms to complete. Note that the wall-clock measurements might be
+  inaccurate because hyperfine can not calibrate the shell startup time much
+  more precise than this limit. You can try to use the `-N`/`--shell=none`
+  option to disable the shell completely."
+- Ignored-failure warning `Ignoring non-zero exit code.` once per command when
+  at least one recorded run was ignored; ignored warmup failures alone do not
+  print it.
+- Initial-run outlier warning when the first recorded sample's modified z-score
+  is positive and above the outlier threshold. For the wall-clock primary metric
+  the message is `The first benchmarking run for this command was significantly
+  slower than the rest (<value>). This could be caused by (filesystem) caches
+  that were not filled until after the first run.` followed by the reference
+  hint for the current `--warmup` and `--prepare` use. For another primary metric
+  it reports an unusually high value for the primary metric and its name.
+
+No low-run warning is printed for explicit `--runs N` below 10, automatic
+selection, or bounded `--min-runs`/`--max-runs` selections. Warnings change
 neither output data nor exit status. Help, version, usage errors, and guard
-failures do not print it. The warning is printed only for explicit `--runs N`
-below 10, not for automatic selection or for bounded `--min-runs`/`--max-runs`
-selections. The threshold is tool policy, matching the default minimum run
-count and providing a conservative minimum for the median/MAD count; it is not
-a universal statistical law.
+failures print no benchmark warnings. `--style none` suppresses the console
+report but keeps warnings on stderr. The differential harness removes the
+timing-dependent initial-run outlier warning lines from both observations; the
+other warnings are compared directly.
 
 The historical scoreboard comparison rule declares a difference only when
 trial ranges do not overlap, the median difference exceeds both spreads, and

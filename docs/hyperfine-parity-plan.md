@@ -71,9 +71,20 @@ org-mode exports, `-` stdout targets, JSON summary ordering and schema
 completion, reference numeric notation, Markdown export labels, and
 intermediate export rewriting after each completed benchmark.
 
+The increment 5 baseline is commit
+`f8948fb31c8b6d4d84d762e45ac788c046e76abc` (`main`). The differential report
+at that baseline recorded 203 `match`, 100 `diverge`, 0 `nondeterministic`, and
+4 `unavailable` across 307 probes. The initial increment 5 WIP run at
+`921f6e81` reported 13 nondeterministic probes on the retained `Outliers:` line;
+the harness normalizer update and its self-check are documented under Audit
+method below. After the update, two full differential runs reported identical
+per-probe statuses with 0 nondeterministic probes.
+
 The direction remains to match parity first and then add scientifically
-grounded capabilities. Hyperfart retains its confidence intervals and Cohen's
-d. Their exact presentation is an open decision, not an opt-in removal.
+grounded capabilities. Increment 5 keeps the reference table layout and
+retains the confidence interval and Cohen's d lines plus labeled outlier counts
+after the table rows, as recorded under settled decisions and explicit
+compatibility exceptions.
 
 ## Reference provenance and settled facts
 
@@ -146,48 +157,62 @@ python3 test/differential_hyperfine.py \
   --reference-toolchain "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
 ```
 
-A second full run produced the same 307 probe statuses. The script normalizes
-timings, memory values, timestamps, randomized offset values, temporary paths,
-executable paths, horizontal whitespace in stdout and stderr, and the
-timing-dependent initial-outlier warning. It records numeric notation classes
-for CSV and JSON separately in `effect_numeric_formats`, ignoring scientific
-tokens below 1e-3 because near-zero measurements switch representation. Probe
-stability and
-status compare the fields listed in each probe's `focus`; variation in other
-recorded fields remains under `unfocused_repeat_differences`. The report
-records this scope in its metadata.
+Two full runs produced the same 307 probe statuses and summary counts. The
+script normalizes timings, memory values, timestamps, randomized offset values,
+temporary paths, executable paths, horizontal whitespace in stdout and stderr,
+and the timing-dependent initial-outlier warning. The normalization rules also
+include the retained console `Outliers:` line: the line
+`Outliers: <label> <count>[, <label> <count>...]` has only each integer count
+replaced by `<n>`, preserving the `Outliers:` prefix, metric labels (including
+labels with spaces), and comma-space separators, for example
+`Outliers: Wall Time 0, Memory 0` becomes
+`Outliers: Wall Time <n>, Memory <n>`. The line remains visible in the
+candidate observation, so the retained-line divergence stays visible; a harness
+self-check covers one pair, two pairs, and labels with spaces. It records
+numeric notation classes for CSV and JSON separately in
+`effect_numeric_formats`, ignoring scientific tokens below 1e-3 because
+near-zero measurements switch representation. Probe stability and status
+compare the fields listed in each probe's `focus`; variation in other recorded
+fields remains under `unfocused_repeat_differences`. The report records this
+scope in its metadata.
 
 The increment 2 audit result was 307 probes: 197 `match`, 106 `diverge`, 0
-`nondeterministic`, and 4 `unavailable`. The previous increment 4 report
-recorded 192 `match`, 111 `diverge`, 0 `nondeterministic`, and 4 `unavailable`;
-5 probes moved from divergent to matching in increment 2
-(`cli_conflict_min_max`, `runs_max_alone_lowers_min`, `runs_max_zero`,
-`runs_min_alone`, and `runs_min_zero`). The increment 3b report records 307
-probes: 203 `match`, 100 `diverge`, 0 `nondeterministic`, and 4 `unavailable`.
-A second full run produced identical probe statuses and summary counts. Six
-probes moved from divergent to matching:
-`export_csv_numeric_format`, `export_markdown_asciidoc`,
-`export_markdown_orgmode`, `export_markdown_memory_primary`,
-`export_markdown_cpu_primary`, and `metrics_auto_units_memory_markdown`. No
-currently matching probe regressed. The remaining divergences belong to the
-identity substitution, the explicit JSON metadata identity exception, the
-unchanged warning policy, retained console report layout and `--style` owned by
-increment 5, the documented 12-decimal parameter-scan exception, and the
-platform and permission limits described below.
+`nondeterministic`, and 4 `unavailable`. The increment 3b report recorded 203
+`match`, 100 `diverge`, 0 `nondeterministic`, and 4 `unavailable`. The
+increment 5 baseline report recorded that same 203/100/0/4 split, then the
+initial WIP differential run at `921f6e81` reported 13 nondeterministic probes
+after the retained `Outliers:` format changed. The final increment 5 report
+records 307 probes: 220 `match`, 83 `diverge`, 0 `nondeterministic`, and 4
+`unavailable`; a second full run produced identical per-probe statuses and
+summary counts. Seventeen probes moved from divergent to matching:
+`cli_double_dash`, `cli_hidden_debug_mode`,
+`cli_hidden_min_benchmarking_time`, `cli_ignore_failure_empty_equals`,
+`cli_ignore_failure_out_of_range_code`,
+`cli_ignore_failure_whitespace_codes`, `cli_repeated_shell_long`,
+`cli_short_attached_runs`, `cli_short_attached_warmup`,
+`cli_short_equals_runs`, `cli_short_n_equals`,
+`export_stdout_markdown_style_none`, `fail_ignored_all_warning`,
+`report_fast_shell_warning`, `report_low_run_warning`, `report_style_none`,
+and `shell_missing_executable_calibration`. No currently matching probe
+regressed. The remaining divergences belong to the identity substitution, the
+explicit JSON metadata identity exception, the documented 12-decimal
+parameter-scan exception, the retained console `Outliers:`, `95% CI`, and
+Cohen's d lines (including their presence after the reference table layout),
+and the platform and permission limits described below.
 
 | Area | Probes | Match | Diverge | Unavailable |
 | --- | ---: | ---: | ---: | ---: |
-| CLI surface and parsing (`cli`) | 55 | 20 | 35 | 0 |
+| CLI surface and parsing (`cli`) | 55 | 31 | 24 | 0 |
 | Exits and diagnostics (`exits`) | 51 | 39 | 12 | 0 |
 | Child streams (`streams`) | 16 | 16 | 0 | 0 |
 | Iteration environment (`iteration`) | 11 | 11 | 0 | 0 |
 | Lifecycle commands (`lifecycle`) | 15 | 13 | 2 | 0 |
 | Run-count selection and bounds (`runs`) | 14 | 7 | 7 | 0 |
 | Metrics and units (`metrics`) | 36 | 30 | 4 | 2 |
-| Exports (`exports`) | 29 | 16 | 13 | 0 |
-| Report output (`report`) | 20 | 0 | 20 | 0 |
-| Parameters, names, shells, guards (`parameters`, `shells`, `guards`) | 40 | 37 | 3 | 0 |
-| Partial failure and session (`failures`) | 18 | 14 | 4 | 0 |
+| Exports (`exports`) | 29 | 17 | 12 | 0 |
+| Report output (`report`) | 20 | 3 | 17 | 0 |
+| Parameters, names, shells, guards (`parameters`, `shells`, `guards`) | 40 | 38 | 2 | 0 |
+| Partial failure and session (`failures`) | 18 | 15 | 3 | 0 |
 | Platform (`platform`) | 2 | 0 | 0 | 2 |
 
 ## Matched behaviors
@@ -210,22 +235,21 @@ statement is limited to the probe condition recorded in the report.
     auto-selected direct runs collect counters on every recorded measurement
     where host counter access is available. Tests: `test/cli_tests.sh`.
   - Hidden `--min-benchmarking-time` parsing and float edge behavior:
-    `cli_hidden_min_benchmarking_time` now exits 0 with the option accepted and
-    remains divergent only on the preserved explicit `-r 1` low-run warning;
-    empty input, malformed input, missing/repeated values, negative via
+    `cli_hidden_min_benchmarking_time` matches after the low-run warning was
+    removed; empty input, malformed input, missing/repeated values, negative via
     equals, zero, NaN, and infinity were measured directly against the
     reference and covered by `test_cli.f90` and `test/cli_tests.sh`.
-  - Debug mock executor and automatic formula: direct debug commands omitting
-    `--style` match the measured reference counts and metric fields
-    (`sleep 0.1` default 30 measurements at 3.0 s; `-m 5 -M 10` with 0.25 s
-    yields 5; `-M 20` with 3 s yields 20; prepare/conclusion/shell overhead
-    examples yield 1/1/2; `-m 2 -M 4` with 0 s yields 2), with no child launch,
-    no calibration, no child output file creation, wall time from `sleep`,
-    zero CPU/user/system/memory, exit 0, no counters, skipped pre-run metric
-    availability, and post-collection explicit counter failure. Tests:
-    `test_cli.f90` and `test/cli_tests.sh`. The debug differential probes
-    containing `--style none` remain divergent until increment 5 because
-    `--style` stays rejected; this limitation is recorded below.
+  - Debug mock executor and automatic formula: direct debug commands match the
+    measured reference counts and metric fields (`sleep 0.1` default 30
+    measurements at 3.0 s; `-m 5 -M 10` with 0.25 s yields 5; `-M 20` with 3 s
+    yields 20; prepare/conclusion/shell overhead examples yield 1/1/2; `-m 2
+    -M 4` with 0 s yields 2), with no child launch, no calibration, no child
+    output file creation, wall time from `sleep`, zero CPU/user/system/memory,
+    exit 0, no counters, skipped pre-run metric availability, and
+    post-collection explicit counter failure. Tests: `test_cli.f90` and
+    `test/cli_tests.sh`. The seven debug probes containing `--style none` now
+    match exit status and stderr and diverge only on the JSON metadata identity
+    line in their `out.json` effect; `cli_hidden_debug_mode` matches outright.
 - Increment 1 child I/O, randomized offset, environment display, and
   export/cleanup state:
   - `--input` and `--output` policies across benchmark, warmup, lifecycle, and
@@ -247,11 +271,10 @@ statement is limited to the probe condition recorded in the report.
   - Export creation and cleanup failure file state: `life_failure_setup_export`,
     `export_json_failure_creates_empty_file`,
     `export_later_exporter_failure`; `exit_export_missing_dir` and
-    `exit_export_directory_path` also moved to matching because export creation
-    precedes the low-run warning. `life_failure_cleanup` and
+    `exit_export_directory_path` also match. `life_failure_cleanup` and
     `life_failure_cleanup_export` match on exit status, file state, and
-    report-before-cleanup ordering while diverging on the retained report
-    layout.
+    report-before-cleanup ordering while diverging only on the retained
+    `Outliers:` and `95% CI` lines.
   - Tests: `test_cli.f90`, `test_environment.f90`, `test_export.f90`,
     `test_posix.f90`, `test_streams.py`, `test_iteration.py`, and
     `test/cli_tests.sh`.
@@ -293,9 +316,9 @@ statement is limited to the probe condition recorded in the report.
     commands. The built pin was measured directly on the audit host: all eight
     equals forms and their separate empty-value forms exit 0.
   - Help/version identity is accepted behavior but remains divergent by the
-    decision 3 identity exception; `--`, short forms on `-r1`/`-r=1`/`-w0`/
-    `-n=foo`, repeated `--shell`, and `-r 1` ignore-failure probes remain
-    divergent only on warning policy or program name, detailed below.
+    identity exception; `--`, short forms on `-r1`/`-r=1`/`-w0`/`-n=foo`,
+    repeated `--shell`, and `-r 1` ignore-failure probes now match after the
+    warning-policy update.
   - Both tools record `"exit_code": 137` in `fail_signal_exit_code_json` and
     `fail_ignored_signal_all_exit_code`; those probes diverge only on the JSON
     metadata identity exception (`hyperfart_version` `0.1.0` versus
@@ -403,6 +426,42 @@ statement is limited to the probe condition recorded in the report.
   without report (`fail_spawn_missing_command`,
   `fail_shell_missing_command`); signal termination is ignored by
   specific-code list `137` (`fail_ignored_specific_signal_code`).
+- Increment 5 report presentation, style, and warnings:
+  - `--style` accepts all six reference values in separate and equals forms;
+    missing, empty, and invalid values exit 2 with the reference wording and
+    possible-values line, repeated `--style` and `--show-output` conflicts exit
+    2 with reference wording, and help lists `--style <TYPE>` in reference
+    position. `test_cli.f90` and `test/cli_tests.sh` cover parsing, resolution,
+    conflicts, and help.
+  - The console table layout, labels, automatic units, `Change`/`Factor`
+    values, single-run `Value` layout, ANSI color placement, and compact layout
+    below 110 columns match the reference observations except for the retained
+    `Outliers:`, `95% CI`, and Cohen's d lines. `report_style_none`,
+    `report_low_run_warning`, `report_fast_shell_warning`, and
+    `export_stdout_markdown_style_none` match outright; the `report_style_auto`,
+    `report_style_basic`, `report_style_full`, `report_style_nocolor`,
+    `report_style_color`, and `report_tty_*` probes diverge only by retained
+    stdout lines.
+  - Warning policy matches: fast-shell warning below 5 ms in shell mode, once
+    per command `Warning: Ignoring non-zero exit code.` for ignored recorded
+    failures, and the initial-run outlier warning with reference hints; no
+    low-run warning. `shell_missing_executable_calibration` matches with exact
+    shell-quoted calibration diagnostic and no warning. `fail_ignored_all_warning`
+    matches. Tests: `test/cli_tests.sh` and `test_export.f90`.
+- Increment 5 test hardening and table parsing: `test/cli_tests.sh`
+  parses report rows by printed precision with tolerance derived from the row
+  decimals instead of comparing rounded table values to six-decimal values,
+  and checks exact retained-line syntax; `test_export.f90` asserts exact table,
+  single-run, comparison, color, compact, retained-line, and warning text;
+  `test_statistics.f90` adds initial-outlier and identical-sample Cohen's d
+  cases. The initial-run outlier fixture uses a 1.0 s first run versus 0.01 s
+  later runs after macOS CI failed the 0.2 s fixture on two jobs (run
+  `50672693288` job `156360154967` failed the default-hint check; run
+  `50672686018` job `156360132378` failed the prepare-hint check), where
+  macOS timing noise reduced the first-sample modified z-score below the
+  threshold. The baseline differential flake evidence is the 13
+  nondeterministic probes reported on `921f6e81`; after the retained-outlier
+  normalization rule two full runs reported 0 nondeterministic probes.
 
 ## Confirmed divergences
 
@@ -420,20 +479,22 @@ and validation classifications. Increment 1 adds `--input` and `--output`
 parsing, validation, equals forms, per-command counts, path component rules,
 and the `--show-output` conflict. The remaining CLI divergences are bounded:
 
-- Help and version identity: hyperfart prints its own help (listing only
-  options accepted through increment 2, including `-m`/`--min-runs`,
-  `-M`/`--max-runs`, `--output`, and `--input`, and omitting hidden options)
-  and `hyperfart 0.1.0`; the reference prints `hyperfine 2.0.0` and lists later
-  options (`cli_help_long`, `cli_help_short`, `cli_version_long`,
-  `cli_version_short`, `cli_help_with_command`, `cli_version_with_command`).
-  This is the identity exception.
+- Help and version identity: hyperfart prints its own shorter help text with
+  `hyperfart` identity, listing the implemented options including `--style
+  <TYPE>` in reference position, the five exports, `--output`, and `--input`,
+  and omitting hidden `--min-benchmarking-time` and `--debug-mode`; the
+  reference prints its fuller prose and examples with `hyperfine` identity
+  (`cli_help_long`, `cli_help_short`, `cli_version_long`, `cli_version_short`,
+  `cli_help_with_command`, `cli_version_with_command`). This is the identity
+  exception.
 - Program-name substitution in parse usage lines and the guard example:
   wording and structure match the reference with `hyperfart` in place of
   `hyperfine` (`cli_unknown_long`, `cli_unknown_short`, `cli_missing_command`,
   `cli_equals_param_list`, `cli_equals_param_scan`, `cli_repeated_runs`,
-  `cli_repeated_warmup`, `cli_repeated_metrics`, `cli_repeated_show_output`,
-  `cli_conflict_shell_short`, `cli_conflict_shell_long`,
-  `cli_conflict_no_shell_long`, `cli_conflict_show_output_output`,
+  `cli_repeated_warmup`, `cli_repeated_metrics`, `cli_repeated_style`,
+  `cli_repeated_show_output`, `cli_conflict_shell_short`,
+  `cli_conflict_shell_long`, `cli_conflict_no_shell_long`,
+  `cli_conflict_show_output_output`, `cli_conflict_show_output_style`,
   `cli_show_output_equals`, `cli_abbrev_option`,
   `cli_standalone_unit_option`, `exit_runs_negative`, `exit_warmup_negative`,
   `exit_no_command_after_options`, `exit_param_scan_negative_step`,
@@ -442,24 +503,20 @@ and the `--show-output` conflict. The remaining CLI divergences are bounded:
   `exit_cleanup_repeated`, `exit_export_duplicate`,
   `exit_missing_command_after_dd`, `exit_guard_assignment`,
   `guard_assignment`).
-- Warning-policy residual on `-r 1`: the parsed behavior, exit status, and
-  error message match, but hyperfart prints its existing low-run warning on
-  stderr while the reference prints none. Probes affected in this family:
+- The former warning-policy residual on `-r 1` is closed in increment 5:
   `cli_double_dash`, `cli_short_attached_runs`, `cli_short_equals_runs`,
   `cli_short_attached_warmup`, `cli_short_n_equals`,
   `cli_repeated_shell_long`, `cli_ignore_failure_empty_equals`,
   `cli_ignore_failure_whitespace_codes`,
   `cli_ignore_failure_out_of_range_code`,
   `shell_missing_executable_calibration`, and
-  `cli_hidden_min_benchmarking_time`.
-- Options assigned to later increments remain rejected: `--style` (increment
-  5) and conflicts or equals forms that involve it
-  (`cli_conflict_show_output_style`, `cli_repeated_style`). `--export-asciidoc`
-  and `--export-orgmode` are implemented in increment 3b. Hidden
-  `--min-benchmarking-time` and `--debug-mode` are accepted in increment 2;
-  `cli_hidden_debug_mode` remains divergent only because it passes
-  `--style none`, and `cli_hidden_min_benchmarking_time` remains divergent only
-  on the preserved explicit `-r 1` low-run warning.
+  `cli_hidden_min_benchmarking_time` now match. `cli_hidden_debug_mode` and
+  `report_style_none` also match after `--style none` was accepted.
+- `--style` is implemented in increment 5 with all six values, separate and
+  equals forms, parse diagnostics, repeated-option handling, and the
+  `--show-output` conflict. `cli_conflict_show_output_style` and
+  `cli_repeated_style` remain divergent only on the `hyperfart` usage program
+  name.
 - The 12-decimal parameter scan exception remains documented under explicit
   compatibility exceptions (`param_scan_decimal_12_places`).
 
@@ -483,15 +540,13 @@ Remaining divergences in this area are:
 
 - Program-name substitution in usage lines and the guard example, listed under
   CLI surface and parsing.
-- Low-run warning on `-r 1` before calibration errors and ignored-failure
-  failures (`shell_missing_executable_calibration`,
-  `cli_ignore_failure_out_of_range_code`, `fail_ignored_all_warning`). This is
-  the unchanged warning policy assigned to increment 5.
 - JSON metadata identity keeps `fail_signal_exit_code_json` and
   `fail_ignored_signal_all_exit_code` divergent even though both tools record
   `"exit_code": 137` for SIGKILL and hyperfart records `128 + signal` in
   stored codes. Both probes match after substituting only `hyperfart_version`
-  `0.1.0` for `hyperfine_version` `2.0.0`.
+  `0.1.0` for `hyperfine_version` `2.0.0`. The former low-run warning residual
+  on calibration, ignored-failure, and `-r 1` exit probes is closed in
+  increment 5: those probes now match.
 
 ### Child streams
 
@@ -538,7 +593,7 @@ benchmark and hold the completed results of earlier benchmarks otherwise (see
 [export behavior](output.md#export)). `life_failure_setup_export`,
 `life_failure_cleanup`, and `life_failure_cleanup_export` match on exit status,
 file state, and ordering; the two cleanup probes remain divergent only on the
-retained console report layout (`life_failure_cleanup`,
+retained `Outliers:` and `95% CI` stdout lines (`life_failure_cleanup`,
 `life_failure_cleanup_export`). Tests: `test_streams.py` and
 `test/cli_tests.sh`.
 
@@ -573,12 +628,12 @@ are:
 The differential debug probes containing `--style none`
 (`runs_auto_default_debug`, `runs_auto_min_time_and_min_runs_debug`,
 `runs_auto_max_bound_debug`, `runs_debug_prepare_overhead`,
-`runs_debug_conclude_overhead`, `runs_debug_shell_overhead`,
-`runs_debug_min_max_range`, and `cli_hidden_debug_mode`) remain divergent until
-increment 5 because `--style` stays rejected. Direct tests without `--style`
-cover the same debug behavior in `test_cli.f90` and `test/cli_tests.sh`.
-`cli_hidden_min_benchmarking_time` now exits 0 and remains divergent only on the
-preserved explicit `-r 1` low-run warning. Measured `--min-benchmarking-time`
+`runs_debug_conclude_overhead`, `runs_debug_shell_overhead`, and
+`runs_debug_min_max_range`) now match exit status and stderr and diverge only
+on the JSON metadata identity line in `out.json`; `cli_hidden_debug_mode`
+matches outright. Direct tests cover the same debug behavior in
+`test_cli.f90` and `test/cli_tests.sh`. `cli_hidden_min_benchmarking_time` now
+matches after the low-run warning was removed. Measured `--min-benchmarking-time`
 edge behavior (negative via equals, zero, NaN, infinity, empty and malformed
 input) matches the reference: negative and NaN produce a zero ratio, infinity
 saturates before bounds clamping, and empty/malformed input use the reference
@@ -603,9 +658,9 @@ counter inclusion, explicit counter shell rejection, and counter units
   `metrics_counter_json_shape`, and `metrics_json_environment` compare the
   whole JSON file and remain divergent only on `hyperfart_version` `0.1.0`
   versus `hyperfine_version` `2.0.0`, the explicit identity exception.
-- Markdown memory primary label now matches the reference
-  (`metrics_auto_units_memory_markdown` matches); console labels remain
-  unchanged until increment 5.
+- Markdown memory primary label and console labels match the reference
+  (`metrics_auto_units_memory_markdown` and the report table probes match on
+  labels; report probes diverge only on retained stdout lines).
 - Permission-denied counter behavior was not probed because it requires
   changing system settings or a restricted user. The explicit post-collection
   diagnostic and skip-unavailable omission are covered by pure tests in
@@ -649,14 +704,15 @@ Remaining export divergences have documented owners:
   `export_later_exporter_failure`, `export_guard_no_file`, and
   `export_csv_empty_file` match.
 - Stdout placement and report layout: `export_stdout_json` and
-  `export_stdout_csv` now exit 0 and their export suffixes match the reference
-  after identity substitution; they remain divergent only because focused
-  stdout includes hyperfart's retained console report layout (and JSON identity
-  for JSON). `export_stdout_markdown_style_none` remains divergent because
-  `--style none` belongs to increment 5.
+  `export_stdout_csv` exit 0 and their export suffixes match the reference
+  after identity substitution for JSON; they remain divergent only because
+  focused stdout includes hyperfart's retained `Outliers:` and `95% CI` lines
+  (and JSON metadata identity for JSON). `export_stdout_markdown_style_none`
+  matches after `--style none` was implemented in increment 5.
 - Export labels and console report: Markdown, AsciiDoc, and org-mode labels
-  match the reference. Console report labels, layout, units, `--style`, and
-  warning policy remain owned by increment 5.
+  match the reference and now match the console report labels; the console
+  report retains only the documented `Outliers:`, `95% CI`, and Cohen's d
+  lines.
 - Export error diagnostics match: empty paths, missing directories, directory
   paths, and write failures exit 1 with reference diagnostics.
   `test/cli_tests.sh` exercises `/dev/full` for all five formats and a
@@ -664,12 +720,20 @@ Remaining export divergences have documented owners:
 
 ### Report output
 
-All 20 report probes diverged. Counter blocks now print in the retained block
-layout with the reference counter labels and automatic count/k/M/B units when
-no explicit suffix is selected; unavailable counters are omitted under
-`--metrics all`, and explicit unavailable counters fail before the report. The
-remaining report divergences are layout, headings, labels, `--style`, terminal
-behavior, and warning policy. The reference prints one table per benchmark:
+Increment 5 replaced the old console block layout with the reference table
+layout, labels, automatic units, comparison columns, single-run layout, `--style`
+parsing, color placement, compact layout below terminal width 110, and warning
+policy. The report probes now split into three matching probes
+(`report_low_run_warning`, `report_fast_shell_warning`, and `report_style_none`)
+and 17 probes that diverge only on the retained stdout lines:
+
+```text
+Outliers: Wall Time <n>, Memory <n>
+95% CI [ms]: <num> .. <num>
+Effect size vs first (Cohen's d): <num>
+```
+
+The reference prints the same table but has none of those three lines:
 
 ```text
 Benchmark 1: true (10 runs)
@@ -678,32 +742,28 @@ Benchmark 1: true (10 runs)
   Memory         <value> MiB ±    <value> MiB      <value> MiB …     <value> MiB
 ```
 
-Hyperfart prints a `Command:` block per command with `Mean`, `Std. Dev.`,
-`Median`, `Min`, `Max`, `Outliers`, `95% CI`, and an `Effect size vs first
-(Cohen's d)` line after the first command. The measurement observed:
+Measured observations:
 
-- Layout, headings, labels, and single-run presentation differ
-  (`report_default_nontty`, `report_single_run`, `report_two_commands`,
+- `report_default_nontty`, `report_single_run`, `report_two_commands`,
   `report_command_names`, `report_parameter_unused_suffix`,
-  `report_units_explicit`, `report_outliers_line`,
-  `report_auto_units_sleep`). The reference has no `Outliers:` line in the
-  report and no confidence interval or Cohen's d line.
-- `--style` values `auto`, `basic`, `full`, `nocolor`, `color`, and `none` are
-  implemented by the reference; hyperfart rejects `--style` with exit 2
-  (`report_style_auto`, `report_style_basic`, `report_style_full`,
-  `report_style_nocolor`, `report_style_color`, `report_style_none`).
-  Non-TTY explicit `full` and `color` emit ANSI color sequences in the
-  reference; `none` emits no report.
-- Terminal behavior was measured with a pseudo-terminal attached to stdout
-  and a pipe for stderr. At widths 60 and 120 the reference selects its
-  terminal layout, ANSI colors for automatic full style, and compact labels
-  below width 110; hyperfart prints its block layout without colors or
-  `--style` support (`report_tty_auto_narrow`, `report_tty_auto_wide`,
-  `report_tty_default_narrow`, `report_tty_default_wide`).
-- Warnings: reference prints the fast shell warning below 5 ms and no low-run
-  warning; hyperfart prints the low-run warning and no fast shell warning
-  (`report_low_run_warning`, `report_fast_shell_warning`). The reference
-  initial-outlier warning is timing-dependent and was normalized out; it is
+  `report_units_explicit`, `report_outliers_line`, and
+  `report_auto_units_sleep` match on table layout, unit selection, labels,
+  comparison columns, and single-run `Value` layout; they diverge only on the
+  retained `Outliers:`, `95% CI`, and Cohen's d lines.
+- `report_style_auto`, `report_style_basic`, `report_style_full`,
+  `report_style_nocolor`, and `report_style_color` match exit status, stderr,
+  and table layout/color placement; they diverge only on the retained stdout
+  lines. `report_style_none` matches with exit 0 and empty stdout/stderr.
+  `report_tty_auto_narrow`, `report_tty_auto_wide`,
+  `report_tty_default_narrow`, and `report_tty_default_wide` measured with a
+  pseudo-terminal on stdout and a pipe on stderr at widths 60 and 120 match
+  ANSI colors for automatic full style and compact labels below width 110; they
+  diverge only on the retained stdout lines.
+- Warnings: `report_low_run_warning` and `report_fast_shell_warning` match;
+  hyperfart prints no low-run warning. `fail_ignored_all_warning` matches, and
+  `shell_missing_executable_calibration` matches the exact shell-quoted
+  calibration diagnostic without a warning. The initial-outlier warning is
+  timing-dependent and is removed from both observations by the harness; it is
   not a confirmed divergence.
 
 ### Parameters, names, shells, and guards
@@ -713,7 +773,7 @@ Increment 3a resolved empty parameter names (`param_list_empty_name_csv`,
 (`param_list_duplicate_name_probe`), shell validation and unterminated shell
 parsing (`exit_shell_empty`, `exit_shell_whitespace`,
 `exit_shell_unterminated`, `shell_custom_unterminated`), repeated `--shell`
-last-value behavior (warning residual on `cli_repeated_shell_long`), direct
+last-value behavior (`cli_repeated_shell_long` now matches), direct
 command parsing (`param_direct_unterminated_quote`), and guard errors
 (`guard_operator`, `guard_expanded_parameters`). Remaining divergences:
 
@@ -736,17 +796,17 @@ record 137 in `fail_signal_exit_code_json` and
 `fail_ignored_signal_all_exit_code`, which now diverge only on the JSON
 metadata identity exception). Remaining divergences:
 
-- Later command failure now prints the earlier report before the later failure;
-  `fail_later_command` remains divergent only on the retained console report
-  layout. Increment 3b implements intermediate export rewriting;
+- Later command failure prints the earlier report before the later failure;
+  `fail_later_command` remains divergent only on the retained `Outliers:` and
+  `95% CI` lines. Increment 3b implements intermediate export rewriting;
   `export_json_intermediate_partial` now diverges only on the JSON metadata
   identity exception.
-- Ignored-failure warning wording and placement remain for increment 5
+- Ignored-failure warning wording and placement now match in increment 5
   (`fail_ignored_all_warning`).
 - Lifecycle setup/cleanup export file state and report-before-cleanup ordering
   are implemented in increment 1; `life_failure_setup_export` matches and
   `life_failure_cleanup`/`life_failure_cleanup_export` diverge only on the
-  retained console report layout.
+  retained `Outliers:` and `95% CI` lines.
 
 ## Not probed and instrument limits
 
@@ -775,8 +835,10 @@ metadata identity exception). Remaining divergences:
   normalized out so deterministic probes stay stable. It is not treated as a
   confirmed parity or divergence claim.
 - Terminal coverage uses a pseudo-terminal on stdout and a pipe on stderr at
-  widths 60 and 120. Full interactive progress-bar animation with a terminal
-  on stderr is not measured.
+  widths 60 and 120. `--style` parsing, selection, colors, report table, and
+  compact layout follow the reference. Animated progress-bar/spinner and ETA
+  rendering remain unimplemented and unprobed; the `--style` help text uses the
+  reference description of interactive elements.
 - Automatic run-count probes use the reference hidden `--debug-mode` and
   bounded `--min-benchmarking-time` values, or real commands bounded by
   `-m`, `-M`, and `-r`. No unbounded timing loops were run.
@@ -784,8 +846,8 @@ metadata identity exception). Remaining divergences:
 ## Revised dependency order for increments 2–5
 
 Option acceptance lands in the increment that implements the option's
-behavior. Increments 3a, 1, 4, 2, and 3b are implemented; increment 5 still
-rejects `--style` until implemented.
+behavior. Increments 3a, 1, 4, 2, 3b, and 5 are implemented; all options
+described in `docs/usage.md` are accepted.
 
 1. **Increment 3a (implemented): CLI parsing, validation, exit policy,
    diagnostics, signals, and parameter edge cases.** Applies reference clap
@@ -825,8 +887,9 @@ rejects `--style` until implemented.
    the initial recorded run, preparation/conclusion/executor overheads,
    dynamic per-command result allocation, counters on every recorded direct
    run, and the mock executor; depends on increment 1 for lifecycle overhead
-   and child launch semantics. Exact `-r` remains exact, warmups stay excluded,
-   and the low-run warning remains only for explicit `-r N` below 10.
+   and child launch semantics. Exact `-r` remains exact and warmups stay
+   excluded. The low-run warning that existed in this increment was removed in
+   increment 5.
 5. **Increment 3b (implemented): exports.** Adds AsciiDoc and org-mode
    exports, `-` stdout targets for all five formats, JSON alphabetical summary
    ordering over all complete collected metrics, reference JSON/CSV numeric
@@ -835,15 +898,16 @@ rejects `--style` until implemented.
    benchmark (closing the split deferred from increment 1). It keeps the
    settled `hyperfart_version` metadata identity exception and leaves console
    report presentation out of scope.
-6. **Increment 5: report presentation.** Adds `--style` parsing with
-   terminal/report presentation, console labels, units, terminal compact
-   layout, and warning policy; it depends on metrics units, run-count display,
-   and the open decisions on retained confidence intervals, Cohen's d, outlier
-   display, and warnings.
+6. **Increment 5 (implemented): report presentation.** Adds `--style` parsing,
+   the reference table layout, labels, automatic units, comparison columns,
+   single-run layout, ANSI color placement, compact layout below width 110,
+   warning policy, and retained `Outliers:`, `95% CI`, and Cohen's d lines;
+   depends on metrics units, run-count display, and the retained-statistics
+   decisions.
 
-## Settled decisions and open decisions
+## Settled decisions
 
-Settled by the audit, the pin, and increments 3a, 1, 4, 2, and 3b:
+Settled by the audit, the pin, and increments 3a, 1, 4, 2, 3b, and 5:
 
 - The reference is the built pin `c5161524...` from the `v2.0.0` tag
   relationship stated above. `/usr/bin/hyperfine` is not used.
@@ -860,11 +924,12 @@ Settled by the audit, the pin, and increments 3a, 1, 4, 2, and 3b:
 - Textual diagnostics: match the reference `Error:` and `error:` wording,
   structure, phases, and hints, substituting `hyperfart` for the program name
   and in examples.
-- Identity: `--version` and help identify `hyperfart 0.1.0`; help lists only
-  options accepted in the current implementation, now including all five export
-  options. JSON metadata keeps `hyperfart_version` `0.1.0` in place of
-  `hyperfine_version` `2.0.0` as the explicit compatibility exception settled
-  in increment 3b; every other measured JSON field matches the reference.
+- Identity: `--version` and help identify `hyperfart 0.1.0`; help lists the
+  implemented options including `--style <TYPE>` and all five export options,
+  and omits hidden `--min-benchmarking-time` and `--debug-mode`. JSON metadata
+  keeps `hyperfart_version` `0.1.0` in place of `hyperfine_version` `2.0.0` as
+  the explicit compatibility exception settled in increment 3b; every other
+  measured JSON field matches the reference.
 - Ignore-failure grammar and signals: empty mode means `all-non-zero`, code
   lists trim whitespace and parse signed 32-bit integers, a separate token
   after `-i` is a command, and signal termination maps to `128 + signal` in
@@ -877,10 +942,10 @@ Settled by the audit, the pin, and increments 3a, 1, 4, 2, and 3b:
   acceptance of the 12-decimal range
   `-P d 0.123456789012 0.123456789013 -D 0.000000000001` as an explicit
   compatibility exception.
-- Option acceptance lands with the behavior increment. Options still rejected
-  after increment 3b: `--style` (5). Hidden `--reference` returns removal
-  guidance with parse-error exit 2; hidden `--min-benchmarking-time` and
-  `--debug-mode` are accepted and omitted from help.
+- Option acceptance lands with the behavior increment. No option remains
+  rejected after increment 5. Hidden `--reference` returns removal guidance
+  with parse-error exit 2; hidden `--min-benchmarking-time` and `--debug-mode`
+  are accepted and omitted from help.
 
 Decisions settled in increment 1:
 
@@ -915,17 +980,17 @@ Decisions settled in increment 1:
    org-mode order and to skip `-`). A guard failure creates no file; a create
    failure leaves earlier files truncated. Print each command's report after its
    recorded runs and before its cleanup, computing CI and Cohen's d as it
-   completes and preserving the retained block layout, CI, Cohen's d, and
-   outlier lines.
+   completes; increment 5 later replaced the block layout with the reference
+   table while retaining the labeled outlier, CI, and Cohen's d lines.
 5. **Intermediate export split.** Closed by increment 3b: file contents are
    truncated and rewritten after each completed benchmark in exporter order,
    including debug mode, while stdout targets emit only after the final
    benchmark. Failures leave empty files before the first benchmark or the
    completed results of earlier benchmarks after a later failure.
-6. **Retained report presentation.** Per-command printing does not change the
-   existing console block layout, confidence intervals, Cohen's d, or outlier
-   lines; the reference table layout, auto units, labels, `--style`, terminal
-   layout, and warning policy remain assigned to increment 5.
+6. **Retained report presentation.** Per-command printing keeps the retained
+   confidence interval, Cohen's d, and outlier lines. Increment 5 later adopted
+   the reference table layout, auto units, labels, `--style`, terminal layout,
+   and warning policy while keeping those retained lines after the table rows.
 
 Decisions settled in increment 4:
 
@@ -987,14 +1052,14 @@ Decisions settled in increment 4:
    `78feacb` shows `--metrics cpu_cycles` exits 2, `--metrics all
    --export-csv` omits counter columns, and shell explicit counters get the
    wrong exit and diagnostic.
-7. **Platform, permission, and later-increment limits.** No new runtime
+7. **Platform, permission, and remaining limits.** No new runtime
    dependency is added; Darwin uses the system `libproc` link flag. Permission-
    denied collection remains unprobed and is not claimed as measured parity;
    macOS collection is source-derived and macOS CI compile/test-covered, not
    measured against a macOS reference. Increment 3b implemented the export
    schema, alphabetical summary ordering, numeric notation, export labels, and
-   intermediate rewriting; report table layout/labels/`--style` and warning
-   policy remain for increment 5.
+   intermediate rewriting. Increment 5 implemented the report table layout,
+   labels, `--style`, compact layout, retained lines, and warning policy.
 
 Decisions settled in increment 2:
 
@@ -1034,11 +1099,10 @@ Decisions settled in increment 2:
    `--min-benchmarking-time 0`/bounded values, or `-m`/`-M`; no test runs an
    unbounded default automatic selection. Direct recorded runs, including the
    initial and every auto-selected run, collect counters on supported hosts.
-   The low-run warning remains only for explicit `-r N` below 10; automatic
-   and bounded selections add no warning. Export schema and notation were
-   implemented in increment 3b; report layout and warning policy remain for
-   increment 5. The differential debug probes containing `--style none` remain
-   divergent until increment 5.
+   Export schema and notation were implemented in increment 3b. Increment 5
+   removed the low-run warning, aligned warnings with the reference policy, and
+   accepted `--style none` so the differential debug probes match exit status
+   and stderr and diverge only on JSON metadata identity.
 
 Decisions settled in increment 3b:
 
@@ -1083,8 +1147,8 @@ Decisions settled in increment 3b:
 4. **Markup formats and export labels.** Markdown, AsciiDoc, and org-mode
    export the first selected metric with reference labels (`Wall Time`,
    `CPU time`, `User time`, `System time`, `Memory`, `CPU cycles`,
-   `Instructions`, `Cache references`, `Cache misses`, `Branch misses`), while
-   console labels remain unchanged until increment 5. Commands use the display
+   `Instructions`, `Cache references`, `Cache misses`, `Branch misses`), and
+   console labels match the same reference labels in increment 5. Commands use the display
    name with environment prefix and unused suffix, escape `|` as `\|` before
    wrapping, wrap Markdown with a backtick delimiter longer than any backtick
    run, emit AsciiDoc `[cols="<,>,>,<"]` with `| ` non-empty cells and bare `|`
@@ -1102,11 +1166,11 @@ Decisions settled in increment 3b:
    Each block writes one empty line before the serialized content and one
    newline after it, so it is preceded by one newline and ends with an extra
    trailing newline; multiple stdout exporters emit sequentially in that order.
-   Evidence: `export_stdout_json` and `export_stdout_csv` now exit 0 and their
+   Evidence: `export_stdout_json` and `export_stdout_csv` exit 0 and their
    export suffixes match the reference after identity substitution; remaining
-   divergence is the retained console report layout (and JSON identity).
-   `export_stdout_markdown_style_none` remains divergent because `--style none`
-   is increment 5 work.
+   divergence is the retained `Outliers:` and `95% CI` lines (and JSON
+   identity). `export_stdout_markdown_style_none` matches after `--style none`
+   was implemented in increment 5.
 6. **Export creation order and intermediate writes.** Configured file targets
    are created and truncated in AsciiDoc, JSON, CSV, Markdown, org-mode order
    during option handling after the shell guard and option validation. After
@@ -1128,19 +1192,66 @@ Decisions settled in increment 3b:
    with exit 2 and reference wording; empty paths exit 1 with the create
    diagnostic; `-` is accepted for all five options. Help lists all five export
    options in reference option order (AsciiDoc, CSV, JSON, Markdown, org-mode)
-   with `hyperfart` identity; `--style` remains rejected until increment 5.
+   with `hyperfart` identity; `--style` was implemented in increment 5 and is
+   listed between `--ignore-failure` and `--export-asciidoc`.
 8. **Instrument and platform limits.** The differential run covers Linux
    x86_64 with `perf_event_paranoid = 2`; macOS reference behavior and
    permission-denied counter collection remain unprobed and are not claimed as
    measured parity. No new equivalence exception is declared.
 
-Open decisions requiring the architect or human for later increments:
-- Report presentation for increment 5: decide the layout for retained 95%
-  confidence intervals and Cohen's d, outlier counts versus reference outlier
-  warnings, automatic units, labels, `--style` colors, terminal compact
-  layout, and warning policy (low-run versus fast-shell). The retained
-  statistics are not optional and must remain visible unless an explicit
-  decision changes that.
+Decisions settled in increment 5:
+
+1. **Style parsing, selection, and help.** Accept `--style TYPE` and
+   `--style=TYPE` for `auto`, `basic`, `full`, `nocolor`, `color`, and `none`,
+   default `auto`. Missing, empty, and invalid values exit 2 with the reference
+   wording and `  [possible values: auto, basic, full, nocolor, color, none]`
+   and no usage line; repeated `--style` and `--show-output` conflicts exit 2
+   with reference wording and usage identity; `--output inherit` is accepted
+   with `--style`. Explicit `basic`/`nocolor` suppress ANSI, `full`/`color`
+   emit ANSI even off a TTY, and `none` suppresses the report while keeping
+   warnings on stderr and stdout exports. `auto`/unset resolves to `basic` when
+   stdout is not a TTY or any output policy is `inherit`, to `nocolor` on a TTY
+   with `TERM` absent/`unknown`/`dumb` or nonempty `NO_COLOR`, and to `full`
+   otherwise. Help lists `--style <TYPE>` between `--ignore-failure` and
+   `--export-asciidoc` and omits the possible-values line.
+2. **Reference report presentation and retained lines.** Console output uses
+   the reference table layout, headings, labels, automatic units, comparison
+   columns, single-run `Value` layout, color placement, and compact layout below
+   terminal width 110. Three console-only lines are retained after the table
+   rows: `Outliers: <label> <count>[, <label> <count>...]`, `95% CI [<unit>]:
+   <lower> .. <upper>` (or `N/A`) for the primary metric, and `Effect size vs
+   first (Cohen's d): [+-]<value>` (or `N/A`) after the first command. These
+   lines are the exact exception scope for report stdout divergence; exports
+   do not include them.
+3. **Warning policy and calibration diagnostic.** Remove the low-run warning.
+   Emit the reference fast-shell warning below 5 ms in shell mode when wall
+   clock is selected outside debug, `Warning: Ignoring non-zero exit code.`
+   once per command with at least one ignored recorded failure, and the
+   initial-run outlier warning with reference message and warmup/prepare hints.
+   Warnings follow the one-space leading line, two-space `Warning: ` prefix, and
+   optional yellow prefix. Shell calibration failure exits 1 with
+   `Error: Could not measure shell execution time. Make sure you can run '<shell
+   argv...> -c ""'.` using shell-quoted argv and no warning.
+4. **Retained outlier normalization and test hardening.** The differential
+   harness normalizes only each integer count in the retained `Outliers:` line
+   to `<n>`, preserving the prefix, labels (including spaces), and comma-space
+   separators, so the line remains visible for divergence comparison. The
+   initial WIP run at `921f6e81` reported 13 nondeterministic probes before this
+   rule; two final full runs reported 0. `test/cli_tests.sh` asserts table
+   values with tolerances derived from printed precision and exact retained-line
+   syntax; `test_export.f90` asserts exact table, color, compact, retained-line,
+   and warning text; `test_cli.f90` asserts style parsing/resolution; and
+   `test_statistics.f90` asserts initial-outlier and identical-sample Cohen's d
+   cases.
+5. **Remaining limits.** The differential run covers Linux x86_64 with
+   `perf_event_paranoid = 2`. macOS and Windows reference behavior, and
+   permission-denied counter collection, remain unprobed. The hidden debug
+   `sleep -0.0`/`sleep 5e-324` notation boundary and the pre-existing large
+   debug exponent Fortran runtime error remain tracked limits outside this
+   increment. Animated progress-bar/spinner and ETA rendering remain
+   unimplemented and unprobed; `--style` parsing, selection, colors, report
+   table, and compact layout follow the reference, and the `--style` help text
+   uses the reference description of interactive elements.
 
 ## Explicit compatibility exceptions
 
@@ -1172,31 +1283,37 @@ Open decisions requiring the architect or human for later increments:
   difference outside that metadata line.
 
 - **Retained confidence interval and Cohen's d in the console report.**
-  Scope: console report only; exports do not include these fields. The
-  reference report prints a table with mean, standard deviation, minimum, and
-  maximum; hyperfart also prints a two-sided 95% Student t confidence interval
-  on the primary metric and a Cohen's d effect-size line after the first
-  command. Rationale: these are existing scientifically grounded additions
-  named by the original plan; they remain retained and their exact
-  presentation is open. Evidence: `report_default_nontty`,
-  `report_two_commands`, `report_single_run` in
-  `bench/differential-linux-x86_64.json`. Test status: existing
-  `test/cli_tests.sh` asserts the CI and Cohen's d lines for 10-run reports and
-  their `N/A` form for one run; no differential parity test exists for the
-  reference table layout.
+  Scope: console report standard output only; exports do not include these
+  lines. Both tools print the reference table layout; hyperfart retains a
+  two-sided 95% Student t confidence interval on the primary metric as `95% CI
+  [<unit>]: <lower> .. <upper>` (or `N/A` for one run) and a Cohen's d
+  effect-size line after the first command as `Effect size vs first (Cohen's
+  d): [+-]<value>` (or `N/A`). Rationale: these are existing scientifically
+  grounded additions named by the original plan. Evidence: the `report_*`,
+  `report_tty_*`, `life_failure_cleanup*`, `fail_later_command`, and
+  `export_stdout_*` probes differ from the reference only by these retained
+  lines (and JSON identity where applicable) in
+  `bench/differential-linux-x86_64.json`. Tests: `test/cli_tests.sh` and
+  `test/test_export.f90` assert the table layout, exact retained-line syntax,
+  CI and Cohen's d placement and values, and the `N/A` forms;
+  `test/test_streams.py` checks report and lifecycle `Benchmark` heading
+  presence and ordering.
 - **Retained outlier counts in the console report.** Scope: console report
-  only; the reference table does not show an outlier count and emits an
-  initial-run outlier warning on stderr. Rationale: the existing scientific
-  report retains per-metric outlier counts. Evidence: `report_default_nontty`,
-  `report_outliers_line`, and the existing
-  `src/report.f90` output described in `docs/output.md`. Test status: existing
-  `test/cli_tests.sh` asserts the `Outliers:` lines; only the differential
-  probe covers the reference absence. This entry is retained as an existing
-  difference; whether to merge it into the presentation decision remains open.
+  standard output only; the reference table does not show an outlier count and
+  emits an initial-run outlier warning on stderr. Hyperfart prints `Outliers:
+  <label> <count>[, <label> <count>...]` after the table rows, with one count
+  per complete selected metric in selection order and labels such as `Wall
+  Time`, `Memory`, and `CPU time`. Rationale: the existing scientific report
+  retains per-metric outlier counts. Evidence: `report_default_nontty`,
+  `report_outliers_line`, and the other report, lifecycle, failure, and stdout
+  export probes in `bench/differential-linux-x86_64.json`; the differential
+  harness normalizes only each count to `<n>` and keeps the labels and line
+  visible. Tests: `test/cli_tests.sh` and `test_export.f90` assert the exact
+  labeled line for default, multi-metric, memory-first, and counter selections.
 
-Unimplemented features are gaps to implement, not compatibility exceptions.
-The remaining unimplemented option is `--style` and the console report
-presentation owned by increment 5.
+All options described in this plan are implemented. Remaining differences are
+the explicit exceptions above and the platform and instrument limits below.
+
 
 ## Verification commands
 
@@ -1268,46 +1385,44 @@ run. Increment 3b closed the export findings: AsciiDoc and org-mode formats,
 `-` stdout for all five formats with final-only emission and placement,
 reference JSON schema and alphabetical summary over all complete collected
 metrics, reference JSON/CSV notation, reference export labels, creation order,
-and intermediate rewriting after each completed benchmark. The
-`hyperfart_version` metadata identity remains an explicit compatibility
-exception. `docs/usage.md`, `docs/output.md`, and `docs/compatibility.md`
-describe the implemented behavior; the invalid-debug-input panic difference is
-recorded in `docs/compatibility.md`, and the `--style none` debug probes remain
-until increment 5. These findings remain for later increments:
+and intermediate rewriting after each completed benchmark. Increment 5 closed
+the report presentation findings: `--style` parsing, resolution, conflicts, and
+help; reference table layout, labels, automatic units, comparison columns,
+single-run layout, ANSI color placement, and compact layout below width 110;
+retained `Outliers:`, `95% CI`, and Cohen's d lines with the retained-line
+exception scope; reference warning policy and calibration diagnostic; the
+retained-outlier-count differential normalization rule and self-check; and the
+hardened report assertions in `test/cli_tests.sh`, `test_export.f90`, and
+`test/test_statistics.f90`. The `hyperfart_version` metadata identity remains an
+explicit compatibility exception, and `docs/usage.md`, `docs/output.md`, and
+`docs/compatibility.md` describe the implemented behavior. Tracked limits
+remaining outside this increment:
 
-- Increment 5 console presentation: report layout, console labels, automatic
-  display units, retained confidence interval, Cohen's d, outlier display,
-  `--style` parsing and terminal behavior, and low-run/fast-shell/ignored-failure
-  warning policy. Divergent report probes (`report_*`), `life_failure_cleanup`,
-  `life_failure_cleanup_export`, `fail_later_command`, `cli_hidden_debug_mode`,
-  and the debug/report probes containing `--style none` remain owned by
-  increment 5. `export_stdout_json` and `export_stdout_csv` remain divergent
-  only on the retained console report layout (and JSON identity); their export
-  blocks and exit 0 match.
-- Increment 5 tracked debug boundaries: hidden debug-mode `sleep -0.0` and
-  `sleep 5e-324` inputs produce JSON `0.0` and CSV `0` where the reference
-  produces `-0.0`/`-0` and `5e-324`/a decimal approximation; normal measured
-  values match. Pre-existing on `main`:
-  `--debug-mode -r 1 'sleep 1.7976931348623157e308'` exits 2 with a Fortran
-  runtime error `End of record` at `src/report.f90:290` before export. Both
-  are tracked for increment 5; no code change is part of increment 3b.
+- Debug notation boundaries: hidden debug-mode `sleep -0.0` and `sleep 5e-324`
+  inputs produce JSON `0.0` and CSV `0` where the reference produces `-0.0`/`-0`
+  and `5e-324`/a decimal approximation; normal measured values match.
+  Pre-existing on `main`: `--debug-mode -r 1 'sleep 1.7976931348623157e308'`
+  exits 2 with a Fortran runtime error before export.
 - Identity and limits: help/version/usage program-name substitution and the
-  `exit_export_duplicate` usage line remain the identity exception; the
-  JSON metadata key/version identity has its own explicit exception; the
-  12-decimal parameter scan and invalid debug-input diagnostic remain documented
+  `exit_export_duplicate` usage line remain the identity exception; the JSON
+  metadata key/version identity has its own explicit exception; the 12-decimal
+  parameter scan and invalid debug-input diagnostic remain documented
   exceptions; macOS reference behavior and permission-denied counter collection
   remain unprobed instrument limits.
-- `docs/usage.md` documents current behavior for options and policies owned by
-  later increments: `--style` and the low-run/fast-shell warning policy; the
-  hidden run options, bounds, automatic selection, debug mock executor,
-  preserved explicit-`-r` low-run warning, and all five export options are
-  documented as implemented.
-- `docs/measurement.md` and `docs/output.md` state that hyperfart reports a
-  sample standard deviation of 0 for one run in the console while JSON uses
-  null and CSV uses an empty field; that is hyperfart's current behavior.
-  The reference measurement source guards `stddev` with `n > 1`, and
-  `export_json_single_run` observed `"stddev": null` for both tools; the
-  compatibility document has been corrected. No change to
-  `docs/measurement.md` is required for hyperfart's own documented behavior,
-  but the console single-run difference remains in the report layout
-  divergence (`report_single_run`).
+- Interactive terminal output: `--style` parsing, selection, colors, report
+  table, and compact layout follow the reference, while animated
+  progress-bar/spinner and ETA rendering remain unimplemented and unprobed.
+  The `--style` help text uses the reference description of interactive
+  elements.
+- The differential report probes `report_default_nontty`,
+  `report_two_commands`, `report_single_run`, `report_command_names`,
+  `report_parameter_unused_suffix`, `report_units_explicit`,
+  `report_outliers_line`, `report_auto_units_sleep`, the five non-`none`
+  `report_style_*` probes, the four `report_tty_*` probes,
+  `life_failure_cleanup`, `life_failure_cleanup_export`, and
+  `fail_later_command` remain divergent only on the retained `Outliers:`, `95%
+  CI`, and Cohen's d stdout lines; `export_stdout_json` and
+  `export_stdout_csv` remain divergent only on those lines (and JSON metadata
+  identity for JSON). `sleep -0.0` and `sleep 5e-324` remain tracked debug
+  boundaries, and the console single-run layout now matches the reference with
+  no standard-deviation cell while JSON uses null and CSV uses an empty field.

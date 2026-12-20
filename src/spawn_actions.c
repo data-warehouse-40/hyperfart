@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -181,6 +182,21 @@ void hyperfart_child_io_destroy(void *pointer)
     close_fd(&ctx->output_fd);
     if (ctx->actions_initialized) posix_spawn_file_actions_destroy(&ctx->actions);
     free(ctx);
+}
+
+int hyperfart_stdout_is_tty(void)
+{
+    return isatty(1) ? 1 : 0;
+}
+
+int hyperfart_stdout_width(int *width)
+{
+    struct winsize ws;
+
+    if (width == NULL) return 0;
+    if (ioctl(1, TIOCGWINSZ, &ws) != 0) return 0;
+    *width = (int)ws.ws_col;
+    return 1;
 }
 
 int hyperfart_random_offset_length(int *length)

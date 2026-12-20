@@ -1177,8 +1177,39 @@ JSON_FIELD_RE = re.compile(
 MEMORY_REPORT_RE = re.compile(
     r"(?m)^((?:Mean|Std\. Dev\.|Median|Min|Max) \[B\]: )\d+$"
 )
-OUTLIERS_RE = re.compile(r"(?m)^(Outliers: )\d+$")
+# The retained console report prints one labeled outlier count per selected
+# metric: "Outliers: Wall Time 0, Memory 0". Normalize only the integer counts
+# so timing noise does not vary repeat observations; labels (including labels
+# with spaces), comma-space separators, and the Outliers prefix stay visible.
+OUTLIERS_RE = re.compile(r"(?m)^(Outliers: )(.+)$")
+OUTLIERS_PAIR_RE = re.compile(r"^(.*) (\d+)$")
 MARKER_RE = re.compile(r"^(?:OUT|ERR|CHILD_[A-Z]+|CALIB_[A-Z]+):")
+
+
+def normalize_outliers_line(match):
+    pairs = match.group(2).split(", ")
+    normalized = []
+    for pair in pairs:
+        pair_match = OUTLIERS_PAIR_RE.match(pair)
+        if pair_match is None:
+            return match.group(0)
+        normalized.append(pair_match.group(1) + " <n>")
+    return match.group(1) + ", ".join(normalized)
+
+
+def self_check_outliers_normalization():
+    cases = {
+        "Outliers: Wall Time 0": "Outliers: Wall Time <n>",
+        "Outliers: Wall Time 0, Memory 0": "Outliers: Wall Time <n>, Memory <n>",
+        "Outliers: CPU time 12, Cache references 3": (
+            "Outliers: CPU time <n>, Cache references <n>"),
+    }
+    for raw, expected in cases.items():
+        actual = OUTLIERS_RE.sub(normalize_outliers_line, raw)
+        if actual != expected:
+            raise SystemExit(
+                "differential_hyperfine: outlier normalization self-check failed: "
+                + repr(raw) + " -> " + repr(actual))
 
 
 def numeric_class(token):
@@ -1257,7 +1288,7 @@ def normalize_general_numbers(text):
     text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", save_token, text)
     text = re.sub(r'"[^"\n]*"', save_token, text)
     text = MEMORY_REPORT_RE.sub(r"\1<num>", text)
-    text = OUTLIERS_RE.sub(r"\1<n>", text)
+    text = OUTLIERS_RE.sub(normalize_outliers_line, text)
     text = GENERAL_NUM_RE.sub(lambda m: placeholder_for(m.group(0)), text)
     collapsed = []
     for line in text.splitlines(keepends=True):
@@ -1738,6 +1769,7 @@ def host_facts():
 
 
 def main():
+    self_check_outliers_normalization()
     parser = argparse.ArgumentParser(
         description="Run differential hyperfine 2.0.X probes against a candidate binary.")
     parser.add_argument("--reference", required=True, help="built hyperfine reference binary")
