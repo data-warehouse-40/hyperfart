@@ -54,6 +54,7 @@ program hyperfart
   logical :: iteration_present
   integer :: argc, i, cmd_index, run_index, status, spawn_status, metric_index
   integer :: child_exit_code, stored_code, ignored_failures, primary_metric
+  logical :: child_signaled
 
   argc = command_argument_count()
   allocate(raw_args(argc))
@@ -62,8 +63,10 @@ program hyperfart
   end do
 
   call parse_cli(raw_args, opts, status, message)
-  if (status /= 0) then
-     call exit_with_error(message, 2)
+  if (status == 1) then
+     call exit_with_error(message, 1)
+  else if (status == 2) then
+     call exit_with_parse_error(message)
   end if
 
   if (opts%show_help) then
@@ -81,20 +84,55 @@ program hyperfart
   if (.not. opts%shell_mode .and. .not. opts%shell_explicit) then
      do cmd_index = 1, size(opts%commands)
         if (starts_with_assignment(opts%commands(cmd_index)%text)) then
-           call exit_with_error("cannot run '" // opts%commands(cmd_index)%text // &
-                "' directly because it starts with a variable assignment" // &
+           call exit_with_error("Cannot run '" // opts%commands(cmd_index)%text // &
+                "' directly because it starts with a variable assignment." // &
                 new_line('a') // &
-                'Use -S / --shell=default to run it in a shell.', 2)
+                'Use the --env option to set environment variables, for example:' // &
+                new_line('a') // new_line('a') // &
+                '  hyperfart --env ''OMP_NUM_THREADS=8 CFLAGS="-O3 -march=native"'' ' // &
+                '''my_command''' // new_line('a') // new_line('a') // &
+                'Alternatively, use -S / --shell=default to run the command in a shell.', 1)
         end if
         shell_operator = first_unquoted_operator(opts%commands(cmd_index)%text)
         if (len(shell_operator) > 0) then
-           call exit_with_error("command '" // opts%commands(cmd_index)%text // &
-                "' contains unquoted shell syntax ('" // shell_operator // "')" // &
+           call exit_with_error("Command '" // opts%commands(cmd_index)%text // &
+                "' contains unquoted shell syntax ('" // shell_operator // "')." // &
                 new_line('a') // &
                 'Explicitly choose how to execute it:' // new_line('a') // &
                 '  -S / --shell=default  Interpret shell syntax.' // new_line('a') // &
                 "  -N / --shell=none     Run directly, passing '" // shell_operator // &
-                "' as a literal argument.", 2)
+                "' as a literal argument.", 1)
+        end if
+     end do
+  end if
+
+  if (allocated(opts%export_json)) then
+     if (len(opts%export_json) == 0) then
+        call exit_with_error("Could not create export file '': " // &
+             "No such file or directory (os error 2)", 1)
+     end if
+  end if
+  if (allocated(opts%export_csv)) then
+     if (len(opts%export_csv) == 0) then
+        call exit_with_error("Could not create export file '': " // &
+             "No such file or directory (os error 2)", 1)
+     end if
+  end if
+  if (allocated(opts%export_markdown)) then
+     if (len(opts%export_markdown) == 0) then
+        call exit_with_error("Could not create export file '': " // &
+             "No such file or directory (os error 2)", 1)
+     end if
+  end if
+
+  if (.not. opts%shell_mode) then
+     do cmd_index = 1, size(opts%commands)
+        if (opts%commands(cmd_index)%token_failed) then
+           call exit_with_error("Failed to parse command '" // &
+                opts%commands(cmd_index)%text // "': " // &
+                opts%commands(cmd_index)%token_error, 1)
+        else if (opts%commands(cmd_index)%empty_command) then
+           call exit_with_error('Can not execute empty command', 1)
         end if
      end do
   end if
@@ -135,8 +173,8 @@ program hyperfart
         call prepare_command(opts%commands(cmd_index)%argv, prepared, spawn_status, message, opts%show_output)
      end if
      if (spawn_status /= 0) then
-        call exit_with_error('command "' // opts%commands(cmd_index)%text // &
-                             '" failed: ' // message, 1)
+        call exit_with_error("Failed to run command '" // &
+             opts%commands(cmd_index)%text // "': " // message, 1)
      end if
 
      has_prepare = opts%commands(cmd_index)%has_prepare
@@ -150,8 +188,9 @@ program hyperfart
         end if
         call prepare_command(prepare_argv, prepared_prepare, spawn_status, message, opts%show_output)
         if (spawn_status /= 0) then
-           call exit_with_error("preparation command '" // &
-                opts%commands(cmd_index)%prepare_text // "' failed: " // message, 1)
+           call exit_with_error('The preparation command failed: Failed to run command ''' // &
+                opts%commands(cmd_index)%prepare_text // ''': ' // message // &
+                " Append ' || true' to the command if this failure can be ignored.", 1)
         end if
      end if
 
@@ -172,26 +211,32 @@ program hyperfart
      end if
 
      if (has_setup) then
-        call run_lifecycle_command('setup', opts%commands(cmd_index)%setup_text, prepared_setup)
+        call run_lifecycle_command('setup', opts%commands(cmd_index)%setup_text, &
+                                   prepared_setup, 'a non-benchmark run')
      end if
 
      do run_index = 1, opts%warmup
         call set_iteration(run_index - 1, .true.)
         if (has_prepare) then
-           call run_prepared_command(prepared_prepare, spawn_status, message)
+           call run_prepared_command(prepared_prepare, spawn_status, message, &
+                                     child_exit_code, child_valid, &
+                                     child_signaled=child_signaled)
            if (spawn_status /= 0) then
-              call exit_with_error("preparation command '" // &
-                   opts%commands(cmd_index)%prepare_text // "' failed: " // message, 1)
+              call fail_intermediate('preparation', opts%commands(cmd_index)%prepare_text, &
+                   message, child_valid, child_exit_code, child_signaled, &
+                   warmup_when(run_index - 1))
            end if
         end if
         call run_prepared_command(prepared, spawn_status, message, child_exit_code, &
-                                  child_valid)
+                                  child_valid, child_signaled=child_signaled)
         call handle_child_result(opts%commands(cmd_index)%text, spawn_status, message, &
-                                 child_valid, child_exit_code, accepted_failure, &
+                                 child_valid, child_exit_code, child_signaled, &
+                                 warmup_when(run_index - 1), accepted_failure, &
                                  stored_code)
         if (has_conclude) then
            call run_lifecycle_command('conclusion', &
-                                      opts%commands(cmd_index)%conclude_text, prepared_conclude)
+                opts%commands(cmd_index)%conclude_text, prepared_conclude, &
+                warmup_when(run_index - 1))
         end if
      end do
 
@@ -201,10 +246,13 @@ program hyperfart
      do run_index = 1, opts%runs
         call set_iteration(run_index - 1, .false.)
         if (has_prepare) then
-           call run_prepared_command(prepared_prepare, spawn_status, message)
+           call run_prepared_command(prepared_prepare, spawn_status, message, &
+                                     child_exit_code, child_valid, &
+                                     child_signaled=child_signaled)
            if (spawn_status /= 0) then
-              call exit_with_error("preparation command '" // &
-                   opts%commands(cmd_index)%prepare_text // "' failed: " // message, 1)
+              call fail_intermediate('preparation', opts%commands(cmd_index)%prepare_text, &
+                   message, child_valid, child_exit_code, child_signaled, &
+                   benchmark_when(run_index - 1))
            end if
         end if
         t_start = monotonic_seconds(clock_ok)
@@ -212,13 +260,15 @@ program hyperfart
            call exit_with_error('clock_gettime(CLOCK_MONOTONIC) failed', 1)
         end if
         call run_prepared_command(prepared, spawn_status, message, child_exit_code, &
-                                  child_valid, run_user, run_system, run_rss)
+                                  child_valid, run_user, run_system, run_rss, &
+                                  child_signaled)
         t_end = monotonic_seconds(clock_ok)
         if (.not. clock_ok) then
            call exit_with_error('clock_gettime(CLOCK_MONOTONIC) failed', 1)
         end if
         call handle_child_result(opts%commands(cmd_index)%text, spawn_status, message, &
-                                 child_valid, child_exit_code, accepted_failure, &
+                                 child_valid, child_exit_code, child_signaled, &
+                                 benchmark_when(run_index - 1), accepted_failure, &
                                  stored_code)
         if (accepted_failure) ignored_failures = ignored_failures + 1
         run_exit_codes(run_index) = stored_code
@@ -236,13 +286,14 @@ program hyperfart
         run_metric_samples(run_index, metric_memory_peak_resident) = run_rss
         if (has_conclude) then
            call run_lifecycle_command('conclusion', &
-                                      opts%commands(cmd_index)%conclude_text, prepared_conclude)
+                opts%commands(cmd_index)%conclude_text, prepared_conclude, &
+                benchmark_when(run_index - 1))
         end if
      end do
      call restore_iteration(saved_iteration, iteration_present)
      if (has_cleanup) then
         call run_lifecycle_command('cleanup', opts%commands(cmd_index)%cleanup_text, &
-                                   prepared_cleanup)
+                                   prepared_cleanup, 'a non-benchmark run')
      end if
      call release_command(prepared)
      if (has_prepare) call release_command(prepared_prepare)
@@ -367,23 +418,49 @@ contains
     end if
     call prepare_command(lifecycle_argv, prepared_command, prep_status, prep_message, opts%show_output)
     if (prep_status /= 0) then
-       call exit_with_error(kind // " command '" // command_text // "' failed: " // &
-                            prep_message, 1)
+       call exit_with_error('The ' // kind // ' command failed: Failed to run command ''' // &
+            command_text // ''': ' // prep_message // &
+            " Append ' || true' to the command if this failure can be ignored.", 1)
     end if
   end subroutine prepare_lifecycle_command
 
-  subroutine run_lifecycle_command(kind, command_text, prepared_command)
-    character(len=*), intent(in) :: kind, command_text
+  subroutine run_lifecycle_command(kind, command_text, prepared_command, when_phrase)
+    character(len=*), intent(in) :: kind, command_text, when_phrase
     type(prepared_command_t), intent(in) :: prepared_command
-    integer :: lifecycle_status
+    integer :: lifecycle_status, lc_exit_code
+    logical :: lc_child_valid, lc_signaled
     character(len=:), allocatable :: lifecycle_message
 
-    call run_prepared_command(prepared_command, lifecycle_status, lifecycle_message)
+    call run_prepared_command(prepared_command, lifecycle_status, lifecycle_message, &
+                              lc_exit_code, lc_child_valid, child_signaled=lc_signaled)
     if (lifecycle_status /= 0) then
-       call exit_with_error(kind // " command '" // command_text // "' failed: " // &
-                            lifecycle_message, 1)
+       call fail_intermediate(kind, command_text, lifecycle_message, &
+            lc_child_valid, lc_exit_code, lc_signaled, when_phrase)
     end if
   end subroutine run_lifecycle_command
+
+  subroutine fail_intermediate(kind, command_text, run_message, &
+                               child_valid_in, child_code, child_signaled_in, when_phrase)
+    character(len=*), intent(in) :: kind, command_text, run_message, when_phrase
+    integer, intent(in) :: child_code
+    logical, intent(in) :: child_valid_in, child_signaled_in
+    character(len=:), allocatable :: cause, inner
+
+    if (.not. child_valid_in) then
+       call exit_with_error('The ' // kind // ' command failed: Failed to run command ''' // &
+            command_text // ''': ' // run_message // &
+            " Append ' || true' to the command if this failure can be ignored.", 1)
+    end if
+    if (child_signaled_in) then
+       cause = 'was terminated by a signal'
+    else
+       cause = 'terminated with non-zero exit code ' // int_text(child_code)
+    end if
+    inner = "Command '" // command_text // "' " // cause // ' in ' // when_phrase // &
+         ". Use the '--show-output' option to debug what went wrong. Append ' || true' " // &
+         'to the command if this failure can be ignored.'
+    call exit_with_error('The ' // kind // ' command failed: ' // inner, 1)
+  end subroutine fail_intermediate
 
   subroutine apply_command_environment(assignments, saved)
     type(env_assignment_t), intent(in) :: assignments(:)
@@ -425,42 +502,84 @@ contains
   end subroutine restore_command_environment
 
   subroutine handle_child_result(command_text, run_status, run_message, child_valid_in, &
-                                 child_code, accepted_failure_out, stored_exit_code)
-    character(len=*), intent(in) :: command_text, run_message
+                                 child_code, child_signaled_in, when_phrase, &
+                                 accepted_failure_out, stored_exit_code)
+    character(len=*), intent(in) :: command_text, run_message, when_phrase
     integer, intent(in) :: run_status, child_code
-    logical, intent(in) :: child_valid_in
+    logical, intent(in) :: child_valid_in, child_signaled_in
     logical, intent(out) :: accepted_failure_out
     integer, intent(out) :: stored_exit_code
+    character(len=:), allocatable :: cause
 
     accepted_failure_out = .false.
     stored_exit_code = 0
     if (run_status == 0) return
     if (.not. child_valid_in) then
-       call exit_with_error('command "' // command_text // '" failed: ' // run_message, 1)
+       call exit_with_error("Failed to run command '" // command_text // "': " // &
+            run_message, 1)
     end if
     if (child_code == 0) then
-       call exit_with_error('command "' // command_text // '" failed: ' // run_message, 1)
+       call exit_with_error("Failed to run command '" // command_text // "': " // &
+            run_message, 1)
+    end if
+    if (child_signaled_in) then
+       cause = 'was terminated by a signal'
+    else
+       cause = 'terminated with non-zero exit code ' // int_text(child_code)
     end if
     select case (opts%failure_mode)
     case (failure_mode_all_nonzero)
        accepted_failure_out = .true.
        stored_exit_code = child_code
     case (failure_mode_codes)
-       if (child_code >= 0) then
-          if (failure_code_listed(child_code, opts%failure_codes)) then
-             accepted_failure_out = .true.
-             stored_exit_code = child_code
-          else
-             call exit_with_error('command "' // command_text // '" failed: ' // &
-                                  run_message, 1)
-          end if
+       if (failure_code_listed(child_code, opts%failure_codes)) then
+          accepted_failure_out = .true.
+          stored_exit_code = child_code
        else
-          call exit_with_error('command "' // command_text // '" failed: ' // run_message, 1)
+          call fail_benchmark(command_text, cause, when_phrase)
        end if
     case default
-       call exit_with_error('command "' // command_text // '" failed: ' // run_message, 1)
+       call fail_benchmark(command_text, cause, when_phrase)
     end select
   end subroutine handle_child_result
+
+  subroutine fail_benchmark(command_text, cause, when_phrase)
+    character(len=*), intent(in) :: command_text, cause, when_phrase
+    character(len=:), allocatable :: msg
+
+    msg = "Command '" // command_text // "' " // cause // ' in ' // when_phrase // &
+         ". Use the '-i'/'--ignore-failure' option if you want to ignore this. " // &
+         "Alternatively, use the '--show-output' option to debug what went wrong."
+    call exit_with_error(msg, 1)
+  end subroutine fail_benchmark
+
+  pure function warmup_when(index) result(text)
+    integer, intent(in) :: index
+    character(len=:), allocatable :: text
+    if (index == 0) then
+       text = 'the first warmup run'
+    else
+       text = 'warmup iteration ' // int_text(index)
+    end if
+  end function warmup_when
+
+  pure function benchmark_when(index) result(text)
+    integer, intent(in) :: index
+    character(len=:), allocatable :: text
+    if (index == 0) then
+       text = 'the first benchmark run'
+    else
+       text = 'benchmark iteration ' // int_text(index)
+    end if
+  end function benchmark_when
+
+  pure function int_text(value) result(text)
+    integer, intent(in) :: value
+    character(len=:), allocatable :: text
+    character(len=32) :: buffer
+    write(buffer, '(I0)') value
+    text = trim(buffer)
+  end function int_text
 
   pure function failure_code_listed(code, codes) result(listed)
     integer, intent(in) :: code, codes(:)
@@ -490,7 +609,7 @@ contains
     call build_shell_command(shell_argv, '', argv)
     call prepare_command(argv, calibration_command, calibration_status, calibration_message)
     if (calibration_status /= 0) then
-       call exit_with_error('shell calibration failed: ' // calibration_message, 1)
+       call fail_calibration(shell_argv)
     end if
     sum_time = 0.0_real64
     sum_user = 0.0_real64
@@ -510,7 +629,7 @@ contains
           call exit_with_error('clock_gettime(CLOCK_MONOTONIC) failed', 1)
        end if
        if (calibration_status /= 0) then
-          call exit_with_error('shell calibration failed: ' // calibration_message, 1)
+          call fail_calibration(shell_argv)
        end if
        sum_time = sum_time + (t1 - t0)
        sum_user = sum_user + cal_user
@@ -521,6 +640,20 @@ contains
     startup_user = sum_user / real(calibration_runs, real64)
     startup_system = sum_system / real(calibration_runs, real64)
   end subroutine calibrate_shell
+
+  subroutine fail_calibration(shell_argv)
+    type(string_t), intent(in) :: shell_argv(:)
+    character(len=:), allocatable :: display
+    integer :: k
+
+    display = ''
+    do k = 1, size(shell_argv)
+       if (k > 1) display = display // ' '
+       display = display // shell_argv(k)%s
+    end do
+    call exit_with_error("Could not measure shell execution time. Make sure you can run '" // &
+         display // ' -c ""''.', 1)
+  end subroutine fail_calibration
 
   subroutine build_shell_command(shell_argv, command_text, argv)
     type(string_t), intent(in) :: shell_argv(:)
@@ -555,10 +688,19 @@ contains
     character(len=*), intent(in) :: err_message
     integer, intent(in) :: code
 
-    write(error_unit, '(A)') 'hyperfart: ' // err_message
+    write(error_unit, '(A)') 'Error: ' // err_message
     flush(error_unit)
     flush(output_unit)
     call terminate_process(code)
   end subroutine exit_with_error
+
+  subroutine exit_with_parse_error(err_message)
+    character(len=*), intent(in) :: err_message
+
+    write(error_unit, '(A)') err_message
+    flush(error_unit)
+    flush(output_unit)
+    call terminate_process(2)
+  end subroutine exit_with_parse_error
 
 end program hyperfart

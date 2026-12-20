@@ -33,7 +33,7 @@ contains
     call tokenize(text, words, tok_status, token_message)
     if (tok_status /= 0) then
        status = 1
-       message = token_message
+       message = "Failed to parse '--env' assignments: " // token_message
        return
     end if
     n = size(words)
@@ -46,8 +46,8 @@ contains
        eq = index(word, '=')
        if (eq == 0) then
           status = 1
-          message = "invalid environment assignment '" // word // &
-                    "': expected NAME=value"
+          message = "Invalid value '" // word // "' for '--env': expected " // &
+                    'an assignment like NAME=value or NAME="quoted value".'
           return
        end if
        name = word(1:eq - 1)
@@ -55,7 +55,7 @@ contains
        call validate_environment_name(name, valid_name)
        if (.not. valid_name) then
           status = 1
-          message = "invalid environment variable name '" // name // "'"
+          message = "Invalid environment variable name '" // name // "' in '--env'"
           return
        end if
        existing = 0

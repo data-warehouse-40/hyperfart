@@ -147,13 +147,19 @@ program test_cli
   call parse_cli([arg('--shell')], opts, status, message)
   call check_int(status, 2, 'missing value for --shell exits 2')
   call parse_cli([arg('--shell'), arg(''), arg('true')], opts, status, message)
-  call check_int(status, 2, 'empty value for --shell exits 2')
+  call check_int(status, 1, 'empty value for --shell exits 1')
+  call check_true(index(message, "An empty command has been specified") > 0, &
+                  'empty --shell has reference diagnostic')
   call parse_cli([arg('--shell'), arg('   '), arg('true')], opts, status, message)
-  call check_int(status, 2, 'whitespace value for --shell exits 2')
+  call check_int(status, 1, 'whitespace value for --shell exits 1')
   call parse_cli([arg('--shell'), arg('""'), arg('true')], opts, status, message)
-  call check_int(status, 2, 'first-token-empty value for --shell exits 2')
+  call check_int(status, 1, 'first-token-empty value for --shell exits 1')
   call parse_cli([arg('--shell='), arg('true')], opts, status, message)
-  call check_int(status, 2, 'empty --shell= value exits 2')
+  call check_int(status, 1, 'empty --shell= value exits 1')
+  call parse_cli([arg('--shell'), arg("'unterminated"), arg('true')], opts, status, message)
+  call check_int(status, 1, 'unterminated shell quote exits 1')
+  call check_true(index(message, 'missing closing quote') > 0, &
+                  'unterminated shell quote has reference diagnostic')
 
   call parse_cli([arg('-S'), arg('-N'), arg('true')], opts, status, message)
   call check_int(status, 2, '-S with -N exits 2')
@@ -163,9 +169,11 @@ program test_cli
   call check_int(status, 2, '-N with --shell exits 2')
   call parse_cli([arg('--shell'), arg('bash'), arg('--shell'), arg('sh'), arg('true')], &
                  opts, status, message)
-  call check_int(status, 2, 'repeated --shell exits 2')
+  call check_int(status, 0, 'repeated --shell keeps last value')
+  call check_char(opts%shell_argv(1)%s, 'sh', 'repeated --shell last value sh')
   call parse_cli([arg('--shell=bash'), arg('--shell=sh'), arg('true')], opts, status, message)
-  call check_int(status, 2, 'repeated --shell= exits 2')
+  call check_int(status, 0, 'repeated --shell= keeps last value')
+  call check_char(opts%shell_argv(1)%s, 'sh', 'repeated --shell= last value sh')
   call parse_cli([arg('-S'), arg('-S'), arg('true')], opts, status, message)
   call check_int(status, 2, 'repeated -S exits 2')
   call parse_cli([arg('-N'), arg('-N'), arg('true')], opts, status, message)
@@ -175,7 +183,22 @@ program test_cli
   call check_int(status, 2, 'unknown short option exits 2')
 
   call parse_cli([arg('-r5'), arg('true')], opts, status, message)
-  call check_int(status, 2, 'combined short option -r5 is rejected with exit 2')
+  call check_int(status, 0, 'attached short option -r5 accepted')
+  call check_int(opts%runs, 5, 'attached short option -r5 runs 5')
+  call parse_cli([arg('-r=5'), arg('true')], opts, status, message)
+  call check_int(status, 0, 'short equals -r=5 accepted')
+  call check_int(opts%runs, 5, 'short equals -r=5 runs 5')
+  call parse_cli([arg('-w0'), arg('-r1'), arg('true')], opts, status, message)
+  call check_int(status, 0, 'attached short -w0 accepted')
+  call check_int(opts%warmup, 0, '-w0 warmup 0')
+  call check_int(opts%runs, 1, '-r1 runs 1')
+  call parse_cli([arg('-nfoo'), arg('-ptrue'), arg('true')], opts, status, message)
+  call check_int(status, 0, 'attached short -n and -p accepted')
+  call check_char(opts%commands(1)%name, 'foo', '-nfoo name foo')
+  call check_char(opts%commands(1)%prepare_text, 'true', '-ptrue prepare true')
+  call parse_cli([arg('-n=bar'), arg('true')], opts, status, message)
+  call check_int(status, 0, '-n=bar accepted')
+  call check_char(opts%commands(1)%name, 'bar', '-n=bar strips equals')
 
   call parse_cli([arg('-r')], opts, status, message)
   call check_int(status, 2, 'missing value for -r exits 2')
@@ -237,11 +260,12 @@ program test_cli
   call parse_cli([arg('--export-markdown')], opts, status, message)
   call check_int(status, 2, 'missing value for --export-markdown exits 2')
   call parse_cli([arg('--export-json'), arg(''), arg('true')], opts, status, message)
-  call check_int(status, 2, 'empty value for --export-json exits 2')
+  call check_int(status, 0, 'empty value for --export-json accepted at parse')
+  call check_char(opts%export_json, '', 'empty --export-json preserves empty path')
   call parse_cli([arg('--export-csv'), arg(''), arg('true')], opts, status, message)
-  call check_int(status, 2, 'empty value for --export-csv exits 2')
+  call check_int(status, 0, 'empty value for --export-csv accepted at parse')
   call parse_cli([arg('--export-markdown'), arg(''), arg('true')], opts, status, message)
-  call check_int(status, 2, 'empty value for --export-markdown exits 2')
+  call check_int(status, 0, 'empty value for --export-markdown accepted at parse')
   call parse_cli([arg('--export-json'), arg('-'), arg('true')], opts, status, message)
   call check_int(status, 2, 'dash value for --export-json exits 2')
   call parse_cli([arg('--export-csv'), arg('-'), arg('true')], opts, status, message)
@@ -305,18 +329,18 @@ program test_cli
   call parse_cli([arg('--metrics')], opts, status, message)
   call check_int(status, 2, 'missing value for --metrics exits 2')
   call parse_cli([arg('--metrics='), arg('true')], opts, status, message)
-  call check_int(status, 2, 'empty --metrics= value exits 2')
+  call check_int(status, 1, 'empty --metrics= value exits 1')
   call parse_cli([arg('--metrics'), arg(''), arg('true')], opts, status, message)
-  call check_int(status, 2, 'empty --metrics value exits 2')
+  call check_int(status, 1, 'empty --metrics value exits 1')
   call parse_cli([arg('--metrics'), arg('cpu_cycles'), arg('true')], opts, status, message)
   call check_int(status, 2, 'unknown --metrics value exits 2')
   call check_true(index(message, 'allowed metrics') > 0, &
                   '--metrics error message names allowed metrics')
   call parse_cli([arg('--metrics'), arg('time,time_cpu'), arg('true')], opts, status, message)
-  call check_int(status, 2, 'preset combined with name exits 2')
+  call check_int(status, 1, 'preset combined with name exits 1')
   call parse_cli([arg('--metrics'), arg('time_wall_clock,time_wall_clock'), arg('true')], &
                  opts, status, message)
-  call check_int(status, 2, 'duplicate --metrics name exits 2')
+  call check_int(status, 1, 'duplicate --metrics name exits 1')
   call parse_cli([arg('--metrics'), arg('time_wall_clock:ms'), arg('true')], opts, status, message)
   call check_int(status, 0, 'metric unit suffix status 0')
   call check_int(size(opts%metric_selection), 1, 'metric unit suffix count 1')
@@ -336,15 +360,15 @@ program test_cli
                   'metric unit memory symbol MiB')
   call parse_cli([arg('--metrics'), arg('time_wall_clock:'), arg('true')], &
                  opts, status, message)
-  call check_int(status, 2, 'empty metric unit exits 2')
+  call check_int(status, 1, 'empty metric unit exits 1')
   call parse_cli([arg('--metrics'), arg('time_wall_clock:MiB'), arg('true')], &
                  opts, status, message)
-  call check_int(status, 2, 'mismatched metric unit exits 2')
+  call check_int(status, 1, 'mismatched metric unit exits 1')
   call parse_cli([arg('--metrics'), arg('time_wall_clock:ms,time_wall_clock:s'), &
                   arg('true')], opts, status, message)
-  call check_int(status, 2, 'duplicate metric with different units exits 2')
+  call check_int(status, 1, 'duplicate metric with different units exits 1')
   call parse_cli([arg('--metrics'), arg('time:ms'), arg('true')], opts, status, message)
-  call check_int(status, 2, 'preset metric unit exits 2')
+  call check_int(status, 1, 'preset metric unit exits 1')
   call parse_cli([arg('--metrics'), arg('time'), arg('--metrics'), arg('all'), arg('true')], &
                  opts, status, message)
   call check_int(status, 2, 'repeated --metrics option exits 2')
@@ -353,9 +377,15 @@ program test_cli
   call check_int(status, 2, 'repeated --metrics mixed forms exits 2')
 
   call parse_cli([arg("echo 'abc")], opts, status, message)
-  call check_int(status, 2, 'unterminated quote in command exits 2')
+  call check_int(status, 0, 'unterminated quote accepted at parse')
+  call check_true(opts%commands(1)%token_failed, &
+                  'unterminated quote records deferred token error')
+  call check_true(index(opts%commands(1)%token_error, 'missing closing quote') > 0, &
+                  'unterminated quote token error wording')
   call parse_cli([arg('   ')], opts, status, message)
-  call check_int(status, 2, 'whitespace-only command exits 2')
+  call check_int(status, 0, 'whitespace-only command accepted at parse')
+  call check_true(opts%commands(1)%empty_command, &
+                  'whitespace-only command records empty command flag')
 
   call parse_cli([arg('-S'), arg("echo 'abc")], opts, status, message)
   call check_int(status, 0, 'shell mode accepts unbalanced quote')
@@ -366,7 +396,8 @@ program test_cli
   call check_char(opts%commands(1)%text, 'echo a && echo b | wc -l', &
                   'shell mode preserves shell operator text')
   call parse_cli([arg('-S'), arg('   ')], opts, status, message)
-  call check_int(status, 2, 'shell mode rejects whitespace-only command')
+  call check_int(status, 0, 'shell mode accepts whitespace-only command')
+  call check_true(opts%shell_mode, 'shell mode whitespace keeps shell mode')
   call parse_cli([arg('-S'), arg('')], opts, status, message)
   call check_int(status, 2, 'shell mode rejects empty command')
 
@@ -557,10 +588,12 @@ program test_cli
 
   call parse_cli([arg('-p'), arg('a'), arg('-p'), arg('b'), arg('true')], &
                  opts, status, message)
-  call check_int(status, 2, 'two prepares one command exits 2')
+  call check_int(status, 1, 'two prepares one command exits 1')
+  call check_true(index(message, "The '--prepare' option has to be provided") > 0, &
+                  'prepare count error wording')
   call parse_cli([arg('-p'), arg('a'), arg('-p'), arg('b'), arg('-L'), arg('x'), &
                   arg('1,2'), arg('true'), arg('true')], opts, status, message)
-  call check_int(status, 2, 'two prepares four commands exits 2')
+  call check_int(status, 1, 'two prepares four commands exits 1')
 
   call parse_cli([arg('--prepare=echo'), arg('true')], opts, status, message)
   call check_int(status, 0, '--prepare= equals form status 0')
@@ -571,13 +604,15 @@ program test_cli
   call parse_cli([arg('--prepare='), arg('true')], opts, status, message)
   call check_int(status, 2, '--prepare= empty equals form exits 2')
   call parse_cli([arg('-p=echo'), arg('true')], opts, status, message)
-  call check_int(status, 2, '-p= equals form exits 2')
+  call check_int(status, 0, '-p= equals form accepted')
+  call check_char(opts%commands(1)%prepare_text, 'echo', '-p= equals form value')
   call parse_cli([arg('--parameter-scan=n'), arg('1'), arg('2'), arg('true')], &
                  opts, status, message)
   call check_int(status, 2, '--parameter-scan= equals form exits 2')
   call parse_cli([arg('--parameter-step-size=0.1'), arg('-P'), arg('n'), arg('1'), &
                   arg('2'), arg('true')], opts, status, message)
-  call check_int(status, 2, '--parameter-step-size= equals form exits 2')
+  call check_int(status, 0, '--parameter-step-size= equals form accepted')
+  call check_int(size(opts%commands), 11, '--parameter-step-size= scan count')
   call parse_cli([arg('--parameter-list=x'), arg('1,2'), arg('true')], &
                  opts, status, message)
   call check_int(status, 2, '--parameter-list= equals form exits 2')
@@ -612,36 +647,51 @@ program test_cli
   call check_int(status, 2, 'repeated -D exits 2')
   call parse_cli([arg('-L'), arg('x'), arg('1'), arg('-L'), arg('y'), arg('2'), &
                   arg('-L'), arg('x'), arg('3'), arg('true')], opts, status, message)
-  call check_int(status, 2, 'duplicate -L names exits 2')
+  call check_int(status, 1, 'duplicate -L names exits 1')
   call check_true(index(message, 'Duplicate parameter names: x') > 0, &
                   'duplicate -L names message lists x')
   call parse_cli([arg('-L'), arg(''), arg('1,2'), arg('true')], opts, status, message)
-  call check_int(status, 2, 'empty -L name exits 2')
+  call check_int(status, 0, 'empty -L name accepted')
+  call check_char(opts%commands(1)%display_text, 'true ( = 1)', &
+                  'empty -L name display suffix')
   call parse_cli([arg('-P'), arg(''), arg('1'), arg('2'), arg('true')], &
                  opts, status, message)
-  call check_int(status, 2, 'empty -P name exits 2')
+  call check_int(status, 0, 'empty -P name accepted')
+  call check_char(opts%commands(1)%display_text, 'true ( = 1)', &
+                  'empty -P name display suffix')
 
   call parse_cli([arg('-P'), arg('n'), arg('a'), arg('3'), arg('true')], &
                  opts, status, message)
-  call check_int(status, 2, '-P non-numeric min exits 2')
+  call check_int(status, 1, '-P non-numeric min exits 1')
+  call check_true(index(message, 'Error while parsing parameter scan arguments') > 0, &
+                  '-P bad number has reference diagnostic')
   call parse_cli([arg('-P'), arg('n'), arg('3'), arg('1'), arg('true')], &
                  opts, status, message)
-  call check_int(status, 2, '-P empty range exits 2')
+  call check_int(status, 1, '-P empty range exits 1')
+  call check_true(index(message, 'Empty parameter range') > 0, &
+                  '-P empty range wording')
   call parse_cli([arg('-P'), arg('n'), arg('1'), arg('3'), arg('-D'), arg('0'), &
                   arg('true')], opts, status, message)
-  call check_int(status, 2, '-P zero step exits 2')
+  call check_int(status, 1, '-P zero step exits 1')
+  call check_true(index(message, 'Zero is not a valid parameter step') > 0, &
+                  '-P zero step wording')
+  call parse_cli([arg('-P'), arg('n'), arg('1'), arg('3'), arg('-D=-1'), &
+                  arg('true')], opts, status, message)
+  call check_int(status, 1, '-P negative step via equals exits 1')
   call parse_cli([arg('-P'), arg('n'), arg('1'), arg('3'), arg('-D'), arg('-1'), &
                   arg('true')], opts, status, message)
-  call check_int(status, 2, '-P negative step exits 2')
+  call check_int(status, 2, '-P separate negative step is parse error')
   call parse_cli([arg('-P'), arg('n'), arg('0'), arg('100000'), arg('true')], &
                  opts, status, message)
-  call check_int(status, 2, '-P too large exits 2')
+  call check_int(status, 1, '-P too large exits 1')
   call parse_cli([arg('-P'), arg('n'), arg('0.2'), arg('0.4'), arg('true')], &
                  opts, status, message)
-  call check_int(status, 2, '-P decimal without -D exits 2')
+  call check_int(status, 1, '-P decimal without -D exits 1')
+  call check_true(index(message, 'A step size is required') > 0, &
+                  '-P decimal without -D wording')
   call parse_cli([arg('-P'), arg('n'), arg('0.2'), arg('xx'), arg('-D'), arg('0.1'), &
                   arg('true')], opts, status, message)
-  call check_int(status, 2, '-P malformed decimal exits 2')
+  call check_int(status, 1, '-P malformed decimal exits 1')
 
   call parse_cli([arg('-r'), arg('2'), arg('-w'), arg('1'), arg('-S'), arg('-L'), &
                   arg('x'), arg('1,2'), arg('sleep {x}')], opts, status, message)
@@ -702,21 +752,27 @@ program test_cli
 
   call parse_cli([arg('--env'), arg('A=1'), arg('--env'), arg('A=2'), arg('true')], &
                  opts, status, message)
-  call check_int(status, 2, '--env count mismatch one command exits 2')
+  call check_int(status, 1, '--env count mismatch one command exits 1')
+  call check_true(index(message, "The '--env' option has to be provided") > 0, &
+                  '--env count mismatch wording')
   call parse_cli([arg('--env'), arg('A=1'), arg('--env'), arg('A=2'), &
                   arg('-L'), arg('x'), arg('1,2,3'), arg('true')], opts, status, message)
-  call check_int(status, 2, '--env count mismatch three commands exits 2')
+  call check_int(status, 1, '--env count mismatch three commands exits 1')
 
   call parse_cli([arg('--env'), arg('bad'), arg('true')], opts, status, message)
-  call check_int(status, 2, '--env token without equals exits 2')
+  call check_int(status, 1, '--env token without equals exits 1')
+  call check_true(index(message, "Invalid value 'bad' for '--env'") > 0, &
+                  '--env token without equals wording')
   call parse_cli([arg('--env'), arg('1A=1'), arg('true')], opts, status, message)
-  call check_int(status, 2, '--env invalid name 1A exits 2')
+  call check_int(status, 1, '--env invalid name 1A exits 1')
   call parse_cli([arg('--env'), arg('A-B=1'), arg('true')], opts, status, message)
-  call check_int(status, 2, '--env invalid name A-B exits 2')
+  call check_int(status, 1, '--env invalid name A-B exits 1')
   call parse_cli([arg('--env'), arg('=1'), arg('true')], opts, status, message)
-  call check_int(status, 2, '--env empty name exits 2')
+  call check_int(status, 1, '--env empty name exits 1')
   call parse_cli([arg('--env'), arg('A="unterminated'), arg('true')], opts, status, message)
-  call check_int(status, 2, '--env unterminated quote exits 2')
+  call check_int(status, 1, '--env unterminated quote exits 1')
+  call check_true(index(message, "Failed to parse '--env' assignments: missing closing quote") > 0, &
+                  '--env unterminated quote wording')
   call parse_cli([arg('--env=A=1'), arg('true')], opts, status, message)
   call check_int(status, 0, '--env equals form status 0')
   call check_int(size(opts%env_values), 1, '--env equals form one raw value')
@@ -726,7 +782,7 @@ program test_cli
   call check_int(status, 0, '--env= empty equals form status 0')
   call check_int(size(opts%commands(1)%env), 0, '--env= empty no assignments')
   call parse_cli([arg('--env=bad'), arg('true')], opts, status, message)
-  call check_int(status, 2, '--env= invalid assignment exits 2')
+  call check_int(status, 1, '--env= invalid assignment exits 1')
   call parse_cli([arg('--env')], opts, status, message)
   call check_int(status, 2, '--env missing value exits 2')
 
@@ -772,25 +828,41 @@ program test_cli
   call check_int(opts%failure_codes(2), 255, '-i=0,255: second code 255')
 
   call parse_cli([arg('--ignore-failure=abc'), arg('true')], opts, status, message)
-  call check_int(status, 2, '--ignore-failure=abc exits 2')
+  call check_int(status, 1, '--ignore-failure=abc exits 1')
+  call check_true(index(message, "Could not read numeric integer argument to '--ignore-failure': " // &
+                         'invalid digit found in string') > 0, &
+                  '--ignore-failure invalid digit wording')
   call parse_cli([arg('--ignore-failure=256'), arg('true')], opts, status, message)
-  call check_int(status, 2, '--ignore-failure=256 exits 2')
+  call check_int(status, 0, '--ignore-failure=256 accepted as integer')
+  call check_int(opts%failure_mode, failure_mode_codes, '--ignore-failure=256 codes mode')
+  call check_int(opts%failure_codes(1), 256, '--ignore-failure=256 code value')
   call parse_cli([arg('--ignore-failure=1,'), arg('true')], opts, status, message)
-  call check_int(status, 2, '--ignore-failure trailing comma exits 2')
+  call check_int(status, 1, '--ignore-failure trailing comma exits 1')
+  call check_true(index(message, 'cannot parse integer from empty string') > 0, &
+                  'trailing comma empty integer wording')
   call parse_cli([arg('--ignore-failure=,1'), arg('true')], opts, status, message)
-  call check_int(status, 2, '--ignore-failure leading comma exits 2')
+  call check_int(status, 1, '--ignore-failure leading comma exits 1')
   call parse_cli([arg('--ignore-failure=1,,2'), arg('true')], opts, status, message)
-  call check_int(status, 2, '--ignore-failure empty middle exits 2')
-  call parse_cli([arg('--ignore-failure=1, 2'), arg('true')], opts, status, message)
-  call check_int(status, 2, '--ignore-failure spaces exits 2')
+  call check_int(status, 1, '--ignore-failure empty middle exits 1')
+  call parse_cli([arg('--ignore-failure= 1 , 2 '), arg('true')], opts, status, message)
+  call check_int(status, 0, '--ignore-failure spaces around codes accepted')
+  call check_int(opts%failure_mode, failure_mode_codes, '--ignore-failure spaced codes mode')
+  call check_int(size(opts%failure_codes), 2, '--ignore-failure spaced two codes')
+  call check_int(opts%failure_codes(1), 1, '--ignore-failure spaced first code')
+  call check_int(opts%failure_codes(2), 2, '--ignore-failure spaced second code')
   call parse_cli([arg('--ignore-failure='), arg('true')], opts, status, message)
-  call check_int(status, 2, '--ignore-failure empty value exits 2')
+  call check_int(status, 0, '--ignore-failure empty value accepted')
+  call check_int(opts%failure_mode, failure_mode_all_nonzero, &
+                 '--ignore-failure empty value all-non-zero')
   call parse_cli([arg('-i='), arg('true')], opts, status, message)
-  call check_int(status, 2, '-i empty value exits 2')
+  call check_int(status, 0, '-i empty value accepted')
+  call check_int(opts%failure_mode, failure_mode_all_nonzero, &
+                 '-i empty value all-non-zero')
   call parse_cli([arg('--ignore-failure=-1'), arg('true')], opts, status, message)
-  call check_int(status, 2, '--ignore-failure negative exits 2')
+  call check_int(status, 0, '--ignore-failure negative code accepted')
+  call check_int(opts%failure_codes(1), -1, '--ignore-failure negative code value')
   call parse_cli([arg('--ignore-failure=1.5'), arg('true')], opts, status, message)
-  call check_int(status, 2, '--ignore-failure decimal exits 2')
+  call check_int(status, 1, '--ignore-failure decimal exits 1')
 
   call parse_cli([arg('-i'), arg('--ignore-failure'), arg('true')], opts, status, message)
   call check_int(status, 2, 'repeated -i and --ignore-failure exits 2')
@@ -804,8 +876,7 @@ program test_cli
   call check_int(status, 0, '--show-output: parse status 0')
   call check_true(opts%show_output, '--show-output: flag true')
   call parse_cli([arg('--show-output'), arg('--show-output'), arg('true')], opts, status, message)
-  call check_int(status, 0, 'repeated --show-output: parse status 0')
-  call check_true(opts%show_output, 'repeated --show-output: flag true')
+  call check_int(status, 2, 'repeated --show-output rejected')
   call parse_cli([arg('--show-output=true'), arg('true')], opts, status, message)
   call check_int(status, 2, '--show-output equals form exits 2')
 
@@ -854,7 +925,8 @@ program test_cli
   call parse_cli([arg('--setup=a'), arg('--setup=b'), arg('true')], opts, status, message)
   call check_int(status, 2, 'repeated --setup= exits 2')
   call parse_cli([arg('-s=echo'), arg('true')], opts, status, message)
-  call check_int(status, 2, '-s equals form exits 2')
+  call check_int(status, 0, '-s equals form accepted')
+  call check_char(opts%setup_value, 'echo', '-s= equals form value')
 
   call parse_cli([arg('-c'), arg('echo cleanup'), arg('true')], opts, status, message)
   call check_int(status, 0, '-c: parse status 0')
@@ -890,7 +962,8 @@ program test_cli
   call parse_cli([arg('--cleanup=a'), arg('--cleanup=b'), arg('true')], opts, status, message)
   call check_int(status, 2, 'repeated --cleanup= exits 2')
   call parse_cli([arg('-c=echo'), arg('true')], opts, status, message)
-  call check_int(status, 2, '-c equals form exits 2')
+  call check_int(status, 0, '-c equals form accepted')
+  call check_char(opts%cleanup_value, 'echo', '-c= equals form value')
 
   call parse_cli([arg('-C'), arg('echo conclude'), arg('true')], opts, status, message)
   call check_int(status, 0, '-C: parse status 0')
@@ -921,10 +994,12 @@ program test_cli
 
   call parse_cli([arg('-C'), arg('a'), arg('--conclude'), arg('b'), arg('true')], &
                  opts, status, message)
-  call check_int(status, 2, '--conclude count mismatch one command exits 2')
+  call check_int(status, 1, '--conclude count mismatch one command exits 1')
+  call check_true(index(message, "The '--conclude' option has to be provided") > 0, &
+                  'conclude count mismatch wording')
   call parse_cli([arg('-C'), arg('a'), arg('--conclude'), arg('b'), arg('-L'), &
                   arg('x'), arg('1,2,3'), arg('true')], opts, status, message)
-  call check_int(status, 2, '--conclude count mismatch three commands exits 2')
+  call check_int(status, 1, '--conclude count mismatch three commands exits 1')
   call parse_cli([arg('-C')], opts, status, message)
   call check_int(status, 2, 'missing value for -C exits 2')
   call parse_cli([arg('--conclude')], opts, status, message)
@@ -941,9 +1016,10 @@ program test_cli
                   '--conclude equals form command text')
   call parse_cli([arg('--conclude=a'), arg('--conclude=b'), arg('true')], &
                  opts, status, message)
-  call check_int(status, 2, '--conclude= count mismatch exits 2')
+  call check_int(status, 1, '--conclude= count mismatch exits 1')
   call parse_cli([arg('-C=echo'), arg('true')], opts, status, message)
-  call check_int(status, 2, '-C equals form exits 2')
+  call check_int(status, 0, '-C equals form accepted')
+  call check_char(opts%concludes(1)%s, 'echo', '-C= equals form value')
 
   call parse_cli([arg('-L'), arg('x'), arg('1,2'), arg('-s'), arg('echo setup {x}'), &
                   arg('-c'), arg('echo cleanup {x}'), arg('-C'), arg('echo con {x}'), &
@@ -1006,11 +1082,11 @@ program test_cli
   call check_char(opts%export_csv, 'out.csv', '--export-csv= value')
   call check_char(opts%export_markdown, 'out.md', '--export-markdown= value')
   call parse_cli([arg('--export-json='), arg('true')], opts, status, message)
-  call check_int(status, 2, '--export-json= empty exits 2')
+  call check_int(status, 0, '--export-json= empty accepted at parse')
   call parse_cli([arg('--export-csv='), arg('true')], opts, status, message)
-  call check_int(status, 2, '--export-csv= empty exits 2')
+  call check_int(status, 0, '--export-csv= empty accepted at parse')
   call parse_cli([arg('--export-markdown='), arg('true')], opts, status, message)
-  call check_int(status, 2, '--export-markdown= empty exits 2')
+  call check_int(status, 0, '--export-markdown= empty accepted at parse')
   call parse_cli([arg('--export-json=-'), arg('true')], opts, status, message)
   call check_int(status, 2, '--export-json= dash exits 2')
   call parse_cli([arg('--export-csv=-'), arg('true')], opts, status, message)
@@ -1030,9 +1106,11 @@ program test_cli
                   arg('true')], opts, status, message)
   call check_int(status, 2, 'mixed --export-json and --export-json= exits 2')
   call parse_cli([arg('-r=5'), arg('true')], opts, status, message)
-  call check_int(status, 2, '-r= equals form exits 2')
+  call check_int(status, 0, '-r= equals form accepted')
+  call check_int(opts%runs, 5, '-r= equals form runs 5')
   call parse_cli([arg('-w=2'), arg('true')], opts, status, message)
-  call check_int(status, 2, '-w= equals form exits 2')
+  call check_int(status, 0, '-w= equals form accepted')
+  call check_int(opts%warmup, 2, '-w= equals form warmup 2')
 
   call parse_cli([arg('-n'), arg('label'), arg('true')], opts, status, message)
   call check_int(status, 0, '-n name status 0')
@@ -1063,7 +1141,8 @@ program test_cli
   call parse_cli([arg('--command-name')], opts, status, message)
   call check_int(status, 2, 'missing --command-name value exits 2')
   call parse_cli([arg('-n=label'), arg('true')], opts, status, message)
-  call check_int(status, 2, '-n= equals form exits 2')
+  call check_int(status, 0, '-n= equals form accepted')
+  call check_char(opts%commands(1)%name, 'label', '-n= equals form value')
 
   call parse_cli([arg('-n'), arg('first'), arg('-n'), arg('second'), &
                   arg('true'), arg('true')], opts, status, message)
@@ -1081,7 +1160,9 @@ program test_cli
                   'one name two commands second display')
   call parse_cli([arg('-n'), arg('a'), arg('-n'), arg('b'), arg('-n'), arg('c'), &
                   arg('true'), arg('true')], opts, status, message)
-  call check_int(status, 2, 'more names than commands exits 2')
+  call check_int(status, 1, 'more names than commands exits 1')
+  call check_true(index(message, 'Too many --command-name options: Expected 2 at most') > 0, &
+                  'more names than commands wording')
 
   call parse_cli([arg('-L'), arg('x'), arg('1,2'), arg('-n'), arg('same'), &
                   arg('true')], opts, status, message)
@@ -1110,11 +1191,13 @@ program test_cli
   call parse_cli([arg('-L'), arg('x'), arg('1,2'), arg('-n'), arg('one'), &
                   arg('-n'), arg('two'), arg('-n'), arg('three'), &
                   arg('true')], opts, status, message)
-  call check_int(status, 2, 'three names two expanded commands exits 2')
+  call check_int(status, 1, 'three names two expanded commands exits 1')
+  call check_true(index(message, "has been specified 3 times") > 0, &
+                  'three names two expanded commands wording')
   call parse_cli([arg('-L'), arg('x'), arg('1,2'), arg('-n'), arg('a'), &
                   arg('-n'), arg('b'), arg('true'), arg('true')], &
                  opts, status, message)
-  call check_int(status, 2, 'two names four expanded commands exits 2')
+  call check_int(status, 1, 'two names four expanded commands exits 1')
   call parse_cli([arg('-P'), arg('n'), arg('1'), arg('2'), arg('-n'), &
                   arg('scan-{n}'), arg('echo {n}')], opts, status, message)
   call check_int(status, 0, 'scan placeholder name status 0')
@@ -1124,13 +1207,106 @@ program test_cli
   call parse_cli([arg('-P'), arg('n'), arg('1'), arg('2'), arg('-n'), &
                   arg('a'), arg('-n'), arg('b'), arg('-n'), arg('c'), &
                   arg('true')], opts, status, message)
-  call check_int(status, 2, 'three names two scan commands exits 2')
+  call check_int(status, 1, 'three names two scan commands exits 1')
 
   call parse_cli([arg('--parameter-scan=n'), arg('1'), arg('2'), arg('true')], &
                  opts, status, message)
   call check_int(status, 2, '--parameter-scan= still exits 2')
   call parse_cli([arg('--show-output=true'), arg('true')], opts, status, message)
   call check_int(status, 2, '--show-output= still exits 2')
+
+  ! Increment 3a regression tests: option forms, terminator, identity,
+  ! conflicts, diagnostics, and parameter edge cases.
+  call parse_cli([arg('-h')], opts, status, message)
+  call check_int(status, 0, '-h parse status 0')
+  call check_true(opts%show_help, '-h sets show_help')
+  call parse_cli([arg('-V')], opts, status, message)
+  call check_int(status, 0, '-V parse status 0')
+  call check_true(opts%show_version, '-V sets show_version')
+  call check_true(index(usage_text(), 'Usage: hyperfart') > 0, &
+                  'usage text uses hyperfart identity')
+  call check_false(index(usage_text(), 'hyperfine') > 0, &
+                   'usage text does not mention hyperfine identity')
+  call check_true(index(usage_text(), 'hyperfart 0.1.0') == 0, &
+                  'usage text does not carry version line')
+  call parse_cli([arg('-r'), arg('1'), arg('--'), arg('-x')], opts, status, message)
+  call check_int(status, 0, '-- terminates options before -x')
+  call check_char(opts%commands(1)%text, '-x', '-- passes -x as command')
+  call parse_cli([arg('-r'), arg('1'), arg('--')], opts, status, message)
+  call check_int(status, 2, '-- with no command is missing command')
+  call parse_cli([arg('--run'), arg('1'), arg('true')], opts, status, message)
+  call check_int(status, 2, 'abbreviated --run rejected')
+  call check_true(index(message, "tip: a similar argument exists: '--runs'") > 0, &
+                  'abbreviated --run suggests --runs')
+  call parse_cli([arg('-r'), arg('1'), arg('-r'), arg('2'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 2, 'repeated --runs rejected')
+  call check_true(index(message, "the argument '--runs <NUM>' cannot be used multiple times") > 0, &
+                  'repeated --runs wording')
+  call parse_cli([arg('-w'), arg('0'), arg('-w'), arg('0'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 2, 'repeated --warmup rejected')
+  call parse_cli([arg('-S'), arg('-N'), arg('true')], opts, status, message)
+  call check_int(status, 2, '-S -N conflict exits 2')
+  call check_true(index(message, "the argument '-S' cannot be used with '-N'") > 0, &
+                  '-S -N conflict wording')
+  call parse_cli([arg('-S'), arg('--shell'), arg('sh'), arg('true')], opts, status, message)
+  call check_int(status, 2, '-S --shell conflict exits 2')
+  call parse_cli([arg('--reference'), arg('true'), arg('true')], opts, status, message)
+  call check_int(status, 2, '--reference exits 2')
+  call check_true(index(message, 'The --reference option has been removed.') > 0, &
+                  '--reference removal guidance')
+  call parse_cli([arg('--reference'), arg('-r'), arg('1'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 2, 'bare --reference exits 2')
+  call check_true(index(message, "invalid value '' for '--reference [<CMD>]'") > 0, &
+                  'bare --reference empty value diagnostic')
+  call parse_cli([arg('--parameter-list=x'), arg('a,b'), arg('-r'), arg('1'), &
+                  arg('true')], opts, status, message)
+  call check_int(status, 2, '--parameter-list= exits 2')
+  call parse_cli([arg('--parameter-list'), arg('x'), arg('a,b'), arg('-r'), &
+                  arg('1'), arg('true')], opts, status, message)
+  call check_int(status, 0, '--parameter-list separate values accepted')
+  call parse_cli([arg('-L'), arg('x'), arg('a,b'), arg('-D'), arg('1'), arg('-r'), &
+                  arg('1'), arg('true')], opts, status, message)
+  call check_int(status, 2, '-L with -D conflict exits 2')
+  call check_true(index(message, "'--parameter-list <VAR> <VALUES>' cannot be used with") > 0, &
+                  '-L with -D conflict wording')
+  call parse_cli([arg('-D'), arg('1'), arg('-r'), arg('1'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 2, '-D without -P exits 2')
+  call check_true(index(message, '--parameter-scan <VAR> <MIN> <MAX>') > 0, &
+                  '-D without -P names required option')
+  call parse_cli([arg('-r'), arg('1'), arg('-i'), arg('false')], opts, status, message)
+  call check_int(status, 0, '-i separate token is a command')
+  call check_int(size(opts%commands), 1, '-i separate token keeps one command')
+  call check_char(opts%commands(1)%text, 'false', '-i separate token command text')
+  call check_int(opts%failure_mode, failure_mode_all_nonzero, '-i separate token mode')
+  call parse_cli([arg('-r'), arg('1'), arg('-P'), arg('d'), arg('0.123456789012'), &
+                  arg('0.123456789013'), arg('-D'), arg('0.000000000001'), &
+                  arg('true')], opts, status, message)
+  call check_int(status, 0, '12-decimal parameter scan remains accepted')
+  call check_int(size(opts%commands), 2, '12-decimal parameter scan count')
+  call parse_cli([arg('-r'), arg('1'), arg('--ignore-failure=137'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 0, '--ignore-failure=137 accepted')
+  call check_int(opts%failure_codes(1), 137, '--ignore-failure=137 code value')
+  call parse_cli([arg('-r'), arg('1'), arg('--metrics'), arg('bogus'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 1, 'unknown metric is post-clap validation exit 1')
+  call check_true(index(message, "Unknown metric 'bogus'. Expected one of:") > 0, &
+                  'unknown metric reference wording')
+  call parse_cli([arg('-r'), arg('1'), arg('-P'), arg('n'), arg('3'), arg('1'), &
+                  arg('true')], opts, status, message)
+  call check_int(status, 1, 'empty parameter range is validation exit 1')
+  call parse_cli([arg('-r'), arg('1'), arg('--env'), arg('bad'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 1, 'invalid env is validation exit 1')
+  call parse_cli([arg('-r'), arg('1'), arg('--export-json'), arg(''), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 0, 'empty export path accepted at parse')
+  call parse_cli([arg('-r'), arg('1'), arg('-S'), arg('   ')], opts, status, message)
+  call check_int(status, 0, 'shell whitespace command accepted at parse')
 
   call parse_integer('42', value, ios)
   call check_int(ios, 0, 'parse_integer 42 succeeds')

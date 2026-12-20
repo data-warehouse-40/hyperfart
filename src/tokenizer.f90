@@ -91,7 +91,7 @@ contains
     end do
 
     if (in_single .or. in_double) then
-       call tokenize_error('unterminated quote in command')
+       call tokenize_error('missing closing quote')
        return
     end if
     if (in_word) call finish_word()

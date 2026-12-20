@@ -305,18 +305,19 @@ contains
 
     allocate(results(1))
     results(1)%command_text = 'cmd'
-    results(1)%exit_codes = [0, 5, -1]
+    results(1)%exit_codes = [0, 5, 137]
     call set_metrics(results(1), [0.1_real64, 0.2_real64, 0.3_real64], &
          0.2_real64, 0.1_real64, 0.2_real64, 0.1_real64, 0.3_real64)
 
     json_text = format_json(results, '2026-01-01T00:00:00Z', 'Linux', 'x86_64')
     call check_contains(json_text, '"exit_code": 0', 'json exit_code 0 from stored codes')
     call check_contains(json_text, '"exit_code": 5', 'json exit_code 5 from stored codes')
-    call check_contains(json_text, '"exit_code": null', 'json exit_code null for signal -1')
-    if (index(json_text, '"exit_code": -1') == 0) then
-       call pass('json does not write exit_code -1')
+    call check_contains(json_text, '"exit_code": 137', &
+                        'json exit_code 137 for signal termination')
+    if (index(json_text, '"exit_code": null') == 0) then
+       call pass('json does not write null exit_code for mapped signal')
     else
-       call fail('json does not write exit_code -1')
+       call fail('json does not write null exit_code for mapped signal')
     end if
 
     deallocate(results)
@@ -358,7 +359,7 @@ contains
     call check_int(count_occurrences(json_text, '"exit_code": 0'), 1002, &
                    'json long exit_code 0 count')
     call check_contains(json_text, '"exit_code": 5', 'json long exit_code 5')
-    call check_contains(json_text, '"exit_code": null', 'json long exit_code null')
+    call check_contains(json_text, '"exit_code": 137', 'json long exit_code 137')
     call check_contains(json_text, &
          '          "value": "a\"b\nc"' // achar(10), &
          'json long parameter value escaping')
@@ -370,7 +371,7 @@ contains
     call check_true(first_position > 0, 'json long first measurement present')
     call check_true(last_position > first_position .and. first_position > 0, &
                     'json long last measurement follows first')
-    call check_int(len(json_text), 624474, 'json long fixture length unchanged')
+    call check_int(len(json_text), 624473, 'json long fixture length unchanged')
 
     expected_csv = 'command,time_wall_clock_unit,time_wall_clock_mean,' // &
          'time_wall_clock_stddev,time_wall_clock_median,' // &
@@ -958,7 +959,7 @@ contains
 
     results(1)%command_text = 'echo "a"\path|`tick`' // achar(10) // 'x' // achar(1) // &
          char(195) // char(169) // ',b'
-    results(1)%exit_codes = [0, 5, -1]
+    results(1)%exit_codes = [0, 5, 137]
     call set_metrics(results(1), [0.5_real64, 1.5_real64, 2.25_real64], &
          1.4166666666666667_real64, 0.8793934148226055_real64, 1.5_real64, &
          0.5_real64, 2.25_real64)

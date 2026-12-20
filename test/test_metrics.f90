@@ -395,9 +395,10 @@ contains
     call check_true(status /= 0, label // ' rejected')
     call check_int(size(selection), 0, label // ' selection empty')
     call check_true(len(message) > 0, label // ' has message')
-    call check_true(index(message, 'time_wall_clock') > 0 .and. &
-                    index(message, 'memory_peak_resident') > 0, &
-                    label // ' message names allowed metrics')
+    call check_true(index(message, 'Expected one of:') > 0 .or. &
+                    index(message, 'was selected more than once') > 0 .or. &
+                    index(message, 'allowed metrics:') > 0, &
+                    label // ' message has diagnostic structure')
   end subroutine expect_error
 
   subroutine check_eq(actual, expected, label)
