@@ -4,6 +4,25 @@ hyperfart benchmarks commands by direct execution or through a shell. It records
 wall-clock time, child CPU time, and peak resident memory, then reports summary
 statistics. The default report shows wall time and peak resident memory.
 
+## Project statement
+
+hyperfart is not anti-Rust and not anti-hyperfine. Hyperfine is the
+compatibility reference and an excellent tool. The project measures
+compatibility against hyperfine 2.0.0 at commit
+`c5161524980522320c7d3425e714cc0965a869a5`; the differences found so far are
+recorded in [docs/compatibility.md](docs/compatibility.md).
+
+The choice to implement hyperfart in Fortran is a separate, good-humored
+position. The project argues against the assumption that everything is better
+in Rust, and that languages such as Fortran deserve much more attention for
+what they are good at. This position is not an attack on Rust, hyperfine, or
+their users.
+
+The project makes no measured size, speed, or memory superiority claim over
+hyperfine. Size, speed, and memory comparisons are goals or hypotheses to be
+measured against the pinned reference with recorded binary hashes, build
+flags, host, load, commands, sample counts, and variance.
+
 ## Build and test
 
 Supported platforms are Linux with glibc on x86-64 or AArch64, and macOS on
@@ -19,8 +38,8 @@ make test
 ```
 
 The executable is `bin/hyperfart`; it is built with
-`-std=f2023 -Wall -Wextra -I src`. Tests include unit and integration checks
-and compile the test modules and programs with `-fcheck=all`.
+`-std=f2023 -Wall -Wextra -I src`. Tests include unit and integration checks;
+the Fortran test modules and programs are compiled with `-fcheck=all`.
 
 ## Usage
 
@@ -38,7 +57,7 @@ Select shell mode for pipes and other shell syntax. Export results to a file or
 expand a parameter across several benchmark commands:
 
 ```sh
-./bin/hyperfart -S 'printf hello | wc -c'
+./bin/hyperfart -S --runs 10 'printf hello | wc -c'
 ./bin/hyperfart --export-json=results.json 'sleep 0.05'
 ./bin/hyperfart -L delay 0.05,0.10 'sleep {delay}'
 ```

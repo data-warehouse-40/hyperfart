@@ -45,9 +45,10 @@ The heading uses the display name, including a substituted command name, an
 environment prefix when no explicit name was given, and the unused-parameter
 suffix when present. Multiple-run tables have the `mean`, `±`, `σ`, `min`, `…`,
 `max` header and show mean, sample standard deviation, minimum, and maximum.
-Single-run tables use the `Value` header and show one value per metric. For
-commands after the first, each row also shows `Change` and `Factor` values
-after `max`; `Change` is `100 * (mean / reference_mean - 1)` as a signed
+Single-run tables use the `Value` header, show one value per metric, and
+omit the standard-deviation column. For commands after the first, each row
+also shows `Change` and `Factor` values after the value or `max` columns;
+`Change` is `100 * (mean / reference_mean - 1)` as a signed
 one-decimal percent, `0.0%` when rounded to zero, or `N/A` when the reference
 mean is zero. `Factor` is `(N.Nx faster)` or `(N.Nx slower)` for time and
 `(N.Nx less)` or `(N.Nx more)` for memory and counters, only when the reference
@@ -101,8 +102,8 @@ bold white, the run count is dim, header and value cells use green for mean and
 standard deviation, cyan for min, and magenta for max, a negative `Change` is
 green and a positive `Change` is red, and the first data row is bold. Warning
 lines use the yellow warning prefix when warning colors are enabled; `--style
-none` keeps warnings on stderr with colors determined by the `auto`/`none`
-environment rules.
+none` keeps warnings on stderr with colors determined by `CLICOLOR`,
+`CLICOLOR_FORCE`, `NO_COLOR`, and TTY state.
 
 On a stdout TTY whose width is known to be below 110 columns, the report uses
 the compact layout: metric labels carry the unit in brackets (`Wall Time
@@ -182,8 +183,10 @@ with `os` and `architecture` from `uname`.
 JSON includes all collected metrics regardless of `--metrics` selection. Direct
 Linux runs collect the five time and memory metrics plus the five hardware
 counters when hardware permissions allow; shell runs collect the five time and
-memory metrics; macOS direct runs report `cpu_cycles` and `instructions` when
-the system returns nonzero values. Each result contains:
+memory metrics; debug-mode mock runs report the five time and memory metrics
+with zero CPU, user, system, and peak resident memory values and no counters;
+macOS direct runs report `cpu_cycles` and `instructions` when the system
+returns nonzero values. Each result contains:
 
 - `command`, the substituted command line; `name` follows only when the base
   display name differs from the command line. The base name is the substituted
@@ -313,7 +316,7 @@ example `` echo `uname` `` or ```` echo ``` ````.
 AsciiDoc emits the four-column alignment `[cols="<,>,>,<"]`, a `|===` header
 marker, one cell line per column with `| ` before non-empty cells and a bare
 `|` for empty cells, a blank line before each row, and a closing `|===` line.
-A single-command table with an automatic microsecond unit is:
+A single-command, multi-run table with an automatic microsecond unit is:
 
 ```text
 [cols="<,>,>,<"]

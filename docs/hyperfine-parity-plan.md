@@ -174,7 +174,10 @@ numeric notation classes for CSV and JSON separately in
 near-zero measurements switch representation. Probe stability and status
 compare the fields listed in each probe's `focus`; variation in other recorded
 fields remains under `unfocused_repeat_differences`. The report records this
-scope in its metadata.
+scope in its metadata. The historical scoreboard comparison rule used in
+`bench/scoreboard-6.md` declares a difference only when trial ranges do not
+overlap, the median difference exceeds both spreads, and the margin above each
+spread is at least 1 µs; hyperfart does not perform this comparison at runtime.
 
 The increment 2 audit result was 307 probes: 197 `match`, 106 `diverge`, 0
 `nondeterministic`, and 4 `unavailable`. The increment 3b report recorded 203
@@ -685,18 +688,25 @@ divergent to matching are `export_csv_numeric_format`,
 
 Remaining export divergences have documented owners:
 
-- JSON metadata identity: ten JSON file probes and the two signal-JSON probes
-  remain divergent only on `hyperfart_version` `0.1.0` versus
-  `hyperfine_version` `2.0.0` (`export_json_basic`, `export_json_single_run`,
-  `export_json_parameters`, `export_json_name`, `export_json_environment`,
-  `export_json_notation`, `export_json_start_time`,
-  `export_json_intermediate_partial`, `export_multiple_supported`,
-  `export_multiple_all_formats`, `metrics_preset_default_json`,
-  `metrics_preset_time_json`, `metrics_counter_json_shape`,
-  `metrics_json_environment`, `fail_signal_exit_code_json`, and
-  `fail_ignored_signal_all_exit_code`). A substitution check over those 16
+- JSON metadata identity: 23 diverging probes with an `out.json` effect differ
+  only on `hyperfart_version` `0.1.0` versus `hyperfine_version` `2.0.0`: the
+  seven debug probes `runs_auto_default_debug`,
+  `runs_auto_min_time_and_min_runs_debug`, `runs_auto_max_bound_debug`,
+  `runs_debug_prepare_overhead`, `runs_debug_conclude_overhead`,
+  `runs_debug_shell_overhead`, `runs_debug_min_max_range`; four metric probes
+  `metrics_preset_default_json`, `metrics_preset_time_json`,
+  `metrics_counter_json_shape`, `metrics_json_environment`; ten export probes
+  `export_json_basic`, `export_json_single_run`, `export_json_parameters`,
+  `export_json_name`, `export_json_environment`, `export_json_notation`,
+  `export_json_start_time`, `export_json_intermediate_partial`,
+  `export_multiple_supported`, `export_multiple_all_formats`; and two
+  signal-JSON probes `fail_signal_exit_code_json` and
+  `fail_ignored_signal_all_exit_code`. A substitution check over those 23
   JSON-effect probes confirms equality after replacing only the metadata key and
-  value; no other field differs. `export_csv_numeric_format`,
+  value; no other field differs. The 16 non-debug probes also diverge on
+  retained stdout lines; `life_failure_cleanup_export` writes an empty
+  `out.json` in both tools and diverges only on retained stdout lines.
+  `export_csv_numeric_format`,
   `export_csv_basic`, `export_csv_parameters_order`, `export_csv_quoting`,
   `export_csv_truncate_overwrite`, `export_csv_selected_units`,
   `export_markdown_two_commands`, `export_markdown_single_run`,
@@ -708,7 +718,7 @@ Remaining export divergences have documented owners:
   after identity substitution for JSON; they remain divergent only because
   focused stdout includes hyperfart's retained `Outliers:` and `95% CI` lines
   (and JSON metadata identity for JSON). `export_stdout_markdown_style_none`
-  matches after `--style none` was implemented in increment 5.
+  matches with `--style none`.
 - Export labels and console report: Markdown, AsciiDoc, and org-mode labels
   match the reference and now match the console report labels; the console
   report retains only the documented `Outliers:`, `95% CI`, and Cohen's d
@@ -1112,9 +1122,9 @@ Decisions settled in increment 3b:
    `platform`), schema version 2, top-level order, result field order,
    measurement order and units, counter integer literals without units,
    parameter/environment ordering, summary ordering, and notation follow the
-   reference. Evidence: all 16 JSON-effect probes match after substituting only
-   those two metadata values; whole-file JSON probes remain divergent on the
-   identity line alone. This is an explicit compatibility exception, not a new
+   reference. Evidence: all 23 diverging JSON-effect probes match after
+   substituting only those two metadata values; whole-file JSON probes remain
+   divergent on the identity line alone. This is an explicit compatibility exception, not a new
    equivalence exception beyond the identity decision.
 2. **JSON summary schema and ordering.** Summary keys are alphabetical by
    metric name (`branch_misses`, `cache_misses`, `cache_references`,
@@ -1275,9 +1285,9 @@ Decisions settled in increment 5:
   field order, summary ordering, counter shapes, and numeric values match the
   reference after substituting those two metadata values. Rationale: the
   project identity uses the hyperfart name and version string. Evidence: all
-  16 JSON-effect probes in `bench/differential-linux-x86_64.json` match after
-  substituting only the metadata key and value, and `export_stdout_json` matches
-  in its export suffix after the same substitution. Tests: `test_export.f90`
+  23 diverging JSON-effect probes in `bench/differential-linux-x86_64.json`
+  match after substituting only the metadata key and value, and
+  `export_stdout_json` matches in its export suffix after the same substitution. Tests: `test_export.f90`
   and `test/cli_tests.sh` assert `hyperfart_version` `0.1.0` alongside the full
   reference JSON schema, ordering, and notation. The falsifier is any JSON
   difference outside that metadata line.
@@ -1341,7 +1351,7 @@ status, or platform behavior; the differential status split remains 307 probes
 with 220 match, 83 diverge, 4 unavailable, and 0 nondeterministic. No
 performance or size claim is made.
 
-Remaining audit candidates, in proposed order:
+Remaining code-overhaul candidates, in proposed order:
 
 1. Deduplicate export markup wrappers in `src/export.f90` (Markdown, AsciiDoc,
    and org-mode table row assembly).
@@ -1351,8 +1361,45 @@ Remaining audit candidates, in proposed order:
 3. Decompose the monolithic `parse_cli` in `src/cli.f90`.
 4. Decompose the `render_report` body in `src/report.f90` and the benchmark
    loop in `src/main.f90`.
-5. Record measurement baselines and update the user-facing documentation and
-   project statement.
+
+## Documentation and project-statement increment
+
+A documentation-only increment updated `README.md` and the four user-facing
+documents against the current implementation, help output, tests, and
+`bench/differential-linux-x86_64.json`. It added the project statement to
+`README.md`, corrected the stale compatibility "subset" wording, recounted the
+83 diverging probes, updated JSON-effect accounting from 16 to 23 probes
+(adding the seven debug probes), distinguished retained-line-only lifecycle
+differences such as the empty `out.json` effect in
+`life_failure_cleanup_export`, and removed development chronology and
+audit-host wording from user-facing docs. It also corrected the single-run
+standard-deviation statement (console omits the column; JSON uses `null`; CSV
+uses an empty field; markup exports omit it), `--env` missing-value exit status
+(2), warning-color style scope (`--style none` honors the environment rules),
+randomized-offset shell-calibration wording, and debug-mode JSON description.
+Harness normalization and historical scoreboard details moved to this plan.
+No source, test, Makefile, CI, or `bench/` artifact changed. Documentation-only
+claims that remain unmeasured are the size, wall-time, CPU-time, and peak-RSS
+comparison goals, permission-denied counter collection, macOS reference
+behavior, and interactive progress rendering.
+
+Remaining goal phases, in proposed order:
+
+1. **Measurement baselines.** Record executable size, wall time, CPU time, and
+   peak RSS for hyperfart and the named pinned reference binary
+   (`c5161524980522320c7d3425e714cc0965a869a5`, `hyperfine 2.0.0`) with binary
+   hashes, build flags, host, load, commands, sample counts, variance, and
+   instrument limits. Label every result as a measurement under those
+   conditions; unmeasured size, speed, or memory claims stay goals or
+   hypotheses.
+2. **Code-overhaul candidates.** Complete the four remaining items in the
+   [Code overhaul](#code-overhaul) list: export markup wrapper deduplication,
+   integer/string and C/POSIX binding consolidation, `parse_cli` decomposition,
+   and `render_report` plus main-loop decomposition.
+3. **Verification and CI cleanup.** Review the CI workflow and test gates,
+   keep documentation links, anchors, and option lists checked against
+   `--help` and the differential report, and schedule refreshes of the
+   differential report and deferred macOS/permission measurements.
 
 ## Verification commands
 
@@ -1453,15 +1500,17 @@ remaining outside this increment:
   progress-bar/spinner and ETA rendering remain unimplemented and unprobed.
   The `--style` help text uses the reference description of interactive
   elements.
-- The differential report probes `report_default_nontty`,
-  `report_two_commands`, `report_single_run`, `report_command_names`,
-  `report_parameter_unused_suffix`, `report_units_explicit`,
-  `report_outliers_line`, `report_auto_units_sleep`, the five non-`none`
-  `report_style_*` probes, the four `report_tty_*` probes,
-  `life_failure_cleanup`, `life_failure_cleanup_export`, and
-  `fail_later_command` remain divergent only on the retained `Outliers:`, `95%
-  CI`, and Cohen's d stdout lines; `export_stdout_json` and
-  `export_stdout_csv` remain divergent only on those lines (and JSON metadata
-  identity for JSON). `sleep -0.0` and `sleep 5e-324` remain tracked debug
-  boundaries, and the console single-run layout now matches the reference with
-  no standard-deviation cell while JSON uses null and CSV uses an empty field.
+- The differential report's remaining 83 divergences are accounted for by 37
+  identity-substitution probes, 23 probes whose `out.json` effect differs only
+  by metadata identity (seven debug probes have no other difference), 21 probes
+  whose only difference is retained stdout lines (`life_failure_cleanup`,
+  `life_failure_cleanup_export`, `export_stdout_csv`, the 17 report probes, and
+  `fail_later_command`), `export_stdout_json` (retained stdout lines plus JSON
+  metadata identity in its stdout export), and the 12-decimal scan exception
+  `param_scan_decimal_12_places`. Of the 23 JSON file-effect probes, the 16
+  non-debug probes also differ on the retained `Outliers:`, `95% CI`, and
+  Cohen's d stdout lines. Invalid debug input has no probe and exits 1 with an
+  `Error: Invalid --debug-mode ...` diagnostic where the reference panics with
+  exit 101. `sleep -0.0` and `sleep 5e-324` remain tracked debug boundaries,
+  and the console single-run layout matches the reference with no
+  standard-deviation cell while JSON uses null and CSV uses an empty field.
