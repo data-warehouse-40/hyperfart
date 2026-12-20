@@ -1,5 +1,5 @@
 FC = gfortran
-FFLAGS = -std=f2023 -Wall -Wextra -I src
+FFLAGS = -std=f2023 -Wall -Wextra -I src -Os
 TEST_FFLAGS = $(FFLAGS) -fcheck=all
 
 BUILD_DIR = build
@@ -16,6 +16,7 @@ ifeq ($(HOST_OS),Linux)
   endif
   OS_SRC = src/os_linux.f90
   PLATFORM_LDFLAGS =
+  PRODUCTION_LDFLAGS = -Wl,-s
 else ifeq ($(HOST_OS),Darwin)
   ifeq ($(filter $(HOST_ARCH),x86_64 arm64),)
     $(error Unsupported macOS architecture: $(HOST_ARCH))
@@ -26,6 +27,7 @@ else ifeq ($(HOST_OS),Darwin)
   endif
   OS_SRC = src/os_darwin.f90
   PLATFORM_LDFLAGS = -lproc
+  PRODUCTION_LDFLAGS = -Wl,-s
 else
   $(error Unsupported operating system: $(HOST_OS))
 endif
@@ -125,7 +127,7 @@ $(BUILD_DIR)/main.o: src/main.f90 $(BUILD_DIR)/$(OS_OBJECT) $(LIB_OBJS)
 
 $(BIN_DIR)/hyperfart: $(APP_OBJS)
 	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
-	$(FC) $(FFLAGS) $(APP_OBJS) $(PLATFORM_LDFLAGS) -o $@
+	$(FC) $(FFLAGS) $(APP_OBJS) $(PLATFORM_LDFLAGS) $(PRODUCTION_LDFLAGS) -o $@
 
 $(TEST_BUILD_DIR)/statistics.o: src/statistics.f90
 	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
