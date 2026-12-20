@@ -12,10 +12,10 @@ module cli_mod
        metric_ensure_available
   implicit none
   private
-  public :: command_t, cli_options_t, parse_cli, parse_integer, usage_text, &
-            clamp_adjusted_time, failure_mode_raise, failure_mode_all_nonzero, &
-            failure_mode_codes, input_null, input_file, output_null, output_pipe, &
-            output_inherit, output_file
+  public :: command_t, cli_options_t, parse_cli, parse_integer, parse_float_value, &
+            usage_text, clamp_adjusted_time, failure_mode_raise, &
+            failure_mode_all_nonzero, failure_mode_codes, input_null, input_file, &
+            output_null, output_pipe, output_inherit, output_file
 
   integer, parameter :: input_null = 0, input_file = 1
   integer, parameter :: output_null = 0, output_pipe = 1, output_inherit = 2, &
@@ -63,7 +63,15 @@ module cli_mod
   end type command_t
 
   type :: cli_options_t
-    integer :: runs = 10
+    integer(int64) :: runs = 10
+    logical :: runs_explicit = .false.
+    integer(int64) :: min_runs = 10
+    integer(int64) :: max_runs = 0
+    logical :: max_runs_set = .false.
+    real(real64) :: min_benchmarking_time = 3.0_real64
+    logical :: debug_mode = .false.
+    logical :: mock_shell_set = .false.
+    character(len=:), allocatable :: mock_shell
     integer :: warmup = 0
     logical :: show_help = .false.
     logical :: show_version = .false.
@@ -156,6 +164,10 @@ contains
        token = '--runs <NUM>'
     case ('--warmup')
        token = '--warmup <NUM>'
+    case ('--min-runs')
+       token = '--min-runs <NUM>'
+    case ('--max-runs')
+       token = '--max-runs <NUM>'
     case ('--metrics')
        token = metrics_syntax()
     case ('--env')
@@ -237,6 +249,8 @@ contains
     character(len=:), allocatable :: metrics_raw, failure_raw, input_value
     character(len=:), allocatable :: metrics_trimmed, metric_availability_message
     character(len=:), allocatable :: attached_value, failure_reason
+    character(len=:), allocatable :: min_time_raw, min_time_reason
+    character(len=:), allocatable :: conflict_third
     type(string_t), allocatable :: usage_tokens(:)
     integer :: i, nargs, ncmd, n, eq_pos
     integer :: shell_selectors, prepare_count, list_count, env_count
@@ -245,9 +259,12 @@ contains
     integer :: total, entry_index, cmd_index, list_index, value_index, list_j, d
     integer :: usage_count, metrics_status, output_count, policy_index
     integer :: platform_kind_value, metric_index
+    integer(int64) :: run_count_value
     logical :: scan_set, step_set, advanced, failure_set, codes_ok
     logical :: setup_set, cleanup_set, metrics_set, metric_available
-    logical :: runs_set, warmup_set, show_output_set
+    logical :: runs_set, min_runs_option_set, max_runs_option_set
+    logical :: min_time_set, min_time_ok
+    logical :: warmup_set, show_output_set
     logical :: export_json_set, export_csv_set, export_markdown_set
     logical :: shell_value_set, option_terminator, conflict_pending
     logical :: saw_default_shell, saw_no_shell, shell_option_seen
@@ -255,7 +272,14 @@ contains
 
     status = 0
     message = ''
-    opts%runs = 10
+    opts%runs = 10_int64
+    opts%runs_explicit = .false.
+    opts%min_runs = 10_int64
+    opts%max_runs = 0_int64
+    opts%max_runs_set = .false.
+    opts%min_benchmarking_time = 3.0_real64
+    opts%debug_mode = .false.
+    opts%mock_shell_set = .false.
     opts%warmup = 0
     opts%show_help = .false.
     opts%show_version = .false.
@@ -291,6 +315,10 @@ contains
     cleanup_set = .false.
     metrics_set = .false.
     runs_set = .false.
+    min_runs_option_set = .false.
+    max_runs_option_set = .false.
+    min_time_set = .false.
+    min_time_raw = ''
     warmup_set = .false.
     show_output_set = .false.
     input_set = .false.
@@ -313,6 +341,7 @@ contains
     shell_first_selector = ''
     conflict_first = ''
     conflict_second = ''
+    conflict_third = ''
     metrics_raw = ''
     failure_raw = ''
 
@@ -452,6 +481,62 @@ contains
              input_value = value
              call add_usage('--input <WHERE>')
 
+          case ('--min-runs')
+             call next_value('--min-runs <NUM>', has_eq, eq_value, value, ok_value)
+             if (.not. ok_value) return
+             if (min_runs_option_set) then
+                call fail_repeated('--min-runs <NUM>')
+                return
+             end if
+             call parse_bound_value(value, run_count_value, failure_reason)
+             if (len(failure_reason) > 0) then
+                call fail_invalid_value('--min-runs <NUM>', value, failure_reason)
+                return
+             end if
+             opts%min_runs = run_count_value
+             min_runs_option_set = .true.
+             skip_usage = .false.
+             if (runs_set) then
+                if (.not. conflict_pending) then
+                   conflict_pending = .true.
+                   conflict_first = '--runs <NUM>'
+                   conflict_second = '--min-runs <NUM>'
+                   skip_usage = .true.
+                else if (conflict_first == '--runs <NUM>') then
+                   call add_conflict_extra('--min-runs <NUM>')
+                   skip_usage = .true.
+                end if
+             end if
+             if (.not. skip_usage) call add_usage('--min-runs <NUM>')
+
+          case ('--max-runs')
+             call next_value('--max-runs <NUM>', has_eq, eq_value, value, ok_value)
+             if (.not. ok_value) return
+             if (max_runs_option_set) then
+                call fail_repeated('--max-runs <NUM>')
+                return
+             end if
+             call parse_bound_value(value, run_count_value, failure_reason)
+             if (len(failure_reason) > 0) then
+                call fail_invalid_value('--max-runs <NUM>', value, failure_reason)
+                return
+             end if
+             opts%max_runs = run_count_value
+             max_runs_option_set = .true.
+             skip_usage = .false.
+             if (runs_set) then
+                if (.not. conflict_pending) then
+                   conflict_pending = .true.
+                   conflict_first = '--runs <NUM>'
+                   conflict_second = '--max-runs <NUM>'
+                   skip_usage = .true.
+                else if (conflict_first == '--runs <NUM>') then
+                   call add_conflict_extra('--max-runs <NUM>')
+                   skip_usage = .true.
+                end if
+             end if
+             if (.not. skip_usage) call add_usage('--max-runs <NUM>')
+
           case ('--runs')
              call next_value('--runs <NUM>', has_eq, eq_value, value, ok_value)
              if (.not. ok_value) return
@@ -459,14 +544,60 @@ contains
                 call fail_repeated('--runs <NUM>')
                 return
              end if
-             call parse_count_value(value, 1, n, failure_reason)
+             call parse_bound_value(value, run_count_value, failure_reason)
              if (len(failure_reason) > 0) then
                 call fail_invalid_value('--runs <NUM>', value, failure_reason)
                 return
              end if
-             opts%runs = n
+             opts%runs = run_count_value
              runs_set = .true.
-             call add_usage('--runs <NUM>')
+             opts%runs_explicit = .true.
+             skip_usage = .false.
+             if (min_runs_option_set .or. max_runs_option_set) then
+                if (.not. conflict_pending) then
+                   conflict_pending = .true.
+                   if (min_runs_option_set) then
+                      conflict_first = '--min-runs <NUM>'
+                   else
+                      conflict_first = '--max-runs <NUM>'
+                   end if
+                   conflict_second = '--runs <NUM>'
+                   skip_usage = .true.
+                else if (conflict_first == '--runs <NUM>') then
+                   call add_conflict_extra('--runs <NUM>')
+                   skip_usage = .true.
+                end if
+             end if
+             if (.not. skip_usage) call add_usage('--runs <NUM>')
+
+          case ('--min-benchmarking-time')
+             call next_value('--min-benchmarking-time <min-benchmarking-time>', &
+                             has_eq, eq_value, value, ok_value)
+             if (.not. ok_value) return
+             if (min_time_set) then
+                call fail_repeated('--min-benchmarking-time <min-benchmarking-time>')
+                return
+             end if
+             min_time_set = .true.
+             min_time_raw = value
+
+          case ('--debug-mode')
+             if (has_eq) then
+                call fail_flag_value('--debug-mode', eq_value)
+                return
+             end if
+             if (opts%debug_mode) then
+                call fail_repeated('--debug-mode')
+                return
+             end if
+             opts%debug_mode = .true.
+             if (saw_default_shell .or. saw_no_shell) then
+                if (.not. conflict_pending) then
+                   conflict_pending = .true.
+                   conflict_first = shell_first_selector
+                   conflict_second = '--debug-mode'
+                end if
+             end if
 
           case ('--warmup')
              call next_value('--warmup <NUM>', has_eq, eq_value, value, ok_value)
@@ -713,7 +844,14 @@ contains
                 call fail_repeated('-S')
                 return
              end if
-             if (saw_no_shell .or. shell_option_seen) then
+             if (opts%debug_mode) then
+                if (.not. conflict_pending) then
+                   conflict_pending = .true.
+                   conflict_first = '--debug-mode'
+                   conflict_second = '-S'
+                end if
+                skip_usage = .true.
+             else if (saw_no_shell .or. shell_option_seen) then
                 if (.not. conflict_pending) then
                    conflict_pending = .true.
                    conflict_first = shell_first_selector
@@ -731,7 +869,14 @@ contains
                 call fail_repeated('-N')
                 return
              end if
-             if (saw_default_shell .or. shell_option_seen) then
+             if (opts%debug_mode) then
+                if (.not. conflict_pending) then
+                   conflict_pending = .true.
+                   conflict_first = '--debug-mode'
+                   conflict_second = '-N'
+                end if
+                skip_usage = .true.
+             else if (saw_default_shell .or. shell_option_seen) then
                 if (.not. conflict_pending) then
                    conflict_pending = .true.
                    conflict_first = shell_first_selector
@@ -839,8 +984,13 @@ contains
        short_key = arg(1:2)
        if (short_key == '-r' .or. short_key == '-w' .or. short_key == '-n' .or. &
            short_key == '-p' .or. short_key == '-s' .or. short_key == '-C' .or. &
-           short_key == '-c' .or. short_key == '-D') then
+           short_key == '-c' .or. short_key == '-D' .or. short_key == '-m' .or. &
+           short_key == '-M') then
           select case (short_key)
+          case ('-m')
+             option_name = '--min-runs <NUM>'
+          case ('-M')
+             option_name = '--max-runs <NUM>'
           case ('-r')
              option_name = '--runs <NUM>'
           case ('-w')
@@ -870,19 +1020,86 @@ contains
           call next_value(option_name, has_attached, attached_value, value, ok_value)
           if (.not. ok_value) return
           select case (short_key)
+          case ('-m')
+             if (min_runs_option_set) then
+                call fail_repeated('--min-runs <NUM>')
+                return
+             end if
+             call parse_bound_value(value, run_count_value, failure_reason)
+             if (len(failure_reason) > 0) then
+                call fail_invalid_value('--min-runs <NUM>', value, failure_reason)
+                return
+             end if
+             opts%min_runs = run_count_value
+             min_runs_option_set = .true.
+             skip_usage = .false.
+             if (runs_set) then
+                if (.not. conflict_pending) then
+                   conflict_pending = .true.
+                   conflict_first = '--runs <NUM>'
+                   conflict_second = '--min-runs <NUM>'
+                   skip_usage = .true.
+                else if (conflict_first == '--runs <NUM>') then
+                   call add_conflict_extra('--min-runs <NUM>')
+                   skip_usage = .true.
+                end if
+             end if
+             if (.not. skip_usage) call add_usage('--min-runs <NUM>')
+          case ('-M')
+             if (max_runs_option_set) then
+                call fail_repeated('--max-runs <NUM>')
+                return
+             end if
+             call parse_bound_value(value, run_count_value, failure_reason)
+             if (len(failure_reason) > 0) then
+                call fail_invalid_value('--max-runs <NUM>', value, failure_reason)
+                return
+             end if
+             opts%max_runs = run_count_value
+             max_runs_option_set = .true.
+             skip_usage = .false.
+             if (runs_set) then
+                if (.not. conflict_pending) then
+                   conflict_pending = .true.
+                   conflict_first = '--runs <NUM>'
+                   conflict_second = '--max-runs <NUM>'
+                   skip_usage = .true.
+                else if (conflict_first == '--runs <NUM>') then
+                   call add_conflict_extra('--max-runs <NUM>')
+                   skip_usage = .true.
+                end if
+             end if
+             if (.not. skip_usage) call add_usage('--max-runs <NUM>')
           case ('-r')
              if (runs_set) then
                 call fail_repeated('--runs <NUM>')
                 return
              end if
-             call parse_count_value(value, 1, n, failure_reason)
+             call parse_bound_value(value, run_count_value, failure_reason)
              if (len(failure_reason) > 0) then
                 call fail_invalid_value('--runs <NUM>', value, failure_reason)
                 return
              end if
-             opts%runs = n
+             opts%runs = run_count_value
              runs_set = .true.
-             call add_usage('--runs <NUM>')
+             opts%runs_explicit = .true.
+             skip_usage = .false.
+             if (min_runs_option_set .or. max_runs_option_set) then
+                if (.not. conflict_pending) then
+                   conflict_pending = .true.
+                   if (min_runs_option_set) then
+                      conflict_first = '--min-runs <NUM>'
+                   else
+                      conflict_first = '--max-runs <NUM>'
+                   end if
+                   conflict_second = '--runs <NUM>'
+                   skip_usage = .true.
+                else if (conflict_first == '--runs <NUM>') then
+                   call add_conflict_extra('--runs <NUM>')
+                   skip_usage = .true.
+                end if
+             end if
+             if (.not. skip_usage) call add_usage('--runs <NUM>')
           case ('-w')
              if (warmup_set) then
                 call fail_repeated('--warmup <NUM>')
@@ -951,7 +1168,7 @@ contains
     end do
 
     if (conflict_pending) then
-       call fail_conflict(conflict_first, conflict_second)
+       call fail_conflict(conflict_first, conflict_second, conflict_third)
        return
     end if
 
@@ -967,6 +1184,29 @@ contains
        return
     end if
 
+    if (runs_set) then
+       opts%min_runs = opts%runs
+       opts%max_runs = opts%runs
+       opts%max_runs_set = .true.
+    else if (min_runs_option_set .and. max_runs_option_set) then
+       if (opts%min_runs > opts%max_runs) then
+          call fail_validation('Conflicting requirements for the number of runs ' // &
+               '(empty range, min is larger than max)')
+          return
+       end if
+       opts%max_runs_set = .true.
+    else if (min_runs_option_set) then
+       opts%max_runs = 0_int64
+       opts%max_runs_set = .false.
+    else if (max_runs_option_set) then
+       if (opts%max_runs < opts%min_runs) opts%min_runs = opts%max_runs
+       opts%max_runs_set = .true.
+    else
+       opts%min_runs = 10_int64
+       opts%max_runs = 0_int64
+       opts%max_runs_set = .false.
+    end if
+
     if (output_count > 0) then
        allocate(output_policies(output_count))
        do i = 1, output_count
@@ -976,7 +1216,15 @@ contains
     end if
 
     shell_selectors = 0
-    if (saw_default_shell) then
+    if (opts%debug_mode) then
+       opts%shell_mode = .false.
+       opts%shell_explicit = .false.
+       if (shell_value_set) then
+          opts%mock_shell_set = .true.
+          allocate(character(len=len(shell_value_raw)) :: opts%mock_shell)
+          opts%mock_shell = shell_value_raw
+       end if
+    else if (saw_default_shell) then
        call select_shell_value('default')
        if (status /= 0) return
        shell_selectors = 1
@@ -1015,10 +1263,15 @@ contains
        metrics_trimmed = metrics_raw
        call trim_whitespace(metrics_trimmed)
        if (metrics_trimmed == 'all') then
-          call filter_available_metrics(opts%metric_selection, opts%shell_mode, &
-                                        platform_kind_value)
+          if (opts%debug_mode) then
+             call filter_available_metrics(opts%metric_selection, &
+                  opts%mock_shell_set, platform_kind_value)
+          else
+             call filter_available_metrics(opts%metric_selection, opts%shell_mode, &
+                  platform_kind_value)
+          end if
           opts%skip_unavailable_metrics = .true.
-       else
+       else if (.not. opts%debug_mode) then
           do metric_index = 1, size(opts%metric_selection)
              call metric_ensure_available(opts%metric_selection(metric_index)%metric, &
                   opts%shell_mode, platform_kind_value, metric_available, &
@@ -1028,6 +1281,16 @@ contains
                 return
              end if
           end do
+       end if
+    end if
+
+    if (min_time_set) then
+       call parse_float_value(min_time_raw, opts%min_benchmarking_time, min_time_ok, &
+                              min_time_reason)
+       if (.not. min_time_ok) then
+          call fail_validation("Could not read numeric floating point argument to " // &
+               "'--min-benchmarking-time': " // min_time_reason)
+          return
        end if
     end if
 
@@ -1393,10 +1656,28 @@ contains
            'hyperfart [OPTIONS] <command>...')
     end subroutine fail_repeated
 
-    subroutine fail_conflict(first, second)
-      character(len=*), intent(in) :: first, second
-      call fail_parse("the argument '" // first // "' cannot be used with '" // &
-           second // "'", current_usage())
+    subroutine add_conflict_extra(token)
+      character(len=*), intent(in) :: token
+
+      if (token == conflict_second .or. token == conflict_third) return
+      if (len(conflict_third) == 0) then
+         conflict_third = token
+      end if
+    end subroutine add_conflict_extra
+
+    subroutine fail_conflict(first, second, third)
+      character(len=*), intent(in) :: first, second, third
+      character(len=1), parameter :: nl = achar(10)
+      character(len=:), allocatable :: msg
+
+      if (len(third) > 0) then
+         msg = "the argument '" // first // "' cannot be used with:" // nl // &
+              '  ' // second // nl // '  ' // third
+         call fail_parse(msg, current_usage())
+      else
+         msg = "the argument '" // first // "' cannot be used with '" // second // "'"
+         call fail_parse(msg, current_usage())
+      end if
     end subroutine fail_conflict
 
     subroutine fail_flag_value(option_name_in, bad_value)
@@ -1476,11 +1757,12 @@ contains
          end if
          select case (name)
          case ('--reference', '--help', '--version', '--show-output', '--runs', &
-               '--warmup', '--metrics', '--env', '--setup', '--prepare', &
-               '--conclude', '--cleanup', '--command-name', '--export-json', &
-               '--export-csv', '--export-markdown', '--ignore-failure', &
-               '--shell', '--parameter-scan', '--parameter-step-size', &
-               '--parameter-list', '--output', '--input')
+               '--warmup', '--min-runs', '--max-runs', '--metrics', '--env', &
+               '--setup', '--prepare', '--conclude', '--cleanup', &
+               '--command-name', '--export-json', '--export-csv', &
+               '--export-markdown', '--ignore-failure', '--shell', &
+               '--parameter-scan', '--parameter-step-size', '--parameter-list', &
+               '--output', '--input', '--min-benchmarking-time', '--debug-mode')
             known = .true.
          end select
          return
@@ -1491,7 +1773,7 @@ contains
       if (first == '-' .and. second /= ' ') then
          select case (second)
          case ('S', 'N', 'h', 'V', 'i', 'r', 'w', 'n', 'p', 's', 'C', 'c', &
-               'P', 'L', 'D')
+               'P', 'L', 'D', 'm', 'M')
             known = .true.
          end select
       end if
@@ -1502,13 +1784,14 @@ contains
       character(len=1), parameter :: nl = achar(10)
       character(len=:), allocatable :: suggestion, usage_line, msg
       integer :: k
-      character(len=24), parameter :: long_names(14) = [character(len=24) :: &
-           '--runs', '--warmup', '--metrics', '--env', '--setup', '--prepare', &
-           '--conclude', '--cleanup', '--parameter-scan', '--parameter-list', &
-           '--command-name', '--export-json', '--output', '--input']
-      ! Later increments add --min-runs, --max-runs, --min-benchmarking-time,
-      ! --debug-mode, --style, --export-asciidoc, and --export-orgmode to the
-      ! accepted option set and help text.
+      character(len=24), parameter :: long_names(18) = [character(len=24) :: &
+           '--runs', '--warmup', '--min-runs', '--max-runs', '--metrics', &
+           '--env', '--setup', '--prepare', '--conclude', '--cleanup', &
+           '--parameter-scan', '--parameter-list', '--command-name', &
+           '--export-json', '--output', '--input', '--min-benchmarking-time', &
+           '--debug-mode']
+      ! Later increments add --style, --export-asciidoc, and --export-orgmode
+      ! to the accepted option set and help text.
 
       suggestion = ''
       if (len(token) > 2) then
@@ -1598,6 +1881,69 @@ contains
       i = i + required
       ok = .true.
     end subroutine consume_multi_values
+
+    subroutine parse_bound_value(text, value_out, reason)
+      character(len=*), intent(in) :: text
+      integer(int64), intent(out) :: value_out
+      character(len=:), allocatable, intent(out) :: reason
+      character(len=:), allocatable :: digits, max_u64, max_i64
+      integer :: k, n, first_digit
+      integer(int64) :: acc
+      integer :: digit
+
+      value_out = 0_int64
+      reason = ''
+      n = len(text)
+      if (n == 0) then
+         reason = 'cannot parse integer from empty string'
+         return
+      end if
+      k = 1
+      if (text(1:1) == '+') k = 2
+      if (k > n) then
+         reason = 'invalid digit found in string'
+         return
+      end if
+      do while (k <= n)
+         if (text(k:k) < '0' .or. text(k:k) > '9') then
+            reason = 'invalid digit found in string'
+            return
+         end if
+         k = k + 1
+      end do
+      first_digit = 1
+      if (text(1:1) == '+') first_digit = 2
+      do while (first_digit < n)
+         if (text(first_digit:first_digit) /= '0') exit
+         first_digit = first_digit + 1
+      end do
+      digits = text(first_digit:n)
+      max_u64 = '18446744073709551615'
+      if (len(digits) > len(max_u64)) then
+         reason = 'number too large to fit in target type'
+         return
+      else if (len(digits) == len(max_u64)) then
+         if (digits > max_u64) then
+            reason = 'number too large to fit in target type'
+            return
+         end if
+      end if
+      max_i64 = '9223372036854775807'
+      if (len(digits) > len(max_i64) .or. &
+          (len(digits) == len(max_i64) .and. digits > max_i64)) then
+         value_out = huge(value_out)
+      else
+         acc = 0_int64
+         do k = 1, len(digits)
+            digit = iachar(digits(k:k)) - iachar('0')
+            acc = acc * 10_int64 + int(digit, int64)
+         end do
+         value_out = acc
+      end if
+      if (value_out < 1_int64) then
+         reason = '0 is not in 1..18446744073709551615'
+      end if
+    end subroutine parse_bound_value
 
     subroutine parse_count_value(text, minimum, value_out, reason)
       character(len=*), intent(in) :: text
@@ -1799,7 +2145,7 @@ contains
       target%has_conclude = .false.
       target%has_cleanup = .false.
       allocate(target%env(0))
-      if (.not. opts%shell_mode) then
+      if (.not. opts%shell_mode .and. .not. opts%debug_mode) then
          call tokenize(substituted, sub_tokens, tok_status, token_msg)
          if (tok_status /= 0) then
             target%token_failed = .true.
@@ -1897,6 +2243,93 @@ contains
     end subroutine filter_available_metrics
 
   end subroutine parse_cli
+
+  subroutine parse_float_value(text, value, valid, reason)
+    character(len=*), intent(in) :: text
+    real(real64), intent(out) :: value
+    logical, intent(out) :: valid
+    character(len=:), allocatable, intent(out) :: reason
+    character(len=:), allocatable :: lower
+    integer :: i, n, p, digits_before, digits_after, exp_digits, ios
+    logical :: keyword
+
+    value = 0.0_real64
+    valid = .false.
+    reason = ''
+    n = len(text)
+    if (n == 0) then
+       reason = 'cannot parse float from empty string'
+       return
+    end if
+    lower = text
+    do i = 1, n
+       if (text(i:i) >= 'A' .and. text(i:i) <= 'Z') then
+          lower(i:i) = achar(iachar(text(i:i)) + 32)
+       end if
+    end do
+    p = 1
+    if (text(1:1) == '+' .or. text(1:1) == '-') p = 2
+    if (p > n) then
+       reason = 'invalid float literal'
+       return
+    end if
+    keyword = .false.
+    if (lower(p:n) == 'inf' .or. lower(p:n) == 'infinity' .or. &
+        lower(p:n) == 'nan') keyword = .true.
+    if (.not. keyword) then
+       digits_before = 0
+       do while (p <= n)
+          if (text(p:p) < '0' .or. text(p:p) > '9') exit
+          digits_before = digits_before + 1
+          p = p + 1
+       end do
+       digits_after = 0
+       if (p <= n) then
+          if (text(p:p) == '.') then
+             p = p + 1
+             do while (p <= n)
+                if (text(p:p) < '0' .or. text(p:p) > '9') exit
+                digits_after = digits_after + 1
+                p = p + 1
+             end do
+          end if
+       end if
+       if (digits_before == 0 .and. digits_after == 0) then
+          reason = 'invalid float literal'
+          return
+       end if
+       if (p <= n) then
+          if (text(p:p) /= 'e' .and. text(p:p) /= 'E') then
+             reason = 'invalid float literal'
+             return
+          end if
+          p = p + 1
+          if (p <= n) then
+             if (text(p:p) == '+' .or. text(p:p) == '-') p = p + 1
+          end if
+          exp_digits = 0
+          do while (p <= n)
+             if (text(p:p) < '0' .or. text(p:p) > '9') exit
+             exp_digits = exp_digits + 1
+             p = p + 1
+          end do
+          if (exp_digits == 0) then
+             reason = 'invalid float literal'
+             return
+          end if
+       end if
+       if (p <= n) then
+          reason = 'invalid float literal'
+          return
+       end if
+    end if
+    read(text, *, iostat=ios) value
+    if (ios /= 0) then
+       reason = 'invalid float literal'
+       return
+    end if
+    valid = .true.
+  end subroutine parse_float_value
 
   subroutine parse_failure_codes(text, codes, valid, reason)
     character(len=*), intent(in) :: text
@@ -2068,10 +2501,8 @@ contains
 
     nl = achar(10)
     ell = ellipsis_text()
-    ! This help lists only accepted options. Later increments add the
-    ! remaining reference options in their reference positions: -m/--min-runs
-    ! and -M/--max-runs after --warmup; --style, --export-asciidoc, and
-    ! --export-orgmode around the export options;
+    ! This help lists only accepted options. Later increments add --style,
+    ! --export-asciidoc, and --export-orgmode around the export options.
     ! --min-benchmarking-time and --debug-mode remain hidden.
 
     text = 'A command-line benchmarking tool.' // nl // nl // &
@@ -2109,8 +2540,13 @@ contains
          '  -w, --warmup <NUM>' // nl // &
          '          Perform NUM warmup runs before the actual benchmark. This can be used to' // nl // &
          '          fill (disk) caches for I/O-heavy programs.' // nl // &
+         '  -m, --min-runs <NUM>' // nl // &
+         '          Perform at least NUM runs for each command (default: 10).' // nl // &
+         '  -M, --max-runs <NUM>' // nl // &
+         '          Perform at most NUM runs for each command. By default, there is no limit.' // nl // &
          '  -r, --runs <NUM>' // nl // &
-         '          Perform exactly NUM runs for each command.' // nl // &
+         '          Perform exactly NUM runs for each command. If this option is not specified,' // nl // &
+         '          hyperfart automatically determines the number of runs.' // nl // &
          '      --env <ASSIGNMENTS>' // nl // &
          '          Set environment variables for benchmark commands and their respective' // nl // &
          '          setup, prepare, conclude, and cleanup commands. Assignments are' // nl // &

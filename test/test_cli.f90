@@ -1,8 +1,8 @@
 program test_cli
   use, intrinsic :: iso_fortran_env, only: int64, real64, output_unit, error_unit
   use tokenizer_mod, only: string_t
-  use cli_mod, only: cli_options_t, parse_cli, parse_integer, usage_text, &
-                     clamp_adjusted_time, failure_mode_raise, &
+  use cli_mod, only: cli_options_t, parse_cli, parse_integer, parse_float_value, &
+                     usage_text, clamp_adjusted_time, failure_mode_raise, &
                      failure_mode_all_nonzero, failure_mode_codes, &
                      input_null, input_file, output_null, output_pipe, &
                      output_inherit, output_file
@@ -21,13 +21,21 @@ program test_cli
   character(len=16) :: index_text
   real(real64) :: adjusted
   integer :: status, value, ios
+  logical :: ok_value
   integer :: failures, i
 
   failures = 0
 
   call parse_cli([arg('true')], opts, status, message)
   call check_int(status, 0, 'defaults: parse status 0')
-  call check_int(opts%runs, 10, 'defaults: runs = 10')
+  call check_int(int(opts%runs), 10, 'defaults: runs = 10')
+  call check_false(opts%runs_explicit, 'defaults: runs_explicit false')
+  call check_true(opts%min_runs == 10_int64, 'defaults: min_runs = 10')
+  call check_false(opts%max_runs_set, 'defaults: max_runs unset')
+  call check_real(opts%min_benchmarking_time, 3.0_real64, &
+                  'defaults: min_benchmarking_time = 3')
+  call check_false(opts%debug_mode, 'defaults: debug_mode false')
+  call check_false(opts%mock_shell_set, 'defaults: mock_shell unset')
   call check_int(opts%warmup, 0, 'defaults: warmup = 0')
   call check_false(opts%show_help, 'defaults: show_help false')
   call check_false(opts%show_version, 'defaults: show_version false')
@@ -67,11 +75,11 @@ program test_cli
 
   call parse_cli([arg('-r'), arg('5'), arg('true')], opts, status, message)
   call check_int(status, 0, '-r 5: parse status 0')
-  call check_int(opts%runs, 5, '-r 5: runs = 5')
+  call check_int(int(opts%runs), 5, '-r 5: runs = 5')
 
   call parse_cli([arg('--runs'), arg('3'), arg('true')], opts, status, message)
   call check_int(status, 0, '--runs 3: parse status 0')
-  call check_int(opts%runs, 3, '--runs 3: runs = 3')
+  call check_int(int(opts%runs), 3, '--runs 3: runs = 3')
 
   call parse_cli([arg('-w'), arg('2'), arg('true')], opts, status, message)
   call check_int(status, 0, '-w 2: parse status 0')
@@ -84,7 +92,7 @@ program test_cli
   call parse_cli([arg('-r'), arg('5'), arg('-w'), arg('1'), arg('sleep 0.05')], &
                  opts, status, message)
   call check_int(status, 0, 'combined flags: parse status 0')
-  call check_int(opts%runs, 5, 'combined flags: runs = 5')
+  call check_int(int(opts%runs), 5, 'combined flags: runs = 5')
   call check_int(opts%warmup, 1, 'combined flags: warmup = 1')
   call check_char(opts%commands(1)%text, 'sleep 0.05', 'combined flags: original command text')
   call check_int(size(opts%commands(1)%argv), 2, 'combined flags: argv count = 2')
@@ -190,14 +198,14 @@ program test_cli
 
   call parse_cli([arg('-r5'), arg('true')], opts, status, message)
   call check_int(status, 0, 'attached short option -r5 accepted')
-  call check_int(opts%runs, 5, 'attached short option -r5 runs 5')
+  call check_int(int(opts%runs), 5, 'attached short option -r5 runs 5')
   call parse_cli([arg('-r=5'), arg('true')], opts, status, message)
   call check_int(status, 0, 'short equals -r=5 accepted')
-  call check_int(opts%runs, 5, 'short equals -r=5 runs 5')
+  call check_int(int(opts%runs), 5, 'short equals -r=5 runs 5')
   call parse_cli([arg('-w0'), arg('-r1'), arg('true')], opts, status, message)
   call check_int(status, 0, 'attached short -w0 accepted')
   call check_int(opts%warmup, 0, '-w0 warmup 0')
-  call check_int(opts%runs, 1, '-r1 runs 1')
+  call check_int(int(opts%runs), 1, '-r1 runs 1')
   call parse_cli([arg('-nfoo'), arg('-ptrue'), arg('true')], opts, status, message)
   call check_int(status, 0, 'attached short -n and -p accepted')
   call check_char(opts%commands(1)%name, 'foo', '-nfoo name foo')
@@ -798,7 +806,7 @@ program test_cli
   call parse_cli([arg('-r'), arg('2'), arg('-w'), arg('1'), arg('-S'), arg('-L'), &
                   arg('x'), arg('1,2'), arg('sleep {x}')], opts, status, message)
   call check_int(status, 0, 'new options coexist with existing options')
-  call check_int(opts%runs, 2, 'new options coexist: runs = 2')
+  call check_int(int(opts%runs), 2, 'new options coexist: runs = 2')
   call check_int(opts%warmup, 1, 'new options coexist: warmup = 1')
   call check_true(opts%shell_mode, 'new options coexist: shell_mode true')
   call check_int(size(opts%commands), 2, 'new options coexist: two commands')
@@ -986,7 +994,7 @@ program test_cli
                   arg('-i'), arg('--show-output'), arg('-p'), arg('true'), &
                   arg('--runs'), arg('2'), arg('true')], opts, status, message)
   call check_int(status, 0, 'new options coexist with -L -p --runs')
-  call check_int(opts%runs, 2, 'new options coexist: runs 2')
+  call check_int(int(opts%runs), 2, 'new options coexist: runs 2')
   call check_int(opts%failure_mode, failure_mode_all_nonzero, &
                  'new options coexist: failure mode all-non-zero')
   call check_true(opts%show_output, 'new options coexist: show_output true')
@@ -1168,7 +1176,7 @@ program test_cli
                   arg('-i'), arg('--show-output'), arg('--runs'), arg('2'), arg('true')], &
                  opts, status, message)
   call check_int(status, 0, 'lifecycle options coexist: parse status 0')
-  call check_int(opts%runs, 2, 'lifecycle options coexist: runs 2')
+  call check_int(int(opts%runs), 2, 'lifecycle options coexist: runs 2')
   call check_true(opts%commands(1)%has_setup, 'lifecycle options coexist: setup command 1')
   call check_true(opts%commands(1)%has_prepare, 'lifecycle options coexist: prepare command 1')
   call check_true(opts%commands(1)%has_conclude, 'lifecycle options coexist: conclude command 1')
@@ -1188,7 +1196,7 @@ program test_cli
 
   call parse_cli([arg('--runs=5'), arg('true')], opts, status, message)
   call check_int(status, 0, '--runs=5 status 0')
-  call check_int(opts%runs, 5, '--runs=5 runs 5')
+  call check_int(int(opts%runs), 5, '--runs=5 runs 5')
   call parse_cli([arg('--warmup=2'), arg('true')], opts, status, message)
   call check_int(status, 0, '--warmup=2 status 0')
   call check_int(opts%warmup, 2, '--warmup=2 warmup 2')
@@ -1235,7 +1243,7 @@ program test_cli
   call check_int(status, 2, 'mixed --export-json and --export-json= exits 2')
   call parse_cli([arg('-r=5'), arg('true')], opts, status, message)
   call check_int(status, 0, '-r= equals form accepted')
-  call check_int(opts%runs, 5, '-r= equals form runs 5')
+  call check_int(int(opts%runs), 5, '-r= equals form runs 5')
   call parse_cli([arg('-w=2'), arg('true')], opts, status, message)
   call check_int(status, 0, '-w= equals form accepted')
   call check_int(opts%warmup, 2, '-w= equals form warmup 2')
@@ -1588,8 +1596,21 @@ program test_cli
                   'usage lists --output before --input')
   call check_false(index(usage_text(), '--style') > 0, &
                    'usage omits later --style')
-  call check_false(index(usage_text(), '--min-runs') > 0, &
-                   'usage omits later --min-runs')
+  call check_true(index(usage_text(), '-m, --min-runs <NUM>') > 0, &
+                  'usage lists --min-runs')
+  call check_true(index(usage_text(), '-M, --max-runs <NUM>') > 0, &
+                  'usage lists --max-runs')
+  call check_true(index(usage_text(), '-w, --warmup <NUM>') < &
+                  index(usage_text(), '-m, --min-runs <NUM>') .and. &
+                  index(usage_text(), '-m, --min-runs <NUM>') < &
+                  index(usage_text(), '-M, --max-runs <NUM>') .and. &
+                  index(usage_text(), '-M, --max-runs <NUM>') < &
+                  index(usage_text(), '-r, --runs <NUM>'), &
+                  'usage orders warmup min-runs max-runs runs')
+  call check_false(index(usage_text(), '--min-benchmarking-time') > 0, &
+                   'usage omits hidden --min-benchmarking-time')
+  call check_false(index(usage_text(), '--debug-mode') > 0, &
+                   'usage omits hidden --debug-mode')
 
   call parse_integer('42', value, ios)
   call check_int(ios, 0, 'parse_integer 42 succeeds')
@@ -1606,6 +1627,201 @@ program test_cli
   call check_true(ios /= 0, 'parse_integer trailing junk fails')
   call parse_integer('2147483648', value, ios)
   call check_true(ios /= 0, 'parse_integer overflow fails')
+
+  ! Increment 2: run bounds, hidden options, and debug parsing.
+  call parse_cli([arg('-m'), arg('5'), arg('true')], opts, status, message)
+  call check_int(status, 0, '-m 5 parse status 0')
+  call check_true(opts%min_runs == 5_int64, '-m 5 sets min_runs 5')
+  call check_false(opts%max_runs_set, '-m alone leaves max unbounded')
+  call check_false(opts%runs_explicit, '-m alone leaves runs_explicit false')
+
+  call parse_cli([arg('-M'), arg('5'), arg('true')], opts, status, message)
+  call check_int(status, 0, '-M 5 parse status 0')
+  call check_true(opts%min_runs == 5_int64, '-M 5 lowers min_runs to 5')
+  call check_true(opts%max_runs == 5_int64, '-M 5 sets max_runs 5')
+  call check_true(opts%max_runs_set, '-M 5 sets max_runs_set')
+
+  call parse_cli([arg('-M'), arg('20'), arg('true')], opts, status, message)
+  call check_int(status, 0, '-M 20 parse status 0')
+  call check_true(opts%min_runs == 10_int64, '-M 20 keeps min_runs 10')
+  call check_true(opts%max_runs == 20_int64, '-M 20 sets max_runs 20')
+
+  call parse_cli([arg('-m'), arg('5'), arg('-M'), arg('10'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 0, '-m 5 -M 10 accepted')
+  call check_true(opts%min_runs == 5_int64, '-m 5 -M 10 min 5')
+  call check_true(opts%max_runs == 10_int64 .and. opts%max_runs_set, &
+                  '-m 5 -M 10 max 10')
+  call parse_cli([arg('-m'), arg('5'), arg('-M'), arg('5'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 0, '-m 5 -M 5 accepted')
+  call parse_cli([arg('-r'), arg('6'), arg('true')], opts, status, message)
+  call check_int(status, 0, '-r 6 parse status 0')
+  call check_true(opts%runs_explicit, '-r 6 sets runs_explicit')
+  call check_true(opts%min_runs == 6_int64 .and. opts%max_runs == 6_int64 .and. &
+                  opts%max_runs_set, '-r 6 sets min = max = 6')
+  call parse_cli([arg('-m'), arg('6'), arg('-M'), arg('5'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 1, '-m 6 -M 5 exits 1')
+  call check_char(message, 'Conflicting requirements for the number of runs ' // &
+                  '(empty range, min is larger than max)', '-m 6 -M 5 wording')
+
+  call parse_cli([arg('-m'), arg('0'), arg('true')], opts, status, message)
+  call check_int(status, 2, '-m 0 exits 2')
+  call parse_cli([arg('-M'), arg('0'), arg('true')], opts, status, message)
+  call check_int(status, 2, '-M 0 exits 2')
+  call parse_cli([arg('-m=-1'), arg('true')], opts, status, message)
+  call check_int(status, 2, '-m=-1 exits 2')
+  call check_true(index(message, "invalid value '-1' for '--min-runs <NUM>'") > 0, &
+                  '-m=-1 wording')
+  call parse_cli([arg('-M=-1'), arg('true')], opts, status, message)
+  call check_int(status, 2, '-M=-1 exits 2')
+  call parse_cli([arg('-m'), arg('abc'), arg('true')], opts, status, message)
+  call check_int(status, 2, '-m abc exits 2')
+  call parse_cli([arg('-M')], opts, status, message)
+  call check_int(status, 2, 'missing -M value exits 2')
+  call parse_cli([arg('-m')], opts, status, message)
+  call check_int(status, 2, 'missing -m value exits 2')
+  call parse_cli([arg('-m'), arg('1'), arg('-m'), arg('2'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 2, 'repeated -m exits 2')
+  call parse_cli([arg('-M'), arg('1'), arg('-M'), arg('2'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 2, 'repeated -M exits 2')
+  call parse_cli([arg('-m'), arg('18446744073709551616'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 2, '-m overflow exits 2')
+  call check_true(index(message, 'number too large to fit in target type') > 0, &
+                  '-m overflow wording')
+  call parse_cli([arg('-M'), arg('18446744073709551615'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 0, '-M u64 max accepted')
+  call parse_cli([arg('-m2'), arg('true')], opts, status, message)
+  call check_int(status, 0, '-m2 attached accepted')
+  call check_true(opts%min_runs == 2_int64, '-m2 sets min 2')
+  call parse_cli([arg('-M=3'), arg('true')], opts, status, message)
+  call check_int(status, 0, '-M=3 equals accepted')
+  call check_true(opts%max_runs == 3_int64 .and. opts%min_runs == 3_int64, &
+                  '-M=3 lowers min and sets max')
+  call parse_cli([arg('--min-runs=4'), arg('--max-runs=8'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 0, '--min-runs=4 --max-runs=8 accepted')
+  call check_true(opts%min_runs == 4_int64 .and. opts%max_runs == 8_int64, &
+                  '--min-runs=4 --max-runs=8 bounds')
+
+  call parse_cli([arg('-r'), arg('1'), arg('-m'), arg('2'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 2, '-r conflicts with -m')
+  call check_true(index(message, "the argument '--runs <NUM>' cannot be used with " // &
+                  "'--min-runs <NUM>'") > 0, '-r -m conflict wording')
+  call parse_cli([arg('-r'), arg('1'), arg('-M'), arg('2'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 2, '-r conflicts with -M')
+  call check_true(index(message, "the argument '--runs <NUM>' cannot be used with " // &
+                  "'--max-runs <NUM>'") > 0, '-r -M conflict wording')
+  call parse_cli([arg('-r'), arg('1'), arg('-m'), arg('2'), arg('-M'), arg('3'), &
+                  arg('true')], opts, status, message)
+  call check_int(status, 2, '-r conflicts with both -m and -M')
+  call check_true(index(message, "'--runs <NUM>' cannot be used with:") > 0, &
+                  '-r conflict list wording')
+
+  call parse_cli([arg('--min-benchmarking-time'), arg('2.5'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 0, '--min-benchmarking-time 2.5 accepted')
+  call check_real(opts%min_benchmarking_time, 2.5_real64, &
+                  '--min-benchmarking-time value 2.5')
+  call parse_cli([arg('--min-benchmarking-time=0'), arg('true')], opts, status, message)
+  call check_int(status, 0, '--min-benchmarking-time=0 accepted')
+  call check_real(opts%min_benchmarking_time, 0.0_real64, &
+                  '--min-benchmarking-time value 0')
+  call parse_cli([arg('--min-benchmarking-time')], opts, status, message)
+  call check_int(status, 2, 'missing --min-benchmarking-time value exits 2')
+  call check_true(index(message, "'--min-benchmarking-time <min-benchmarking-time>'") > 0, &
+                  'missing --min-benchmarking-time wording')
+  call parse_cli([arg('--min-benchmarking-time'), arg('1'), &
+                  arg('--min-benchmarking-time'), arg('2'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 2, 'repeated --min-benchmarking-time exits 2')
+  call parse_cli([arg('--min-benchmarking-time'), arg('abc'), arg('true')], &
+                 opts, status, message)
+  call check_int(status, 1, 'invalid --min-benchmarking-time exits 1')
+  call check_char(message, "Could not read numeric floating point argument to " // &
+                  "'--min-benchmarking-time': invalid float literal", &
+                  'invalid --min-benchmarking-time wording')
+  call parse_cli([arg('--min-benchmarking-time='), arg('true')], opts, status, message)
+  call check_int(status, 1, 'empty --min-benchmarking-time exits 1')
+  call check_char(message, "Could not read numeric floating point argument to " // &
+                  "'--min-benchmarking-time': cannot parse float from empty string", &
+                  'empty --min-benchmarking-time wording')
+
+  call parse_float_value('1.25', adjusted, ok_value, message)
+  call check_true(ok_value .and. abs(adjusted - 1.25_real64) < 1.0e-12_real64, &
+                  'parse_float_value 1.25')
+  call parse_float_value('-1', adjusted, ok_value, message)
+  call check_true(ok_value .and. abs(adjusted + 1.0_real64) < 1.0e-12_real64, 'parse_float_value -1')
+  call parse_float_value('1e999', adjusted, ok_value, message)
+  call check_true(ok_value, 'parse_float_value overflow to inf valid')
+  call parse_float_value('NaN', adjusted, ok_value, message)
+  call check_true(ok_value, 'parse_float_value NaN valid')
+  call parse_float_value('inf', adjusted, ok_value, message)
+  call check_true(ok_value, 'parse_float_value inf valid')
+  call parse_float_value('', adjusted, ok_value, message)
+  call check_false(ok_value, 'parse_float_value empty invalid')
+  call parse_float_value('1e', adjusted, ok_value, message)
+  call check_false(ok_value, 'parse_float_value 1e invalid')
+  call parse_float_value(' 1', adjusted, ok_value, message)
+  call check_false(ok_value, 'parse_float_value leading space invalid')
+  call parse_float_value('1d3', adjusted, ok_value, message)
+  call check_false(ok_value, 'parse_float_value d exponent invalid')
+
+  call parse_cli([arg('--debug-mode'), arg('-M'), arg('1'), arg('sleep 0.1')], &
+                 opts, status, message)
+  call check_int(status, 0, '--debug-mode accepted')
+  call check_true(opts%debug_mode, '--debug-mode sets debug_mode')
+  call check_false(opts%shell_mode, '--debug-mode leaves shell_mode false')
+  call check_false(opts%mock_shell_set, '--debug-mode without shell leaves mock_shell unset')
+  call parse_cli([arg('--debug-mode'), arg('--debug-mode'), arg('sleep 0.1')], &
+                 opts, status, message)
+  call check_int(status, 2, 'repeated --debug-mode exits 2')
+  call parse_cli([arg('--debug-mode=true'), arg('sleep 0.1')], &
+                 opts, status, message)
+  call check_int(status, 2, '--debug-mode=value exits 2')
+  call check_true(index(message, "unexpected value 'true' for '--debug-mode'") > 0, &
+                  '--debug-mode equals wording')
+  call parse_cli([arg('--debug-mode'), arg('-S'), arg('sleep 0.1')], &
+                 opts, status, message)
+  call check_int(status, 2, '--debug-mode conflicts with -S')
+  call check_true(index(message, "the argument '--debug-mode' cannot be used with '-S'") > 0, &
+                  '--debug-mode -S conflict wording')
+  call parse_cli([arg('-S'), arg('--debug-mode'), arg('sleep 0.1')], &
+                 opts, status, message)
+  call check_int(status, 2, '-S conflicts with --debug-mode')
+  call check_true(index(message, "the argument '-S' cannot be used with '--debug-mode'") > 0, &
+                  '-S --debug-mode conflict wording')
+  call parse_cli([arg('--debug-mode'), arg('-N'), arg('sleep 0.1')], &
+                 opts, status, message)
+  call check_int(status, 2, '--debug-mode conflicts with -N')
+  call parse_cli([arg('--debug-mode'), arg('--shell'), arg('sleep 0.3'), &
+                  arg('sleep 0.1')], opts, status, message)
+  call check_int(status, 0, '--debug-mode with --shell accepted')
+  call check_true(opts%mock_shell_set, '--debug-mode --shell sets mock_shell_set')
+  call check_char(opts%mock_shell, 'sleep 0.3', '--debug-mode --shell raw value')
+  call check_false(opts%shell_mode, '--debug-mode --shell leaves shell_mode false')
+  call parse_cli([arg('--debug-mode'), arg('--metrics'), arg('all'), &
+                  arg('-M'), arg('1'), arg('sleep 0.1')], opts, status, message)
+  call check_int(status, 0, '--debug-mode --metrics all accepted')
+  call check_int(size(opts%metric_selection), 10, &
+                 '--debug-mode direct metrics all selects ten metrics')
+  call parse_cli([arg('--debug-mode'), arg('--shell'), arg('sleep 0.3'), &
+                  arg('--metrics'), arg('all'), arg('-M'), arg('1'), &
+                  arg('sleep 0.1')], opts, status, message)
+  call check_int(status, 0, '--debug-mode shell --metrics all accepted')
+  call check_int(size(opts%metric_selection), 5, &
+                 '--debug-mode shell metrics all selects five metrics')
+  call parse_cli([arg('--debug-mode'), arg('--shell'), arg('sleep 0.3'), &
+                  arg('--metrics'), arg('cpu_cycles'), arg('-M'), arg('1'), &
+                  arg('sleep 0.1')], opts, status, message)
+  call check_int(status, 0, '--debug-mode skips pre-run counter availability')
 
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, ' CLI assertion(s)'
@@ -1673,6 +1889,18 @@ contains
        failures = failures + 1
     end if
   end subroutine check_char
+
+  subroutine check_real(actual, expected, label)
+    real(real64), intent(in) :: actual, expected
+    character(len=*), intent(in) :: label
+    if (abs(actual - expected) <= 1.0e-9_real64 * max(1.0_real64, abs(expected))) then
+       write(output_unit, '(A)') 'ok: ' // label
+    else
+       write(error_unit, '(A,A,A,ES22.14,A,ES22.14)') 'FAIL: ', label, &
+             ' actual=', actual, ' expected=', expected
+       failures = failures + 1
+    end if
+  end subroutine check_real
 
   subroutine check_true(condition, label)
     logical, intent(in) :: condition

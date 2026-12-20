@@ -2749,7 +2749,7 @@ check_eq "too many command-name values exits 1" 1 "$?"
 "$BIN" -L x 1,2 -n a -n b -n c --runs 1 true >/dev/null 2>&1
 check_eq "parameterized command-name count mismatch exits 1" 1 "$?"
 check_export_usage "missing -n value exits 2" "$BIN" -n
-"$BIN" -n=x true >/dev/null 2>&1
+"$BIN" -n=x -r 1 true >/dev/null 2>&1
 check_eq "-n= equals form exits 0" 0 "$?"
 
 # equals-form checks
@@ -2833,7 +2833,7 @@ check_export_usage "--parameter-scan= equals form exits 2" "$BIN" \
     --parameter-scan=n 1 2 true
 check_export_usage "--parameter-list= equals form exits 2" "$BIN" \
     --parameter-list=x 1,2 true
-"$BIN" --parameter-step-size=1 -P n 1 2 true >/dev/null 2>&1
+"$BIN" --parameter-step-size=1 -P n 1 2 -r 1 true >/dev/null 2>&1
 check_eq "--parameter-step-size= equals form exits 0" 0 "$?"
 
 # metric unit output checks
@@ -2997,14 +2997,17 @@ if [ "$short_help_rc" -eq 0 ] && [ "$short_ver_rc" -eq 0 ] && \
 else
     fail "-h and -V print hyperfart help and version with exit 0 (exit $short_help_rc/$short_ver_rc)"
 fi
-if printf '%s\n' "$short_help_out" | grep -Fq -- '--min-runs' || \
+if ! printf '%s\n' "$short_help_out" | grep -Fq -- '-m, --min-runs <NUM>' || \
+   ! printf '%s\n' "$short_help_out" | grep -Fq -- '-M, --max-runs <NUM>' || \
+   printf '%s\n' "$short_help_out" | grep -Fq -- '--min-benchmarking-time' || \
+   printf '%s\n' "$short_help_out" | grep -Fq -- '--debug-mode' || \
    printf '%s\n' "$short_help_out" | grep -Fq -- '--style' || \
    printf '%s\n' "$short_help_out" | grep -Fq -- '--export-asciidoc' || \
    ! printf '%s\n' "$short_help_out" | grep -Fq -- '--output <WHERE>' || \
    ! printf '%s\n' "$short_help_out" | grep -Fq -- '--input <WHERE>'; then
-    fail "help lists implemented options and omits later options"
+    fail "help lists implemented options and omits hidden and later options"
 else
-    pass "help lists implemented options and omits later options"
+    pass "help lists implemented options and omits hidden and later options"
 fi
 
 "$BIN" -r 10 -- true >/dev/null 2>&1
@@ -3396,6 +3399,298 @@ if [ "$later_rc" -eq 1 ] && printf '%s\n' "$later_out" | grep -Fq 'Command: true
     pass "later command failure leaves earlier report printed"
 else
     fail "later command failure leaves earlier report printed (exit $later_rc)"
+fi
+
+
+# Increment 2 regression checks: run bounds, automatic selection, hidden
+# min-benchmarking-time, and debug-mode mock executor.
+bounds_help=$("$BIN" --help 2>/dev/null)
+if python3 - "$bounds_help" <<'PY'
+import sys
+text = sys.argv[1]
+positions = [
+    text.find('-w, --warmup <NUM>'),
+    text.find('-m, --min-runs <NUM>'),
+    text.find('-M, --max-runs <NUM>'),
+    text.find('-r, --runs <NUM>'),
+]
+if any(p < 0 for p in positions) or positions != sorted(positions):
+    raise SystemExit('help run option order differs: %r' % (positions,))
+if '--min-benchmarking-time' in text or '--debug-mode' in text:
+    raise SystemExit('hidden option appears in help')
+if 'automatically determines the number of runs' not in text:
+    raise SystemExit('runs help lacks automatic selection text')
+PY
+then
+    pass "help orders -w -m -M -r and omits hidden options"
+else
+    fail "help orders -w -m -M -r and omits hidden options"
+fi
+
+"$BIN" -m 0 true >/dev/null 2>"$tmpdir/minzero.err"
+m0_rc=$?
+"$BIN" -M 0 true >/dev/null 2>"$tmpdir/maxzero.err"
+M0_rc=$?
+"$BIN" -m=-1 true >/dev/null 2>"$tmpdir/mm1.err"
+mm1_rc=$?
+"$BIN" -m abc true >/dev/null 2>"$tmpdir/mabc.err"
+mabc_rc=$?
+"$BIN" -M >/dev/null 2>"$tmpdir/missingM.err"
+missingM_rc=$?
+"$BIN" -m 1 -m 2 true >/dev/null 2>"$tmpdir/repMmin.err"
+repMmin_rc=$?
+"$BIN" -M 18446744073709551616 true >/dev/null 2>"$tmpdir/Moverflow.err"
+Moverflow_rc=$?
+"$BIN" -r 1 -m 2 true >/dev/null 2>"$tmpdir/rmin.err"
+rmin_rc=$?
+"$BIN" -r 1 -M 2 true >/dev/null 2>"$tmpdir/rM.err"
+rM_rc=$?
+"$BIN" -m 5 -M 1 true >/dev/null 2>"$tmpdir/minmax.err"
+minmax_rc=$?
+if [ "$m0_rc" -eq 2 ] && grep -Fq "invalid value '0' for '--min-runs <NUM>': 0 is not in 1..18446744073709551615" "$tmpdir/minzero.err" && \
+   [ "$M0_rc" -eq 2 ] && grep -Fq "invalid value '0' for '--max-runs <NUM>': 0 is not in 1..18446744073709551615" "$tmpdir/maxzero.err" && \
+   [ "$mm1_rc" -eq 2 ] && grep -Fq "invalid value '-1' for '--min-runs <NUM>': invalid digit found in string" "$tmpdir/mm1.err" && \
+   [ "$mabc_rc" -eq 2 ] && grep -Fq "invalid value 'abc' for '--min-runs <NUM>': invalid digit found in string" "$tmpdir/mabc.err" && \
+   [ "$missingM_rc" -eq 2 ] && grep -Fq "a value is required for '--max-runs <NUM>' but none was supplied" "$tmpdir/missingM.err" && \
+   [ "$repMmin_rc" -eq 2 ] && grep -Fq "the argument '--min-runs <NUM>' cannot be used multiple times" "$tmpdir/repMmin.err" && \
+   [ "$Moverflow_rc" -eq 2 ] && grep -Fq "invalid value '18446744073709551616' for '--max-runs <NUM>': number too large to fit in target type" "$tmpdir/Moverflow.err" && \
+   [ "$rmin_rc" -eq 2 ] && grep -Fq "the argument '--runs <NUM>' cannot be used with '--min-runs <NUM>'" "$tmpdir/rmin.err" && \
+   [ "$rM_rc" -eq 2 ] && grep -Fq "the argument '--runs <NUM>' cannot be used with '--max-runs <NUM>'" "$tmpdir/rM.err" && \
+   [ "$minmax_rc" -eq 1 ] && grep -Fq "Error: Conflicting requirements for the number of runs (empty range, min is larger than max)" "$tmpdir/minmax.err"; then
+    pass "run bounds parse errors, overflow, conflicts, and min>max validation"
+else
+    fail "run bounds parse errors, overflow, conflicts, and min>max validation (rc=$m0_rc/$M0_rc/$mm1_rc/$mabc_rc/$missingM_rc/$repMmin_rc/$Moverflow_rc/$rmin_rc/$rM_rc/$minmax_rc)"
+    for bound_case in minzero maxzero mm1 mabc missingM repMmin Moverflow rmin rM minmax; do
+        printf 'bound stderr %s: ' "$bound_case" >&2
+        tr '\n' ' ' < "$tmpdir/$bound_case.err" >&2
+        printf '\n' >&2
+    done
+fi
+
+"$BIN" --min-benchmarking-time 0 -m2 -M=2 --debug-mode 'sleep 0.1' >/dev/null 2>&1
+bounds_forms_rc=$?
+"$BIN" --min-benchmarking-time 0 --min-runs=1 --max-runs=1 --debug-mode 'sleep 0.1' >/dev/null 2>&1
+bounds_long_forms_rc=$?
+if [ "$bounds_forms_rc" -eq 0 ] && [ "$bounds_long_forms_rc" -eq 0 ]; then
+    pass "run bound attached and equals forms accepted"
+else
+    fail "run bound attached and equals forms accepted (rc=$bounds_forms_rc/$bounds_long_forms_rc)"
+fi
+
+"$BIN" --min-benchmarking-time >/dev/null 2>"$tmpdir/mbtmissing.err"
+mbtmissing_rc=$?
+"$BIN" --min-benchmarking-time 1 --min-benchmarking-time 2 -r 1 true >/dev/null 2>"$tmpdir/mbtrepeat.err"
+mbtrepeat_rc=$?
+"$BIN" --min-benchmarking-time abc -r 1 true >/dev/null 2>"$tmpdir/mbtbad.err"
+mbtbad_rc=$?
+"$BIN" --min-benchmarking-time= -r 1 true >/dev/null 2>"$tmpdir/mbtempty.err"
+mbtempty_rc=$?
+"$BIN" --min-benchmarking-time=-1 -r 1 true >/dev/null 2>"$tmpdir/mbtneg.err"
+mbtneg_rc=$?
+"$BIN" --min-benchmarking-time 0 -r 1 true >/dev/null 2>"$tmpdir/mbtzero.err"
+mbtzero_rc=$?
+if [ "$mbtmissing_rc" -eq 2 ] && grep -Fq "a value is required for '--min-benchmarking-time <min-benchmarking-time>' but none was supplied" "$tmpdir/mbtmissing.err" && \
+   [ "$mbtrepeat_rc" -eq 2 ] && grep -Fq "the argument '--min-benchmarking-time <min-benchmarking-time>' cannot be used multiple times" "$tmpdir/mbtrepeat.err" && \
+   [ "$mbtbad_rc" -eq 1 ] && grep -Fq "Error: Could not read numeric floating point argument to '--min-benchmarking-time': invalid float literal" "$tmpdir/mbtbad.err" && \
+   [ "$mbtempty_rc" -eq 1 ] && grep -Fq "Error: Could not read numeric floating point argument to '--min-benchmarking-time': cannot parse float from empty string" "$tmpdir/mbtempty.err" && \
+   [ "$mbtneg_rc" -eq 0 ] && [ "$mbtzero_rc" -eq 0 ]; then
+    pass "--min-benchmarking-time parsing, missing, repeated, and float diagnostics"
+else
+    fail "--min-benchmarking-time parsing, missing, repeated, and float diagnostics (rc=$mbtmissing_rc/$mbtrepeat_rc/$mbtbad_rc/$mbtempty_rc/$mbtneg_rc/$mbtzero_rc)"
+fi
+
+# Debug-mode JSON selection and metric fields.
+dbgdir="$tmpdir/increment2"
+mkdir -p "$dbgdir"
+"$BIN" --debug-mode --export-json "$dbgdir/auto.json" 'sleep 0.1' >/dev/null 2>&1
+dbg_auto_rc=$?
+"$BIN" --debug-mode --min-benchmarking-time 0.25 -m 5 -M 10 --export-json "$dbgdir/minmax.json" 'sleep 0.1' >/dev/null 2>&1
+dbg_minmax_rc=$?
+"$BIN" --debug-mode --min-benchmarking-time 3 -M 20 --export-json "$dbgdir/maxbound.json" 'sleep 0.1' >/dev/null 2>&1
+dbg_max_rc=$?
+"$BIN" --debug-mode --min-benchmarking-time 0 -m 2 -M 4 --export-json "$dbgdir/range.json" 'sleep 0.1' >/dev/null 2>&1
+dbg_range_rc=$?
+"$BIN" --debug-mode --min-benchmarking-time 1 -m 1 -M 5 --prepare 'sleep 0.4' --export-json "$dbgdir/prep.json" 'sleep 0.2' >/dev/null 2>&1
+dbg_prep_rc=$?
+"$BIN" --debug-mode --min-benchmarking-time 1 -m 1 -M 5 --conclude 'sleep 0.4' --export-json "$dbgdir/concl.json" 'sleep 0.2' >/dev/null 2>&1
+dbg_concl_rc=$?
+"$BIN" --debug-mode --min-benchmarking-time 1 -m 1 -M 5 --shell 'sleep 0.3' --export-json "$dbgdir/shelloh.json" 'sleep 0.2' >/dev/null 2>&1
+dbg_shell_rc=$?
+"$BIN" --debug-mode --min-benchmarking-time 0 -m 2 -M 4 -w 2 --export-json "$dbgdir/warm.json" 'sleep 0.1' >/dev/null 2>&1
+dbg_warm_rc=$?
+"$BIN" --debug-mode --runs 3 --export-json "$dbgdir/exact.json" 'sleep 0.1' >/dev/null 2>&1
+dbg_exact_rc=$?
+"$BIN" --debug-mode -M 1 --export-json "$dbgdir/fields.json" 'sleep 0.1' >/dev/null 2>&1
+dbg_fields_rc=$?
+"$BIN" --debug-mode --min-benchmarking-time=-1 -m 1 -M 2 --export-json "$dbgdir/neg.json" 'sleep 0.1' >/dev/null 2>&1
+dbg_neg_rc=$?
+"$BIN" --debug-mode --min-benchmarking-time NaN -m 1 -M 2 --export-json "$dbgdir/nan.json" 'sleep 0.1' >/dev/null 2>&1
+dbg_nan_rc=$?
+"$BIN" --debug-mode --min-benchmarking-time inf -m 1 -M 2 --export-json "$dbgdir/inf.json" 'sleep 0.1' >/dev/null 2>&1
+dbg_inf_rc=$?
+if python3 - "$dbgdir" "$dbg_auto_rc" "$dbg_minmax_rc" "$dbg_max_rc" "$dbg_range_rc" "$dbg_prep_rc" "$dbg_concl_rc" "$dbg_shell_rc" "$dbg_warm_rc" "$dbg_exact_rc" "$dbg_fields_rc" "$dbg_neg_rc" "$dbg_nan_rc" "$dbg_inf_rc" <<'PY'
+import json
+import os
+import sys
+
+base = sys.argv[1]
+rcs = [int(v) for v in sys.argv[2:]]
+if any(rc != 0 for rc in rcs):
+    raise SystemExit('debug selection command failed: %r' % (rcs,))
+expected = {
+    'auto.json': 30,
+    'minmax.json': 5,
+    'maxbound.json': 20,
+    'range.json': 2,
+    'prep.json': 1,
+    'concl.json': 1,
+    'shelloh.json': 2,
+    'warm.json': 2,
+    'exact.json': 3,
+    'fields.json': 1,
+    'neg.json': 1,
+    'nan.json': 1,
+    'inf.json': 2,
+}
+for name, count in expected.items():
+    doc = json.load(open(os.path.join(base, name)))
+    measurements = doc['results'][0]['measurements']
+    if len(measurements) != count:
+        raise SystemExit('%s count %d != %d' % (name, len(measurements), count))
+fields = json.load(open(os.path.join(base, 'fields.json')))['results'][0]['measurements'][0]
+if fields['time_wall_clock'] != {'value': 0.1, 'unit': 'second'}:
+    raise SystemExit('debug wall time differs: %r' % (fields['time_wall_clock'],))
+for key in ('time_cpu', 'time_user', 'time_system'):
+    if fields[key] != {'value': 0.0, 'unit': 'second'}:
+        raise SystemExit('debug %s differs: %r' % (key, fields[key]))
+if fields['memory_peak_resident'] != {'value': 0.0, 'unit': 'byte'}:
+    raise SystemExit('debug memory differs: %r' % (fields['memory_peak_resident'],))
+if fields['exit_code'] != 0:
+    raise SystemExit('debug exit code differs: %r' % (fields['exit_code'],))
+if set(fields) != {'time_wall_clock', 'time_cpu', 'time_user', 'time_system', 'memory_peak_resident', 'exit_code'}:
+    raise SystemExit('debug measurement contains unexpected fields: %r' % (sorted(fields),))
+PY
+then
+    pass "debug selection counts, overheads, warmup exclusion, and fake metric fields"
+else
+    fail "debug selection counts, overheads, warmup exclusion, and fake metric fields"
+fi
+
+"$BIN" --debug-mode --debug-mode 'sleep 0.1' >/dev/null 2>"$tmpdir/dbgrep.err"
+dbgrep_rc=$?
+"$BIN" --debug-mode=true 'sleep 0.1' >/dev/null 2>"$tmpdir/dbgeq.err"
+dbgeq_rc=$?
+"$BIN" --debug-mode -S 'sleep 0.1' >/dev/null 2>"$tmpdir/dbgS.err"
+dbgS_rc=$?
+"$BIN" -S --debug-mode 'sleep 0.1' >/dev/null 2>"$tmpdir/Sdbg.err"
+Sdbg_rc=$?
+"$BIN" --debug-mode -N 'sleep 0.1' >/dev/null 2>"$tmpdir/dbgN.err"
+dbgN_rc=$?
+"$BIN" --debug-mode -M 1 true >/dev/null 2>"$tmpdir/dbgbadcmd.err"
+dbgbadcmd_rc=$?
+"$BIN" --debug-mode --metrics cpu_cycles -M 1 'sleep 0.1' >/dev/null 2>"$tmpdir/dbgcounter.err"
+dbgcounter_rc=$?
+"$BIN" --debug-mode --shell 'sleep 0.3' --metrics cpu_cycles -M 1 'sleep 0.1' >/dev/null 2>"$tmpdir/dbgcounterS.err"
+dbgcounterS_rc=$?
+if [ "$dbgrep_rc" -eq 2 ] && grep -Fq "the argument '--debug-mode' cannot be used multiple times" "$tmpdir/dbgrep.err" && \
+   [ "$dbgeq_rc" -eq 2 ] && grep -Fq "unexpected value 'true' for '--debug-mode' found; no more were expected" "$tmpdir/dbgeq.err" && \
+   [ "$dbgS_rc" -eq 2 ] && grep -Fq "the argument '--debug-mode' cannot be used with '-S'" "$tmpdir/dbgS.err" && \
+   [ "$Sdbg_rc" -eq 2 ] && grep -Fq "the argument '-S' cannot be used with '--debug-mode'" "$tmpdir/Sdbg.err" && \
+   [ "$dbgN_rc" -eq 2 ] && grep -Fq "the argument '--debug-mode' cannot be used with '-N'" "$tmpdir/dbgN.err" && \
+   [ "$dbgbadcmd_rc" -eq 1 ] && grep -Fq "Invalid --debug-mode command 'true': expected 'sleep <seconds>'" "$tmpdir/dbgbadcmd.err" && \
+   [ "$dbgcounter_rc" -eq 1 ] && grep -Fq "Metric 'cpu_cycles' is unavailable for 'sleep 0.1'. Check platform support and hardware-counter permissions." "$tmpdir/dbgcounter.err" && \
+   [ "$dbgcounterS_rc" -eq 1 ] && grep -Fq "Metric 'cpu_cycles' is unavailable for 'sleep 0.1'. Check platform support and hardware-counter permissions." "$tmpdir/dbgcounterS.err"; then
+    pass "debug mode conflicts, value/repeat errors, invalid command, and post-collection counter check"
+else
+    fail "debug mode conflicts, value/repeat errors, invalid command, and post-collection counter check (rc=$dbgrep_rc/$dbgeq_rc/$dbgS_rc/$Sdbg_rc/$dbgN_rc/$dbgbadcmd_rc/$dbgcounter_rc/$dbgcounterS_rc)"
+fi
+
+# Debug mode leaves child output files absent and labels --metrics all with no counters.
+BIN_ABS="$BIN"
+case "$BIN" in
+    /*) ;;
+    *) BIN_ABS="$(pwd)/$BIN" ;;
+esac
+(
+    cd "$dbgdir" || exit 1
+    rm -f ./debug-child-output
+    "$BIN_ABS" --debug-mode --min-benchmarking-time 0 -m 1 -M 1 --output=./debug-child-output 'sleep 0.1' >/dev/null 2>&1
+    rc=$?
+    [ "$rc" -eq 0 ] && [ ! -e ./debug-child-output ]
+)
+dbg_side_rc=$?
+"$BIN" --debug-mode --metrics all --export-csv "$dbgdir/dbg-all-direct.csv" -M 1 'sleep 0.1' >/dev/null 2>&1
+dbg_all_direct_rc=$?
+"$BIN" --debug-mode --shell 'sleep 0.3' --metrics all --export-csv "$dbgdir/dbg-all-shell.csv" -M 1 'sleep 0.1' >/dev/null 2>&1
+dbg_all_shell_rc=$?
+if [ "$dbg_side_rc" -eq 0 ] && [ "$dbg_all_direct_rc" -eq 0 ] && [ "$dbg_all_shell_rc" -eq 0 ] && \
+   python3 - "$dbgdir" <<'PY'
+import sys
+for name in ('dbg-all-direct.csv', 'dbg-all-shell.csv'):
+    header = open(sys.argv[1] + '/' + name).readline()
+    if 'cpu_cycles' in header or 'instructions' in header:
+        raise SystemExit('debug --metrics all CSV contains counters: %r' % (header,))
+    for metric in ('time_wall_clock', 'time_cpu', 'time_user', 'time_system',
+                   'memory_peak_resident'):
+        if metric + '_unit' not in header:
+            raise SystemExit('debug --metrics all CSV missing %s' % metric)
+PY
+then
+    pass "debug mode creates no child output files and metrics all exports base metrics only"
+else
+    fail "debug mode creates no child output files and metrics all exports base metrics only (rc=$dbg_side_rc/$dbg_all_direct_rc/$dbg_all_shell_rc)"
+fi
+
+# Real bounded automatic selection and counter collection on every recorded run.
+autodir="$tmpdir/auto-real"
+mkdir -p "$autodir"
+autochild="$autodir/autochild.sh"
+cat > "$autochild" <<'SH'
+#!/bin/sh
+printf '%s\n' "${HYPERFINE_ITERATION:-none}" >> "$AUTO_LOG"
+SH
+chmod +x "$autochild"
+: > "$autodir/max.log"
+AUTO_LOG="$autodir/max.log" "$BIN" -M 2 "$autochild" >/dev/null 2>&1
+auto_max_rc=$?
+: > "$autodir/min.log"
+AUTO_LOG="$autodir/min.log" "$BIN" -m 3 --min-benchmarking-time 0 "$autochild" >/dev/null 2>&1
+auto_min_rc=$?
+max_lines=$(tr '\n' ',' < "$autodir/max.log")
+min_lines=$(tr '\n' ',' < "$autodir/min.log")
+if [ "$auto_max_rc" -eq 0 ] && [ "$auto_min_rc" -eq 0 ] && \
+   [ "$max_lines" = "0,1," ] && [ "$min_lines" = "0,1,2," ]; then
+    pass "real bounded automatic selection records -M 2 and -m 3 runs"
+else
+    fail "real bounded automatic selection records -M 2 and -m 3 runs (rc=$auto_max_rc/$auto_min_rc lines=[$max_lines]/[$min_lines])"
+fi
+
+"$BIN" -M 2 --export-json "$autodir/counters.json" true >/dev/null 2>&1
+auto_counter_rc=$?
+if [ "$auto_counter_rc" -eq 0 ] && python3 - "$autodir/counters.json" <<'PY'
+import json
+import sys
+doc = json.load(open(sys.argv[1]))
+measurements = doc['results'][0]['measurements']
+if len(measurements) != 2:
+    raise SystemExit('expected 2 measurements, got %d' % len(measurements))
+names = ['cpu_cycles', 'instructions', 'cache_references', 'cache_misses', 'branch_misses']
+present = [name for name in names if name in measurements[0]]
+if present and len(present) != len(names):
+    raise SystemExit('partial counter presence on initial run: %r' % present)
+for measurement in measurements:
+    for name in present:
+        if name not in measurement:
+            raise SystemExit('counter %s missing from an auto-selected run' % name)
+PY
+then
+    pass "auto-selected direct runs collect counters on every measurement when available"
+elif [ "$auto_counter_rc" -eq 1 ] && \
+     printf '%s\n' "$("$BIN" --metrics cpu_cycles --runs 1 'true' 2>&1 >/dev/null)" | \
+     grep -Fq "Check platform support and hardware-counter permissions."; then
+    printf 'skip: hardware counters unavailable during collection; auto-selected counter test skipped\n'
+else
+    fail "auto-selected direct runs collect counters on every measurement when available (exit $auto_counter_rc)"
 fi
 
 if [ "$failures" -gt 0 ]; then

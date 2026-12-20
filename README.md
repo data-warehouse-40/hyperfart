@@ -24,8 +24,10 @@ and compile the test modules and programs with `-fcheck=all`.
 
 ## Usage
 
-Pass each command as one argument. The default is 10 recorded runs, no warmup,
-and direct execution without a shell:
+Pass each command as one argument. By default, hyperfart selects the recorded
+run count automatically with a minimum of 10 runs, an unbounded maximum, and a
+3.0 s minimum benchmarking time; it uses no warmup and direct execution without
+a shell. Use `--runs N` to request an exact count:
 
 ```sh
 ./bin/hyperfart 'sleep 0.05'

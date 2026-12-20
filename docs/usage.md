@@ -18,10 +18,74 @@ Options implemented by later increments are still rejected.
 
 ## Options
 
-- `-r N`, `--runs N`, `--runs=N`, `-rN`, `-r=N`: recorded runs, default 10; N
-  must be at least 1. Repeating the option is a parse error.
 - `-w N`, `--warmup N`, `--warmup=N`, `-wN`, `-w=N`: unrecorded warmup runs,
   default 0; N must be non-negative. Repeating the option is a parse error.
+- `-m N`, `--min-runs N`, `--min-runs=N`, `-mN`, `-m=N`: minimum recorded runs,
+  default 10; N must be at least 1. Repeating the option is a parse error.
+- `-M N`, `--max-runs N`, `--max-runs=N`, `-MN`, `-M=N`: maximum recorded runs,
+  default unbounded; N must be at least 1. Repeating the option is a parse
+  error. `-M X` alone lowers the default minimum to `min(10, X)`.
+- `-r N`, `--runs N`, `--runs=N`, `-rN`, `-r=N`: perform exactly N recorded
+  runs; N must be at least 1. `-r` conflicts with `-m` and `-M` at parse time
+  with exit 2 and the reference conflict wording; `-r N` sets the minimum and
+  maximum both to N. Repeating the option is a parse error. Without `-r`,
+  hyperfart selects the recorded run count automatically with the bounds below.
+  The low-run warning is printed only for explicit `-r N` with N below 10; it
+  is not printed for automatic selection or for bounded `-m`/`-M` selections.
+- Run bounds: `-m M` alone keeps the maximum unbounded; `-m M` and `-M X` are
+  accepted when `min <= max`; `min > max` exits 1 after parsing with `Error:
+  Conflicting requirements for the number of runs (empty range, min is larger
+  than max)`. With no `-r`, `-m`, or `-M`, the minimum is 10 and the maximum is
+  unbounded. Warmup runs are excluded from recorded counts and from automatic
+  selection.
+- Automatic selection follows hyperfine 2.0.0 (`src/benchmark/mod.rs` at the
+  pinned commit). After warmups, hyperfart runs the initial recorded run at
+  iteration `0`, with its preparation and conclusion, and records it as
+  measurement 0. It measures the preparation and conclusion wall times as
+  `wall + executor overhead` and computes
+  `floor(min_benchmarking_time / (initial_wall + executor_overhead +
+  preparation_overhead + conclusion_overhead))`. For shell mode the calibrated
+  shell startup time is the executor overhead and preparation/conclusion wall
+  times keep the shell adjustment; for direct mode executor overhead is zero;
+  for debug mode a custom `--shell sleep <seconds>` value is the executor
+  overhead. The count is `clamp(max(ratio, min), max)` and the remaining
+  `count - 1` recorded runs use iterations `1..count-1`. A ratio that is
+  negative, NaN, or infinite uses the reference float-to-integer saturation
+  behavior; use `-M` with edge `--min-benchmarking-time` values to keep runs
+  bounded. The selected count applies to statistics, confidence intervals,
+  Cohen's d, outliers, the report, and all exports.
+- Hidden `--min-benchmarking-time <seconds>`, `--min-benchmarking-time=<seconds>`:
+  minimum benchmarking time in seconds, default 3.0. The option is hidden from
+  help. Accepts separate and equals forms; missing or repeated values exit 2
+  with the reference diagnostics. The value is parsed as a floating-point
+  literal with the reference `Error: Could not read numeric floating point
+  argument to '--min-benchmarking-time': <reason>` (exit 1); empty input uses
+  `cannot parse float from empty string` and malformed input uses
+  `invalid float literal`. Negative values, zero, NaN, and infinity are
+  accepted as parsed, with no additional validation, and follow the formula's
+  float-to-integer behavior: negative and NaN become zero and infinity
+  saturates before min/max clamping.
+- Hidden `--debug-mode`: boolean mock-executor flag, hidden from help and
+  rejected with exit 2 when given a value or repeated. It conflicts with `-S`
+  and `-N` as parse errors (exit 2) with the reference conflict wording, and
+  does not conflict with a custom `--shell`. In debug mode every benchmark and
+  lifecycle command must be of the form `sleep <seconds>` (the reference trims
+  repeated leading `sleep ` prefixes and parses the remainder as a float). No
+  child process is launched, no calibration runs or child input/output files
+  are opened, and no hardware counters are collected. Each mock measurement has
+  wall time equal to the parsed `<seconds>`, CPU/user/system times 0, peak
+  memory 0 bytes present, exit code 0, and no counter fields. Output file
+  policies do not create or truncate child output files; configured export
+  files are still created and truncated during option handling. Pre-run metric
+  availability checks are skipped as in the reference mock executor, while the
+  post-collection explicit-counter check still fails with `Metric '<name>' is
+  unavailable for '<command>'. Check platform support and hardware-counter
+  permissions.` `--metrics all` treats debug with a custom `--shell` as
+  shell-enabled (five base metrics) and debug without `--shell` as direct (ten
+  metrics on Linux), then omits counters absent from all results. Invalid
+  non-`sleep` commands or invalid custom `--shell` overhead strings exit 1 with
+  an `Error: Invalid --debug-mode ...` diagnostic; the reference panics with
+  exit 101 on those invalid inputs.
 - `-n NAME`, `--command-name NAME`, `--command-name=NAME`, `-nNAME`,
   `-n=NAME`: repeatable benchmark name. NAME may be empty and may contain
   parameter placeholders. With parameter options, one name applies to every
@@ -146,10 +210,13 @@ Options implemented by later increments are still rejected.
   `--metrics all` filters by platform and execution mode and sets the
   skip-unavailable behavior: direct Linux selects all ten metrics, shell mode
   selects the five time and memory metrics, and direct macOS selects the five
-  time and memory metrics plus `cpu_cycles` and `instructions`. Linux direct
-  runs attempt all five counters for every recorded run even when the selected
-  metrics are only time and memory, because JSON includes all collected
-  metrics. If hardware permissions or hardware support prevent a counter from
+  time and memory metrics plus `cpu_cycles` and `instructions`. Hidden
+  `--debug-mode` with a custom `--shell` uses shell-enabled filtering; debug
+  without `--shell` uses direct filtering, and absent counters are omitted
+  after mock measurements. Linux direct runs attempt all five counters for
+  every recorded run, including the initial and auto-selected recorded runs,
+  even when the selected metrics are only time and memory, because JSON
+  includes all collected metrics. If hardware permissions or hardware support prevent a counter from
   being collected, an explicit selection exits 1 immediately after the first
   recorded run with `Metric '<name>' is unavailable for '<command line>'.
   Check platform support and hardware-counter permissions.` Under
@@ -255,8 +322,9 @@ pointer is resolved with `dlsym(RTLD_DEFAULT, "environ")` on Linux/glibc and
 `_NSGetEnviron()` on macOS.
 See [measurement](measurement.md) for the timer bracket and shell calibration.
 Hardware counters are collected only around recorded direct-mode benchmark
-launches: warmup runs, prepare, setup, conclude, cleanup, shell calibration,
-and shell-mode benchmarks do not collect counters. Linux uses
+launches, including the initial run and every auto-selected recorded run:
+warmup runs, prepare, setup, conclude, cleanup, shell calibration, shell-mode
+benchmarks, and debug-mode mock runs do not collect counters. Linux uses
 `perf_event_open` with five hardware events grouped under one leader and read
 raw 64-bit counts after `wait4`; macOS uses `waitid` with `WNOWAIT` and
 `proc_pid_rusage` before `wait4` and reports only nonzero cycle and instruction
@@ -397,8 +465,10 @@ recorded runs and before cleanup, so a failure in a later command or in cleanup
 leaves earlier reports printed. Configured export files are created and
 truncated during option handling, so a failure before the final write leaves
 them empty; a guard failure creates none. See `--ignore-failure` above for
-accepted benchmark failures. The low-run warning for fewer than 10 recorded runs
-and the ignored-failure warning wording remain as they are in hyperfart; the
-reference warning policy is scheduled for the report increment. Unavailable explicit counters fail after the first recorded run with the
-counter permission diagnostic and exit 1. Export failures are described in
-[output](output.md#export).
+accepted benchmark failures. The low-run warning applies only to explicit
+`-r N` with N below 10 before calibration; automatic selection and bounded
+`-m`/`-M` selections do not print it. The ignored-failure warning wording
+remains as in hyperfart; the reference warning policy is scheduled for the
+report increment. Unavailable explicit counters fail after the first recorded
+run with the counter permission diagnostic and exit 1. Export failures are
+described in [output](output.md#export).

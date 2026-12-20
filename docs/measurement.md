@@ -76,14 +76,17 @@ The console report adds these primary-metric statistics:
   memory for `memory_peak_resident`. It is `N/A` when either sample has fewer
   than 2 runs or pooled variance is zero. The first command has no effect line.
 
-When `--runs` is below 10, hyperfart prints one warning on stderr after
-help/version handling and the shell-syntax guard, before calibration or runs:
+When `--runs N` is given explicitly with N below 10, hyperfart prints one
+warning on stderr after help/version handling and the shell-syntax guard, before
+calibration or runs:
 `hyperfart: warning: only <N> recorded run; outlier detection may be unreliable
 below 10 runs`, with `recorded runs` for N other than 1. The warning changes
 neither output data nor exit status. Help, version, usage errors, and guard
-failures do not print it. The threshold is tool policy, matching the default
-run count and providing a conservative minimum for the median/MAD count; it is
-not a universal statistical law.
+failures do not print it. The warning is printed only for explicit `--runs N`
+below 10, not for automatic selection or for bounded `--min-runs`/`--max-runs`
+selections. The threshold is tool policy, matching the default minimum run
+count and providing a conservative minimum for the median/MAD count; it is not
+a universal statistical law.
 
 The historical scoreboard comparison rule declares a difference only when
 trial ranges do not overlap, the median difference exceeds both spreads, and
