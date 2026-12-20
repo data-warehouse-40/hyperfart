@@ -6,7 +6,7 @@ module report_mod
                          metric_selection_t, metric_is_memory, metric_is_counter, &
                          metric_selection_symbol, select_metric_unit, &
                          metric_unit_scale_for, format_fixed, format_metric_value, &
-                         format_change_value, format_factor_value
+                         format_change_value, format_factor_value, integer_to_text
   implicit none
   private
   public :: command_result_t, env_pair_t, print_result, print_results, &
@@ -428,9 +428,9 @@ contains
     end do
 
     text = ''
-    text = text // ansi_wrap('Benchmark ' // int_text(result_index), '1', color_flag) // &
+    text = text // ansi_wrap('Benchmark ' // integer_to_text(result_index), '1', color_flag) // &
          ': ' // ansi_wrap(display_name, '1;37', color_flag) // ' ' // &
-         ansi_wrap('(' // int_text(run_count) // ' ' // &
+         ansi_wrap('(' // integer_to_text(run_count) // ' ' // &
               run_suffix(run_count) // ')', '2', color_flag) // &
          achar(10)
 
@@ -509,7 +509,7 @@ contains
        if (.not. result_metric_complete(result, metric)) cycle
        if (len(list_text) > 0) list_text = list_text // ', '
        list_text = list_text // metric_label(metric) // ' ' // &
-            int_text(result%metrics(metric)%outliers)
+            integer_to_text(result%metrics(metric)%outliers)
     end do
     text = text // 'Outliers: ' // list_text // achar(10)
 
@@ -565,15 +565,6 @@ contains
        if (code < 128 .or. code >= 192) count = count + 1
     end do
   end function utf8_length
-
-  pure function int_text(value) result(text)
-    integer, intent(in) :: value
-    character(len=:), allocatable :: text
-    character(len=32) :: buffer
-
-    write(buffer, '(I0)') value
-    text = trim(buffer)
-  end function int_text
 
   pure function ansi_wrap(text, code, enabled) result(styled)
     character(len=*), intent(in) :: text, code

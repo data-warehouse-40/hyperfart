@@ -12,7 +12,7 @@ module export_mod
                          metric_label, metric_json_unit, metric_is_counter, &
                          metric_selection_symbol, metric_scaled_value, select_metric_unit, &
                          is_zero, format_metric_value, format_change_value, &
-                         format_factor_value
+                         format_factor_value, integer_to_text
   use parameters_mod, only: parameter_value_t, sorted_parameter_order
   use string_builder_mod, only: string_builder_t, sb_init, sb_reset, &
                                 sb_append, sb_append_char, sb_to_string
@@ -147,24 +147,6 @@ contains
     epoch = int(c_time(c_null_ptr), int64)
   end function current_epoch
 
-  pure function int_to_str(value) result(text)
-    integer, intent(in) :: value
-    character(len=:), allocatable :: text
-    character(len=32) :: buffer
-
-    write(buffer, '(I0)') value
-    text = trim(buffer)
-  end function int_to_str
-
-  pure function int64_to_str(value) result(text)
-    integer(int64), intent(in) :: value
-    character(len=:), allocatable :: text
-    character(len=32) :: buffer
-
-    write(buffer, '(I0)') value
-    text = trim(buffer)
-  end function int64_to_str
-
   function errno_text(err) result(text)
     integer, intent(in) :: err
     character(len=:), allocatable :: text
@@ -281,7 +263,7 @@ contains
     character(len=:), allocatable :: text
 
     text = "Could not create export file '" // path // "': " // errno_text(err) // &
-           ' (os error ' // int_to_str(err) // ')'
+           ' (os error ' // integer_to_text(err) // ')'
   end function create_error_message
 
   function write_error_message(path, err) result(text)
@@ -290,7 +272,7 @@ contains
     character(len=:), allocatable :: text
 
     text = "Failed to export results to '" // path // "': " // errno_text(err) // &
-           ' (os error ' // int_to_str(err) // ')'
+           ' (os error ' // integer_to_text(err) // ')'
   end function write_error_message
 
   pure function same_real(a, b) result(equal)
@@ -436,7 +418,7 @@ contains
 
     formatted = ''
     do p = 1, 17
-       fmt = '(ES40.' // int_to_str(p - 1) // 'E3)'
+       fmt = '(ES40.' // integer_to_text(p - 1) // 'E3)'
        write(buffer, fmt) magnitude
        formatted = trim(adjustl(buffer))
        read(formatted, *, iostat=ios) parsed
@@ -509,9 +491,9 @@ contains
           mantissa = digits(1:1) // '.' // digits(2:)
        end if
        if (exp10 >= 0) then
-          text = sign_prefix // mantissa // 'e+' // int_to_str(exp10)
+          text = sign_prefix // mantissa // 'e+' // integer_to_text(exp10)
        else
-          text = sign_prefix // mantissa // 'e-' // int_to_str(-exp10)
+          text = sign_prefix // mantissa // 'e-' // integer_to_text(-exp10)
        end if
        return
     end if
@@ -684,7 +666,7 @@ contains
     character(len=:), allocatable :: text
     character(len=:), allocatable :: unit_symbol, mean_cell, stddev_cell
     character(len=:), allocatable :: change_cell, factor_cell, display_command
-    character(len=:), allocatable :: escaped, command_cell, label
+    character(len=:), allocatable :: escaped, command_cell, label, mean_header
     character(len=:), allocatable :: nl
     type(string_builder_t) :: builder
     real(real64) :: unit_source
@@ -716,22 +698,21 @@ contains
        call select_metric_unit(primary_metric, unit_source, unit_symbol)
     end if
     label = metric_label(primary_metric)
+    mean_header = 'Mean ' // label // ' [' // unit_symbol // ']'
 
     call sb_init(builder)
     if (style == 1) then
-       call sb_append(builder, '| Command | Mean ' // label // ' [' // &
-            unit_symbol // '] | Change | Factor |' // nl)
+       call sb_append(builder, '| Command | ' // mean_header // ' | Change | Factor |' // nl)
        call sb_append(builder, '|:---|---:|---:|:---|' // nl)
     else if (style == 2) then
        call sb_append(builder, '[cols="<,>,>,<"]' // nl)
        call sb_append(builder, '|===' // nl)
        call sb_append(builder, '| Command' // nl)
-       call sb_append(builder, '| Mean ' // label // ' [' // unit_symbol // ']' // nl)
+       call sb_append(builder, '| ' // mean_header // nl)
        call sb_append(builder, '| Change' // nl)
        call sb_append(builder, '| Factor' // nl)
     else
-       call sb_append(builder, '| Command  |  Mean ' // label // ' [' // &
-            unit_symbol // '] |  Change |  Factor |' // nl)
+       call sb_append(builder, '| Command  |  ' // mean_header // ' |  Change |  Factor |' // nl)
        call sb_append(builder, '|--+--+--+--|' // nl)
     end if
 
@@ -785,8 +766,9 @@ contains
     text = sb_to_string(builder)
   end function format_markup_impl
 
-  function format_markdown(results, primary, primary_unit, status, message) result(text)
+  function format_markup(results, style, primary, primary_unit, status, message) result(text)
     type(command_result_t), intent(in) :: results(:)
+    integer, intent(in) :: style
     integer, intent(in), optional :: primary
     character(len=*), intent(in), optional :: primary_unit
     integer, intent(out), optional :: status
@@ -808,9 +790,20 @@ contains
           unit_input = primary_unit
        end if
     end if
-    text = format_markup_impl(results, 1, primary_metric, use_unit, unit_input, st, msg)
+    text = format_markup_impl(results, style, primary_metric, use_unit, unit_input, st, msg)
     if (present(status)) status = st
     if (present(message)) message = msg
+  end function format_markup
+
+  function format_markdown(results, primary, primary_unit, status, message) result(text)
+    type(command_result_t), intent(in) :: results(:)
+    integer, intent(in), optional :: primary
+    character(len=*), intent(in), optional :: primary_unit
+    integer, intent(out), optional :: status
+    character(len=:), allocatable, intent(out), optional :: message
+    character(len=:), allocatable :: text
+
+    text = format_markup(results, 1, primary, primary_unit, status, message)
   end function format_markdown
 
   function format_asciidoc(results, primary, primary_unit, status, message) result(text)
@@ -819,26 +812,9 @@ contains
     character(len=*), intent(in), optional :: primary_unit
     integer, intent(out), optional :: status
     character(len=:), allocatable, intent(out), optional :: message
-    character(len=:), allocatable :: text, msg, unit_input
-    integer :: primary_metric, st
-    logical :: use_unit
+    character(len=:), allocatable :: text
 
-    if (present(primary)) then
-       primary_metric = primary
-    else
-       primary_metric = metric_wall_clock
-    end if
-    use_unit = .false.
-    unit_input = ''
-    if (present(primary_unit)) then
-       if (len(primary_unit) > 0) then
-          use_unit = .true.
-          unit_input = primary_unit
-       end if
-    end if
-    text = format_markup_impl(results, 2, primary_metric, use_unit, unit_input, st, msg)
-    if (present(status)) status = st
-    if (present(message)) message = msg
+    text = format_markup(results, 2, primary, primary_unit, status, message)
   end function format_asciidoc
 
   function format_orgmode(results, primary, primary_unit, status, message) result(text)
@@ -847,26 +823,9 @@ contains
     character(len=*), intent(in), optional :: primary_unit
     integer, intent(out), optional :: status
     character(len=:), allocatable, intent(out), optional :: message
-    character(len=:), allocatable :: text, msg, unit_input
-    integer :: primary_metric, st
-    logical :: use_unit
+    character(len=:), allocatable :: text
 
-    if (present(primary)) then
-       primary_metric = primary
-    else
-       primary_metric = metric_wall_clock
-    end if
-    use_unit = .false.
-    unit_input = ''
-    if (present(primary_unit)) then
-       if (len(primary_unit) > 0) then
-          use_unit = .true.
-          unit_input = primary_unit
-       end if
-    end if
-    text = format_markup_impl(results, 3, primary_metric, use_unit, unit_input, st, msg)
-    if (present(status)) status = st
-    if (present(message)) message = msg
+    text = format_markup(results, 3, primary, primary_unit, status, message)
   end function format_orgmode
 
   pure function format_csv(results, metrics) result(text)
@@ -1061,7 +1020,7 @@ contains
 
     if (allocated(result%exit_codes)) then
        if (index <= size(result%exit_codes)) then
-          text = int_to_str(result%exit_codes(index))
+          text = integer_to_text(result%exit_codes(index))
        else
           text = '0'
        end if
@@ -1089,7 +1048,7 @@ contains
           call sb_append(builder, '          "' // metric_name(metric) // '": {')
           call sb_append_char(builder, achar(10))
           call sb_append(builder, '            "value": ')
-          call sb_append(builder, int64_to_str(result_counter_value(result, metric, index)))
+          call sb_append(builder, integer_to_text(result_counter_value(result, metric, index)))
           call sb_append_char(builder, achar(10))
           call sb_append(builder, '          },')
           call sb_append_char(builder, achar(10))
@@ -1182,7 +1141,7 @@ contains
           call sb_append_char(builder, achar(10))
        end if
        call sb_append(builder, '          "count": ')
-       call sb_append(builder, int_to_str(count))
+       call sb_append(builder, integer_to_text(count))
        call sb_append(builder, ',')
        call sb_append_char(builder, achar(10))
        call sb_append(builder, '          "mean": ')
@@ -1464,33 +1423,10 @@ contains
     character(len=:), allocatable, intent(out) :: message
     integer, intent(in), optional :: primary
     character(len=*), intent(in), optional :: primary_unit
-    character(len=:), allocatable :: text, fmt_message, unit_value
-    integer :: primary_metric, fmt_status
-    logical :: use_unit
+    character(len=:), allocatable :: text, fmt_message
+    integer :: fmt_status
 
-    if (present(primary)) then
-       primary_metric = primary
-    else
-       primary_metric = metric_wall_clock
-    end if
-    use_unit = .false.
-    unit_value = ''
-    if (present(primary_unit)) then
-       if (len(primary_unit) > 0) then
-          use_unit = .true.
-          unit_value = primary_unit
-       end if
-    end if
-    if (style == 1) then
-       text = format_markup_impl(results, 1, primary_metric, use_unit, unit_value, &
-                                 fmt_status, fmt_message)
-    else if (style == 2) then
-       text = format_markup_impl(results, 2, primary_metric, use_unit, unit_value, &
-                                 fmt_status, fmt_message)
-    else
-       text = format_markup_impl(results, 3, primary_metric, use_unit, unit_value, &
-                                 fmt_status, fmt_message)
-    end if
+    text = format_markup(results, style, primary, primary_unit, fmt_status, fmt_message)
     if (fmt_status /= 0) then
        status_code = fmt_status
        message = fmt_message

@@ -1351,15 +1351,42 @@ status, or platform behavior; the differential status split remains 307 probes
 with 220 match, 83 diverge, 4 unavailable, and 0 nondeterministic. No
 performance or size claim is made.
 
+The second code-overhaul increment deduplicates export markup wrappers and
+integer formatting. In `src/export.f90`, `format_markdown`, `format_asciidoc`,
+and `format_orgmode` keep their public signatures and call one internal
+`format_markup` helper for optional primary and primary-unit normalization,
+`format_markup_impl` dispatch, and optional status and message propagation.
+`write_markup_export` passes the supplied style to `format_markup` instead of
+repeating one `format_markup_impl` call per style, and the public
+`write_*_export` wrappers keep their signatures. `format_markup_impl` keeps the
+format-specific header and row branches explicit; only the shared
+`Mean <label> [<unit>]` header text is built once.
+
+`src/metrics.f90` is the canonical owner of the integer conversion generic
+`integer_to_text`, with default-integer and `integer(int64)` specific procedures
+that share one `(I0)` write and `trim` conversion. `src/export.f90`,
+`src/report.f90`, and `src/main.f90` call `integer_to_text`; the local
+`int_to_str`, `int64_to_str`, and `int_text` helpers are removed.
+`src/parameters.f90` keeps its local `integer_to_text` because importing
+`metrics_mod` there requires a Makefile dependency change; this duplicate is
+tracked below.
+
+Markdown, AsciiDoc, and org-mode output bytes, JSON and CSV output bytes,
+console report bytes, diagnostics, CLI behavior, and differential parity are
+unchanged. Focused `test_metrics` coverage checks zero, positive, negative, and
+`int64` boundary values. The regenerated `bench/differential-linux-x86_64.json`
+records the new candidate size and sha256 and the same differential split of
+307 probes with 220 match, 83 diverge, 4 unavailable, and 0 nondeterministic. No
+performance or size claim is made.
+
 Remaining code-overhaul candidates, in proposed order:
 
-1. Deduplicate export markup wrappers in `src/export.f90` (Markdown, AsciiDoc,
-   and org-mode table row assembly).
-2. Consolidate integer/string formatting (`int_to_str` and `int_text`) and
-   C/POSIX bindings (`errno_text`, syscall wrappers, CLI `c_access`, and
-   terminal helpers in `src/spawn_actions.c` and `src/posix.f90`).
-3. Decompose the monolithic `parse_cli` in `src/cli.f90`.
-4. Decompose the `render_report` body in `src/report.f90` and the benchmark
+1. Consolidate C/POSIX bindings (`errno_text`, syscall wrappers, CLI `c_access`,
+   and terminal helpers in `src/spawn_actions.c` and `src/posix.f90`). The local
+   `integer_to_text` in `src/parameters.f90` remains a duplicate until a
+   dependency update for `metrics_mod` is accepted.
+2. Decompose the monolithic `parse_cli` in `src/cli.f90`.
+3. Decompose the `render_report` body in `src/report.f90` and the benchmark
    loop in `src/main.f90`.
 
 ## Documentation and project-statement increment
@@ -1662,9 +1689,9 @@ Remaining goal phases, in proposed order:
    `bench/baseline-linux-x86_64.py`. Results are measurements under the stated
    conditions; unmeasured size, speed, or memory claims stay goals or
    hypotheses.
-2. **Code-overhaul candidates.** Complete the four remaining items in the
-   [Code overhaul](#code-overhaul) list: export markup wrapper deduplication,
-   integer/string and C/POSIX binding consolidation, `parse_cli` decomposition,
+2. **Code-overhaul candidates.** Complete the three remaining items in the
+   [Code overhaul](#code-overhaul) list: C/POSIX binding consolidation and the
+   remaining `src/parameters.f90` integer duplicate, `parse_cli` decomposition,
    and `render_report` plus main-loop decomposition.
 3. **Verification and CI cleanup.** Review the CI workflow and test gates,
    keep documentation links, anchors, and option lists checked against
@@ -2633,8 +2660,8 @@ files.
 
 Remaining tracked candidates and limits: tool-specific peak RSS measurement
 using a lower-resident spawner or documented external sampling; tool-only CPU
-separation from reaped benchmark children; the four code-overhaul candidates
-listed under [Code overhaul](#code-overhaul); verification and CI cleanup,
+separation from reaped benchmark children; the three remaining code-overhaul
+candidates listed under [Code overhaul](#code-overhaul); verification and CI cleanup,
 including scheduled differential report refreshes; macOS reference parity,
 which remains unprobed because no macOS reference build was run; and
 permission-denied counter probing, which remains unprobed because changing

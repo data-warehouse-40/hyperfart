@@ -20,7 +20,7 @@ program hyperfart
   use metrics_mod, only: metric_count, metric_wall_clock, metric_cpu, metric_user, &
                          metric_system, metric_memory_peak_resident, metric_cpu_cycles, &
                          metric_branch_misses, metric_selection_t, &
-                         check_metric_availability
+                         check_metric_availability, integer_to_text
   use report_mod, only: command_result_t, env_pair_t, render_report, &
                         write_report_text, warning_fast_shell_message, &
                         warning_ignored_failure_message, &
@@ -988,7 +988,7 @@ contains
     if (child_signaled_in) then
        cause = 'was terminated by a signal'
     else
-       cause = 'terminated with non-zero exit code ' // int_text(child_code)
+       cause = 'terminated with non-zero exit code ' // integer_to_text(child_code)
     end if
     inner = "Command '" // command_text // "' " // cause // ' in ' // when_phrase // &
          ". Use the '--show-output' option to debug what went wrong. Append ' || true' " // &
@@ -1062,7 +1062,7 @@ contains
     if (child_signaled_in) then
        cause = 'was terminated by a signal'
     else
-       cause = 'terminated with non-zero exit code ' // int_text(child_code)
+       cause = 'terminated with non-zero exit code ' // integer_to_text(child_code)
     end if
     select case (opts%failure_mode)
     case (failure_mode_all_nonzero)
@@ -1096,7 +1096,7 @@ contains
     if (index == 0) then
        text = 'the first warmup run'
     else
-       text = 'warmup iteration ' // int_text(index)
+       text = 'warmup iteration ' // integer_to_text(index)
     end if
   end function warmup_when
 
@@ -1106,17 +1106,9 @@ contains
     if (index == 0) then
        text = 'the first benchmark run'
     else
-       text = 'benchmark iteration ' // int_text(index)
+       text = 'benchmark iteration ' // integer_to_text(index)
     end if
   end function benchmark_when
-
-  pure function int_text(value) result(text)
-    integer, intent(in) :: value
-    character(len=:), allocatable :: text
-    character(len=32) :: buffer
-    write(buffer, '(I0)') value
-    text = trim(buffer)
-  end function int_text
 
   pure function failure_code_listed(code, codes) result(listed)
     integer, intent(in) :: code, codes(:)
