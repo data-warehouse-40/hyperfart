@@ -52,8 +52,19 @@ Block headings use `Wall Time`, `CPU Time`, `User Time`, `System Time`, or
 `Memory Peak Resident`, followed by the selected unit symbol in brackets. With
 no suffix, time uses `s` and memory uses `B`. Time values print six decimal
 places in the selected unit. Memory values in `B` are rounded to whole bytes;
-other memory units print three decimal places. Confidence interval bounds use
-the primary metric's unit and precision. Outliers are counted per metric.
+other memory units print three decimal places.
+
+Counter blocks use `CPU cycles`, `Instructions`, `Cache references`,
+`Cache misses`, and `Branch misses`. With no explicit counter suffix, the
+report selects the largest counter unit whose scale does not exceed the
+absolute mean (`B`, `M`, `k`, or `count`); zero selects `count`. Counter values
+print one decimal place in the selected unit, and an explicit suffix divides by
+its scale and prints its symbol. Confidence interval bounds use the primary
+metric's unit and precision. Outliers are counted per metric. When a counter is
+incomplete under `--metrics all`, its block is omitted. An explicit unavailable
+counter fails after the first recorded run before the report is printed. The
+block layout, confidence interval, Cohen's d, and outlier lines remain
+hyperfart's layout; the reference table layout remains for increment 5.
 
 The `Command:` line uses the display name, including a substituted command
 name, an environment prefix when no explicit name was given, and the
@@ -100,14 +111,14 @@ output.
 
 `metadata.start_time` records the session start, captured after option parsing
 and the shell-syntax guard and before shell calibration or any benchmark run;
-it is not the export write time. The formats follow hyperfine 2.0.0 for the five
-CPU and memory metrics (commit `c5161524980522320c7d3425e714cc0965a869a5`,
-`src/metric.rs`, `src/export/*`), with the divergences recorded in
-[compatibility](compatibility.md): `hyperfart_version` metadata identity,
-hardware counter fields, JSON summary ordering, numeric notation, and Markdown
-metric labels remain for later increments. The start-time capture point matches
-hyperfine 2.0.0, which builds metadata before the scheduler runs
-(`src/export/json/metadata.rs:11-19`).
+it is not the export write time. The formats follow hyperfine 2.0.0 for the ten
+metrics and counter fields (commit
+`c5161524980522320c7d3425e714cc0965a869a5`, `src/metric.rs`, `src/export/*`),
+with the divergences recorded in [compatibility](compatibility.md):
+`hyperfart_version` metadata identity, JSON summary ordering, numeric export
+notation, and Markdown metric labels remain for later increments. The
+start-time capture point matches hyperfine 2.0.0, which builds metadata before
+the scheduler runs (`src/export/json/metadata.rs:11-19`).
 
 ### JSON
 
@@ -117,8 +128,11 @@ name (`time_wall_clock` by default). Metadata contains `hyperfart_version`
 (`0.1.0`), `start_time` as a UTC RFC 3339 timestamp with seconds, and `platform`
 with `os` and `architecture` from `uname`.
 
-JSON includes all five metrics regardless of `--metrics` selection and uses
-canonical seconds and bytes. Each result contains:
+JSON includes all collected metrics regardless of `--metrics` selection. Direct
+Linux runs collect the five time and memory metrics plus the five hardware
+counters when hardware permissions allow; shell runs collect the five time and
+memory metrics; macOS direct runs report `cpu_cycles` and `instructions` when
+the system returns nonzero values. Each result contains:
 
 - `command`, the substituted command line; `name` follows only when the base
   display name differs from the command line. The base name is the substituted
@@ -129,18 +143,27 @@ canonical seconds and bytes. Each result contains:
   overrides.
 - `measurements`, one entry per recorded run in order. Each has
   `time_wall_clock`, `time_cpu`, `time_user`, `time_system`, and
-  `memory_peak_resident` in that order, plus `exit_code`. Exit codes are
-  numeric; a signal termination records `128 + signal`, matching hyperfine
-  2.0.0 (`src/util/exit_code.rs`). Time metrics are `{value: seconds, unit:
-  "second"}` and memory is `{value: bytes, unit: "byte"}`.
+  `memory_peak_resident` in that order, then any collected counters in the
+  order `cpu_cycles`, `instructions`, `cache_references`, `cache_misses`,
+  `branch_misses`, plus `exit_code`. Exit codes are numeric; a signal
+  termination records `128 + signal`, matching hyperfine 2.0.0
+  (`src/util/exit_code.rs`). Time metrics are `{value: seconds, unit:
+  "second"}` and memory is `{value: bytes, unit: "byte"}`. Counter entries are
+  `{"value": <integer>}` with no `unit`; the measurement value is an integer
+  literal, not scientific notation, and an absent counter is omitted for that
+  run.
 - `parameters` when non-empty, an object with sorted parameter names and
   `{"value": "<string>"}` for each.
 - `environment` when non-empty, an object of substituted `--env` assignments
   sorted by name. It is omitted when there are no overrides and appears after
   `parameters` (when present) and before `summary`.
-- `summary`, containing the same five metrics in the same order, each with
-  `unit`, `count`, `mean`, `stddev`, `median`, `min`, and `max`. `stddev` is
-  null when count is 1.
+- `summary`, containing the five base metrics in the same order followed by
+  each counter that is present in every recorded run. Base metric entries have
+  `unit`, `count`, `mean`, `stddev`, `median`, `min`, and `max`. Counter summary
+  entries omit `unit` and have `count`, `mean`, `stddev`, `median`, `min`, and
+  `max`. `stddev` is null when count is 1. Summary ordering remains hyperfart's
+  measurement order rather than hyperfine's alphabetical key order, and
+  summary statistics keep the existing scientific notation until increment 3b.
 
 The file uses two-space indentation, LF line endings, and a final newline.
 
@@ -153,7 +176,13 @@ one was given (with no environment prefix), otherwise the substituted
 environment-prefixed command line when `--env` overrides exist, or the
 substituted command line. It never includes the unused-parameter suffix. A unit
 suffix selects the symbol and divides numeric values by its scale at full
-real64 round-trip precision; without a suffix the units are `s` and `B`.
+real64 round-trip precision; without a suffix the units are `s` for time, `B`
+for memory, and `count` for counters. A selected metric that is unavailable in
+every result (`--metrics all` with skipped counters) is omitted from the
+header and rows. A metric available in at least one result stays in the header;
+a command missing that metric keeps its unit field and emits empty statistic
+fields. CSV counter columns follow the same `_unit` through `_max` layout in
+selection order.
 
 The default header matches hyperfine 2.0.0's default wall-clock plus memory
 header:
@@ -180,14 +209,19 @@ backtick delimiter one longer than the longest backtick run in the command.
 An explicit primary-metric unit is used when given. Otherwise the first nonzero
 primary mean selects the largest unit whose scale does not exceed its absolute
 value: `ns`, `µs`, `ms`, `s`, `min`, or `h` for time; `B`, `KiB`, `MiB`, `GiB`,
-or `TiB` for memory. Values below the smallest scale use `ns` or `B`; a zero
-list uses `s` or `B`, respectively. Values are divided by the unit scale and
-print three decimal places for `s`, one decimal place otherwise. Standard
-deviation is omitted when count is 1.
+or `TiB` for memory; `count`, `k`, `M`, or `B` for counters. Values below the
+smallest scale use `ns`, `B`, or `count`; a zero list uses `s`, `B`, or
+`count`, respectively. Values are divided by the unit scale and print three
+decimal places for `s`, one decimal place otherwise. Standard deviation is
+omitted when count is 1. Counter labels use the counter labels listed above.
+If the primary metric is unavailable in a result, the reference Markdown
+export fails with `Metric '<name>' is unavailable for '<name>'`; CLI execution
+rejects explicit unavailable counters after collection and `--metrics all`
+uses wall time as primary, so this path is not reached through normal CLI use.
 
 For commands after the first, Change is `100 * (mean / reference_mean - 1)` as
 a signed one-decimal percent, `0.0%` when rounded to zero, or `N/A` when the
 reference mean is zero. Factor is `(N.Nx faster)` or `(N.Nx slower)` for time,
-and `(N.Nx less)` or `(N.Nx more)` for memory, only when the reference mean is
-positive and the ratio is at least 1.3 or at most 0.7. An infinite ratio uses
-`∞`.
+and `(N.Nx less)` or `(N.Nx more)` for memory and counters, only when the
+reference mean is positive and the ratio is at least 1.3 or at most 0.7. An
+infinite ratio uses `∞`.

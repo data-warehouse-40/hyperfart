@@ -38,6 +38,17 @@ output policies, randomized environment offset, environment display names and
 placeholder-based parameter use, export file creation timing, and
 report-before-cleanup ordering as described below.
 
+The increment 4 baseline is commit
+`78feacb1f7d105ae0bfdf5a27568d3ce216ce2d6` (main after the increment 1 squash
+merge `0e63a66036ba39ae40ee6a7f7fc5a6d7681fe43d` and a ledger commit);
+`make clean && make build && make test` exited 0 at that baseline. The baseline
+differential report recorded 184 `match`, 119 `diverge`, 0
+`nondeterministic`, and 4 `unavailable`. Increment 4 adds the ten-metric model,
+hardware-counter parsing and units, platform and shell availability rules,
+`--metrics all` filtering, direct-run counter collection on Linux and source-
+derived macOS paths, per-run raw counter and presence storage, counter report
+and export fields, and the skip-unavailable omission behavior described below.
+
 The direction remains to match parity first and then add scientifically
 grounded capabilities. Hyperfart retains its confidence intervals and Cohen's
 d. Their exact presentation is an open decision, not an opt-in removal.
@@ -124,14 +135,16 @@ status compare the fields listed in each probe's `focus`; variation in other
 recorded fields remains under `unfocused_repeat_differences`. The report
 records this scope in its metadata.
 
-The increment 1 audit result is 307 probes: 184 `match`, 119 `diverge`, 0
-`nondeterministic`, and 4 `unavailable`. The previous increment 3a report
-recorded 160 `match`, 143 `diverge`, 0 `nondeterministic`, and 4 `unavailable`;
-24 probes moved from divergent to matching in increment 1. A repeat full run
-produced the same statuses. The remaining divergences belong to the identity
-substitution, the unchanged warning policy, retained console report layout,
-the deferred intermediate export-write split, later increments, and the
-documented 12-decimal parameter-scan exception.
+The increment 4 audit result is 307 probes: 192 `match`, 111 `diverge`, 0
+`nondeterministic`, and 4 `unavailable`. The previous increment 1 report
+recorded 184 `match`, 119 `diverge`, 0 `nondeterministic`, and 4 `unavailable`;
+8 probes moved from divergent to matching in increment 4 (the five counter CSV
+probes, `metrics_preset_all_raw_csv`, `metrics_shell_explicit_counter`, and
+`metrics_counter_units_csv`). A repeat full run produced the same statuses. The
+remaining divergences belong to the identity substitution, the unchanged
+warning policy, retained console report layout, the deferred intermediate
+export-write split, later increments, JSON metadata/summary ordering and
+numeric notation, and the documented 12-decimal parameter-scan exception.
 
 | Area | Probes | Match | Diverge | Unavailable |
 | --- | ---: | ---: | ---: | ---: |
@@ -141,7 +154,7 @@ documented 12-decimal parameter-scan exception.
 | Iteration environment (`iteration`) | 11 | 11 | 0 | 0 |
 | Lifecycle commands (`lifecycle`) | 15 | 13 | 2 | 0 |
 | Run-count selection and bounds (`runs`) | 14 | 3 | 11 | 0 |
-| Metrics and units (`metrics`) | 36 | 21 | 13 | 2 |
+| Metrics and units (`metrics`) | 36 | 29 | 5 | 2 |
 | Exports (`exports`) | 29 | 11 | 18 | 0 |
 | Report output (`report`) | 20 | 0 | 20 | 0 |
 | Parameters, names, shells, guards (`parameters`, `shells`, `guards`) | 40 | 37 | 3 | 0 |
@@ -225,7 +238,7 @@ statement is limited to the probe condition recorded in the report.
     divergent only on warning policy or program name, detailed below.
   - Both tools record `"exit_code": 137` in `fail_signal_exit_code_json` and
     `fail_ignored_signal_all_exit_code`; those probes still diverge on later
-    JSON metadata and counter fields.
+    JSON metadata, summary ordering, and numeric notation.
 - Child streams and calibration: default child stdin is `/dev/null`
   (`stream_stdin_default`); default stdout and stderr suppression
   (`stream_stdout_suppressed`); `--show-output` inheritance
@@ -268,6 +281,21 @@ statement is limited to the probe condition recorded in the report.
   `metrics_unit_time_multi`, `metrics_unit_memory_B` through
   `metrics_unit_memory_TiB`); automatic time unit in Markdown
   (`metrics_auto_units_markdown`).
+- Hardware counters and availability: all five counters parse in direct Linux
+  mode, CSV columns and units `count`, `k`, `M`, `B` match, `--metrics all`
+  includes all ten direct Linux metrics, and explicit counter selection with a
+  shell exits 1 with the reference diagnostic
+  (`metrics_counter_cpu_cycles`, `metrics_counter_instructions`,
+  `metrics_counter_cache_references`, `metrics_counter_cache_misses`,
+  `metrics_counter_branch_misses`, `metrics_counter_units_csv`,
+  `metrics_preset_all_raw_csv`, `metrics_shell_explicit_counter` now match).
+  JSON counter measurements use integer literals with no unit and summary
+  counter entries omit unit, but the whole-file JSON probes remain divergent
+  on metadata key/version, summary ordering, and numeric notation
+  (`metrics_preset_default_json`, `metrics_preset_time_json`,
+  `metrics_counter_json_shape`, `metrics_json_environment`). macOS counter
+  availability and permission-denied collection remain source-derived or
+  unprobed.
 - Exports: CSV headers, rows, parameter order, quoting, overwrite/truncation,
   and selected units (`export_csv_basic`, `export_csv_parameters_order`,
   `export_csv_quoting`, `export_csv_truncate_overwrite`,
@@ -392,11 +420,11 @@ Remaining divergences in this area are:
   failures (`shell_missing_executable_calibration`,
   `cli_ignore_failure_out_of_range_code`, `fail_ignored_all_warning`). This is
   the unchanged warning policy assigned to increment 5.
-- JSON metadata, hardware counters, summary ordering, and numeric notation keep
+- JSON metadata, summary ordering, and numeric notation keep
   `fail_signal_exit_code_json` and `fail_ignored_signal_all_exit_code`
   divergent even though both tools record `"exit_code": 137` for SIGKILL and
   hyperfart records `128 + signal` in stored codes; those fields belong to
-  increments 3b and 4.
+  increment 3b.
 
 ### Child streams
 
@@ -476,31 +504,32 @@ rejects the options (`runs_auto_default_debug`,
 
 ### Metrics and units
 
-Base time and memory metric CSV structure and unit scaling match. Divergences:
+Base time, memory, and counter CSV structure and unit scaling match. Resolved
+divergences are the five counter metric names and units, `--metrics all` direct
+counter inclusion, explicit counter shell rejection, and counter units
+(`metrics_counter_cpu_cycles` through `metrics_counter_branch_misses`,
+`metrics_counter_units_csv`, `metrics_preset_all_raw_csv`,
+`metrics_shell_explicit_counter`). Remaining divergences:
 
-- Hardware counters: the reference supports `cpu_cycles`, `instructions`,
-  `cache_references`, `cache_misses`, and `branch_misses` with units `count`,
-  `k`, `M`, and `B`; hyperfart rejects these metric names with exit 2
-  (`metrics_counter_cpu_cycles` through `metrics_counter_branch_misses`,
-  `metrics_counter_json_shape`, `metrics_counter_units_csv`). On the audit
-  host all five reference counters are available in direct mode.
-- `--metrics all` in direct mode includes all ten metrics in the reference CSV;
-  hyperfart's `all` includes only the five time and memory metrics
-  (`metrics_preset_all_raw_csv`). In shell mode both filter counters and match
-  (`metrics_preset_all_shell_csv`).
-- Explicit counter selection with a shell is rejected by the reference with
-  exit 1; hyperfart rejects the unknown metric with exit 2 and different
-  wording (`metrics_shell_explicit_counter`).
-- Reference JSON includes collected hardware counters in measurements and
-  summary; hyperfart JSON omits them (`metrics_preset_default_json`,
-  `metrics_preset_time_json`, `metrics_counter_json_shape`,
-  `export_json_basic`). Counter measurement objects have `{"value": integer}`
-  with no unit; counter summary entries also omit `unit`.
+- JSON metadata, summary ordering, and numeric notation: counter measurement
+  objects have `{"value": integer}` with no unit and counter summary entries
+  omit `unit`, matching the reference field shapes, but
+  `metrics_preset_default_json`, `metrics_preset_time_json`,
+  `metrics_counter_json_shape`, and `metrics_json_environment` compare the
+  whole JSON file and remain divergent on `hyperfart_version` metadata,
+  measurement-order versus alphabetical summary keys, and scientific notation
+  for base and summary numbers. Those belong to increment 3b.
 - Markdown memory primary label differs as listed under exports
-  (`metrics_auto_units_memory_markdown`).
+  (`metrics_auto_units_memory_markdown`), owned by increment 5.
 - Permission-denied counter behavior was not probed because it requires
-  changing system settings or a restricted user. macOS cache and branch
-  counter support was not probed because no macOS reference was run.
+  changing system settings or a restricted user. The explicit post-collection
+  diagnostic and skip-unavailable omission are covered by pure tests in
+  `test_metrics.f90` and export tests in `test_export.f90`; the CLI skips
+  collection assertions cleanly when the environment denies counter access.
+- macOS counter support is source-derived: pre-run rules select `cpu_cycles`
+  and `instructions` in direct mode and reject cache and branch counters; the C
+  path compiles and is covered by synthetic macOS mapping tests in
+  `test_spawn_actions.c`, but no macOS reference binary was run.
 
 ### Exports
 
@@ -511,10 +540,10 @@ unit match for tested cases. Divergences:
 
 - JSON metadata and result fields: the reference uses `hyperfine_version`
   with value `2.0.0`; hyperfart uses `hyperfart_version` with value `0.1.0`
-  (`export_json_basic`). The reference adds hardware counters to measurements
-  and summary, sorts summary keys alphabetically, and includes all collected
-  metrics in summary; hyperfart emits the five base metrics in measurement
-  order (`export_json_basic`, `export_json_single_run`,
+  (`export_json_basic`). Both emit collected hardware counters in measurements
+  and complete-counter summary entries, with integer counter measurement values
+  and no counter unit. Hyperfart keeps its measurement-order summary instead of
+  alphabetical summary keys (`export_json_basic`, `export_json_single_run`,
   `export_json_parameters`, `export_json_name`).
 - JSON environment and name: increment 1 emits the sorted `environment` object
   of substituted `--env` assignments (omitted when empty) and `name` when the
@@ -523,12 +552,13 @@ unit match for tested cases. Divergences:
   suffix and Markdown/console use the display name with it. The fields are
   correct and covered by `test_export.f90` and `test/cli_tests.sh`, but
   `export_json_environment` and `metrics_json_environment` remain divergent
-  because they compare the entire JSON file, whose metadata identity, hardware
-  counters, summary ordering, and numeric notation belong to later increments.
+  because they compare the entire JSON file, whose metadata identity, summary
+  ordering, and numeric notation belong to later increments.
 - Numeric notation: reference JSON and CSV emit shortest decimal values or
   integers for whole-valued fields (measured classes `dec`, `int`); hyperfart
-  emits normalized scientific notation (measured class `sci`)
-  (`export_json_notation`, `export_csv_numeric_format`).
+  counter measurement values are integer literals, while time, memory, summary,
+  and CSV statistic fields keep normalized scientific notation (measured class
+  `sci`) (`export_json_notation`, `export_csv_numeric_format`).
 - Export target and formats: the reference supports `--export-asciidoc`,
   `--export-orgmode`, and `-` for stdout (writing the export after the final
   benchmark with a leading blank line). Hyperfart rejects AsciiDoc, org-mode,
@@ -559,11 +589,18 @@ unit match for tested cases. Divergences:
 - Markdown labels: the reference uses `Mean Memory [...]` and `Mean CPU time
   [...]`; hyperfart uses `Mean Memory Peak Resident [...]` and `Mean CPU Time
   [...]` (`export_markdown_memory_primary`, `export_markdown_cpu_primary`,
-  `metrics_auto_units_memory_markdown`).
+  `metrics_auto_units_memory_markdown`). Counter primary labels, automatic
+  count/k/M/B units, and less/more factors follow the reference labels and
+  directions; the label divergence is owned by increment 5.
 
 ### Report output
 
-All 20 report probes diverged. The reference prints one table per benchmark:
+All 20 report probes diverged. Counter blocks now print in the retained block
+layout with the reference counter labels and automatic count/k/M/B units when
+no explicit suffix is selected; unavailable counters are omitted under
+`--metrics all`, and explicit unavailable counters fail before the report. The
+remaining report divergences are layout, headings, labels, `--style`, terminal
+behavior, and warning policy. The reference prints one table per benchmark:
 
 ```text
 Benchmark 1: true (10 runs)
@@ -628,7 +665,7 @@ Increment 3a resolved ignored SIGKILL with specific code `137`
 (`fail_signal_diagnostic`), and JSON signal `exit_code` values (both tools
 record 137 in `fail_signal_exit_code_json` and
 `fail_ignored_signal_all_exit_code`, which still diverge on later JSON
-metadata and counter fields). Remaining divergences:
+metadata, summary ordering, and numeric notation). Remaining divergences:
 
 - Later command failure now prints the earlier report before the later failure;
   `fail_later_command` remains divergent only on the retained console report
@@ -643,17 +680,24 @@ metadata and counter fields). Remaining divergences:
 
 ## Not probed and instrument limits
 
-- macOS behavior was not probed. No macOS host or built macOS reference was
-  reachable from this session; probes `platform_macos_reference_unprobed` and
-  `metrics_cache_references_darwin_unavailable` are marked unavailable. macOS
-  clock, `ru_maxrss` units, `_NSGetEnviron`, and counter availability remain
-  source-derived expectations, not measured parity.
+- macOS behavior was not probed against a built reference. No macOS host or
+  built macOS reference was reachable from this session; probes
+  `platform_macos_reference_unprobed` and
+  `metrics_cache_references_darwin_unavailable` are marked unavailable. The
+  macOS counter path (`cpu_cycles` and `instructions` from `waitid(WNOWAIT)`
+  and `proc_pid_rusage`, zero omission, cache/branch absence) is source-derived
+  from the pinned reference and compile/test-covered on macOS CI, not measured
+  parity. macOS clock, `ru_maxrss` units, and `_NSGetEnviron` remain
+  source-derived expectations.
 - Windows behavior is outside the target and was not probed
   (`platform_windows_reference_unprobed`).
 - Permission-denied hardware counters were not probed
   (`metrics_permission_denied_unprobed`). The host has
   `perf_event_paranoid = 2`; changing it or using a restricted account is
-  outside the audit rules.
+  outside the audit rules. The post-collection explicit diagnostic and
+  skip-unavailable omission are covered by deterministic pure tests and export
+  fixtures, and `test/cli_tests.sh` skips real collection assertions cleanly
+  when access is denied.
 - Timing and memory values are normalized and compared structurally, not by
   exact numeric equality. The audit does not establish equivalence of timing
   or memory measurements between tools.
@@ -670,8 +714,8 @@ metadata and counter fields). Remaining divergences:
 ## Revised dependency order for increments 2–5
 
 Option acceptance lands in the increment that implements the option's
-behavior. Increment 1 is implemented here on top of increment 3a; later
-increments still reject their options until implemented.
+behavior. Increments 3a, 1, and 4 are implemented; later increments still
+reject their options until implemented.
 
 1. **Increment 3a (implemented): CLI parsing, validation, exit policy,
    diagnostics, signals, and parameter edge cases.** Applies reference clap
@@ -682,7 +726,7 @@ increments still reject their options until implemented.
    `128 + signal` handling, whitespace-only command classification, empty and
    duplicate parameter-name behavior, and the documented 12-decimal scan
    exception.
-2. **Increment 1 (implemented here): child I/O, lifecycle ordering,
+2. **Increment 1 (implemented): child I/O, lifecycle ordering,
    environment display, randomized offset, and export creation.** Depends on
    3a parsing rules. Adds `--input`/`--output` parsing and runtime behavior,
    per-launch randomized environment offset, report-before-cleanup ordering,
@@ -693,11 +737,18 @@ increments still reject their options until implemented.
    `-m`/`--min-runs`, `-M`/`--max-runs`, `--min-benchmarking-time`,
    `--debug-mode` (2); `--style` (5); `--export-asciidoc`, `--export-orgmode`,
    and `-` for existing export flags (3b); hardware-counter metric names and
-   units (4).
-3. **Increment 4: metrics and platform availability.** Adds hardware counters,
-   counter units, JSON counter shape, `--metrics all` counter inclusion, and
-   shell availability rules. Moves before increment 2 and 3b because exported
-   JSON summary and measurement schema depend on collected metrics.
+   units (implemented in increment 4).
+3. **Increment 4 (implemented here): metrics and platform availability.** Adds
+   the ten-metric model, hardware-counter names, labels, units, parsing, and
+   automatic units; pre-run availability validation and `--metrics all` shell
+   and platform filtering with skip-unavailable behavior; Linux
+   `perf_event_open` group collection and source-derived macOS
+   `waitid`/`proc_pid_rusage` collection; per-run raw integer counter and
+   presence storage; counter console blocks, CSV columns, Markdown primary
+   output, and JSON integer measurements/summary fields without counter units;
+   explicit post-collection failure and omission of incomplete counters. Moves
+   before increment 2 and 3b because exported JSON summary and measurement
+   schema depend on collected metrics.
 4. **Increment 2: automatic run-count selection and bounds.** Adds
    `-m`/`--min-runs`, `-M`/`--max-runs`, `--min-benchmarking-time`, and hidden
    `--debug-mode` parsing together with adaptive selection behavior; depends
@@ -713,7 +764,7 @@ increments still reject their options until implemented.
 
 ## Settled decisions and open decisions
 
-Settled by the audit, the pin, and increments 3a and 1:
+Settled by the audit, the pin, and increments 3a, 1, and 4:
 
 - The reference is the built pin `c5161524...` from the `v2.0.0` tag
   relationship stated above. `/usr/bin/hyperfine` is not used.
@@ -746,11 +797,10 @@ Settled by the audit, the pin, and increments 3a and 1:
   `-P d 0.123456789012 0.123456789013 -D 0.000000000001` as an explicit
   compatibility exception.
 - Option acceptance lands with the behavior increment. Options still rejected
-  after increment 1: `-m`/`--min-runs`, `-M`/`--max-runs`,
+  after increment 4: `-m`/`--min-runs`, `-M`/`--max-runs`,
   `--min-benchmarking-time`, `--debug-mode` (2); `--style` (5);
-  `--export-asciidoc`, `--export-orgmode`, stdout `-` (3b); hardware-counter
-  metric names and units (4). Hidden `--reference` returns removal guidance
-  with parse-error exit 2.
+  `--export-asciidoc`, `--export-orgmode`, stdout `-` (3b). Hidden `--reference`
+  returns removal guidance with parse-error exit 2.
 
 Decisions settled in increment 1:
 
@@ -787,8 +837,8 @@ Decisions settled in increment 1:
    preserving the retained block layout, CI, Cohen's d, and outlier lines.
 5. **Intermediate export split.** File contents are written once at completion
    in increment 1; rewriting after each completed benchmark, exporter formats,
-   metadata, numeric notation, and summary ordering remain in increment 3b
-   (with JSON metadata/counters fields also depending on increment 4). A failure
+   metadata, numeric notation, and summary ordering remain in increment 3b;
+   counter fields are implemented in increment 4. A failure
    after an earlier command leaves the created export file empty rather than
    partially written until 3b.
 6. **Retained report presentation.** Per-command printing does not change the
@@ -796,16 +846,86 @@ Decisions settled in increment 1:
    lines; the reference table layout, auto units, labels, `--style`, terminal
    layout, and warning policy remain assigned to increment 5.
 
+Decisions settled in increment 4:
+
+1. **Ten-metric model and counter units.** Add all five counters after
+   `memory_peak_resident` in reference order with names `cpu_cycles`,
+   `instructions`, `cache_references`, `cache_misses`, and `branch_misses`,
+   labels `CPU cycles`, `Instructions`, `Cache references`, `Cache misses`,
+   and `Branch misses`, base unit `count`, and units `count`, `k`, `M`, `B`.
+   Time, memory, and counter units reject cross-kind suffixes with the
+   reference `Unit '<unit>' is not valid for metric '<name>'. Expected one
+   of: ...` wording, including `us` normalized to `µs`. Counter factor
+   directions are `less`/`more`; time directions remain `faster`/`slower`.
+2. **Pre-run availability and `--metrics all`.** Availability validation runs
+   after shell selection and metrics parsing, before guard, export creation,
+   and calibration. Counters reject shell mode with
+   `Metric '<name>' is unavailable when a shell is enabled`, unsupported
+   platforms with `Metric '<name>' is unavailable on this platform`, and
+   macOS cache/branch counters with `Metric '<name>' is unavailable on macOS`.
+   `--metrics all` filters by shell and platform (direct Linux ten, shell five,
+   macOS direct time/memory plus `cpu_cycles` and `instructions`) and sets
+   skip-unavailable; explicit selections preserve order, duplicates, and unit
+   validation.
+3. **Collection scope and platform boundary.** Counters are collected only
+   around recorded direct-mode benchmark launches, not warmup, lifecycle,
+   calibration, or shell-mode runs. Linux opens five hardware events under one
+   group leader with `perf_event_open` and reads raw 64-bit counts after
+   `wait4` without multiplexing scaling, using the system
+   `<linux/perf_event.h>` layout and clamping counts above `INT64_MAX` to
+   `INT64_MAX`. macOS uses `waitid(WNOWAIT)` and `proc_pid_rusage` before
+   `wait4`, reports only nonzero `ri_cycles` and `ri_instructions`, and treats
+   cache and branch counters as absent. The C boundary is in
+   `src/spawn_actions.c`; Darwin links the system `libproc` with `-lproc`.
+4. **Per-run result storage and post-collection validation.** Results store
+   raw integer counter samples and per-metric, per-run presence flags. Counter
+   statistics, confidence intervals, Cohen's d, and outliers use real64 samples
+   while JSON measurements keep integer literals. An explicit selected metric
+   absent after a recorded run exits 1 with `Metric '<name>' is unavailable for
+   '<command line>'. Check platform support and hardware-counter permissions.`
+   The check is a pure testable seam; skip-unavailable suppresses failure and
+   omits a metric that is incomplete for that command.
+5. **Report and export behavior.** Console counter blocks use the retained
+   layout, counter labels, one-decimal counter formatting, and automatic
+   count/k/M/B units when no explicit suffix is given. CSV exports selected
+   counters with `_unit` through `_max` columns, explicit units or `count`,
+   omits metrics unavailable across all results, and emits the unit with empty
+   statistic fields for a command missing the metric. Markdown supports a
+   counter primary with its label, automatic or explicit unit, and less/more
+   factors. JSON includes all collected counters regardless of selection,
+   places measurement counters after memory and before `exit_code` as
+   `{"value": <integer>}` without `unit`, includes complete counter summary
+   entries without `unit`, and omits incomplete counters. Existing time and
+   memory behavior is unchanged.
+6. **Tests and old-state evidence.** Regression tests cover counter parsing,
+   units, availability, shell and macOS pre-run rules, Linux real collection
+   (skipping cleanly when access is denied), deterministic post-collection and
+   skip-unavailable seams, synthetic macOS zero omission and cache/branch
+   absence, JSON integer schema, CSV columns/units, Markdown counter primary,
+   console counter blocks, and unavailable omission. Baseline evidence on
+   `78feacb` shows `--metrics cpu_cycles` exits 2, `--metrics all
+   --export-csv` omits counter columns, and shell explicit counters get the
+   wrong exit and diagnostic.
+7. **Platform, permission, and later-increment limits.** No new runtime
+   dependency is added; Darwin uses the system `libproc` link flag. Permission-
+   denied collection remains unprobed and is not claimed as measured parity;
+   macOS collection is source-derived and macOS CI compile/test-covered, not
+   measured against a macOS reference. JSON metadata identity, summary key
+   ordering, numeric export notation, report table layout/labels/`--style`,
+   warning policy, and intermediate export rewriting remain for increments 3b
+   and 5.
+
 Open decisions requiring the architect or human for later increments:
 
 - Automatic run-count policy for increment 2: implement automatic selection,
   bounds, hidden `--min-benchmarking-time`, and hidden `--debug-mode` behavior;
   decide how adaptive tests stay deterministic and whether any sampling policy
   is a scientific exception.
-- Export schema and notation for increments 3b/4: numeric export notation,
-  JSON metadata key/version, summary key set and ordering, no-unit counter
-  summaries, and stdout export leading/trailing newlines; decide textual
-  compatibility versus an explicit equivalence exception.
+- Export schema and notation for increment 3b: numeric export notation,
+  JSON metadata key/version, summary key ordering, and stdout export
+  leading/trailing newlines; decide textual compatibility versus an explicit
+  equivalence exception. Counter measurement integer literals and omitted
+  counter units are settled in increment 4.
 - Report presentation for increment 5: decide the layout for retained 95%
   confidence intervals and Cohen's d, outlier counts versus reference outlier
   warnings, automatic units, labels, `--style` colors, terminal compact
@@ -853,8 +973,8 @@ Open decisions requiring the architect or human for later increments:
   difference; whether to merge it into the presentation decision remains open.
 
 Unimplemented features are gaps to implement, not compatibility exceptions.
-Examples are `--style`, AsciiDoc and org-mode exports, stdout export, hardware
-counters, run bounds, hidden options, and intermediate export rewriting.
+Examples are `--style`, AsciiDoc and org-mode exports, stdout export, run
+bounds, hidden options, and intermediate export rewriting.
 
 ## Verification commands
 
@@ -897,34 +1017,40 @@ make clean && make build && make test
 Deferred macOS verification: build the same reference commit on macOS with a
 Rust toolchain at least 1.97.0, build hyperfart with `make build`, and run
 `test/differential_hyperfine.py --reference <macOS-reference> --candidate
-./bin/hyperfart --report <macOS-report>`. The reference source (`src/metric.rs`,
-`Metric::ensure_available`) expects macOS to accept only `cpu_cycles` and
-`instructions` and to reject cache and branch counters with a
-platform-unavailable error; this is a source-derived expectation, not a
-measurement, because no macOS reference was run. The report should mark the
-unsupported probes unavailable or record the reference error, and
-permission-dependent counters need a separate environment decision.
+./bin/hyperfart --report <macOS-report>`. Increment 4 implements the pinned
+source rule that macOS accepts only `cpu_cycles` and `instructions` and rejects
+cache and branch counters with the macOS-unavailable diagnostic, and macOS CI
+compiles and links the `waitid`/`proc_pid_rusage` path with `-lproc`; this is a
+source-derived expectation, not a measurement, because no macOS reference was
+run. The report should mark the unsupported probes unavailable or record the
+reference error, and permission-dependent counters need a separate environment
+decision.
 
 ## Tracked findings outside this increment
 
 Increment 1 closed the tracked findings for child I/O, randomized offset,
 environment display/unused detection, and export creation/report cleanup
-ordering; `docs/usage.md`, `docs/output.md`, and `docs/compatibility.md` now
-describe the implemented behavior and the deferred intermediate export split.
-These findings remain for later increments:
+ordering. Increment 4 closed the counter findings for metric names, counter
+units, `--metrics all` counter inclusion, shell availability, Linux collection
+with reference collection scope, per-run integer and presence storage, counter
+report/CSV/Markdown/JSON fields, post-collection explicit failure, and
+skip-unavailable omission; `docs/usage.md`, `docs/output.md`, and
+`docs/compatibility.md` describe the implemented behavior, and the remaining
+macOS/permission limits are recorded. These findings remain for later
+increments:
 
 - Export content schema and notation in `docs/output.md`: metadata key/version
-  identity, JSON summary metric set and ordering, hardware counter fields,
-  CSV and JSON numeric notation, Markdown metric labels, and intermediate
-  rewriting after each completed benchmark remain for increments 3b and 4
-  (`export_json_basic`, `export_json_notation`,
-  `export_csv_numeric_format`, `export_markdown_memory_primary`,
-  `export_markdown_cpu_primary`, `export_json_intermediate_partial`).
+  identity, JSON summary key ordering, CSV and JSON numeric notation for base
+  and summary fields, Markdown metric labels, and intermediate rewriting after
+  each completed benchmark remain for increments 3b and 5
+  (`export_json_basic`, `export_json_notation`, `export_csv_numeric_format`,
+  `export_markdown_memory_primary`, `export_markdown_cpu_primary`,
+  `export_json_intermediate_partial`, `metrics_preset_default_json`,
+  `metrics_preset_time_json`, `metrics_counter_json_shape`).
 - `docs/usage.md` documents current behavior for options and policies owned by
-  later increments: hidden and bound run options, `--style`,
-  hardware-counter metric names and units, fixed 10-run default, stdout export,
-  and the low-run/fast-shell warning policy (`runs_auto_default_debug`,
-  `report_style_none`, `metrics_counter_cpu_cycles`, `export_stdout_json`,
+  later increments: hidden and bound run options, `--style`, fixed 10-run
+  default, stdout export, and the low-run/fast-shell warning policy
+  (`runs_auto_default_debug`, `report_style_none`, `export_stdout_json`,
   `report_low_run_warning`, `report_fast_shell_warning`).
 - `docs/measurement.md` and `docs/output.md` state that hyperfart reports a
   sample standard deviation of 0 for one run in the console while JSON uses

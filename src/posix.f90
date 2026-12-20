@@ -1,15 +1,15 @@
 module posix_mod
   use, intrinsic :: iso_c_binding
-  use, intrinsic :: iso_fortran_env, only: real64, output_unit, error_unit
+  use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit, error_unit
   use tokenizer_mod, only: string_t
   use os_bindings, only: timespec_t, timeval_t, rusage_t, clock_monotonic, errno_eintr, rss_scale, &
-                         c_errno_location, environment_address
+                         c_errno_location, environment_address, platform_kind
   implicit none
   private
   public :: timespec_t, monotonic_seconds, prepared_command_t, prepare_command, &
             run_prepared_command, release_command, spawn_command, &
             decode_wait_status, terminate_process, get_process_environment, &
-            set_process_environment, unset_process_environment
+            set_process_environment, unset_process_environment, platform_kind
 
   integer(c_int), parameter :: wait_options = 0_c_int
 
@@ -133,6 +133,32 @@ module posix_mod
       integer(c_int), value :: errnum
       type(c_ptr) :: text
     end function c_strerror
+
+    function c_counters_begin() bind(c, name="hyperfart_counters_begin") result(handle)
+      import :: c_ptr
+      type(c_ptr) :: handle
+    end function c_counters_begin
+
+    subroutine c_counters_before_reap(pid, values, present) &
+         bind(c, name="hyperfart_counters_before_reap")
+      import :: c_int, c_int64_t
+      integer(c_int), value :: pid
+      integer(c_int64_t), intent(out) :: values(5)
+      integer(c_int), intent(out) :: present(5)
+    end subroutine c_counters_before_reap
+
+    subroutine c_counters_finish(handle, values, present) &
+         bind(c, name="hyperfart_counters_finish")
+      import :: c_ptr, c_int, c_int64_t
+      type(c_ptr), value :: handle
+      integer(c_int64_t), intent(out) :: values(5)
+      integer(c_int), intent(out) :: present(5)
+    end subroutine c_counters_finish
+
+    subroutine c_counters_abort(handle) bind(c, name="hyperfart_counters_abort")
+      import :: c_ptr
+      type(c_ptr), value :: handle
+    end subroutine c_counters_abort
   end interface
 
 contains
@@ -331,7 +357,8 @@ contains
 
   subroutine run_prepared_command(prepared, status_code, message, child_exit_code, &
                                   child_status_valid, user_seconds, system_seconds, &
-                                  max_rss_bytes, child_signaled)
+                                  max_rss_bytes, child_signaled, collect_counters, &
+                                  counter_values, counter_present)
     type(prepared_command_t), intent(in) :: prepared
     integer, intent(out) :: status_code
     character(len=:), allocatable, intent(out) :: message
@@ -339,14 +366,20 @@ contains
     logical, intent(out), optional :: child_status_valid
     real(real64), intent(out), optional :: user_seconds, system_seconds, max_rss_bytes
     logical, intent(out), optional :: child_signaled
+    logical, intent(in), optional :: collect_counters
+    integer(int64), intent(out), optional :: counter_values(:)
+    logical, intent(out), optional :: counter_present(:)
 
     character(len=32) :: number_buffer
     integer(c_int) :: pid, wait_status, rc, wait_errno, io_rc
-    logical :: exited, signaled
+    logical :: exited, signaled, collect_flag
     integer :: exit_code, term_signal, restore_status, offset_length
+    integer :: counter_index, counter_limit
+    integer(c_int64_t) :: raw_counter_values(5)
+    integer(c_int) :: raw_counter_present(5)
     type(rusage_t) :: usage
     type(c_ptr), pointer :: envp_ptr
-    type(c_ptr) :: handle, actions_ptr
+    type(c_ptr) :: handle, actions_ptr, counter_handle
     character(kind=c_char), allocatable :: c_input_path(:), c_output_path(:)
     character(len=:), allocatable :: old_offset, new_offset
     logical :: offset_present
@@ -359,6 +392,16 @@ contains
     if (present(user_seconds)) user_seconds = 0.0_real64
     if (present(system_seconds)) system_seconds = 0.0_real64
     if (present(max_rss_bytes)) max_rss_bytes = 0.0_real64
+    if (present(counter_values)) then
+       if (size(counter_values) > 0) counter_values = 0_int64
+    end if
+    if (present(counter_present)) then
+       if (size(counter_present) > 0) counter_present = .false.
+    end if
+    collect_flag = .false.
+    if (present(collect_counters)) collect_flag = collect_counters
+    raw_counter_values = 0_c_int64_t
+    raw_counter_present = 0_c_int
     if (.not. associated(prepared%buffer) .or. .not. allocated(prepared%cargv)) then
        message = 'command not prepared'
        return
@@ -404,6 +447,9 @@ contains
        return
     end if
 
+    counter_handle = c_null_ptr
+    if (collect_flag) counter_handle = c_counters_begin()
+
     flush(output_unit)
     flush(error_unit)
 
@@ -421,6 +467,7 @@ contains
     end if
 
     if (rc /= 0_c_int) then
+       if (collect_flag) call c_counters_abort(counter_handle)
        call c_child_io_after_spawn(handle, 1_c_int)
        call c_child_io_destroy(handle)
        write(number_buffer, '(I0)') int(rc)
@@ -435,6 +482,9 @@ contains
     end if
     call c_child_io_destroy(handle)
 
+    if (collect_flag) call c_counters_before_reap(pid, raw_counter_values, &
+                                                   raw_counter_present)
+
     wait_status = 0_c_int
     do
        rc = c_wait4(pid, wait_status, wait_options, usage)
@@ -444,8 +494,26 @@ contains
        exit
     end do
     if (rc /= pid) then
+       if (collect_flag) call c_counters_abort(counter_handle)
        message = 'wait4 failed'
        return
+    end if
+
+    if (collect_flag) then
+       call c_counters_finish(counter_handle, raw_counter_values, &
+                              raw_counter_present)
+       if (present(counter_values)) then
+          counter_limit = min(5, size(counter_values))
+          do counter_index = 1, counter_limit
+             counter_values(counter_index) = int(raw_counter_values(counter_index), int64)
+          end do
+       end if
+       if (present(counter_present)) then
+          counter_limit = min(5, size(counter_present))
+          do counter_index = 1, counter_limit
+             counter_present(counter_index) = raw_counter_present(counter_index) /= 0_c_int
+          end do
+       end if
     end if
 
     if (present(user_seconds)) user_seconds = timeval_seconds(usage%ru_utime)

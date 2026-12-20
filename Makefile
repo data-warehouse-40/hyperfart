@@ -15,6 +15,7 @@ ifeq ($(HOST_OS),Linux)
     $(error Unsupported Linux architecture: $(HOST_ARCH))
   endif
   OS_SRC = src/os_linux.f90
+  PLATFORM_LDFLAGS =
 else ifeq ($(HOST_OS),Darwin)
   ifeq ($(filter $(HOST_ARCH),x86_64 arm64),)
     $(error Unsupported macOS architecture: $(HOST_ARCH))
@@ -24,6 +25,7 @@ else ifeq ($(HOST_OS),Darwin)
     CC = $(FC)
   endif
   OS_SRC = src/os_darwin.f90
+  PLATFORM_LDFLAGS = -lproc
 else
   $(error Unsupported operating system: $(HOST_OS))
 endif
@@ -123,7 +125,7 @@ $(BUILD_DIR)/main.o: src/main.f90 $(BUILD_DIR)/$(OS_OBJECT) $(LIB_OBJS)
 
 $(BIN_DIR)/hyperfart: $(APP_OBJS)
 	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
-	$(FC) $(FFLAGS) $(APP_OBJS) -o $@
+	$(FC) $(FFLAGS) $(APP_OBJS) $(PLATFORM_LDFLAGS) -o $@
 
 $(TEST_BUILD_DIR)/statistics.o: src/statistics.f90
 	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
@@ -211,11 +213,11 @@ $(BIN_DIR)/test_cli: test/test_cli.f90 $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUIL
 
 $(BIN_DIR)/test_posix: test/test_posix.f90 $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/posix.o $(TEST_BUILD_DIR)/$(OS_OBJECT) $(TEST_BUILD_DIR)/spawn_actions.o
 	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
-	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) $< $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/posix.o $(TEST_BUILD_DIR)/$(OS_OBJECT) $(TEST_BUILD_DIR)/spawn_actions.o -o $@
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) $< $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/posix.o $(TEST_BUILD_DIR)/$(OS_OBJECT) $(TEST_BUILD_DIR)/spawn_actions.o $(PLATFORM_LDFLAGS) -o $@
 
 $(BIN_DIR)/test_spawn_actions: test/test_spawn_actions.c $(TEST_BUILD_DIR)/spawn_actions.o
 	@mkdir -p $(BIN_DIR)
-	$(CC) $(CFLAGS) -Wall -Wextra $< $(TEST_BUILD_DIR)/spawn_actions.o -o $@
+	$(CC) $(CFLAGS) -Wall -Wextra $< $(TEST_BUILD_DIR)/spawn_actions.o $(PLATFORM_LDFLAGS) -o $@
 
 $(BIN_DIR)/test_export: test/test_export.f90 $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/parameters.o $(TEST_BUILD_DIR)/export.o $(TEST_BUILD_DIR)/report.o $(TEST_BUILD_DIR)/metrics.o $(TEST_BUILD_DIR)/string_builder.o $(TEST_BUILD_DIR)/$(OS_OBJECT)
 	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)

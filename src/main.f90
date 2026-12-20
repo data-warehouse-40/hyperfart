@@ -9,12 +9,14 @@ program hyperfart
   use posix_mod, only: monotonic_seconds, prepared_command_t, prepare_command, &
                        run_prepared_command, release_command, terminate_process, &
                        get_process_environment, set_process_environment, &
-                       unset_process_environment
+                       unset_process_environment, platform_kind
   use statistics_mod, only: mean, median, sample_stddev, minimum_value, maximum_value, &
                             mean_ci95, cohens_d
   use outliers_mod, only: count_outliers
   use metrics_mod, only: metric_count, metric_wall_clock, metric_cpu, metric_user, &
-                         metric_system, metric_memory_peak_resident, metric_selection_t
+                         metric_system, metric_memory_peak_resident, metric_cpu_cycles, &
+                         metric_branch_misses, metric_selection_t, &
+                         check_metric_availability
   use report_mod, only: command_result_t, env_pair_t, print_result
   use export_mod, only: write_json_export, write_csv_export, write_markdown_export, &
                         create_export_file, current_epoch
@@ -42,6 +44,13 @@ program hyperfart
   type(command_result_t), allocatable :: results(:)
   type(saved_env_t), allocatable :: saved_env(:)
   real(real64), allocatable :: run_metric_samples(:,:)
+  integer(int64), allocatable :: run_counter_samples(:,:)
+  logical, allocatable :: run_metric_present(:,:)
+  integer(int64) :: run_counters(5)
+  logical :: run_counter_present(5), run_present(metric_count)
+  logical :: check_ok, collect_counters
+  character(len=:), allocatable :: check_message
+  integer :: counter_index
   integer, allocatable :: run_exit_codes(:)
   character(len=:), allocatable :: message
   character(len=:), allocatable :: shell_operator
@@ -64,7 +73,7 @@ program hyperfart
      raw_args(i)%s = get_argument(i)
   end do
 
-  call parse_cli(raw_args, opts, status, message)
+  call parse_cli(raw_args, opts, status, message, platform_kind)
   if (status == 1) then
      call exit_with_error(message, 1)
   else if (status == 2) then
@@ -244,7 +253,10 @@ program hyperfart
      end do
 
      allocate(run_metric_samples(max(opts%runs, 1), metric_count))
+     allocate(run_counter_samples(max(opts%runs, 1), 5))
+     allocate(run_metric_present(max(opts%runs, 1), metric_count))
      allocate(run_exit_codes(opts%runs))
+     collect_counters = .not. opts%shell_mode
      ignored_failures = 0
      do run_index = 1, opts%runs
         call set_iteration(run_index - 1, .false.)
@@ -262,9 +274,13 @@ program hyperfart
         if (.not. clock_ok) then
            call exit_with_error('clock_gettime(CLOCK_MONOTONIC) failed', 1)
         end if
+        run_counters = 0_int64
+        run_counter_present = .false.
         call run_prepared_command(prepared, spawn_status, message, child_exit_code, &
                                   child_valid, run_user, run_system, run_rss, &
-                                  child_signaled)
+                                  child_signaled, collect_counters=collect_counters, &
+                                  counter_values=run_counters, &
+                                  counter_present=run_counter_present)
         t_end = monotonic_seconds(clock_ok)
         if (.not. clock_ok) then
            call exit_with_error('clock_gettime(CLOCK_MONOTONIC) failed', 1)
@@ -287,6 +303,24 @@ program hyperfart
         run_metric_samples(run_index, metric_user) = run_user
         run_metric_samples(run_index, metric_system) = run_system
         run_metric_samples(run_index, metric_memory_peak_resident) = run_rss
+        run_counter_samples(run_index, 1:5) = run_counters
+        do counter_index = 1, 5
+           if (run_counter_present(counter_index)) then
+              run_metric_samples(run_index, metric_cpu_cycles + counter_index - 1) = &
+                   real(run_counters(counter_index), real64)
+           else
+              run_metric_samples(run_index, metric_cpu_cycles + counter_index - 1) = &
+                   0.0_real64
+           end if
+        end do
+        run_metric_present(run_index, 1:metric_memory_peak_resident) = .true.
+        run_metric_present(run_index, metric_cpu_cycles:metric_branch_misses) = &
+             run_counter_present(1:5)
+        run_present = run_metric_present(run_index, :)
+        call check_metric_availability(opts%metric_selection, run_present, &
+             opts%commands(cmd_index)%text, opts%skip_unavailable_metrics, &
+             check_ok, check_message)
+        if (.not. check_ok) call exit_with_error(check_message, 1)
         if (has_conclude) then
            call run_lifecycle_command('conclusion', &
                 opts%commands(cmd_index)%conclude_text, prepared_conclude, &
@@ -304,6 +338,10 @@ program hyperfart
      end if
      results(cmd_index)%display_text = opts%commands(cmd_index)%display_text
      results(cmd_index)%parameters = opts%commands(cmd_index)%parameters
+     allocate(results(cmd_index)%counter_samples(opts%runs, 5))
+     results(cmd_index)%counter_samples = run_counter_samples(1:opts%runs, :)
+     allocate(results(cmd_index)%metric_present(opts%runs, metric_count))
+     results(cmd_index)%metric_present = run_metric_present(1:opts%runs, :)
      if (size(opts%commands(cmd_index)%env) > 0) then
         allocate(results(cmd_index)%environment(size(opts%commands(cmd_index)%env)))
         do env_index = 1, size(opts%commands(cmd_index)%env)
@@ -331,6 +369,8 @@ program hyperfart
              count_outliers(results(cmd_index)%metrics(metric_index)%samples)
      end do
      deallocate(run_metric_samples)
+     deallocate(run_counter_samples)
+     deallocate(run_metric_present)
      call move_alloc(run_exit_codes, results(cmd_index)%exit_codes)
 
      call mean_ci95(results(cmd_index)%metrics(primary_metric)%samples, &
@@ -342,7 +382,7 @@ program hyperfart
                       results(cmd_index)%effect_size, results(cmd_index)%effect_valid)
      end if
      call print_result(results(cmd_index), output_unit, opts%metric_selection, &
-                       cmd_index)
+                       cmd_index, opts%skip_unavailable_metrics)
      flush(output_unit)
 
      if (has_cleanup) then

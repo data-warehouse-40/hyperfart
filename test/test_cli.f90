@@ -8,7 +8,10 @@ program test_cli
                      output_inherit, output_file
   use environment_mod, only: env_assignment_t
   use metrics_mod, only: metric_wall_clock, metric_cpu, metric_user, metric_system, &
-                         metric_memory_peak_resident
+                         metric_memory_peak_resident, metric_cpu_cycles, &
+                         metric_instructions, metric_cache_references, &
+                         metric_cache_misses, metric_branch_misses, &
+                         platform_linux, platform_macos
   implicit none
 
   type(cli_options_t) :: opts
@@ -48,6 +51,7 @@ program test_cli
   call check_int(opts%metric_selection(2)%metric, metric_memory_peak_resident, &
                  'defaults: second metric memory')
   call check_false(opts%show_output, 'defaults: show_output false')
+  call check_false(opts%skip_unavailable_metrics, 'defaults: skip_unavailable false')
   call check_true(allocated(opts%command_names), 'defaults: command_names allocated')
   call check_int(size(opts%command_names), 0, 'defaults: no command names')
   call check_int(size(opts%commands(1)%parameters), 0, 'defaults: no parameters')
@@ -303,9 +307,93 @@ program test_cli
 
   call parse_cli([arg('--metrics=all'), arg('true')], opts, status, message)
   call check_int(status, 0, '--metrics=all parse status 0')
-  call check_int(size(opts%metric_selection), 5, '--metrics=all count 5')
+  call check_int(size(opts%metric_selection), 10, '--metrics=all direct Linux count 10')
   call check_int(opts%metric_selection(5)%metric, metric_memory_peak_resident, &
-                 '--metrics=all last memory')
+                 '--metrics=all fifth memory')
+  call check_int(opts%metric_selection(6)%metric, metric_cpu_cycles, &
+                 '--metrics=all sixth cpu cycles')
+  call check_int(opts%metric_selection(10)%metric, metric_branch_misses, &
+                 '--metrics=all last branch misses')
+  call check_true(opts%skip_unavailable_metrics, '--metrics=all sets skip unavailable')
+  call parse_cli([arg('--metrics'), arg('all'), arg('true')], opts, status, message)
+  call check_int(status, 0, '--metrics all direct parse status 0')
+  call check_int(size(opts%metric_selection), 10, '--metrics all direct count 10')
+  call check_true(opts%skip_unavailable_metrics, '--metrics all direct skip flag')
+  call parse_cli([arg('-S'), arg('--metrics'), arg('all'), arg('true')], opts, &
+                 status, message, platform_linux)
+  call check_int(status, 0, '--metrics all shell parse status 0')
+  call check_int(size(opts%metric_selection), 5, '--metrics all shell Linux count 5')
+  call check_int(opts%metric_selection(5)%metric, metric_memory_peak_resident, &
+                 '--metrics all shell last memory')
+  call check_true(opts%skip_unavailable_metrics, '--metrics all shell skip flag')
+  call parse_cli([arg('--metrics'), arg('all'), arg('true')], opts, status, message, &
+                 platform_macos)
+  call check_int(status, 0, '--metrics all macOS direct parse status 0')
+  call check_int(size(opts%metric_selection), 7, '--metrics all macOS direct count 7')
+  call check_int(opts%metric_selection(6)%metric, metric_cpu_cycles, &
+                 '--metrics all macOS sixth cpu cycles')
+  call check_int(opts%metric_selection(7)%metric, metric_instructions, &
+                 '--metrics all macOS seventh instructions')
+  call check_true(opts%skip_unavailable_metrics, '--metrics all macOS skip flag')
+  call parse_cli([arg('-S'), arg('--metrics'), arg('all'), arg('true')], opts, &
+                 status, message, platform_macos)
+  call check_int(status, 0, '--metrics all macOS shell parse status 0')
+  call check_int(size(opts%metric_selection), 5, '--metrics all macOS shell count 5')
+
+  call parse_cli([arg('--metrics'), arg('cpu_cycles,instructions,cache_references,' // &
+                  'cache_misses,branch_misses'), arg('true')], opts, status, message, &
+                 platform_linux)
+  call check_int(status, 0, 'explicit counters direct Linux parse status 0')
+  call check_int(size(opts%metric_selection), 5, 'explicit counters count 5')
+  call check_int(opts%metric_selection(1)%metric, metric_cpu_cycles, &
+                 'explicit counters first cpu cycles')
+  call check_int(opts%metric_selection(5)%metric, metric_branch_misses, &
+                 'explicit counters last branch misses')
+  call check_false(opts%skip_unavailable_metrics, &
+                   'explicit counters skip unavailable false')
+  call parse_cli([arg('--metrics'), arg('cpu_cycles:count,instructions:k,' // &
+                  'cache_references:M,cache_misses:B'), arg('true')], opts, status, message, &
+                 platform_linux)
+  call check_int(status, 0, 'explicit counter units parse status 0')
+  call check_int(size(opts%metric_selection), 4, 'explicit counter units count 4')
+  call check_char(opts%metric_selection(1)%unit_symbol, 'count', &
+                  'explicit counter count symbol')
+  call check_char(opts%metric_selection(2)%unit_symbol, 'k', &
+                  'explicit counter k symbol')
+  call check_char(opts%metric_selection(4)%unit_symbol, 'B', &
+                  'explicit counter B symbol')
+  call parse_cli([arg('--metrics'), arg('cpu_cycles'), arg('true')], opts, status, message, &
+                 platform_linux)
+  call check_int(status, 0, 'explicit cpu_cycles direct Linux status 0')
+  call parse_cli([arg('-S'), arg('--metrics'), arg('cpu_cycles'), arg('true')], opts, &
+                 status, message)
+  call check_int(status, 1, 'explicit counter shell exits 1')
+  call check_char(message, "Metric 'cpu_cycles' is unavailable when a shell is enabled", &
+                'explicit counter shell exact message')
+  call parse_cli([arg('--metrics'), arg('cache_references'), arg('true')], opts, &
+                 status, message, platform_macos)
+  call check_int(status, 1, 'cache_references macOS exits 1')
+  call check_char(message, "Metric 'cache_references' is unavailable on macOS", &
+                'cache_references macOS exact message')
+  call parse_cli([arg('--metrics'), arg('branch_misses'), arg('true')], opts, &
+                 status, message, platform_macos)
+  call check_int(status, 1, 'branch_misses macOS exits 1')
+  call check_char(message, "Metric 'branch_misses' is unavailable on macOS", &
+                'branch_misses macOS exact message')
+  call parse_cli([arg('--metrics'), arg('cpu_cycles,instructions'), arg('true')], opts, &
+                 status, message, platform_macos)
+  call check_int(status, 0, 'macOS direct cpu_cycles instructions status 0')
+  call check_int(size(opts%metric_selection), 2, 'macOS direct counters count 2')
+  call parse_cli([arg('--metrics'), arg('cpu_cycles'), arg('true')], opts, status, message)
+  call check_int(status, 0, 'explicit cpu_cycles direct default platform status 0')
+  call parse_cli([arg('--metrics'), arg('cpu_cycles:MiB'), arg('true')], opts, status, message, &
+                 platform_linux)
+  call check_int(status, 1, 'counter MiB unit exits 1')
+  call check_char(message, "Unit 'MiB' is not valid for metric 'cpu_cycles'. " // &
+                'Expected one of: count, k, M, B', 'counter MiB unit message')
+  call parse_cli([arg('--metrics'), arg('time_wall_clock:M'), arg('true')], opts, status, &
+                 message, platform_linux)
+  call check_int(status, 1, 'time M unit exits 1')
 
   call parse_cli([arg('--metrics'), arg('memory_peak_resident,time_wall_clock'), &
                   arg('true')], opts, status, message)
@@ -334,10 +422,12 @@ program test_cli
   call check_int(status, 1, 'empty --metrics= value exits 1')
   call parse_cli([arg('--metrics'), arg(''), arg('true')], opts, status, message)
   call check_int(status, 1, 'empty --metrics value exits 1')
-  call parse_cli([arg('--metrics'), arg('cpu_cycles'), arg('true')], opts, status, message)
-  call check_int(status, 2, 'unknown --metrics value exits 2')
-  call check_true(index(message, 'allowed metrics') > 0, &
-                  '--metrics error message names allowed metrics')
+  call parse_cli([arg('--metrics'), arg('not_a_metric'), arg('true')], opts, status, message)
+  call check_int(status, 1, 'unknown --metrics value exits 1')
+  call check_true(index(message, "Unknown metric 'not_a_metric'. Expected one of:") > 0, &
+                  '--metrics error message names expected metrics')
+  call check_true(index(message, 'branch_misses') > 0, &
+                  '--metrics error message includes counters')
   call parse_cli([arg('--metrics'), arg('time,time_cpu'), arg('true')], opts, status, message)
   call check_int(status, 1, 'preset combined with name exits 1')
   call parse_cli([arg('--metrics'), arg('time_wall_clock,time_wall_clock'), arg('true')], &

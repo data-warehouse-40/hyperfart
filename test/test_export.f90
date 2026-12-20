@@ -2,8 +2,9 @@ program test_export
   use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit, error_unit
   use report_mod, only: command_result_t, print_results
   use metrics_mod, only: metric_count, metric_wall_clock, metric_cpu, metric_user, &
-                         metric_system, metric_memory_peak_resident, metric_selection_t, &
-                         parse_metrics_selection
+                         metric_system, metric_memory_peak_resident, metric_cpu_cycles, &
+                         metric_instructions, metric_cache_references, metric_cache_misses, &
+                         metric_branch_misses, metric_selection_t, parse_metrics_selection
   use export_mod, only: json_escape, csv_field, format_number, format_utc, &
                         markdown_command, format_markdown, format_json, format_csv, &
                         write_json_export
@@ -33,6 +34,10 @@ program test_export
   call test_unit_scaled_markdown()
   call test_unit_scaled_report()
   call test_default_report_bytes()
+  call test_counter_json_schema()
+  call test_counter_csv_columns()
+  call test_counter_incomplete_exports()
+  call test_counter_report_and_markdown()
 
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, ' export assertion(s)'
@@ -927,10 +932,239 @@ contains
     call check_eq(actual_no_selection, expected, 'report without selection argument unchanged')
   end subroutine test_default_report_bytes
 
-  subroutine capture_report(results, text, selection)
+  subroutine set_counter_fixture(result, raw_values, present_flags)
+    type(command_result_t), intent(inout) :: result
+    integer(int64), intent(in) :: raw_values(:)
+    logical, intent(in) :: present_flags(:)
+    integer :: k, metric, run_index
+    real(real64) :: value
+
+    allocate(result%counter_samples(size(present_flags), 5))
+    allocate(result%metric_present(size(present_flags), metric_count))
+    result%metric_present = .true.
+    do run_index = 1, size(present_flags)
+       result%counter_samples(run_index, :) = raw_values(1:5)
+       result%metric_present(run_index, metric_cpu_cycles:metric_branch_misses) = &
+            present_flags(run_index)
+    end do
+    do k = 1, 5
+       metric = metric_cpu_cycles + k - 1
+       value = real(raw_values(k), real64)
+       call set_metric(result, metric, [value], value, 0.0_real64, value, value, value)
+       result%metrics(metric)%outliers = 0
+    end do
+  end subroutine set_counter_fixture
+
+  subroutine test_counter_json_schema()
+    type(command_result_t), allocatable :: results(:)
+    character(len=:), allocatable :: json_text
+    integer(int64), parameter :: raw(5) = [1234567890123456789_int64, 2000_int64, &
+         3000000_int64, 4000000000_int64, 5_int64]
+    integer :: pos_memory, pos_counter, pos_exit
+
+    allocate(results(1))
+    results(1)%command_text = 'cmd'
+    call set_metric(results(1), metric_wall_clock, [0.5_real64], 0.5_real64, &
+         0.0_real64, 0.5_real64, 0.5_real64, 0.5_real64)
+    call set_metric(results(1), metric_memory_peak_resident, [1024.0_real64], &
+         1024.0_real64, 0.0_real64, 1024.0_real64, 1024.0_real64, 1024.0_real64)
+    call set_counter_fixture(results(1), raw, [.true.])
+
+    json_text = format_json(results, '2026-01-01T00:00:00Z', 'Linux', 'x86_64')
+    call check_contains(json_text, &
+         '          "cpu_cycles": {' // achar(10) // &
+         '            "value": 1234567890123456789' // achar(10) // &
+         '          },', 'json counter measurement integer literal')
+    call check_contains(json_text, &
+         '          "instructions": {' // achar(10) // &
+         '            "value": 2000' // achar(10) // &
+         '          },', 'json instructions measurement integer literal')
+    call check_contains(json_text, &
+         '        "cpu_cycles": {' // achar(10) // &
+         '          "count": 1,', 'json counter summary omits unit')
+    call check_false_contains(json_text, '"unit": "count"', &
+                              'json counter entries have no unit')
+    pos_memory = index(json_text, '"memory_peak_resident": {')
+    pos_counter = index(json_text, '"cpu_cycles": {')
+    pos_exit = index(json_text, '"exit_code":')
+    call check_true(pos_memory > 0 .and. pos_counter > pos_memory .and. &
+                    pos_exit > pos_counter, &
+                    'json counters appear after memory and before exit_code')
+    call check_int(count_occurrences(json_text, '"cpu_cycles": {'), 2, &
+                   'json cpu_cycles measurement and summary')
+    call check_int(count_occurrences(json_text, '"branch_misses": {'), 2, &
+                   'json branch_misses measurement and summary')
+    call check_contains(json_text, '"value": 5' // achar(10), &
+                        'json branch_misses integer value')
+  end subroutine test_counter_json_schema
+
+  subroutine test_counter_csv_columns()
+    type(command_result_t), allocatable :: results(:)
+    type(metric_selection_t), allocatable :: selection(:)
+    character(len=:), allocatable :: csv_text, header, row, message
+    integer(int64), parameter :: raw(5) = [1000_int64, 2000_int64, 3000000_int64, &
+         4000000000_int64, 5_int64]
+    integer :: status
+
+    allocate(results(1))
+    results(1)%command_text = 'cmd'
+    call set_metric(results(1), metric_wall_clock, [0.5_real64], 0.5_real64, &
+         0.0_real64, 0.5_real64, 0.5_real64, 0.5_real64)
+    call set_metric(results(1), metric_memory_peak_resident, [1024.0_real64], &
+         1024.0_real64, 0.0_real64, 1024.0_real64, 1024.0_real64, 1024.0_real64)
+    call set_counter_fixture(results(1), raw, [.true.])
+
+    call parse_metrics_selection('cpu_cycles:count,instructions:k,' // &
+         'cache_references:M,cache_misses:B', selection, status, message)
+    call check_int(status, 0, 'counter CSV selection parse status 0')
+    csv_text = format_csv(results, selection)
+    header = 'command,cpu_cycles_unit,cpu_cycles_mean,cpu_cycles_stddev,' // &
+         'cpu_cycles_median,cpu_cycles_min,cpu_cycles_max,' // &
+         'instructions_unit,instructions_mean,instructions_stddev,' // &
+         'instructions_median,instructions_min,instructions_max,' // &
+         'cache_references_unit,cache_references_mean,cache_references_stddev,' // &
+         'cache_references_median,cache_references_min,cache_references_max,' // &
+         'cache_misses_unit,cache_misses_mean,cache_misses_stddev,' // &
+         'cache_misses_median,cache_misses_min,cache_misses_max' // achar(10)
+    call check_contains(csv_text, header, 'counter CSV header order and columns')
+    row = 'cmd,count,' // trim(format_number(1000.0_real64)) // ',,' // &
+         trim(format_number(1000.0_real64)) // ',' // &
+         trim(format_number(1000.0_real64)) // ',' // &
+         trim(format_number(1000.0_real64)) // ',k,' // &
+         trim(format_number(2.0_real64)) // ',,' // &
+         trim(format_number(2.0_real64)) // ',' // &
+         trim(format_number(2.0_real64)) // ',' // &
+         trim(format_number(2.0_real64)) // ',M,' // &
+         trim(format_number(3.0_real64)) // ',,' // &
+         trim(format_number(3.0_real64)) // ',' // &
+         trim(format_number(3.0_real64)) // ',' // &
+         trim(format_number(3.0_real64)) // ',B,' // &
+         trim(format_number(4.0_real64)) // ',,' // &
+         trim(format_number(4.0_real64)) // ',' // &
+         trim(format_number(4.0_real64)) // ',' // &
+         trim(format_number(4.0_real64)) // achar(10)
+    call check_contains(csv_text, row, 'counter CSV units and scaled values')
+  end subroutine test_counter_csv_columns
+
+  subroutine test_counter_incomplete_exports()
+    type(command_result_t), allocatable :: results(:)
+    type(metric_selection_t), allocatable :: selection(:)
+    character(len=:), allocatable :: json_text, csv_text, message
+    integer(int64), parameter :: raw(5) = [1000_int64, 2000_int64, 3000_int64, &
+         4000_int64, 5000_int64]
+    integer :: status
+
+    allocate(results(2))
+    results(1)%command_text = 'complete'
+    call set_metric(results(1), metric_wall_clock, [0.5_real64], 0.5_real64, &
+         0.0_real64, 0.5_real64, 0.5_real64, 0.5_real64)
+    call set_counter_fixture(results(1), raw, [.true., .true.])
+    results(2)%command_text = 'missing'
+    call set_metric(results(2), metric_wall_clock, [0.6_real64], 0.6_real64, &
+         0.0_real64, 0.6_real64, 0.6_real64, 0.6_real64)
+    call set_counter_fixture(results(2), raw, [.false., .false.])
+
+    call parse_metrics_selection('time_wall_clock,cpu_cycles', selection, status, message)
+    call check_int(status, 0, 'incomplete CSV selection parse status 0')
+    csv_text = format_csv(results, selection)
+    call check_contains(csv_text, 'cpu_cycles_unit,cpu_cycles_mean,', &
+                        'csv keeps metric complete in some result')
+    call check_contains(csv_text, achar(10) // 'missing,s,' // &
+         trim(format_number(0.6_real64)) // ',,' // &
+         trim(format_number(0.6_real64)) // ',' // &
+         trim(format_number(0.6_real64)) // ',' // &
+         trim(format_number(0.6_real64)) // ',count,,,,,' // achar(10), &
+         'csv incomplete command emits unit and empty counter fields')
+
+    deallocate(results)
+    allocate(results(1))
+    results(1)%command_text = 'missing'
+    call set_metric(results(1), metric_wall_clock, [0.6_real64], 0.6_real64, &
+         0.0_real64, 0.6_real64, 0.6_real64, 0.6_real64)
+    call set_counter_fixture(results(1), raw, [.false., .false.])
+    csv_text = format_csv(results, selection)
+    call check_false_contains(csv_text, 'cpu_cycles_unit', &
+                              'csv omits metric unavailable across all results')
+    call check_contains(csv_text, 'command,time_wall_clock_unit,', &
+                        'csv retains time metric when counter unavailable')
+
+    json_text = format_json(results, '2026-01-01T00:00:00Z', 'Linux', 'x86_64')
+    call check_false_contains(json_text, '"cpu_cycles": {', &
+                              'json omits incomplete counter from measurements and summary')
+    call check_false_contains(json_text, '"instructions": {', &
+                              'json omits all incomplete counters')
+
+    deallocate(results)
+    allocate(results(1))
+    results(1)%command_text = 'partial'
+    call set_metric(results(1), metric_wall_clock, [0.4_real64, 0.5_real64], &
+         0.45_real64, 0.07071067811865475_real64, 0.45_real64, 0.4_real64, 0.5_real64)
+    call set_counter_fixture(results(1), raw, [.true., .false.])
+    json_text = format_json(results, '2026-01-01T00:00:00Z', 'Linux', 'x86_64')
+    call check_int(count_occurrences(json_text, '"cpu_cycles": {'), 1, &
+                   'json partial counter appears only in present measurement')
+    call check_contains(json_text, '"value": 5000' // achar(10) // &
+         '          },' // achar(10) // &
+         '          "exit_code": 0', &
+         'json measurement omits absent counter and keeps exit_code')
+  end subroutine test_counter_incomplete_exports
+
+  subroutine test_counter_report_and_markdown()
+    type(command_result_t), allocatable :: results(:)
+    type(metric_selection_t), allocatable :: selection(:)
+    character(len=:), allocatable :: actual, message
+    integer(int64), parameter :: raw(5) = [150000_int64, 200000_int64, 300000_int64, &
+         400000_int64, 500000_int64]
+    integer :: status
+
+    allocate(results(2))
+    results(1)%command_text = 'one'
+    call set_counter_fixture(results(1), raw, [.true.])
+    call set_metric(results(1), metric_wall_clock, [0.5_real64], 0.5_real64, &
+         0.0_real64, 0.5_real64, 0.5_real64, 0.5_real64)
+    results(1)%metrics(metric_cpu_cycles)%mean = 150000.0_real64
+    results(1)%metrics(metric_cpu_cycles)%median = 150000.0_real64
+    results(1)%metrics(metric_cpu_cycles)%minimum = 150000.0_real64
+    results(1)%metrics(metric_cpu_cycles)%maximum = 150000.0_real64
+
+    call parse_metrics_selection('cpu_cycles', selection, status, message)
+    call check_int(status, 0, 'counter report selection parse status 0')
+    call capture_report(results(1:1), text=actual, selection=selection)
+    call check_contains(actual, 'CPU cycles [k]:', 'report counter auto k heading')
+    call check_contains(actual, 'Mean [k]: 150.0', 'report counter auto k mean')
+
+    call parse_metrics_selection('cpu_cycles:count', selection, status, message)
+    call capture_report(results(1:1), text=actual, selection=selection)
+    call check_contains(actual, 'CPU cycles [count]:', 'report counter explicit count heading')
+    call check_contains(actual, 'Mean [count]: 150000.0', &
+                        'report counter explicit count mean')
+
+    results(1)%metric_present(:, metric_cpu_cycles) = .false.
+    call capture_report(results(1:1), text=actual, selection=selection, skip_unavailable=.true.)
+    call check_false_contains(actual, 'CPU cycles', &
+                              'report skips unavailable counter when skip set')
+
+    results(2)%command_text = 'two'
+    call set_counter_fixture(results(2), raw, [.true.])
+    call set_metric(results(2), metric_wall_clock, [0.5_real64], 0.5_real64, &
+         0.0_real64, 0.5_real64, 0.5_real64, 0.5_real64)
+    results(2)%metrics(metric_cpu_cycles)%mean = 300000.0_real64
+    results(2)%metrics(metric_cpu_cycles)%median = 300000.0_real64
+    results(2)%metrics(metric_cpu_cycles)%minimum = 300000.0_real64
+    results(2)%metrics(metric_cpu_cycles)%maximum = 300000.0_real64
+    call check_eq(format_markdown(results, metric_cpu_cycles), &
+         '| Command | Mean CPU cycles [k] | Change | Factor |' // achar(10) // &
+         '|:---|---:|---:|:---|' // achar(10) // &
+         '| `one` | 150.0 |  |  |' // achar(10) // &
+         '| `two` | 300.0 | +100.0% | (2.0x more) |' // achar(10), &
+         'markdown counter primary label auto unit and more direction')
+  end subroutine test_counter_report_and_markdown
+
+  subroutine capture_report(results, text, selection, skip_unavailable)
     type(command_result_t), intent(in) :: results(:)
     character(len=:), allocatable, intent(out) :: text
     type(metric_selection_t), intent(in), optional :: selection(:)
+    logical, intent(in), optional :: skip_unavailable
     integer :: unit_number, ios
     character(len=4096) :: line
 
@@ -941,9 +1175,9 @@ contains
        return
     end if
     if (present(selection)) then
-       call print_results(results, unit_number, selection)
+       call print_results(results, unit_number, selection, skip_unavailable)
     else
-       call print_results(results, unit_number)
+       call print_results(results, unit_number, skip_unavailable=skip_unavailable)
     end if
     rewind(unit_number)
     text = ''
