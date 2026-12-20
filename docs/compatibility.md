@@ -1,58 +1,136 @@
 # Hyperfine compatibility
 
-hyperfart implements a subset of hyperfine 2.0.0 at commit
+hyperfart implements the hyperfine 2.0.0 option set at commit
 `c5161524980522320c7d3425e714cc0965a869a5`. Hyperfine is the compatibility
 reference and an excellent tool. This document reports measured behavioral
 differences and makes no language or runtime performance claim. The reference
-was built and run on Linux x86_64 on 2026-12-20; macOS and Windows behavior were
-not measured against a built reference. All measured evidence below is recorded in
+was built and run on Linux x86_64 on 2026-12-20; macOS and Windows behavior
+were not measured against a built reference. Measured evidence is recorded in
 `bench/differential-linux-x86_64.json`, produced by
 `test/differential_hyperfine.py`. The probe ID and representative exact command
 are given for each entry; commands with placeholders such as `child.py` use the
 probe fixture described in the report. Unless stated otherwise, only the
-differential probe covers a divergence; existing regression tests that assert
-hyperfart's current side are named where they exist.
+differential probe covers a divergence; regression tests that assert
+hyperfart's side are named where they exist.
 
-## Differential harness normalization
+## Report summary and normalization
 
-`test/differential_hyperfine.py` normalizes volatile values and records the
-probe status for each field in its `focus` list. The increment 5 retained
-`Outliers:` line is `Outliers: <label> <count>[, <label> <count>...]`. The
-harness normalizes only each integer count to `<n>`, preserving the `Outliers:`
-prefix, all metric labels (including labels with spaces), and comma-space
-separators; for example `Outliers: Wall Time 0, Memory 0` becomes
+The committed report records 307 probes on Linux x86_64 with
+`perf_event_paranoid = 2`, where all five hardware counters were available in
+direct mode: 220 match, 83 diverge, 4 unavailable, and 0 nondeterministic. Two
+full runs produced identical per-probe statuses and summary counts. The report
+pins reference commit `c5161524980522320c7d3425e714cc0965a869a5`, reports
+`hyperfine 2.0.0`, and records the reference binary size and sha256.
+
+`test/differential_hyperfine.py` normalizes timings, memory values, timestamps,
+randomized offset values, temporary paths, executable paths, horizontal
+whitespace in stdout and stderr, and timing-dependent initial-outlier warning
+lines. For the retained `Outliers:` line, the harness normalizes only each
+integer count to `<n>`, preserving the `Outliers:` prefix, metric labels
+(including labels with spaces), and comma-space separators; for example
+`Outliers: Wall Time 0, Memory 0` becomes
 `Outliers: Wall Time <n>, Memory <n>`. The line remains in the candidate
-observation, so the retained-lines divergence from the reference stays
-visible. A harness self-check covers one pair, two pairs, and labels with
-spaces. Before this rule, the interrupted increment 5 differential run at
-`921f6e81` reported 13 nondeterministic probes from timing-dependent outlier
-counts; after the rule, two full runs reported 307 probes each with identical
-statuses, 0 nondeterministic probes, 220 matching, 83 diverging, and 4
-unavailable.
+observation, so the retained-line divergence stays visible. Probe stability and
+status compare the fields listed in each probe's `focus`; variation in other
+recorded fields remains under `unfocused_repeat_differences`. The report
+records this scope in its metadata.
+
+The 83 diverging probes fall into these groups:
+
+- Identity substitution in help, version, usage lines, and the guard example:
+  37 probes. Help and version: `cli_help_long`, `cli_help_short`,
+  `cli_version_long`, `cli_version_short`, `cli_help_with_command`,
+  `cli_version_with_command`. Parse-error usage lines:
+  `cli_unknown_long`, `cli_unknown_short`, `cli_missing_command`,
+  `cli_equals_param_list`, `cli_equals_param_scan`, `cli_repeated_runs`,
+  `cli_repeated_warmup`, `cli_repeated_metrics`, `cli_repeated_style`,
+  `cli_repeated_show_output`, `cli_conflict_shell_short`,
+  `cli_conflict_shell_long`, `cli_conflict_no_shell_long`,
+  `cli_conflict_show_output_output`, `cli_conflict_show_output_style`,
+  `cli_show_output_equals`, `cli_abbrev_option`,
+  `cli_standalone_unit_option`. Exit-probe usage lines:
+  `exit_runs_negative`, `exit_warmup_negative`,
+  `exit_no_command_after_options`, `exit_guard_assignment`,
+  `exit_export_duplicate`, `exit_param_scan_negative_step`,
+  `exit_param_scan_missing_values`, `exit_param_list_step_conflict`,
+  `exit_param_step_without_scan`, `exit_setup_repeated`,
+  `exit_cleanup_repeated`, `exit_missing_command_after_dd`. Guard example:
+  `guard_assignment`.
+- JSON metadata identity differs only in the `out.json` file effect for 23
+  probes: the seven debug probes `runs_auto_default_debug`,
+  `runs_auto_min_time_and_min_runs_debug`, `runs_auto_max_bound_debug`,
+  `runs_debug_prepare_overhead`, `runs_debug_conclude_overhead`,
+  `runs_debug_shell_overhead`, `runs_debug_min_max_range`; the four metric
+  probes `metrics_preset_default_json`, `metrics_preset_time_json`,
+  `metrics_counter_json_shape`, `metrics_json_environment`; the ten export
+  probes `export_json_basic`, `export_json_single_run`,
+  `export_json_parameters`, `export_json_name`, `export_json_environment`,
+  `export_json_intermediate_partial`, `export_multiple_supported`,
+  `export_multiple_all_formats`, `export_json_notation`,
+  `export_json_start_time`; and the two signal-JSON probes
+  `fail_ignored_signal_all_exit_code`, `fail_signal_exit_code_json`. The seven
+  debug probes pass `--style none`, so their stdout is empty and their only
+  difference is `hyperfart_version` `0.1.0` versus `hyperfine_version`
+  `2.0.0`. The other 16 probes in this group also differ on retained console
+  stdout lines; their JSON effects match after substituting only those two
+  metadata values. `export_stdout_json` is a separate JSON standard-output
+  export: its JSON suffix matches after the same substitution, and it diverges
+  on the retained stdout lines and the metadata line.
+- Retained console stdout lines only, with no JSON file effect difference: 21
+  probes. Lifecycle and failure cases: `life_failure_cleanup`,
+  `life_failure_cleanup_export` (both write an empty `out.json` in both tools
+  and differ only on stdout), `fail_later_command`, and `export_stdout_csv`.
+  Report probes: `report_default_nontty`, `report_two_commands`,
+  `report_single_run`, `report_style_auto`, `report_style_basic`,
+  `report_style_full`, `report_style_nocolor`, `report_style_color`,
+  `report_tty_auto_narrow`, `report_tty_auto_wide`,
+  `report_tty_default_narrow`, `report_tty_default_wide`,
+  `report_command_names`, `report_parameter_unused_suffix`,
+  `report_units_explicit`, `report_outliers_line`, `report_auto_units_sleep`.
+  The retained lines are `Outliers:`, `95% CI`, and Cohen's d as described
+  under [explicit compatibility exceptions](#explicit-compatibility-exceptions).
+  In total, 38 diverging probes differ on retained stdout lines: these 21, the
+  16 JSON-file probes listed above, and `export_stdout_json`.
+- JSON metadata identity in a standard-output export: `export_stdout_json`
+  diverges on the retained stdout lines and on `hyperfart_version` `0.1.0`
+  versus `hyperfine_version` `2.0.0` in its JSON suffix.
+- Tiny 12-decimal parameter scan acceptance:
+  `param_scan_decimal_12_places`.
+- Debug input diagnostics have no differential probe: an invalid non-`sleep`
+  command or invalid custom `--shell` overhead exits 1 with an
+  `Error: Invalid --debug-mode ...` diagnostic, where the reference panics
+  with exit 101.
+
+The counted groups above sum to 83: 37 identity, 23 JSON file-effect, 21
+retained-only, 1 standard-output JSON export, and 1 parameter-scan exception.
+
+The 4 unavailable probes are `platform_macos_reference_unprobed`,
+`metrics_cache_references_darwin_unavailable`,
+`metrics_permission_denied_unprobed`, and
+`platform_windows_reference_unprobed`. Interactive progress-bar/spinner and
+ETA rendering are unimplemented and unprobed. These probing limits are listed
+under [Windows and platform limits](#windows-and-platform-limits).
 
 ## CLI and parsing
 
-The differential report records 220 matching probes, 83 diverging probes, and
-4 unavailable probes after increment 5. Two full runs produced identical
-per-probe statuses and summary counts with 0 nondeterministic probes.
-Implemented behaviors use the reference clap parsing rules, exit-code split,
+Implemented behavior uses the reference clap parsing rules, exit-code split,
 diagnostic structure, export formats, schema, notation, and intermediate
 writes, with `hyperfart` identity. Remaining divergences are explained by the
 identity substitution, the documented parameter-scan exception, the JSON
 metadata identity exception, retained console report lines (`Outliers:`, `95%
-CI`, and Cohen's d), and instrument limits.
+CI`, and Cohen's d), the debug input diagnostic, and instrument limits.
 
-- Scope: program identity in help, version, usage lines, and the guard
-  example. Hyperfart accepts `-h`/`--help` and `-V`/`--version` with exit 0,
-  prints `hyperfart 0.1.0`, and lists the implemented options in reference
-  option order, including `--style <TYPE>` between `--ignore-failure` and
+- Program identity in help, version, usage lines, and the guard example.
+  Hyperfart accepts `-h`/`--help` and `-V`/`--version` with exit 0, prints
+  `hyperfart 0.1.0`, and lists the accepted options in reference option order,
+  including `--style <TYPE>` between `--ignore-failure` and
   `--export-asciidoc`, and all five export options. The possible values list is
   omitted from help, and hidden `--min-benchmarking-time` and `--debug-mode`
   are omitted as in the reference. Hyperfine prints `hyperfine 2.0.0`; help
   prose also uses hyperfart's shorter wording, wrapping, and example set. Parse
   errors carry a `Usage:` line with `hyperfart` as the program name, and the
-  guard assignment example uses `hyperfart --env`. Evidence: `cli_help_long`,
-  `cli_help_short`, `cli_version_long`, `cli_version_short`,
+  guard assignment example uses `hyperfart --env`. Evidence:
+  `cli_help_long`, `cli_help_short`, `cli_version_long`, `cli_version_short`,
   `cli_help_with_command`, `cli_version_with_command`, `cli_unknown_long`,
   `cli_unknown_short`, `cli_missing_command`, `cli_equals_param_list`,
   `cli_equals_param_scan`, `cli_repeated_runs`, `cli_repeated_warmup`,
@@ -70,23 +148,21 @@ CI`, and Cohen's d), and instrument limits.
   parse-error structure and classification, and the `--output`/`--input` help
   lines; `test/cli_tests.sh` asserts `-h`/`-V`, `--reference`, style parsing and
   conflicts, and hyperfart usage lines.
-- Scope: `--` option terminator. Hyperfart accepts `--`, including commands
-  beginning with `-`; `cli_double_dash` (`-r 1 -- true`) matches the reference
-  exit 0 and empty stderr after the low-run warning was removed. Tests:
-  `test_cli.f90` checks `--` with a leading-dash command and missing command;
-  `test/cli_tests.sh` runs `-- true` and `-- -x`.
-- Scope: implemented later options and removed options. Hidden `--reference`
-  returns the reference removal guidance with parse-error exit 2
-  (`cli_hidden_reference_value`, `cli_hidden_reference_bare` match). Hidden
-  `--min-benchmarking-time` matches (`cli_hidden_min_benchmarking_time`), and
-  hidden `--debug-mode` with `--style none` matches
-  (`cli_hidden_debug_mode`). `--input` and `--output` match their equals,
-  repeat, conflict, and validation rules; `cli_equals_output_input` and
-  `cli_conflict_show_output_output` differ from the reference only by the
-  `hyperfart` usage identity where applicable. `--export-asciidoc` and
-  `--export-orgmode` match the reference help, parse, repeat, and missing-value
-  behavior with `hyperfart` identity. `--style` is implemented in increment 5:
-  it accepts `auto`, `basic`, `full`, `nocolor`, `color`, and `none`, rejects
+- `--` option terminator. Hyperfart accepts `--`, including commands beginning
+  with `-`; `cli_double_dash` (`-r 1 -- true`) matches the reference exit 0 and
+  empty stderr. Tests: `test_cli.f90` checks `--` with a leading-dash command
+  and missing command; `test/cli_tests.sh` runs `-- true` and `-- -x`.
+- Option set and removed options. Hidden `--reference` returns the reference
+  removal guidance with parse-error exit 2 (`cli_hidden_reference_value`,
+  `cli_hidden_reference_bare` match). Hidden `--min-benchmarking-time` matches
+  (`cli_hidden_min_benchmarking_time`), and hidden `--debug-mode` with
+  `--style none` matches (`cli_hidden_debug_mode`). `--input` and `--output`
+  match their equals, repeat, conflict, and validation rules;
+  `cli_equals_output_input` and `cli_conflict_show_output_output` differ from
+  the reference only by the `hyperfart` usage identity where applicable.
+  `--export-asciidoc` and `--export-orgmode` match the reference help, parse,
+  repeat, and missing-value behavior with `hyperfart` identity. `--style`
+  accepts `auto`, `basic`, `full`, `nocolor`, `color`, and `none`, rejects
   missing, empty, invalid, and repeated values with exit 2 and reference
   wording, and conflicts with `--show-output` in either order.
   `cli_conflict_show_output_style` and `cli_repeated_style` remain divergent
@@ -94,50 +170,48 @@ CI`, and Cohen's d), and instrument limits.
   `--reference` guidance, `--input`/`--output` forms and diagnostics, style
   parsing and resolution, run-bound and hidden option parsing, and rejection of
   an abbreviated option; `test/cli_tests.sh` covers the integration cases.
-- Scope: short option syntax. Hyperfart accepts attached values and short
-  equals forms for implemented single-value options (`-r1`, `-r=1`, `-w0`,
-  `-nfoo`, `-n=foo`, `-ptrue`, `-s=`, `-c=`, `-C=`, `-p=`, `-D=`). Empty
-  lifecycle values are accepted for `--setup`, `--prepare`, `--conclude`, and
-  `--cleanup` in long, short, equals, attached, and separate forms, and run as
-  an empty command through the selected shell. Parameter-scan and
-  parameter-list take separate values; attached or equals forms return the
-  reference multi-value parse error with exit 2. Evidence: all short-form
-  probes now match, including `cli_short_attached_name`,
-  `cli_short_attached_prepare`, `cli_short_attached_ignore`,
-  `cli_short_attached_runs`, `cli_short_equals_runs`,
-  `cli_short_attached_warmup`, and `cli_short_n_equals`. Tests: `test_cli.f90`
-  checks each form and value; `test/cli_tests.sh` runs short attached/equals
-  forms.
-- Scope: repeated options. Repeated `--runs`, `--warmup`, `--show-output`,
+- Short option syntax. Hyperfart accepts attached values and short equals forms
+  for accepted single-value options (`-r1`, `-r=1`, `-w0`, `-nfoo`, `-n=foo`,
+  `-ptrue`, `-s=`, `-c=`, `-C=`, `-p=`, `-D=`). Empty lifecycle values are
+  accepted for `--setup`, `--prepare`, `--conclude`, and `--cleanup` in long,
+  short, equals, attached, and separate forms, and run as an empty command
+  through the selected shell. Parameter-scan and parameter-list take separate
+  values; attached or equals forms return the reference multi-value parse error
+  with exit 2. Evidence: the short-form probes match, including
+  `cli_short_attached_name`, `cli_short_attached_prepare`,
+  `cli_short_attached_ignore`, `cli_short_attached_runs`,
+  `cli_short_equals_runs`, `cli_short_attached_warmup`, and
+  `cli_short_n_equals`. Tests: `test_cli.f90` checks each form and value;
+  `test/cli_tests.sh` runs short attached/equals forms.
+- Repeated options. Repeated `--runs`, `--warmup`, `--show-output`,
   `--metrics`, `--style`, `--setup`, `--cleanup`, exports, `--parameter-scan`,
   `--parameter-step-size`, `-i`, `-S`, and `-N` are parse errors with exit 2.
   Repeated `--shell` is accepted and the last value wins. Repeatable
-  `--prepare`, `--conclude`, `--env`, `--command-name`, and `-L` keep their
-  previous behavior. Evidence: `cli_repeated_shell_long` now matches with the
-  `-r 1` low-run warning removed; `cli_repeated_shell_short` and
-  `cli_repeated_no_shell_short` match exit 2; repeated
-  runs/warmup/metrics/style/show-output probes remain divergent only by the
-  `hyperfart` program name in the usage line. Tests: `test_cli.f90` and
+  `--prepare`, `--conclude`, `--env`, `--command-name`, and `-L` accept
+  multiple values. Evidence: `cli_repeated_shell_long` matches;
+  `cli_repeated_shell_short` and `cli_repeated_no_shell_short` match exit 2;
+  repeated runs/warmup/metrics/style/show-output probes remain divergent only
+  by the `hyperfart` program name in the usage line. Tests: `test_cli.f90` and
   `test/cli_tests.sh` cover repeats and conflicts.
-- Scope: `--ignore-failure` grammar. Hyperfart accepts empty `-i=` and
+- `--ignore-failure` grammar. Hyperfart accepts empty `-i=` and
   `--ignore-failure=` as `all-non-zero`, trims whitespace around code lists,
-  and parses codes outside 0..255 as signed 32-bit integers. A separate token
+  and parses codes as signed 32-bit integers, accepting 256. A separate token
   after `-i` remains a command. Invalid code lists exit 1 with `Could not read
-  numeric integer argument to '--ignore-failure': <reason>`. Evidence: the
-  grammar probes `cli_ignore_failure_empty_equals`,
-  `cli_ignore_failure_whitespace_codes`, and
-  `cli_ignore_failure_out_of_range_code` now match; 256 is accepted as a code.
-  `cli_ignore_failure_separate_token` and `cli_short_attached_ignore` match;
-  `exit_ignore_failure_bad_mode` matches. Tests: `test_cli.f90` asserts the
+  numeric integer argument to '--ignore-failure': <reason>`. Evidence:
+  `cli_ignore_failure_empty_equals`,
+  `cli_ignore_failure_whitespace_codes`,
+  `cli_ignore_failure_out_of_range_code`,
+  `cli_ignore_failure_separate_token`, `cli_short_attached_ignore`, and
+  `exit_ignore_failure_bad_mode` match. Tests: `test_cli.f90` asserts the
   grammar and messages; `test/cli_tests.sh` checks empty, spaced, invalid, and
   out-of-range modes against a real child.
-- Scope: parameter equals forms. `--parameter-list=x` and `--parameter-scan=n`
-  return the reference multi-value parse error with exit 2. Evidence:
+- Parameter equals forms. `--parameter-list=x` and `--parameter-scan=n` return
+  the reference multi-value parse error with exit 2. Evidence:
   `cli_equals_param_list` and `cli_equals_param_scan` differ only in the
   `hyperfart` usage program name. Tests: `test_cli.f90` and
   `test/cli_tests.sh` assert the exit status and message.
-- Scope: empty and whitespace-only commands. An empty command argument exits 2
-  with the reference parse diagnostic; a whitespace-only command is accepted at
+- Empty and whitespace-only commands. An empty command argument exits 2 with
+  the reference parse diagnostic; a whitespace-only command is accepted at
   parse time and fails in direct mode with exit 1 and `Error: Can not execute
   empty command`. Shell mode passes whitespace text to the shell. An
   unterminated direct quote fails before benchmarking with exit 1 and
@@ -146,8 +220,8 @@ CI`, and Cohen's d), and instrument limits.
   `param_direct_unterminated_quote` match. Tests: `test_cli.f90` classifies the
   parse results; `test/cli_tests.sh` asserts the runtime diagnostics and exit
   status.
-- Scope: conflict and unknown-option diagnostics. Shell conflicts (`-S` with
-  `-N` or `--shell`, `-N` with `--shell`), repeated single-value options,
+- Conflict and unknown-option diagnostics. Shell conflicts (`-S` with `-N` or
+  `--shell`, `-N` with `--shell`), repeated single-value options,
   `--show-output` with `--output`, and `--style` with `--show-output` use the
   reference clap wording with `hyperfart` as the program name. The
   `--show-output`/`--output`, `--show-output`/`--style`, and repeated `--style`
@@ -157,113 +231,102 @@ CI`, and Cohen's d), and instrument limits.
   message (`cli_conflict_min_max` matches). `cli_standalone_unit_option`
   remains divergent only by the program name in the usage line. Tests:
   `test_cli.f90` and `test/cli_tests.sh` assert the conflict wording and exit 2.
-- Scope: warning policy. Hyperfart now follows the reference warnings and
-  prints no low-run warning. A line containing one space precedes stderr
-  warnings; warning lines start with two spaces and `Warning: `, with `Warning`
-  colored yellow when the effective style enables warning colors. It prints the
-  reference fast-shell warning when the wall-clock metric is selected in shell
-  mode outside debug mode and the minimum wall time is below 5 ms;
-  `Warning: Ignoring non-zero exit code.` once per command with at least one
-  ignored recorded failure (ignored warmup failures alone do not print it); and
-  an initial-run outlier warning when the first recorded sample is a positive
-  modified-z-score outlier, with the reference message and warmup/prepare
-  hints. `--style none` suppresses the report but keeps warnings on stderr.
-  Evidence: `report_low_run_warning`, `report_fast_shell_warning`,
-  `fail_ignored_all_warning`, and `shell_missing_executable_calibration` match;
-  the formerly warning-divergent CLI probes `cli_double_dash`,
-  `cli_short_attached_runs`, `cli_short_equals_runs`,
-  `cli_short_attached_warmup`, `cli_short_n_equals`,
-  `cli_repeated_shell_long`, `cli_ignore_failure_empty_equals`,
-  `cli_ignore_failure_whitespace_codes`,
-  `cli_ignore_failure_out_of_range_code`, and
-  `cli_hidden_min_benchmarking_time` now match. The initial-run outlier warning
-  is timing-dependent and is normalized out of differential observations;
-  `test/cli_tests.sh` asserts its exact wording and the fast-shell and
-  ignored-failure warnings directly. The initial-outlier fixture uses a 1.0 s
-  first run versus 0.01 s later runs; the earlier 0.2 s fixture failed on two
-  macOS CI jobs with different hint checks, so the wider separation hardens the
-  outlier threshold against macOS timing noise. Tests also check that explicit
-  `-r 9` and `-r 10` print no low-run warning and that bounded and debug
-  selections add no warnings.
 
 ## Exit status and diagnostics
 
-- Scope: exit-code split. Hyperfart now exits 2 for clap-style parse, syntax,
-  missing-value, repeated-option, and conflict errors, and exits 1 for
-  post-clap option validation, shell parsing, environment parsing, parameter
-  validation, metrics validation, export-path validation, guard failures,
-  whitespace-command failures, direct tokenization failures, and runtime
-  failures. Evidence: 52 probes moved from divergent to matching, including
-  `exit_shell_empty`, `exit_shell_whitespace`, `exit_shell_unterminated`,
-  `exit_guard_operator`, `exit_metrics_unknown`,
-  `exit_metrics_unit_invalid`, `exit_metrics_unit_mismatch`,
-  `exit_metrics_empty`, `exit_metrics_duplicate`,
-  `exit_metrics_preset_unit`, `exit_export_empty_path`,
-  `exit_env_bad_assignment`, `exit_env_bad_name`,
-  `exit_param_scan_bad_number`, `exit_param_scan_empty_range`,
-  `exit_param_scan_zero_step`, `exit_param_scan_decimal_no_step`,
-  `exit_param_scan_too_large`, `exit_param_list_duplicate_name`,
-  `exit_prepare_count_mismatch`, `exit_conclude_count_mismatch`,
-  `exit_env_count_mismatch`, `exit_name_too_many`,
-  `exit_name_count_expanded`, `exit_runs_zero`, `exit_runs_noninteger`,
-  `exit_missing_runs_value`, `exit_missing_warmup_value`,
-  `exit_metrics_missing_value`, `exit_export_missing_value`,
-  `exit_env_missing_value`, `shell_custom_unterminated`,
-  `param_direct_unterminated_quote`, and `guard_expanded_parameters`.
-  Increment 1 added 24 more matching probes listed in
-  [hyperfine-parity-plan](hyperfine-parity-plan.md#matched-behaviors), including
-  the input/output validation and export-creation cases. Tests: `test_cli.f90` classifies parser and validation statuses;
-  `test/cli_tests.sh` checks exit 1 and exit 2 cases end to end.
-- Scope: diagnostic wording. Errors use `Error:` for post-clap validation and
-  runtime failures and `error:` with the reference clap block for parse
-  errors. Child failures name the substituted command, exit status or signal
-  cause, phase (`the first benchmark run`, `the first warmup run`, `warmup
-  iteration 1`, `benchmark iteration 1`), and the reference ignore-failure and
-  show-output hints. Lifecycle failures wrap the inner executor diagnostic as
-  `The <kind> command failed: ... Append ' || true' to the command if this
-  failure can be ignored.` Spawn failures include the OS error string, for
-  example `No such file or directory (os error 2)`. Export failures use
-  `Could not create export file '<path>': <system error> (os error <n>)` for
-  open failures and `Failed to export results to '<path>': <system error> (os
-  error <n>)` for write or close failures.
-  Evidence: `exit_runtime_not_found`, `fail_first_command_diagnostic`,
-  `fail_warmup_failure_diagnostic`, `fail_signal_diagnostic`, and
-  `shell_custom_unterminated` match, and the increment 5 warning changes make
-  `cli_hidden_min_benchmarking_time`, `shell_missing_executable_calibration`,
-  and the `-r 1` diagnostic probes match. Remaining diagnostic divergences are
-  the `hyperfart` program name in parse usage lines and the guard assignment
-  example (`guard_assignment`, `exit_guard_assignment`), and the JSON metadata
-  identity exception. Tests: `test/cli_tests.sh` asserts spawn, child,
-  lifecycle, export, and guard diagnostics.
-- Scope: signal handling and signal JSON exit codes. Hyperfart maps a signal
-  to `128 + signal` in stored exit codes, JSON, and specific-code matching,
-  and reports `was terminated by a signal`. A listed specific code such as
-  `137` now accepts SIGKILL. Evidence: `fail_signal_diagnostic` and
-  `fail_ignored_specific_signal_code` match. In
-  `fail_signal_exit_code_json` and `fail_ignored_signal_all_exit_code`, both
-  reference and candidate write `"exit_code": 137`; those probes remain
-  divergent only on the JSON metadata identity exception and match after
-  identity substitution. Tests:
-  `test_posix.f90` asserts `128 + 9` for SIGKILL and `128 + 15` for SIGTERM;
-  `test_export.f90` asserts numeric `exit_code` output; `test/cli_tests.sh`
-  checks ignored SIGTERM JSON `143` and specific SIGKILL code `137`.
-- Scope: guard diagnostics and exit status. Hyperfart exits 1 with the
-  reference wording, including the `--env` example, using `hyperfart` as the
-  program name. Evidence: `guard_operator` and `guard_expanded_parameters`
-  match; `guard_assignment` and `exit_guard_assignment` differ only in that
-  program name. Tests: `test_cli.f90` and `test/cli_tests.sh` assert the
-  operator and assignment diagnostics and exit 1.
-- Scope: ignored-failure warnings matched. Hyperfart prints
-  `  Warning: Ignoring non-zero exit code.` once per command with at least one
-  ignored recorded failure, after the report and before cleanup; ignored warmup
-  failures alone do not print it. Evidence: `fail_ignored_all_warning` matches.
-  Tests: `test/cli_tests.sh` asserts the exact two-line stderr block and its
-  count for one and two failing runs.
+Exit-code split: hyperfart exits 2 for clap-style parse, syntax, missing-value,
+repeated-option, and conflict errors, and exits 1 for post-clap option
+validation, shell parsing, environment parsing, parameter validation, metrics
+validation, export-path validation, guard failures, whitespace-command
+failures, direct tokenization failures, and runtime failures. Evidence:
+`exit_shell_empty`, `exit_shell_whitespace`, `exit_shell_unterminated`,
+`exit_guard_operator`, `exit_metrics_unknown`,
+`exit_metrics_unit_invalid`, `exit_metrics_unit_mismatch`,
+`exit_metrics_empty`, `exit_metrics_duplicate`,
+`exit_metrics_preset_unit`, `exit_export_empty_path`,
+`exit_env_bad_assignment`, `exit_env_bad_name`,
+`exit_param_scan_bad_number`, `exit_param_scan_empty_range`,
+`exit_param_scan_zero_step`, `exit_param_scan_decimal_no_step`,
+`exit_param_scan_too_large`, `exit_param_list_duplicate_name`,
+`exit_prepare_count_mismatch`, `exit_conclude_count_mismatch`,
+`exit_env_count_mismatch`, `exit_name_too_many`,
+`exit_name_count_expanded`, `exit_runs_zero`, `exit_runs_noninteger`,
+`exit_missing_runs_value`, `exit_missing_warmup_value`,
+`exit_metrics_missing_value`, `exit_export_missing_value`,
+`exit_env_missing_value`, `shell_custom_unterminated`, and
+`guard_expanded_parameters` match. Tests: `test_cli.f90` classifies parser and
+validation statuses; `test/cli_tests.sh` checks exit 1 and exit 2 cases end to
+end.
+
+Diagnostic wording uses `Error:` for post-clap validation and runtime failures
+and `error:` with the reference clap block for parse errors. Child failures
+name the substituted command, exit status or signal cause, phase (`the first
+benchmark run`, `the first warmup run`, `warmup iteration 1`, `benchmark
+iteration 1`), and the reference ignore-failure and show-output hints.
+Lifecycle failures wrap the inner executor diagnostic as `The <kind> command
+failed: ... Append ' || true' to the command if this failure can be ignored.`
+Spawn failures include the OS error string, for example `No such file or
+directory (os error 2)`. Export failures use `Could not create export file
+'<path>': <system error> (os error <n>)` for open failures and `Failed to
+export results to '<path>': <system error> (os error <n>)` for write or close
+failures. Evidence: `exit_runtime_not_found`,
+`fail_first_command_diagnostic`, `fail_warmup_failure_diagnostic`,
+`fail_signal_diagnostic`, `shell_custom_unterminated`,
+`cli_hidden_min_benchmarking_time`, and
+`shell_missing_executable_calibration` match. Remaining diagnostic divergences
+are the `hyperfart` program name in parse usage lines and the guard assignment
+example (`guard_assignment`, `exit_guard_assignment`), and the JSON metadata
+identity exception. Tests: `test/cli_tests.sh` asserts spawn, child, lifecycle,
+export, and guard diagnostics.
+
+Signal handling maps a signal to `128 + signal` in stored exit codes, JSON, and
+specific-code matching, and reports `was terminated by a signal`. A listed
+specific code such as `137` accepts SIGKILL. Evidence:
+`fail_signal_diagnostic` and `fail_ignored_specific_signal_code` match. In
+`fail_signal_exit_code_json` and `fail_ignored_signal_all_exit_code`, both
+reference and candidate write `"exit_code": 137`; those probes remain divergent
+only on the JSON metadata identity exception and retained stdout lines. Tests:
+`test_posix.f90` asserts `128 + 9` for SIGKILL and `128 + 15` for SIGTERM;
+`test_export.f90` asserts numeric `exit_code` output; `test/cli_tests.sh`
+checks ignored SIGTERM JSON `143` and specific SIGKILL code `137`.
+
+Guard diagnostics exit 1 with the reference wording, including the `--env`
+example, using `hyperfart` as the program name. Evidence: `guard_operator` and
+`guard_expanded_parameters` match; `guard_assignment` and
+`exit_guard_assignment` differ only in that program name. Tests: `test_cli.f90`
+and `test/cli_tests.sh` assert the operator and assignment diagnostics and exit
+1.
+
+Warning policy follows the reference: no low-run warning; a line containing one
+space precedes stderr warnings; warning lines start with two spaces and
+`Warning: `, with `Warning` colored yellow when the effective style enables
+warning colors. Hyperfart prints the reference fast-shell warning when the
+wall-clock metric is selected in shell mode outside debug mode and the minimum
+wall time is below 5 ms; `Warning: Ignoring non-zero exit code.` once per
+command with at least one ignored recorded failure (ignored warmup failures
+alone do not print it); and an initial-run outlier warning when the first
+recorded sample is a positive modified-z-score outlier, with the reference
+message and warmup/prepare hints. `--style none` suppresses the report but
+keeps warnings on stderr. Evidence: `report_low_run_warning`,
+`report_fast_shell_warning`, `fail_ignored_all_warning`,
+`shell_missing_executable_calibration`, `cli_double_dash`,
+`cli_short_attached_runs`, `cli_short_equals_runs`,
+`cli_short_attached_warmup`, `cli_short_n_equals`,
+`cli_repeated_shell_long`, `cli_ignore_failure_empty_equals`,
+`cli_ignore_failure_whitespace_codes`,
+`cli_ignore_failure_out_of_range_code`, and
+`cli_hidden_min_benchmarking_time` match. The initial-run outlier warning is
+timing-dependent and is normalized out of differential observations;
+`test/cli_tests.sh` asserts its exact wording and the fast-shell and
+ignored-failure warnings directly. The initial-outlier fixture uses a 1.0 s
+first run versus 0.01 s later runs; `test/cli_tests.sh` also checks that
+explicit `-r 9` and `-r 10` print no low-run warning and that bounded and debug
+selections add no warnings.
 
 ## Child streams, lifecycle, and iteration environment
 
-- Scope: child input and output policies. Every launch in benchmark, warmup,
-  setup, prepare, conclude, and cleanup uses the command's policy: `--input
+- Child input and output policies. Every launch in benchmark, warmup, setup,
+  prepare, conclude, and cleanup uses the command's policy: `--input
   null|FILE` with the file reopened per launch, `--output
   null|pipe|inherit|FILE` with pipe draining before `wait4` and per-launch file
   truncation, and stderr sent to `/dev/null` for `null`, `pipe`, and file
@@ -282,21 +345,22 @@ CI`, and Cohen's d), and instrument limits.
   `exit_output_policy_invalid`, `exit_output_count_mismatch` all match. Tests:
   `test_cli.f90`, `test_posix.f90`, `test_streams.py`, and
   `test/cli_tests.sh`.
-- Scope: `HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET`. Every child launch,
-  including setup, prepare, conclude, cleanup, benchmark, warmup, and all 50
-  shell calibration launches in direct and shell modes, receives a fresh
-  X-only value of length `0..4095` from `/dev/urandom` with a bounded fallback.
-  The value overrides inherited and `--env` assignments for that launch and is
-  restored in the parent. Evidence: `iter_offset_presence_direct`,
-  `iter_offset_varies`, and `iter_offset_shell_calibration` now match. Tests:
-  `test_iteration.py` covers presence, range, variation, override, and
-  calibration; `test_posix.f90` checks parent restoration.
-- Scope: `HYPERFINE_ITERATION` and lifecycle ordering matched. Empty lifecycle
-  values are accepted and run as empty commands through the selected shell.
-  Warmup uses `warmup-0`, `warmup-1`; recorded runs use `0`, `1`; prepare,
-  benchmark, and conclude receive the per-run value; setup and cleanup receive
-  the inherited or `--env` value; numbering restarts per expanded benchmark.
-  Evidence: `iter_warmup_recorded_direct`, `iter_warmup_recorded_shell`,
+- `HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET`. Every child launch receives a
+  fresh X-only value of length `0..4095` from `/dev/urandom` with a bounded
+  fallback. This covers setup, prepare, conclude, cleanup, benchmark, and
+  warmup launches in direct and shell modes, plus all 50 shell calibration
+  launches in shell mode. The value overrides inherited and `--env` assignments
+  for that launch and is restored in the parent. Evidence:
+  `iter_offset_presence_direct`, `iter_offset_varies`, and
+  `iter_offset_shell_calibration` match. Tests: `test_iteration.py` covers
+  presence, range, variation, override, and calibration; `test_posix.f90`
+  checks parent restoration.
+- `HYPERFINE_ITERATION` and lifecycle ordering. Empty lifecycle values are
+  accepted and run as empty commands through the selected shell. Warmup uses
+  `warmup-0`, `warmup-1`; recorded runs use `0`, `1`; prepare, benchmark, and
+  conclude receive the per-run value; setup and cleanup receive the inherited
+  or `--env` value; numbering restarts per expanded benchmark. Evidence:
+  `iter_warmup_recorded_direct`, `iter_warmup_recorded_shell`,
   `iter_lifecycle_parent_direct`, `iter_lifecycle_parent_shell`,
   `iter_env_override_lifecycle`, `iter_env_empty_override`,
   `iter_expanded_params_restart`, `iter_expanded_env_per_command`,
@@ -304,16 +368,15 @@ CI`, and Cohen's d), and instrument limits.
   `life_env_visibility`, `life_direct_mode_uses_shell`,
   `life_prepare_warmup_count` match. Tests: `test/test_iteration.py` and
   `test/test_streams.py`.
-- Scope: report-before-cleanup ordering and export creation. Export files are
-  created and truncated during option handling in AsciiDoc, JSON, CSV,
-  Markdown, org-mode order after the shell guard and option validation. Each
-  command's report is printed after its recorded runs and before cleanup.
-  Cleanup failure leaves the printed report, and setup and prepare failures
-  leave no report. For any of these failures, export files are empty when the
-  failure occurs on the first benchmark and hold the completed results of
-  earlier benchmarks otherwise; see the
-  [export section](output.md#export). Evidence: `life_failure_setup_export`,
-  `export_json_failure_creates_empty_file`, and
+- Report-before-cleanup ordering and export creation. Export files are created
+  and truncated during option handling in AsciiDoc, JSON, CSV, Markdown,
+  org-mode order after the shell guard and option validation. Each command's
+  report is printed after its recorded runs and before cleanup. Cleanup failure
+  leaves the printed report, and setup and prepare failures leave no report.
+  For any of these failures, export files are empty when the failure occurs on
+  the first benchmark and hold the completed results of earlier benchmarks
+  otherwise; see the [export section](output.md#export). Evidence:
+  `life_failure_setup_export`, `export_json_failure_creates_empty_file`, and
   `export_later_exporter_failure` match; `life_failure_cleanup` and
   `life_failure_cleanup_export` match on exit status, file state, and ordering
   and diverge only on the retained `Outliers:` and `95% CI` stdout lines.
@@ -322,140 +385,152 @@ CI`, and Cohen's d), and instrument limits.
 
 ## Run-count selection and bounds
 
-- Scope: automatic run-count selection and bounds. Increment 2 implements the
-  reference automatic scheduler, hidden `--min-benchmarking-time` (default
-  3.0 s), `-m`/`--min-runs`, `-M`/`--max-runs`, `-r` parse-time conflicts and
-  exact settings, `min > max` validation, `-M` lowering the default minimum,
-  hidden `--debug-mode`, and the mock executor. The initial recorded run at
-  iteration `0` counts toward the total; preparation and conclusion overheads
-  add measured wall time plus executor overhead; shell mode uses calibrated
-  shell startup overhead, direct mode zero, and debug mode a custom
-  `--shell sleep <seconds>` value. Warmups are excluded. Direct recorded runs,
-  including the initial and every auto-selected run, collect counters.
-  `test_cli.f90`, `test/cli_tests.sh`, and the differential probes cover these
-  behaviors. Evidence: `cli_conflict_min_max`, `runs_min_zero`,
-  `runs_max_zero`, `runs_max_alone_lowers_min` (`-M 2 '<child>'`; 2 runs), and
-  `runs_min_alone` (`-m 3 --min-benchmarking-time 0 '<child>'`; 3 runs), and
-  `cli_hidden_min_benchmarking_time` match. `cli_hidden_debug_mode` matches on
-  exit status and stderr after `--style none` became accepted.
-- Scope: debug probes now diverge only on JSON metadata identity. The debug
-  automatic selection probes `runs_auto_default_debug`,
-  `runs_auto_min_time_and_min_runs_debug`, `runs_auto_max_bound_debug`,
-  `runs_debug_prepare_overhead`, `runs_debug_conclude_overhead`,
-  `runs_debug_shell_overhead`, and `runs_debug_min_max_range` pass
-  `--style none`; their exit status and stderr match the reference and their
-  `out.json` effect differs only on `hyperfart_version` `0.1.0` versus
-  `hyperfine_version` `2.0.0`. Direct commands that omit `--style` match the
-  measured reference counts and mock metric fields (30, 5, 20, 1, 1, 2, 2, and
-  warmup-excluded counts; wall time from `sleep`, zero CPU/user/system/memory,
-  exit 0, and no counters); `test/cli_tests.sh` asserts them.
-- Scope: exact runs matched. `-r`, `--runs=`, and warmup exclusion match the
-  reference (`runs_exact_count`, `runs_equals_count`,
-  `runs_exact_with_warmup`), and `-r N` remains exact under automatic-selection
-  bounds. Tests: differential probes and `test/cli_tests.sh`.
-- Scope: debug input handling beyond the measured probes. For valid
-  `sleep <seconds>` commands and valid `sleep <seconds>` custom `--shell`
-  overhead strings, debug mode matches the reference mock executor. For a
-  non-`sleep` command, malformed sleep time, or invalid custom `--shell`
-  overhead, the reference panics with exit 101
-  (`MockExecutor::extract_time` assert/unwrap in
-  `src/benchmark/executor.rs`); hyperfart exits 1 with an
-  `Error: Invalid --debug-mode ...` diagnostic instead of panicking. No
-  differential probe exercises invalid debug input.
+Hyperfart implements the reference automatic scheduler, hidden
+`--min-benchmarking-time` (default 3.0 s), `-m`/`--min-runs`, `-M`/`--max-runs`,
+`-r` parse-time conflicts and exact settings, `min > max` validation, `-M`
+lowering the default minimum, hidden `--debug-mode`, and the mock executor.
+The initial recorded run at iteration `0` counts toward the total; preparation
+and conclusion overheads add measured wall time plus executor overhead; shell
+mode uses calibrated shell startup overhead, direct mode zero, and debug mode
+a custom `--shell sleep <seconds>` value. Warmups are excluded. Direct recorded
+runs, including the initial and every auto-selected run, collect counters.
+Evidence: `cli_conflict_min_max`, `runs_min_zero`, `runs_max_zero`,
+`runs_max_alone_lowers_min` (`-M 2 '<child>'`; 2 runs),
+`runs_min_alone` (`-m 3 --min-benchmarking-time 0 '<child>'`; 3 runs),
+`cli_hidden_min_benchmarking_time`, `runs_exact_count`,
+`runs_equals_count`, and `runs_exact_with_warmup` match. Tests:
+`test_cli.f90` and `test/cli_tests.sh`.
+
+The documented debug probes `runs_auto_default_debug`,
+`runs_auto_min_time_and_min_runs_debug`, `runs_auto_max_bound_debug`,
+`runs_debug_prepare_overhead`, `runs_debug_conclude_overhead`,
+`runs_debug_shell_overhead`, and `runs_debug_min_max_range` pass `--style
+none`; their exit status and stderr match the reference and their `out.json`
+effect differs only on `hyperfart_version` `0.1.0` versus `hyperfine_version`
+`2.0.0` (`cli_hidden_debug_mode` matches outright). Direct debug commands
+without `--style` match the measured reference counts and mock metric fields
+(30, 5, 20, 1, 1, 2, and 2 measurements, plus warmup-excluded counts; wall
+time from `sleep`, zero CPU/user/system/memory, exit 0, and no counters);
+`test/cli_tests.sh` asserts them.
+
+For valid `sleep <seconds>` commands and valid `sleep <seconds>` custom
+`--shell` overhead strings, debug mode matches the reference mock executor.
+For a non-`sleep` command, malformed sleep time, or invalid custom `--shell`
+overhead, the reference panics with exit 101 (`MockExecutor::extract_time`
+assert/unwrap in `src/benchmark/executor.rs`); hyperfart exits 1 with an
+`Error: Invalid --debug-mode ...` diagnostic instead of panicking. No
+differential probe exercises invalid debug input.
 
 ## Metrics and units
 
-- Scope: hardware counters matched. Hyperfine supports `cpu_cycles`,
-  `instructions`, `cache_references`, `cache_misses`, and `branch_misses` with
-  units `count`, `k`, `M`, and `B`. On the audit Linux host all five are
-  available in direct mode, and hyperfart collects and exports them in the
-  measured probes. Evidence: `metrics_counter_cpu_cycles`
-  (`--metrics cpu_cycles --export-csv out.csv -r 1 true`),
-  `metrics_counter_instructions`, `metrics_counter_cache_references`,
-  `metrics_counter_cache_misses`, `metrics_counter_branch_misses`, and
-  `metrics_counter_units_csv`
-  (`--metrics cpu_cycles:count,instructions:k,cache_references:M,cache_misses:B
-  --export-csv out.csv -r 1 true`) now match. Tests: `test_metrics.f90`,
-  `test_export.f90`, `test_posix.f90`, `test_spawn_actions.c`, and
-  `test/cli_tests.sh`.
-- Scope: counter JSON shape matched modulo metadata identity. Hyperfart
-  measurement entries use `{"value": <integer>}` with no unit and summary
-  counter entries omit `unit`, matching the reference field shapes, and
-  summary keys are alphabetical over all complete collected metrics. The whole
-  file probes `metrics_counter_json_shape`, `metrics_preset_default_json`,
+Base time, memory, and counter CSV structure and unit scaling match, and all
+five hardware counters are available in direct mode on the measured Linux
+x86_64 host. Counter metric names and units, `--metrics all` direct counter
+inclusion, explicit counter shell rejection, and counter units match:
+`metrics_counter_cpu_cycles` (`--metrics cpu_cycles --export-csv out.csv -r 1
+true`), `metrics_counter_instructions`,
+`metrics_counter_cache_references`, `metrics_counter_cache_misses`,
+`metrics_counter_branch_misses`, `metrics_counter_units_csv`
+(`--metrics cpu_cycles:count,instructions:k,cache_references:M,cache_misses:B
+--export-csv out.csv -r 1 true`), `metrics_preset_all_raw_csv`,
+`metrics_preset_all_shell_csv`, and `metrics_shell_explicit_counter`. Tests:
+`test_metrics.f90`, `test_export.f90`, `test_posix.f90`,
+`test_spawn_actions.c`, and `test/cli_tests.sh`.
+
+- Counter JSON shape differs only by metadata identity. Hyperfart measurement
+  entries use `{"value": <integer>}` with no unit and summary counter entries
+  omit `unit`, matching the reference field shapes, and summary keys are
+  alphabetical over all complete collected metrics. The whole-file probes
+  `metrics_counter_json_shape`, `metrics_preset_default_json`,
   `metrics_preset_time_json`, and `metrics_json_environment` remain divergent
   only on the metadata identity line (`hyperfart_version` `0.1.0` versus
   `hyperfine_version` `2.0.0`), which is the explicit exception below.
-  Evidence: those probes and `export_json_basic`. Tests: `test_export.f90`
-  asserts integer measurement literals, omitted counter units, placement after
-  memory and before `exit_code`, alphabetical summary keys, decimal float
-  counter summary statistics, and summary omission when incomplete;
-  `test/cli_tests.sh` validates counter JSON integers and summary ordering when
-  collection is available.
-- Scope: `--metrics all` matched. Direct Linux mode includes all ten metrics in
-  the reference and hyperfart CSV; shell mode filters counters and both tools
-  emit the five base metrics. Direct macOS pre-run filtering selects the five
-  base metrics plus `cpu_cycles` and `instructions` from the pinned source;
-  this platform rule is source-derived and not measured against a macOS
-  reference. Evidence: `metrics_preset_all_raw_csv`, `metrics_preset_all_shell_csv`
-  match; `test_cli.f90` checks Linux direct ten, Linux shell five, macOS direct
+  Evidence: those probes, the other JSON-effect probes listed above, and
+  `export_json_basic`. Tests: `test_export.f90` asserts integer measurement
+  literals, omitted counter units, placement after memory and before
+  `exit_code`, alphabetical summary keys, decimal float counter summary
+  statistics, and summary omission when incomplete; `test/cli_tests.sh`
+  validates counter JSON integers and summary ordering when collection is
+  available.
+- `--metrics all` filters counters in shell mode and preserves all ten metrics
+  in direct Linux mode; both tools emit the five base metrics in shell mode.
+  Direct macOS pre-run filtering selects the five base metrics plus
+  `cpu_cycles` and `instructions` from the pinned source; this platform rule is
+  source-derived and not measured against a macOS reference. Evidence:
+  `metrics_preset_all_raw_csv` and `metrics_preset_all_shell_csv` match;
+  `test_cli.f90` checks Linux direct ten, Linux shell five, macOS direct
   seven, and macOS shell five, all with the skip-unavailable flag.
-- Scope: explicit counters with a shell matched. The reference rejects the
-  selection with exit 1 (`Metric 'cpu_cycles' is unavailable when a shell is
-  enabled`); hyperfart emits the same exit and diagnostic. Evidence:
-  `metrics_shell_explicit_counter` (`-S --metrics cpu_cycles -r 1 true`)
-  matches. Tests: `test_metrics.f90`, `test_cli.f90`, and `test/cli_tests.sh`.
-- Scope: base metrics and units matched. CSV headers, order, unit symbols, and
-  explicit scaling match for the five time and memory metrics; all time units
-  `ns`, `us`, `µs`, `ms`, `min`, `h` and memory units `B`, `kB`, `MB`, `GB`,
-  `TB`, `KiB`, `MiB`, `GiB`, `TiB` passed the normalized CSV comparison.
-  Evidence: `metrics_base_time_wall_clock` through
+- Explicit counters with a shell are rejected with exit 1 (`Metric
+  'cpu_cycles' is unavailable when a shell is enabled`); hyperfart emits the
+  same exit and diagnostic. Evidence: `metrics_shell_explicit_counter` (`-S
+  --metrics cpu_cycles -r 1 true`) matches. Tests: `test_metrics.f90`,
+  `test_cli.f90`, and `test/cli_tests.sh`.
+- Base metrics and units match. CSV headers, order, unit symbols, and explicit
+  scaling match for the five time and memory metrics; all time units `ns`,
+  `us`, `µs`, `ms`, `min`, `h` and memory units `B`, `kB`, `MB`, `GB`, `TB`,
+  `KiB`, `MiB`, `GiB`, `TiB` passed the normalized CSV comparison. Evidence:
+  `metrics_base_time_wall_clock`, `metrics_base_time_cpu`,
+  `metrics_base_time_user`, `metrics_base_time_system`,
   `metrics_base_memory_peak_resident`, `metrics_preset_default_csv`,
   `metrics_preset_time_csv`, `metrics_unit_time_ascii_us`,
   `metrics_unit_time_micro`, `metrics_unit_time_multi`,
-  `metrics_unit_memory_B` through `metrics_unit_memory_TiB`. Tests:
-  differential probes and existing `test_metrics.f90`.
-- Scope: invalid metric selections and units matched. `--metrics` invalid
-  names, units, empty, duplicate, preset with unit, missing value, and
-  cross-kind counter/time/memory units exit 1 with the reference diagnostic
+  `metrics_unit_memory_B`, `metrics_unit_memory_kB`,
+  `metrics_unit_memory_MB`, `metrics_unit_memory_GB`,
+  `metrics_unit_memory_TB`, `metrics_unit_memory_KiB`,
+  `metrics_unit_memory_MiB`, `metrics_unit_memory_GiB`,
+  `metrics_unit_memory_TiB`. Tests: differential probes and
+  `test_metrics.f90`.
+- Invalid metric selections and units match. `--metrics` invalid names, units,
+  empty, duplicate, preset with unit, missing value, and cross-kind
+  counter/time/memory units exit with the reference diagnostic
   (`exit_metrics_unknown` through `exit_metrics_preset_unit`,
-  `exit_metrics_missing_value` match). Tests: `test_metrics.f90`,
-  `test_cli.f90`, and `test/cli_tests.sh` assert the status and wording,
-  including the `us` to `µs` normalization in unit errors.
-- Scope: platform and permission limits. Explicit counters are validated before
+  `exit_metrics_missing_value`). Tests: `test_metrics.f90`, `test_cli.f90`, and
+  `test/cli_tests.sh` assert the status and wording, including the `us` to `µs`
+  normalization in unit errors.
+- Platform and permission limits. Explicit counters are validated before
   guard, export creation, and calibration: unsupported platforms report
   `Metric '<name>' is unavailable on this platform`, and macOS rejects the
   cache and branch counters with `Metric '<name>' is unavailable on macOS`.
   These platform diagnostics are source-derived and tested synthetically in
   `test_metrics.f90` and `test_cli.f90`. If collection returns no value for an
   explicit metric, the first recorded run fails with `Metric '<name>' is
-  unavailable for '<command line>'. Check platform support and hardware-counter
-  permissions.`; `test_metrics.f90` covers this pure seam. Permission-denied
-  collection remains unprobed on the audit host, and macOS counter collection is
+  unavailable for '<command line>'. Check platform support and
+  hardware-counter permissions.`; `test_metrics.f90` covers this pure seam.
+  Permission-denied collection is not probed. macOS counter collection is
   compile/test-covered on macOS CI but not measured against a macOS reference.
 
 ## Exports
 
-- Scope: JSON metadata identity exception. Hyperfine writes
-  `hyperfine_version` `2.0.0`; hyperfart writes `hyperfart_version` `0.1.0` as
-  the explicit compatibility exception below. With only those two metadata
-  values substituted, all 16 diverging JSON-effect probes match on every field:
-  schema version 2, `start_time` and `platform`, `primary_metric`, result
+- JSON metadata identity exception. Hyperfine writes `hyperfine_version`
+  `2.0.0`; hyperfart writes `hyperfart_version` `0.1.0` as the explicit
+  compatibility exception below. The 23 diverging probes with an `out.json`
+  effect match on every other field after substituting only those two metadata
+  values: the seven debug probes `runs_auto_default_debug`,
+  `runs_auto_min_time_and_min_runs_debug`, `runs_auto_max_bound_debug`,
+  `runs_debug_prepare_overhead`, `runs_debug_conclude_overhead`,
+  `runs_debug_shell_overhead`, `runs_debug_min_max_range`; the four metric
+  probes `metrics_preset_default_json`, `metrics_preset_time_json`,
+  `metrics_counter_json_shape`, `metrics_json_environment`; the ten export
+  probes `export_json_basic`, `export_json_single_run`,
+  `export_json_parameters`, `export_json_name`, `export_json_environment`,
+  `export_json_intermediate_partial`, `export_multiple_supported`,
+  `export_multiple_all_formats`, `export_json_notation`,
+  `export_json_start_time`; and the two signal probes
+  `fail_signal_exit_code_json`, `fail_ignored_signal_all_exit_code`. All
+  fields that remain after replacing the metadata line match: schema version
+  2, `start_time` and `platform`, `primary_metric`, result
   `command`/`name`/`parameters`/`environment` order, measurement order and
   units, counter integer literals without units, alphabetical summary keys over
-  all complete collected metrics, and numeric notation. Evidence:
-  `export_json_basic`, `export_json_single_run`, `export_json_parameters`,
-  `export_json_name`, `export_json_environment`, `export_json_notation`,
-  `export_json_start_time`, `export_json_intermediate_partial`,
-  `export_multiple_supported`, `export_multiple_all_formats`,
-  `metrics_preset_default_json`, `metrics_preset_time_json`,
-  `metrics_counter_json_shape`, `metrics_json_environment`,
-  `fail_signal_exit_code_json`, and `fail_ignored_signal_all_exit_code`.
-  Tests: the differential report and an identity-substitution check over those
-  probes; `test_export.f90` asserts the exact JSON schema, identity exception,
-  alphabetical summary ordering, complete-metric inclusion, counter shapes, and
-  notation; `test/cli_tests.sh` parses the JSON schema, order, and values.
-- Scope: JSON summary schema and ordering matched. Summary keys are sorted
+  all complete collected metrics, and numeric notation. `export_stdout_json`
+  matches in its JSON suffix after the same substitution and diverges on the
+  retained stdout lines plus the metadata line.
+  `life_failure_cleanup_export` writes an empty `out.json` in both tools and
+  diverges only on the retained stdout lines. Tests: the differential report
+  and an identity-substitution check over those probes; `test_export.f90`
+  asserts the exact JSON schema, identity exception, alphabetical summary
+  ordering, complete-metric inclusion, counter shapes, and notation;
+  `test/cli_tests.sh` parses the JSON schema, order, and values.
+- JSON summary schema and ordering match. Summary keys are sorted
   alphabetically by metric name (`branch_misses`, `cache_misses`,
   `cache_references`, `cpu_cycles`, `instructions`, `memory_peak_resident`,
   `time_cpu`, `time_system`, `time_user`, `time_wall_clock`) and include every
@@ -463,17 +538,16 @@ CI`, and Cohen's d), and instrument limits.
   regardless of `--metrics` selection. A metric missing from any run is
   omitted. Summary fields keep optional `unit` (`second` or `byte`, omitted for
   counters), `count`, `mean`, `stddev` (null for count 1), `median`, `min`, and
-  `max`. Measurement field order and counter presence remain as matched in
-  increment 4. Evidence: JSON probes above and
-  `metrics_counter_json_shape`; the whole-file divergence is identity only.
-  Tests: `test_export.f90` asserts alphabetical summary order, all complete
-  metrics, counter integer literals with decimal float summary statistics, and
-  omitted counter units; `test/cli_tests.sh` checks summary ordering and
-  complete counter inclusion.
-- Scope: numeric notation matched. For finite normal binary64 values, JSON
-  uses serde_json/ryu shortest round-trip notation: integral floats retain
-  `.0` (`0.0`, `123.0`, `216813.0`), non-integral decimals omit trailing
-  zeros (`0.123`, `0.000332658`), counter measurement values remain integer
+  `max`. Measurement field order and counter presence match the reference.
+  Evidence: the JSON probes above and `metrics_counter_json_shape`; the
+  whole-file divergence is identity only. Tests: `test_export.f90` asserts
+  alphabetical summary order, all complete metrics, counter integer literals
+  with decimal float summary statistics, and omitted counter units;
+  `test/cli_tests.sh` checks summary ordering and complete counter inclusion.
+- Numeric notation matches for finite normal binary64 values. JSON uses
+  serde_json/ryu shortest round-trip notation: integral floats retain `.0`
+  (`0.0`, `123.0`, `216813.0`), non-integral decimals omit trailing zeros
+  (`0.123`, `0.000332658`), counter measurement values remain integer
   literals, and scientific notation appears only at ryu's extreme exponents
   (observed `1e-7` and `1e+16`). For finite normal binary64 values, CSV uses
   Rust `f64` Display: no scientific exponent, positive zero prints `0`,
@@ -484,38 +558,38 @@ CI`, and Cohen's d), and instrument limits.
   produces JSON `0.0` and CSV `0` where the reference produces `-0.0` and
   `-0`, and `--debug-mode -r 1 'sleep 5e-324'` produces JSON `0.0` and CSV `0`
   where the reference produces `5e-324` and a decimal approximation. Normal
-  measured values match. Evidence: `export_csv_numeric_format` now matches
+  measured values match. Evidence: `export_csv_numeric_format` matches
   (classes `dec` and `int`); `export_json_notation` records matching classes
   and effects and diverges only on metadata identity. Tests:
   `test_export.f90` covers zero, integral, fractional, round-trip edge values,
   negative values, and CSV no-exponent formatting.
-- Scope: CSV schema matched. CSV headers, rows, parameter columns and order,
-  quoting, truncation, selected metric units, base or explicit unit scaling,
+- CSV schema matches. CSV headers, rows, parameter columns and order, quoting,
+  truncation, selected metric units, base or explicit unit scaling,
   unavailable-across-all omission, and empty statistic fields for a command
-  missing one metric match the reference with the new notation. Evidence:
-  `export_csv_basic`, `export_csv_parameters_order`, `export_csv_quoting`,
+  missing one metric match the reference. Evidence: `export_csv_basic`,
+  `export_csv_parameters_order`, `export_csv_quoting`,
   `export_csv_truncate_overwrite`, `export_csv_selected_units`,
-  `metrics_counter_units_csv`. Tests: differential probes and `test/cli_tests.sh`
-  / `test_export.f90`.
-- Scope: Markdown, AsciiDoc, and org-mode labels and layout matched. Export
-  labels use the reference mapping (`Wall Time`, `CPU time`, `User time`,
-  `System time`, `Memory`, `CPU cycles`, `Instructions`, `Cache references`,
-  `Cache misses`, `Branch misses`), matching the console report labels in
-  increment 5. Commands use the display name with environment prefix and unused
-  suffix, `|` escaped as `\|` before wrapping, Markdown backtick delimiters
-  longer than any backtick run, AsciiDoc `[cols="<,>,>,<"]` with cell lines and
-  blank lines before rows, and org-mode two-space row joins with `=` command
-  wrapping. Automatic and explicit units, single-run stddev omission,
-  change/factor columns, and the unavailable-primary diagnostic match the
-  reference. Evidence: `export_markdown_memory_primary`,
-  `export_markdown_cpu_primary`, `export_markdown_asciidoc`,
-  `export_markdown_orgmode`, `export_markdown_two_commands`,
-  `export_markdown_single_run`, `metrics_auto_units_memory_markdown` all match.
-  Tests: `test_export.f90` asserts exact Markdown, AsciiDoc, and org-mode tables,
-  labels, escaping, explicit and automatic units, empty cells, and the
-  unavailable-primary error; `test/cli_tests.sh` checks AsciiDoc and org-mode
-  file structure and Markdown memory/CPU labels.
-- Scope: stdout target. All five export options accept `-`; creation and
+  `metrics_counter_units_csv`. Tests: differential probes and
+  `test/cli_tests.sh` / `test_export.f90`.
+- Markdown, AsciiDoc, and org-mode labels and layout match. Export labels use
+  the reference mapping (`Wall Time`, `CPU time`, `User time`, `System time`,
+  `Memory`, `CPU cycles`, `Instructions`, `Cache references`, `Cache misses`,
+  `Branch misses`), matching the console report labels. Commands use the
+  display name with environment prefix and unused suffix, `|` escaped as `\|`
+  before wrapping, Markdown backtick delimiters longer than any backtick run,
+  AsciiDoc `[cols="<,>,>,<"]` with cell lines and blank lines before rows, and
+  org-mode two-space row joins with `=` command wrapping. Automatic and
+  explicit units, single-run stddev omission, change/factor columns, and the
+  unavailable-primary diagnostic match the reference. Evidence:
+  `export_markdown_memory_primary`, `export_markdown_cpu_primary`,
+  `export_markdown_asciidoc`, `export_markdown_orgmode`,
+  `export_markdown_two_commands`, `export_markdown_single_run`,
+  `metrics_auto_units_memory_markdown` all match. Tests: `test_export.f90`
+  asserts exact Markdown, AsciiDoc, and org-mode tables, labels, escaping,
+  explicit and automatic units, empty cells, and the unavailable-primary
+  error; `test/cli_tests.sh` checks AsciiDoc and org-mode file structure and
+  Markdown memory/CPU labels.
+- Standard-output target. All five export options accept `-`; creation and
   intermediate writes skip `-` and do not create a file named `-`. Stdout
   exporters emit only after the final benchmark completes, in AsciiDoc, JSON,
   CSV, Markdown, org-mode order, and emit nothing when any command fails. Each
@@ -525,11 +599,11 @@ CI`, and Cohen's d), and instrument limits.
   0; their export suffixes match the reference after identity substitution for
   JSON, and focused stdout diverges only on the retained `Outliers:` and `95%
   CI` lines (plus JSON metadata identity for JSON).
-  `export_stdout_markdown_style_none` matches after `--style none` became
-  accepted. Tests: `test/cli_tests.sh` covers `-` for all five formats,
-  placement, trailing newline, no file named `-`, and multiple stdout exporter
-  order; `test_streams.py` checks stdout ordering and placement.
-- Scope: export file creation and intermediate writes matched. Configured file
+  `export_stdout_markdown_style_none` matches. Tests: `test/cli_tests.sh`
+  covers `-` for all five formats, placement, trailing newline, no file named
+  `-`, and multiple stdout exporter order; `test_streams.py` checks stdout
+  ordering and placement.
+- Export file creation and intermediate writes match. Configured file
   exporters are created and truncated in AsciiDoc, JSON, CSV, Markdown,
   org-mode order during option handling after the shell guard and option
   validation. A guard failure creates no file; a create failure leaves earlier
@@ -549,50 +623,48 @@ CI`, and Cohen's d), and instrument limits.
   assert partial JSON/CSV/Markdown/AsciiDoc/org-mode content after a later
   command failure, empty files on first-command setup/conclude/cleanup
   failures, and `/dev/full` intermediate write failure on the first command.
-- Scope: export error diagnostics matched. Empty export paths, missing
-  directories, directory paths, and write failures use the reference
-  diagnostics and exit 1; `test/cli_tests.sh` checks all five formats on
-  `/dev/full` when available, expecting `No space left on device (os error 28)`.
-  Evidence: `export_csv_empty_file`, `exit_export_empty_path`,
+- Export error diagnostics match. Empty export paths, missing directories,
+  directory paths, and write failures use the reference diagnostics and exit
+  1; `test/cli_tests.sh` checks all five formats on `/dev/full` when available,
+  expecting `No space left on device (os error 28)`. Evidence:
+  `export_csv_empty_file`, `exit_export_empty_path`,
   `exit_export_missing_dir`, and `exit_export_directory_path` match. Tests:
   `test/cli_tests.sh` covers create errors for all five formats and write
   failures including a multi-command intermediate write.
-- Scope: guard failure and export creation matched. Both leave no export file
-  when the guard fails; both exit 1. Evidence: `export_guard_no_file`
-  (`-r 1 --export-json out.json 'true && true'`) matches. Tests: differential
-  probe and `test/cli_tests.sh`.
-- Scope: tracked debug boundaries. Pre-existing on `main`:
+- Guard failure leaves no export file and exits 1 in both tools. Evidence:
+  `export_guard_no_file` (`-r 1 --export-json out.json 'true && true'`)
+  matches. Tests: differential probe and `test/cli_tests.sh`.
+- Debug numeric boundaries. Pre-existing behavior:
   `--debug-mode -r 1 'sleep 1.7976931348623157e308'` exits 2 with a Fortran
-  runtime error; the boundary remains tracked outside this increment. Hidden
-  debug `sleep -0.0` and `sleep 5e-324` notation boundaries remain as described
-  under numeric notation.
+  runtime error before export. Hidden debug `sleep -0.0` and `sleep 5e-324`
+  notation boundaries are described under numeric notation above.
 
 ## Console report
 
-- Scope: report layout matched except retained lines. Hyperfart prints the
-  reference table layout: `Benchmark N: name (runs)` followed by a table with
-  `mean`, `±`, `σ`, `min`, `…`, `max` for multiple runs or `Value` for one run,
-  reference labels (`Wall Time`, `CPU time`, `User time`, `System time`,
-  `Memory`, `CPU cycles`, `Instructions`, `Cache references`, `Cache misses`,
-  `Branch misses`), automatic units, and `Change`/`Factor` values for commands
-  after the first. The console report retains only three extra lines: `Outliers:
-  <label> <count>[, <label> <count>...]` after the table rows, `95% CI [<unit>]:
-  <lower> .. <upper>` (or `N/A`) for the primary metric, and `Effect size vs
-  first (Cohen's d): [+-]<value>` (or `N/A`) for commands after the first. The
-  reference table has none of these lines. Evidence: `report_default_nontty`,
-  `report_two_commands`, `report_single_run`, `report_command_names`,
-  `report_parameter_unused_suffix`, `report_units_explicit`,
-  `report_outliers_line`, `report_auto_units_sleep`, and the `report_style_*`
-  and `report_tty_*` probes diverge only on those retained stdout lines. Tests:
-  `test/cli_tests.sh` asserts the table layout, exact retained-line syntax,
-  labels, CI and Cohen's d placement, and `test_export.f90` asserts exact
-  table, color, compact, and retained-line text.
-- Scope: `--style` and terminal behavior matched. Hyperfart accepts `auto`,
-  `basic`, `full`, `nocolor`, `color`, and `none`. Explicit `full` and `color`
-  emit ANSI escapes even without a TTY; `basic` and `nocolor` suppress them;
-  `none` suppresses the report on stdout while keeping warnings on stderr and
-  stdout exports. `auto`/unset resolves to `basic` when stdout is not a TTY or
-  any command output policy is `inherit`, to `nocolor` on a TTY with `TERM`
+Hyperfart prints the reference table layout: `Benchmark N: name (runs)`
+followed by a table with `mean`, `±`, `σ`, `min`, `…`, `max` for multiple runs
+or `Value` for one run, reference labels (`Wall Time`, `CPU time`, `User time`,
+`System time`, `Memory`, `CPU cycles`, `Instructions`, `Cache references`,
+`Cache misses`, `Branch misses`), automatic units, and `Change`/`Factor`
+values for commands after the first. The console report retains three extra
+lines: `Outliers: <label> <count>[, <label> <count>...]` after the table rows,
+`95% CI [<unit>]: <lower> .. <upper>` (or `N/A`) for the primary metric, and
+`Effect size vs first (Cohen's d): [+-]<value>` (or `N/A`) for commands after
+the first. The reference table has none of these lines. Evidence:
+`report_default_nontty`, `report_two_commands`, `report_single_run`,
+`report_command_names`, `report_parameter_unused_suffix`,
+`report_units_explicit`, `report_outliers_line`, `report_auto_units_sleep`,
+and the `report_style_*` and `report_tty_*` probes diverge only on those
+retained stdout lines. Tests: `test/cli_tests.sh` asserts the table layout,
+exact retained-line syntax, labels, CI and Cohen's d placement, and
+`test_export.f90` asserts exact table, color, compact, and retained-line text.
+
+- `--style` and terminal behavior match. Hyperfart accepts `auto`, `basic`,
+  `full`, `nocolor`, `color`, and `none`. Explicit `full` and `color` emit ANSI
+  escapes even without a TTY; `basic` and `nocolor` suppress them; `none`
+  suppresses the report on stdout while keeping warnings on stderr and stdout
+  exports. `auto`/unset resolves to `basic` when stdout is not a TTY or any
+  command output policy is `inherit`, to `nocolor` on a TTY with `TERM`
   absent/`unknown`/`dumb` or nonempty `NO_COLOR`, and to `full` otherwise. On a
   TTY narrower than 110 columns with known width, labels carry `[unit]` and
   value cells omit unit suffixes. Evidence: `report_style_auto`,
@@ -606,91 +678,101 @@ CI`, and Cohen's d), and instrument limits.
   reference, while animated progress-bar/spinner and ETA rendering remain
   unimplemented and unprobed. The `--style` help text uses the reference
   description of interactive elements.
-- Scope: automatic report units matched. Hyperfart selects report units from
-  the metric mean (using the first command's mean for compared rows when
-  present and nonzero) for time `ns`/`µs`/`ms`/`s`/`min`/`h`, memory
+- Automatic report units match. Hyperfart selects report units from the metric
+  mean (using the first command's mean for compared rows when present and
+  nonzero) for time `ns`/`µs`/`ms`/`s`/`min`/`h`, memory
   `B`/`KiB`/`MiB`/`GiB`/`TiB`, and counters `count`/`k`/`M`/`B`; explicit
   suffixes override. Table values print three decimals for `s` and one decimal
   otherwise; retained CI values use six decimals for time, three for scaled
   memory, whole bytes for memory in `B`, and one decimal for counters.
   Evidence: `report_auto_units_sleep`, `report_units_explicit`, and
-  `metrics_auto_units_markdown` match on table layout and units, with the report
-  probes diverging only on retained stdout lines. Tests: `test/cli_tests.sh`
-  asserts table unit selection and precision, and `test_export.f90` asserts
-  counter units, CI precision, and skip-unavailable omission.
-- Scope: warnings and outlier display matched. Hyperfart prints the reference
+  `metrics_auto_units_markdown` match on table layout and units, with the
+  report probes diverging only on retained stdout lines. Tests:
+  `test/cli_tests.sh` asserts table unit selection and precision, and
+  `test_export.f90` asserts counter units, CI precision, and skip-unavailable
+  omission.
+- Warnings and outlier display match. Hyperfart prints the reference
   fast-shell, ignored-failure, and initial-run outlier warnings on stderr with
   the one-space leading line, two-space `Warning: ` prefix, and optional yellow
-  prefix; no low-run warning is printed. The initial-run outlier warning remains
+  prefix; no low-run warning is printed. The initial-run outlier warning is
   timing-dependent and is normalized out of differential observations. The
-  retained `Outliers:` line carries labeled counts per complete selected metric.
-  Evidence: `report_low_run_warning` and `report_fast_shell_warning` match;
-  `report_outliers_line` diverges only on the retained `Outliers:` and `95% CI`
-  lines. Tests: `test/cli_tests.sh` asserts the exact warning text, absence of
-  low-run warnings, and retained lines; `test_export.f90` asserts warning
-  messages, color formatting, and fast-shell threshold boundaries.
+  retained `Outliers:` line carries labeled counts per complete selected
+  metric. Evidence: `report_low_run_warning` and `report_fast_shell_warning`
+  match; `report_outliers_line` diverges only on the retained `Outliers:` and
+  `95% CI` lines. Tests: `test/cli_tests.sh` asserts the exact warning text,
+  absence of low-run warnings, and retained lines; `test_export.f90` asserts
+  warning messages, color formatting, and fast-shell threshold boundaries.
 
 ## Parameters, names, shells, and guards
 
-- Scope: tiny decimal parameter scan compatibility exception. Hyperfine
-  rejects `-P d 0.123456789012 0.123456789013 -D 0.000000000001` with
-  `Parameter range is too large` and exit 1; hyperfart accepts two values with
-  exit 0. Evidence: `param_scan_decimal_12_places`. This is the documented
-  exception in [explicit compatibility
-  exceptions](#explicit-compatibility-exceptions). Tests: `test_cli.f90`
-  asserts the 12-decimal scan and the exact probe range;
+- Tiny decimal parameter scan compatibility exception. Hyperfine rejects
+  `-P d 0.123456789012 0.123456789013 -D 0.000000000001` with `Parameter range
+  is too large` and exit 1; hyperfart accepts two values with exit 0. Evidence:
+  `param_scan_decimal_12_places`. This is the documented exception in
+  [explicit compatibility exceptions](#explicit-compatibility-exceptions).
+  Tests: `test_cli.f90` asserts the 12-decimal scan and the exact probe range;
   `test/cli_tests.sh` checks the two exported parameter values.
-- Scope: empty and duplicate parameter names. Hyperfine accepts empty names
-  with `-L '' a,b` and `-P '' 1 2` and displays the suffix `( = value)`;
-  hyperfart now accepts both and emits the same suffix. Duplicate `-L` names
-  exit 1 with `Error: Duplicate parameter names: <names>` in both tools.
-  Evidence: `param_list_empty_name_csv`, `param_scan_empty_name_csv`,
+- Empty and duplicate parameter names. Hyperfine accepts empty names with
+  `-L '' a,b` and `-P '' 1 2` and displays the suffix `( = value)`; hyperfart
+  emits the same suffix. Duplicate `-L` names exit 1 with `Error: Duplicate
+  parameter names: <names>` in both tools. Evidence:
+  `param_list_empty_name_csv`, `param_scan_empty_name_csv`,
   `param_list_duplicate_name_probe`, `exit_param_list_duplicate_name` all
   match. Tests: `test_cli.f90` asserts empty-name suffixes and duplicate exit
   status; `test/cli_tests.sh` checks empty-name display and duplicate
   diagnostic.
-- Scope: environment-prefixed display names and unused parameters. Increment 1
-  matches the reference: without `-n`, the base name is the substituted
-  environment assignments in `--env` order formatted as `NAME=<shell-quoted
-  value>` joined by spaces followed by the substituted command line; with `-n`
-  the base name is the substituted name without an environment prefix. A
-  parameter counts as used when `{name}` appears in the command template or in
-  any raw `--env` value template before substitution; otherwise the unused
-  suffix appends in definition order. CSV uses the base name, console and
-  Markdown use the base name plus suffix, and JSON carries `name` only when the
-  base name differs from `command` plus the sorted substituted `environment`
-  object. Evidence: `param_unused_env_markdown`,
-  `param_unused_env_fixed_markdown` match; JSON fields are asserted in
+- Environment-prefixed display names and unused parameters match the
+  reference: without `-n`, the base name is the substituted environment
+  assignments in `--env` order formatted as `NAME=<shell-quoted value>` joined
+  by spaces followed by the substituted command line; with `-n` the base name
+  is the substituted name without an environment prefix. A parameter counts as
+  used when `{name}` appears in the command template or in any raw `--env`
+  value template before substitution; otherwise the unused suffix appends in
+  definition order. CSV uses the base name, console and Markdown use the base
+  name plus suffix, and JSON carries `name` only when the base name differs
+  from `command` plus the sorted substituted `environment` object. Evidence:
+  `param_unused_env_markdown`, `param_unused_env_fixed_markdown`,
+  `param_name_positional_csv`, `param_name_one_two_commands_csv`,
+  `param_name_one_expanded_csv`, `param_name_placeholder_csv`,
+  `param_name_unused_suffix_markdown`, `param_scan_name_placeholder_csv`, and
+  the parameter order/escape probes `param_scan_integer_csv`,
+  `param_scan_decimal_csv`, `param_scan_negative_range_csv`,
+  `param_scan_int32_boundary_csv`, `param_scan_large_decimal_step`,
+  `param_list_cartesian_order_log`, `param_list_escapes_csv`,
+  `param_list_empty_tokens_csv`, `param_list_overlapping_substitution`,
+  `param_direct_tokenization` match. JSON fields are asserted in
   `test_export.f90` and `test/cli_tests.sh` while the whole-file JSON probes
-  diverge only on the metadata identity exception. Tests: `test_cli.f90` covers placeholder
-  use, quoting, and explicit-name behavior; `test_environment.f90` covers shell
-  quoting; `test_export.f90` covers JSON/CSV/Markdown forms.
-- Scope: shell option validation matched. Empty, whitespace-only, and
-  unterminated `--shell` values exit 1 with the reference diagnostics; repeated
-  `--shell` uses the last value; `-S`/`-N` conflict rules match the reference
-  parse errors with `hyperfart` as the program name. A missing shell executable
-  exits 1 with exactly
-  `Error: Could not measure shell execution time. Make sure you can run
-  '<shell argv...> -c ""'.` and no warning, with shell argv tokens shell-quoted.
-  Evidence: `exit_shell_empty`, `exit_shell_whitespace`,
+  diverge only on the metadata identity exception. Tests: `test_cli.f90` covers
+  placeholder use, quoting, and explicit-name behavior; `test_environment.f90`
+  covers shell quoting; `test_export.f90` covers JSON/CSV/Markdown forms.
+- Shell option validation matches. Empty, whitespace-only, and unterminated
+  `--shell` values exit 1 with the reference diagnostics; repeated `--shell`
+  uses the last value; `-S`/`-N` conflict rules match the reference parse
+  errors with `hyperfart` as the program name. A missing shell executable exits
+  1 with exactly `Error: Could not measure shell execution time. Make sure you
+  can run '<shell argv...> -c ""'.` and no warning, with shell argv tokens
+  shell-quoted. Evidence: `exit_shell_empty`, `exit_shell_whitespace`,
   `exit_shell_unterminated`, `shell_custom_unterminated`,
   `cli_repeated_shell_long`, and `shell_missing_executable_calibration` all
-  match. Tests: `test/cli.f90` classifies shell parse errors;
-  `test/cli_tests.sh` checks shell argument validation, repeated `--shell`, and
-  the exact calibration diagnostic and empty stderr warning check.
-- Scope: direct command parsing. An unterminated direct quote exits 1 with
-  `Error: Failed to parse command '<text>': missing closing quote`; a
-  whitespace-only direct command exits 1 with `Error: Can not execute empty
-  command`; an empty argument string remains a parse error with exit 2. Shell
-  mode accepts whitespace-only command text. Evidence:
+  match; shell selection probes `shell_default_short`, `shell_none_short`,
+  `shell_none_long`, `shell_custom_name`, `shell_custom_multitoken`, and
+  `life_shell_selection_custom` match. Tests: `test_cli.f90` classifies shell
+  parse errors; `test/cli_tests.sh` checks shell argument validation, repeated
+  `--shell`, and the exact calibration diagnostic and empty stderr warning
+  check.
+- Direct command parsing. An unterminated direct quote exits 1 with `Error:
+  Failed to parse command '<text>': missing closing quote`; a whitespace-only
+  direct command exits 1 with `Error: Can not execute empty command`; an empty
+  argument string remains a parse error with exit 2. Shell mode accepts
+  whitespace-only command text. Evidence:
   `param_direct_unterminated_quote`, `cli_whitespace_command`, and
   `cli_empty_command` match. Tests: `test_cli.f90` asserts parse-time
   acceptance and deferred errors; `test/cli_tests.sh` checks the exit statuses
   and diagnostics.
-- Scope: guard acceptance matched. Quoted, escaped, and attached operators are
+- Guard acceptance matches. Quoted, escaped, and attached operators are
   accepted; `-N`, `--shell=none`, shell mode, and `--help` bypass the guard in
-  both tools; both scan substituted command lines. Guard failures now exit 1
-  with reference wording using `hyperfart` in the `--env` example. Evidence:
+  both tools; both scan substituted command lines. Guard failures exit 1 with
+  reference wording using `hyperfart` in the `--env` example. Evidence:
   `guard_quoted_operator`, `guard_escaped_operator`,
   `guard_attached_operator`, `guard_n_bypass`, `guard_shell_bypass`,
   `guard_help_bypass`, `guard_no_shell_explicit`, `guard_operator`, and
@@ -700,28 +782,29 @@ CI`, and Cohen's d), and instrument limits.
 
 ## Partial failure and session behavior
 
-- Scope: later command failure. Hyperfart prints each command's report before
-  cleanup and before the next command, so an earlier completed command's report
-  is printed before a later command fails with exit 1.
-  `fail_later_command` (`-r 10 true false`) diverges only on the retained
-  `Outliers:` and `95% CI` lines for the printed first command. Evidence:
-  `fail_later_command`; file creation and report ordering are covered by
-  `test_streams.py` and `test/cli_tests.sh`.
-- Scope: ignored failure warnings matched. Hyperfine and hyperfart both print
-  `  Warning: Ignoring non-zero exit code.` once per command with at least one
-  ignored recorded failure; hyperfart does not print a low-run warning.
-  Evidence: `fail_ignored_all_warning` (`-r 2 -i false`) matches. Tests:
+- Later command failure. Hyperfart prints each command's report before cleanup
+  and before the next command, so an earlier completed command's report is
+  printed before a later command fails with exit 1. `fail_later_command` (`-r
+  10 true false`) diverges only on the retained `Outliers:` and `95% CI` lines
+  for the printed first command. Evidence: `fail_later_command`; file creation
+  and report ordering are covered by `test_streams.py` and
+  `test/cli_tests.sh`.
+- Ignored failure warnings match. Hyperfine and hyperfart both print `  Warning:
+  Ignoring non-zero exit code.` once per command with at least one ignored
+  recorded failure; hyperfart does not print a low-run warning. Evidence:
+  `fail_ignored_all_warning` (`-r 2 -i false`) matches. Tests:
   `test/cli_tests.sh` asserts the two-line stderr block and single warning for
   one and two failing runs.
-- Scope: signal codes and diagnostics. Hyperfine and hyperfart both accept a
-  specific-code ignore list value of `137` for SIGKILL and both report
-  `128 + signal` in JSON; signal failures use the phase and ignore-failure hint
+- Signal codes and diagnostics. Hyperfine and hyperfart both accept a
+  specific-code ignore list value of `137` for SIGKILL and both report `128 +
+  signal` in JSON; signal failures use the phase and ignore-failure hint
   diagnostic. Evidence: `fail_ignored_specific_signal_code` and
   `fail_signal_diagnostic` match. `fail_signal_exit_code_json` and
-  `fail_ignored_signal_all_exit_code` remain divergent only on the JSON metadata
-  identity exception; both observations record `"exit_code": 137` and match
-  after identity substitution. Lifecycle failure diagnostics match the reference wrapped
-  form; `life_failure_setup_export` matches and
+  `fail_ignored_signal_all_exit_code` remain divergent only on the JSON
+  metadata identity exception and retained stdout lines; both observations
+  record `"exit_code": 137` and match after identity substitution. Lifecycle
+  failure diagnostics match the reference wrapped form;
+  `life_failure_setup_export` matches and
   `life_failure_cleanup`/`life_failure_cleanup_export` match on exit status,
   empty export file state, and report-before-cleanup ordering while diverging
   only on the retained `Outliers:` and `95% CI` stdout lines. Tests:
@@ -751,38 +834,37 @@ CI`, and Cohen's d), and instrument limits.
   field order, summary ordering, counter shapes, and numeric values match the
   reference after substituting those two metadata values. Rationale: the
   decision fixes `hyperfart` as the program identity and its version string;
-  the field name follows the project name. Evidence: 16 JSON-effect probes in
-  `bench/differential-linux-x86_64.json` match after substituting only the
-  metadata key and value, and `export_stdout_json` matches in its export suffix
-  after the same substitution. Tests: `test_export.f90` and `test/cli_tests.sh`
-  assert `hyperfart_version` `0.1.0` alongside the full reference JSON schema,
-  ordering, and notation; the differential substitution check is reproducible
-  from the committed report. The falsifier is any JSON difference outside that
-  metadata line.
-
-- **Retained confidence interval and Cohen's d in the console report.** Scope:
-  console report standard output only; exports do not include these lines. Both
-  tools print the reference table with mean, standard deviation, minimum, and
-  maximum; hyperfart retains a two-sided 95% Student t confidence interval on
-  the primary metric as `95% CI [<unit>]: <lower> .. <upper>` (or `N/A` for one
-  run) and a Cohen's d effect-size line after the first command as `Effect size
-  vs first (Cohen's d): [+-]<value>` (or `N/A`). Rationale: these are existing
-  scientifically grounded additions named by the original plan. Evidence: the
-  `report_*`, `report_tty_*`, `life_failure_cleanup*`, `fail_later_command`,
-  and `export_stdout_*` probes differ from the reference only by these retained
-  lines (and JSON metadata identity where applicable) in
-  `bench/differential-linux-x86_64.json`. Tests: `test/cli_tests.sh` and
+  the field name follows the project name. Evidence: the 23 diverging probes
+  with an `out.json` effect listed under [Exports](#exports) match after
+  substituting only the metadata key and value, and `export_stdout_json`
+  matches in its export suffix after the same substitution. Tests:
+  `test_export.f90` and `test/cli_tests.sh` assert `hyperfart_version` `0.1.0`
+  alongside the full reference JSON schema, ordering, and notation; the
+  differential substitution check is reproducible from the committed report.
+  The falsifier is any JSON difference outside that metadata line.
+- **Retained confidence interval and Cohen's d in the console report.**
+  Scope: console report standard output only; exports do not include these
+  lines. Both tools print the reference table with mean, standard deviation,
+  minimum, and maximum; hyperfart retains a two-sided 95% Student t confidence
+  interval on the primary metric as `95% CI [<unit>]: <lower> .. <upper>` (or
+  `N/A` for one run) and a Cohen's d effect-size line after the first command
+  as `Effect size vs first (Cohen's d): [+-]<value>` (or `N/A`). Rationale:
+  these are existing scientifically grounded additions named by the project
+  plan. Evidence: the `report_*`, `report_tty_*`, `life_failure_cleanup*`,
+  `fail_later_command`, and `export_stdout_*` probes differ from the reference
+  only by these retained lines (and JSON metadata identity where applicable)
+  in `bench/differential-linux-x86_64.json`. Tests: `test/cli_tests.sh` and
   `test/test_export.f90` assert the table layout, exact retained-line syntax,
   CI and Cohen's d placement and values, and the `N/A` forms;
   `test/test_streams.py` checks report and lifecycle `Benchmark` heading
   presence and ordering.
 - **Retained outlier counts in the console report.** Scope: console report
   standard output only; the reference table does not show an outlier count and
-  emits an initial-run outlier warning on stderr. Hyperfart prints
-  `Outliers: <label> <count>[, <label> <count>...]` after the table rows, with
-  one count per complete selected metric in selection order and labels such as
-  `Wall Time`, `Memory`, and `CPU time`. Rationale: the existing scientific
-  report retains per-metric outlier counts. Evidence: `report_default_nontty`,
+  emits an initial-run outlier warning on stderr. Hyperfart prints `Outliers:
+  <label> <count>[, <label> <count>...]` after the table rows, with one count
+  per complete selected metric in selection order and labels such as `Wall
+  Time`, `Memory`, and `CPU time`. Rationale: the existing scientific report
+  retains per-metric outlier counts. Evidence: `report_default_nontty`,
   `report_outliers_line`, and the other report, lifecycle, failure, and stdout
   export probes in `bench/differential-linux-x86_64.json`; the differential
   harness normalizes only each count to `<n>` and keeps the labels and line
@@ -798,14 +880,14 @@ below.
 
 Windows `cmd.exe` shell handling is not implemented in hyperfart; the Unix
 default shell is `sh`. Windows and macOS behavior was not measured against a
-built reference in this audit. The macOS counter path (`cpu_cycles` and
-`instructions` only, with cache and branch counters rejected pre-run) is
-source-derived and compile/test-covered on macOS CI; macOS reference behavior
-is not measured. Permission-denied counter collection remains unprobed. The
-audit host is Linux x86_64 with `perf_event_paranoid = 2`, where all five
-counters were available in direct mode. Interactive terminal output is a
-tracked limit: `--style` parsing, selection, colors, report table, and compact
-layout follow the reference, while animated progress-bar/spinner and ETA
-rendering remain unimplemented and unprobed. The `--style` help text uses the
-reference description of interactive elements. See
-`docs/hyperfine-parity-plan.md` for the platform and instrument limits.
+built reference. The macOS counter path (`cpu_cycles` and `instructions` only,
+with cache and branch counters rejected pre-run) is source-derived and
+compile/test-covered on macOS CI; macOS reference behavior is not measured.
+Permission-denied counter collection is not probed; the measured Linux x86_64
+host has `perf_event_paranoid = 2`, where all five counters were available in
+direct mode. Interactive terminal output is a tracked limit: `--style`
+parsing, selection, colors, report table, and compact layout follow the
+reference, while animated progress-bar/spinner and ETA rendering remain
+unimplemented and unprobed. The `--style` help text uses the reference
+description of interactive elements. See `docs/hyperfine-parity-plan.md` for
+the platform and instrument limits.

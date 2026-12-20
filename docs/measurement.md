@@ -6,10 +6,10 @@ Recorded wall time is elapsed `CLOCK_MONOTONIC` time in seconds, with clock
 readings converted as `tv_sec + tv_nsec * 1e-9`. `src/main.f90` takes readings
 around `run_prepared_command`. This bracket includes `posix_spawnp` and `wait4`,
 as well as work in `src/posix.f90` such as stream flushes, resource conversion,
-and wait-status decoding. Command preparation occurs outside the bracket, as do
-the lifecycle commands described in [usage](usage.md#lifecycle-and-environment).
-On macOS `CLOCK_MONOTONIC` includes time spent asleep; on Linux it excludes
-suspend time.
+and wait-status decoding. Child command preparation occurs outside the bracket,
+as do the prepare, setup, conclude, and cleanup lifecycle commands described in
+[usage](usage.md#lifecycle-and-environment). On macOS `CLOCK_MONOTONIC`
+includes time spent asleep; on Linux it excludes suspend time.
 
 ## Shell calibration
 
@@ -54,8 +54,11 @@ resource conversions correspond to `src/timer/wall_clock_timer.rs:16-21`,
 - Mean is the sum of samples divided by n.
 - Median sorts a copy and averages the two middle values when n is even.
 - Standard deviation is the sample deviation with divisor n - 1, computed in
-  two passes around the mean (`src/quantity/statistics.rs:104-116`). hyperfart
-  reports 0 for one sample; JSON uses null and CSV an empty field.
+  two passes around the mean (`src/quantity/statistics.rs:104-116`). The
+  internal sample standard deviation is 0 for one sample. The console
+  single-run table uses the `Value` layout without a standard-deviation column;
+  JSON summary `stddev` is `null`; the CSV `_stddev` field is empty; AsciiDoc,
+  Markdown, and org-mode exports omit the standard deviation for one run.
 - Outliers are points whose modified z-score `(x - median) / MAD` has absolute
   value greater than `1.4826 * 10.0`. MAD is the median of `abs(x - median)`
   and is replaced by `epsilon(1.0_real64)` when zero
@@ -106,18 +109,12 @@ warnings are:
   slower than the rest (<value>). This could be caused by (filesystem) caches
   that were not filled until after the first run.` followed by the reference
   hint for the current `--warmup` and `--prepare` use. For another primary metric
-  it reports an unusually high value for the primary metric and its name.
+  it reports
+  `The first benchmarking run for this command had an unusually high value for
+  the primary '<metric>' metric (<value>) compared with the rest.`
 
 No low-run warning is printed for explicit `--runs N` below 10, automatic
 selection, or bounded `--min-runs`/`--max-runs` selections. Warnings change
 neither output data nor exit status. Help, version, usage errors, and guard
 failures print no benchmark warnings. `--style none` suppresses the console
-report but keeps warnings on stderr. The differential harness removes the
-timing-dependent initial-run outlier warning lines from both observations; the
-other warnings are compared directly.
-
-The historical scoreboard comparison rule declares a difference only when
-trial ranges do not overlap, the median difference exceeds both spreads, and
-the margin above each spread is at least 1 µs. This is the rule used in
-[`bench/scoreboard-6.md`](../bench/scoreboard-6.md), rather than a runtime
-comparison performed by hyperfart.
+report but keeps warnings on stderr.

@@ -9,9 +9,9 @@ order; each command completes its warmup runs before its recorded runs. `--`
 ends option parsing, so commands beginning with `-` can follow it.
 
 CLI parsing follows hyperfine 2.0.0 (commit
-`c5161524980522320c7d3425e714cc0965a869a5`) for the options implemented here.
-Parse, syntax, missing-value, repeated-option, and conflict errors exit 2 with
-an `error:` diagnostic and a usage line. Post-parse validation, shell parsing,
+`c5161524980522320c7d3425e714cc0965a869a5`) for all accepted options. Parse,
+syntax, missing-value, repeated-option, and conflict errors exit 2 with an
+`error:` diagnostic and a usage line. Post-parse validation, shell parsing,
 parameter, environment, metrics, export-path, guard, and runtime errors exit 1
 with an `Error:` diagnostic. Diagnostics use `hyperfart` as the program name.
 `--style` parses and selects the console output style as described under
@@ -138,8 +138,8 @@ Options.
   using the reference shell-quoting rules (`''` for empty values, single
   quotes around values containing spaces or shell-special characters, and
   embedded single quotes written as `'\''`). `--env ''` and `--env=` apply no
-  overrides. Invalid assignments, missing values, invalid names, and count
-  mismatches exit 1 with the reference diagnostics.
+  overrides. Missing values exit 2; invalid assignments, invalid names, and
+  count mismatches exit 1 with the reference diagnostics.
 - `-i`, `--ignore-failure`, `--ignore-failure=MODE`, `-i=MODE`: accept failing
   benchmark runs. With no value, with an empty value (`--ignore-failure=`,
   `-i=`), or with `all-non-zero`, non-zero exit codes and signal terminations
@@ -184,8 +184,8 @@ Options.
   layout in [output](output.md#report). A line containing one space precedes
   each warning block; warning lines start with two spaces and `Warning: `, and
   `Warning` is yellow when the effective style enables warning colors
-  (`full`/`color` enable them, `basic`/`nocolor` disable them, and `auto`/`none`
-  honor `CLICOLOR`, `CLICOLOR_FORCE`, `NO_COLOR`, and TTY state).
+  (`full`/`color` enable them, `basic`/`nocolor` disable them, and `none`
+  honors `CLICOLOR`, `CLICOLOR_FORCE`, `NO_COLOR`, and TTY state).
 - `--output WHERE`, `--output=WHERE`: child output policy. `null` redirects
   stdout and stderr to `/dev/null` (the default), `pipe` feeds stdout through a
   pipe that hyperfart drains and discards while stderr goes to `/dev/null`,
@@ -215,9 +215,10 @@ Options.
   markup exports (AsciiDoc, Markdown, and org-mode). Presets are `default`
   (wall clock and memory), `time` (wall clock, CPU, user, system), and `all`
   (available metrics for the selected execution mode and platform). Otherwise
-  supply a comma-separated list of `metric` or `metric:unit` elements. The implemented names are `time_wall_clock`,
-  `time_cpu`, `time_user`, `time_system`, `memory_peak_resident`, `cpu_cycles`,
-  `instructions`, `cache_references`, `cache_misses`, and `branch_misses`.
+  supply a comma-separated list of `metric` or `metric:unit` elements. The
+  metric names are `time_wall_clock`, `time_cpu`, `time_user`, `time_system`,
+  `memory_peak_resident`, `cpu_cycles`, `instructions`, `cache_references`,
+  `cache_misses`, and `branch_misses`.
   Order is preserved and the first metric is primary. Units are listed in
   [output](output.md#units); time units apply to time metrics, memory units to
   memory, and `count`, `k`, `M`, `B` to counters, with cross-kind units
@@ -247,17 +248,17 @@ Options.
   after mock measurements. Linux direct runs attempt all five counters for
   every recorded run, including the initial and auto-selected recorded runs,
   even when the selected metrics are only time and memory, because JSON
-  includes all collected metrics. If hardware permissions or hardware support prevent a counter from
-  being collected, an explicit selection exits 1 immediately after the first
-  recorded run with `Metric '<name>' is unavailable for '<command line>'.
-  Check platform support and hardware-counter permissions.` Under
-  `--metrics all`, the unavailable metric is marked incomplete and omitted from
-  the report, CSV columns when unavailable across all results, primary
-  selection in the AsciiDoc, Markdown, and org-mode exports (the primary
-  remains wall clock), and JSON measurements and summary entries where the
-  reference omits it. Permission-denied collection was not
-  probed on the audit host; it requires changing `perf_event_paranoid` or using
-  a restricted account.
+  includes all collected metrics. If hardware permissions or hardware support
+  prevent a counter from being collected, an explicit selection exits 1
+  immediately after the first recorded run with `Metric '<name>' is unavailable
+  for '<command line>'. Check platform support and hardware-counter
+  permissions.` Under `--metrics all`, the unavailable metric is marked
+  incomplete and omitted from the report, from CSV columns when unavailable
+  across all results, from primary selection in the AsciiDoc, Markdown, and
+  org-mode exports (wall clock remains the primary metric), and from JSON
+  measurements and summary entries where the reference omits it.
+  Permission-denied collection is not measured; it requires changing
+  `perf_event_paranoid` or using a restricted account.
 - `-P VAR MIN MAX`, `--parameter-scan VAR MIN MAX`: scan the inclusive range,
   replacing `{VAR}` in command and lifecycle text. Parameter options take
   separate values; attached or equals forms produce the reference clap
@@ -290,10 +291,10 @@ Options.
   1 with the reference `--shell` diagnostics. `-S`/`-N` combined with each other
   or `--shell`, or repeated `-S`/`-N`, are parse errors with exit 2.
 - `-h`, `--help`: print help and exit 0. The help uses hyperfart identity and
-  lists only options accepted in the current implementation, including
-  `--style <TYPE>` between `--ignore-failure` and `--export-asciidoc` and all
-  five export options. The possible values list is omitted from help, and
-  hidden `--min-benchmarking-time` and `--debug-mode` remain omitted.
+  lists the accepted options, including `--style <TYPE>` between
+  `--ignore-failure` and `--export-asciidoc` and all five export options. The
+  possible values list is omitted from help, and hidden
+  `--min-benchmarking-time` and `--debug-mode` remain omitted.
 - `-V`, `--version`: print `hyperfart 0.1.0` and exit 0.
 - `--export-asciidoc FILE`, `--export-asciidoc=FILE`: write an AsciiDoc table
   to FILE.
@@ -374,8 +375,8 @@ warmup runs, prepare, setup, conclude, cleanup, shell calibration, shell-mode
 benchmarks, and debug-mode mock runs do not collect counters. Linux uses
 `perf_event_open` with five hardware events grouped under one leader and read
 raw 64-bit counts after `wait4`; macOS uses `waitid` with `WNOWAIT` and
-`proc_pid_rusage` before `wait4` and reports only nonzero cycle and instruction
-counts. No new runtime dependency is required.
+`proc_pid_rusage` before `wait4`, reports only nonzero cycle and instruction
+counts, and links the system `libproc` library.
 
 ### Direct-mode shell syntax guard
 
@@ -434,8 +435,8 @@ benchmarks, or are empty when the failure occurs on the first benchmark. A
 cleanup failure exits 1 leaving the printed report and the export files with
 the results of earlier completed benchmarks, or empty on the first benchmark.
 A later command failure leaves earlier commands' reports printed and their
-results exported. Multiple setup or cleanup values and per-lifecycle `--env`
-counts are not supported.
+results exported. `--setup` and `--cleanup` accept one value each, and
+`--env` follows the per-benchmark count rule above.
 Failure diagnostics include the lifecycle kind, substituted command, exit
 status or signal cause, and the reference hint including `Append ' || true' to
 the command if this failure can be ignored.`
@@ -458,12 +459,13 @@ and `src/benchmark/mod.rs`.
 
 Every child launch sets `HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET` to a fresh
 string of `X` characters whose length is in `0..4095`. This covers setup,
-prepare, conclude, cleanup, benchmark, warmup, and all 50 shell calibration
-launches in direct and shell modes. The value overrides inherited and `--env`
-assignments for that launch and does not remain changed in the parent
-environment after the launch. The length comes from two bytes read from
-`/dev/urandom` with rejection sampling; if that device cannot be read,
-hyperfart falls back to a time and process-id mix. The reference is
+prepare, conclude, cleanup, benchmark, and warmup launches in direct and shell
+modes, plus all 50 shell calibration launches in shell mode. The value
+overrides inherited and `--env` assignments for that launch and does not
+remain changed in the parent environment after the launch. The length comes
+from two bytes read from `/dev/urandom` with rejection sampling; if that device
+cannot be read, hyperfart falls back to a time and process-id mix. The
+reference is
 `src/util/randomized_environment_offset.rs` and `src/benchmark/executor.rs` at
 the pinned commit (Mytkowicz, 2009, "Producing Wrong Data Without Doing
 Anything Obviously Wrong!").
