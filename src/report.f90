@@ -1,12 +1,12 @@
 module report_mod
   use, intrinsic :: iso_fortran_env, only: real64, int64
-  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   use parameters_mod, only: parameter_value_t
   use metrics_mod, only: metric_count, metric_wall_clock, metric_memory_peak_resident, &
                          metric_cpu_cycles, metric_label, metric_name, &
                          metric_selection_t, metric_is_memory, metric_is_counter, &
-                         metric_is_time, metric_selection_symbol, &
-                         select_metric_unit, metric_unit_scale_for, normalize_fixed
+                         metric_selection_symbol, select_metric_unit, &
+                         metric_unit_scale_for, format_fixed, format_metric_value, &
+                         format_change_value, format_factor_value
   implicit none
   private
   public :: command_result_t, env_pair_t, print_result, print_results, &
@@ -14,8 +14,7 @@ module report_mod
             result_metric_run_count, result_counter_value, &
             format_effect, warning_fast_shell_message, &
             warning_ignored_failure_message, warning_initial_outlier_message, &
-            format_warning_line, format_display_value, format_report_value, &
-            format_change_value, format_factor_value, format_retained_ci_value, &
+            format_warning_line, format_display_value, format_retained_ci_value, &
             should_warn_fast_shell, should_warn_ignored_failure, &
             compact_width_threshold, write_report_text
 
@@ -358,15 +357,15 @@ contains
        if (compact_flag .and. symbol /= 'count') then
           rows(1 + printed)%cells(1)%text = metric_label(metric) // ' [' // symbol // ']'
        end if
-       rows(1 + printed)%cells(2)%text = format_report_value(symbol, unit_scale, &
-            result%metrics(metric)%mean)
+       rows(1 + printed)%cells(2)%text = format_metric_value(metric, &
+            result%metrics(metric)%mean, symbol)
        if (multiple_runs) then
-          rows(1 + printed)%cells(3)%text = format_report_value(symbol, unit_scale, &
-               result%metrics(metric)%stddev)
-          rows(1 + printed)%cells(4)%text = format_report_value(symbol, unit_scale, &
-               result%metrics(metric)%minimum)
-          rows(1 + printed)%cells(5)%text = format_report_value(symbol, unit_scale, &
-               result%metrics(metric)%maximum)
+          rows(1 + printed)%cells(3)%text = format_metric_value(metric, &
+               result%metrics(metric)%stddev, symbol)
+          rows(1 + printed)%cells(4)%text = format_metric_value(metric, &
+               result%metrics(metric)%minimum, symbol)
+          rows(1 + printed)%cells(5)%text = format_metric_value(metric, &
+               result%metrics(metric)%maximum, symbol)
        end if
        if (comparison) then
           if (baseline_present) then
@@ -627,33 +626,6 @@ contains
     end if
   end function run_suffix
 
-  pure function format_fixed(value, precision) result(text)
-    real(real64), intent(in) :: value
-    integer, intent(in) :: precision
-    character(len=:), allocatable :: text
-    character(len=64) :: buffer
-
-    select case (precision)
-    case (6)
-       write(buffer, '(F0.6)') value
-    case (3)
-       write(buffer, '(F0.3)') value
-    case default
-       write(buffer, '(F0.1)') value
-    end select
-    text = normalize_fixed(buffer)
-  end function format_fixed
-
-  pure function format_report_value(symbol, scale, value) result(text)
-    character(len=*), intent(in) :: symbol
-    real(real64), intent(in) :: scale, value
-    character(len=:), allocatable :: text
-    integer :: precision
-
-    precision = merge(3, 1, symbol == 's')
-    text = format_fixed(value / scale, precision)
-  end function format_report_value
-
   pure function format_retained_ci_value(metric, symbol, scale, value) result(text)
     integer, intent(in) :: metric
     character(len=*), intent(in) :: symbol
@@ -677,77 +649,14 @@ contains
     end if
   end function format_retained_ci_value
 
-  pure function format_change_value(current_mean, baseline_mean) result(text)
-    real(real64), intent(in) :: current_mean, baseline_mean
-    character(len=:), allocatable :: text
-    character(len=64) :: buffer
-    real(real64) :: change
-    character(len=:), allocatable :: raw
-
-    if (.not. (abs(baseline_mean) > 0.0_real64)) then
-       text = 'N/A'
-       return
-    end if
-    change = 100.0_real64 * (current_mean / baseline_mean - 1.0_real64)
-    write(buffer, '(SP,F0.1)') change
-    raw = normalize_fixed(trim(buffer))
-    text = raw // '%'
-    if (text == '+0.0%' .or. text == '-0.0%') text = '0.0%'
-  end function format_change_value
-
-  pure function format_factor_value(current_mean, baseline_mean, metric) result(text)
-    real(real64), intent(in) :: current_mean, baseline_mean
-    integer, intent(in) :: metric
-    character(len=:), allocatable :: text
-    character(len=:), allocatable :: factor_text
-    real(real64) :: factor
-    logical :: decrease, infinite_factor
-
-    text = ''
-    if (.not. (baseline_mean > 0.0_real64)) return
-    if (.not. (current_mean >= 1.3_real64 * baseline_mean .or. &
-               current_mean <= 0.7_real64 * baseline_mean)) return
-    decrease = current_mean < baseline_mean
-    if (.not. (abs(current_mean) > 0.0_real64)) then
-       infinite_factor = .true.
-       factor = 0.0_real64
-    else if (decrease) then
-       factor = baseline_mean / current_mean
-       infinite_factor = .not. ieee_is_finite(factor)
-    else
-       factor = current_mean / baseline_mean
-       infinite_factor = .not. ieee_is_finite(factor)
-    end if
-    if (infinite_factor) then
-       factor_text = char(226) // char(136) // char(158)
-    else
-       factor_text = format_fixed(factor, 1)
-    end if
-    if (metric_is_time(metric)) then
-       if (decrease) then
-          text = '(' // factor_text // 'x faster)'
-       else
-          text = '(' // factor_text // 'x slower)'
-       end if
-    else
-       if (decrease) then
-          text = '(' // factor_text // 'x less)'
-       else
-          text = '(' // factor_text // 'x more)'
-       end if
-    end if
-  end function format_factor_value
-
   pure function format_display_value(selection, value) result(text)
     type(metric_selection_t), intent(in) :: selection
     real(real64), intent(in) :: value
     character(len=:), allocatable :: text, symbol
     real(real64) :: scale
-    integer :: precision
 
     call report_unit_for(selection, value, symbol, scale)
-    precision = merge(3, 1, symbol == 's')
-    text = format_fixed(value / scale, precision)
+    text = format_metric_value(selection%metric, value, symbol)
     if (symbol /= 'count') text = text // ' ' // symbol
   end function format_display_value
 
@@ -851,13 +760,11 @@ contains
            minimum_wall < 0.005_real64
   end function should_warn_fast_shell
 
-  pure function should_warn_ignored_failure(recorded_failures, &
-                                            warmup_failures) result(warn)
-    integer, intent(in) :: recorded_failures, warmup_failures
+  pure function should_warn_ignored_failure(recorded_failures) result(warn)
+    integer, intent(in) :: recorded_failures
     logical :: warn
 
     warn = recorded_failures > 0
-    if (warmup_failures < 0) warn = warn
   end function should_warn_ignored_failure
 
 end module report_mod
