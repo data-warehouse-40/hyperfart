@@ -1063,18 +1063,23 @@ Decisions settled in increment 3b:
    and `max`. Evidence: `metrics_counter_json_shape`,
    `metrics_preset_default_json`, `metrics_preset_time_json`,
    `metrics_json_environment`, and the other JSON probes match modulo identity.
-3. **Numeric export notation.** For finite binary64 values other than
-   subnormals and negative zero, JSON matches serde_json/ryu shortest
-   round-trip notation: `0.0` and integral floats retain `.0`, non-integral
-   decimals omit trailing zeros, counter measurement values are integer
-   literals, and scientific notation appears only at ryu's extreme exponents
-   (`1e-7`, `1e+16` observed). For the same value range, CSV matches Rust `f64`
-   Display: no scientific exponent, zero prints `0`, nonzero integral values
-   omit the decimal point, and non-integral values print at full round-trip
-   precision. Subnormal inputs and negative zero are a tracked hidden-debug
-   boundary recorded in `STATE.md`. Evidence: `export_csv_numeric_format` now
-   matches with classes `dec` and `int`; `export_json_notation` records
-   matching classes and effects and diverges only on metadata identity.
+3. **Numeric export notation.** For finite normal binary64 values, JSON
+   matches serde_json/ryu shortest round-trip notation: `0.0` and integral
+   floats retain `.0`, non-integral decimals omit trailing zeros, counter
+   measurement values are integer literals, and scientific notation appears
+   only at ryu's extreme exponents (`1e-7`, `1e+16` observed). For finite
+   normal binary64 values, CSV matches Rust `f64` Display: no scientific
+   exponent, positive zero prints `0`, nonzero integral values omit the
+   decimal point, and non-integral values print at full round-trip precision.
+   The shortest-round-trip statement does not cover subnormal inputs or
+   negative zero. Tracked hidden-debug boundary:
+   `--debug-mode -r 1 'sleep -0.0'` produces JSON `0.0` and CSV `0` where the
+   reference produces `-0.0` and `-0`; `--debug-mode -r 1 'sleep 5e-324'`
+   produces JSON `0.0` and CSV `0` where the reference produces `5e-324` and a
+   decimal approximation. Normal measured values match. Evidence:
+   `export_csv_numeric_format` now matches with classes `dec` and `int`;
+   `export_json_notation` records matching classes and effects and diverges
+   only on metadata identity.
 4. **Markup formats and export labels.** Markdown, AsciiDoc, and org-mode
    export the first selected metric with reference labels (`Wall Time`,
    `CPU time`, `User time`, `System time`, `Memory`, `CPU cycles`,
@@ -1279,6 +1284,13 @@ until increment 5. These findings remain for later increments:
   increment 5. `export_stdout_json` and `export_stdout_csv` remain divergent
   only on the retained console report layout (and JSON identity); their export
   blocks and exit 0 match.
+- Increment 5 tracked debug boundaries: hidden debug-mode `sleep -0.0` and
+  `sleep 5e-324` inputs produce JSON `0.0` and CSV `0` where the reference
+  produces `-0.0`/`-0` and `5e-324`/a decimal approximation; normal measured
+  values match. Pre-existing on `main`:
+  `--debug-mode -r 1 'sleep 1.7976931348623157e308'` exits 2 with a Fortran
+  runtime error `End of record` at `src/report.f90:290` before export. Both
+  are tracked for increment 5; no code change is part of increment 3b.
 - Identity and limits: help/version/usage program-name substitution and the
   `exit_export_duplicate` usage line remain the identity exception; the
   JSON metadata key/version identity has its own explicit exception; the

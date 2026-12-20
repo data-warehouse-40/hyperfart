@@ -188,16 +188,14 @@ the system returns nonzero values. Each result contains:
   `median`, `min`, and `max`. `count` is the command's actual recorded run
   count, and `stddev` is null when count is 1.
 
-For finite binary64 values other than subnormals and negative zero, JSON
-numbers use the reference serde_json/ryu notation: shortest decimal
+JSON numbers use the reference serde_json/ryu notation: shortest decimal
 representation that round-trips to the same binary64 value, retained `.0` for
 integral floating-point values (`0.0`, `123.0`, `216813.0`), no trailing zeros
 for non-integral decimals (`0.123`, `0.000332658`), and scientific notation
 only at ryu's extreme exponents (for example `1e-7` and `1e+16`). Counter
 measurement `value` fields remain integer literals (`216813`). Summary
 statistics, including counter summaries, are floating-point values and use the
-same ryu notation. Subnormal inputs and negative zero are not covered by this
-notation statement. The file uses two-space indentation, LF line endings, and a
+same ryu notation. The file uses two-space indentation, LF line endings, and a
 final newline.
 
 ### CSV
@@ -210,14 +208,12 @@ environment-prefixed command line when `--env` overrides exist, or the
 substituted command line. It never includes the unused-parameter suffix. A unit
 suffix selects the symbol and divides numeric values by its scale; without a
 suffix the units are `s` for time, `B` for memory, and `count` for counters.
-For finite binary64 values other than subnormals and negative zero, CSV
-numeric fields use Rust `f64` Display notation: shortest round-trip decimal
+CSV numeric fields use Rust `f64` Display notation: shortest round-trip decimal
 with no scientific exponent, zero prints `0`, nonzero integral values print
 without a decimal point (`123`, `1024`), and non-integral values print at full
-round-trip precision (`0.123`). Subnormal inputs and negative zero are not
-covered by this notation statement. A selected metric that is unavailable in
-every result (`--metrics all` with skipped counters) is omitted from the header
-and rows. A metric available in at least one result stays in the header; a command
+round-trip precision (`0.123`). A selected metric that is unavailable in every
+result (`--metrics all` with skipped counters) is omitted from the header and
+rows. A metric available in at least one result stays in the header; a command
 missing that metric keeps its unit field and emits empty statistic fields. CSV
 counter columns follow the same `_unit` through `_max` layout in selection
 order.

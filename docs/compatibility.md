@@ -449,21 +449,25 @@ presentation, `--style` behavior owned by increment 5, and instrument limits.
   metrics, counter integer literals with decimal float summary statistics, and
   omitted counter units; `test/cli_tests.sh` checks summary ordering and
   complete counter inclusion.
-- Scope: numeric notation matched. For finite binary64 values other than
-  subnormals and negative zero, JSON uses serde_json/ryu shortest round-trip
-  notation: integral floats retain `.0` (`0.0`, `123.0`, `216813.0`),
-  non-integral decimals omit trailing zeros (`0.123`, `0.000332658`), counter
-  measurement values remain integer literals, and scientific notation appears
-  only at ryu's extreme exponents (observed `1e-7` and `1e+16`). For the same
-  value range, CSV uses Rust `f64` Display: no scientific exponent, zero prints
-  `0`, nonzero integral values omit a decimal point (`123`, `1024`), and
-  non-integral values print at full round-trip precision. Subnormal inputs and
-  negative zero are a tracked hidden-debug boundary recorded in `STATE.md`.
-  Evidence: `export_csv_numeric_format` now matches (classes `dec` and `int`);
-  `export_json_notation` records matching classes and effects and diverges only
-  on metadata identity. Tests: `test_export.f90` covers zero, integral,
-  fractional, round-trip edge values, negative values, and CSV no-exponent
-  formatting.
+- Scope: numeric notation matched. For finite normal binary64 values, JSON
+  uses serde_json/ryu shortest round-trip notation: integral floats retain
+  `.0` (`0.0`, `123.0`, `216813.0`), non-integral decimals omit trailing
+  zeros (`0.123`, `0.000332658`), counter measurement values remain integer
+  literals, and scientific notation appears only at ryu's extreme exponents
+  (observed `1e-7` and `1e+16`). For finite normal binary64 values, CSV uses
+  Rust `f64` Display: no scientific exponent, positive zero prints `0`,
+  nonzero integral values omit a decimal point (`123`, `1024`), and
+  non-integral values print at full round-trip precision. The
+  shortest-round-trip statement does not cover subnormal inputs or negative
+  zero. Tracked hidden-debug boundary: `--debug-mode -r 1 'sleep -0.0'`
+  produces JSON `0.0` and CSV `0` where the reference produces `-0.0` and
+  `-0`, and `--debug-mode -r 1 'sleep 5e-324'` produces JSON `0.0` and CSV `0`
+  where the reference produces `5e-324` and a decimal approximation. Normal
+  measured values match. Evidence: `export_csv_numeric_format` now matches
+  (classes `dec` and `int`); `export_json_notation` records matching classes
+  and effects and diverges only on metadata identity. Tests:
+  `test_export.f90` covers zero, integral, fractional, round-trip edge values,
+  negative values, and CSV no-exponent formatting.
 - Scope: CSV schema matched. CSV headers, rows, parameter columns and order,
   quoting, truncation, selected metric units, base or explicit unit scaling,
   unavailable-across-all omission, and empty statistic fields for a command
@@ -536,6 +540,10 @@ presentation, `--style` behavior owned by increment 5, and instrument limits.
   when the guard fails; both exit 1. Evidence: `export_guard_no_file`
   (`-r 1 --export-json out.json 'true && true'`) matches. Tests: differential
   probe and `test/cli_tests.sh`.
+- Scope: tracked increment 5 debug boundary. Pre-existing on `main`:
+  `--debug-mode -r 1 'sleep 1.7976931348623157e308'` exits 2 with a Fortran
+  runtime error `End of record` at `src/report.f90:290` before export. No code
+  change is part of increment 3b; the failure is tracked for increment 5.
 
 ## Console report
 
