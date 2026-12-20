@@ -108,18 +108,6 @@ program hyperfart
      end do
   end if
 
-  if (.not. opts%shell_mode) then
-     do cmd_index = 1, size(opts%commands)
-        if (opts%commands(cmd_index)%token_failed) then
-           call exit_with_error("Failed to parse command '" // &
-                opts%commands(cmd_index)%text // "': " // &
-                opts%commands(cmd_index)%token_error, 1)
-        else if (opts%commands(cmd_index)%empty_command) then
-           call exit_with_error('Can not execute empty command', 1)
-        end if
-     end do
-  end if
-
   if (allocated(opts%export_json)) then
      call create_export_file(opts%export_json, status, message)
      if (status /= 0) call exit_with_error(message, 1)
@@ -131,6 +119,18 @@ program hyperfart
   if (allocated(opts%export_markdown)) then
      call create_export_file(opts%export_markdown, status, message)
      if (status /= 0) call exit_with_error(message, 1)
+  end if
+
+  if (.not. opts%shell_mode) then
+     do cmd_index = 1, size(opts%commands)
+        if (opts%commands(cmd_index)%token_failed) then
+           call exit_with_error("Failed to parse command '" // &
+                opts%commands(cmd_index)%text // "': " // &
+                opts%commands(cmd_index)%token_error, 1)
+        else if (opts%commands(cmd_index)%empty_command) then
+           call exit_with_error('Can not execute empty command', 1)
+        end if
+     end do
   end if
 
   if (opts%runs < 10) then

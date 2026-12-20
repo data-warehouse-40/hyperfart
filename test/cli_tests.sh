@@ -502,6 +502,30 @@ else
     fail "failing command leaves empty export files (exit $false_rc)"
 fi
 
+invalid_direct_json="$tmpdir/direct-invalid.json"
+invalid_direct_err=$("$BIN" --export-json "$invalid_direct_json" -r 1 \
+    "echo 'unterminated" 2>&1 >/dev/null)
+invalid_direct_rc=$?
+if [ "$invalid_direct_rc" -eq 1 ] && \
+   printf '%s\n' "$invalid_direct_err" | grep -Fq "Failed to parse command" && \
+   [ -f "$invalid_direct_json" ] && [ ! -s "$invalid_direct_json" ]; then
+    pass "direct tokenization failure leaves empty export file"
+else
+    fail "direct tokenization failure leaves empty export file (exit $invalid_direct_rc)"
+fi
+
+empty_direct_json="$tmpdir/direct-empty.json"
+empty_direct_err=$("$BIN" --export-json "$empty_direct_json" -r 1 '   ' \
+    2>&1 >/dev/null)
+empty_direct_rc=$?
+if [ "$empty_direct_rc" -eq 1 ] && \
+   [ "$empty_direct_err" = "Error: Can not execute empty command" ] && \
+   [ -f "$empty_direct_json" ] && [ ! -s "$empty_direct_json" ]; then
+    pass "whitespace-only direct command leaves empty export file"
+else
+    fail "whitespace-only direct command leaves empty export file (exit $empty_direct_rc)"
+fi
+
 # shell mode checks
 shell_mean_out=$("$BIN" -S --runs 5 --warmup 1 'sleep 0.05 && sleep 0.05' 2>/dev/null)
 shell_mean_rc=$?

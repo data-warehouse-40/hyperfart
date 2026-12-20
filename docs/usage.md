@@ -105,7 +105,10 @@ Options implemented by later increments are still rejected.
   reference count diagnostic. The policy applies to benchmark, warmup, setup,
   prepare, conclude, and cleanup launches. Shell calibration always uses
   `null` output. A file-open failure at launch exits 1 with the raw system
-  error (`Error: No such file or directory (os error 2)`).
+  error (`Error: No such file or directory (os error 2)`) for benchmark and
+  warmup launches. Setup, prepare, conclude, and cleanup launches wrap it as
+  `Error: The <kind> command failed: <system error> (os error <n>) Append ' || true' to the command if this failure can be ignored.`,
+  where `<kind>` is `setup`, `preparation`, `conclusion`, or `cleanup`.
 - `--input WHERE`, `--input=WHERE`: child input source. `null` reads from
   `/dev/null` (the default); any other value must name an existing path and is
   opened for each child launch so every run reads from the start. A missing
@@ -167,8 +170,11 @@ Options implemented by later increments are still rejected.
   remains rejected until the export increment. Repeating an export option is a
   parse error. Configured export files are created and truncated in JSON, CSV,
   Markdown order during option handling after the shell-syntax guard and option
-  validation, before calibration and benchmark runs; a guard failure creates no
-  file. Files are written once after all commands complete in this increment;
+  validation, before direct-mode tokenization and empty-command validation,
+  calibration, and benchmark runs; a guard failure creates no file, while a
+  direct-mode tokenization or empty-command failure exits 1 after creating the
+  configured files empty. Files are written once after all commands complete in
+  this increment;
   intermediate rewriting after each completed benchmark remains for increment
   3b. See [export behavior](output.md#export) for restrictions and failures.
 - Removed `--reference` option: recognized only to return the reference removal
@@ -197,8 +203,10 @@ An empty command argument (`''`) is a parse error with exit 2. A whitespace-only
 command is accepted at parse time: direct mode fails at runtime with exit 1 and
 `Error: Can not execute empty command`; shell mode passes the whitespace text to
 the shell. An unterminated direct quote fails before benchmarking with exit 1
-and `Error: Failed to parse command '<text>': missing closing quote`. Shell mode
-passes unbalanced quotes to the shell.
+and `Error: Failed to parse command '<text>': missing closing quote`. Both
+direct-mode validation failures occur after export file creation, so configured
+export files exist and are empty. Shell mode passes unbalanced quotes to the
+shell.
 
 Benchmark, warmup, prepare, setup, conclude, and cleanup children use the
 command's input and output policies. `--input null` gives the child

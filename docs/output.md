@@ -79,8 +79,11 @@ time and fails during option handling with exit 1 and the reference create
 diagnostic.
 
 Configured export files are created and truncated in JSON, CSV, Markdown order
-during option handling, after the shell-syntax guard and option validation and
-before calibration and benchmark runs. A guard failure creates no export file.
+during option handling, after the shell-syntax guard and option validation,
+before direct-mode tokenization and empty-command validation, and before
+calibration and benchmark runs. A guard failure creates no export file; a
+direct-mode tokenization or empty-command failure exits 1 and leaves the
+configured export files created and empty.
 A create failure prints `Error: Could not create export file '<path>': <system
 error> (os error <n>)` and exits 1, leaving earlier created files truncated.
 A write or close failure prints `Error: Failed to export results to '<path>':
