@@ -2668,6 +2668,273 @@ permission-denied counter probing, which remains unprobed because changing
 `perf_event_paranoid` or using a restricted account was outside the rules.
 
 
+## Pre-overhaul verification baseline
+
+The pre-overhaul verification increment ran on branch
+`verification/pre-overhaul-baseline` from `main` at
+`3d5e1991b01002fecb9577c897b7e48cb4f4702f`. No production source, test,
+`Makefile`, CI workflow, `README.md`, other user-facing documentation,
+`STATE.md`, or historical `bench/` file changed. The changed files are
+`bench/verification-baseline-linux-x86_64.json` and this plan.
+
+At baseline `3d5e1991b01002fecb9577c897b7e48cb4f4702f`,
+`make clean && make build && make test` exited 0. Elapsed time was 60.37 s,
+measured by shell `date +%s.%N` around the command. The build output and test
+log contained zero lines matching `: (warning|error):`. The resulting
+`bin/hyperfart` was 381,896 bytes, sha256
+`27b00947005f2d5ce1b542f45494b172b1e3d251ada22aa253ea3a2d09a64dc4`,
+`stripped`, and `--version` printed `hyperfart 0.1.0`.
+
+### Reference pin re-verification
+
+On 2026-12-20 the following commands were run:
+
+```sh
+timeout 30 git ls-remote --tags https://github.com/sharkdp/hyperfine.git 'refs/tags/v2.0.*'
+curl -sS --max-time 20 https://api.github.com/repos/sharkdp/hyperfine/releases/latest
+git -C /tmp/hf-ref-impl rev-parse HEAD
+git -C /tmp/hf-ref-impl status --porcelain
+git -C /tmp/hf-ref-impl diff --stat v2.0.0 HEAD
+sha256sum /tmp/hf-ref-impl/target/release/hyperfine
+stat -c %s /tmp/hf-ref-impl/target/release/hyperfine
+/tmp/hf-ref-impl/target/release/hyperfine --version
+```
+
+The tag query returned only these three refs:
+
+```text
+b33755fe1fca8bcc1f182c773ca3ab040bfe517d	refs/tags/v2.0.0
+ccc84495ec747e0f650ff229df21a54558c2ac80	refs/tags/v2.0.0-alpha.1
+d746117b419f3303f4b6263bba5b1e4bf0e6fa8c	refs/tags/v2.0.0-alpha.2
+```
+
+The GitHub releases API `latest` response reported tag `v2.0.0`, name
+`v2.0.0`, and `published_at` `2026-10-07T21:13:36Z`. No newer 2.0.X tag or
+release exists, so the pin stays at
+`c5161524980522320c7d3425e714cc0965a869a5`. The source checkout at
+`/tmp/hf-ref-impl` was clean at commit
+`c5161524980522320c7d3425e714cc0965a869a5`, matching the pin, and
+`git diff --stat v2.0.0 HEAD` reported `tests/common.rs | 1 +` and
+`1 file changed, 1 insertion(+)`. The reference binary
+`/tmp/hf-ref-impl/target/release/hyperfine` was 1,390,536 bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, and
+`--version` printed `hyperfine 2.0.0`; the recorded build command is
+`cargo +1.99.1 build --release --locked` with toolchain `rustc 1.99.1
+(58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)`.
+
+### Differential re-run
+
+The differential probe script was re-run to a temporary report:
+
+```sh
+python3 test/differential_hyperfine.py \
+  --reference /tmp/hf-ref-impl/target/release/hyperfine \
+  --candidate ./bin/hyperfart \
+  --report /tmp/verification-differential.json \
+  --reference-commit c5161524980522320c7d3425e714cc0965a869a5 \
+  --reference-build-command "cargo +1.99.1 build --release --locked" \
+  --reference-toolchain "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
+```
+
+The command exited 0 in 20.73 s, measured by shell `date +%s.%N` around the
+command. The temporary report `/tmp/verification-differential.json` records
+`harness.generated_at` `2026-12-20T22:40:06Z`. It records candidate size
+381,896 bytes with sha256
+`27b00947005f2d5ce1b542f45494b172b1e3d251ada22aa253ea3a2d09a64dc4`, reference
+size 1,390,536 bytes with sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, reference
+commit `c5161524980522320c7d3425e714cc0965a869a5`, and the provenance flags
+above. Its `summary` records 307 total probes with 220 `match`, 83 `diverge`,
+and 4 `unavailable`, and 0 probes with status `nondeterministic`. Comparing
+`/tmp/verification-differential.json` with
+`bench/differential-linux-x86_64.json` by probe id found 0 per-probe status
+differences and equal `summary` objects. The committed report
+`bench/differential-linux-x86_64.json` remains unchanged with sha256
+`9a81fb3e3bf363b74a7b01612b74a61f496bade73f63c156951bed455fe63917`. The
+temporary report was removed after comparison.
+
+### Fresh baseline measurement
+
+Both runs used `bench/baseline-linux-x86_64.py` with default sampling: 15
+timed invocations and 2 discarded warmups per workload and tool, 30 s
+per-invocation timeout, 300 s global budget, and alternating candidate-first
+on even sample indexes and reference-first on odd sample indexes. Run 1 wrote
+`bench/verification-baseline-linux-x86_64.json` (sha256
+`ad5b7c94892c2a564331af69f05cd24fb4e076d9cb15f28e69070c45c8da38a6`):
+
+```sh
+python3 bench/baseline-linux-x86_64.py \
+  --output bench/verification-baseline-linux-x86_64.json \
+  --build-gate-result "make clean && make build && make test exited 0 at main 3d5e1991b01002fecb9577c897b7e48cb4f4702f on branch verification/pre-overhaul-baseline with no source changes"
+```
+
+Run 2 wrote only the temporary report `/tmp/verification-baseline-run2.json`:
+
+```sh
+python3 bench/baseline-linux-x86_64.py \
+  --output /tmp/verification-baseline-run2.json \
+  --build-gate-result "make clean && make build && make test exited 0 at main 3d5e1991b01002fecb9577c897b7e48cb4f4702f on branch verification/pre-overhaul-baseline with no source changes"
+```
+
+Run 1 ran from `2026-12-20T22:40:11Z` to `2026-12-20T22:40:37Z` with
+`duration_seconds` 25.80014712596312 (25.80 s in the shell wrapper). Run 2
+ran from `2026-12-20T22:40:39Z` to `2026-12-20T22:41:05Z` with
+`duration_seconds` 25.787413990939967 (25.79 s in the shell wrapper). Both
+runs exited 0 and recorded `exit_status: 0`, `failures: []`, `aborted: false`,
+and `temporary_directory_removed: true`. The recorded temporary directories
+`/tmp/hyperfart-baseline-sddburby` (run 1) and `/tmp/hyperfart-baseline-d8_5jmv6`
+(run 2) are absent after the runs.
+
+Host and toolchain values are from `host`, `toolchain`, and `binaries` in
+`bench/verification-baseline-linux-x86_64.json`. The host is Solus 4.9
+Serenity with `Linux 7.3.8-378.current x86_64 GNU/Linux`
+(`Linux-7.3.8-378.current-x86_64-with-glibc2.44`), glibc 2.44, an AMD Ryzen 9
+9950X3D 16-Core Processor with 32 logical CPUs, `MemTotal` 195,455,324 kB
+(200,146,251,776 bytes), and `perf_event_paranoid` 2. Resolved tool paths are
+`/usr/bin/true`, `/usr/bin/sleep`, and `/usr/bin/sh`. Toolchain versions are
+GNU Fortran (Solus) 15.2.1 20260604, gcc (Solus) 15.2.1 20260604, GNU Make
+4.4.1, GNU strip (GNU Binutils) 2.47.0, file-5.48, and CPython 3.14.11. Run 1
+host capture recorded load average `7.66 5.01 2.73 4/3088 50275`, readable
+`scaling_cur_freq` 5,285,279 kHz (5,285.279 MHz), and measurement-process
+`VmRSS`/`VmHWM` 24,524 KiB (25,112,576 bytes). Per-block load averages in run
+1 before and after each workload were `direct_true_r20` `7.66 5.01 2.73
+3/3089 50289` to `7.66 5.01 2.73 2/3084 51054`, `direct_sleep005_r10` `7.66
+5.01 2.73 2/3084 51054` to `5.93 4.78 2.70 5/3060 51564`, and
+`shell_true_r20` `5.93 4.78 2.70 7/3060 51564` to `5.93 4.78 2.70 3/3062
+54046`. Run 2 host capture recorded load average `5.69 4.75 2.70 3/3058
+54147`, readable `scaling_cur_freq` 5,367.667 MHz, and measurement-process
+`VmRSS`/`VmHWM` 24,460 KiB.
+
+Candidate metadata from `binaries.candidate` in the artifact: production
+`bin/hyperfart` is 381,896 bytes, sha256
+`27b00947005f2d5ce1b542f45494b172b1e3d251ada22aa253ea3a2d09a64dc4`,
+BuildID `0607d291f443b25763176f7a20dabac2f892a659`, state `stripped`, and
+`--version` `hyperfart 0.1.0`. The production binary is already stripped. The
+script's temporary `stripped_copy` entry records a `shutil.copy2` copy and
+`strip --strip-all` with GNU strip 2.47.0: size 381,896 bytes, sha256
+`fc50c40f0ffd81495c962005f0bc629d557ef0328e438228acd005a5257e4e17`,
+recorded BuildID `0607d291f443b25763176f7a20dabac2f892a659`, state `stripped`,
+matching `--version` output, and `removed_after_measurement: true`. Reference
+metadata from `binaries.reference` and `reference_provenance`: size 1,390,536
+bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+BuildID `4540fa05526d843e98f509186c1494fa2e5c77ad`, state `stripped`,
+`--version` `hyperfine 2.0.0`, source commit
+`c5161524980522320c7d3425e714cc0965a869a5`, and
+`source_commit_matches_pin`, `sha256_matches_expected`,
+`size_matches_expected`, and `version_matches_expected` all true.
+
+Run 1 measured external tool-process summaries are from `workloads` in
+`bench/verification-baseline-linux-x86_64.json`; `n = 15` for every row.
+Seconds are rounded to six decimal places for display, and raw floats are in
+the artifact.
+
+| Workload | Tool | Metric | n | Mean | Median | Stdev | Min | Max |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| `direct_true_r20` | candidate | `wall_seconds` | 15 | 0.004294 | 0.004139 | 0.000337 | 0.003963 | 0.005005 |
+| `direct_true_r20` | candidate | `user_seconds` | 15 | 0.003441 | 0.003625 | 0.000424 | 0.002723 | 0.004093 |
+| `direct_true_r20` | candidate | `system_seconds` | 15 | 0.000850 | 0.000771 | 0.000545 | 0.000148 | 0.001747 |
+| `direct_true_r20` | candidate | `peak_rss_bytes` | 15 | 25788416 | 25788416 | 0 | 25788416 | 25788416 |
+| `direct_true_r20` | reference | `wall_seconds` | 15 | 0.004670 | 0.004478 | 0.000434 | 0.004184 | 0.005568 |
+| `direct_true_r20` | reference | `user_seconds` | 15 | 0.003756 | 0.003976 | 0.000635 | 0.002654 | 0.004742 |
+| `direct_true_r20` | reference | `system_seconds` | 15 | 0.000997 | 0.000397 | 0.000816 | 0.000145 | 0.002229 |
+| `direct_true_r20` | reference | `peak_rss_bytes` | 15 | 25788416 | 25788416 | 0 | 25788416 | 25788416 |
+| `direct_sleep005_r10` | candidate | `wall_seconds` | 15 | 0.607176 | 0.606770 | 0.001106 | 0.606385 | 0.610857 |
+| `direct_sleep005_r10` | candidate | `user_seconds` | 15 | 0.003829 | 0.003779 | 0.001046 | 0.002315 | 0.005828 |
+| `direct_sleep005_r10` | candidate | `system_seconds` | 15 | 0.002238 | 0.002045 | 0.001219 | 0.000000 | 0.004384 |
+| `direct_sleep005_r10` | candidate | `peak_rss_bytes` | 15 | 25788416 | 25788416 | 0 | 25788416 | 25788416 |
+| `direct_sleep005_r10` | reference | `wall_seconds` | 15 | 0.607849 | 0.607167 | 0.002538 | 0.606604 | 0.616898 |
+| `direct_sleep005_r10` | reference | `user_seconds` | 15 | 0.004200 | 0.004199 | 0.000836 | 0.002928 | 0.005691 |
+| `direct_sleep005_r10` | reference | `system_seconds` | 15 | 0.002325 | 0.002347 | 0.000949 | 0.000859 | 0.003811 |
+| `direct_sleep005_r10` | reference | `peak_rss_bytes` | 15 | 25788416 | 25788416 | 0 | 25788416 | 25788416 |
+| `shell_true_r20` | candidate | `wall_seconds` | 15 | 0.037685 | 0.037562 | 0.000462 | 0.037208 | 0.039018 |
+| `shell_true_r20` | candidate | `user_seconds` | 15 | 0.028805 | 0.028544 | 0.001312 | 0.026014 | 0.031584 |
+| `shell_true_r20` | candidate | `system_seconds` | 15 | 0.008772 | 0.008984 | 0.001331 | 0.006554 | 0.011429 |
+| `shell_true_r20` | candidate | `peak_rss_bytes` | 15 | 25788416 | 25788416 | 0 | 25788416 | 25788416 |
+| `shell_true_r20` | reference | `wall_seconds` | 15 | 0.038760 | 0.038572 | 0.000575 | 0.038032 | 0.040138 |
+| `shell_true_r20` | reference | `user_seconds` | 15 | 0.029633 | 0.029831 | 0.002128 | 0.025186 | 0.033926 |
+| `shell_true_r20` | reference | `system_seconds` | 15 | 0.009301 | 0.009854 | 0.002448 | 0.004729 | 0.013874 |
+| `shell_true_r20` | reference | `peak_rss_bytes` | 15 | 25788416 | 25788416 | 0 | 25788416 | 25788416 |
+
+Run 1 `reported_csv_observation` for `direct_sleep005_r10` recorded 3
+interleaved invocations per tool with `--export-csv <temp-file>` and
+`time_wall_clock_unit` `s` and `memory_peak_resident_unit` `B`. Candidate
+reported wall means ranged from 0.050437 s to 0.051237 s and reported memory
+means from 4,370,022.4 B to 4,371,251.2 B. Reference reported wall means
+ranged from 0.050473 s to 0.050498 s and reported memory means from
+4,364,288.0 B to 4,370,432.0 B.
+
+Run 2 repeatability, from `/tmp/verification-baseline-run2.json`,
+`n = 15` per row, seconds rounded to six decimal places:
+
+| Workload | Tool | Run 1 mean | Run 1 median | Run 1 stdev | Run 2 mean | Run 2 median | Run 2 stdev |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `direct_true_r20` | candidate | 0.004294 | 0.004139 | 0.000337 | 0.004114 | 0.004008 | 0.000235 |
+| `direct_true_r20` | reference | 0.004670 | 0.004478 | 0.000434 | 0.004521 | 0.004441 | 0.000337 |
+| `direct_sleep005_r10` | candidate | 0.607176 | 0.606770 | 0.001106 | 0.607580 | 0.606648 | 0.002750 |
+| `direct_sleep005_r10` | reference | 0.607849 | 0.607167 | 0.002538 | 0.608560 | 0.607261 | 0.002979 |
+| `shell_true_r20` | candidate | 0.037685 | 0.037562 | 0.000462 | 0.037599 | 0.037497 | 0.000392 |
+| `shell_true_r20` | reference | 0.038760 | 0.038572 | 0.000575 | 0.038587 | 0.038697 | 0.000588 |
+
+Run 2 user and system CPU summaries in the same file: `direct_true_r20`
+candidate user mean 0.003378 s (stdev 0.000485 s) and system mean 0.000736 s
+(stdev 0.000522 s), reference user mean 0.003965 s (stdev 0.000571 s) and
+system mean 0.000610 s (stdev 0.000459 s); `direct_sleep005_r10` candidate
+user mean 0.004019 s (stdev 0.000732 s) and system mean 0.002033 s (stdev
+0.000904 s), reference user mean 0.004228 s (stdev 0.001043 s) and system
+mean 0.002301 s (stdev 0.001021 s); `shell_true_r20` candidate user mean
+0.028695 s (stdev 0.001553 s) and system mean 0.008807 s (stdev 0.001495 s),
+reference user mean 0.029766 s (stdev 0.001280 s) and system mean 0.008966 s
+(stdev 0.001272 s). Peak RSS in run 2 was 25,354,240 bytes (`stdev = 0`,
+`mean = median = min = max`) for every workload and tool, while run 1
+recorded 25,788,416 bytes (`stdev = 0`). The six workload/tool rows differ
+between runs by at most 0.000711 s in wall mean, within one recorded sample
+standard deviation for the corresponding row.
+
+Run 2 `reported_csv_observation` candidate wall means ranged from 0.050475 s
+to 0.050982 s with memory means from 4,369,612.8 B to 4,371,251.2 B;
+reference wall means ranged from 0.050482 s to 0.050502 s with memory means
+from 4,367,974.4 B to 4,369,612.8 B.
+
+The `instrument` object in the artifact records these measurement limits:
+
+- `wait4` CPU totals include CPU used by benchmark children that the tool
+  reaped, so this measurement cannot separate tool-only CPU from child CPU,
+  especially in shell mode.
+- Peak RSS is the tool process's `ru_maxrss`, not a separate measurement of
+  descendant peak RSS. On Linux it includes pages inherited from the spawning
+  Python process before `exec`; the recorded 25,788,416-byte run 1 floor and
+  25,354,240-byte run 2 floor apply to candidate and reference alike and do
+  not resolve tool-specific peak RSS.
+- Wall time includes Python spawn and wait overhead and tool startup;
+  differences near that overhead cannot be resolved by this instrument.
+- The measurement reads no hardware counters or instruction counts.
+- The host is shared; load average and readable CPU frequency are recorded,
+  and no CPU governor, frequency, `perf_event_paranoid`, or cache state is
+  changed.
+- Page cache is warm after the discarded warmup invocations; `drop_caches` is
+  not used because it requires privilege and would change the system state.
+- The measurement covers Linux x86_64 only. No macOS host or macOS reference
+  binary is available, and no macOS result is claimed. Windows and
+  hardware-counter measurements are out of scope.
+- Small workloads such as `true` approach process and scheduler resolution;
+  dispersion is reported rather than treating a single run as a claim.
+
+`bench/baseline-linux-x86_64.json` (sha256
+`8db997a913024e259ce36449db3dbea718de9460e225666f1a950fb8505838e2`) and
+`bench/adopted-build-linux-x86_64.json` (sha256
+`6c15298d2e735589a647748bba95e768e4a4d55e688ba52d288b465a6ae88558`) remain
+intact and describe earlier commits `2206017a4f89d94176189f797722103f24da23b7`
+and `067bd36ea4903b8cf5422f1f48f25d69186c1baf`. The remaining historical
+`bench/` artifacts and scripts retain their recorded hashes. Phase 1
+verification is recorded for the current tree at
+`3d5e1991b01002fecb9577c897b7e48cb4f4702f`. `docs/measurement.md` is unchanged
+because runtime measurement semantics are unchanged and Phase 3 owns the
+tool-specific RSS and tool-only CPU methodology work. No number in this
+section claims tool-only CPU, tool-specific peak RSS beyond the recorded
+inherited-parent floor, speed superiority, or size superiority.
+
+
 ## Verification commands
 
 Reference build (outside the repository):
