@@ -25,8 +25,11 @@ regardless of the suffix.
 ## Report
 
 Each command prints a `Command:` line followed by one block per selected metric
-in selection order, with blank lines between blocks and commands. The default
-selection prints wall time and memory:
+in selection order, with blank lines between blocks and commands. The recorded
+run count is the actual automatic or bounded count for that command; statistics,
+confidence intervals, Cohen's d, outlier counts, the report, and exports all use
+that count without a layout or schema change. The default selection prints wall
+time and memory:
 
 ```text
 Command: sleep 0.05
@@ -161,7 +164,8 @@ the system returns nonzero values. Each result contains:
   each counter that is present in every recorded run. Base metric entries have
   `unit`, `count`, `mean`, `stddev`, `median`, `min`, and `max`. Counter summary
   entries omit `unit` and have `count`, `mean`, `stddev`, `median`, `min`, and
-  `max`. `stddev` is null when count is 1. Summary ordering remains hyperfart's
+  `max`. `count` is the command's actual recorded run count, and `stddev` is
+  null when count is 1. Summary ordering remains hyperfart's
   measurement order rather than hyperfine's alphabetical key order, and
   summary statistics keep the existing scientific notation until increment 3b.
 

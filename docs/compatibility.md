@@ -15,23 +15,24 @@ hyperfart's current side are named where they exist.
 
 ## CLI and parsing
 
-The differential report records 192 matching probes, 111 diverging probes, and
-4 unavailable probes after increment 4. Implemented behaviors use the reference
+The differential report records 197 matching probes, 106 diverging probes, and
+4 unavailable probes after increment 2. Implemented behaviors use the reference
 clap parsing rules, exit-code split, and diagnostic structure with `hyperfart`
 identity. Remaining exceptions are the identity substitution, the unchanged
 warning policy, the documented parameter-scan exception, retained console
 report presentation, the intermediate export-write split, and behaviors owned
 by later increments. Those later-increment behaviors include stdout export `-`,
-AsciiDoc and org-mode exports, `--style`, hidden and bound run options, and the
-other options listed under option acceptance below.
+AsciiDoc and org-mode exports, `--style`, and the other options listed under
+option acceptance below.
 
 - Scope: program identity in help, version, usage lines, and the guard
   example. Hyperfart accepts `-h`/`--help` and `-V`/`--version` with exit 0,
-  prints `hyperfart 0.1.0`, and lists only options accepted through increment 4
-  in reference option order, including `--output`, `--input`, and the counter
-  metric names and units. Hyperfine prints `hyperfine 2.0.0` and lists options
-  whose behavior belongs to later increments (`-m`, `-M`, `--style`, AsciiDoc,
-  org-mode). Parse errors carry a
+  prints `hyperfart 0.1.0`, and lists only options accepted through increment 2
+  in reference option order, including `-m`/`--min-runs`, `-M`/`--max-runs`,
+  `--output`, `--input`, and the counter metric names and units. Hidden
+  `--min-benchmarking-time` and `--debug-mode` are omitted from help as in the
+  reference. Hyperfine prints `hyperfine 2.0.0` and lists options whose behavior
+  belongs to later increments (`--style`, AsciiDoc, org-mode). Parse errors carry a
   `Usage:` line with `hyperfart` as the program name, and the guard assignment
   example uses `hyperfart --env`. Evidence: `cli_help_long`, `cli_help_short`,
   `cli_version_long`, `cli_version_short`, `cli_help_with_command`,
@@ -57,20 +58,25 @@ other options listed under option acceptance below.
   low-run warning on stderr for `-r 1`. Tests: `test_cli.f90` checks `--` with
   a leading-dash command and missing command; `test/cli_tests.sh` runs
   `-- true` and `-- -x`.
-- Scope: removed and later options. Hidden `--reference` now returns the
+- Scope: removed and later options. Hidden `--reference` returns the
   reference removal guidance with parse-error exit 2
   (`cli_hidden_reference_value`, `cli_hidden_reference_bare` match). Hidden
-  `--min-benchmarking-time` and `--debug-mode` remain rejected until increment
-  2 (`cli_hidden_min_benchmarking_time`, `cli_hidden_debug_mode`).
-  `--input` and `--output` are implemented in increment 1 with their equals,
-  repeat, conflict, and validation rules; `cli_equals_output_input` now
-  matches, and `cli_conflict_show_output_output` differs only in the
-  `hyperfart` usage identity. `--style`, `--export-asciidoc`, and
-  `--export-orgmode` remain rejected until increments 3b and 5
-  (`cli_conflict_show_output_style`, `cli_repeated_style`,
-  `export_markdown_asciidoc`, `export_markdown_orgmode`). Tests:
-  `test_cli.f90` asserts `--reference` guidance, `--input`/`--output` forms and
-  diagnostics, and rejection of an abbreviated option; `test/cli_tests.sh`
+  `--min-benchmarking-time` and `--debug-mode` are implemented in increment 2
+  with their hidden help, parsing, conflicts, and behavior rules.
+  `cli_hidden_min_benchmarking_time` (`--min-benchmarking-time 0 -r 1 true`)
+  exits 0 as the reference does and remains divergent only because hyperfart
+  preserves its low-run warning on explicit `-r 1`;
+  `cli_hidden_debug_mode` remains divergent because it passes `--style none`,
+  which stays rejected until increment 5. `--input` and `--output` are
+  implemented in increment 1 with their equals, repeat, conflict, and
+  validation rules; `cli_equals_output_input` matches, and
+  `cli_conflict_show_output_output` differs only in the `hyperfart` usage
+  identity. `--style`, `--export-asciidoc`, and `--export-orgmode` remain
+  rejected until increments 3b and 5 (`cli_conflict_show_output_style`,
+  `cli_repeated_style`, `export_markdown_asciidoc`,
+  `export_markdown_orgmode`). Tests: `test_cli.f90` asserts `--reference`
+  guidance, `--input`/`--output` forms and diagnostics, run-bound and hidden
+  option parsing, and rejection of an abbreviated option; `test/cli_tests.sh`
   covers the integration cases.
 - Scope: short option syntax. Hyperfart accepts attached values and short
   equals forms for implemented single-value options (`-r1`, `-r=1`, `-w0`,
@@ -131,26 +137,31 @@ other options listed under option acceptance below.
   use the reference clap wording with `hyperfart` as the program name.
   The `--show-output`/`--output` conflict in either order now matches the
   reference wording and exit 2; `cli_conflict_show_output_output` diverges only
-  on the `hyperfart` usage identity. Conflicts involving options assigned to
-  later increments (`-m 2 -M 1`, `--show-output` with `--style`) remain
-  rejected as unknown later options (`cli_conflict_min_max`,
-  `cli_conflict_show_output_style`).
-  `cli_standalone_unit_option` remains divergent only by the program name in
-  the usage line. Tests: `test_cli.f90` and `test/cli_tests.sh` assert the
-  conflict wording and exit 2.
-- Scope: warning policy. Hyperfart still prints its low-run warning for fewer
-  than 10 recorded runs and its existing ignored-failure warning wording;
-  hyperfine prints neither and prints a fast-shell warning that hyperfart does
-  not print. Because `-r 1` probes compare stderr, the following otherwise
-  matching behaviors remain divergent solely on warning text:
-  `cli_double_dash`, `cli_short_attached_runs`, `cli_short_equals_runs`,
+  on the `hyperfart` usage identity. `-r` conflicts with `-m` and `-M` at parse
+  time with exit 2 and the reference wording, and `-m 2 -M 1` is post-clap
+  validation exit 1 with the reference message (`cli_conflict_min_max` now
+  matches). Conflicts involving options assigned to later increments
+  (`--show-output` with `--style`) remain rejected as unknown later options
+  (`cli_conflict_show_output_style`). `cli_standalone_unit_option` remains
+  divergent only by the program name in the usage line. Tests: `test_cli.f90`
+  and `test/cli_tests.sh` assert the conflict wording and exit 2.
+- Scope: warning policy. Hyperfart still prints its low-run warning for explicit
+  `-r N` with N below 10 and its existing ignored-failure warning wording;
+  automatic selection and bounded `-m`/`-M` selections print no low-run warning.
+  Hyperfine prints neither low-run warning nor ignored-failure warning in the
+  same form and prints a fast-shell warning that hyperfart does not print.
+  Because `-r 1` probes compare stderr, the following otherwise matching
+  behaviors remain divergent solely on warning text: `cli_double_dash`,
+  `cli_short_attached_runs`, `cli_short_equals_runs`,
   `cli_short_attached_warmup`, `cli_short_n_equals`,
   `cli_repeated_shell_long`, `cli_ignore_failure_empty_equals`,
   `cli_ignore_failure_whitespace_codes`,
   `cli_ignore_failure_out_of_range_code`,
-  `shell_missing_executable_calibration`, and `fail_ignored_all_warning`. Warning policy and wording are assigned to
-  increment 5. Tests: `test/cli_tests.sh` keeps the existing warning
-  assertions.
+  `shell_missing_executable_calibration`,
+  `cli_hidden_min_benchmarking_time`, and `fail_ignored_all_warning`. Warning
+  policy and wording are assigned to increment 5. Tests: `test/cli_tests.sh`
+  keeps the existing `-r` warning assertions and checks that bounded and debug
+  selections do not add warnings.
 
 ## Exit status and diagnostics
 
@@ -197,8 +208,10 @@ other options listed under option acceptance below.
   `shell_custom_unterminated` match. Remaining diagnostic divergences are the
   `hyperfart` program name in parse usage lines and the guard assignment
   example (`guard_assignment`, `exit_guard_assignment`), the low-run warning
-  on `-r 1` calibration failures and ignored-failure runs, and later-increment
-  JSON metadata, summary ordering, and numeric notation fields. Tests:
+  on explicit `-r 1` calibration failures, ignored-failure runs, and accepted
+  hidden-option behavior (`cli_hidden_min_benchmarking_time`), and
+  later-increment JSON metadata, summary ordering, and numeric notation
+  fields. Tests:
   `test/cli_tests.sh` asserts spawn, child,
   lifecycle, export, and guard diagnostics.
 - Scope: signal handling and signal JSON exit codes. Hyperfart maps a signal
@@ -220,7 +233,8 @@ other options listed under option acceptance below.
   program name. Tests: `test_cli.f90` and `test/cli_tests.sh` assert the
   operator and assignment diagnostics and exit 1.
 - Scope: ignored-failure warnings. Hyperfart still prints its count-and-command
-  warning and adds the low-run warning below 10 runs, while hyperfine prints
+  warning and adds the low-run warning for explicit `-r` below 10 runs, while
+  hyperfine prints
   `Warning: Ignoring non-zero exit code.` once. Evidence:
   `fail_ignored_all_warning`. Warning wording and placement remain for
   increment 5. Tests: `test/cli_tests.sh` asserts hyperfart's warning text.
@@ -283,28 +297,46 @@ other options listed under option acceptance below.
 
 ## Run-count selection and bounds
 
-- Scope: automatic run-count selection and bounds. Hyperfine implements
-  automatic selection, `--min-benchmarking-time` (default 3.0 s, hidden),
-  `-m`/`--min-runs`, `-M`/`--max-runs`, conflict validation, `-M` lowering the
-  default minimum, and hidden `--debug-mode`. Hyperfart defaults to 10 recorded
-  runs and rejects `-m`, `-M`, `--min-benchmarking-time`, and `--debug-mode`
-  with exit 2. Evidence: `runs_auto_default_debug` (`--debug-mode --style none
-  --export-json out.json sleep 0.1`; reference 30 measurements),
-  `runs_auto_min_time_and_min_runs_debug`
-  (`--min-benchmarking-time 0.25 -m 5 -M 10 sleep 0.1`; reference 5),
-  `runs_auto_max_bound_debug` (`--min-benchmarking-time 3 -M 20 sleep 0.1`;
-  reference 20), `runs_debug_prepare_overhead`,
-  `runs_debug_conclude_overhead`, `runs_debug_shell_overhead`,
-  `runs_debug_min_max_range`, `runs_max_alone_lowers_min` (`-M 2 '<child>'`;
-  reference 2 runs), `runs_min_alone` (`-m 3 --min-benchmarking-time 0
-  '<child>'`; reference 3 runs), `runs_min_zero`, `runs_max_zero`,
-  `cli_hidden_min_benchmarking_time`, `cli_conflict_min_max`. Tests:
-  differential probe only; `test_cli.f90` asserts hyperfart's default 10 runs
-  and fixed `--runs` parsing.
+- Scope: automatic run-count selection and bounds. Increment 2 implements the
+  reference automatic scheduler, hidden `--min-benchmarking-time` (default
+  3.0 s), `-m`/`--min-runs`, `-M`/`--max-runs`, `-r` parse-time conflicts and
+  exact settings, `min > max` validation, `-M` lowering the default minimum,
+  hidden `--debug-mode`, and the mock executor. The initial recorded run at
+  iteration `0` counts toward the total; preparation and conclusion overheads
+  add measured wall time plus executor overhead; shell mode uses calibrated
+  shell startup overhead, direct mode zero, and debug mode a custom
+  `--shell sleep <seconds>` value. Warmups are excluded. Direct recorded runs,
+  including the initial and every auto-selected run, collect counters.
+  `test_cli.f90`, `test/cli_tests.sh`, and the differential probes cover these
+  behaviors. Evidence: `cli_conflict_min_max`, `runs_min_zero`,
+  `runs_max_zero`, `runs_max_alone_lowers_min` (`-M 2 '<child>'`; 2 runs), and
+  `runs_min_alone` (`-m 3 --min-benchmarking-time 0 '<child>'`; 3 runs) now
+  match. `cli_hidden_min_benchmarking_time` now exits 0 with the option accepted
+  and remains divergent only on the preserved explicit `-r 1` low-run warning.
+- Scope: debug probes and the `--style none` limitation. The debug automatic
+  selection probes `runs_auto_default_debug`,
+  `runs_auto_min_time_and_min_runs_debug`, `runs_auto_max_bound_debug`,
+  `runs_debug_prepare_overhead`, `runs_debug_conclude_overhead`,
+  `runs_debug_shell_overhead`, `runs_debug_min_max_range`, and
+  `cli_hidden_debug_mode` pass `--style none`; hyperfart still rejects
+  `--style` until increment 5, so those probes remain divergent on that
+  rejected option alone. Direct commands that omit `--style` match the
+  measured reference counts and mock metric fields (30, 5, 20, 1, 1, 2, 2, and
+  warmup-excluded counts; wall time from `sleep`, zero CPU/user/system/memory,
+  exit 0, and no counters); `test/cli_tests.sh` asserts them.
 - Scope: exact runs matched. `-r`, `--runs=`, and warmup exclusion match the
   reference (`runs_exact_count`, `runs_equals_count`,
-  `runs_exact_with_warmup`). Tests: differential probes and existing
-  `test/cli_tests.sh`.
+  `runs_exact_with_warmup`), and `-r N` remains exact under automatic-selection
+  bounds. Tests: differential probes and `test/cli_tests.sh`.
+- Scope: debug input handling beyond the measured probes. For valid
+  `sleep <seconds>` commands and valid `sleep <seconds>` custom `--shell`
+  overhead strings, debug mode matches the reference mock executor. For a
+  non-`sleep` command, malformed sleep time, or invalid custom `--shell`
+  overhead, the reference panics with exit 101
+  (`MockExecutor::extract_time` assert/unwrap in
+  `src/benchmark/executor.rs`); hyperfart exits 1 with an
+  `Error: Invalid --debug-mode ...` diagnostic instead of panicking. No
+  differential probe exercises invalid debug input.
 
 ## Metrics and units
 
@@ -509,7 +541,8 @@ other options listed under option acceptance below.
   six-decimal report format and base units, and `test_export.f90` asserts
   counter blocks, automatic counter units, and skip-unavailable omission.
 - Scope: warnings and outlier display. Hyperfine warns for fast shell commands
-  and omitted low-run checks; hyperfart warns below 10 runs and reports outlier
+  and omitted low-run checks; hyperfart warns for explicit `-r` below 10 runs
+  and reports outlier
   counts per metric. The reference initial-run outlier warning is timing
   dependent and was normalized out of the differential observations. Evidence:
   `report_low_run_warning` (`-r 1 true`), `report_fast_shell_warning` (`-S -r 1
@@ -596,7 +629,8 @@ other options listed under option acceptance below.
   `test_streams.py` and `test/cli_tests.sh`.
 - Scope: ignored failure warnings. Hyperfine prints one `Warning: Ignoring
   non-zero exit code.` message for ignored failures; hyperfart prints the count
-  and command name and adds the low-run warning below 10 runs. Evidence:
+  and command name and adds the low-run warning for explicit `-r` below 10
+  runs. Evidence:
   `fail_ignored_all_warning` (`-r 2 -i false`). Warning wording and placement
   belong to increment 5. Tests: differential probes; `test/cli_tests.sh`
   asserts hyperfart's warning text.

@@ -49,6 +49,18 @@ hardware-counter parsing and units, platform and shell availability rules,
 derived macOS paths, per-run raw counter and presence storage, counter report
 and export fields, and the skip-unavailable omission behavior described below.
 
+The increment 2 baseline is commit
+`3db56a668b1e78e4430a6b7d8d2252a5b9a6da8e` (main after the increment 4 squash
+merge `1f4341f3ff8d649d2be6a5609243878a6eed64fc` and a ledger commit);
+`make clean && make build && make test` exited 0 at that baseline. The baseline
+differential report recorded 192 `match`, 111 `diverge`, 0
+`nondeterministic`, and 4 `unavailable`. Increment 2 replaces the fixed default
+10-run loop with reference automatic run-count selection, adds bounds and
+hidden options, and implements the debug mock executor. At baseline `-m`, `-M`,
+`--min-benchmarking-time`, and `--debug-mode` exited 2 as unexpected arguments,
+`-r 2147483648` exited 2 as an integer overflow, and the debug and automatic
+probes diverged.
+
 The direction remains to match parity first and then add scientifically
 grounded capabilities. Hyperfart retains its confidence intervals and Cohen's
 d. Their exact presentation is an open decision, not an opt-in removal.
@@ -135,25 +147,26 @@ status compare the fields listed in each probe's `focus`; variation in other
 recorded fields remains under `unfocused_repeat_differences`. The report
 records this scope in its metadata.
 
-The increment 4 audit result is 307 probes: 192 `match`, 111 `diverge`, 0
-`nondeterministic`, and 4 `unavailable`. The previous increment 1 report
-recorded 184 `match`, 119 `diverge`, 0 `nondeterministic`, and 4 `unavailable`;
-8 probes moved from divergent to matching in increment 4 (the five counter CSV
-probes, `metrics_preset_all_raw_csv`, `metrics_shell_explicit_counter`, and
-`metrics_counter_units_csv`). A repeat full run produced the same statuses. The
-remaining divergences belong to the identity substitution, the unchanged
-warning policy, retained console report layout, the deferred intermediate
-export-write split, later increments, JSON metadata/summary ordering and
-numeric notation, and the documented 12-decimal parameter-scan exception.
+The increment 2 audit result is 307 probes: 197 `match`, 106 `diverge`, 0
+`nondeterministic`, and 4 `unavailable`. The previous increment 4 report
+recorded 192 `match`, 111 `diverge`, 0 `nondeterministic`, and 4 `unavailable`;
+5 probes moved from divergent to matching in increment 2
+(`cli_conflict_min_max`, `runs_max_alone_lowers_min`, `runs_max_zero`,
+`runs_min_alone`, and `runs_min_zero`). A repeat full run produced the same
+statuses. The remaining divergences belong to the identity substitution, the
+unchanged warning policy, retained console report layout, the deferred
+intermediate export-write split, later increments, JSON metadata/summary
+ordering and numeric notation, the documented 12-decimal parameter-scan
+exception, and the `--style none` debug probes described below.
 
 | Area | Probes | Match | Diverge | Unavailable |
 | --- | ---: | ---: | ---: | ---: |
-| CLI surface and parsing (`cli`) | 55 | 19 | 36 | 0 |
+| CLI surface and parsing (`cli`) | 55 | 20 | 35 | 0 |
 | Exits and diagnostics (`exits`) | 51 | 39 | 12 | 0 |
 | Child streams (`streams`) | 16 | 16 | 0 | 0 |
 | Iteration environment (`iteration`) | 11 | 11 | 0 | 0 |
 | Lifecycle commands (`lifecycle`) | 15 | 13 | 2 | 0 |
-| Run-count selection and bounds (`runs`) | 14 | 3 | 11 | 0 |
+| Run-count selection and bounds (`runs`) | 14 | 7 | 7 | 0 |
 | Metrics and units (`metrics`) | 36 | 29 | 5 | 2 |
 | Exports (`exports`) | 29 | 11 | 18 | 0 |
 | Report output (`report`) | 20 | 0 | 20 | 0 |
@@ -166,6 +179,37 @@ numeric notation, and the documented 12-decimal parameter-scan exception.
 The following probes established matching behavior on the Linux host. Each
 statement is limited to the probe condition recorded in the report.
 
+- Increment 2 run bounds, hidden options, automatic selection, and mock
+  executor:
+  - Run-bound parsing, conflicts, and post-clap validation:
+    `cli_conflict_min_max` (`-m 2 -M 1 true`, exit 1 exact message),
+    `runs_min_zero`, and `runs_max_zero` match. `-r` conflicts with `-m` and
+    `-M` match the reference parse wording and exit 2; `-M` alone lowers the
+    default minimum, `-m` alone keeps the maximum unbounded, `-r N` sets exact
+    equal bounds, and overflow above `u64` max exits 2. Tests: `test_cli.f90`
+    and `test/cli_tests.sh`.
+  - Real bounded selection: `runs_max_alone_lowers_min` (`-M 2 '<child>'`; 2
+    recorded runs) and `runs_min_alone` (`-m 3 --min-benchmarking-time 0
+    '<child>'`; 3 recorded runs) match; exact-run probes remain matching, and
+    auto-selected direct runs collect counters on every recorded measurement
+    where host counter access is available. Tests: `test/cli_tests.sh`.
+  - Hidden `--min-benchmarking-time` parsing and float edge behavior:
+    `cli_hidden_min_benchmarking_time` now exits 0 with the option accepted and
+    remains divergent only on the preserved explicit `-r 1` low-run warning;
+    empty input, malformed input, missing/repeated values, negative via
+    equals, zero, NaN, and infinity were measured directly against the
+    reference and covered by `test_cli.f90` and `test/cli_tests.sh`.
+  - Debug mock executor and automatic formula: direct debug commands omitting
+    `--style` match the measured reference counts and metric fields
+    (`sleep 0.1` default 30 measurements at 3.0 s; `-m 5 -M 10` with 0.25 s
+    yields 5; `-M 20` with 3 s yields 20; prepare/conclusion/shell overhead
+    examples yield 1/1/2; `-m 2 -M 4` with 0 s yields 2), with no child launch,
+    no calibration, no child output file creation, wall time from `sleep`,
+    zero CPU/user/system/memory, exit 0, no counters, skipped pre-run metric
+    availability, and post-collection explicit counter failure. Tests:
+    `test_cli.f90` and `test/cli_tests.sh`. The debug differential probes
+    containing `--style none` remain divergent until increment 5 because
+    `--style` stays rejected; this limitation is recorded below.
 - Increment 1 child I/O, randomized offset, environment display, and
   export/cleanup state:
   - `--input` and `--output` policies across benchmark, warmup, lifecycle, and
@@ -358,7 +402,8 @@ parsing, validation, equals forms, per-command counts, path component rules,
 and the `--show-output` conflict. The remaining CLI divergences are bounded:
 
 - Help and version identity: hyperfart prints its own help (listing only
-  options accepted through increment 1, including `--output` and `--input`)
+  options accepted through increment 2, including `-m`/`--min-runs`,
+  `-M`/`--max-runs`, `--output`, and `--input`, and omitting hidden options)
   and `hyperfart 0.1.0`; the reference prints `hyperfine 2.0.0` and lists later
   options (`cli_help_long`, `cli_help_short`, `cli_version_long`,
   `cli_version_short`, `cli_help_with_command`, `cli_version_with_command`).
@@ -386,13 +431,16 @@ and the `--show-output` conflict. The remaining CLI divergences are bounded:
   `cli_repeated_shell_long`, `cli_ignore_failure_empty_equals`,
   `cli_ignore_failure_whitespace_codes`,
   `cli_ignore_failure_out_of_range_code`,
-  `shell_missing_executable_calibration`.
-- Options assigned to later increments remain rejected: `--min-benchmarking-time`
-  and `--debug-mode` (increment 2), `-m`/`-M` and `cli_conflict_min_max`
-  (increment 2), `--style` (increment 5), `--export-asciidoc`/`--export-orgmode`
-  (increment 3b), and conflicts or equals forms that involve those options
-  (`cli_conflict_show_output_style`, `cli_repeated_style`,
-  `cli_hidden_min_benchmarking_time`, `cli_hidden_debug_mode`).
+  `shell_missing_executable_calibration`, and
+  `cli_hidden_min_benchmarking_time`.
+- Options assigned to later increments remain rejected: `--style` (increment
+  5), `--export-asciidoc`/`--export-orgmode` (increment 3b), and conflicts or
+  equals forms that involve those options
+  (`cli_conflict_show_output_style`, `cli_repeated_style`). Hidden
+  `--min-benchmarking-time` and `--debug-mode` are accepted in increment 2;
+  `cli_hidden_debug_mode` remains divergent only because it passes
+  `--style none`, and `cli_hidden_min_benchmarking_time` remains divergent only
+  on the preserved explicit `-r 1` low-run warning.
 - The 12-decimal parameter scan exception remains documented under explicit
   compatibility exceptions (`param_scan_decimal_12_places`).
 
@@ -474,11 +522,15 @@ layout (`life_failure_cleanup`, `life_failure_cleanup_export`). Tests:
 
 ### Run-count selection and bounds
 
-The reference implements automatic selection, hidden `--min-benchmarking-time`,
-`-m`/`--min-runs`, `-M`/`--max-runs`, conflict validation, and hidden
-`--debug-mode`. Hyperfart uses a fixed default of 10 recorded runs and rejects
-the bounding, `--min-benchmarking-time`, and `--debug-mode` options with exit
-2. Measured reference counts from the report are:
+Increment 2 implements reference automatic selection, hidden
+`--min-benchmarking-time`, `-m`/`--min-runs`, `-M`/`--max-runs`, parse-time
+`-r` conflicts, post-clap `min > max` validation, `-M` lowering the default
+minimum, hidden `--debug-mode`, and the mock executor. The initial recorded run
+at iteration `0` is included; preparation and conclusion overheads add measured
+wall time plus executor overhead; shell mode uses calibrated shell startup
+overhead, direct mode zero, and debug mode a custom `--shell sleep <seconds>`
+value. Measured reference counts and hyperfart's matching direct debug checks
+are:
 
 - `runs_auto_default_debug`: `--debug-mode --style none --export-json out.json
   sleep 0.1` produced 30 measurements with the default minimum benchmarking
@@ -488,19 +540,30 @@ the bounding, `--min-benchmarking-time`, and `--debug-mode` options with exit
 - `runs_auto_max_bound_debug`: `--min-benchmarking-time 3 -M 20 sleep 0.1`
   produced 20 measurements.
 - `runs_debug_prepare_overhead` and `runs_debug_conclude_overhead` produced 1
-  measurement with a 0.4 s preparation or conclusion command; `runs_debug_shell_overhead`
-  produced 2 measurements with a 0.3 s shell overhead; `runs_debug_min_max_range`
-  produced 2 measurements.
+  measurement with a 0.4 s preparation or conclusion command;
+  `runs_debug_shell_overhead` produced 2 measurements with a 0.3 s shell
+  overhead; `runs_debug_min_max_range` produced 2 measurements.
 - Real child-log probes: `-M 2` produced 2 recorded runs and `-m 3
   --min-benchmarking-time 0` produced 3 recorded runs
-  (`runs_max_alone_lowers_min`, `runs_min_alone`).
+  (`runs_max_alone_lowers_min`, `runs_min_alone`), both matching now; exact
+  `-r`, `--runs=`, and warmup exclusion remain matching.
 
-The differential probes record the reference-only path because hyperfart
-rejects the options (`runs_auto_default_debug`,
-`runs_auto_min_time_and_min_runs_debug`, `runs_auto_max_bound_debug`,
-`runs_debug_prepare_overhead`, `runs_debug_conclude_overhead`,
-`runs_debug_shell_overhead`, `runs_debug_min_max_range`,
-`runs_max_alone_lowers_min`, `runs_min_alone`).
+The differential debug probes containing `--style none`
+(`runs_auto_default_debug`, `runs_auto_min_time_and_min_runs_debug`,
+`runs_auto_max_bound_debug`, `runs_debug_prepare_overhead`,
+`runs_debug_conclude_overhead`, `runs_debug_shell_overhead`,
+`runs_debug_min_max_range`, and `cli_hidden_debug_mode`) remain divergent until
+increment 5 because `--style` stays rejected. Direct tests without `--style`
+cover the same debug behavior in `test_cli.f90` and `test/cli_tests.sh`.
+`cli_hidden_min_benchmarking_time` now exits 0 and remains divergent only on the
+preserved explicit `-r 1` low-run warning. Measured `--min-benchmarking-time`
+edge behavior (negative via equals, zero, NaN, infinity, empty and malformed
+input) matches the reference: negative and NaN produce a zero ratio, infinity
+saturates before bounds clamping, and empty/malformed input use the reference
+float diagnostics. Invalid debug non-`sleep` commands or invalid debug custom
+`--shell` overhead strings panic with exit 101 in the reference; hyperfart
+exits 1 with an `Error: Invalid --debug-mode ...` diagnostic instead of
+panicking. No differential probe covers invalid debug input.
 
 ### Metrics and units
 
@@ -714,7 +777,7 @@ metadata, summary ordering, and numeric notation). Remaining divergences:
 ## Revised dependency order for increments 2–5
 
 Option acceptance lands in the increment that implements the option's
-behavior. Increments 3a, 1, and 4 are implemented; later increments still
+behavior. Increments 3a, 1, 4, and 2 are implemented; increments 3b and 5 still
 reject their options until implemented.
 
 1. **Increment 3a (implemented): CLI parsing, validation, exit policy,
@@ -738,7 +801,7 @@ reject their options until implemented.
    `--debug-mode` (2); `--style` (5); `--export-asciidoc`, `--export-orgmode`,
    and `-` for existing export flags (3b); hardware-counter metric names and
    units (implemented in increment 4).
-3. **Increment 4 (implemented here): metrics and platform availability.** Adds
+3. **Increment 4 (implemented): metrics and platform availability.** Adds
    the ten-metric model, hardware-counter names, labels, units, parsing, and
    automatic units; pre-run availability validation and `--metrics all` shell
    and platform filtering with skip-unavailable behavior; Linux
@@ -749,10 +812,14 @@ reject their options until implemented.
    explicit post-collection failure and omission of incomplete counters. Moves
    before increment 2 and 3b because exported JSON summary and measurement
    schema depend on collected metrics.
-4. **Increment 2: automatic run-count selection and bounds.** Adds
-   `-m`/`--min-runs`, `-M`/`--max-runs`, `--min-benchmarking-time`, and hidden
-   `--debug-mode` parsing together with adaptive selection behavior; depends
-   on increment 1 for lifecycle overhead and child launch semantics.
+4. **Increment 2 (implemented): automatic run-count selection and bounds.**
+   Adds `-m`/`--min-runs`, `-M`/`--max-runs`, `--min-benchmarking-time`, and
+   hidden `--debug-mode` parsing together with adaptive selection behavior,
+   the initial recorded run, preparation/conclusion/executor overheads,
+   dynamic per-command result allocation, counters on every recorded direct
+   run, and the mock executor; depends on increment 1 for lifecycle overhead
+   and child launch semantics. Exact `-r` remains exact, warmups stay excluded,
+   and the low-run warning remains only for explicit `-r N` below 10.
 5. **Increment 3b and increment 5: exports and report presentation.** Increment
    3b adds AsciiDoc and org-mode exports, stdout `-` exports, numeric export
    notation, JSON metadata/summary changes, and intermediate export rewriting
@@ -764,7 +831,7 @@ reject their options until implemented.
 
 ## Settled decisions and open decisions
 
-Settled by the audit, the pin, and increments 3a, 1, and 4:
+Settled by the audit, the pin, and increments 3a, 1, 4, and 2:
 
 - The reference is the built pin `c5161524...` from the `v2.0.0` tag
   relationship stated above. `/usr/bin/hyperfine` is not used.
@@ -797,10 +864,10 @@ Settled by the audit, the pin, and increments 3a, 1, and 4:
   `-P d 0.123456789012 0.123456789013 -D 0.000000000001` as an explicit
   compatibility exception.
 - Option acceptance lands with the behavior increment. Options still rejected
-  after increment 4: `-m`/`--min-runs`, `-M`/`--max-runs`,
-  `--min-benchmarking-time`, `--debug-mode` (2); `--style` (5);
-  `--export-asciidoc`, `--export-orgmode`, stdout `-` (3b). Hidden `--reference`
-  returns removal guidance with parse-error exit 2.
+  after increment 2: `--style` (5); `--export-asciidoc`, `--export-orgmode`,
+  stdout `-` (3b). Hidden `--reference` returns removal guidance with
+  parse-error exit 2; hidden `--min-benchmarking-time` and `--debug-mode` are
+  accepted and omitted from help.
 
 Decisions settled in increment 1:
 
@@ -915,12 +982,50 @@ Decisions settled in increment 4:
    warning policy, and intermediate export rewriting remain for increments 3b
    and 5.
 
-Open decisions requiring the architect or human for later increments:
+Decisions settled in increment 2:
 
-- Automatic run-count policy for increment 2: implement automatic selection,
-  bounds, hidden `--min-benchmarking-time`, and hidden `--debug-mode` behavior;
-  decide how adaptive tests stay deterministic and whether any sampling policy
-  is a scientific exception.
+1. **Run bounds and automatic selection.** Match the reference `RunBounds`
+   defaults (minimum 10, maximum unbounded), `-M` lowering the default minimum
+   to `min(10, X)`, `-m` leaving the maximum unbounded, `-r` setting exact
+   equal bounds and conflicting with `-m`/`-M` at parse time, and `min > max`
+   post-clap validation exit 1 with the reference message. Automatic selection
+   uses the reference formula over the initial recorded run at iteration `0`
+   plus preparation, conclusion, and executor overheads; warmups are excluded.
+   `-r N` remains exact; no sampling exception is added.
+2. **Hidden `--min-benchmarking-time`.** Default 3.0 s, hidden from help,
+   accepted in separate and equals forms, missing/repeated values exit 2, and
+   value parsing matches Rust `f64` syntax and the reference float diagnostics
+   (exit 1). Negative, zero, NaN, and infinity are accepted without new
+   validation and follow the reference float-to-integer saturation in the
+   scheduler; edge tests use `-M` bounds so no unbounded loop runs.
+3. **Hidden `--debug-mode` mock executor.** Hidden boolean flag, rejects equals
+   values and repeats with exit 2, conflicts with `-S`/`-N` at parse time, and
+   allows a custom `--shell` whose raw string supplies mock executor overhead
+   as `sleep <seconds>`. Debug runs launch no child, run no calibration, open
+   no child input/output files, create or truncate no child output files, and
+   collect no counters. Every benchmark and lifecycle command uses mock
+   semantics: wall time from `sleep <seconds>`, zero CPU/user/system time,
+   zero peak memory present, exit code 0, and no counters. Pre-run metric
+   availability is skipped; `--metrics all` filters with shell-enabled for
+   debug plus custom `--shell`, direct otherwise; explicit unavailable counters
+   still fail post-collection. Export file creation, parameter expansion,
+   environment display, reports, and exports still run.
+4. **Invalid debug input handling.** The reference panics with exit 101 in
+   `MockExecutor::extract_time` for a non-`sleep` command, malformed sleep
+   time, or invalid custom `--shell` overhead. Hyperfart exits 1 with an
+   `Error: Invalid --debug-mode ...` diagnostic instead of crashing. No
+   differential probe covers invalid debug input; valid debug input matches the
+   measured reference behavior.
+5. **Bounded tests, counters, and warnings.** Tests use explicit `-r` bounds,
+   `--min-benchmarking-time 0`/bounded values, or `-m`/`-M`; no test runs an
+   unbounded default automatic selection. Direct recorded runs, including the
+   initial and every auto-selected run, collect counters on supported hosts.
+   The low-run warning remains only for explicit `-r N` below 10; automatic
+   and bounded selections add no warning. Report layout, export schema, and
+   warning policy remain for later increments. The differential debug probes
+   containing `--style none` remain divergent until increment 5.
+
+Open decisions requiring the architect or human for later increments:
 - Export schema and notation for increment 3b: numeric export notation,
   JSON metadata key/version, summary key ordering, and stdout export
   leading/trailing newlines; decide textual compatibility versus an explicit
@@ -973,8 +1078,8 @@ Open decisions requiring the architect or human for later increments:
   difference; whether to merge it into the presentation decision remains open.
 
 Unimplemented features are gaps to implement, not compatibility exceptions.
-Examples are `--style`, AsciiDoc and org-mode exports, stdout export, run
-bounds, hidden options, and intermediate export rewriting.
+Examples are `--style`, AsciiDoc and org-mode exports, stdout export, and
+intermediate export rewriting.
 
 ## Verification commands
 
@@ -1034,10 +1139,18 @@ ordering. Increment 4 closed the counter findings for metric names, counter
 units, `--metrics all` counter inclusion, shell availability, Linux collection
 with reference collection scope, per-run integer and presence storage, counter
 report/CSV/Markdown/JSON fields, post-collection explicit failure, and
-skip-unavailable omission; `docs/usage.md`, `docs/output.md`, and
-`docs/compatibility.md` describe the implemented behavior, and the remaining
-macOS/permission limits are recorded. These findings remain for later
-increments:
+skip-unavailable omission. Increment 2 closed the run-bound, hidden-option,
+debug mock executor, and automatic-selection findings: `-m`/`-M`/`-r`
+parsing, conflicts, defaults, and validation; hidden `--min-benchmarking-time`
+float parsing and edge behavior; hidden `--debug-mode` conflicts, mock timing,
+no-launch and no-counter behavior, skipped pre-run availability, post-collection
+counter failure, and `--metrics all` debug filtering; initial recorded run,
+preparation/conclusion/shell overheads, min/max bounds, warmup exclusion, exact
+`-r`, dynamic result counts, and counter collection on every recorded direct
+run. `docs/usage.md`, `docs/output.md`, and `docs/compatibility.md` describe the
+implemented behavior; the invalid-debug-input panic difference is recorded in
+`docs/compatibility.md`, and the `--style none` debug probes remain until
+increment 5. These findings remain for later increments:
 
 - Export content schema and notation in `docs/output.md`: metadata key/version
   identity, JSON summary key ordering, CSV and JSON numeric notation for base
@@ -1048,9 +1161,12 @@ increments:
   `export_json_intermediate_partial`, `metrics_preset_default_json`,
   `metrics_preset_time_json`, `metrics_counter_json_shape`).
 - `docs/usage.md` documents current behavior for options and policies owned by
-  later increments: hidden and bound run options, `--style`, fixed 10-run
-  default, stdout export, and the low-run/fast-shell warning policy
-  (`runs_auto_default_debug`, `report_style_none`, `export_stdout_json`,
+  later increments: `--style`, stdout export, and the low-run/fast-shell
+  warning policy; the hidden run options, bounds, automatic selection, debug
+  mock executor, and preserved explicit-`-r` low-run warning are documented as
+  implemented. The debug probes containing `--style none` remain divergent
+  until increment 5 (`runs_auto_default_debug`, `runs_debug_min_max_range`,
+  `cli_hidden_debug_mode`, `report_style_none`, `export_stdout_json`,
   `report_low_run_warning`, `report_fast_shell_warning`).
 - `docs/measurement.md` and `docs/output.md` state that hyperfart reports a
   sample standard deviation of 0 for one run in the console while JSON uses
