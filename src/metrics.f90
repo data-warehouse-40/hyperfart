@@ -245,6 +245,12 @@ contains
     end if
   end function metric_scaled_value
 
+  pure function expected_metrics_text() result(text)
+    character(len=:), allocatable :: text
+    text = 'time_wall_clock, time_cpu, time_user, time_system, memory_peak_resident, ' // &
+           'cpu_cycles, instructions, cache_references, cache_misses, branch_misses'
+  end function expected_metrics_text
+
   subroutine parse_metrics_selection(text, selection, status, message)
     character(len=*), intent(in) :: text
     type(metric_selection_t), allocatable, intent(inout) :: selection(:)
@@ -253,7 +259,7 @@ contains
 
     character(len=len(text)) :: trimmed
     character(len=:), allocatable :: allowed, element, element_name, unit_text
-    character(len=:), allocatable :: unit_symbol
+    character(len=:), allocatable :: unit_display, unit_symbol
     type(metric_selection_t), allocatable :: chosen(:)
     real(real64) :: unit_scale
     integer :: n, i, start, count, metric, j, colon
@@ -268,7 +274,7 @@ contains
     n = len_trim(trimmed)
     if (n == 0) then
        status = 1
-       message = 'empty metric selection; allowed metrics: ' // allowed
+       message = "Unknown metric ''. Expected one of: " // expected_metrics_text()
        return
     end if
 
@@ -348,11 +354,10 @@ contains
       integer :: k
 
       if (first > last) then
-         status = 1
-         message = 'empty metric name; allowed metrics: ' // allowed
-         return
+         element = ''
+      else
+         element = trimmed(first:last)
       end if
-      element = trimmed(first:last)
       colon = index(element, ':')
       if (colon > 0) then
          element_name = element(1:colon - 1)
@@ -361,28 +366,24 @@ contains
          element_name = element
          unit_text = ''
       end if
-      if (element_name == 'default' .or. element_name == 'time' .or. &
-          element_name == 'all') then
-         status = 1
-         if (colon > 0) then
-            message = "preset '" // element_name // &
-                      "' cannot carry a unit; allowed metrics: " // allowed
-         else
-            message = "preset '" // element_name // &
-                      "' cannot be combined with other metrics or repeated; allowed metrics: " // allowed
-         end if
+      if (element_name == 'cpu_cycles' .or. element_name == 'instructions' .or. &
+          element_name == 'cache_references' .or. &
+          element_name == 'cache_misses' .or. element_name == 'branch_misses') then
+         status = 3
+         message = "unknown metric '" // element_name // "'; allowed metrics: " // allowed
          return
       end if
       metric = metric_from_name(element_name)
       if (metric == 0) then
          status = 1
-         message = "unknown metric '" // element_name // "'; allowed metrics: " // allowed
+         message = "Unknown metric '" // element_name // "'. Expected one of: " // &
+                   expected_metrics_text()
          return
       end if
       do k = 1, count
          if (chosen(k)%metric == metric) then
             status = 1
-            message = "duplicate metric '" // element // "'; allowed metrics: " // allowed
+            message = "Metric '" // element_name // "' was selected more than once"
             return
          end if
       end do
@@ -393,8 +394,19 @@ contains
          call parse_metric_unit(metric, unit_text, unit_symbol, unit_scale, unit_valid)
          if (.not. unit_valid) then
             status = 1
-            message = "invalid unit '" // unit_text // "' for metric '" // &
-                      element_name // "'; allowed metrics: " // allowed
+            if (unit_text == 'us') then
+               unit_display = micro_unit()
+            else
+               unit_display = unit_text
+            end if
+            if (metric_is_memory(metric)) then
+               message = "Unit '" // unit_display // "' is not valid for metric '" // &
+                    element_name // "'. Expected one of: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB"
+            else
+               message = "Unit '" // unit_display // "' is not valid for metric '" // &
+                    element_name // "'. Expected one of: ns, " // micro_unit() // &
+                    ', ms, s, min, h'
+            end if
             return
          end if
       end if

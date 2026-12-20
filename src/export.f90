@@ -11,7 +11,7 @@ module export_mod
   use parameters_mod, only: parameter_value_t, sorted_parameter_order
   use string_builder_mod, only: string_builder_t, sb_init, sb_reset, &
                                 sb_append, sb_append_char, sb_to_string
-  use os_bindings, only: get_platform
+  use os_bindings, only: get_platform, c_errno_location
   implicit none
   private
   public :: json_escape, csv_field, format_number, format_utc, &
@@ -29,6 +29,45 @@ module export_mod
       type(c_ptr), value :: tloc
       integer(c_long) :: t
     end function c_time
+
+    function c_strerror(errnum) bind(c, name="strerror") result(text)
+      import :: c_int, c_ptr
+      integer(c_int), value :: errnum
+      type(c_ptr) :: text
+    end function c_strerror
+
+    function c_strlen(text) bind(c, name="strlen") result(length)
+      import :: c_ptr, c_size_t
+      type(c_ptr), value :: text
+      integer(c_size_t) :: length
+    end function c_strlen
+
+    function c_fopen(path, mode) bind(c, name="fopen") result(stream)
+      import :: c_char, c_ptr
+      character(kind=c_char), intent(in) :: path(*)
+      character(kind=c_char), intent(in) :: mode(*)
+      type(c_ptr) :: stream
+    end function c_fopen
+
+    function c_fclose(stream) bind(c, name="fclose") result(rc)
+      import :: c_int, c_ptr
+      type(c_ptr), value :: stream
+      integer(c_int) :: rc
+    end function c_fclose
+
+    function c_fwrite(ptr, size, nmemb, stream) bind(c, name="fwrite") result(written)
+      import :: c_char, c_ptr, c_size_t
+      character(kind=c_char), intent(in) :: ptr(*)
+      integer(c_size_t), value :: size, nmemb
+      type(c_ptr), value :: stream
+      integer(c_size_t) :: written
+    end function c_fwrite
+
+    function c_fflush(stream) bind(c, name="fflush") result(rc)
+      import :: c_int, c_ptr
+      type(c_ptr), value :: stream
+      integer(c_int) :: rc
+    end function c_fflush
   end interface
 
 contains
@@ -73,6 +112,134 @@ contains
     write(buffer, '(I0)') value
     text = trim(buffer)
   end function int_to_str
+
+  function errno_text(err) result(text)
+    integer, intent(in) :: err
+    character(len=:), allocatable :: text
+    type(c_ptr) :: ptr
+    character(kind=c_char), pointer :: chars(:)
+    integer(c_size_t) :: length
+    integer :: i, n
+
+    ptr = c_strerror(int(err, c_int))
+    if (.not. c_associated(ptr)) then
+       text = 'Unknown error'
+       return
+    end if
+    length = c_strlen(ptr)
+    n = int(length)
+    if (n == 0) then
+       text = ''
+       return
+    end if
+    call c_f_pointer(ptr, chars, [n])
+    allocate(character(len=n) :: text)
+    do i = 1, n
+       text(i:i) = chars(i)
+    end do
+  end function errno_text
+
+  function current_errno() result(err)
+    integer :: err
+    type(c_ptr) :: err_ptr
+    integer(c_int), pointer :: err_value
+
+    err_ptr = c_errno_location()
+    call c_f_pointer(err_ptr, err_value)
+    err = int(err_value)
+  end function current_errno
+
+  subroutine open_export_stream(path, stream, status_code, message)
+    character(len=*), intent(in) :: path
+    type(c_ptr), intent(out) :: stream
+    integer, intent(out) :: status_code
+    character(len=:), allocatable, intent(out) :: message
+    character(kind=c_char), allocatable :: c_path(:), c_mode(:)
+    integer :: i, n
+
+    status_code = 0
+    message = ''
+    n = len(path)
+    allocate(c_path(n + 1))
+    do i = 1, n
+       c_path(i) = path(i:i)
+    end do
+    c_path(n + 1) = c_null_char
+    allocate(c_mode(2))
+    c_mode(1) = 'w'
+    c_mode(2) = c_null_char
+    stream = c_fopen(c_path, c_mode)
+    if (.not. c_associated(stream)) then
+       status_code = 1
+       message = create_error_message(path, current_errno())
+    end if
+  end subroutine open_export_stream
+
+  subroutine close_export_stream(stream)
+    type(c_ptr), intent(in) :: stream
+    integer(c_int) :: rc
+
+    rc = c_fclose(stream)
+  end subroutine close_export_stream
+
+  subroutine write_stream_text(stream, path, text, status_code, message)
+    type(c_ptr), intent(in) :: stream
+    character(len=*), intent(in) :: path, text
+    integer, intent(out) :: status_code
+    character(len=:), allocatable, intent(out) :: message
+    integer(c_size_t) :: count, written
+
+    status_code = 0
+    message = ''
+    count = int(len(text), c_size_t)
+    if (count == 0_c_size_t) return
+    written = c_fwrite(text, 1_c_size_t, count, stream)
+    if (written /= count) then
+       status_code = 1
+       message = write_error_message(path, current_errno())
+    end if
+  end subroutine write_stream_text
+
+  subroutine finish_export_stream(stream, path, status_code, message)
+    type(c_ptr), intent(in) :: stream
+    character(len=*), intent(in) :: path
+    integer, intent(out) :: status_code
+    character(len=:), allocatable, intent(out) :: message
+    integer(c_int) :: rc
+
+    status_code = 0
+    message = ''
+    rc = c_fflush(stream)
+    if (rc /= 0) then
+       status_code = 1
+       message = write_error_message(path, current_errno())
+       call close_export_stream(stream)
+       return
+    end if
+    rc = c_fclose(stream)
+    if (rc /= 0) then
+       status_code = 1
+       message = write_error_message(path, current_errno())
+    end if
+  end subroutine finish_export_stream
+
+  function create_error_message(path, err) result(text)
+    character(len=*), intent(in) :: path
+    integer, intent(in) :: err
+    character(len=:), allocatable :: text
+
+    text = "Could not create export file '" // path // "': " // errno_text(err) // &
+           ' (os error ' // int_to_str(err) // ')'
+  end function create_error_message
+
+  function write_error_message(path, err) result(text)
+    character(len=*), intent(in) :: path
+    integer, intent(in) :: err
+    character(len=:), allocatable :: text
+
+    text = "Failed to export results to '" // path // "': " // errno_text(err) // &
+           ' (os error ' // int_to_str(err) // ')'
+  end function write_error_message
 
   pure function is_zero(value) result(z)
     real(real64), intent(in) :: value
@@ -612,11 +779,7 @@ contains
 
     if (allocated(result%exit_codes)) then
        if (index <= size(result%exit_codes)) then
-          if (result%exit_codes(index) == -1) then
-             text = 'null'
-          else
-             text = int_to_str(result%exit_codes(index))
-          end if
+          text = int_to_str(result%exit_codes(index))
        else
           text = '0'
        end if
@@ -782,42 +945,31 @@ contains
     character(len=*), intent(in) :: text, path
     integer, intent(out) :: status_code
     character(len=:), allocatable, intent(out) :: message
-    integer :: unit_number, ios
+    type(c_ptr) :: stream
+
+    call open_export_stream(path, stream, status_code, message)
+    if (status_code /= 0) return
+    call write_stream_text(stream, path, text, status_code, message)
+    if (status_code /= 0) then
+       call close_export_stream(stream)
+       return
+    end if
+    call finish_export_stream(stream, path, status_code, message)
+  end subroutine write_text_export
+
+  subroutine write_builder_chunk(builder, stream, path, status_code, message)
+    type(string_builder_t), intent(inout) :: builder
+    type(c_ptr), intent(in) :: stream
+    character(len=*), intent(in) :: path
+    integer, intent(out) :: status_code
+    character(len=:), allocatable, intent(out) :: message
 
     status_code = 0
     message = ''
-    open(newunit=unit_number, file=path, status='replace', action='write', &
-         access='stream', form='unformatted', iostat=ios)
-    if (ios /= 0) then
-       status_code = 1
-       message = 'cannot write export file "' // path // '" (iostat=' // int_to_str(ios) // ')'
-       return
-    end if
-    write(unit_number, iostat=ios) text
-    if (ios /= 0) then
-       status_code = 1
-       message = 'cannot write export file "' // path // '" (iostat=' // int_to_str(ios) // ')'
-       close(unit_number)
-       return
-    end if
-    close(unit_number, iostat=ios)
-    if (ios /= 0) then
-       status_code = 1
-       message = 'cannot write export file "' // path // '" (iostat=' // int_to_str(ios) // ')'
-    end if
-  end subroutine write_text_export
-
-  subroutine write_builder_chunk(builder, unit_number, ios)
-    type(string_builder_t), intent(inout) :: builder
-    integer, intent(in) :: unit_number
-    integer, intent(out) :: ios
-
-    if (builder%length == 0) then
-       ios = 0
-       return
-    end if
-    write(unit_number, iostat=ios) builder%buffer(1:builder%length)
-    if (ios == 0) call sb_reset(builder)
+    if (builder%length == 0) return
+    call write_stream_text(stream, path, builder%buffer(1:builder%length), &
+                           status_code, message)
+    if (status_code == 0) call sb_reset(builder)
   end subroutine write_builder_chunk
 
   subroutine write_json_file(results, start_time, os_name, arch_name, primary_metric, path, &
@@ -828,17 +980,11 @@ contains
     integer, intent(out) :: status_code
     character(len=:), allocatable, intent(out) :: message
     type(string_builder_t) :: builder
-    integer :: unit_number, ios, i, j, count
+    type(c_ptr) :: stream
+    integer :: i, j, count
 
-    status_code = 0
-    message = ''
-    open(newunit=unit_number, file=path, status='replace', action='write', &
-         access='stream', form='unformatted', iostat=ios)
-    if (ios /= 0) then
-       status_code = 1
-       message = 'cannot write export file "' // path // '" (iostat=' // int_to_str(ios) // ')'
-       return
-    end if
+    call open_export_stream(path, stream, status_code, message)
+    if (status_code /= 0) return
     call sb_init(builder, json_chunk_size)
     call append_json_header(builder, start_time, os_name, arch_name, primary_metric)
     do i = 1, size(results)
@@ -847,41 +993,29 @@ contains
        do j = 1, count
           call append_json_measurement(builder, results(i), j)
           if (builder%length >= json_chunk_size) then
-             call write_builder_chunk(builder, unit_number, ios)
-             if (ios /= 0) then
-                status_code = 1
-                message = 'cannot write export file "' // path // '" (iostat=' // &
-                          int_to_str(ios) // ')'
-                close(unit_number)
+             call write_builder_chunk(builder, stream, path, status_code, message)
+             if (status_code /= 0) then
+                call close_export_stream(stream)
                 return
              end if
           end if
        end do
        call append_json_result_end(builder, results(i))
        if (builder%length >= json_chunk_size) then
-          call write_builder_chunk(builder, unit_number, ios)
-          if (ios /= 0) then
-             status_code = 1
-             message = 'cannot write export file "' // path // '" (iostat=' // &
-                       int_to_str(ios) // ')'
-             close(unit_number)
+          call write_builder_chunk(builder, stream, path, status_code, message)
+          if (status_code /= 0) then
+             call close_export_stream(stream)
              return
           end if
        end if
     end do
     call append_json_footer(builder, size(results))
-    call write_builder_chunk(builder, unit_number, ios)
-    if (ios /= 0) then
-       status_code = 1
-       message = 'cannot write export file "' // path // '" (iostat=' // int_to_str(ios) // ')'
-       close(unit_number)
+    call write_builder_chunk(builder, stream, path, status_code, message)
+    if (status_code /= 0) then
+       call close_export_stream(stream)
        return
     end if
-    close(unit_number, iostat=ios)
-    if (ios /= 0) then
-       status_code = 1
-       message = 'cannot write export file "' // path // '" (iostat=' // int_to_str(ios) // ')'
-    end if
+    call finish_export_stream(stream, path, status_code, message)
   end subroutine write_json_file
 
   subroutine write_json_export(results, start_epoch, path, status_code, message, primary)

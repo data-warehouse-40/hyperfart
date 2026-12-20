@@ -34,6 +34,9 @@ module cli_mod
     character(len=:), allocatable :: cleanup_text
     type(string_t), allocatable :: argv(:)
     type(env_assignment_t), allocatable :: env(:)
+    logical :: token_failed = .false.
+    character(len=:), allocatable :: token_error
+    logical :: empty_command = .false.
   end type command_t
 
   type :: cli_options_t
@@ -108,6 +111,66 @@ contains
     end do
   end function is_blank
 
+  pure function ellipsis_text() result(text)
+    character(len=:), allocatable :: text
+    text = char(226) // char(128) // char(166)
+  end function ellipsis_text
+
+  pure function metrics_syntax() result(text)
+    character(len=:), allocatable :: text
+    text = '--metrics <PRESET|METRIC[:UNIT],' // ellipsis_text() // '>'
+  end function metrics_syntax
+
+  pure function usage_token_for(name) result(token)
+    character(len=*), intent(in) :: name
+    character(len=:), allocatable :: token
+
+    select case (name)
+    case ('--runs')
+       token = '--runs <NUM>'
+    case ('--warmup')
+       token = '--warmup <NUM>'
+    case ('--metrics')
+       token = metrics_syntax()
+    case ('--env')
+       token = '--env <ASSIGNMENTS>'
+    case ('--setup')
+       token = '--setup <CMD>'
+    case ('--prepare')
+       token = '--prepare <CMD>'
+    case ('--conclude')
+       token = '--conclude <CMD>'
+    case ('--cleanup')
+       token = '--cleanup <CMD>'
+    case ('--parameter-scan')
+       token = '--parameter-scan <VAR> <MIN> <MAX>'
+    case ('--parameter-step-size')
+       token = '--parameter-step-size <DELTA>'
+    case ('--parameter-list')
+       token = '--parameter-list <VAR> <VALUES>'
+    case ('--shell')
+       token = '--shell <SHELL>'
+    case ('--ignore-failure')
+       token = '--ignore-failure[=<MODE>]'
+    case ('--export-csv')
+       token = '--export-csv <FILE>'
+    case ('--export-json')
+       token = '--export-json <FILE>'
+    case ('--export-markdown')
+       token = '--export-markdown <FILE>'
+    case ('--show-output')
+       token = '--show-output'
+    case ('--command-name')
+       token = '--command-name <NAME>'
+    case ('--help')
+       token = '--help'
+    case ('--version')
+       token = '--version'
+    case default
+       token = name
+    end select
+  end function usage_token_for
+
   subroutine parse_cli(args, opts, status, message)
     type(string_t), intent(in) :: args(:)
     type(cli_options_t), intent(out) :: opts
@@ -135,14 +198,25 @@ contains
     character(len=:), allocatable :: scan_name, scan_min, scan_max, scan_step
     character(len=:), allocatable :: range_message, duplicate_text
     character(len=:), allocatable :: env_message, metrics_message
-    integer :: i, nargs, ncmd, n, ios
+    character(len=:), allocatable :: long_name, eq_value, short_key
+    character(len=:), allocatable :: shell_value_raw, shell_first_selector
+    character(len=:), allocatable :: conflict_first, conflict_second
+    character(len=:), allocatable :: metrics_raw, failure_raw
+    character(len=:), allocatable :: attached_value, failure_reason
+    type(string_t), allocatable :: usage_tokens(:)
+    integer :: i, nargs, ncmd, n, eq_pos
     integer :: shell_selectors, prepare_count, list_count, env_count
     integer :: conclude_count, command_name_count
     integer :: scan_status, env_status, ios1, ios2, ios3, imin, imax, istep
     integer :: total, entry_index, cmd_index, list_index, value_index, list_j, d
+    integer :: usage_count, metrics_status
     logical :: scan_set, step_set, advanced, failure_set, codes_ok
     logical :: setup_set, cleanup_set, metrics_set
-    integer :: metrics_status
+    logical :: runs_set, warmup_set, show_output_set
+    logical :: export_json_set, export_csv_set, export_markdown_set
+    logical :: shell_value_set, option_terminator, conflict_pending
+    logical :: saw_default_shell, saw_no_shell, shell_option_seen
+    logical :: has_eq, has_attached, ok_value, skip_usage
 
     status = 0
     message = ''
@@ -165,17 +239,36 @@ contains
     env_count = 0
     conclude_count = 0
     command_name_count = 0
+    usage_count = 0
     scan_set = .false.
     step_set = .false.
     failure_set = .false.
     setup_set = .false.
     cleanup_set = .false.
     metrics_set = .false.
+    runs_set = .false.
+    warmup_set = .false.
+    show_output_set = .false.
+    export_json_set = .false.
+    export_csv_set = .false.
+    export_markdown_set = .false.
+    shell_value_set = .false.
+    option_terminator = .false.
+    conflict_pending = .false.
+    saw_default_shell = .false.
+    saw_no_shell = .false.
+    shell_option_seen = .false.
     setup_arg = ''
     cleanup_arg = ''
     scan_name = ''
     scan_min = ''
     scan_max = ''
+    shell_value_raw = ''
+    shell_first_selector = ''
+    conflict_first = ''
+    conflict_second = ''
+    metrics_raw = ''
+    failure_raw = ''
 
     nargs = size(args)
     allocate(commands(max(nargs, 1)))
@@ -184,510 +277,659 @@ contains
     allocate(env_value_list(max(nargs, 1)))
     allocate(command_name_values(max(nargs, 1)))
     allocate(list_defs(max(nargs, 1)))
+    allocate(usage_tokens(max(2 * nargs + 2, 2)))
     ncmd = 0
 
     i = 1
     do while (i <= nargs)
        arg = args(i)%s
-       if (arg == '-r' .or. arg == '--runs') then
+       skip_usage = .false.
+       if (option_terminator) then
+          if (len(arg) == 0) then
+             call fail_command_value()
+             return
+          end if
+          ncmd = ncmd + 1
+          commands(ncmd)%text = arg
           i = i + 1
-          if (i > nargs) then
-             call fail_usage('option ' // arg // ' requires a value')
-             return
-          end if
-          value = args(i)%s
-          call parse_integer(value, n, ios)
-          if (ios /= 0) then
-             call fail_usage('invalid value for ' // arg // ': ' // value)
-             return
-          end if
-          if (n < 1) then
-             call fail_usage('runs must be at least 1')
-             return
-          end if
-          opts%runs = n
-       else if (starts_with(arg, '--runs=')) then
-          value = option_value(arg, '--runs=')
-          call parse_integer(value, n, ios)
-          if (ios /= 0) then
-             call fail_usage('invalid value for --runs: ' // value)
-             return
-          end if
-          if (n < 1) then
-             call fail_usage('runs must be at least 1')
-             return
-          end if
-          opts%runs = n
-       else if (arg == '-w' .or. arg == '--warmup') then
+          cycle
+       end if
+
+       if (arg == '--') then
+          option_terminator = .true.
           i = i + 1
-          if (i > nargs) then
-             call fail_usage('option ' // arg // ' requires a value')
-             return
-          end if
-          value = args(i)%s
-          call parse_integer(value, n, ios)
-          if (ios /= 0) then
-             call fail_usage('invalid value for ' // arg // ': ' // value)
-             return
-          end if
-          if (n < 0) then
-             call fail_usage('warmup must be non-negative')
-             return
-          end if
-          opts%warmup = n
-       else if (starts_with(arg, '--warmup=')) then
-          value = option_value(arg, '--warmup=')
-          call parse_integer(value, n, ios)
-          if (ios /= 0) then
-             call fail_usage('invalid value for --warmup: ' // value)
-             return
-          end if
-          if (n < 0) then
-             call fail_usage('warmup must be non-negative')
-             return
-          end if
-          opts%warmup = n
-       else if (arg == '--help') then
-          opts%show_help = .true.
-       else if (arg == '--version') then
-          opts%show_version = .true.
-       else if (arg == '--export-json' .or. arg == '--export-csv' .or. &
-                arg == '--export-markdown') then
+          cycle
+       end if
+
+       if (len(arg) == 0) then
+          call fail_command_value()
+          return
+       end if
+
+       if (arg == '-' .or. arg(1:1) /= '-') then
+          ncmd = ncmd + 1
+          commands(ncmd)%text = arg
           i = i + 1
-          if (i > nargs) then
-             call fail_usage('option ' // arg // ' requires a value')
-             return
-          end if
-          value = args(i)%s
-          if (len(value) == 0) then
-             call fail_usage('option ' // arg // ' requires a non-empty value')
-             return
-          end if
-          if (value == '-') then
-             call fail_usage('option ' // arg // ' cannot write to standard output')
-             return
-          end if
-          if (arg == '--export-json') then
-             if (allocated(opts%export_json)) then
-                call fail_usage('option ' // arg // ' was specified more than once')
-                return
-             end if
-             allocate(character(len=len(value)) :: opts%export_json)
-             opts%export_json = value
-          else if (arg == '--export-csv') then
-             if (allocated(opts%export_csv)) then
-                call fail_usage('option ' // arg // ' was specified more than once')
-                return
-             end if
-             allocate(character(len=len(value)) :: opts%export_csv)
-             opts%export_csv = value
+          cycle
+       end if
+
+       if (len(arg) >= 2 .and. arg(1:2) == '--') then
+          eq_pos = index(arg, '=')
+          if (eq_pos > 2) then
+             long_name = arg(1:eq_pos - 1)
+             has_eq = .true.
+             eq_value = arg(eq_pos + 1:)
           else
-             if (allocated(opts%export_markdown)) then
-                call fail_usage('option ' // arg // ' was specified more than once')
+             long_name = arg
+             has_eq = .false.
+             eq_value = ''
+          end if
+
+          select case (long_name)
+          case ('--reference')
+             if (has_eq) then
+                value = eq_value
+             else if (i < nargs) then
+                if (len(args(i + 1)%s) == 0) then
+                   value = ''
+                else if (args(i + 1)%s == '-' .or. &
+                         args(i + 1)%s(1:1) /= '-') then
+                   i = i + 1
+                   value = args(i)%s
+                else
+                   value = ''
+                end if
+             else
+                value = ''
+             end if
+             call fail_invalid_value('--reference [<CMD>]', value, &
+                  'The --reference option has been removed. Put your reference command first instead.')
+             return
+
+          case ('--help', '--version')
+             if (has_eq) then
+                call fail_flag_value(long_name, eq_value)
                 return
              end if
-             allocate(character(len=len(value)) :: opts%export_markdown)
-             opts%export_markdown = value
-          end if
-       else if (starts_with(arg, '--export-json=') .or. &
-                starts_with(arg, '--export-csv=') .or. &
-                starts_with(arg, '--export-markdown=')) then
-          if (starts_with(arg, '--export-json=')) then
-             option_name = '--export-json'
-             value = option_value(arg, '--export-json=')
-          else if (starts_with(arg, '--export-csv=')) then
-             option_name = '--export-csv'
-             value = option_value(arg, '--export-csv=')
-          else
-             option_name = '--export-markdown'
-             value = option_value(arg, '--export-markdown=')
-          end if
-          if (len(value) == 0) then
-             call fail_usage('option ' // option_name // ' requires a non-empty value')
-             return
-          end if
-          if (value == '-') then
-             call fail_usage('option ' // option_name // ' cannot write to standard output')
-             return
-          end if
-          if (option_name == '--export-json') then
-             if (allocated(opts%export_json)) then
-                call fail_usage('option ' // option_name // ' was specified more than once')
+             if (long_name == '--help') then
+                opts%show_help = .true.
+             else
+                opts%show_version = .true.
+             end if
+             exit
+
+          case ('--show-output')
+             if (has_eq) then
+                call fail_flag_value('--show-output', eq_value)
                 return
              end if
-             allocate(character(len=len(value)) :: opts%export_json)
-             opts%export_json = value
-          else if (option_name == '--export-csv') then
-             if (allocated(opts%export_csv)) then
-                call fail_usage('option ' // option_name // ' was specified more than once')
+             if (show_output_set) then
+                call fail_repeated('--show-output')
                 return
              end if
-             allocate(character(len=len(value)) :: opts%export_csv)
-             opts%export_csv = value
-          else
-             if (allocated(opts%export_markdown)) then
-                call fail_usage('option ' // option_name // ' was specified more than once')
+             show_output_set = .true.
+             opts%show_output = .true.
+             call add_usage('--show-output')
+
+          case ('--runs')
+             call next_value('--runs <NUM>', has_eq, eq_value, value, ok_value)
+             if (.not. ok_value) return
+             if (runs_set) then
+                call fail_repeated('--runs <NUM>')
                 return
              end if
-             allocate(character(len=len(value)) :: opts%export_markdown)
-             opts%export_markdown = value
-          end if
-       else if (arg == '-p' .or. arg == '--prepare') then
+             call parse_count_value(value, 1, n, failure_reason)
+             if (len(failure_reason) > 0) then
+                call fail_invalid_value('--runs <NUM>', value, failure_reason)
+                return
+             end if
+             opts%runs = n
+             runs_set = .true.
+             call add_usage('--runs <NUM>')
+
+          case ('--warmup')
+             call next_value('--warmup <NUM>', has_eq, eq_value, value, ok_value)
+             if (.not. ok_value) return
+             if (warmup_set) then
+                call fail_repeated('--warmup <NUM>')
+                return
+             end if
+             call parse_count_value(value, 0, n, failure_reason)
+             if (len(failure_reason) > 0) then
+                call fail_invalid_value('--warmup <NUM>', value, failure_reason)
+                return
+             end if
+             opts%warmup = n
+             warmup_set = .true.
+             call add_usage('--warmup <NUM>')
+
+          case ('--metrics')
+             call next_value(metrics_syntax(), has_eq, eq_value, value, ok_value)
+             if (.not. ok_value) return
+             if (metrics_set) then
+                call fail_repeated(metrics_syntax())
+                return
+             end if
+             metrics_set = .true.
+             metrics_raw = value
+             call add_usage(metrics_syntax())
+
+          case ('--env')
+             call next_value('--env <ASSIGNMENTS>', has_eq, eq_value, value, ok_value)
+             if (.not. ok_value) return
+             env_count = env_count + 1
+             env_value_list(env_count)%s = value
+             call add_usage('--env <ASSIGNMENTS>')
+
+          case ('--setup')
+             call next_value('--setup <CMD>', has_eq, eq_value, value, ok_value)
+             if (.not. ok_value) return
+             if (setup_set) then
+                call fail_repeated('--setup <CMD>')
+                return
+             end if
+             setup_set = .true.
+             setup_arg = value
+             call add_usage('--setup <CMD>')
+
+          case ('--prepare')
+             call next_value('--prepare <CMD>', has_eq, eq_value, value, ok_value)
+             if (.not. ok_value) return
+             prepare_count = prepare_count + 1
+             prepare_values(prepare_count)%s = value
+             call add_usage('--prepare <CMD>')
+
+          case ('--conclude')
+             call next_value('--conclude <CMD>', has_eq, eq_value, value, ok_value)
+             if (.not. ok_value) return
+             conclude_count = conclude_count + 1
+             conclude_values(conclude_count)%s = value
+             call add_usage('--conclude <CMD>')
+
+          case ('--cleanup')
+             call next_value('--cleanup <CMD>', has_eq, eq_value, value, ok_value)
+             if (.not. ok_value) return
+             if (cleanup_set) then
+                call fail_repeated('--cleanup <CMD>')
+                return
+             end if
+             cleanup_set = .true.
+             cleanup_arg = value
+             call add_usage('--cleanup <CMD>')
+
+          case ('--command-name')
+             call next_value('--command-name <NAME>', has_eq, eq_value, value, ok_value)
+             if (.not. ok_value) return
+             command_name_count = command_name_count + 1
+             command_name_values(command_name_count)%s = value
+             call add_usage('--command-name <NAME>')
+
+          case ('--export-json', '--export-csv', '--export-markdown')
+             call next_value(usage_token_for(long_name), has_eq, eq_value, value, ok_value)
+             if (.not. ok_value) return
+             if (long_name == '--export-json' .and. export_json_set) then
+                call fail_repeated('--export-json <FILE>')
+                return
+             else if (long_name == '--export-csv' .and. export_csv_set) then
+                call fail_repeated('--export-csv <FILE>')
+                return
+             else if (long_name == '--export-markdown' .and. export_markdown_set) then
+                call fail_repeated('--export-markdown <FILE>')
+                return
+             end if
+             if (value == '-') then
+                call fail_legacy_usage('option ' // long_name // &
+                     ' cannot write to standard output')
+                return
+             end if
+             select case (long_name)
+             case ('--export-json')
+                export_json_set = .true.
+                allocate(character(len=len(value)) :: opts%export_json)
+                opts%export_json = value
+             case ('--export-csv')
+                export_csv_set = .true.
+                allocate(character(len=len(value)) :: opts%export_csv)
+                opts%export_csv = value
+             case default
+                export_markdown_set = .true.
+                allocate(character(len=len(value)) :: opts%export_markdown)
+                opts%export_markdown = value
+             end select
+             call add_usage(usage_token_for(long_name))
+
+          case ('--ignore-failure')
+             if (has_eq) then
+                if (failure_set) then
+                   call fail_repeated('--ignore-failure[=<MODE>]')
+                   return
+                end if
+                failure_set = .true.
+                failure_raw = eq_value
+             else
+                if (failure_set) then
+                   call fail_repeated('--ignore-failure[=<MODE>]')
+                   return
+                end if
+                failure_set = .true.
+                failure_raw = 'all-non-zero'
+             end if
+             call add_usage('--ignore-failure[=<MODE>]')
+
+          case ('--shell')
+             call next_value('--shell <SHELL>', has_eq, eq_value, value, ok_value)
+             if (.not. ok_value) return
+             shell_option_seen = .true.
+             if (saw_default_shell .or. saw_no_shell) then
+                if (.not. conflict_pending) then
+                   conflict_pending = .true.
+                   conflict_first = shell_first_selector
+                   conflict_second = '--shell <SHELL>'
+                end if
+                skip_usage = .true.
+             else
+                shell_value_set = .true.
+                shell_value_raw = value
+                opts%shell_explicit = .true.
+                if (len(shell_first_selector) == 0) &
+                     shell_first_selector = '--shell <SHELL>'
+                call add_usage('--shell <SHELL>')
+             end if
+
+          case ('--parameter-scan')
+             if (has_eq) then
+                call fail_multi_values('--parameter-scan <VAR> <MIN> <MAX>', 3, 1)
+                return
+             end if
+             call consume_multi_values('--parameter-scan <VAR> <MIN> <MAX>', 3, &
+                  range_values, ok_value)
+             if (.not. ok_value) return
+             if (scan_set) then
+                call fail_repeated('--parameter-scan <VAR> <MIN> <MAX>')
+                return
+             end if
+             scan_name = range_values(1)%s
+             scan_min = range_values(2)%s
+             scan_max = range_values(3)%s
+             scan_set = .true.
+             if (list_count > 0) then
+                if (.not. conflict_pending) then
+                   conflict_pending = .true.
+                   conflict_first = '--parameter-list <VAR> <VALUES>'
+                   conflict_second = '--parameter-scan <VAR> <MIN> <MAX>'
+                end if
+                skip_usage = .true.
+             end if
+             if (.not. skip_usage) &
+                  call add_usage('--parameter-scan <VAR> <MIN> <MAX>')
+
+          case ('--parameter-step-size')
+             call next_value('--parameter-step-size <DELTA>', has_eq, eq_value, &
+                             value, ok_value)
+             if (.not. ok_value) return
+             if (step_set) then
+                call fail_repeated('--parameter-step-size <DELTA>')
+                return
+             end if
+             scan_step = value
+             step_set = .true.
+             if (list_count > 0) then
+                if (.not. conflict_pending) then
+                   conflict_pending = .true.
+                   conflict_first = '--parameter-list <VAR> <VALUES>'
+                   conflict_second = '--parameter-step-size <DELTA>'
+                end if
+                skip_usage = .true.
+             end if
+             if (.not. skip_usage) &
+                  call add_usage('--parameter-step-size <DELTA>')
+
+          case ('--parameter-list')
+             if (has_eq) then
+                call fail_multi_values('--parameter-list <VAR> <VALUES>', 2, 1)
+                return
+             end if
+             call consume_multi_values('--parameter-list <VAR> <VALUES>', 2, &
+                  range_values, ok_value)
+             if (.not. ok_value) return
+             list_count = list_count + 1
+             list_defs(list_count)%name = range_values(1)%s
+             list_defs(list_count)%values_text = range_values(2)%s
+             if (scan_set .or. step_set) then
+                if (.not. conflict_pending) then
+                   conflict_pending = .true.
+                   if (scan_set) then
+                      conflict_first = '--parameter-scan <VAR> <MIN> <MAX>'
+                   else
+                      conflict_first = '--parameter-step-size <DELTA>'
+                   end if
+                   conflict_second = '--parameter-list <VAR> <VALUES>'
+                end if
+                skip_usage = .true.
+             end if
+             if (.not. skip_usage) call add_usage('--parameter-list <VAR> <VALUES>')
+
+          case default
+             call fail_unexpected(arg)
+             return
+          end select
           i = i + 1
-          if (i > nargs) then
-             call fail_usage('option ' // arg // ' requires a value')
-             return
-          end if
-          value = args(i)%s
-          if (len(value) == 0) then
-             call fail_usage('option ' // arg // ' requires a non-empty value')
-             return
-          end if
-          prepare_count = prepare_count + 1
-          prepare_values(prepare_count)%s = value
-       else if (starts_with(arg, '--prepare=')) then
-          value = option_value(arg, '--prepare=')
-          if (len(value) == 0) then
-             call fail_usage('option --prepare requires a non-empty value')
-             return
-          end if
-          prepare_count = prepare_count + 1
-          prepare_values(prepare_count)%s = value
-       else if (arg == '-s' .or. arg == '--setup') then
-          if (setup_set) then
-             call fail_usage('option ' // arg // ' was specified more than once')
-             return
-          end if
+          cycle
+       end if
+
+       ! Short options (single '-').
+       if (arg == '-S' .or. arg == '-N' .or. arg == '-h' .or. arg == '-V' .or. &
+           arg == '-i') then
+          select case (arg)
+          case ('-h')
+             opts%show_help = .true.
+             exit
+          case ('-V')
+             opts%show_version = .true.
+             exit
+          case ('-S')
+             if (saw_default_shell) then
+                call fail_repeated('-S')
+                return
+             end if
+             if (saw_no_shell .or. shell_option_seen) then
+                if (.not. conflict_pending) then
+                   conflict_pending = .true.
+                   conflict_first = shell_first_selector
+                   conflict_second = '-S'
+                end if
+                skip_usage = .true.
+             else
+                saw_default_shell = .true.
+                opts%shell_explicit = .true.
+                if (len(shell_first_selector) == 0) shell_first_selector = '-S'
+                call add_usage('-S')
+             end if
+          case ('-N')
+             if (saw_no_shell) then
+                call fail_repeated('-N')
+                return
+             end if
+             if (saw_default_shell .or. shell_option_seen) then
+                if (.not. conflict_pending) then
+                   conflict_pending = .true.
+                   conflict_first = shell_first_selector
+                   conflict_second = '-N'
+                end if
+                skip_usage = .true.
+             else
+                saw_no_shell = .true.
+                opts%shell_explicit = .true.
+                if (len(shell_first_selector) == 0) shell_first_selector = '-N'
+                call add_usage('-N')
+             end if
+          case ('-i')
+             if (failure_set) then
+                call fail_repeated('--ignore-failure[=<MODE>]')
+                return
+             end if
+             failure_set = .true.
+             failure_raw = 'all-non-zero'
+             call add_usage('--ignore-failure[=<MODE>]')
+          end select
           i = i + 1
-          if (i > nargs) then
-             call fail_usage('option ' // arg // ' requires a value')
-             return
-          end if
-          value = args(i)%s
-          if (len(value) == 0) then
-             call fail_usage('option ' // arg // ' requires a non-empty value')
-             return
-          end if
-          setup_set = .true.
-          setup_arg = value
-       else if (starts_with(arg, '--setup=')) then
-          if (setup_set) then
-             call fail_usage('option --setup was specified more than once')
-             return
-          end if
-          value = option_value(arg, '--setup=')
-          if (len(value) == 0) then
-             call fail_usage('option --setup requires a non-empty value')
-             return
-          end if
-          setup_set = .true.
-          setup_arg = value
-       else if (arg == '-C' .or. arg == '--conclude') then
-          i = i + 1
-          if (i > nargs) then
-             call fail_usage('option ' // arg // ' requires a value')
-             return
-          end if
-          value = args(i)%s
-          if (len(value) == 0) then
-             call fail_usage('option ' // arg // ' requires a non-empty value')
-             return
-          end if
-          conclude_count = conclude_count + 1
-          conclude_values(conclude_count)%s = value
-       else if (starts_with(arg, '--conclude=')) then
-          value = option_value(arg, '--conclude=')
-          if (len(value) == 0) then
-             call fail_usage('option --conclude requires a non-empty value')
-             return
-          end if
-          conclude_count = conclude_count + 1
-          conclude_values(conclude_count)%s = value
-       else if (arg == '-c' .or. arg == '--cleanup') then
-          if (cleanup_set) then
-             call fail_usage('option ' // arg // ' was specified more than once')
-             return
-          end if
-          i = i + 1
-          if (i > nargs) then
-             call fail_usage('option ' // arg // ' requires a value')
-             return
-          end if
-          value = args(i)%s
-          if (len(value) == 0) then
-             call fail_usage('option ' // arg // ' requires a non-empty value')
-             return
-          end if
-          cleanup_set = .true.
-          cleanup_arg = value
-       else if (starts_with(arg, '--cleanup=')) then
-          if (cleanup_set) then
-             call fail_usage('option --cleanup was specified more than once')
-             return
-          end if
-          value = option_value(arg, '--cleanup=')
-          if (len(value) == 0) then
-             call fail_usage('option --cleanup requires a non-empty value')
-             return
-          end if
-          cleanup_set = .true.
-          cleanup_arg = value
-       else if (arg == '--env') then
-          i = i + 1
-          if (i > nargs) then
-             call fail_usage('option --env requires a value')
-             return
-          end if
-          value = args(i)%s
-          call parse_environment_assignments(value, parsed_env, env_status, env_message)
-          if (env_status /= 0) then
-             call fail_usage('invalid --env value: ' // env_message)
-             return
-          end if
-          env_count = env_count + 1
-          env_value_list(env_count)%s = value
-       else if (starts_with(arg, '--env=')) then
-          value = option_value(arg, '--env=')
-          call parse_environment_assignments(value, parsed_env, env_status, env_message)
-          if (env_status /= 0) then
-             call fail_usage('invalid --env value: ' // env_message)
-             return
-          end if
-          env_count = env_count + 1
-          env_value_list(env_count)%s = value
-       else if (arg == '-n' .or. arg == '--command-name') then
-          i = i + 1
-          if (i > nargs) then
-             call fail_usage('option ' // arg // ' requires a value')
-             return
-          end if
-          command_name_count = command_name_count + 1
-          command_name_values(command_name_count)%s = args(i)%s
-       else if (starts_with(arg, '--command-name=')) then
-          value = option_value(arg, '--command-name=')
-          command_name_count = command_name_count + 1
-          command_name_values(command_name_count)%s = value
-       else if (arg == '-i' .or. arg == '--ignore-failure') then
+          cycle
+       end if
+
+       if (starts_with(arg, '-i=')) then
           if (failure_set) then
-             call fail_usage('option ' // arg // ' was specified more than once')
-             return
-          end if
-          failure_set = .true.
-          opts%failure_mode = failure_mode_all_nonzero
-       else if (starts_with(arg, '--ignore-failure=')) then
-          if (failure_set) then
-             call fail_usage('option --ignore-failure was specified more than once')
-             return
-          end if
-          failure_set = .true.
-          if (len(arg) > len('--ignore-failure=')) then
-             value = arg(len('--ignore-failure=') + 1:)
-          else
-             value = ''
-          end if
-          if (value == 'all-non-zero') then
-             opts%failure_mode = failure_mode_all_nonzero
-          else
-             call parse_failure_codes(value, opts%failure_codes, codes_ok)
-             if (.not. codes_ok) then
-                call fail_usage('invalid value for --ignore-failure: ' // value)
-                return
-             end if
-             opts%failure_mode = failure_mode_codes
-          end if
-       else if (starts_with(arg, '-i=')) then
-          if (failure_set) then
-             call fail_usage('option -i was specified more than once')
+             call fail_repeated('--ignore-failure[=<MODE>]')
              return
           end if
           failure_set = .true.
           if (len(arg) > len('-i=')) then
-             value = arg(len('-i=') + 1:)
+             failure_raw = arg(len('-i=') + 1:)
           else
-             value = ''
+             failure_raw = ''
           end if
-          if (value == 'all-non-zero') then
-             opts%failure_mode = failure_mode_all_nonzero
+          call add_usage('--ignore-failure[=<MODE>]')
+          i = i + 1
+          cycle
+       end if
+
+       if (starts_with(arg, '-i')) then
+          call fail_unexpected(arg)
+          return
+       end if
+
+       if (arg == '-P' .or. starts_with(arg, '-P')) then
+          if (len(arg) > 2) then
+             call fail_multi_values('--parameter-scan <VAR> <MIN> <MAX>', 3, 1)
+             return
+          end if
+          call consume_multi_values('--parameter-scan <VAR> <MIN> <MAX>', 3, &
+               range_values, ok_value)
+          if (.not. ok_value) return
+          if (scan_set) then
+             call fail_repeated('--parameter-scan <VAR> <MIN> <MAX>')
+             return
+          end if
+          scan_name = range_values(1)%s
+          scan_min = range_values(2)%s
+          scan_max = range_values(3)%s
+          scan_set = .true.
+          if (list_count > 0) then
+             if (.not. conflict_pending) then
+                conflict_pending = .true.
+                conflict_first = '--parameter-list <VAR> <VALUES>'
+                conflict_second = '--parameter-scan <VAR> <MIN> <MAX>'
+             end if
+             skip_usage = .true.
+          end if
+          if (.not. skip_usage) &
+               call add_usage('--parameter-scan <VAR> <MIN> <MAX>')
+          i = i + 1
+          cycle
+       end if
+
+       if (arg == '-L' .or. starts_with(arg, '-L')) then
+          if (len(arg) > 2) then
+             call fail_multi_values('--parameter-list <VAR> <VALUES>', 2, 1)
+             return
+          end if
+          call consume_multi_values('--parameter-list <VAR> <VALUES>', 2, &
+               range_values, ok_value)
+          if (.not. ok_value) return
+          list_count = list_count + 1
+          list_defs(list_count)%name = range_values(1)%s
+          list_defs(list_count)%values_text = range_values(2)%s
+          if (scan_set .or. step_set) then
+             if (.not. conflict_pending) then
+                conflict_pending = .true.
+                if (scan_set) then
+                   conflict_first = '--parameter-scan <VAR> <MIN> <MAX>'
+                else
+                   conflict_first = '--parameter-step-size <DELTA>'
+                end if
+                conflict_second = '--parameter-list <VAR> <VALUES>'
+             end if
+             skip_usage = .true.
+          end if
+          if (.not. skip_usage) call add_usage('--parameter-list <VAR> <VALUES>')
+          i = i + 1
+          cycle
+       end if
+
+       short_key = arg(1:2)
+       if (short_key == '-r' .or. short_key == '-w' .or. short_key == '-n' .or. &
+           short_key == '-p' .or. short_key == '-s' .or. short_key == '-C' .or. &
+           short_key == '-c' .or. short_key == '-D') then
+          select case (short_key)
+          case ('-r')
+             option_name = '--runs <NUM>'
+          case ('-w')
+             option_name = '--warmup <NUM>'
+          case ('-n')
+             option_name = '--command-name <NAME>'
+          case ('-p')
+             option_name = '--prepare <CMD>'
+          case ('-s')
+             option_name = '--setup <CMD>'
+          case ('-C')
+             option_name = '--conclude <CMD>'
+          case ('-c')
+             option_name = '--cleanup <CMD>'
+          case default
+             option_name = '--parameter-step-size <DELTA>'
+          end select
+          has_attached = len(arg) > 2
+          if (has_attached) then
+             attached_value = arg(3:)
+             if (len(attached_value) > 0) then
+                if (attached_value(1:1) == '=') attached_value = attached_value(2:)
+             end if
           else
-             call parse_failure_codes(value, opts%failure_codes, codes_ok)
-             if (.not. codes_ok) then
-                call fail_usage('invalid value for -i: ' // value)
+             attached_value = ''
+          end if
+          call next_value(option_name, has_attached, attached_value, value, ok_value)
+          if (.not. ok_value) return
+          select case (short_key)
+          case ('-r')
+             if (runs_set) then
+                call fail_repeated('--runs <NUM>')
                 return
              end if
-             opts%failure_mode = failure_mode_codes
-          end if
-       else if (arg == '--show-output') then
-          opts%show_output = .true.
-       else if (arg == '--metrics') then
-          if (metrics_set) then
-             call fail_usage('option --metrics was specified more than once')
-             return
-          end if
+             call parse_count_value(value, 1, n, failure_reason)
+             if (len(failure_reason) > 0) then
+                call fail_invalid_value('--runs <NUM>', value, failure_reason)
+                return
+             end if
+             opts%runs = n
+             runs_set = .true.
+             call add_usage('--runs <NUM>')
+          case ('-w')
+             if (warmup_set) then
+                call fail_repeated('--warmup <NUM>')
+                return
+             end if
+             call parse_count_value(value, 0, n, failure_reason)
+             if (len(failure_reason) > 0) then
+                call fail_invalid_value('--warmup <NUM>', value, failure_reason)
+                return
+             end if
+             opts%warmup = n
+             warmup_set = .true.
+             call add_usage('--warmup <NUM>')
+          case ('-n')
+             command_name_count = command_name_count + 1
+             command_name_values(command_name_count)%s = value
+             call add_usage('--command-name <NAME>')
+          case ('-p')
+             prepare_count = prepare_count + 1
+             prepare_values(prepare_count)%s = value
+             call add_usage('--prepare <CMD>')
+          case ('-s')
+             if (setup_set) then
+                call fail_repeated('--setup <CMD>')
+                return
+             end if
+             setup_set = .true.
+             setup_arg = value
+             call add_usage('--setup <CMD>')
+          case ('-C')
+             conclude_count = conclude_count + 1
+             conclude_values(conclude_count)%s = value
+             call add_usage('--conclude <CMD>')
+          case ('-c')
+             if (cleanup_set) then
+                call fail_repeated('--cleanup <CMD>')
+                return
+             end if
+             cleanup_set = .true.
+             cleanup_arg = value
+             call add_usage('--cleanup <CMD>')
+          case default
+             if (step_set) then
+                call fail_repeated('--parameter-step-size <DELTA>')
+                return
+             end if
+             scan_step = value
+             step_set = .true.
+             if (list_count > 0) then
+                if (.not. conflict_pending) then
+                   conflict_pending = .true.
+                   conflict_first = '--parameter-list <VAR> <VALUES>'
+                   conflict_second = '--parameter-step-size <DELTA>'
+                end if
+                skip_usage = .true.
+             end if
+             if (.not. skip_usage) &
+                  call add_usage('--parameter-step-size <DELTA>')
+          end select
           i = i + 1
-          if (i > nargs) then
-             call fail_usage('option ' // arg // ' requires a value')
-             return
-          end if
-          metrics_set = .true.
-          call parse_metrics_selection(args(i)%s, opts%metric_selection, &
-                                       metrics_status, metrics_message)
-          if (metrics_status /= 0) then
-             call fail_usage('invalid --metrics value: ' // metrics_message)
-             return
-          end if
-       else if (starts_with(arg, '--metrics=')) then
-          if (metrics_set) then
-             call fail_usage('option --metrics was specified more than once')
-             return
-          end if
-          metrics_set = .true.
-          if (len(arg) > len('--metrics=')) then
-             value = arg(len('--metrics=') + 1:)
-          else
-             value = ''
-          end if
-          call parse_metrics_selection(value, opts%metric_selection, &
-                                       metrics_status, metrics_message)
-          if (metrics_status /= 0) then
-             call fail_usage('invalid --metrics value: ' // metrics_message)
-             return
-          end if
-       else if (arg == '-P' .or. arg == '--parameter-scan') then
-          if (scan_set) then
-             call fail_usage('option ' // arg // ' was specified more than once')
-             return
-          end if
-          if (list_count > 0) then
-             call fail_usage('option ' // arg // ' conflicts with --parameter-list')
-             return
-          end if
-          if (i + 3 > nargs) then
-             call fail_usage('option ' // arg // ' requires three values')
-             return
-          end if
-          scan_name = args(i + 1)%s
-          scan_min = args(i + 2)%s
-          scan_max = args(i + 3)%s
-          if (len(scan_name) == 0) then
-             call fail_usage('parameter name must not be empty')
-             return
-          end if
-          scan_set = .true.
-          i = i + 3
-       else if (arg == '-D' .or. arg == '--parameter-step-size') then
-          if (step_set) then
-             call fail_usage('option ' // arg // ' was specified more than once')
-             return
-          end if
-          if (list_count > 0) then
-             call fail_usage('option ' // arg // ' conflicts with --parameter-list')
-             return
-          end if
-          i = i + 1
-          if (i > nargs) then
-             call fail_usage('option ' // arg // ' requires a value')
-             return
-          end if
-          scan_step = args(i)%s
-          if (len(scan_step) == 0) then
-             call fail_usage('option ' // arg // ' requires a non-empty value')
-             return
-          end if
-          step_set = .true.
-       else if (arg == '-L' .or. arg == '--parameter-list') then
-          if (scan_set) then
-             call fail_usage('option ' // arg // ' conflicts with --parameter-scan')
-             return
-          end if
-          if (step_set) then
-             call fail_usage('option ' // arg // ' conflicts with --parameter-step-size')
-             return
-          end if
-          if (i + 2 > nargs) then
-             call fail_usage('option ' // arg // ' requires two values')
-             return
-          end if
-          if (len(args(i + 1)%s) == 0) then
-             call fail_usage('parameter name must not be empty')
-             return
-          end if
-          list_count = list_count + 1
-          list_defs(list_count)%name = args(i + 1)%s
-          list_defs(list_count)%values_text = args(i + 2)%s
-          i = i + 2
-       else if (arg == '-S') then
-          if (shell_selectors > 0) then
-             call fail_usage('conflicting shell option: ' // arg)
-             return
-          end if
-          shell_selectors = 1
-          call select_shell_value('default')
-          if (status /= 0) return
-          opts%shell_explicit = .true.
-       else if (arg == '-N') then
-          if (shell_selectors > 0) then
-             call fail_usage('conflicting shell option: ' // arg)
-             return
-          end if
-          shell_selectors = 1
-          call select_shell_value('none')
-          if (status /= 0) return
-          opts%shell_explicit = .true.
-       else if (arg == '--shell') then
-          if (shell_selectors > 0) then
-             call fail_usage('conflicting shell option: ' // arg)
-             return
-          end if
-          i = i + 1
-          if (i > nargs) then
-             call fail_usage('option ' // arg // ' requires a value')
-             return
-          end if
-          call select_shell_value(args(i)%s)
-          if (status /= 0) return
-          shell_selectors = shell_selectors + 1
-          opts%shell_explicit = .true.
-       else if (starts_with(arg, '--shell=')) then
-          if (shell_selectors > 0) then
-             call fail_usage('conflicting shell option: --shell')
-             return
-          end if
-          if (len(arg) == 8) then
-             value = ''
-          else
-             value = arg(9:)
-          end if
-          call select_shell_value(value)
-          if (status /= 0) return
-          shell_selectors = shell_selectors + 1
-          opts%shell_explicit = .true.
-       else if (len(arg) >= 1) then
-          if (arg(1:1) == '-') then
-             call fail_usage('unknown option: ' // arg)
-             return
-          end if
-          ncmd = ncmd + 1
-          commands(ncmd)%text = arg
-       else
-          ncmd = ncmd + 1
-          commands(ncmd)%text = arg
+          cycle
        end if
-       i = i + 1
+
+       call fail_unexpected(arg)
+       return
     end do
 
-    if (list_count > 0 .and. scan_set) then
-       call fail_usage('option --parameter-list conflicts with --parameter-scan')
-       return
-    end if
-    if (list_count > 0 .and. step_set) then
-       call fail_usage('option --parameter-list conflicts with --parameter-step-size')
-       return
-    end if
-    if (step_set .and. .not. scan_set) then
-       call fail_usage('option --parameter-step-size requires --parameter-scan')
+    if (conflict_pending) then
+       call fail_conflict(conflict_first, conflict_second)
        return
     end if
 
+    if (opts%show_help .or. opts%show_version) return
+
+    if (ncmd == 0) then
+       call fail_required_command()
+       return
+    end if
+
+    if (step_set .and. .not. scan_set) then
+       call fail_required_scan()
+       return
+    end if
+
+    shell_selectors = 0
+    if (saw_default_shell) then
+       call select_shell_value('default')
+       if (status /= 0) return
+       shell_selectors = 1
+    else if (saw_no_shell) then
+       call select_shell_value('none')
+       if (status /= 0) return
+       shell_selectors = 1
+    else if (shell_value_set) then
+       call select_shell_value(shell_value_raw)
+       if (status /= 0) return
+       shell_selectors = 1
+    end if
+
+    if (failure_set) then
+       if (failure_raw == '' .or. failure_raw == 'all-non-zero') then
+          opts%failure_mode = failure_mode_all_nonzero
+       else
+          call parse_failure_codes(failure_raw, opts%failure_codes, codes_ok, &
+                                   failure_reason)
+          if (.not. codes_ok) then
+             call fail_validation("Could not read numeric integer argument to " // &
+                  "'--ignore-failure': " // failure_reason)
+             return
+          end if
+          opts%failure_mode = failure_mode_codes
+       end if
+    end if
+
+    if (metrics_set) then
+       call parse_metrics_selection(metrics_raw, opts%metric_selection, &
+                                    metrics_status, metrics_message)
+       if (metrics_status == 3) then
+          status = 2
+          message = 'hyperfart: invalid --metrics value: ' // metrics_message
+          return
+       else if (metrics_status /= 0) then
+          call fail_validation(metrics_message)
+          return
+       end if
+    end if
+
+    ! Remaining checks are post-clap option and command validation (exit 1).
     if (list_count > 0) then
        allocate(names(list_count))
        do i = 1, list_count
@@ -700,14 +942,7 @@ contains
              if (i > 1) duplicate_text = duplicate_text // ', '
              duplicate_text = duplicate_text // duplicates(i)%s
           end do
-          call fail_usage('Duplicate parameter names: ' // duplicate_text)
-          return
-       end if
-    end if
-
-    if (.not. opts%show_help .and. .not. opts%show_version) then
-       if (ncmd == 0) then
-          call fail_usage('no command specified')
+          call fail_validation('Duplicate parameter names: ' // duplicate_text)
           return
        end if
     end if
@@ -721,7 +956,7 @@ contains
           list_values(list_index)%values = &
                split_parameter_list(list_defs(list_index)%values_text)
           if (total > huge(total) / size(list_values(list_index)%values)) then
-             call fail_usage('parameter expansion is too large')
+             call fail_legacy_usage('parameter expansion is too large')
              return
           end if
           total = total * size(list_values(list_index)%values)
@@ -774,19 +1009,20 @@ contains
                                       int(istep, int64), range_values, scan_status, &
                                       range_message)
        else
-          if (.not. step_set) then
-             call fail_usage('decimal parameter scan requires --parameter-step-size')
-             return
+          if (step_set) then
+             call generate_decimal_range(scan_min, scan_max, scan_step, range_values, &
+                                         scan_status, range_message)
+          else
+             call generate_decimal_range(scan_min, scan_max, '', range_values, &
+                                         scan_status, range_message, step_missing=.true.)
           end if
-          call generate_decimal_range(scan_min, scan_max, scan_step, range_values, &
-                                      scan_status, range_message)
        end if
        if (scan_status /= 0) then
-          call fail_usage(range_message)
+          call fail_validation(range_message)
           return
        end if
        if (ncmd > huge(total) / size(range_values)) then
-          call fail_usage('parameter expansion is too large')
+          call fail_legacy_usage('parameter expansion is too large')
           return
        end if
        total = ncmd * size(range_values)
@@ -815,7 +1051,10 @@ contains
        if (list_count > 0 .or. scan_set) then
           if (command_name_count /= 1 .and. &
               command_name_count /= size(expanded)) then
-             call fail_usage('number of --command-name values must be 1 or equal the number of benchmark commands')
+             call fail_validation("'--command-name' has been specified " // &
+                  integer_text(command_name_count) // ' times. It has to appear ' // &
+                  'exactly once, or exactly ' // integer_text(size(expanded)) // &
+                  ' times (number of benchmarks)')
              return
           end if
           do i = 1, size(expanded)
@@ -827,7 +1066,8 @@ contains
           end do
        else
           if (command_name_count > size(expanded)) then
-             call fail_usage('too many --command-name values for the number of benchmark commands')
+             call fail_validation('Too many --command-name options: Expected ' // &
+                  integer_text(size(expanded)) // ' at most')
              return
           end if
           do i = 1, command_name_count
@@ -836,9 +1076,34 @@ contains
        end if
     end if
 
+    if (env_count > 0) then
+       if (env_count /= 1 .and. env_count /= size(expanded)) then
+          call fail_validation("The '--env' option has to be provided just once " // &
+               'or N times, where N=' // integer_text(size(expanded)) // &
+               ' is the number of benchmark commands.')
+          return
+       end if
+       do i = 1, size(expanded)
+          if (env_count == 1) then
+             value = env_value_list(1)%s
+          else
+             value = env_value_list(i)%s
+          end if
+          call parse_environment_assignments(value, parsed_env, env_status, env_message)
+          if (env_status /= 0) then
+             call fail_validation(env_message)
+             return
+          end if
+          substituted_env = substitute_environment_values(parsed_env, expanded(i)%parameters)
+          call move_alloc(substituted_env, expanded(i)%env)
+       end do
+    end if
+
     if (prepare_count > 0) then
        if (prepare_count /= 1 .and. prepare_count /= size(expanded)) then
-          call fail_usage('number of --prepare values must be 1 or equal the number of benchmark commands')
+          call fail_validation("The '--prepare' option has to be provided just once " // &
+               'or N times, where N=' // integer_text(size(expanded)) // &
+               ' is the number of benchmark commands.')
           return
        end if
        do i = 1, size(expanded)
@@ -868,7 +1133,9 @@ contains
 
     if (conclude_count > 0) then
        if (conclude_count /= 1 .and. conclude_count /= size(expanded)) then
-          call fail_usage('number of --conclude values must be 1 or equal the number of benchmark commands')
+          call fail_validation("The '--conclude' option has to be provided just once " // &
+               'or N times, where N=' // integer_text(size(expanded)) // &
+               ' is the number of benchmark commands.')
           return
        end if
        do i = 1, size(expanded)
@@ -879,27 +1146,6 @@ contains
           end if
           expanded(i)%has_conclude = .true.
           expanded(i)%conclude_text = substitute_parameters(value, expanded(i)%parameters)
-       end do
-    end if
-
-    if (env_count > 0) then
-       if (env_count /= 1 .and. env_count /= size(expanded)) then
-          call fail_usage('number of --env values must be 1 or equal the number of benchmark commands')
-          return
-       end if
-       do i = 1, size(expanded)
-          if (env_count == 1) then
-             value = env_value_list(1)%s
-          else
-             value = env_value_list(i)%s
-          end if
-          call parse_environment_assignments(value, parsed_env, env_status, env_message)
-          if (env_status /= 0) then
-             call fail_usage('invalid --env value: ' // env_message)
-             return
-          end if
-          substituted_env = substitute_environment_values(parsed_env, expanded(i)%parameters)
-          call move_alloc(substituted_env, expanded(i)%env)
        end do
     end if
 
@@ -931,11 +1177,334 @@ contains
 
   contains
 
-    subroutine fail_usage(err_message)
-      character(len=*), intent(in) :: err_message
+    function integer_text(value) result(text)
+      integer, intent(in) :: value
+      character(len=:), allocatable :: text
+      character(len=32) :: buffer
+      write(buffer, '(I0)') value
+      text = trim(buffer)
+    end function integer_text
+
+    function current_usage() result(usage)
+      character(len=:), allocatable :: usage
+      integer :: k
+
+      usage = 'hyperfart'
+      do k = 1, usage_count
+         usage = usage // ' ' // usage_tokens(k)%s
+      end do
+      usage = usage // ' <command>...'
+    end function current_usage
+
+    subroutine add_usage(token)
+      character(len=*), intent(in) :: token
+      integer :: k
+
+      do k = 1, usage_count
+         if (usage_tokens(k)%s == token) return
+      end do
+      usage_count = usage_count + 1
+      usage_tokens(usage_count)%s = token
+    end subroutine add_usage
+
+    subroutine fail_parse(msg, usage_line)
+      character(len=*), intent(in) :: msg, usage_line
+      character(len=1), parameter :: nl = achar(10)
+
       status = 2
-      message = err_message
-    end subroutine fail_usage
+      if (len(usage_line) > 0) then
+         message = 'error: ' // msg // nl // nl // 'Usage: ' // usage_line // &
+              nl // nl // "For more information, try '--help'."
+      else
+         message = 'error: ' // msg // nl // nl // &
+              "For more information, try '--help'."
+      end if
+    end subroutine fail_parse
+
+    subroutine fail_legacy_usage(msg)
+      character(len=*), intent(in) :: msg
+      status = 2
+      message = 'hyperfart: ' // msg
+    end subroutine fail_legacy_usage
+
+    subroutine fail_validation(msg)
+      character(len=*), intent(in) :: msg
+      status = 1
+      message = msg
+    end subroutine fail_validation
+
+    subroutine fail_missing_value(canonical)
+      character(len=*), intent(in) :: canonical
+      call fail_parse("a value is required for '" // canonical // &
+           "' but none was supplied", '')
+    end subroutine fail_missing_value
+
+    subroutine fail_invalid_value(canonical, bad_value, reason)
+      character(len=*), intent(in) :: canonical, bad_value, reason
+      call fail_parse("invalid value '" // bad_value // "' for '" // canonical // &
+           "': " // reason, '')
+    end subroutine fail_invalid_value
+
+    subroutine fail_repeated(canonical)
+      character(len=*), intent(in) :: canonical
+      call fail_parse("the argument '" // canonical // &
+           "' cannot be used multiple times", &
+           'hyperfart [OPTIONS] <command>...')
+    end subroutine fail_repeated
+
+    subroutine fail_conflict(first, second)
+      character(len=*), intent(in) :: first, second
+      call fail_parse("the argument '" // first // "' cannot be used with '" // &
+           second // "'", current_usage())
+    end subroutine fail_conflict
+
+    subroutine fail_flag_value(option_name_in, bad_value)
+      character(len=*), intent(in) :: option_name_in, bad_value
+      call fail_parse("unexpected value '" // bad_value // "' for '" // &
+           option_name_in // "' found; no more were expected", &
+           'hyperfart ' // option_name_in // ' <command>...')
+    end subroutine fail_flag_value
+
+    subroutine fail_multi_values(canonical, required, provided)
+      character(len=*), intent(in) :: canonical
+      integer, intent(in) :: required, provided
+
+      if (provided == 0) then
+         call fail_missing_value(canonical)
+      else if (provided == 1) then
+         call fail_parse(integer_text(required) // " values required for '" // &
+              canonical // "' but 1 was provided", &
+              'hyperfart [OPTIONS] <command>...')
+      else
+         call fail_parse(integer_text(required) // " values required for '" // &
+              canonical // "' but " // integer_text(provided) // ' were provided', &
+              'hyperfart [OPTIONS] <command>...')
+      end if
+    end subroutine fail_multi_values
+
+    subroutine fail_required_command()
+      character(len=:), allocatable :: msg
+      msg = 'the following required arguments were not provided:' // achar(10) // &
+           '  <command>...'
+      call fail_parse(msg, current_usage())
+    end subroutine fail_required_command
+
+    subroutine fail_required_scan()
+      character(len=:), allocatable :: msg, usage
+      msg = 'the following required arguments were not provided:' // achar(10) // &
+           '  --parameter-scan <VAR> <MIN> <MAX>'
+      usage = 'hyperfart --parameter-scan <VAR> <MIN> <MAX>'
+      if (usage_count > 0) usage = usage // ' ' // current_usage_tokens()
+      usage = usage // ' <command>...'
+      call fail_parse(msg, usage)
+    end subroutine fail_required_scan
+
+    function current_usage_tokens() result(tokens)
+      character(len=:), allocatable :: tokens
+      integer :: k
+      tokens = ''
+      do k = 1, usage_count
+         if (k > 1) tokens = tokens // ' '
+         tokens = tokens // usage_tokens(k)%s
+      end do
+    end function current_usage_tokens
+
+    subroutine fail_command_value()
+      call fail_parse("a value is required for '<command>...' but none was supplied", '')
+    end subroutine fail_command_value
+
+    pure function is_known_option_token(token) result(known)
+      character(len=*), intent(in) :: token
+      logical :: known
+      integer :: eq
+      character(len=:), allocatable :: name
+      character(len=1) :: first, second
+
+      known = .false.
+      if (len(token) == 0) return
+      if (token == '--') then
+         known = .true.
+         return
+      end if
+      if (len(token) >= 2 .and. token(1:2) == '--') then
+         eq = index(token, '=')
+         if (eq > 2) then
+            name = token(1:eq - 1)
+         else
+            name = token
+         end if
+         select case (name)
+         case ('--reference', '--help', '--version', '--show-output', '--runs', &
+               '--warmup', '--metrics', '--env', '--setup', '--prepare', &
+               '--conclude', '--cleanup', '--command-name', '--export-json', &
+               '--export-csv', '--export-markdown', '--ignore-failure', &
+               '--shell', '--parameter-scan', '--parameter-step-size', &
+               '--parameter-list')
+            known = .true.
+         end select
+         return
+      end if
+      first = token(1:1)
+      second = ' '
+      if (len(token) >= 2) second = token(2:2)
+      if (first == '-' .and. second /= ' ') then
+         select case (second)
+         case ('S', 'N', 'h', 'V', 'i', 'r', 'w', 'n', 'p', 's', 'C', 'c', &
+               'P', 'L', 'D')
+            known = .true.
+         end select
+      end if
+    end function is_known_option_token
+
+    subroutine fail_unexpected(token)
+      character(len=*), intent(in) :: token
+      character(len=1), parameter :: nl = achar(10)
+      character(len=:), allocatable :: suggestion, usage_line, msg
+      integer :: k
+      character(len=24), parameter :: long_names(12) = [character(len=24) :: &
+           '--runs', '--warmup', '--metrics', '--env', '--setup', '--prepare', &
+           '--conclude', '--cleanup', '--parameter-scan', '--parameter-list', &
+           '--command-name', '--export-json']
+      ! Later increments add --min-runs, --max-runs, --min-benchmarking-time,
+      ! --debug-mode, --style, --input, --output, --export-asciidoc, and
+      ! --export-orgmode to the accepted option set and help text.
+
+      suggestion = ''
+      if (len(token) > 2) then
+         if (token(1:2) == '--') then
+            do k = 1, size(long_names)
+               if (len(trim(long_names(k))) > len(token)) then
+                  if (starts_with(trim(long_names(k)), token)) then
+                     suggestion = trim(long_names(k))
+                     exit
+                  end if
+               end if
+            end do
+         end if
+      end if
+      status = 2
+      if (len(suggestion) > 0) then
+         usage_line = 'hyperfart ' // usage_token_for(suggestion) // ' <command>...'
+         msg = "unexpected argument '" // token // "' found"
+         message = 'error: ' // msg // nl // nl // 'tip: a similar argument exists: ' // &
+              "'" // suggestion // "'" // nl // nl // 'Usage: ' // usage_line // &
+              nl // nl // "For more information, try '--help'."
+      else
+         msg = "unexpected argument '" // token // "' found"
+         usage_line = 'hyperfart [OPTIONS] <command>...'
+         message = 'error: ' // msg // nl // nl // "tip: to pass '" // token // &
+              "' as a value, use '-- " // token // "'" // nl // nl // &
+              'Usage: ' // usage_line // nl // nl // &
+              "For more information, try '--help'."
+      end if
+    end subroutine fail_unexpected
+
+    subroutine next_value(canonical, attached_present, attached_value, value_out, ok)
+      character(len=*), intent(in) :: canonical, attached_value
+      logical, intent(in) :: attached_present
+      character(len=:), allocatable, intent(out) :: value_out
+      logical, intent(out) :: ok
+      character(len=:), allocatable :: next_token
+
+      ok = .false.
+      value_out = ''
+      if (attached_present) then
+         value_out = attached_value
+         ok = .true.
+         return
+      end if
+      if (i >= nargs) then
+         call fail_missing_value(canonical)
+         return
+      end if
+      next_token = args(i + 1)%s
+      if (len(next_token) > 1) then
+         if (next_token(1:1) == '-') then
+            if (is_known_option_token(next_token)) then
+               call fail_missing_value(canonical)
+            else
+               call fail_unexpected(next_token)
+            end if
+            return
+         end if
+      end if
+      i = i + 1
+      value_out = next_token
+      ok = .true.
+    end subroutine next_value
+
+    subroutine consume_multi_values(canonical, required, values_out, ok)
+      character(len=*), intent(in) :: canonical
+      integer, intent(in) :: required
+      type(string_t), allocatable, intent(out) :: values_out(:)
+      logical, intent(out) :: ok
+      integer :: available, k
+
+      ok = .false.
+      allocate(values_out(required))
+      available = nargs - i
+      if (available == 0) then
+         call fail_missing_value(canonical)
+         return
+      end if
+      if (available < required) then
+         call fail_multi_values(canonical, required, available)
+         return
+      end if
+      do k = 1, required
+         values_out(k)%s = args(i + k)%s
+      end do
+      i = i + required
+      ok = .true.
+    end subroutine consume_multi_values
+
+    subroutine parse_count_value(text, minimum, value_out, reason)
+      character(len=*), intent(in) :: text
+      integer, intent(in) :: minimum
+      integer, intent(out) :: value_out
+      character(len=:), allocatable, intent(out) :: reason
+      integer :: k, n, digit
+      integer(int64) :: acc, limit
+
+      value_out = 0
+      reason = ''
+      n = len(text)
+      if (n == 0) then
+         reason = 'cannot parse integer from empty string'
+         return
+      end if
+      k = 1
+      if (text(1:1) == '+') then
+         k = 2
+      end if
+      if (k > n) then
+         reason = 'invalid digit found in string'
+         return
+      end if
+      acc = 0_int64
+      limit = 2147483647_int64
+      do while (k <= n)
+         if (text(k:k) < '0' .or. text(k:k) > '9') then
+            reason = 'invalid digit found in string'
+            return
+         end if
+         digit = iachar(text(k:k)) - iachar('0')
+         if (acc > (limit - int(digit, int64)) / 10_int64) then
+            reason = 'number too large to fit in target type'
+            return
+         end if
+         acc = acc * 10_int64 + int(digit, int64)
+         k = k + 1
+      end do
+      value_out = int(acc)
+      if (value_out < minimum) then
+         if (minimum == 1) then
+            reason = integer_text(value_out) // ' is not in 1..18446744073709551615'
+         else
+            reason = integer_text(value_out) // ' is not in 0..18446744073709551615'
+         end if
+      end if
+    end subroutine parse_count_value
 
     subroutine assign_command_name(target, raw_name)
       type(command_t), intent(inout) :: target
@@ -971,22 +1540,18 @@ contains
       target%has_conclude = .false.
       target%has_cleanup = .false.
       allocate(target%env(0))
-      if (opts%shell_mode) then
-         if (is_blank(substituted)) then
-            call fail_usage('empty command: ' // substituted)
-            return
-         end if
-      else
+      if (.not. opts%shell_mode) then
          call tokenize(substituted, sub_tokens, tok_status, token_msg)
          if (tok_status /= 0) then
-            call fail_usage(token_msg // ': ' // substituted)
-            return
+            target%token_failed = .true.
+            target%token_error = token_msg
+            allocate(target%argv(0))
+         else if (size(sub_tokens) == 0) then
+            target%empty_command = .true.
+            allocate(target%argv(0))
+         else
+            call move_alloc(sub_tokens, target%argv)
          end if
-         if (size(sub_tokens) == 0) then
-            call fail_usage('empty command: ' // substituted)
-            return
-         end if
-         call move_alloc(sub_tokens, target%argv)
       end if
     end subroutine emit_entry
 
@@ -1007,21 +1572,25 @@ contains
          return
       end if
       if (len(shell_value) == 0 .or. is_blank(shell_value)) then
-         call fail_usage('empty shell command: ' // shell_value)
+         call fail_validation("An empty command has been specified for the " // &
+              "'--shell <command>' option")
          return
       end if
       allocate(parts(0))
       call tokenize(shell_value, parts, split_status, split_message)
       if (split_status /= 0) then
-         call fail_usage(split_message // ': ' // shell_value)
+         call fail_validation("Failed to parse '--shell <command>' expression " // &
+              'as command line: ' // split_message)
          return
       end if
       if (size(parts) == 0) then
-         call fail_usage('empty shell command: ' // shell_value)
+         call fail_validation("An empty command has been specified for the " // &
+              "'--shell <command>' option")
          return
       end if
       if (len(parts(1)%s) == 0) then
-         call fail_usage('shell command begins with an empty argument: ' // shell_value)
+         call fail_validation("An empty command has been specified for the " // &
+              "'--shell <command>' option")
          return
       end if
       allocate(opts%shell_argv(size(parts)))
@@ -1033,49 +1602,131 @@ contains
 
   end subroutine parse_cli
 
-  subroutine parse_failure_codes(text, codes, valid)
+  subroutine parse_failure_codes(text, codes, valid, reason)
     character(len=*), intent(in) :: text
     integer, allocatable, intent(out) :: codes(:)
     logical, intent(out) :: valid
-    integer :: i, j, n, count, start, value, digit
+    character(len=:), allocatable, intent(out) :: reason
+    type(string_t), allocatable :: parts(:)
+    character(len=:), allocatable :: item
+    integer :: i, j, p, start_pos, n, count, digit
+    integer(int64) :: acc, sign_value
+    logical :: negative
 
     valid = .false.
+    reason = ''
     allocate(codes(0))
     n = len(text)
-    if (n == 0) return
-    count = 1
-    start = 1
+    count = 0
+    allocate(parts(max(n + 1, 1)))
+    start_pos = 1
     do i = 1, n
        if (text(i:i) == ',') then
-          if (i == start) return
+          item = text(start_pos:i - 1)
+          call trim_whitespace(item)
           count = count + 1
-          start = i + 1
-       else if (text(i:i) < '0' .or. text(i:i) > '9') then
-          return
+          parts(count)%s = item
+          start_pos = i + 1
        end if
     end do
-    if (start > n) return
+    if (start_pos <= n) then
+       item = text(start_pos:n)
+    else
+       item = ''
+    end if
+    call trim_whitespace(item)
+    count = count + 1
+    parts(count)%s = item
     deallocate(codes)
     allocate(codes(count))
-    i = 1
-    do j = 1, count
-       value = 0
-       do while (i <= n)
-          if (text(i:i) == ',') exit
-          digit = iachar(text(i:i)) - iachar('0')
-          value = value * 10 + digit
-          if (value > 255) then
+    do p = 1, count
+       item = parts(p)%s
+       if (len(item) == 0) then
+          reason = 'cannot parse integer from empty string'
+          deallocate(codes)
+          allocate(codes(0))
+          return
+       end if
+       j = 1
+       negative = .false.
+       if (item(1:1) == '-' .or. item(1:1) == '+') then
+          negative = item(1:1) == '-'
+          j = 2
+       end if
+       if (j > len(item)) then
+          reason = 'invalid digit found in string'
+          deallocate(codes)
+          allocate(codes(0))
+          return
+       end if
+       acc = 0_int64
+       do while (j <= len(item))
+          if (item(j:j) < '0' .or. item(j:j) > '9') then
+             reason = 'invalid digit found in string'
              deallocate(codes)
              allocate(codes(0))
              return
           end if
-          i = i + 1
+          digit = iachar(item(j:j)) - iachar('0')
+          acc = acc * 10_int64 + int(digit, int64)
+          if (negative) then
+             if (acc > 2147483648_int64) then
+                reason = 'number too small to fit in target type'
+                deallocate(codes)
+                allocate(codes(0))
+                return
+             end if
+          else
+             if (acc > 2147483647_int64) then
+                reason = 'number too large to fit in target type'
+                deallocate(codes)
+                allocate(codes(0))
+                return
+             end if
+          end if
+          j = j + 1
        end do
-       codes(j) = value
-       i = i + 1
+       if (negative) then
+          sign_value = -acc
+       else
+          sign_value = acc
+       end if
+       codes(p) = int(sign_value)
     end do
     valid = .true.
   end subroutine parse_failure_codes
+
+  pure subroutine trim_whitespace(text)
+    character(len=:), allocatable, intent(inout) :: text
+    integer :: first, last
+    character(len=1) :: c
+
+    first = 1
+    last = len(text)
+    do while (first <= last)
+       c = text(first:first)
+       if (c == ' ' .or. c == achar(9) .or. c == achar(10) .or. &
+           c == achar(11) .or. c == achar(12) .or. c == achar(13)) then
+          first = first + 1
+       else
+          exit
+       end if
+    end do
+    do while (last >= first)
+       c = text(last:last)
+       if (c == ' ' .or. c == achar(9) .or. c == achar(10) .or. &
+           c == achar(11) .or. c == achar(12) .or. c == achar(13)) then
+          last = last - 1
+       else
+          exit
+       end if
+    end do
+    if (first > last) then
+       text = ''
+    else
+       text = text(first:last)
+    end if
+  end subroutine trim_whitespace
 
   subroutine parse_integer(text, value, ios)
     character(len=*), intent(in) :: text
@@ -1115,55 +1766,135 @@ contains
     ios = 0
   end subroutine parse_integer
 
-  pure function option_value(arg, prefix) result(value)
-    character(len=*), intent(in) :: arg, prefix
-    character(len=:), allocatable :: value
-
-    if (len(arg) <= len(prefix)) then
-       value = ''
-    else
-       value = arg(len(prefix) + 1:)
-    end if
-  end function option_value
-
   function usage_text() result(text)
     character(len=:), allocatable :: text
+    character(len=:), allocatable :: nl, ell
 
-    text = 'Usage: hyperfart [OPTIONS] COMMAND...' // new_line('a') // &
-           'Benchmark commands by direct exec or through a shell.' // new_line('a') // &
-           new_line('a') // &
-           'Options:' // new_line('a') // &
-           '  -r, --runs N          number of recorded runs (default: 10, N >= 1)' // new_line('a') // &
-           '  -w, --warmup N        unrecorded warmup runs (default: 0)' // new_line('a') // &
-           '  -n, --command-name NAME  name for a command (repeatable)' // new_line('a') // &
-           '  -p, --prepare CMD     shell command to run before each warmup and recorded run' // new_line('a') // &
-           '  -s, --setup CMD       shell command to run once before warmup for each command' // new_line('a') // &
-           '  -C, --conclude CMD    shell command to run after each warmup and recorded run' // new_line('a') // &
-           '  -c, --cleanup CMD     shell command to run once after all runs for each command' // new_line('a') // &
-           '      --env VALUE       environment assignments for command and prepare children' // new_line('a') // &
-           '  -i, --ignore-failure[=MODE]  ignore non-zero exits (all-non-zero or code list)' // new_line('a') // &
-           '      --show-output     inherit child stdout and stderr' // new_line('a') // &
-           '      --metrics LIST    metrics to report/export: default, time, all, or metric[:unit] names' // new_line('a') // &
-           '                        (default: time_wall_clock,memory_peak_resident)' // new_line('a') // &
-           '  -P, --parameter-scan VAR MIN MAX  scan VAR from MIN to MAX' // new_line('a') // &
-           '  -D, --parameter-step-size DELTA   step size for --parameter-scan' // new_line('a') // &
-           '  -L, --parameter-list VAR VALUES   comma-separated values for {VAR}' // new_line('a') // &
-           '  -S, --shell=default   run commands through the default shell (sh)' // new_line('a') // &
-           '  -N, --shell=none      run commands directly without a shell (default)' // new_line('a') // &
-           '      --shell SHELL     run commands through SHELL (name, path, or command line)' // new_line('a') // &
-           '      --help            show this help and exit' // new_line('a') // &
-           '      --version         show version and exit' // new_line('a') // &
-           '      --export-json FILE      write JSON export to FILE' // new_line('a') // &
-           '      --export-csv FILE       write CSV export to FILE' // new_line('a') // &
-           '      --export-markdown FILE  write Markdown export to FILE' // new_line('a') // &
-           new_line('a') // &
-           'By default each COMMAND argument is split into argv with shell-like quoting:' // new_line('a') // &
-           'whitespace separates words, single quotes and double quotes group text,' // new_line('a') // &
-           'and backslash escapes the next character. No shell is invoked.' // new_line('a') // &
-           'Long options with a single value accept --option=value; short options and' // new_line('a') // &
-           'parameter-scan, parameter-step-size, and parameter-list require separate values.' // new_line('a') // &
-           'In shell mode the raw COMMAND text is passed to <shell> -c; shell quoting and' // new_line('a') // &
-           'operators are interpreted by the selected shell.'
+    nl = achar(10)
+    ell = ellipsis_text()
+    ! Increment 3a lists only accepted options. Later increments add the
+    ! remaining reference options in their reference positions: -m/--min-runs
+    ! and -M/--max-runs after --warmup; --style, --export-asciidoc,
+    ! --export-orgmode, --output, and --input around the export and stream
+    ! options; --min-benchmarking-time and --debug-mode remain hidden.
+
+    text = 'A command-line benchmarking tool.' // nl // nl // &
+         'Usage: hyperfart [OPTIONS] <command>...' // nl // nl // &
+         'Arguments:' // nl // &
+         '  <command>...' // nl // &
+         '          The command to benchmark. This can be the name of an executable, a command' // nl // &
+         '          line like "grep -i todo" or a shell command like "sleep 0.5 && echo test".' // nl // &
+         '          The latter requires a shell, which can be enabled via ''-S'' or' // nl // &
+         '          ''--shell=...''. If multiple commands are given, hyperfart will show a' // nl // &
+         '          comparison with the first command as the reference.' // nl // nl // &
+         'Options:' // nl // &
+         '      --metrics <PRESET|METRIC[:UNIT],' // ell // '>' // nl // &
+         '          Performance metrics to measure, in order.' // nl // nl // &
+         '          This is either a preset name, or a comma-separated list of metrics with' // nl // &
+         '          optional units. CSV exports all selected metrics; markup exports use the' // nl // &
+         '          first metric. JSON always includes all collected metrics.' // nl // nl // &
+         '          Presets (use one on its own):' // nl // &
+         '            default  Wall-clock time and peak RSS' // nl // &
+         '            time     Wall-clock, CPU, user, and system time' // nl // &
+         '            all      All available metrics' // nl // nl // &
+         '          Presets use automatic units.' // nl // nl // &
+         '          Metrics and optional units:' // nl // &
+         '            Time: time_wall_clock, time_cpu, time_user, time_system' // nl // &
+         '              Units: ns, us, ms, s, min, h' // nl // &
+         '            Memory: memory_peak_resident' // nl // &
+         '              Units: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB' // nl // nl // &
+         '          Examples:' // nl // &
+         '            --metrics time_cpu,time_user' // nl // &
+         '            --metrics memory_peak_resident:MiB,time_wall_clock:ms' // nl // &
+         '            --metrics time' // nl // &
+         '  -w, --warmup <NUM>' // nl // &
+         '          Perform NUM warmup runs before the actual benchmark. This can be used to' // nl // &
+         '          fill (disk) caches for I/O-heavy programs.' // nl // &
+         '  -r, --runs <NUM>' // nl // &
+         '          Perform exactly NUM runs for each command.' // nl // &
+         '      --env <ASSIGNMENTS>' // nl // &
+         '          Set environment variables for benchmark commands and their respective' // nl // &
+         '          setup, prepare, conclude, and cleanup commands. Assignments are' // nl // &
+         '          space-separated and support shell-style quoting, but no shell expansion:' // nl // nl // &
+         '            hyperfart \' // nl // &
+         '              --env ''OMP_NUM_THREADS=8 CFLAGS="-O3 -march=native"'' \' // nl // &
+         '              ''my_command''' // nl // nl // &
+         '          Specify once for all commands or once per benchmark command:' // nl // nl // &
+         '            hyperfart \' // nl // &
+         '              --env ''OMP_NUM_THREADS=8'' ''./benchmark-cpp'' \' // nl // &
+         '              --env ''RAYON_NUM_THREADS=8'' ''./benchmark-rust''' // nl // nl // &
+         '          Use an empty --env='''' for no overrides. Values can contain parameter' // nl // &
+         '          placeholders. For example, the following benchmarks ''my_command'' with' // nl // &
+         '          OMP_NUM_THREADS ranging from 1 to 8:' // nl // nl // &
+         '            hyperfart -P threads 1 8 \' // nl // &
+         '              --env ''OMP_NUM_THREADS={threads}'' ''my_command''' // nl // &
+         '  -s, --setup <CMD>' // nl // &
+         '          Execute CMD before each set of benchmark runs. This is useful for' // nl // &
+         '          compiling your software with the provided parameters, or to do any other' // nl // &
+         '          work that should happen once before a series of benchmark runs, not every' // nl // &
+         '          time as would happen with the --prepare option.' // nl // &
+         '  -p, --prepare <CMD>' // nl // &
+         '          Execute CMD before each benchmark run. This is useful for clearing disk' // nl // &
+         '          caches, for example. The --prepare option can be specified once for all' // nl // &
+         '          commands or multiple times, once for each command.' // nl // &
+         '  -C, --conclude <CMD>' // nl // &
+         '          Execute CMD after each benchmark run. This is useful for killing' // nl // &
+         '          long-running processes started (e.g. a web server started in --prepare).' // nl // &
+         '          The --conclude option can be specified once for all commands or multiple' // nl // &
+         '          times, once for each command.' // nl // &
+         '  -c, --cleanup <CMD>' // nl // &
+         '          Execute CMD after the completion of all benchmarking runs for each' // nl // &
+         '          individual command to be benchmarked. This is useful if the commands to' // nl // &
+         '          be benchmarked produce artifacts that need to be cleaned up.' // nl // &
+         '  -P, --parameter-scan <VAR> <MIN> <MAX>' // nl // &
+         '          Perform benchmark runs for each value in the range MIN..MAX. Replaces the' // nl // &
+         '          string ''{VAR}'' in each command by the current parameter value.' // nl // &
+         '  -D, --parameter-step-size <DELTA>' // nl // &
+         '          This argument requires --parameter-scan to be specified as well.' // nl // &
+         '          Traverse the range MIN..MAX in steps of DELTA, which must be positive.' // nl // &
+         '  -L, --parameter-list <VAR> <VALUES>' // nl // &
+         '          Perform benchmark runs for each value in the comma-separated list VALUES.' // nl // &
+         '          Replaces the string ''{VAR}'' in each command by the current parameter' // nl // &
+         '          value. The option can be specified multiple times to run benchmarks for' // nl // &
+         '          all possible parameter combinations.' // nl // &
+         '      --shell <SHELL>' // nl // &
+         '          Set the shell to use for executing benchmarked commands, including warmup' // nl // &
+         '          runs (default: none). This can be the name or the path to the shell' // nl // &
+         '          executable, or a full command line like "bash --norc". It can also be set' // nl // &
+         '          to "default" to explicitly select the platform shell or "none" to disable' // nl // &
+         '          the shell. Setup, prepare, conclude, and cleanup commands always use a' // nl // &
+         '          shell: the selected shell, or the platform shell when this option is' // nl // &
+         '          omitted or set to "none".' // nl // &
+         '  -S' // nl // &
+         '          An alias for ''--shell=default'' (sh on Unix).' // nl // &
+         '  -N' // nl // &
+         '          An alias for ''--shell=none''.' // nl // &
+         '  -i, --ignore-failure[=<MODE>]' // nl // &
+         '          Ignore failures of the benchmarked programs. Without a value or with' // nl // &
+         '          ''all-non-zero'', all non-zero exit codes are ignored. You can also provide' // nl // &
+         '          a comma-separated list of exit codes to ignore (e.g., --ignore-failure=1,2).' // nl // &
+         '      --export-csv <FILE>' // nl // &
+         '          Export summary statistics for all selected metrics as CSV to the given' // nl // &
+         '          FILE. Column names are prefixed with the metric name. Use the explicitly' // nl // &
+         '          selected units, or base units when unspecified.' // nl // &
+         '      --export-json <FILE>' // nl // &
+         '          Export all collected metrics and individual runs as JSON to the given FILE.' // nl // &
+         '          Values always use base units (seconds, bytes, counts).' // nl // &
+         '      --export-markdown <FILE>' // nl // &
+         '          Export the primary metric summary statistics as a Markdown table to the' // nl // &
+         '          given FILE. The unit can be set with --metrics METRIC:UNIT.' // nl // &
+         '      --show-output' // nl // &
+         '          Print the stdout and stderr of the benchmark instead of suppressing it.' // nl // &
+         '          This will increase the time it takes for benchmarks to run, so it should' // nl // &
+         '          only be used for debugging purposes or when trying to benchmark output' // nl // &
+         '          speed.' // nl // &
+         '  -n, --command-name <NAME>' // nl // &
+         '          Give a meaningful name to a command. This can be specified multiple times' // nl // &
+         '          if several commands are benchmarked.' // nl // &
+         '  -h, --help' // nl // &
+         '          Print help' // nl // &
+         '  -V, --version' // nl // &
+         '          Print version' // nl
   end function usage_text
 
 end module cli_mod

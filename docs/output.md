@@ -73,15 +73,19 @@ report-only and do not add fields to exports.
 `--export-json FILE`, `--export-csv FILE`, and `--export-markdown FILE` write
 results after all commands finish successfully. Each also accepts the long
 equals form, for example `--export-json=FILE`. Different export options may be
-given together, but each option may appear only once. A missing or empty value,
-or `-` for stdout, is a usage error. Export files are overwritten (truncated).
-An open, write, or close failure prints `hyperfart: cannot write export file
-"<path>" (iostat=<n>)` on stderr and exits 1. Exports are written in JSON, CSV,
-then Markdown order before the report; a failure writing a later export can leave
-earlier exports written. A failing command exits before any export file is
-created or modified, unless the failure is accepted by `--ignore-failure`.
-Ignored failures are exported with their actual exit code or `null` for a
-signal. No export is written to standard output.
+given together, but each option may appear only once. A missing value, or `-`
+for stdout, is a usage error. An empty path is accepted at parse time and fails
+before benchmarking with exit 1 and the reference create diagnostic. Export
+files are overwritten (truncated). An open failure prints `Error: Could not
+create export file '<path>': <system error> (os error <n>)`; a write or close
+failure prints `Error: Failed to export results to '<path>': <system error> (os
+error <n>)`. Both exit 1. Exports are written in JSON, CSV, then Markdown order
+before the report; a failure writing a later export can leave earlier exports
+written. A failing command exits before any export file is created or modified,
+unless the failure is accepted by `--ignore-failure`. Ignored failures are
+exported with their actual exit code; a signal termination exports `128 +
+signal` (for example `137` for SIGKILL and `143` for SIGTERM). No export is
+written to standard output.
 
 `metadata.start_time` records the session start, captured after option parsing
 and the shell-syntax guard and before shell calibration or any benchmark run;
@@ -107,9 +111,10 @@ canonical seconds and bytes. Each result contains:
   substituted command name differs from the command line.
 - `measurements`, one entry per recorded run in order. Each has
   `time_wall_clock`, `time_cpu`, `time_user`, `time_system`, and
-  `memory_peak_resident` in that order, plus `exit_code` (or `null` for a
-  signal). Time metrics are `{value: seconds, unit: "second"}` and memory is
-  `{value: bytes, unit: "byte"}`.
+  `memory_peak_resident` in that order, plus `exit_code`. Exit codes are
+  numeric; a signal termination records `128 + signal`, matching hyperfine
+  2.0.0 (`src/util/exit_code.rs`). Time metrics are `{value: seconds, unit:
+  "second"}` and memory is `{value: bytes, unit: "byte"}`.
 - `parameters` when non-empty, an object with sorted parameter names and
   `{"value": "<string>"}` for each.
 - `summary`, containing the same five metrics in the same order, each with

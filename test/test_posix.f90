@@ -105,10 +105,12 @@ program test_posix
   call check_true(.not. exited, 'wait status for signal 9: not exited')
   call check_true(signaled, 'wait status for signal 9: signaled')
   call check_int(term_signal, 9, 'wait status for signal 9: signal 9')
+  call check_int(exit_code, 137, 'wait status for signal 9: exit code 128 + 9')
 
   call decode_wait_status(int(9 + 128, c_int), exited, exit_code, signaled, term_signal)
   call check_true(signaled, 'wait status with core dump bit: signaled')
   call check_int(term_signal, 9, 'wait status with core dump bit: signal 9')
+  call check_int(exit_code, 137, 'wait status with core dump bit: exit code 128 + 9')
 
   call decode_wait_status(127_c_int, exited, exit_code, signaled, term_signal)
   call check_true(.not. exited .and. .not. signaled, &
@@ -155,8 +157,8 @@ program test_posix
   call run_prepared_command(prepared, spawn_status, message)
   call check_int(spawn_status, 1, 'prepared nonexistent command reports failure')
   call check_true(len(message) > 0, 'prepared nonexistent command has diagnostic message')
-  call check_true(index(message, 'errno') > 0, &
-                  'prepared nonexistent command message includes errno')
+  call check_true(index(message, 'No such file or directory (os error 2)') > 0, &
+                  'prepared nonexistent command message includes os error')
   call release_command(prepared)
 
   call tokenize('true', tokens, spawn_status, message)
@@ -205,7 +207,7 @@ program test_posix
   call run_prepared_command(prepared, spawn_status, message, child_exit_code, child_valid)
   call check_int(spawn_status, 1, 'child status signal: status 1')
   call check_true(child_valid, 'child status signal: valid')
-  call check_int(child_exit_code, -1, 'child status signal: exit code -1')
+  call check_int(child_exit_code, 143, 'child status signal: exit code 143')
   call release_command(prepared)
 
   call tokenize('/nonexistent-hyperfart-command', tokens, spawn_status, message)

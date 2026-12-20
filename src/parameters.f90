@@ -226,23 +226,23 @@ contains
     message = ''
     if (finish < start) then
        status = 1
-       message = 'empty parameter range'
+       message = 'Empty parameter range'
        return
     end if
     if (step == 0_int64) then
        status = 1
-       message = 'zero parameter step size'
+       message = 'Zero is not a valid parameter step'
        return
     end if
     if (step < 0_int64) then
        status = 1
-       message = 'parameter step size must be positive'
+       message = 'Parameter step size must be positive'
        return
     end if
     call bounded_range_count(start, finish, step, count, too_large)
     if (too_large) then
        status = 1
-       message = 'parameter range is too large'
+       message = 'Parameter range is too large'
        return
     end if
     deallocate(values)
@@ -254,28 +254,64 @@ contains
     end do
   end subroutine generate_integer_range
 
-  pure subroutine generate_decimal_range(min_text, max_text, step_text, values, status, message)
+  pure subroutine generate_decimal_range(min_text, max_text, step_text, values, status, &
+                                        message, step_missing)
     character(len=*), intent(in) :: min_text, max_text, step_text
     type(string_t), allocatable, intent(out) :: values(:)
     integer, intent(out) :: status
     character(len=:), allocatable, intent(out) :: message
-    logical :: negative(3), ok(3), too_large
+    logical, intent(in), optional :: step_missing
+    logical :: negative(3), ok(3), too_large, missing_step
     integer(int64) :: int_parts(3), frac_parts(3), scaled(3), scale, current
     integer :: frac_lens(3), frac_max, i, count, k
+    character(len=:), allocatable :: reason1, reason2, reason3, step_required_message
 
     allocate(values(0))
     status = 0
     message = ''
+    reason1 = ''
+    reason2 = ''
+    reason3 = ''
+    missing_step = .false.
+    if (present(step_missing)) missing_step = step_missing
+    step_required_message = 'A step size is required when the range bounds are ' // &
+         'floating point numbers. The step size can be specified with the ' // &
+         "'-D/--parameter-step-size <DELTA>' parameter"
 
     call parse_decimal_text(min_text, negative(1), int_parts(1), frac_parts(1), &
-                            frac_lens(1), ok(1))
+                            frac_lens(1), ok(1), reason1)
     call parse_decimal_text(max_text, negative(2), int_parts(2), frac_parts(2), &
-                            frac_lens(2), ok(2))
+                            frac_lens(2), ok(2), reason2)
+    if (missing_step) then
+       if (.not. (ok(1) .and. ok(2))) then
+          status = 1
+          if (.not. ok(1)) then
+             message = 'Error while parsing parameter scan arguments ' // &
+                  '(Invalid decimal: ' // reason1 // ')'
+          else
+             message = 'Error while parsing parameter scan arguments ' // &
+                  '(Invalid decimal: ' // reason2 // ')'
+          end if
+          return
+       end if
+       status = 1
+       message = step_required_message
+       return
+    end if
     call parse_decimal_text(step_text, negative(3), int_parts(3), frac_parts(3), &
-                            frac_lens(3), ok(3))
+                            frac_lens(3), ok(3), reason3)
     if (.not. (ok(1) .and. ok(2) .and. ok(3))) then
        status = 1
-       message = 'malformed decimal parameter value'
+       if (.not. ok(1)) then
+          message = 'Error while parsing parameter scan arguments ' // &
+               '(Invalid decimal: ' // reason1 // ')'
+       else if (.not. ok(2)) then
+          message = 'Error while parsing parameter scan arguments ' // &
+               '(Invalid decimal: ' // reason2 // ')'
+       else
+          message = 'Error while parsing parameter scan arguments ' // &
+               '(Invalid decimal: ' // reason3 // ')'
+       end if
        return
     end if
 
@@ -298,23 +334,23 @@ contains
 
     if (scaled(2) < scaled(1)) then
        status = 1
-       message = 'empty parameter range'
+       message = 'Empty parameter range'
        return
     end if
     if (scaled(3) == 0_int64) then
        status = 1
-       message = 'zero parameter step size'
+       message = 'Zero is not a valid parameter step'
        return
     end if
     if (scaled(3) < 0_int64) then
        status = 1
-       message = 'parameter step size must be positive'
+       message = 'Parameter step size must be positive'
        return
     end if
     call bounded_range_count(scaled(1), scaled(2), scaled(3), count, too_large)
     if (too_large) then
        status = 1
-       message = 'parameter range is too large'
+       message = 'Parameter range is too large'
        return
     end if
     scale = ten_pow(frac_max)
@@ -351,55 +387,83 @@ contains
     end do
   end subroutine bounded_range_count
 
-  pure subroutine parse_decimal_text(text, negative, int_value, frac_value, frac_len, valid)
+  pure subroutine parse_decimal_text(text, negative, int_value, frac_value, frac_len, &
+                                      valid, reason)
     character(len=*), intent(in) :: text
     logical, intent(out) :: negative, valid
     integer(int64), intent(out) :: int_value, frac_value
     integer, intent(out) :: frac_len
+    character(len=:), allocatable, intent(out) :: reason
     integer :: i, n, digit, int_digits
     logical :: in_fraction
 
     negative = .false.
     valid = .false.
+    reason = ''
     int_value = 0_int64
     frac_value = 0_int64
     frac_len = 0
     int_digits = 0
     n = len(text)
-    if (n == 0) return
+    if (n == 0) then
+       reason = 'empty'
+       return
+    end if
     i = 1
     if (text(1:1) == '+' .or. text(1:1) == '-') then
        negative = text(1:1) == '-'
        i = 2
     end if
-    if (i > n) return
+    if (i > n) then
+       reason = 'empty'
+       return
+    end if
     in_fraction = .false.
     do while (i <= n)
-       if (text(i:i) == '.' .and. .not. in_fraction) then
+       if (text(i:i) == '.') then
+          if (in_fraction) then
+             reason = 'two decimal points'
+             return
+          end if
           in_fraction = .true.
           i = i + 1
           cycle
        end if
-       if (text(i:i) < '0' .or. text(i:i) > '9') return
-        digit = iachar(text(i:i)) - iachar('0')
-        if (.not. in_fraction) then
-           ! Keep a negative integer part negative so INT64_MIN is representable.
-           if (negative) then
-              if (int_value < (-huge(1_int64) - 1_int64 + int(digit, int64)) / 10_int64) return
-              int_value = int_value * 10_int64 - int(digit, int64)
-           else
-              if (int_value > (huge(1_int64) - int(digit, int64)) / 10_int64) return
-              int_value = int_value * 10_int64 + int(digit, int64)
-           end if
+       if (text(i:i) < '0' .or. text(i:i) > '9') then
+          reason = 'unknown character'
+          return
+       end if
+       digit = iachar(text(i:i)) - iachar('0')
+       if (.not. in_fraction) then
+          ! Keep a negative integer part negative so INT64_MIN is representable.
+          if (negative) then
+             if (int_value < (-huge(1_int64) - 1_int64 + int(digit, int64)) / 10_int64) then
+                reason = 'number too large'
+                return
+             end if
+             int_value = int_value * 10_int64 - int(digit, int64)
+          else
+             if (int_value > (huge(1_int64) - int(digit, int64)) / 10_int64) then
+                reason = 'number too large'
+                return
+             end if
+             int_value = int_value * 10_int64 + int(digit, int64)
+          end if
           int_digits = int_digits + 1
        else
-          if (frac_value > (huge(1_int64) - int(digit, int64)) / 10_int64) return
+          if (frac_value > (huge(1_int64) - int(digit, int64)) / 10_int64) then
+             reason = 'number too large'
+             return
+          end if
           frac_value = frac_value * 10_int64 + int(digit, int64)
           frac_len = frac_len + 1
        end if
        i = i + 1
     end do
-    if (int_digits == 0 .and. frac_len == 0) return
+    if (int_digits == 0 .and. frac_len == 0) then
+       reason = 'empty'
+       return
+    end if
     valid = .true.
   end subroutine parse_decimal_text
 

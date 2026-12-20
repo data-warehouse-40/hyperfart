@@ -5,43 +5,52 @@ hyperfart [OPTIONS] COMMAND...
 ```
 
 Each positional argument is one command. Commands run sequentially in expanded
-order; each command completes its warmup runs before its recorded runs. A
-command beginning with `-` is parsed as an option; `--` is not implemented.
+order; each command completes its warmup runs before its recorded runs. `--`
+ends option parsing, so commands beginning with `-` can follow it.
+
+CLI parsing follows hyperfine 2.0.0 (commit
+`c5161524980522320c7d3425e714cc0965a869a5`) for the options implemented here.
+Parse, syntax, missing-value, repeated-option, and conflict errors exit 2 with
+an `error:` diagnostic and a usage line. Post-parse validation, shell parsing,
+parameter, environment, metrics, export-path, guard, and runtime errors exit 1
+with an `Error:` diagnostic. Diagnostics use `hyperfart` as the program name.
+Options implemented by later increments are still rejected.
 
 ## Options
 
-- `-r N`, `--runs N`, `--runs=N`: recorded runs, default 10; N must be at
-  least 1.
-- `-w N`, `--warmup N`, `--warmup=N`: unrecorded warmup runs, default 0; N
-  must be non-negative.
-- `-n NAME`, `--command-name NAME`, `--command-name=NAME`: repeatable
-  benchmark name. NAME may be empty and may contain parameter placeholders.
-  With parameter options, one name applies to every expanded benchmark, or
-  the name count must equal the expanded count. Without parameter options,
-  names apply to positional commands in order; later commands remain unnamed.
-  More names than commands or an invalid expanded count is a usage error.
-  The display name is the substituted name, or the substituted command if no
-  name was given, followed by any unused-parameter suffix. See
+- `-r N`, `--runs N`, `--runs=N`, `-rN`, `-r=N`: recorded runs, default 10; N
+  must be at least 1. Repeating the option is a parse error.
+- `-w N`, `--warmup N`, `--warmup=N`, `-wN`, `-w=N`: unrecorded warmup runs,
+  default 0; N must be non-negative. Repeating the option is a parse error.
+- `-n NAME`, `--command-name NAME`, `--command-name=NAME`, `-nNAME`,
+  `-n=NAME`: repeatable benchmark name. NAME may be empty and may contain
+  parameter placeholders. With parameter options, one name applies to every
+  expanded benchmark, or the name count must equal the expanded count. Without
+  parameter options, names apply to positional commands in order; later
+  commands remain unnamed. More names than commands or an invalid expanded
+  count exits 1. The display name is the substituted name, or the substituted
+  command if no name was given, followed by any unused-parameter suffix. See
   [output](output.md) for how names appear in each format.
-- `-p CMD`, `--prepare CMD`, `--prepare=CMD`: run a non-empty shell command
-  before each warmup and recorded run, outside the timer bracket. Repeatable;
-  supply one value or one per expanded benchmark. Failure prints
-  `hyperfart: preparation command '<substituted text>' failed: <reason>` on
-  stderr and exits 1 without a report or export.
-- `-s CMD`, `--setup CMD`, `--setup=CMD`: run one non-empty shell command once
-  per expanded benchmark, before warmup and prepare. Repeating the option is a
-  usage error. Failure prints `hyperfart: setup command '<substituted text>'
-  failed: <reason>` and exits 1 without a report or export.
-- `-C CMD`, `--conclude CMD`, `--conclude=CMD`: run a non-empty shell command
-  after each warmup and recorded run, outside the timer bracket. Repeatable;
-  supply one value or one per expanded benchmark. Failure prints `hyperfart:
-  conclusion command '<substituted text>' failed: <reason>` and exits 1 without
-  a report or export.
-- `-c CMD`, `--cleanup CMD`, `--cleanup=CMD`: run one non-empty shell command
-  once per expanded benchmark after recorded runs and before restoring the
-  environment or writing output. Repeating the option is a usage error.
-  Failure prints `hyperfart: cleanup command '<substituted text>' failed:
-  <reason>` and exits 1 without a report or export.
+- `-p CMD`, `--prepare CMD`, `--prepare=CMD`, `-pCMD`, `-p=CMD`: run a shell
+  command before each warmup and recorded run, outside the timer bracket.
+  Repeatable; supply one value or one per expanded benchmark. Failure stops with
+  exit 1 and the reference `The preparation command failed: ...` diagnostic,
+  without a report or export.
+- `-s CMD`, `--setup CMD`, `--setup=CMD`, `-sCMD`, `-s=CMD`: run one shell
+  command once per expanded benchmark, before warmup and prepare.
+  Repeating the option is a parse error. Failure exits 1 with the reference
+  `The setup command failed: ...` diagnostic, without a report or export.
+- `-C CMD`, `--conclude CMD`, `--conclude=CMD`, `-CCMD`, `-C=CMD`: run a shell
+  command after each warmup and recorded run, outside the timer bracket.
+  Repeatable; supply one value or one per expanded benchmark. Failure exits 1
+  with the reference `The conclusion command failed: ...` diagnostic, without a
+  report or export.
+- `-c CMD`, `--cleanup CMD`, `--cleanup=CMD`, `-cCMD`, `-c=CMD`: run one shell
+  command once per expanded benchmark after recorded runs and before restoring
+  the environment. Repeating the option is a parse error.
+  Failure exits 1 with the reference `The cleanup command failed: ...`
+  diagnostic, without a report; export timing still follows the current
+  hyperfart success-only write policy.
 - `--env VALUE`, `--env=VALUE`: repeatable environment overrides. Each value is
   split into words using direct-command quoting; each word splits at its first
   `=` into `NAME=VALUE`. NAME must match `[A-Za-z_][A-Za-z0-9_]*`; VALUE may be
@@ -49,64 +58,92 @@ command beginning with `-` is parsed as an option; `--` is not implemented.
   assignment. Supply one occurrence for all expanded benchmarks or one per
   expanded benchmark. Parameter placeholders in values are substituted without
   rescanning. `--env ''` and `--env=` apply no overrides. Invalid assignments,
-  missing values, invalid names, and count mismatches are usage errors.
+  missing values, invalid names, and count mismatches exit 1 with the reference
+  diagnostics.
 - `-i`, `--ignore-failure`, `--ignore-failure=MODE`, `-i=MODE`: accept failing
-  benchmark runs. With no value or with `all-non-zero`, non-zero exit codes and
-  signal terminations are ignored. MODE may instead be a comma-separated list
-  of decimal exit codes in 0..255, without spaces or empty elements, for example
-  `--ignore-failure=1,2`; signals still fail with a specific-code list. The
-  option may appear once. Invalid modes and repeats are usage errors. Only the
-  equals form carries a mode; a separate token is treated as a command. Spawn
-  and wait errors and lifecycle command failures are never ignored. Ignored
-  recorded failures remain in measurements and produce one stderr warning per
-  command: `hyperfart: warning: ignored <K> failing run for command '<display
-  text>'`, with `failing runs` for K other than 1. JSON records the actual exit
-  code or `null` for a signal. The warning does not change the exit status.
+  benchmark runs. With no value, with an empty value (`--ignore-failure=`,
+  `-i=`), or with `all-non-zero`, non-zero exit codes and signal terminations
+  are ignored. MODE may instead be a comma-separated list of decimal integers;
+  whitespace around each code is trimmed, and codes outside 0..255 are parsed
+  as 32-bit signed integers. Signals count as their shell-style code
+  `128 + signal`, so a listed specific code such as `137` accepts SIGKILL. The
+  option may appear once; repeats are parse errors. Only the equals form carries
+  a mode; a separate token after `-i` is treated as a command. Invalid modes
+  exit 1 with `Could not read numeric integer argument to '--ignore-failure':
+  <reason>`. Spawn and wait errors and lifecycle command failures are never
+  ignored. Ignored recorded failures remain in measurements and produce the
+  existing hyperfart warning per command:
+  `hyperfart: warning: ignored <K> failing run for command '<display text>'`,
+  with `failing runs` for K other than 1. JSON records the actual exit code, or
+  `128 + signal` for a signal. The warning does not change the exit status.
 - `--show-output`: inherit child stdout and stderr instead of suppressing them.
-  The flag is repeatable; the equals form is rejected.
+  Repeating the flag is a parse error; the equals form is rejected.
 - `--metrics LIST`, `--metrics=LIST`: select metrics for the report, CSV, and
   Markdown. Presets are `default` (wall clock and memory), `time` (wall clock,
   CPU, user, system), and `all` (the four time metrics and memory). Otherwise
   supply a comma-separated list of `metric` or `metric:unit` elements. The
-  supported names are `time_wall_clock`, `time_cpu`, `time_user`,
+  implemented names are `time_wall_clock`, `time_cpu`, `time_user`,
   `time_system`, and `memory_peak_resident`. Order is preserved and the first
-  metric is primary. Units are listed in [output](output.md#units). Unknown or
-  duplicate metrics, mismatched or empty units, empty elements, presets with
-  units or combined with other selections, missing or empty values, and a
-  repeated `--metrics` option are usage errors. The diagnostic names the
-  allowed metrics.
+  metric is primary. Units are listed in [output](output.md#units). Unknown
+  names, duplicate metrics, invalid or mismatched units, presets with units or
+  combined with other selections, and empty values exit 1 with the reference
+  `Unknown metric`/`Unit ...`/`Metric ... was selected more than once`
+  diagnostics. Hardware-counter names remain rejected until the metrics
+  increment. A missing value or repeated `--metrics` exits 2.
 - `-P VAR MIN MAX`, `--parameter-scan VAR MIN MAX`: scan the inclusive range,
-  replacing `{VAR}` in command and lifecycle text. Integer scan applies when
-  MIN, MAX, and step (default 1) parse as base-10 integers; otherwise a decimal
-  scan requires `-D`. Empty ranges, non-positive steps, more than 100000 values,
-  and malformed numbers are rejected. Only one scan is allowed.
-- `-D DELTA`, `--parameter-step-size DELTA`: positive scan step; requires `-P`,
-  conflicts with `-L`, and may appear once.
+  replacing `{VAR}` in command and lifecycle text. Parameter options take
+  separate values; attached or equals forms produce the reference clap
+  multi-value error with exit 2. Integer scan applies when MIN, MAX, and step
+  (default 1) parse as base-10 integers; otherwise a decimal scan requires `-D`.
+  VAR may be empty, in which case unused-value display uses the `( = value)`
+  suffix. Empty ranges, non-positive steps, more than 100000 values, malformed
+  numbers, and numeric range errors exit 1 with the reference diagnostics.
+  Scan output values preserve the input decimal scale. Only one scan is allowed;
+  conflicts and `-D` without `-P` are parse errors with exit 2. A decimal scan
+  without `-D` exits 1 with the reference step-size diagnostic.
+- `-D DELTA`, `--parameter-step-size DELTA`, `--parameter-step-size=DELTA`,
+  `-DDELTA`, `-D=DELTA`: positive scan step; requires `-P`, conflicts with `-L`,
+  and may appear once. Empty, malformed, zero, and negative steps given as an
+  attached or equals value (for example `-D=-1` or `-D-1`) exit 1 with the
+  reference parameter diagnostics; a separate negative token such as `-D -1`
+  is a parse error with exit 2 because the leading `-` starts an option.
 - `-L VAR VALUES`, `--parameter-list VAR VALUES`: comma-separated values for
   `{VAR}`; repeat for a Cartesian product. `\,` becomes a comma, `\\` becomes
-  a backslash, and other backslash pairs keep both characters. Empty tokens
-  are allowed. Duplicate or empty variable names are usage errors. Conflicts
-  with `-P` and `-D`.
+  a backslash, and other backslash pairs keep both characters. Empty tokens and
+  empty variable names are accepted. Repeating a non-empty or empty variable
+  name exits 1 with `Error: Duplicate parameter names: <names>`. Conflicts with
+  `-P` and `-D` are parse errors with exit 2.
 - `-S`, `--shell=default`: run through `sh` resolved via `PATH`.
 - `-N`, `--shell=none`: run directly without a shell; this is the default.
 - `--shell SHELL`, `--shell=SHELL`: use a custom shell command line, split with
   the same quoting as direct commands. `default` selects `sh`, and `none`
-  selects direct execution. Missing, empty, whitespace-only, and empty first
-  token values are usage errors. More than one shell selector, including
-  repeated copies, is a usage error.
-- `--help`: print usage and exit 0.
-- `--version`: print `hyperfart 0.1.0` and exit 0.
+  selects direct execution. Repeating `--shell` is accepted and the last value
+  wins. Empty, whitespace-only, empty first token, and unterminated values exit
+  1 with the reference `--shell` diagnostics. `-S`/`-N` combined with each other
+  or `--shell`, or repeated `-S`/`-N`, are parse errors with exit 2.
+- `-h`, `--help`: print help and exit 0. The help uses hyperfart identity and
+  lists only options accepted in this increment.
+- `-V`, `--version`: print `hyperfart 0.1.0` and exit 0.
 - `--export-json FILE`, `--export-json=FILE`: write JSON to FILE.
 - `--export-csv FILE`, `--export-csv=FILE`: write CSV to FILE.
 - `--export-markdown FILE`, `--export-markdown=FILE`: write Markdown to FILE.
-  See [export behavior](output.md#export) for restrictions and failures.
+  Export options accept an empty path at parse time; an empty path fails before
+  benchmarking with exit 1 and the reference create diagnostic. `-` for stdout
+  remains rejected until the export increment. Repeating an export option is a
+  parse error. See [export behavior](output.md#export) for restrictions and
+  failures.
+- Removed `--reference` option: recognized only to return the reference removal
+  guidance as a parse error with exit 2.
 
-The single-value long options above accept either separate values or the long
-equals form. Parameter options accept only separate values. Short options
-require separate values; combined short options such as `-r5` and short equals
-forms such as `-r=5` are rejected, except `-i=MODE` as described above.
-`--show-output=...` is rejected. Empty lifecycle and export values are rejected;
-`--env=` and `--command-name=` accept empty values.
+Single-value long options accept either separate values or the long equals
+form. Single-value short options accept attached values and short equals forms,
+with a leading `=` stripped (`-r1`, `-r=1`, `-w0`, `-nfoo`, `-n=foo`,
+`-ptrue`). Parameter-scan and parameter-list take separate values; attached or
+equals forms produce the reference multi-value error. `-i=MODE` accepts an
+empty or code-list mode, and a separate token after `-i` is a command.
+`--show-output=...` is rejected. Repeated single-value options are parse errors,
+except repeated `--shell`, which uses the last value. `--prepare`, `--conclude`,
+`--env`, `--command-name`, and `-L` are repeatable.
 
 ## Execution modes
 
@@ -115,9 +152,14 @@ words, single quotes preserve enclosed text literally, double quotes group text,
 and backslash escapes the next character outside single quotes. An empty quoted
 word produces an empty argument. No shell is invoked. In shell mode the command
 text is passed unchanged to `<shell argv...> -c <command text>`, including
-unbalanced quotes, operators, and shell syntax. Empty or whitespace-only command
-text is a usage error in either mode. The shell program is resolved via `PATH`
-by `posix_spawnp`.
+unbalanced quotes, operators, and shell syntax.
+
+An empty command argument (`''`) is a parse error with exit 2. A whitespace-only
+command is accepted at parse time: direct mode fails at runtime with exit 1 and
+`Error: Can not execute empty command`; shell mode passes the whitespace text to
+the shell. An unterminated direct quote fails before benchmarking with exit 1
+and `Error: Failed to parse command '<text>': missing closing quote`. Shell mode
+passes unbalanced quotes to the shell.
 
 Benchmark and lifecycle children read stdin from `/dev/null`. Their stdout and
 stderr go to `/dev/null` by default, or are inherited with `--show-output`.
@@ -135,28 +177,32 @@ before the start epoch, calibration, or any benchmark run. It rejects a first
 token starting with a variable assignment (an ASCII letter or underscore,
 followed by ASCII alphanumerics or underscores and `=`) and unquoted standalone
 operators `&&`, `||`, `|`, `;`, `>`, `>>`, and `<`. The first offending command
-exits 2 with a diagnostic; no run, calibration, export, or report occurs.
-Quoted, escaped, and attached operators such as `"&&"`, `\&\&`, and `hello>out`
-pass the guard.
+exits 1 with a reference diagnostic; no run, calibration, export, or report
+occurs. Quoted, escaped, and attached operators such as `"&&"`, `\&\&`, and
+`hello>out` pass the guard.
 
 ```text
-hyperfart: command 'rm -rf cache/ && ./my_command' contains unquoted shell syntax ('&&')
+Error: Command 'rm -rf cache/ && ./my_command' contains unquoted shell syntax ('&&').
 Explicitly choose how to execute it:
   -S / --shell=default  Interpret shell syntax.
   -N / --shell=none     Run directly, passing '&&' as a literal argument.
 ```
 
 ```text
-hyperfart: cannot run 'A=1 echo hi' directly because it starts with a variable assignment
-Use -S / --shell=default to run it in a shell.
+Error: Cannot run 'A=1 echo hi' directly because it starts with a variable assignment.
+Use the --env option to set environment variables, for example:
+
+  hyperfart --env 'OMP_NUM_THREADS=8 CFLAGS="-O3 -march=native"' 'my_command'
+
+Alternatively, use -S / --shell=default to run the command in a shell.
 ```
 
 Explicit `-N` or `--shell=none` bypasses the guard and passes the text as
 literal argv. Shell modes execute shell syntax normally. Help and version are
 handled before the guard. The scanner follows hyperfine 2.0.0
 (`src/shell_syntax.rs`, `src/main.rs`, commit
-`c5161524980522320c7d3425e714cc0965a869a5`); hyperfine exits 1 for these guard
-failures, while hyperfart exits 2.
+`c5161524980522320c7d3425e714cc0965a869a5`); the exit status and wording match
+the reference with `hyperfart` as the program name.
 
 ## Lifecycle and environment
 
@@ -169,11 +215,15 @@ calibration are outside recorded runs. The
 [measurement reference](measurement.md#timing) describes the bracket.
 
 Lifecycle commands use the selected shell in shell mode, or `sh` in direct
-mode. They follow the stream policy above, see parameter substitutions and the
-benchmark's `--env` overrides, and are not affected by `--ignore-failure`. On a
-benchmark, prepare, setup, or conclude failure, hyperfart exits before cleanup
-and writes no report or export. Multiple setup or cleanup values and
-per-lifecycle `--env` counts are not supported.
+mode. Empty lifecycle values are accepted and run as an empty shell command.
+Lifecycle commands follow the stream policy above, see parameter substitutions
+and the benchmark's `--env` overrides, and are not affected by
+`--ignore-failure`. On a benchmark, prepare, setup, or conclude failure,
+hyperfart exits 1 before cleanup and writes no report or export. Multiple setup
+or cleanup values and per-lifecycle `--env` counts are not supported. Failure diagnostics include the
+lifecycle kind, substituted command, exit status or signal cause, and the
+reference hint including `Append ' || true' to the command if this failure can
+be ignored.`
 
 Overrides are process-wide for the duration of each expanded benchmark.
 Variables not overridden are inherited unchanged except for
@@ -197,7 +247,8 @@ With parameter options, each positional command is a template. A placeholder
 `{name}` is substituted left to right in one pass; substituted text is not
 rescanned. A parameter is used when its placeholder appears literally in the
 original command template. Unused parameters append ` (name = value, ...)` in
-definition order to the display name. Names and lifecycle command text also
+definition order to the display name; an empty parameter name produces the
+reference suffix form ` ( = value)`. Names and lifecycle command text also
 receive substitutions; see [output](output.md) for name and parameter fields.
 
 For `-L`, positional commands are innermost in input order, followed by
@@ -209,14 +260,25 @@ iterates all positional commands in input order. Direct-mode tokenization and
 the shell-syntax guard check each substituted command in order; shell mode
 passes substituted raw text to the shell.
 
+Hyperfart accepts the 12-decimal scan range
+`-P d 0.123456789012 0.123456789013 -D 0.000000000001`, while the reference
+rejects it with `Parameter range is too large`. This is the documented
+compatibility exception in [compatibility](compatibility.md#explicit-compatibility-exceptions).
+
 Name assignment, parameter and prepare semantics follow hyperfine 2.0.0
 (commit `c5161524980522320c7d3425e714cc0965a869a5`, `src/parameter/*`,
 `src/command.rs`, `src/benchmark/mod.rs`).
 
 ## Failure behavior
 
-Exit status is 0 on success, 1 on runtime error, and 2 on usage error. A spawn
-or wait failure, unaccepted non-zero child exit, or signal termination stops
-execution with a diagnostic on stderr and no report or export. See
-`--ignore-failure` above for accepted benchmark failures. Export failures are
-described in [output](output.md#export).
+Exit status is 0 on success, 1 on post-parse validation, guard, and runtime
+errors, and 2 on parse, syntax, missing-value, repeated-option, and conflict
+errors. A spawn or wait failure, unaccepted non-zero child exit, or signal
+termination stops execution with an `Error:` diagnostic on stderr and no report
+or export. Benchmark failures state the substituted command, exit code or signal
+cause, phase such as `the first benchmark run` or `warmup iteration 1`, and the
+reference ignore-failure and show-output hints. See `--ignore-failure` above for
+accepted benchmark failures. The low-run warning for fewer than 10 recorded runs
+and the ignored-failure warning wording remain as they are in hyperfart; the
+reference warning policy is scheduled for the report increment. Export failures
+are described in [output](output.md#export).

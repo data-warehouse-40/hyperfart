@@ -445,10 +445,18 @@ check_export_usage() {
 }
 
 check_export_usage "export missing value exits 2 with stderr" "$BIN" --export-json
-check_export_usage "export empty value exits 2 with stderr" "$BIN" --export-json '' true
 check_export_usage "export dash value exits 2 with stderr" "$BIN" --export-json - true
 check_export_usage "export duplicate option exits 2 with stderr" "$BIN" \
     --export-json "$tmpdir/a.json" --export-json "$tmpdir/b.json" true
+
+empty_export_err=$("$BIN" --export-json '' true 2>&1 >/dev/null)
+empty_export_rc=$?
+if [ "$empty_export_rc" -eq 1 ] && \
+   printf '%s\n' "$empty_export_err" | grep -Fq "Error: Could not create export file '': No such file or directory (os error 2)"; then
+    pass "export empty value exits 1 with create diagnostic"
+else
+    fail "export empty value exits 1 with create diagnostic (exit $empty_export_rc)"
+fi
 
 help_out=$("$BIN" --help 2>/dev/null)
 if printf '%s\n' "$help_out" | grep -Fq -- '--export-json' && \
@@ -461,10 +469,23 @@ fi
 
 export_error=$("$BIN" --runs 1 --export-json "$tmpdir/missing-dir/out.json" true 2>&1 >/dev/null)
 export_error_rc=$?
-if [ "$export_error_rc" -eq 1 ] && printf '%s\n' "$export_error" | grep -Fq 'cannot write export file'; then
+if [ "$export_error_rc" -eq 1 ] && printf '%s\n' "$export_error" | grep -Fq "Error: Could not create export file '$tmpdir/missing-dir/out.json': No such file or directory (os error 2)"; then
     pass "export unwritable path exits 1 with diagnostic"
 else
     fail "export unwritable path exits 1 with diagnostic (exit $export_error_rc)"
+fi
+
+if [ -e /dev/full ] && [ -w /dev/full ]; then
+    for fmt in json csv markdown; do
+        full_err=$("$BIN" --runs 1 "--export-$fmt" /dev/full true 2>&1 >/dev/null)
+        full_rc=$?
+        if [ "$full_rc" -eq 1 ] && \
+           printf '%s\n' "$full_err" | grep -Fq "Error: Failed to export results to '/dev/full': No space left on device (os error 28)"; then
+            pass "$fmt export write failure exits 1 with reference diagnostic"
+        else
+            fail "$fmt export write failure exits 1 with reference diagnostic (exit $full_rc)"
+        fi
+    done
 fi
 
 fresh="$tmpdir/fresh"
@@ -590,7 +611,7 @@ fi
 bad_shell_err=$("$BIN" --shell /nonexistent-shell --runs 1 true 2>&1 >/dev/null)
 bad_shell_rc=$?
 if [ "$bad_shell_rc" -eq 1 ] && \
-   printf '%s\n' "$bad_shell_err" | grep -Fq 'shell calibration failed'; then
+   printf '%s\n' "$bad_shell_err" | grep -Fq "Could not measure shell execution time. Make sure you can run '/nonexistent-shell -c"; then
     pass "missing shell fails calibration with exit 1 and stderr"
 else
     fail "missing shell fails calibration with exit 1 and stderr (exit $bad_shell_rc)"
@@ -607,11 +628,11 @@ fi
 exit3_err=$("$BIN" -S --runs 1 'exit 3' 2>&1 >/dev/null)
 exit3_rc=$?
 if [ "$exit3_rc" -eq 1 ] && \
-   printf '%s\n' "$exit3_err" | grep -Fq 'exited with status 3' && \
-   printf '%s\n' "$exit3_err" | grep -Fq 'command "exit 3"'; then
-    pass "-S exit 3 exits 1 with command text and exited status 3"
+   printf '%s\n' "$exit3_err" | grep -Fq 'terminated with non-zero exit code 3' && \
+   printf '%s\n' "$exit3_err" | grep -Fq "Command 'exit 3'"; then
+    pass "-S exit 3 exits 1 with command text and exit code 3"
 else
-    fail "-S exit 3 exits 1 with command text and exited status 3 (exit $exit3_rc)"
+    fail "-S exit 3 exits 1 with command text and exit code 3 (exit $exit3_rc)"
 fi
 
 shell_json="$tmpdir/shell.json"
@@ -734,24 +755,25 @@ fi
 
 guard_err=$("$BIN" 'rm -rf cache/ && ./my_command' 2>&1 >/dev/null)
 guard_rc=$?
-if [ "$guard_rc" -eq 2 ] && \
-   printf '%s\n' "$guard_err" | grep -Fq "unquoted shell syntax ('&&')" && \
-   printf '%s\n' "$guard_err" | grep -Fq -- '-S / --shell=default' && \
-   printf '%s\n' "$guard_err" | grep -Fq -- '-N / --shell=none' && \
+if [ "$guard_rc" -eq 1 ] && \
+   printf '%s\n' "$guard_err" | grep -Fq "Error: Command 'rm -rf cache/ && ./my_command' contains unquoted shell syntax ('&&')" && \
+   printf '%s\n' "$guard_err" | grep -Fq -- '-S / --shell=default  Interpret shell syntax.' && \
+   printf '%s\n' "$guard_err" | grep -Fq -- '-N / --shell=none     Run directly' && \
    printf '%s\n' "$guard_err" | grep -Fq "passing '&&' as a literal argument"; then
-    pass "default direct unquoted operator exits 2 with guidance"
+    pass "default direct unquoted operator exits 1 with reference guidance"
 else
-    fail "default direct unquoted operator exits 2 with guidance (exit $guard_rc)"
+    fail "default direct unquoted operator exits 1 with reference guidance (exit $guard_rc)"
 fi
 
 assign_err=$("$BIN" 'A=1 echo hi' 2>&1 >/dev/null)
 assign_rc=$?
-if [ "$assign_rc" -eq 2 ] && \
-   printf '%s\n' "$assign_err" | grep -Fq 'variable assignment' && \
+if [ "$assign_rc" -eq 1 ] && \
+   printf '%s\n' "$assign_err" | grep -Fq "Error: Cannot run 'A=1 echo hi' directly because it starts with a variable assignment." && \
+   printf '%s\n' "$assign_err" | grep -Fq "hyperfart --env 'OMP_NUM_THREADS=8 CFLAGS=\"-O3 -march=native\"' 'my_command'" && \
    printf '%s\n' "$assign_err" | grep -Fq -- '-S / --shell=default'; then
-    pass "default direct leading assignment exits 2 with guidance"
+    pass "default direct leading assignment exits 1 with --env guidance"
 else
-    fail "default direct leading assignment exits 2 with guidance (exit $assign_rc)"
+    fail "default direct leading assignment exits 1 with --env guidance (exit $assign_rc)"
 fi
 
 n_literal_out=$("$BIN" --show-output -N --runs 1 'echo hello && echo world' 2>/dev/null)
@@ -811,7 +833,7 @@ fi
 guard_json="$tmpdir/guard.json"
 "$BIN" --runs 1 --export-json "$guard_json" 'true && true' >/dev/null 2>&1
 guard_export_rc=$?
-if [ "$guard_export_rc" -eq 2 ] && [ ! -e "$guard_json" ]; then
+if [ "$guard_export_rc" -eq 1 ] && [ ! -e "$guard_json" ]; then
     pass "guard failure creates no export file"
 else
     fail "guard failure creates no export file (exit $guard_export_rc)"
@@ -1012,7 +1034,7 @@ fi
 guard_low_err=$("$BIN" --runs 1 'true && true' 2>&1 >/dev/null)
 guard_low_rc=$?
 guard_low_lines=$(printf '%s\n' "$guard_low_err" | wc -l | tr -d ' ')
-if [ "$guard_low_rc" -eq 2 ] && [ "$guard_low_lines" = "4" ] && \
+if [ "$guard_low_rc" -eq 1 ] && [ "$guard_low_lines" = "4" ] && \
    printf '%s\n' "$guard_low_err" | grep -Fq "unquoted shell syntax ('&&')" && \
    ! printf '%s\n' "$guard_low_err" | grep -Fq 'warning:'; then
     pass "guard failure does not print low-run warning"
@@ -1216,7 +1238,7 @@ prep_fail_out=$("$BIN" --prepare 'false' --runs 1 --export-json "$prep_fail_json
 prep_fail_rc=$?
 if [ "$prep_fail_rc" -eq 1 ] && [ -z "$prep_fail_out" ] && \
    [ ! -e "$prep_fail_json" ] && \
-   grep -Fq "preparation command 'false' failed" "$tmpdir/prep-fail.err"; then
+   grep -Fq "Error: The preparation command failed: Command 'false' terminated with non-zero exit code 1" "$tmpdir/prep-fail.err"; then
     pass "prepare failure exits 1 with diagnostic and no report or export"
 else
     fail "prepare failure exits 1 with diagnostic and no report or export (exit $prep_fail_rc)"
@@ -1244,7 +1266,7 @@ fi
 prep_count_fail_rc=$?
 "$BIN" -p true --runs 1 'true' 'true' >/dev/null 2>&1
 prep_count_ok_rc=$?
-if [ "$prep_count_fail_rc" -eq 2 ] && [ "$prep_count_ok_rc" -eq 0 ]; then
+if [ "$prep_count_fail_rc" -eq 1 ] && [ "$prep_count_ok_rc" -eq 0 ]; then
     pass "prepare count validation accepts one or N values"
 else
     fail "prepare count validation accepts one or N values (exit $prep_count_fail_rc/$prep_count_ok_rc)"
@@ -1254,7 +1276,7 @@ param_guard_err=$("$BIN" -L x 'a && b' --runs 1 'echo {x}' 2>&1 >/dev/null)
 param_guard_rc=$?
 param_literal_out=$("$BIN" --show-output -N -L x 'a && b' --runs 1 'echo {x}' 2>/dev/null)
 param_literal_rc=$?
-if [ "$param_guard_rc" -eq 2 ] && \
+if [ "$param_guard_rc" -eq 1 ] && \
    printf '%s\n' "$param_guard_err" | grep -Fq "unquoted shell syntax ('&&')" && \
    [ "$param_literal_rc" -eq 0 ] && \
    printf '%s\n' "$param_literal_out" | grep -Fxq 'a && b'; then
@@ -1408,11 +1430,11 @@ else
 fi
 
 "$BIN" --env A=1 --env A=2 'true' >/dev/null 2>&1
-check_eq "--env count mismatch exits 2" 2 "$?"
+check_eq "--env count mismatch exits 1" 1 "$?"
 "$BIN" --env A=1 --env A=2 --env A=3 -L x 1,2 'true' >/dev/null 2>&1
-check_eq "--env count mismatch after expansion exits 2" 2 "$?"
+check_eq "--env count mismatch after expansion exits 1" 1 "$?"
 "$BIN" --env bad 'true' >/dev/null 2>&1
-check_eq "invalid --env syntax exits 2" 2 "$?"
+check_eq "invalid --env syntax exits 1" 1 "$?"
 
 # --ignore-failure checks
 ignored_json="$tmpdir/ignored.json"
@@ -1450,7 +1472,7 @@ check_eq "--ignore-failure=1 false exits 0" 0 "$?"
 spec_fail_err=$("$BIN" --ignore-failure=2 --runs 1 'false' 2>&1 >/dev/null)
 spec_fail_rc=$?
 if [ "$spec_fail_rc" -eq 1 ] && \
-   printf '%s\n' "$spec_fail_err" | grep -Fq 'exited with status 1'; then
+   printf '%s\n' "$spec_fail_err" | grep -Fq 'terminated with non-zero exit code 1'; then
     pass "--ignore-failure=2 false exits 1 as before"
 else
     fail "--ignore-failure=2 false exits 1 as before (exit $spec_fail_rc)"
@@ -1459,7 +1481,7 @@ fi
 spec_sh_err=$("$BIN" --ignore-failure=1 --runs 1 'sh -c "exit 2"' 2>&1 >/dev/null)
 spec_sh_rc=$?
 if [ "$spec_sh_rc" -eq 1 ] && \
-   printf '%s\n' "$spec_sh_err" | grep -Fq 'exited with status 2'; then
+   printf '%s\n' "$spec_sh_err" | grep -Fq 'terminated with non-zero exit code 2'; then
     pass "--ignore-failure=1 rejects exit code 2"
 else
     fail "--ignore-failure=1 rejects exit code 2 (exit $spec_sh_rc)"
@@ -1498,20 +1520,20 @@ import sys
 with open(sys.argv[1], newline='') as handle:
     doc = json.load(handle)
 measurement = doc['results'][0]['measurements'][0]
-if measurement['exit_code'] is not None:
-    raise SystemExit('signal exit_code is not null: %r' % (measurement['exit_code'],))
+if measurement['exit_code'] != 143:
+    raise SystemExit('signal exit_code is not 143: %r' % (measurement['exit_code'],))
 PY
 then
-    pass "-i ignores signal termination and JSON exit_code is null"
+    pass "-i ignores signal termination and JSON exit_code is 143"
 else
-    fail "-i ignores signal termination and JSON exit_code is null (exit $signal_rc)"
+    fail "-i ignores signal termination and JSON exit_code is 143 (exit $signal_rc)"
 fi
 
 signal_spec_err=$("$BIN" --ignore-failure=1 --runs 1 'sh -c "kill -TERM $$"' \
     2>&1 >/dev/null)
 signal_spec_rc=$?
 if [ "$signal_spec_rc" -eq 1 ] && \
-   printf '%s\n' "$signal_spec_err" | grep -Fq 'terminated by signal'; then
+   printf '%s\n' "$signal_spec_err" | grep -Fq 'was terminated by a signal'; then
     pass "--ignore-failure=1 rejects signal termination"
 else
     fail "--ignore-failure=1 rejects signal termination (exit $signal_spec_rc)"
@@ -1648,13 +1670,32 @@ else
     fail "lifecycle commands use the selected custom shell in shell mode (exit $life_shell_rc)"
 fi
 
+empty_life_log="$tmpdir/empty-life.log"
+: > "$empty_life_log"
+LIFESHELL_LOG="$empty_life_log" "$BIN" --shell "$lifesh" \
+    --setup= --prepare= --conclude= --cleanup= --warmup 0 --runs 1 'true' >/dev/null 2>&1
+empty_life_rc=$?
+if [ "$empty_life_rc" -eq 0 ] && python3 - "$empty_life_log" <<'PY'
+import sys
+
+lines = open(sys.argv[1]).read().splitlines()
+expected = ['-c '] * 50 + ['-c ', '-c ', '-c true', '-c ', '-c ']
+if lines != expected:
+    raise SystemExit('empty lifecycle shell log differs: %r' % (lines,))
+PY
+then
+    pass "empty lifecycle values run through the selected shell"
+else
+    fail "empty lifecycle values run through the selected shell (exit $empty_life_rc)"
+fi
+
 fail_setup_json="$tmpdir/fail-setup.json"
 fail_setup_out=$("$BIN" --setup 'false' --runs 1 --export-json "$fail_setup_json" \
     'true' 2>"$tmpdir/fail-setup.err")
 fail_setup_rc=$?
 if [ "$fail_setup_rc" -eq 1 ] && [ ! -e "$fail_setup_json" ] && \
    ! printf '%s\n' "$fail_setup_out" | grep -Fq 'Command:' && \
-   grep -Fq "hyperfart: setup command 'false' failed: exited with status 1" \
+   grep -Fq "Error: The setup command failed: Command 'false' terminated with non-zero exit code 1" \
        "$tmpdir/fail-setup.err"; then
     pass "setup failure exits 1 with message and no report or export"
 else
@@ -1667,7 +1708,7 @@ fail_conclude_out=$("$BIN" --conclude 'false' --warmup 1 --runs 1 \
 fail_conclude_rc=$?
 if [ "$fail_conclude_rc" -eq 1 ] && [ ! -e "$fail_conclude_json" ] && \
    ! printf '%s\n' "$fail_conclude_out" | grep -Fq 'Command:' && \
-   grep -Fq "hyperfart: conclusion command 'false' failed: exited with status 1" \
+   grep -Fq "Error: The conclusion command failed: Command 'false' terminated with non-zero exit code 1" \
        "$tmpdir/fail-conclude.err"; then
     pass "conclusion failure exits 1 with message and no report or export"
 else
@@ -1680,7 +1721,7 @@ fail_cleanup_out=$("$BIN" --cleanup 'false' --runs 1 --export-json "$fail_cleanu
 fail_cleanup_rc=$?
 if [ "$fail_cleanup_rc" -eq 1 ] && [ ! -e "$fail_cleanup_json" ] && \
    ! printf '%s\n' "$fail_cleanup_out" | grep -Fq 'Command:' && \
-   grep -Fq "hyperfart: cleanup command 'false' failed: exited with status 1" \
+   grep -Fq "Error: The cleanup command failed: Command 'false' terminated with non-zero exit code 1" \
        "$tmpdir/fail-cleanup.err"; then
     pass "cleanup failure exits 1 with message and no report or export"
 else
@@ -1690,14 +1731,14 @@ fi
 fail_ignore_err=$("$BIN" -i --conclude 'false' --runs 1 'true' 2>&1 >/dev/null)
 fail_ignore_rc=$?
 if [ "$fail_ignore_rc" -eq 1 ] && \
-   printf '%s\n' "$fail_ignore_err" | grep -Fq "conclusion command 'false' failed"; then
+   printf '%s\n' "$fail_ignore_err" | grep -Fq "Error: The conclusion command failed: Command 'false' terminated with non-zero exit code 1"; then
     pass "-i does not ignore a failing conclusion command"
 else
     fail "-i does not ignore a failing conclusion command (exit $fail_ignore_rc)"
 fi
 
 "$BIN" -C a -C b 'true' >/dev/null 2>&1
-check_eq "--conclude count mismatch exits 2" 2 "$?"
+check_eq "--conclude count mismatch exits 1" 1 "$?"
 
 help_out=$("$BIN" --help 2>/dev/null)
 if printf '%s\n' "$help_out" | grep -Fq -- '--setup' && \
@@ -1721,14 +1762,27 @@ metrics_usage_fail() {
     fi
 }
 
-metrics_usage_allowed() {
+metrics_validation_error() {
+    label=$1
+    expected=$2
+    shift 2
+    err=$("$@" 2>&1 >/dev/null)
+    rc=$?
+    if [ "$rc" -eq 1 ] && printf '%s\n' "$err" | grep -Fq "$expected"; then
+        pass "$label"
+    else
+        fail "$label (exit $rc)"
+    fi
+}
+
+metrics_counter_rejected() {
     label=$1
     shift
     err=$("$@" 2>&1 >/dev/null)
     rc=$?
     if [ "$rc" -eq 2 ] && \
-       printf '%s\n' "$err" | grep -Fq 'time_wall_clock' && \
-       printf '%s\n' "$err" | grep -Fq 'memory_peak_resident'; then
+       printf '%s\n' "$err" | grep -Fq "hyperfart: invalid --metrics value: unknown metric" && \
+       printf '%s\n' "$err" | grep -Fq 'allowed metrics: time_wall_clock, time_cpu, time_user, time_system, memory_peak_resident'; then
         pass "$label"
     else
         fail "$label (exit $rc)"
@@ -1746,31 +1800,42 @@ check_eq "--metrics memory-first list exits 0" 0 "$?"
 metrics_usage_fail "missing --metrics value exits 2" "$BIN" --metrics
 metrics_usage_fail "repeated --metrics option exits 2" "$BIN" \
     --metrics time --metrics=all 'true'
-metrics_usage_allowed "empty --metrics value exits 2 with allowed names" "$BIN" \
-    --metrics '' 'true'
-metrics_usage_allowed "empty --metrics= value exits 2 with allowed names" "$BIN" \
-    --metrics= 'true'
-metrics_usage_allowed "unknown --metrics name exits 2 with allowed names" "$BIN" \
+metrics_validation_error "empty --metrics value exits 1 with reference diagnostic" \
+    "Error: Unknown metric ''. Expected one of:" "$BIN" --metrics '' 'true'
+metrics_validation_error "empty --metrics= value exits 1 with reference diagnostic" \
+    "Error: Unknown metric ''. Expected one of:" "$BIN" --metrics= 'true'
+metrics_validation_error "unknown --metrics name exits 1 with reference diagnostic" \
+    "Error: Unknown metric 'bogus'. Expected one of:" "$BIN" --metrics bogus 'true'
+metrics_counter_rejected "counter --metrics name remains rejected with exit 2" "$BIN" \
     --metrics cpu_cycles 'true'
-metrics_usage_allowed "duplicate --metrics name exits 2 with allowed names" "$BIN" \
+metrics_validation_error "duplicate --metrics name exits 1 with reference diagnostic" \
+    "Error: Metric 'time_cpu' was selected more than once" "$BIN" \
     --metrics time_cpu,time_cpu 'true'
-metrics_usage_allowed "preset mixed --metrics exits 2 with allowed names" "$BIN" \
+metrics_validation_error "preset mixed --metrics exits 1 with reference diagnostic" \
+    "Error: Unknown metric 'time'. Expected one of:" "$BIN" \
     --metrics time,time_cpu 'true'
-metrics_usage_allowed "preset repeated --metrics exits 2 with allowed names" "$BIN" \
+metrics_validation_error "preset repeated --metrics exits 1 with reference diagnostic" \
+    "Error: Unknown metric 'time'. Expected one of:" "$BIN" \
     --metrics time,time 'true'
 "$BIN" --metrics time_wall_clock:ms --runs 1 'true' >/dev/null 2>&1
 check_eq "metric unit suffix exits 0" 0 "$?"
-metrics_usage_allowed "metric empty unit exits 2 with allowed names" "$BIN" \
+metrics_validation_error "metric empty unit exits 1 with reference diagnostic" \
+    "Error: Unit '' is not valid for metric 'time_wall_clock'. Expected one of:" "$BIN" \
     --metrics time_wall_clock: 'true'
-metrics_usage_allowed "metric mismatched unit exits 2 with allowed names" "$BIN" \
+metrics_validation_error "metric mismatched unit exits 1 with reference diagnostic" \
+    "Error: Unit 'MiB' is not valid for metric 'time_wall_clock'. Expected one of:" "$BIN" \
     --metrics time_wall_clock:MiB 'true'
-metrics_usage_allowed "memory mismatched unit exits 2 with allowed names" "$BIN" \
+metrics_validation_error "memory mismatched unit exits 1 with reference diagnostic" \
+    "Error: Unit 'ms' is not valid for metric 'memory_peak_resident'. Expected one of:" "$BIN" \
     --metrics memory_peak_resident:ms 'true'
-metrics_usage_allowed "metric duplicate different units exits 2 with allowed names" "$BIN" \
+metrics_validation_error "metric duplicate different units exits 1 with reference diagnostic" \
+    "Error: Metric 'time_wall_clock' was selected more than once" "$BIN" \
     --metrics time_wall_clock:ms,time_wall_clock:s 'true'
-metrics_usage_allowed "preset metric unit exits 2 with allowed names" "$BIN" \
+metrics_validation_error "preset metric unit exits 1 with reference diagnostic" \
+    "Error: Unknown metric 'time'. Expected one of:" "$BIN" \
     --metrics time:ms 'true'
-metrics_usage_allowed "empty --metrics element exits 2 with allowed names" "$BIN" \
+metrics_validation_error "empty --metrics element exits 1 with reference diagnostic" \
+    "Error: Unknown metric ''. Expected one of:" "$BIN" \
     --metrics time_wall_clock,,time_cpu 'true'
 
 "$BIN" --runs 1 'sleep 0.05' > "$tmpdir/metrics-default.out" 2>/dev/null
@@ -2443,12 +2508,13 @@ else
     fail "empty command-name value is accepted (exit $empty_name_rc)"
 fi
 
-check_export_usage "too many command-name values exits 2" "$BIN" \
-    -n a -n b -n c --runs 1 true true
-check_export_usage "parameterized command-name count mismatch exits 2" "$BIN" \
-    -L x 1,2 -n a -n b -n c --runs 1 true
+"$BIN" -n a -n b -n c --runs 1 true true >/dev/null 2>&1
+check_eq "too many command-name values exits 1" 1 "$?"
+"$BIN" -L x 1,2 -n a -n b -n c --runs 1 true >/dev/null 2>&1
+check_eq "parameterized command-name count mismatch exits 1" 1 "$?"
 check_export_usage "missing -n value exits 2" "$BIN" -n
-check_export_usage "-n= equals form exits 2" "$BIN" -n=x true
+"$BIN" -n=x true >/dev/null 2>&1
+check_eq "-n= equals form exits 0" 0 "$?"
 
 # equals-form checks
 eq_json="$tmpdir/equals.json"
@@ -2496,28 +2562,43 @@ fi
 
 "$BIN" --runs=1 --env= --export-json "$tmpdir/env-empty.json" 'true' >/dev/null 2>&1
 check_eq "--env= empty equals form exits 0" 0 "$?"
-check_export_usage "--prepare= empty value exits 2" "$BIN" --prepare= true
-check_export_usage "--setup= empty value exits 2" "$BIN" --setup= true
-check_export_usage "--conclude= empty value exits 2" "$BIN" --conclude= true
-check_export_usage "--cleanup= empty value exits 2" "$BIN" --cleanup= true
-check_export_usage "--env= invalid value exits 2" "$BIN" --env=bad true
-check_export_usage "--runs= invalid value exits 2" "$BIN" --runs=0 true
-check_export_usage "--warmup= invalid value exits 2" "$BIN" --warmup=-1 true
-check_export_usage "--export-json= empty value exits 2" "$BIN" --export-json= true
-check_export_usage "--export-csv= empty value exits 2" "$BIN" --export-csv= true
-check_export_usage "--export-markdown= empty value exits 2" "$BIN" --export-markdown= true
-check_export_usage "-r= equals form exits 2" "$BIN" -r=1 true
-check_export_usage "-p= equals form exits 2" "$BIN" -p=true true
-check_export_usage "-s= equals form exits 2" "$BIN" -s=true true
-check_export_usage "-c= equals form exits 2" "$BIN" -c=true true
-check_export_usage "-C= equals form exits 2" "$BIN" -C=true true
+for opt in --prepare= --setup= --conclude= --cleanup= -p= -s= -C= -c=; do
+    "$BIN" "$opt" --runs 1 true >/dev/null 2>&1
+    check_eq "$opt empty equals value exits 0" 0 "$?"
+done
+for opt in --prepare --setup --conclude --cleanup -p -s -C -c; do
+    "$BIN" "$opt" '' --runs 1 true >/dev/null 2>&1
+    check_eq "$opt empty separate value exits 0" 0 "$?"
+done
+"$BIN" --env=bad true >/dev/null 2>&1
+check_eq "--env= invalid value exits 1" 1 "$?"
+"$BIN" --runs=0 true >/dev/null 2>&1
+check_eq "--runs= invalid value exits 2" 2 "$?"
+"$BIN" --warmup=-1 true >/dev/null 2>&1
+check_eq "--warmup= invalid value exits 2" 2 "$?"
+"$BIN" --export-json= true >/dev/null 2>&1
+check_eq "--export-json= empty value exits 1" 1 "$?"
+"$BIN" --export-csv= true >/dev/null 2>&1
+check_eq "--export-csv= empty value exits 1" 1 "$?"
+"$BIN" --export-markdown= true >/dev/null 2>&1
+check_eq "--export-markdown= empty value exits 1" 1 "$?"
+"$BIN" -r=1 true >/dev/null 2>&1
+check_eq "-r= equals form exits 0" 0 "$?"
+"$BIN" -p=true true >/dev/null 2>&1
+check_eq "-p= equals form exits 0" 0 "$?"
+"$BIN" -s=true true >/dev/null 2>&1
+check_eq "-s= equals form exits 0" 0 "$?"
+"$BIN" -c=true true >/dev/null 2>&1
+check_eq "-c= equals form exits 0" 0 "$?"
+"$BIN" -C=true true >/dev/null 2>&1
+check_eq "-C= equals form exits 0" 0 "$?"
 check_export_usage "--show-output= equals form exits 2" "$BIN" --show-output=true true
 check_export_usage "--parameter-scan= equals form exits 2" "$BIN" \
     --parameter-scan=n 1 2 true
 check_export_usage "--parameter-list= equals form exits 2" "$BIN" \
     --parameter-list=x 1,2 true
-check_export_usage "--parameter-step-size= equals form exits 2" "$BIN" \
-    --parameter-step-size=1 -P n 1 2 true
+"$BIN" --parameter-step-size=1 -P n 1 2 true >/dev/null 2>&1
+check_eq "--parameter-step-size= equals form exits 0" 0 "$?"
 
 # metric unit output checks
 unit_json="$tmpdir/units.json"
@@ -2665,6 +2746,234 @@ then
     pass "explicit memory unit overrides Markdown auto-selection"
 else
     fail "explicit memory unit overrides Markdown auto-selection (exit $mem_unit_rc)"
+fi
+
+# Increment 3a regression checks: parser forms, diagnostics, exit split,
+# signals, parameter edge cases, and identity.
+short_help_out=$("$BIN" -h 2>/dev/null)
+short_help_rc=$?
+short_ver_out=$("$BIN" -V 2>/dev/null)
+short_ver_rc=$?
+if [ "$short_help_rc" -eq 0 ] && [ "$short_ver_rc" -eq 0 ] && \
+   printf '%s\n' "$short_help_out" | grep -Fq 'Usage: hyperfart [OPTIONS] <command>...' && \
+   [ "$short_ver_out" = "hyperfart 0.1.0" ]; then
+    pass "-h and -V print hyperfart help and version with exit 0"
+else
+    fail "-h and -V print hyperfart help and version with exit 0 (exit $short_help_rc/$short_ver_rc)"
+fi
+if printf '%s\n' "$short_help_out" | grep -Fq -- '--min-runs' || \
+   printf '%s\n' "$short_help_out" | grep -Fq -- '--style' || \
+   printf '%s\n' "$short_help_out" | grep -Fq -- '--input' || \
+   printf '%s\n' "$short_help_out" | grep -Fq -- '--output' || \
+   printf '%s\n' "$short_help_out" | grep -Fq -- '--export-asciidoc'; then
+    fail "help lists only accepted increment 3a options"
+else
+    pass "help lists only accepted increment 3a options"
+fi
+
+"$BIN" -r 10 -- true >/dev/null 2>&1
+check_eq "-- terminates options and runs command" 0 "$?"
+"$BIN" -r 10 -- -x >/dev/null 2>"$tmpdir/dashdash.err"
+dashdash_rc=$?
+if [ "$dashdash_rc" -eq 1 ] && \
+   grep -Fq "Error: Failed to run command '-x': No such file or directory (os error 2)" "$tmpdir/dashdash.err"; then
+    pass "-- passes leading-dash command to runtime"
+else
+    fail "-- passes leading-dash command to runtime (exit $dashdash_rc)"
+fi
+
+short_form_out=$("$BIN" -r10 -w=0 -n=foo -ptrue true 2>/dev/null)
+short_form_rc=$?
+if [ "$short_form_rc" -eq 0 ] && printf '%s\n' "$short_form_out" | grep -Fq 'Command: foo'; then
+    pass "short attached and equals forms parse and run"
+else
+    fail "short attached and equals forms parse and run (exit $short_form_rc)"
+fi
+
+rep_err=$("$BIN" -r 1 -r 2 true 2>&1 >/dev/null)
+rep_rc=$?
+if [ "$rep_rc" -eq 2 ] && \
+   printf '%s\n' "$rep_err" | grep -Fq "error: the argument '--runs <NUM>' cannot be used multiple times"; then
+    pass "repeated --runs exits 2 with reference diagnostic"
+else
+    fail "repeated --runs exits 2 with reference diagnostic (exit $rep_rc)"
+fi
+"$BIN" --show-output --show-output -r 10 true >/dev/null 2>&1
+check_eq "repeated --show-output exits 2" 2 "$?"
+"$BIN" --shell sh --shell sh -r 10 true >/dev/null 2>&1
+check_eq "repeated --shell uses last value and exits 0" 0 "$?"
+conflict_err=$("$BIN" -S -N -r 1 true 2>&1 >/dev/null)
+conflict_rc=$?
+if [ "$conflict_rc" -eq 2 ] && \
+   printf '%s\n' "$conflict_err" | grep -Fq "error: the argument '-S' cannot be used with '-N'"; then
+    pass "-S and -N conflict exits 2 with reference diagnostic"
+else
+    fail "-S and -N conflict exits 2 with reference diagnostic (exit $conflict_rc)"
+fi
+ref_err=$("$BIN" --reference true true 2>&1 >/dev/null)
+ref_rc=$?
+if [ "$ref_rc" -eq 2 ] && \
+   printf '%s\n' "$ref_err" | grep -Fq "error: invalid value 'true' for '--reference [<CMD>]': The --reference option has been removed."; then
+    pass "--reference returns removal guidance with parse error exit 2"
+else
+    fail "--reference returns removal guidance with parse error exit 2 (exit $ref_rc)"
+fi
+
+parse_err=$("$BIN" --bogus true 2>&1 >/dev/null)
+parse_rc=$?
+if [ "$parse_rc" -eq 2 ] && \
+   printf '%s\n' "$parse_err" | grep -Fq "error: unexpected argument '--bogus' found" && \
+   printf '%s\n' "$parse_err" | grep -Fq "Usage: hyperfart [OPTIONS] <command>..."; then
+    pass "unknown option exits 2 with reference parse structure"
+else
+    fail "unknown option exits 2 with reference parse structure (exit $parse_rc)"
+fi
+empty_arg_err=$("$BIN" -r 1 '' 2>&1 >/dev/null)
+empty_arg_rc=$?
+if [ "$empty_arg_rc" -eq 2 ] && \
+   printf '%s\n' "$empty_arg_err" | grep -Fq "error: a value is required for '<command>...' but none was supplied"; then
+    pass "empty command argument exits 2 with reference parse diagnostic"
+else
+    fail "empty command argument exits 2 with reference parse diagnostic (exit $empty_arg_rc)"
+fi
+white_err=$("$BIN" -r 1 '   ' 2>&1 >/dev/null)
+white_rc=$?
+if [ "$white_rc" -eq 1 ] && [ "$white_err" = "Error: Can not execute empty command" ]; then
+    pass "whitespace-only command exits 1 with reference diagnostic"
+else
+    fail "whitespace-only command exits 1 with reference diagnostic (exit $white_rc)"
+fi
+shell_empty_err=$("$BIN" --shell '' -r 1 true 2>&1 >/dev/null)
+shell_empty_rc=$?
+if [ "$shell_empty_rc" -eq 1 ] && \
+   printf '%s\n' "$shell_empty_err" | grep -Fq "Error: An empty command has been specified for the '--shell <command>' option" && \
+   ! printf '%s\n' "$shell_empty_err" | grep -Fq 'warning:'; then
+    pass "empty shell value is validation error exit 1 before warnings"
+else
+    fail "empty shell value is validation error exit 1 before warnings (exit $shell_empty_rc)"
+fi
+metric_val_err=$("$BIN" --metrics bogus -r 1 true 2>&1 >/dev/null)
+metric_val_rc=$?
+if [ "$metric_val_rc" -eq 1 ] && \
+   printf '%s\n' "$metric_val_err" | grep -Fq "Error: Unknown metric 'bogus'. Expected one of: time_wall_clock"; then
+    pass "unknown metric is validation error exit 1 with reference diagnostic"
+else
+    fail "unknown metric is validation error exit 1 with reference diagnostic (exit $metric_val_rc)"
+fi
+range_err=$("$BIN" -P n 3 1 -r 1 true 2>&1 >/dev/null)
+range_rc=$?
+if [ "$range_rc" -eq 1 ] && [ "$range_err" = "Error: Empty parameter range" ]; then
+    pass "empty parameter range exits 1 with reference diagnostic"
+else
+    fail "empty parameter range exits 1 with reference diagnostic (exit $range_rc)"
+fi
+
+duplicate_name_err=$("$BIN" -L x a,b -L x c,d -r 1 true 2>&1 >/dev/null)
+duplicate_name_rc=$?
+if [ "$duplicate_name_rc" -eq 1 ] && \
+   [ "$duplicate_name_err" = "Error: Duplicate parameter names: x" ]; then
+    pass "duplicate -L names exit 1 with reference diagnostic"
+else
+    fail "duplicate -L names exit 1 with reference diagnostic (exit $duplicate_name_rc)"
+fi
+empty_name_out=$("$BIN" -L '' a,b -r 10 true 2>/dev/null)
+empty_name_rc=$?
+if [ "$empty_name_rc" -eq 0 ] && \
+   printf '%s\n' "$empty_name_out" | grep -Fq 'Command: true ( = a)' && \
+   printf '%s\n' "$empty_name_out" | grep -Fq 'Command: true ( = b)'; then
+    pass "empty -L parameter name accepted with reference suffix"
+else
+    fail "empty -L parameter name accepted with reference suffix (exit $empty_name_rc)"
+fi
+
+ignore_empty_err=$("$BIN" -r 1 -i= false 2>&1 >/dev/null)
+ignore_empty_rc=$?
+if [ "$ignore_empty_rc" -eq 0 ] && \
+   printf '%s\n' "$ignore_empty_err" | grep -Fq 'ignored 1 failing run for command'; then
+    pass "-i= accepts all-non-zero mode"
+else
+    fail "-i= accepts all-non-zero mode (exit $ignore_empty_rc)"
+fi
+"$BIN" --ignore-failure=' 1 , 2 ' -r 1 "sh -c 'exit 1'" >/dev/null 2>&1
+check_eq "--ignore-failure trims whitespace around code list" 0 "$?"
+ignore_bad_err=$("$BIN" --ignore-failure=abc -r 1 false 2>&1 >/dev/null)
+ignore_bad_rc=$?
+if [ "$ignore_bad_rc" -eq 1 ] && \
+   printf '%s\n' "$ignore_bad_err" | grep -Fq "Error: Could not read numeric integer argument to '--ignore-failure': invalid digit found in string"; then
+    pass "--ignore-failure invalid code is exit 1 validation error"
+else
+    fail "--ignore-failure invalid code is exit 1 validation error (exit $ignore_bad_rc)"
+fi
+ignore_256_err=$("$BIN" --ignore-failure=256 -r 1 false 2>&1 >/dev/null)
+ignore_256_rc=$?
+if [ "$ignore_256_rc" -eq 1 ] && \
+   printf '%s\n' "$ignore_256_err" | grep -Fq "Error: Command 'false' terminated with non-zero exit code 1"; then
+    pass "--ignore-failure accepts integer 256 and rejects exit code 1 at runtime"
+else
+    fail "--ignore-failure accepts integer 256 and rejects exit code 1 at runtime (exit $ignore_256_rc)"
+fi
+
+signal_json_143="$tmpdir/signal-143.json"
+"$BIN" -r 10 -i --export-json "$signal_json_143" "sh -c 'kill -TERM \$\$'" >/dev/null 2>&1
+signal_json_rc=$?
+if [ "$signal_json_rc" -eq 0 ] && python3 - "$signal_json_143" <<'PY'
+import json
+import sys
+with open(sys.argv[1], newline='') as handle:
+    doc = json.load(handle)
+codes = [m['exit_code'] for m in doc['results'][0]['measurements']]
+if codes != [143] * 10:
+    raise SystemExit('signal exit codes differ: %r' % (codes,))
+PY
+then
+    pass "ignored signal JSON exit_code records 128 + signal"
+else
+    fail "ignored signal JSON exit_code records 128 + signal (exit $signal_json_rc)"
+fi
+signal_json_137="$tmpdir/signal-137.json"
+"$BIN" -r 1 --ignore-failure=137 --export-json "$signal_json_137" \
+    "sh -c 'kill -KILL \$\$'" >/dev/null 2>&1
+signal_137_rc=$?
+if [ "$signal_137_rc" -eq 0 ] && python3 - "$signal_json_137" <<'PY'
+import json
+import sys
+with open(sys.argv[1], newline='') as handle:
+    doc = json.load(handle)
+if doc['results'][0]['measurements'][0]['exit_code'] != 137:
+    raise SystemExit('specific signal exit_code is not 137')
+PY
+then
+    pass "specific ignore code 137 accepts SIGKILL and records 137"
+else
+    fail "specific ignore code 137 accepts SIGKILL and records 137 (exit $signal_137_rc)"
+fi
+signal_reject_err=$("$BIN" -r 10 "sh -c 'kill -TERM \$\$'" 2>&1 >/dev/null)
+signal_reject_rc=$?
+if [ "$signal_reject_rc" -eq 1 ] && \
+   printf '%s\n' "$signal_reject_err" | grep -Fq "was terminated by a signal in the first benchmark run" && \
+   printf '%s\n' "$signal_reject_err" | grep -Fq "the '-i'/'--ignore-failure' option"; then
+    pass "signal failure exits 1 with reference phase and hint diagnostic"
+else
+    fail "signal failure exits 1 with reference phase and hint diagnostic (exit $signal_reject_rc)"
+fi
+
+tiny_csv="$tmpdir/tiny-scan.csv"
+"$BIN" -P d 0.123456789012 0.123456789013 -D 0.000000000001 -r 1 \
+    --export-csv "$tiny_csv" true >/dev/null 2>&1
+tiny_rc=$?
+if [ "$tiny_rc" -eq 0 ] && python3 - "$tiny_csv" <<'PY'
+import csv
+import sys
+with open(sys.argv[1], newline='') as handle:
+    rows = list(csv.reader(handle))
+values = [row[-1] for row in rows[1:]]
+if values != ['0.123456789012', '0.123456789013']:
+    raise SystemExit('12-decimal scan values differ: %r' % (values,))
+PY
+then
+    pass "12-decimal parameter scan accepted as documented compatibility exception"
+else
+    fail "12-decimal parameter scan accepted as documented compatibility exception (exit $tiny_rc)"
 fi
 
 if [ "$failures" -gt 0 ]; then

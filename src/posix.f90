@@ -91,6 +91,12 @@ module posix_mod
       type(c_ptr), value :: text
       integer(c_size_t) :: length
     end function c_strlen
+
+    function c_strerror(errnum) bind(c, name="strerror") result(text)
+      import :: c_int, c_ptr
+      integer(c_int), value :: errnum
+      type(c_ptr) :: text
+    end function c_strerror
   end interface
 
 contains
@@ -133,6 +139,32 @@ contains
     end do
     buffer(n + 1) = c_null_char
   end subroutine to_c_string
+
+  function errno_text(err) result(text)
+    integer, intent(in) :: err
+    character(len=:), allocatable :: text
+    type(c_ptr) :: ptr
+    character(kind=c_char), pointer :: chars(:)
+    integer(c_size_t) :: length
+    integer :: i, n
+
+    ptr = c_strerror(int(err, c_int))
+    if (.not. c_associated(ptr)) then
+       text = 'Unknown error'
+       return
+    end if
+    length = c_strlen(ptr)
+    n = int(length)
+    if (n == 0) then
+       text = ''
+       return
+    end if
+    call c_f_pointer(ptr, chars, [n])
+    allocate(character(len=n) :: text)
+    do i = 1, n
+       text(i:i) = chars(i)
+    end do
+  end function errno_text
 
   subroutine get_process_environment(name, value, present)
     character(len=*), intent(in) :: name
@@ -259,14 +291,16 @@ contains
     status_code = 0
   end subroutine prepare_command
 
-  subroutine run_prepared_command(prepared, status_code, message, child_exit_code, child_status_valid, &
-                                  user_seconds, system_seconds, max_rss_bytes)
+  subroutine run_prepared_command(prepared, status_code, message, child_exit_code, &
+                                  child_status_valid, user_seconds, system_seconds, &
+                                  max_rss_bytes, child_signaled)
     type(prepared_command_t), intent(in) :: prepared
     integer, intent(out) :: status_code
     character(len=:), allocatable, intent(out) :: message
     integer, intent(out), optional :: child_exit_code
     logical, intent(out), optional :: child_status_valid
     real(real64), intent(out), optional :: user_seconds, system_seconds, max_rss_bytes
+    logical, intent(out), optional :: child_signaled
 
     character(len=32) :: number_buffer
     integer(c_int) :: pid, wait_status, rc, wait_errno
@@ -279,6 +313,7 @@ contains
     message = ''
     if (present(child_status_valid)) child_status_valid = .false.
     if (present(child_exit_code)) child_exit_code = 0
+    if (present(child_signaled)) child_signaled = .false.
     if (present(user_seconds)) user_seconds = 0.0_real64
     if (present(system_seconds)) system_seconds = 0.0_real64
     if (present(max_rss_bytes)) max_rss_bytes = 0.0_real64
@@ -296,7 +331,7 @@ contains
                         prepared%cargv, envp_ptr)
     if (rc /= 0_c_int) then
        write(number_buffer, '(I0)') int(rc)
-       message = 'posix_spawnp failed with errno ' // trim(number_buffer)
+       message = errno_text(int(rc)) // ' (os error ' // trim(number_buffer) // ')'
        return
     end if
 
@@ -331,10 +366,11 @@ contains
        end if
     else if (signaled) then
        if (present(child_status_valid)) child_status_valid = .true.
-       if (present(child_exit_code)) child_exit_code = -1
+       if (present(child_exit_code)) child_exit_code = exit_code
+       if (present(child_signaled)) child_signaled = .true.
        status_code = 1
        write(number_buffer, '(I0)') term_signal
-       message = 'terminated by signal ' // trim(number_buffer)
+       message = 'was terminated by a signal'
     else
        status_code = 1
        message = 'ended with unrecognized wait status'
@@ -386,7 +422,7 @@ contains
     else if (sig /= 127_c_int) then
        exited = .false.
        signaled = .true.
-       exit_code = -1
+       exit_code = 128 + int(sig)
        term_signal = int(sig)
     else
        exited = .false.
