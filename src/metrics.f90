@@ -1,5 +1,5 @@
 module metrics_mod
-  use, intrinsic :: iso_fortran_env, only: real64
+  use, intrinsic :: iso_fortran_env, only: real64, int64
   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan
   implicit none
   private
@@ -14,7 +14,12 @@ module metrics_mod
             metric_scaled_value, select_metric_unit, is_zero, format_fixed, &
             format_metric_value, format_change_value, format_factor_value, &
             normalize_fixed, metric_from_name, &
-            metric_allowed_text, metric_ensure_available, check_metric_availability
+            metric_allowed_text, metric_ensure_available, check_metric_availability, &
+            integer_to_text
+
+  interface integer_to_text
+     module procedure integer_to_text_default, integer_to_text_int64
+  end interface
 
   type :: metric_selection_t
     integer :: metric = 0
@@ -583,6 +588,22 @@ contains
     character(len=:), allocatable :: text
     text = char(194) // char(181) // 's'
   end function micro_unit
+
+  pure function integer_to_text_default(value) result(text)
+    integer, intent(in) :: value
+    character(len=:), allocatable :: text
+
+    text = integer_to_text_int64(int(value, int64))
+  end function integer_to_text_default
+
+  pure function integer_to_text_int64(value) result(text)
+    integer(int64), intent(in) :: value
+    character(len=:), allocatable :: text
+    character(len=32) :: buffer
+
+    write(buffer, '(I0)') value
+    text = trim(buffer)
+  end function integer_to_text_int64
 
   pure function is_zero(value) result(z)
     real(real64), intent(in) :: value

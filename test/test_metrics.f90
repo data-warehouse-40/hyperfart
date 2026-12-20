@@ -1,5 +1,5 @@
 program test_metrics
-  use, intrinsic :: iso_fortran_env, only: real64, output_unit, error_unit
+  use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit, error_unit
   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_positive_inf
   use metrics_mod, only: metric_wall_clock, metric_cpu, metric_user, metric_system, &
                          metric_memory_peak_resident, metric_cpu_cycles, &
@@ -14,7 +14,7 @@ program test_metrics
                          metric_scaled_value, select_metric_unit, is_zero, &
                          format_metric_value, format_change_value, format_factor_value, &
                          metric_from_name, metric_allowed_text, metric_ensure_available, &
-                         check_metric_availability
+                         check_metric_availability, integer_to_text
   implicit none
 
   integer :: failures
@@ -35,6 +35,7 @@ program test_metrics
   call test_counter_unit_errors()
   call test_counter_units_and_formatting()
   call test_shared_change_and_factor_formatting()
+  call test_integer_to_text()
   call test_metric_availability()
   call test_post_collection_availability()
 
@@ -684,6 +685,17 @@ contains
     call check_eq(format_factor_value(nan, 1.0_real64, metric_wall_clock), '', &
                   'factor empty for NaN current')
   end subroutine test_shared_change_and_factor_formatting
+
+  subroutine test_integer_to_text()
+    call check_eq(integer_to_text(0), '0', 'integer text zero')
+    call check_eq(integer_to_text(42), '42', 'integer text positive')
+    call check_eq(integer_to_text(-42), '-42', 'integer text negative')
+    call check_eq(integer_to_text(0_int64), '0', 'int64 text zero')
+    call check_eq(integer_to_text(huge(0_int64)), '9223372036854775807', &
+                  'int64 text max')
+    call check_eq(integer_to_text(-huge(0_int64) - 1_int64), '-9223372036854775808', &
+                  'int64 text min')
+  end subroutine test_integer_to_text
 
   subroutine test_metric_availability()
     logical :: ok
