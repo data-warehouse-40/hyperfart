@@ -297,8 +297,10 @@ statement is limited to the probe condition recorded in the report.
     `-n=foo`, repeated `--shell`, and `-r 1` ignore-failure probes remain
     divergent only on warning policy or program name, detailed below.
   - Both tools record `"exit_code": 137` in `fail_signal_exit_code_json` and
-    `fail_ignored_signal_all_exit_code`; those probes still diverge on later
-    JSON metadata, summary ordering, and numeric notation.
+    `fail_ignored_signal_all_exit_code`; those probes diverge only on the JSON
+    metadata identity exception (`hyperfart_version` `0.1.0` versus
+    `hyperfine_version` `2.0.0`), and match after substituting those metadata
+    values.
 - Child streams and calibration: default child stdin is `/dev/null`
   (`stream_stdin_default`); default stdout and stderr suppression
   (`stream_stdout_suppressed`); `--show-output` inheritance
@@ -350,12 +352,13 @@ statement is limited to the probe condition recorded in the report.
   `metrics_counter_branch_misses`, `metrics_counter_units_csv`,
   `metrics_preset_all_raw_csv`, `metrics_shell_explicit_counter` now match).
   JSON counter measurements use integer literals with no unit and summary
-  counter entries omit unit, but the whole-file JSON probes remain divergent
-  on metadata key/version, summary ordering, and numeric notation
-  (`metrics_preset_default_json`, `metrics_preset_time_json`,
-  `metrics_counter_json_shape`, `metrics_json_environment`). macOS counter
-  availability and permission-denied collection remain source-derived or
-  unprobed.
+  counter entries omit unit; summary keys are alphabetical and notation
+  matches. The whole-file JSON probes remain divergent only on the JSON
+  metadata identity exception (`hyperfart_version` `0.1.0` versus
+  `hyperfine_version` `2.0.0`): `metrics_preset_default_json`,
+  `metrics_preset_time_json`, `metrics_counter_json_shape`, and
+  `metrics_json_environment`. macOS counter availability and permission-denied
+  collection remain source-derived or unprobed.
 - Exports: CSV headers, rows, parameter order, quoting, overwrite/truncation,
   and selected units (`export_csv_basic`, `export_csv_parameters_order`,
   `export_csv_quoting`, `export_csv_truncate_overwrite`,
@@ -484,11 +487,11 @@ Remaining divergences in this area are:
   failures (`shell_missing_executable_calibration`,
   `cli_ignore_failure_out_of_range_code`, `fail_ignored_all_warning`). This is
   the unchanged warning policy assigned to increment 5.
-- JSON metadata, summary ordering, and numeric notation keep
-  `fail_signal_exit_code_json` and `fail_ignored_signal_all_exit_code`
-  divergent even though both tools record `"exit_code": 137` for SIGKILL and
-  hyperfart records `128 + signal` in stored codes; those fields belong to
-  increment 3b.
+- JSON metadata identity keeps `fail_signal_exit_code_json` and
+  `fail_ignored_signal_all_exit_code` divergent even though both tools record
+  `"exit_code": 137` for SIGKILL and hyperfart records `128 + signal` in
+  stored codes. Both probes match after substituting only `hyperfart_version`
+  `0.1.0` for `hyperfine_version` `2.0.0`.
 
 ### Child streams
 
@@ -526,15 +529,18 @@ override, and calibration; `test_posix.f90` checks parent restoration.
 Lifecycle order, shell selection, substitution, environment, empty lifecycle
 values, and setup, prepare, conclude, and benchmark failure stops match. Empty
 lifecycle values are executed as empty commands through the selected shell.
-Increment 1 creates and truncates export files during option handling and
-prints each command's report before its cleanup, so setup, prepare, and
-conclude failures leave no report and an empty export file, and cleanup
-failure leaves the printed report and an empty export file.
-`life_failure_setup_export`, `life_failure_cleanup`, and
-`life_failure_cleanup_export` match on exit status, file state, and ordering;
-the two cleanup probes remain divergent only on the retained console report
-layout (`life_failure_cleanup`, `life_failure_cleanup_export`). Tests:
-`test_streams.py` and `test/cli_tests.sh`.
+Export files are created and truncated during option handling in AsciiDoc,
+JSON, CSV, Markdown, org-mode order, and each command's report is printed
+before its cleanup. Setup, prepare, and conclude failures print no report for
+the failed command, and cleanup failure leaves the printed report. For any of
+those failures, export files are empty when the failure occurs on the first
+benchmark and hold the completed results of earlier benchmarks otherwise (see
+[export behavior](output.md#export)). `life_failure_setup_export`,
+`life_failure_cleanup`, and `life_failure_cleanup_export` match on exit status,
+file state, and ordering; the two cleanup probes remain divergent only on the
+retained console report layout (`life_failure_cleanup`,
+`life_failure_cleanup_export`). Tests: `test_streams.py` and
+`test/cli_tests.sh`.
 
 ### Run-count selection and bounds
 
@@ -727,13 +733,14 @@ Increment 3a resolved ignored SIGKILL with specific code `137`
 (`fail_ignored_specific_signal_code`), signal diagnostic wording
 (`fail_signal_diagnostic`), and JSON signal `exit_code` values (both tools
 record 137 in `fail_signal_exit_code_json` and
-`fail_ignored_signal_all_exit_code`, which still diverge on later JSON
-metadata, summary ordering, and numeric notation). Remaining divergences:
+`fail_ignored_signal_all_exit_code`, which now diverge only on the JSON
+metadata identity exception). Remaining divergences:
 
 - Later command failure now prints the earlier report before the later failure;
   `fail_later_command` remains divergent only on the retained console report
-  layout. Intermediate export state remains for increment 3b
-  (`export_json_intermediate_partial`).
+  layout. Increment 3b implements intermediate export rewriting;
+  `export_json_intermediate_partial` now diverges only on the JSON metadata
+  identity exception.
 - Ignored-failure warning wording and placement remain for increment 5
   (`fail_ignored_all_warning`).
 - Lifecycle setup/cleanup export file state and report-before-cleanup ordering
@@ -897,10 +904,10 @@ Decisions settled in increment 1:
    `NAME=<shell-quoted value>` joined by spaces and followed by a space and the
    substituted command line. With `-n`, use the substituted name with no
    environment prefix. A parameter is used when `{name}` appears in the command
-   template or in any raw `--env` value template. Console and Markdown include
-   the unused suffix; CSV uses the base name without it; JSON emits `name` only
-   when the base name differs from `command` and emits a sorted `environment`
-   object omitted when empty.
+   template or in any raw `--env` value template. Console and markup exports
+   include the unused suffix; CSV uses the base name without it; JSON emits
+   `name` only when the base name differs from `command` and emits a sorted
+   `environment` object omitted when empty.
 4. **Export file creation and report-before-cleanup ordering.** Create and
    truncate configured export files in JSON, CSV, Markdown order during option
    handling after the shell guard and option validation, before calibration and
@@ -1056,16 +1063,18 @@ Decisions settled in increment 3b:
    and `max`. Evidence: `metrics_counter_json_shape`,
    `metrics_preset_default_json`, `metrics_preset_time_json`,
    `metrics_json_environment`, and the other JSON probes match modulo identity.
-3. **Numeric export notation.** JSON matches serde_json/ryu shortest
+3. **Numeric export notation.** For finite binary64 values other than
+   subnormals and negative zero, JSON matches serde_json/ryu shortest
    round-trip notation: `0.0` and integral floats retain `.0`, non-integral
    decimals omit trailing zeros, counter measurement values are integer
    literals, and scientific notation appears only at ryu's extreme exponents
-   (`1e-7`, `1e+16` observed). CSV matches Rust `f64` Display: no scientific
-   exponent, zero prints `0`, nonzero integral values omit the decimal point,
-   and non-integral values print at full round-trip precision. Evidence:
-   `export_csv_numeric_format` now matches with classes `dec` and `int`;
-   `export_json_notation` records matching classes and effects and diverges
-   only on metadata identity.
+   (`1e-7`, `1e+16` observed). For the same value range, CSV matches Rust `f64`
+   Display: no scientific exponent, zero prints `0`, nonzero integral values
+   omit the decimal point, and non-integral values print at full round-trip
+   precision. Subnormal inputs and negative zero are a tracked hidden-debug
+   boundary recorded in `STATE.md`. Evidence: `export_csv_numeric_format` now
+   matches with classes `dec` and `int`; `export_json_notation` records
+   matching classes and effects and diverges only on metadata identity.
 4. **Markup formats and export labels.** Markdown, AsciiDoc, and org-mode
    export the first selected metric with reference labels (`Wall Time`,
    `CPU time`, `User time`, `System time`, `Memory`, `CPU cycles`,

@@ -14,7 +14,8 @@ Parse, syntax, missing-value, repeated-option, and conflict errors exit 2 with
 an `error:` diagnostic and a usage line. Post-parse validation, shell parsing,
 parameter, environment, metrics, export-path, guard, and runtime errors exit 1
 with an `Error:` diagnostic. Diagnostics use `hyperfart` as the program name.
-Options implemented by later increments are still rejected.
+The remaining option implemented by a later increment, `--style`, is still
+rejected.
 
 ## Options
 
@@ -95,9 +96,10 @@ Options implemented by later increments are still rejected.
   count exits 1. With a name, the base display name is the substituted name and
   has no environment prefix. Without a name, the base display name is the
   substituted command line, prefixed by the substituted `--env` assignments as
-  `NAME=<shell-quoted value>` in `--env` order when any exist. The console and
-  Markdown display name appends any unused-parameter suffix to the base name.
-  See [output](output.md) for how names appear in each format.
+  `NAME=<shell-quoted value>` in `--env` order when any exist. The console
+  report and AsciiDoc, Markdown, and org-mode exports append any
+  unused-parameter suffix to the base name. See [output](output.md) for how
+  names appear in each format.
 - `-p CMD`, `--prepare CMD`, `--prepare=CMD`, `-pCMD`, `-p=CMD`: run a shell
   command before each warmup and recorded run, outside the timer bracket.
   Repeatable; supply one value or one per expanded benchmark. Failure stops with
@@ -185,10 +187,10 @@ Options implemented by later increments are still rejected.
   exit 2; repeating `--input` exits 2 with the reference repeated-argument
   wording. Parent descriptors are closed after each spawn.
 - `--metrics LIST`, `--metrics=LIST`: select metrics for the report, CSV, and
-  Markdown. Presets are `default` (wall clock and memory), `time` (wall clock,
-  CPU, user, system), and `all` (available metrics for the selected execution
-  mode and platform). Otherwise supply a comma-separated list of `metric` or
-  `metric:unit` elements. The implemented names are `time_wall_clock`,
+  markup exports (AsciiDoc, Markdown, and org-mode). Presets are `default`
+  (wall clock and memory), `time` (wall clock, CPU, user, system), and `all`
+  (available metrics for the selected execution mode and platform). Otherwise
+  supply a comma-separated list of `metric` or `metric:unit` elements. The implemented names are `time_wall_clock`,
   `time_cpu`, `time_user`, `time_system`, `memory_peak_resident`, `cpu_cycles`,
   `instructions`, `cache_references`, `cache_misses`, and `branch_misses`.
   Order is preserved and the first metric is primary. Units are listed in
@@ -225,9 +227,10 @@ Options implemented by later increments are still rejected.
   recorded run with `Metric '<name>' is unavailable for '<command line>'.
   Check platform support and hardware-counter permissions.` Under
   `--metrics all`, the unavailable metric is marked incomplete and omitted from
-  the report, CSV columns when unavailable across all results, Markdown primary
-  selection (the primary remains wall clock), and JSON measurements and summary
-  entries where the reference omits it. Permission-denied collection was not
+  the report, CSV columns when unavailable across all results, primary
+  selection in the AsciiDoc, Markdown, and org-mode exports (the primary
+  remains wall clock), and JSON measurements and summary entries where the
+  reference omits it. Permission-denied collection was not
   probed on the audit host; it requires changing `perf_event_paranoid` or using
   a restricted account.
 - `-P VAR MIN MAX`, `--parameter-scan VAR MIN MAX`: scan the inclusive range,

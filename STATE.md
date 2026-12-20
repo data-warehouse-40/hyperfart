@@ -1,6 +1,6 @@
 # Development ledger
 
-- Updated: 2026-12-20T18:58:22.847Z
+- Updated: 2026-12-20T19:18:47.000Z
 
 ## Merged increments
 
@@ -18,4 +18,13 @@ None.
 
 ## Open findings
 
-None.
+- Hidden debug-mode subnormal and negative-zero inputs: `--debug-mode -r 1
+  'sleep -0.0'` produces JSON `0.0` and CSV `0` where the reference produces
+  `-0.0` and `-0`; `--debug-mode -r 1 'sleep 5e-324'` produces JSON `0.0` and
+  CSV `0` where the reference produces `5e-324` and a decimal approximation.
+  Measured normal values in the tested range match. Found during the increment
+  3b review (message 135).
+- Pre-existing `--debug-mode -r 1 'sleep 1.7976931348623157e308'` exits 2 with
+  a Fortran runtime error `End of record` at `src/report.f90:290` before
+  export. Present on `main` before increment 3b; found during review message
+  135 and owned by a later increment.

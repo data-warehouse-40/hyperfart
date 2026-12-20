@@ -285,11 +285,14 @@ presentation, `--style` behavior owned by increment 5, and instrument limits.
   `life_prepare_warmup_count` match. Tests: `test/test_iteration.py` and
   `test/test_streams.py`.
 - Scope: report-before-cleanup ordering and export creation. Export files are
-  created and truncated during option handling in JSON, CSV, Markdown order
-  after the shell guard and option validation. Each command's report is printed
-  after its recorded runs and before cleanup, so cleanup failure leaves the
-  printed report and an empty export file. Setup and prepare failures leave no
-  report and an empty export file. Evidence: `life_failure_setup_export`,
+  created and truncated during option handling in AsciiDoc, JSON, CSV,
+  Markdown, org-mode order after the shell guard and option validation. Each
+  command's report is printed after its recorded runs and before cleanup.
+  Cleanup failure leaves the printed report, and setup and prepare failures
+  leave no report. For any of these failures, export files are empty when the
+  failure occurs on the first benchmark and hold the completed results of
+  earlier benchmarks otherwise; see the
+  [export section](output.md#export). Evidence: `life_failure_setup_export`,
   `export_json_failure_creates_empty_file`, and
   `export_later_exporter_failure` now match; `life_failure_cleanup` and
   `life_failure_cleanup_export` match on exit status, file state, and ordering
@@ -446,15 +449,17 @@ presentation, `--style` behavior owned by increment 5, and instrument limits.
   metrics, counter integer literals with decimal float summary statistics, and
   omitted counter units; `test/cli_tests.sh` checks summary ordering and
   complete counter inclusion.
-- Scope: numeric notation matched. JSON uses serde_json/ryu shortest
-  round-trip notation: integral floats retain `.0` (`0.0`, `123.0`,
-  `216813.0`), non-integral decimals omit trailing zeros (`0.123`,
-  `0.000332658`), counter measurement values remain integer literals, and
-  scientific notation appears only at ryu's extreme exponents (observed `1e-7`
-  and `1e+16`). CSV uses Rust `f64` Display: no scientific exponent, zero
-  prints `0`, nonzero integral values omit a decimal point (`123`, `1024`),
-  and non-integral values print at full round-trip precision. Evidence:
-  `export_csv_numeric_format` now matches (classes `dec` and `int`);
+- Scope: numeric notation matched. For finite binary64 values other than
+  subnormals and negative zero, JSON uses serde_json/ryu shortest round-trip
+  notation: integral floats retain `.0` (`0.0`, `123.0`, `216813.0`),
+  non-integral decimals omit trailing zeros (`0.123`, `0.000332658`), counter
+  measurement values remain integer literals, and scientific notation appears
+  only at ryu's extreme exponents (observed `1e-7` and `1e+16`). For the same
+  value range, CSV uses Rust `f64` Display: no scientific exponent, zero prints
+  `0`, nonzero integral values omit a decimal point (`123`, `1024`), and
+  non-integral values print at full round-trip precision. Subnormal inputs and
+  negative zero are a tracked hidden-debug boundary recorded in `STATE.md`.
+  Evidence: `export_csv_numeric_format` now matches (classes `dec` and `int`);
   `export_json_notation` records matching classes and effects and diverges only
   on metadata identity. Tests: `test_export.f90` covers zero, integral,
   fractional, round-trip edge values, negative values, and CSV no-exponent
