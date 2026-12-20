@@ -46,6 +46,8 @@ Use `./bin/hyperfart --help` for the CLI synopsis.
 
 ## Reference
 
+Hyperfine is the compatibility reference and an excellent tool.
+
 - <a id="direct-mode-shell-syntax-guard"></a><a id="parameters-and-preparation"></a><a id="shell-mode"></a>
   [Usage](docs/usage.md): options, execution modes, lifecycle commands,
   parameters, and failures.
