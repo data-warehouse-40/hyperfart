@@ -16,7 +16,9 @@ module export_mod
   use parameters_mod, only: parameter_value_t, sorted_parameter_order
   use string_builder_mod, only: string_builder_t, sb_init, sb_reset, &
                                 sb_append, sb_append_char, sb_to_string
-  use os_bindings, only: get_platform, c_errno_location
+  use os_bindings, only: get_platform
+  use posix_mod, only: to_c_string, errno_text, current_errno, &
+                        c_time, c_fopen, c_fclose, c_fwrite, c_fflush
   implicit none
   private
   public :: json_escape, csv_field, format_number, format_display_number, format_utc, &
@@ -36,53 +38,6 @@ module export_mod
        metric_branch_misses, metric_cache_misses, metric_cache_references, &
        metric_cpu_cycles, metric_instructions, metric_memory_peak_resident, &
        metric_cpu, metric_system, metric_user, metric_wall_clock]
-
-  interface
-    function c_time(tloc) bind(c, name="time") result(t)
-      import :: c_ptr, c_long
-      type(c_ptr), value :: tloc
-      integer(c_long) :: t
-    end function c_time
-
-    function c_strerror(errnum) bind(c, name="strerror") result(text)
-      import :: c_int, c_ptr
-      integer(c_int), value :: errnum
-      type(c_ptr) :: text
-    end function c_strerror
-
-    function c_strlen(text) bind(c, name="strlen") result(length)
-      import :: c_ptr, c_size_t
-      type(c_ptr), value :: text
-      integer(c_size_t) :: length
-    end function c_strlen
-
-    function c_fopen(path, mode) bind(c, name="fopen") result(stream)
-      import :: c_char, c_ptr
-      character(kind=c_char), intent(in) :: path(*)
-      character(kind=c_char), intent(in) :: mode(*)
-      type(c_ptr) :: stream
-    end function c_fopen
-
-    function c_fclose(stream) bind(c, name="fclose") result(rc)
-      import :: c_int, c_ptr
-      type(c_ptr), value :: stream
-      integer(c_int) :: rc
-    end function c_fclose
-
-    function c_fwrite(ptr, size, nmemb, stream) bind(c, name="fwrite") result(written)
-      import :: c_char, c_ptr, c_size_t
-      character(kind=c_char), intent(in) :: ptr(*)
-      integer(c_size_t), value :: size, nmemb
-      type(c_ptr), value :: stream
-      integer(c_size_t) :: written
-    end function c_fwrite
-
-    function c_fflush(stream) bind(c, name="fflush") result(rc)
-      import :: c_int, c_ptr
-      type(c_ptr), value :: stream
-      integer(c_int) :: rc
-    end function c_fflush
-  end interface
 
 contains
 
@@ -147,58 +102,16 @@ contains
     epoch = int(c_time(c_null_ptr), int64)
   end function current_epoch
 
-  function errno_text(err) result(text)
-    integer, intent(in) :: err
-    character(len=:), allocatable :: text
-    type(c_ptr) :: ptr
-    character(kind=c_char), pointer :: chars(:)
-    integer(c_size_t) :: length
-    integer :: i, n
-
-    ptr = c_strerror(int(err, c_int))
-    if (.not. c_associated(ptr)) then
-       text = 'Unknown error'
-       return
-    end if
-    length = c_strlen(ptr)
-    n = int(length)
-    if (n == 0) then
-       text = ''
-       return
-    end if
-    call c_f_pointer(ptr, chars, [n])
-    allocate(character(len=n) :: text)
-    do i = 1, n
-       text(i:i) = chars(i)
-    end do
-  end function errno_text
-
-  function current_errno() result(err)
-    integer :: err
-    type(c_ptr) :: err_ptr
-    integer(c_int), pointer :: err_value
-
-    err_ptr = c_errno_location()
-    call c_f_pointer(err_ptr, err_value)
-    err = int(err_value)
-  end function current_errno
-
   subroutine open_export_stream(path, stream, status_code, message)
     character(len=*), intent(in) :: path
     type(c_ptr), intent(out) :: stream
     integer, intent(out) :: status_code
     character(len=:), allocatable, intent(out) :: message
     character(kind=c_char), allocatable :: c_path(:), c_mode(:)
-    integer :: i, n
 
     status_code = 0
     message = ''
-    n = len(path)
-    allocate(c_path(n + 1))
-    do i = 1, n
-       c_path(i) = path(i:i)
-    end do
-    c_path(n + 1) = c_null_char
+    call to_c_string(path, c_path)
     allocate(c_mode(2))
     c_mode(1) = 'w'
     c_mode(2) = c_null_char

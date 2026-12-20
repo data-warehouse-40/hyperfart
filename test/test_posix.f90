@@ -18,7 +18,8 @@ program test_posix
   use posix_mod, only: monotonic_seconds, spawn_command, decode_wait_status, &
                        prepared_command_t, prepare_command, run_prepared_command, &
                        release_command, get_process_environment, &
-                       set_process_environment, unset_process_environment
+                       set_process_environment, unset_process_environment, &
+                       path_exists, current_errno, errno_text
   use test_posix_alarm_mod, only: alarm_count, alarm_handler
   implicit none
 
@@ -32,7 +33,7 @@ program test_posix
   logical :: collected_present(5), any_counter
   logical :: ok, exited, signaled, child_valid, env_present, env_updates_ok
   integer :: exit_code, term_signal, spawn_status
-  integer :: child_exit_code, env_status, env_index
+  integer :: child_exit_code, env_status, env_index, missing_errno
   integer :: fd_index, repeat_index
   logical :: fd_before(0:1023), fds_unchanged, restore_present
   integer(c_int) :: rc_sigint
@@ -89,6 +90,15 @@ program test_posix
          fd_before(fd_index)) fds_unchanged = .false.
   end do
   call check_true(fds_unchanged, 'stream actions: descriptors unchanged after spawn errors')
+
+  call check_true(path_exists('/dev/null'), 'path_exists sees /dev/null')
+  call check_true(.not. path_exists('/nonexistent-hyperfart-posix-path'), &
+                  'path_exists rejects missing path')
+  missing_errno = current_errno()
+  call check_int(missing_errno, 2, 'current_errno reports ENOENT after missing path')
+  call check_true(errno_text(2) == 'No such file or directory', &
+                  'errno_text ENOENT text')
+  call check_true(.not. path_exists(''), 'path_exists rejects empty path')
 
   t1 = monotonic_seconds(ok)
   call check_true(ok, 'monotonic_seconds reports success')

@@ -1,6 +1,7 @@
 module parameters_mod
   use, intrinsic :: iso_fortran_env, only: int64
   use tokenizer_mod, only: string_t
+  use metrics_mod, only: integer_to_text
   implicit none
   private
   public :: parameter_value_t, split_parameter_list, substitute_parameters, &
@@ -525,15 +526,6 @@ contains
     end if
     text = sign_text // int_text // '.' // frac_text
   end function format_decimal
-
-  pure function integer_to_text(value) result(text)
-    integer(int64), intent(in) :: value
-    character(len=:), allocatable :: text
-    character(len=32) :: buffer
-
-    write(buffer, '(I0)') value
-    text = trim(buffer)
-  end function integer_to_text
 
   pure function ten_pow(exponent) result(value)
     integer, intent(in) :: exponent

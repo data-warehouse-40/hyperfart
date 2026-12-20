@@ -1367,9 +1367,9 @@ format-specific header and row branches explicit; only the shared
 that share one `(I0)` write and `trim` conversion. `src/export.f90`,
 `src/report.f90`, and `src/main.f90` call `integer_to_text`; the local
 `int_to_str`, `int64_to_str`, and `int_text` helpers are removed.
-`src/parameters.f90` keeps its local `integer_to_text` because importing
-`metrics_mod` there requires a Makefile dependency change; this duplicate is
-tracked below.
+At that increment, `src/parameters.f90` kept its local `integer_to_text`
+because importing `metrics_mod` there required a Makefile dependency change;
+the phase 2a increment below removes that duplicate.
 
 Markdown, AsciiDoc, and org-mode output bytes, JSON and CSV output bytes,
 console report bytes, diagnostics, CLI behavior, and differential parity are
@@ -1379,14 +1379,55 @@ records the new candidate size and sha256 and the same differential split of
 307 probes with 220 match, 83 diverge, 4 unavailable, and 0 nondeterministic. No
 performance or size claim is made.
 
+The phase 2a code-overhaul increment consolidates the remaining C/POSIX bindings
+in `src/posix.f90` and removes the last local `integer_to_text` duplicate. At
+baseline `060862fd7d525f9bc5901ba249690e3a621da715`, `src/parameters.f90:529-536`
+defined a local `integer_to_text(integer(int64))`; it is removed and the module
+imports `integer_to_text` from `metrics_mod`. `src/posix.f90:137-147` already
+owned `c_strlen` and `c_strerror`; it now also owns the public `errno_text`,
+integer-returning `current_errno`, public `to_c_string`, and `path_exists` with
+its `c_access` binding. The duplicates removed from `src/export.f90` are its
+`c_strerror` and `c_strlen` declarations at lines 47-57, local `errno_text` at
+lines 150-174, local `current_errno` at lines 176-185, the `c_errno_location`
+import at line 19, and the `c_time`, `c_fopen`, `c_fclose`, `c_fwrite`, and
+`c_fflush` interfaces at lines 41-84. `src/export.f90` now imports those
+shared bindings and helpers from `posix_mod` and uses `to_c_string` in
+`open_export_stream` instead of its inline null-termination loop. The duplicate
+`c_access` interface at `src/cli.f90:30-36` and nested `path_exists` at
+`src/cli.f90:2295-2310` are removed; `src/cli.f90` imports `path_exists` from
+`posix_mod` and no longer imports `iso_c_binding`. `src/spawn_actions.c`, the
+`src/os_*` modules, and the `.inc` files are unchanged, and the terminal
+wrappers remain in `src/posix.f90` over `src/spawn_actions.c`.
+
+The `Makefile` adds `metrics.o` as a parameter prerequisite for the production
+and test builds, links `metrics.o` into `test_parameters` and
+`test_environment`, adds `posix.o` as a prerequisite of `cli.o` and `export.o`
+in both builds, and adds `posix.o`, the platform object, `spawn_actions.o`, and
+`$(PLATFORM_LDFLAGS)` to the `test_cli` and `test_export` links. `test_posix`
+adds deterministic checks that `path_exists('/dev/null')` is true,
+`path_exists('/nonexistent-hyperfart-posix-path')` is false with
+`current_errno()` equal to 2, `errno_text(2)` equals `No such file or
+directory`, and `path_exists('')` is false. Existing tests and assertions are
+unchanged.
+
+The regenerated `bench/differential-linux-x86_64.json` (generated
+2026-12-20T22:55:53Z, sha256
+`2b368bc0c56d6d553f361f3a00e46e82d8a0329ee0ec01497b78390277bfaa49`) records the
+new candidate binary size 381,896 bytes and sha256
+`8a13dab3f41fa9a25b72e2e993d33cb4e20367493e391cc4b6fa4d0e618e7903`, keeps the
+reference metadata at commit `c5161524980522320c7d3425e714cc0965a869a5`, size
+1,390,536 bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, and version
+`hyperfine 2.0.0`, and preserves 307 probes with 220 match, 83 diverge, 4
+unavailable, 0 nondeterministic, and 0 per-probe status differences from the
+pre-change report. This increment changes no CLI, console report, export byte,
+diagnostic, exit-status, or platform behavior. No size, speed, or memory claim
+is made.
+
 Remaining code-overhaul candidates, in proposed order:
 
-1. Consolidate C/POSIX bindings (`errno_text`, syscall wrappers, CLI `c_access`,
-   and terminal helpers in `src/spawn_actions.c` and `src/posix.f90`). The local
-   `integer_to_text` in `src/parameters.f90` remains a duplicate until a
-   dependency update for `metrics_mod` is accepted.
-2. Decompose the monolithic `parse_cli` in `src/cli.f90`.
-3. Decompose the `render_report` body in `src/report.f90` and the benchmark
+1. Decompose the monolithic `parse_cli` in `src/cli.f90`.
+2. Decompose the `render_report` body in `src/report.f90` and the benchmark
    loop in `src/main.f90`.
 
 ## Documentation and project-statement increment
@@ -1689,10 +1730,9 @@ Remaining goal phases, in proposed order:
    `bench/baseline-linux-x86_64.py`. Results are measurements under the stated
    conditions; unmeasured size, speed, or memory claims stay goals or
    hypotheses.
-2. **Code-overhaul candidates.** Complete the three remaining items in the
-   [Code overhaul](#code-overhaul) list: C/POSIX binding consolidation and the
-   remaining `src/parameters.f90` integer duplicate, `parse_cli` decomposition,
-   and `render_report` plus main-loop decomposition.
+2. **Code-overhaul candidates.** Complete the two remaining items in the
+   [Code overhaul](#code-overhaul) list: `parse_cli` decomposition and
+   `render_report` plus main-loop decomposition.
 3. **Verification and CI cleanup.** Review the CI workflow and test gates,
    keep documentation links, anchors, and option lists checked against
    `--help` and the differential report, and schedule refreshes of the
@@ -2660,7 +2700,7 @@ files.
 
 Remaining tracked candidates and limits: tool-specific peak RSS measurement
 using a lower-resident spawner or documented external sampling; tool-only CPU
-separation from reaped benchmark children; the three remaining code-overhaul
+separation from reaped benchmark children; the two remaining code-overhaul
 candidates listed under [Code overhaul](#code-overhaul); verification and CI cleanup,
 including scheduled differential report refreshes; macOS reference parity,
 which remains unprobed because no macOS reference build was run; and
