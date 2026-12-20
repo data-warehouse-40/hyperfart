@@ -1774,23 +1774,33 @@ tool-ranking evidence.
    resolved the optimized-build warnings. The earlier
    [Build-flag and stripping experiment](#build-flag-and-stripping-experiment)
    remains the pre-adoption record in `bench/build-variants-linux-x86_64.json`.
-   No runtime superiority claim is made. Tool-specific peak RSS and tool-only
-   CPU separation remain tracked below.
-2. **Tool-specific peak RSS measurement.** The Python spawn parent sets a
-   26.4 MB Linux `ru_maxrss` floor that hides tool-specific peak RSS on these
+   No runtime superiority claim is made. Tool-specific peak RSS and
+   direct-mode tool-only CPU methodology are recorded below; shell-mode
+   tool-only CPU separation remains tracked.
+2. **Tool-specific peak RSS measurement (methodology recorded; limits
+   remain).** The Python spawn parent in the baseline artifact sets a 26.4 MB
+   Linux `ru_maxrss` floor that hides tool-specific peak RSS on these
    workloads, while the tools' own CSV reports record about 4.3 MB to 4.4 MB for
-   the `sleep 0.05` workload. Proposed bounded next step: a separate measurement
-   using a lower-resident spawner or a documented external RSS sampling method,
-   with the same commands and workload matrix, to test whether tool peak RSS
-   differs beyond the CSV-reported values.
-3. **Tool-only CPU separation.** `wait4` CPU sums include reaped benchmark
-   children, so the external CPU columns do not separate tool CPU from child
-   CPU. Proposed bounded next step: a separate experiment that records the
-   tools' own reported user and system CPU fields alongside the external
-   `wait4` values for the same workloads and documents the difference; that
-   still cannot separate tool-only CPU in shell mode without a different
-   instrument, so tool-only CPU claims stay unmeasured until such an instrument
-   is chosen.
+   the `sleep 0.05` workload. The methodology in [Tool-specific peak RSS and
+   tool-only CPU methodology](#tool-specific-peak-rss-and-tool-only-cpu-methodology)
+   and `bench/tool-overhead-linux-x86_64.json` measures tool-process peak RSS
+   with `/usr/bin/time -v` and records the spawner's own floor separately from
+   the tool-reported child memory. It does not measure descendant peak RSS,
+   and tool-process values near the spawner floor are not resolvable. The
+   historical baseline artifacts remain unchanged.
+3. **Tool-only CPU separation (direct-mode methodology recorded; shell-mode
+   unmeasured).** `wait4` CPU sums include reaped benchmark children, so the
+   external CPU columns do not separate tool CPU from child CPU. The
+   methodology in [Tool-specific peak RSS and tool-only CPU
+   methodology](#tool-specific-peak-rss-and-tool-only-cpu-methodology)
+   records external `wait4` CPU and the tools' reported child CPU for the same
+   direct-mode invocations and reports the unclamped residual with its
+   instrument limits. The residual includes tool CPU, CSV export work, process
+   spawn/exec and kernel accounting not represented in recorded child rusage,
+   and timer granularity. Shell-mode tool-only CPU remains unmeasured because
+   50 shell-calibration launches and calibrated startup subtraction are
+   excluded from recorded CSV means; tool-only CPU claims stay unmeasured for
+   shell mode until a different instrument is chosen.
 
 Remaining goal phases, in proposed order:
 
@@ -1800,10 +1810,17 @@ Remaining goal phases, in proposed order:
    `bench/baseline-linux-x86_64.py`. Results are measurements under the stated
    conditions; unmeasured size, speed, or memory claims stay goals or
    hypotheses.
-2. **Code-overhaul candidate.** Complete the remaining item in the
+2. **Tool-specific peak RSS and direct-mode CPU methodology (completed).**
+   The two-instrument measurement and its evidence are recorded in
+   [Tool-specific peak RSS and tool-only CPU
+   methodology](#tool-specific-peak-rss-and-tool-only-cpu-methodology) and
+   `bench/tool-overhead-linux-x86_64.json`, produced by
+   `bench/tool-overhead-linux-x86_64.py`. Shell-mode tool-only CPU separation
+   remains tracked.
+3. **Code-overhaul candidate.** Complete the remaining item in the
    [Code overhaul](#code-overhaul) list: `render_report` plus main-loop
    decomposition.
-3. **Verification and CI cleanup.** Review the CI workflow and test gates,
+4. **Verification and CI cleanup.** Review the CI workflow and test gates,
    keep documentation links, anchors, and option lists checked against
    `--help` and the differential report, and schedule refreshes of the
    differential report and deferred macOS/permission measurements.
@@ -2768,12 +2785,14 @@ the adopted source without a baseline update. The new wrapper and evidence
 record the adopted baseline and per-state builds without overwriting those
 files.
 
-Remaining tracked candidates and limits: tool-specific peak RSS measurement
-using a lower-resident spawner or documented external sampling; tool-only CPU
-separation from reaped benchmark children; the remaining code-overhaul
-candidate listed under [Code overhaul](#code-overhaul); verification and CI cleanup,
-including scheduled differential report refreshes; macOS reference parity,
-which remains unprobed because no macOS reference build was run; and
+Remaining tracked candidates and limits: shell-mode tool-only CPU separation
+and the instrument limits documented in [Tool-specific peak RSS and tool-only
+CPU methodology](#tool-specific-peak-rss-and-tool-only-cpu-methodology), while
+tool-specific peak-RSS measurement and direct-mode CPU residual methodology
+are recorded there; the remaining code-overhaul candidate listed under
+[Code overhaul](#code-overhaul); verification and CI cleanup, including
+scheduled differential report refreshes; macOS reference parity, which
+remains unprobed because no macOS reference build was run; and
 permission-denied counter probing, which remains unprobed because changing
 `perf_event_paranoid` or using a restricted account was outside the rules.
 
@@ -3039,10 +3058,250 @@ and `067bd36ea4903b8cf5422f1f48f25d69186c1baf`. The remaining historical
 `bench/` artifacts and scripts retain their recorded hashes. Phase 1
 verification is recorded for the current tree at
 `3d5e1991b01002fecb9577c897b7e48cb4f4702f`. `docs/measurement.md` is unchanged
-because runtime measurement semantics are unchanged and Phase 3 owns the
-tool-specific RSS and tool-only CPU methodology work. No number in this
-section claims tool-only CPU, tool-specific peak RSS beyond the recorded
-inherited-parent floor, speed superiority, or size superiority.
+because runtime measurement semantics are unchanged. The Phase 3
+[Tool-specific peak RSS and tool-only CPU
+methodology](#tool-specific-peak-rss-and-tool-only-cpu-methodology) is
+recorded separately. No number in this section claims tool-only CPU,
+tool-specific peak RSS beyond the recorded inherited-parent floor, speed
+superiority, or size superiority.
+
+
+## Tool-specific peak RSS and tool-only CPU methodology
+
+The Phase 3 measurement-methodology increment ran on branch
+`measure/tool-overhead-linux-x86_64` from `main` at
+`3fd8bd85c8697d91409fee6a4c9f1360f368fc9b`. It added
+`bench/tool-overhead-linux-x86_64.py`, generated
+`bench/tool-overhead-linux-x86_64.json`, and updated this plan. No production
+source, test, `Makefile`, CI workflow, `STATE.md`, `docs/measurement.md`,
+user-facing documentation, or historical `bench/` artifact changed. The
+script does not build either binary.
+
+### Host, toolchain, and binary metadata
+
+The committed artifact records host and toolchain values comparable to
+[Measurement baseline](#measurement-baseline). The committed run ran during
+2026-12-20T23:35:43Z to 2026-12-20T23:36:05Z (22.496 s). The repeat run ran
+during 2026-12-20T23:36:05Z to 2026-12-20T23:36:28Z (22.381 s).
+
+- Kernel: `Linux 7.3.8-378.current x86_64 GNU/Linux`, Solus 4.9 Serenity,
+  glibc 2.44.
+- CPU: AMD Ryzen 9 9950X3D 16-Core Processor, 32 logical CPUs. The captured
+  `scaling_cur_freq` was 5,316,066 kHz (5,316.066 MHz) in the committed run and
+  5,302,033 kHz (5,302.033 MHz) in the repeat run.
+- Memory: `/proc/meminfo` MemTotal 195,455,324 kB (200,146,251,776 bytes).
+- `perf_event_paranoid`: 2.
+- Load average (`/proc/loadavg`) before and after each workload block in the
+  committed run: `direct_true_r20` `9.27 5.81 5.10` (15/3083) to
+  `9.27 5.81 5.10` (14/3081); `direct_sleep005_r10` `9.27 5.81 5.10`
+  (14/3081) to `10.70 6.36 5.30` (4/3056); `shell_true_r20` `10.70 6.36
+  5.30` (4/3056) to `11.12 6.52 5.35` (16/3078). The repeat run recorded
+  1-minute load averages from 11.12 to 12.03 around its blocks; the host is
+  shared.
+- Python 3.14.11 (CPython); GNU Fortran (Solus) 15.2.1 20260604; gcc (Solus)
+  15.2.1 20260604; GNU Make 4.4.1; GNU strip (GNU Binutils) 2.47.0;
+  file-5.48.
+- `/usr/bin/time`: GNU Time 1.10, recorded path `/usr/bin/time` and version
+  output in the artifact. The script resolves the path, checks GNU time `-v`
+  support, and exits nonzero when the host is not Linux x86_64 or the utility
+  is unavailable.
+
+| Binary | Path | State | Size (bytes) | sha256 | Version |
+|---|---|---|---:|---|---|
+| hyperfart | `bin/hyperfart` | stripped | 385,992 | `e57f253ad391f22198656da34d2e128026395d5c6aff9c3cc3716b9fd91a56db` | `hyperfart 0.1.0` |
+| hyperfine reference | `/tmp/hf-ref-impl/target/release/hyperfine` | stripped | 1,390,536 | `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf` | `hyperfine 2.0.0` |
+
+Both runs recorded `file` output, size, sha256, stripped state, and version for
+both binaries. Reference provenance checks were true in both runs: source
+checkout commit `c5161524980522320c7d3425e714cc0965a869a5` matched the pin,
+size and sha256 matched the expected values, and version matched
+`hyperfine 2.0.0`. The recorded reference build command was
+`cargo +1.99.1 build --release --locked` with toolchain `rustc 1.99.1
+(58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)`.
+
+### Procedure and two-instrument method
+
+Script: `bench/tool-overhead-linux-x86_64.py` (Python 3 standard library plus
+`/usr/bin/time`). Evidence: `bench/tool-overhead-linux-x86_64.json` (sha256
+`808670738b8f12a17ea83494e48b721568da9bc51b518b4e2260b9c66eb79800`).
+Committed evidence was generated with:
+
+```sh
+python3 bench/tool-overhead-linux-x86_64.py \
+  --candidate ./bin/hyperfart \
+  --reference /tmp/hf-ref-impl/target/release/hyperfine \
+  --output bench/tool-overhead-linux-x86_64.json
+```
+
+Defaults: 10 samples per workload and tool, 30 s per-invocation timeout, 300 s
+global budget, `--warmup 0`, explicit metrics list
+`time_wall_clock,time_cpu,time_user,time_system,memory_peak_resident`, and
+`--style none`. Tool stdout and stderr are redirected to `/dev/null` in every
+measured invocation. The script uses a fresh temporary directory and removes
+it after the run. Interleaving alternates by sample index: candidate-first on
+even indexes and reference-first on odd indexes.
+
+Workload matrix:
+
+- `direct_true_r20`: `--warmup 0 --runs 20 true`.
+- `direct_sleep005_r10`: `--warmup 0 --runs 10 "sleep 0.05"`, where
+  `"sleep 0.05"` is one positional argument and warmup is 0 so unrecorded
+  warmup child CPU does not enter the residual.
+- `shell_true_r20`: `-S --warmup 0 --runs 20 true`.
+
+Each sample performs two bounded invocations per tool with the same
+tool/workload arguments and different temporary CSV paths:
+
+1. **External wait4 CPU and reported child CPU invocation.** Python
+   `os.posix_spawn` and `os.wait4` record external wall time, `ru_utime`,
+   `ru_stime`, total CPU, and the Python-wait4 peak RSS for continuity. The
+   invocation writes a CSV file through `--export-csv` and the script parses
+   `time_wall_clock_mean`, `time_cpu_mean`, `time_user_mean`,
+   `time_system_mean`, `memory_peak_resident_mean`, and their units with
+   `csv.DictReader`. For direct workloads with `N` recorded runs, the script
+   records the unclamped fields:
+   - `reported_child_user_seconds_total = N * time_user_mean`
+   - `reported_child_system_seconds_total = N * time_system_mean`
+   - `reported_child_cpu_seconds_total = N * time_cpu_mean`
+   - `residual_user_seconds = external_user - reported_child_user_seconds_total`
+   - `residual_system_seconds = external_system - reported_child_system_seconds_total`
+   - `residual_cpu_seconds = external_cpu - reported_child_cpu_seconds_total`
+
+   The residual is labeled an estimate that includes tool CPU, CSV export work
+   in the measured invocation, process spawn/exec and kernel accounting not
+   represented in recorded child rusage, and timer granularity. Negative
+   residuals are recorded as observed without clamping. The Python-wait4 peak
+   RSS remains the inherited-parent floor from the Python process (25,931,776
+   bytes in the committed run and 25,419,776 bytes in the repeat run) and is
+   recorded for continuity only.
+
+2. **Tool-process peak RSS invocation.**
+   `/usr/bin/time -o <temp-report> -v <tool> <same args>` records
+   `Maximum resident set size (kbytes)`, `Exit status`, `User time`,
+   `System time`, and `Elapsed`; the script converts KiB to bytes. The same
+   invocation parses its CSV row and records the tool-reported child
+   `memory_peak_resident_mean` for comparison. Tool-process peak RSS,
+   tool-reported child memory, external wait4 CPU, and the direct-mode residual
+   are distinct quantities. Tool-process peak RSS is measured with the recorded
+   `/usr/bin/time` inherited-parent floor and includes no descendant-RSS
+   measurement; the script does not claim that tool-process RSS equals child
+   memory.
+
+Before the workloads the script runs `/usr/bin/time -o <temp-report> -v
+/bin/true` five times to measure the spawner floor. In the committed run the
+individual values were 1,392 to 1,420 KiB, with min 1,392 KiB (1,425,408 B),
+median 1,416 KiB (1,449,984 B), and max 1,420 KiB (1,454,080 B). In the repeat
+run the values were 1,416 to 1,608 KiB, with min 1,416 KiB (1,449,984 B),
+median 1,416 KiB (1,449,984 B), and max 1,608 KiB (1,646,592 B). Tool-process
+peak RSS values near this floor are not resolvable. The committed run also
+recorded the tool-process values below, all above the recorded floor.
+
+Both evidence runs exited 0 with `failures: []`, `aborted: false`,
+`temporary_directory_removed: true`, 10 samples per workload and tool, parsed
+CSV and time rows for every invocation, and true reference provenance checks.
+
+### Measured tool-process peak RSS and reported child memory
+
+Values are from the committed run, `n = 10` samples per workload and tool;
+bytes are rounded to one decimal place for display and raw values are in the
+JSON. Tool-process peak RSS is the `/usr/bin/time` maximum resident set size.
+Reported child memory is the tool CSV `memory_peak_resident_mean` from the same
+invocation.
+
+| Workload | Tool | Tool-process peak RSS mean (B) | Median (B) | Stdev (B) | Min to max (B) | Reported child memory mean (B) | Median (B) | Stdev (B) | Min to max (B) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `direct_true_r20` | candidate | 3,262,873.6 | 3,270,656.0 | 120,152.4 | 3,002,368.0 to 3,502,080.0 | 3,014,656.0 | 3,002,368.0 | 67,248.7 | 2,953,216.0 to 3,194,880.0 |
+| `direct_true_r20` | reference | 3,484,876.8 | 3,602,432.0 | 221,620.1 | 3,063,808.0 to 3,608,576.0 | 3,484,876.8 | 3,602,432.0 | 221,620.1 | 3,063,808.0 to 3,608,576.0 |
+| `direct_sleep005_r10` | candidate | 4,373,708.8 | 4,374,528.0 | 1,727.0 | 4,370,432.0 to 4,374,528.0 | 4,363,919.4 | 4,368,793.6 | 9,976.2 | 4,345,036.8 to 4,371,251.2 |
+| `direct_sleep005_r10` | reference | 4,373,299.2 | 4,374,528.0 | 1,978.6 | 4,370,432.0 to 4,374,528.0 | 4,369,039.4 | 4,370,022.4 | 3,508.7 | 4,359,372.8 to 4,371,251.2 |
+| `shell_true_r20` | candidate | 6,016,204.8 | 6,008,832.0 | 15,781.3 | 5,992,448.0 to 6,041,600.0 | 5,739,417.6 | 5,730,201.6 | 39,226.3 | 5,685,248.0 to 5,799,321.6 |
+| `shell_true_r20` | reference | 6,011,699.2 | 6,012,928.0 | 19,505.6 | 5,984,256.0 to 6,041,600.0 | 5,748,244.5 | 5,743,308.8 | 18,579.6 | 5,727,027.2 to 5,786,009.6 |
+
+### Measured direct-mode external CPU, reported child CPU, and residuals
+
+Seconds are rounded to six decimal places for display; raw floats are in the
+JSON. `N = 20` for `direct_true_r20` and `N = 10` for `direct_sleep005_r10`.
+Dispersion is the sample standard deviation (`n = 10`).
+
+| Workload | Tool | External user mean ± stdev (s) | External system mean ± stdev (s) | External CPU mean ± stdev (s) | Reported child user total mean ± stdev (s) | Reported child system total mean ± stdev (s) | Reported child CPU total mean ± stdev (s) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `direct_true_r20` | candidate | 0.003594 ± 0.000570 | 0.001221 ± 0.000704 | 0.004815 ± 0.000284 | 0.003090 ± 0.000207 | 0.000237 ± 0.000141 | 0.003327 ± 0.000124 |
+| `direct_true_r20` | reference | 0.003631 ± 0.000704 | 0.001116 ± 0.000817 | 0.004747 ± 0.000220 | 0.002948 ± 0.000203 | 0.000380 ± 0.000325 | 0.003328 ± 0.000163 |
+| `direct_sleep005_r10` | candidate | 0.004386 ± 0.000854 | 0.004407 ± 0.001362 | 0.008792 ± 0.000956 | 0.003574 ± 0.000814 | 0.002558 ± 0.000876 | 0.006132 ± 0.000672 |
+| `direct_sleep005_r10` | reference | 0.004388 ± 0.000989 | 0.004054 ± 0.000804 | 0.008442 ± 0.000959 | 0.003454 ± 0.000871 | 0.002446 ± 0.000976 | 0.005900 ± 0.000786 |
+
+| Workload | Tool | User residual mean ± stdev [min, max] (s) | System residual mean ± stdev [min, max] (s) | CPU residual mean ± stdev [min, max] (s) |
+|---|---|---:|---:|---:|
+| `direct_true_r20` | candidate | 0.000504 ± 0.000561 [0.000008, 0.001368] | 0.000984 ± 0.000704 [0.000000, 0.001993] | 0.001488 ± 0.000209 [0.001292, 0.002004] |
+| `direct_true_r20` | reference | 0.000683 ± 0.000663 [0.000008, 0.001591] | 0.000736 ± 0.000679 [0.000000, 0.001554] | 0.001419 ± 0.000119 [0.001271, 0.001591] |
+| `direct_sleep005_r10` | candidate | 0.000812 ± 0.000800 [0.000002, 0.002341] | 0.001848 ± 0.001104 [0.000002, 0.003172] | 0.002660 ± 0.000550 [0.002130, 0.004001] |
+| `direct_sleep005_r10` | reference | 0.000934 ± 0.001103 [0.000002, 0.003175] | 0.001608 ± 0.000985 [0.000003, 0.002780] | 0.002542 ± 0.000308 [0.002178, 0.003178] |
+
+All direct-mode residuals in the committed run were zero or positive; medians
+are in the artifact. The repeat run preserved one negative residual:
+`direct_sleep005_r10` candidate sample 6 recorded
+`residual_system_seconds = -4.336808689942018e-19`, without clamping. The
+residual is an estimate under the stated instrument limits and is not a
+tool-only CPU claim.
+
+### Shell-mode records and non-separable statement
+
+The shell workload records external wait4 CPU and the tools' reported adjusted
+CPU means, but sets `tool_only_cpu_separable: false` and computes no residual.
+The reason recorded in the artifact is that 50 shell-calibration launches and
+calibrated startup subtraction are excluded from recorded CSV means; shell-mode
+tool-only CPU is not measured or claimed. Committed-run values (`n = 10`,
+seconds, mean ± sample stdev):
+
+| Tool | External user | External system | External CPU | Reported adjusted user | Reported adjusted system | Reported adjusted CPU |
+|---|---:|---:|---:|---:|---:|---:|
+| candidate | 0.030470 ± 0.002363 | 0.013972 ± 0.002905 | 0.044442 ± 0.001175 | 0.000112 ± 0.000029 | 0.000127 ± 0.000046 | 0.000238 ± 0.000046 |
+| reference | 0.030305 ± 0.001563 | 0.016308 ± 0.002940 | 0.046613 ± 0.002224 | 0.000148 ± 0.000031 | 0.000105 ± 0.000041 | 0.000254 ± 0.000035 |
+
+### Repeatability comparison with run 2
+
+The repeat run used the same command with `--output /tmp/tool-overhead-run2.json`
+and was not committed. Both runs exited 0 with the same failures, abort,
+temporary-directory removal, sample counts, and provenance results. Means from
+the two runs (`n = 10` each):
+
+| Workload | Tool | Tool-process peak RSS run 1 / run 2 (B) | Reported child memory run 1 / run 2 (B) | External CPU run 1 / run 2 (s) | Reported child CPU total or adjusted CPU run 1 / run 2 (s) | Direct CPU residual run 1 / run 2 (s) |
+|---|---|---:|---:|---:|---:|---:|
+| `direct_true_r20` | candidate | 3,262,873.6 / 3,303,424.0 | 3,014,656.0 / 3,050,291.2 | 0.004815 / 0.005465 | 0.003327 / 0.003793 | 0.001488 / 0.001672 |
+| `direct_true_r20` | reference | 3,484,876.8 / 3,522,969.6 | 3,484,876.8 / 3,522,969.6 | 0.004747 / 0.005715 | 0.003328 / 0.003990 | 0.001419 / 0.001725 |
+| `direct_sleep005_r10` | candidate | 4,373,708.8 / 4,374,118.4 | 4,363,919.4 / 4,364,369.9 | 0.008792 / 0.008466 | 0.006132 / 0.006080 | 0.002660 / 0.002386 |
+| `direct_sleep005_r10` | reference | 4,373,299.2 / 4,373,708.8 | 4,369,039.4 / 4,369,326.1 | 0.008442 / 0.008045 | 0.005900 / 0.005696 | 0.002542 / 0.002348 |
+| `shell_true_r20` | candidate | 6,016,204.8 / 6,014,566.4 | 5,739,417.6 / 5,753,999.4 | 0.044442 / 0.042757 | 0.000239 / 0.000253 | not computed |
+| `shell_true_r20` | reference | 6,011,699.2 / 6,013,337.6 | 5,748,244.5 / 5,744,660.5 | 0.046613 / 0.043207 | 0.000254 / 0.000224 | not computed |
+
+For shell rows the reported column is the adjusted CSV CPU mean, not a total.
+Run 2 dispersion was of the same order as run 1, and no size, speed, memory, or
+tool-only-CPU superiority claim is made from these measurements.
+
+### Instrument limits
+
+- The `/usr/bin/time` parent sets an inherited-parent RSS floor; tool-process
+  peak RSS values near the measured spawner floor are not resolvable.
+- Tool-process peak RSS from `/usr/bin/time` is not a descendant-RSS
+  measurement and does not claim that tool-process RSS equals child memory.
+- Tool-reported `memory_peak_resident_mean` is a separate quantity from
+  tool-process peak RSS.
+- External wait4 CPU totals are distinct from tool-reported child CPU means;
+  wait4 totals include CPU used by reaped benchmark children and kernel
+  accounting.
+- The direct-mode residual includes tool CPU, CSV export work in the measured
+  invocation, process spawn/exec and kernel accounting not represented in
+  recorded child rusage, and timer granularity.
+- Residuals are not clamped; timer granularity and attribution differences can
+  produce negative residuals, which are recorded as observed.
+- Shell-mode tool-only CPU is unmeasured because 50 shell-calibration launches
+  and calibrated startup subtraction are excluded from recorded CSV means.
+- No hardware counters or instruction counts are read.
+- The host is shared; load averages and readable CPU frequency are recorded,
+  and no CPU governor, frequency, `perf_event_paranoid`, or cache state is
+  changed. `drop_caches` is not used because it requires privilege.
+- The measurement covers Linux x86_64 only; no macOS or Windows result is
+  claimed.
 
 
 ## Verification commands
