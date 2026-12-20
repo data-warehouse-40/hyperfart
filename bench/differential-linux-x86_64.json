@@ -2,7 +2,7 @@
   "harness": {
     "name": "differential_hyperfine.py",
     "version": "1",
-    "generated_at": "2026-12-20T17:38:27Z",
+    "generated_at": "2026-12-20T17:53:54Z",
     "repeats": 2,
     "timeout_seconds": 20.0,
     "filter": null,
@@ -28,8 +28,8 @@
   "candidate": {
     "path": "/home/hakim/Projects/ai/vibe/hyperfart/bin/hyperfart",
     "resolved_path": "/home/hakim/Projects/ai/vibe/hyperfart/bin/hyperfart",
-    "size_bytes": 1130016,
-    "sha256": "281fdd1e70bf98459e4852aa64153460c8ffee2fbc29c0344c47375ed93308fe",
+    "size_bytes": 1411080,
+    "sha256": "f236cf84595b8756c5e5bb1e33ad3a5987537ac06d4380d198cfd87fc0448ca9",
     "version_command_exit": 0,
     "version": "hyperfart 0.1.0",
     "version_stderr": ""
@@ -41,7 +41,7 @@
     "machine": "x86_64",
     "platform": "Linux-7.3.8-378.current-x86_64-with-glibc2.44",
     "python": "3.14.11",
-    "utc_date": "2026-12-20T17:38:08Z",
+    "utc_date": "2026-12-20T17:53:34Z",
     "perf_event_paranoid": "2",
     "host_rustc": "rustc 1.93.0 (254b59607 2026-01-19)",
     "host_cargo": "cargo 1.93.0 (083ac5135 2025-12-15)"
@@ -49,30 +49,28 @@
   "summary": {
     "total_probes": 307,
     "by_status": {
-      "diverge": 143,
-      "match": 160,
+      "diverge": 119,
+      "match": 184,
       "unavailable": 4
     },
     "by_area": {
       "cli": {
-        "diverge": 37,
-        "match": 18
+        "diverge": 36,
+        "match": 19
       },
       "exits": {
-        "match": 33,
-        "diverge": 18
+        "match": 39,
+        "diverge": 12
       },
       "streams": {
-        "match": 7,
-        "diverge": 9
+        "match": 16
       },
       "iteration": {
-        "match": 8,
-        "diverge": 3
+        "match": 11
       },
       "lifecycle": {
-        "match": 12,
-        "diverge": 3
+        "match": 13,
+        "diverge": 2
       },
       "runs": {
         "match": 3,
@@ -84,15 +82,15 @@
         "unavailable": 2
       },
       "exports": {
-        "diverge": 20,
-        "match": 9
+        "diverge": 18,
+        "match": 11
       },
       "report": {
         "diverge": 20
       },
       "parameters": {
-        "match": 20,
-        "diverge": 3
+        "match": 22,
+        "diverge": 1
       },
       "shells": {
         "match": 6,
@@ -140,7 +138,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "A command-line benchmarking tool.\n\nUsage: hyperfart [OPTIONS] <command>...\n\nArguments:\n  <command>...\n          The command to benchmark. This can be the name of an executable, a command\n          line like \"grep -i todo\" or a shell command like \"sleep 0.5 && echo test\".\n          The latter requires a shell, which can be enabled via '-S' or\n          '--shell=...'. If multiple commands are given, hyperfart will show a\n          comparison with the first command as the reference.\n\nOptions:\n      --metrics <PRESET|METRIC[:UNIT],…>\n          Performance metrics to measure, in order.\n\n          This is either a preset name, or a comma-separated list of metrics with\n          optional units. CSV exports all selected metrics; markup exports use the\n          first metric. JSON always includes all collected metrics.\n\n          Presets (use one on its own):\n            default  Wall-clock time and peak RSS\n            time     Wall-clock, CPU, user, and system time\n            all      All available metrics\n\n          Presets use automatic units.\n\n          Metrics and optional units:\n            Time: time_wall_clock, time_cpu, time_user, time_system\n              Units: ns, us, ms, s, min, h\n            Memory: memory_peak_resident\n              Units: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB\n\n          Examples:\n            --metrics time_cpu,time_user\n            --metrics memory_peak_resident:MiB,time_wall_clock:ms\n            --metrics time\n  -w, --warmup <NUM>\n          Perform NUM warmup runs before the actual benchmark. This can be used to\n          fill (disk) caches for I/O-heavy programs.\n  -r, --runs <NUM>\n          Perform exactly NUM runs for each command.\n      --env <ASSIGNMENTS>\n          Set environment variables for benchmark commands and their respective\n          setup, prepare, conclude, and cleanup commands. Assignments are\n          space-separated and support shell-style quoting, but no shell expansion:\n\n            hyperfart \\\n              --env 'OMP_NUM_THREADS=8 CFLAGS=\"-O3 -march=native\"' \\\n              'my_command'\n\n          Specify once for all commands or once per benchmark command:\n\n            hyperfart \\\n              --env 'OMP_NUM_THREADS=8' './benchmark-cpp' \\\n              --env 'RAYON_NUM_THREADS=8' './benchmark-rust'\n\n          Use an empty --env='' for no overrides. Values can contain parameter\n          placeholders. For example, the following benchmarks 'my_command' with\n          OMP_NUM_THREADS ranging from 1 to 8:\n\n            hyperfart -P threads 1 8 \\\n              --env 'OMP_NUM_THREADS={threads}' 'my_command'\n  -s, --setup <CMD>\n          Execute CMD before each set of benchmark runs. This is useful for\n          compiling your software with the provided parameters, or to do any other\n          work that should happen once before a series of benchmark runs, not every\n          time as would happen with the --prepare option.\n  -p, --prepare <CMD>\n          Execute CMD before each benchmark run. This is useful for clearing disk\n          caches, for example. The --prepare option can be specified once for all\n          commands or multiple times, once for each command.\n  -C, --conclude <CMD>\n          Execute CMD after each benchmark run. This is useful for killing\n          long-running processes started (e.g. a web server started in --prepare).\n          The --conclude option can be specified once for all commands or multiple\n          times, once for each command.\n  -c, --cleanup <CMD>\n          Execute CMD after the completion of all benchmarking runs for each\n          individual command to be benchmarked. This is useful if the commands to\n          be benchmarked produce artifacts that need to be cleaned up.\n  -P, --parameter-scan <VAR> <MIN> <MAX>\n          Perform benchmark runs for each value in the range MIN..MAX. Replaces the\n          string '{VAR}' in each command by the current parameter value.\n  -D, --parameter-step-size <DELTA>\n          This argument requires --parameter-scan to be specified as well.\n          Traverse the range MIN..MAX in steps of DELTA, which must be positive.\n  -L, --parameter-list <VAR> <VALUES>\n          Perform benchmark runs for each value in the comma-separated list VALUES.\n          Replaces the string '{VAR}' in each command by the current parameter\n          value. The option can be specified multiple times to run benchmarks for\n          all possible parameter combinations.\n      --shell <SHELL>\n          Set the shell to use for executing benchmarked commands, including warmup\n          runs (default: none). This can be the name or the path to the shell\n          executable, or a full command line like \"bash --norc\". It can also be set\n          to \"default\" to explicitly select the platform shell or \"none\" to disable\n          the shell. Setup, prepare, conclude, and cleanup commands always use a\n          shell: the selected shell, or the platform shell when this option is\n          omitted or set to \"none\".\n  -S\n          An alias for '--shell=default' (sh on Unix).\n  -N\n          An alias for '--shell=none'.\n  -i, --ignore-failure[=<MODE>]\n          Ignore failures of the benchmarked programs. Without a value or with\n          'all-non-zero', all non-zero exit codes are ignored. You can also provide\n          a comma-separated list of exit codes to ignore (e.g., --ignore-failure=1,2).\n      --export-csv <FILE>\n          Export summary statistics for all selected metrics as CSV to the given\n          FILE. Column names are prefixed with the metric name. Use the explicitly\n          selected units, or base units when unspecified.\n      --export-json <FILE>\n          Export all collected metrics and individual runs as JSON to the given FILE.\n          Values always use base units (seconds, bytes, counts).\n      --export-markdown <FILE>\n          Export the primary metric summary statistics as a Markdown table to the\n          given FILE. The unit can be set with --metrics METRIC:UNIT.\n      --show-output\n          Print the stdout and stderr of the benchmark instead of suppressing it.\n          This will increase the time it takes for benchmarks to run, so it should\n          only be used for debugging purposes or when trying to benchmark output\n          speed.\n  -n, --command-name <NAME>\n          Give a meaningful name to a command. This can be specified multiple times\n          if several commands are benchmarked.\n  -h, --help\n          Print help\n  -V, --version\n          Print version\n\n",
+          "stdout": "A command-line benchmarking tool.\n\nUsage: hyperfart [OPTIONS] <command>...\n\nArguments:\n  <command>...\n          The command to benchmark. This can be the name of an executable, a command\n          line like \"grep -i todo\" or a shell command like \"sleep 0.5 && echo test\".\n          The latter requires a shell, which can be enabled via '-S' or\n          '--shell=...'. If multiple commands are given, hyperfart will show a\n          comparison with the first command as the reference.\n\nOptions:\n      --metrics <PRESET|METRIC[:UNIT],…>\n          Performance metrics to measure, in order.\n\n          This is either a preset name, or a comma-separated list of metrics with\n          optional units. CSV exports all selected metrics; markup exports use the\n          first metric. JSON always includes all collected metrics.\n\n          Presets (use one on its own):\n            default  Wall-clock time and peak RSS\n            time     Wall-clock, CPU, user, and system time\n            all      All available metrics\n\n          Presets use automatic units.\n\n          Metrics and optional units:\n            Time: time_wall_clock, time_cpu, time_user, time_system\n              Units: ns, us, ms, s, min, h\n            Memory: memory_peak_resident\n              Units: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB\n\n          Examples:\n            --metrics time_cpu,time_user\n            --metrics memory_peak_resident:MiB,time_wall_clock:ms\n            --metrics time\n  -w, --warmup <NUM>\n          Perform NUM warmup runs before the actual benchmark. This can be used to\n          fill (disk) caches for I/O-heavy programs.\n  -r, --runs <NUM>\n          Perform exactly NUM runs for each command.\n      --env <ASSIGNMENTS>\n          Set environment variables for benchmark commands and their respective\n          setup, prepare, conclude, and cleanup commands. Assignments are\n          space-separated and support shell-style quoting, but no shell expansion:\n\n            hyperfart \\\n              --env 'OMP_NUM_THREADS=8 CFLAGS=\"-O3 -march=native\"' \\\n              'my_command'\n\n          Specify once for all commands or once per benchmark command:\n\n            hyperfart \\\n              --env 'OMP_NUM_THREADS=8' './benchmark-cpp' \\\n              --env 'RAYON_NUM_THREADS=8' './benchmark-rust'\n\n          Use an empty --env='' for no overrides. Values can contain parameter\n          placeholders. For example, the following benchmarks 'my_command' with\n          OMP_NUM_THREADS ranging from 1 to 8:\n\n            hyperfart -P threads 1 8 \\\n              --env 'OMP_NUM_THREADS={threads}' 'my_command'\n  -s, --setup <CMD>\n          Execute CMD before each set of benchmark runs. This is useful for\n          compiling your software with the provided parameters, or to do any other\n          work that should happen once before a series of benchmark runs, not every\n          time as would happen with the --prepare option.\n  -p, --prepare <CMD>\n          Execute CMD before each benchmark run. This is useful for clearing disk\n          caches, for example. The --prepare option can be specified once for all\n          commands or multiple times, once for each command.\n  -C, --conclude <CMD>\n          Execute CMD after each benchmark run. This is useful for killing\n          long-running processes started (e.g. a web server started in --prepare).\n          The --conclude option can be specified once for all commands or multiple\n          times, once for each command.\n  -c, --cleanup <CMD>\n          Execute CMD after the completion of all benchmarking runs for each\n          individual command to be benchmarked. This is useful if the commands to\n          be benchmarked produce artifacts that need to be cleaned up.\n  -P, --parameter-scan <VAR> <MIN> <MAX>\n          Perform benchmark runs for each value in the range MIN..MAX. Replaces the\n          string '{VAR}' in each command by the current parameter value.\n  -D, --parameter-step-size <DELTA>\n          This argument requires --parameter-scan to be specified as well.\n          Traverse the range MIN..MAX in steps of DELTA, which must be positive.\n  -L, --parameter-list <VAR> <VALUES>\n          Perform benchmark runs for each value in the comma-separated list VALUES.\n          Replaces the string '{VAR}' in each command by the current parameter\n          value. The option can be specified multiple times to run benchmarks for\n          all possible parameter combinations.\n      --shell <SHELL>\n          Set the shell to use for executing benchmarked commands, including warmup\n          runs (default: none). This can be the name or the path to the shell\n          executable, or a full command line like \"bash --norc\". It can also be set\n          to \"default\" to explicitly select the platform shell or \"none\" to disable\n          the shell. Setup, prepare, conclude, and cleanup commands always use a\n          shell: the selected shell, or the platform shell when this option is\n          omitted or set to \"none\".\n  -S\n          An alias for '--shell=default' (sh on Unix).\n  -N\n          An alias for '--shell=none'.\n  -i, --ignore-failure[=<MODE>]\n          Ignore failures of the benchmarked programs. Without a value or with\n          'all-non-zero', all non-zero exit codes are ignored. You can also provide\n          a comma-separated list of exit codes to ignore (e.g., --ignore-failure=1,2).\n      --export-csv <FILE>\n          Export summary statistics for all selected metrics as CSV to the given\n          FILE. Column names are prefixed with the metric name. Use the explicitly\n          selected units, or base units when unspecified.\n      --export-json <FILE>\n          Export all collected metrics and individual runs as JSON to the given FILE.\n          Values always use base units (seconds, bytes, counts).\n      --export-markdown <FILE>\n          Export the primary metric summary statistics as a Markdown table to the\n          given FILE. The unit can be set with --metrics METRIC:UNIT.\n      --show-output\n          Print the stdout and stderr of the benchmark instead of suppressing it.\n          This will increase the time it takes for benchmarks to run, so it should\n          only be used for debugging purposes or when trying to benchmark output\n          speed.\n      --output <WHERE>\n          Control where the output of the benchmark is redirected. Note that\n          some programs like 'grep' detect when standard output is /dev/null and\n          apply certain optimizations. To avoid that, consider using\n          '--output=pipe'.\n\n          <WHERE> can be:\n\n            null:     Redirect output to /dev/null (the default).\n\n            pipe:     Feed the output through a pipe before discarding it.\n\n            inherit:  Don't redirect the output at all (same as '--show-output').\n\n            <FILE>:   Write the output to the given file.\n\n          This option can be specified once for all commands or multiple times, once\n          for each command. Note: If you want to log the output of each and every\n          iteration, you can use a shell redirection and the\n          '$HYPERFINE_ITERATION' environment variable:\n              hyperfart -S 'my-command > output-${HYPERFINE_ITERATION}.log'\n      --input <WHERE>\n          Control where the input of the benchmark comes from.\n\n          <WHERE> can be:\n\n            null:     Read from /dev/null (the default).\n\n            <FILE>:   Read the input from the given file.\n  -n, --command-name <NAME>\n          Give a meaningful name to a command. This can be specified multiple times\n          if several commands are benchmarked.\n  -h, --help\n          Print help\n  -V, --version\n          Print version\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -181,7 +179,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "A command-line benchmarking tool.\n\nUsage: hyperfart [OPTIONS] <command>...\n\nArguments:\n  <command>...\n          The command to benchmark. This can be the name of an executable, a command\n          line like \"grep -i todo\" or a shell command like \"sleep 0.5 && echo test\".\n          The latter requires a shell, which can be enabled via '-S' or\n          '--shell=...'. If multiple commands are given, hyperfart will show a\n          comparison with the first command as the reference.\n\nOptions:\n      --metrics <PRESET|METRIC[:UNIT],…>\n          Performance metrics to measure, in order.\n\n          This is either a preset name, or a comma-separated list of metrics with\n          optional units. CSV exports all selected metrics; markup exports use the\n          first metric. JSON always includes all collected metrics.\n\n          Presets (use one on its own):\n            default  Wall-clock time and peak RSS\n            time     Wall-clock, CPU, user, and system time\n            all      All available metrics\n\n          Presets use automatic units.\n\n          Metrics and optional units:\n            Time: time_wall_clock, time_cpu, time_user, time_system\n              Units: ns, us, ms, s, min, h\n            Memory: memory_peak_resident\n              Units: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB\n\n          Examples:\n            --metrics time_cpu,time_user\n            --metrics memory_peak_resident:MiB,time_wall_clock:ms\n            --metrics time\n  -w, --warmup <NUM>\n          Perform NUM warmup runs before the actual benchmark. This can be used to\n          fill (disk) caches for I/O-heavy programs.\n  -r, --runs <NUM>\n          Perform exactly NUM runs for each command.\n      --env <ASSIGNMENTS>\n          Set environment variables for benchmark commands and their respective\n          setup, prepare, conclude, and cleanup commands. Assignments are\n          space-separated and support shell-style quoting, but no shell expansion:\n\n            hyperfart \\\n              --env 'OMP_NUM_THREADS=8 CFLAGS=\"-O3 -march=native\"' \\\n              'my_command'\n\n          Specify once for all commands or once per benchmark command:\n\n            hyperfart \\\n              --env 'OMP_NUM_THREADS=8' './benchmark-cpp' \\\n              --env 'RAYON_NUM_THREADS=8' './benchmark-rust'\n\n          Use an empty --env='' for no overrides. Values can contain parameter\n          placeholders. For example, the following benchmarks 'my_command' with\n          OMP_NUM_THREADS ranging from 1 to 8:\n\n            hyperfart -P threads 1 8 \\\n              --env 'OMP_NUM_THREADS={threads}' 'my_command'\n  -s, --setup <CMD>\n          Execute CMD before each set of benchmark runs. This is useful for\n          compiling your software with the provided parameters, or to do any other\n          work that should happen once before a series of benchmark runs, not every\n          time as would happen with the --prepare option.\n  -p, --prepare <CMD>\n          Execute CMD before each benchmark run. This is useful for clearing disk\n          caches, for example. The --prepare option can be specified once for all\n          commands or multiple times, once for each command.\n  -C, --conclude <CMD>\n          Execute CMD after each benchmark run. This is useful for killing\n          long-running processes started (e.g. a web server started in --prepare).\n          The --conclude option can be specified once for all commands or multiple\n          times, once for each command.\n  -c, --cleanup <CMD>\n          Execute CMD after the completion of all benchmarking runs for each\n          individual command to be benchmarked. This is useful if the commands to\n          be benchmarked produce artifacts that need to be cleaned up.\n  -P, --parameter-scan <VAR> <MIN> <MAX>\n          Perform benchmark runs for each value in the range MIN..MAX. Replaces the\n          string '{VAR}' in each command by the current parameter value.\n  -D, --parameter-step-size <DELTA>\n          This argument requires --parameter-scan to be specified as well.\n          Traverse the range MIN..MAX in steps of DELTA, which must be positive.\n  -L, --parameter-list <VAR> <VALUES>\n          Perform benchmark runs for each value in the comma-separated list VALUES.\n          Replaces the string '{VAR}' in each command by the current parameter\n          value. The option can be specified multiple times to run benchmarks for\n          all possible parameter combinations.\n      --shell <SHELL>\n          Set the shell to use for executing benchmarked commands, including warmup\n          runs (default: none). This can be the name or the path to the shell\n          executable, or a full command line like \"bash --norc\". It can also be set\n          to \"default\" to explicitly select the platform shell or \"none\" to disable\n          the shell. Setup, prepare, conclude, and cleanup commands always use a\n          shell: the selected shell, or the platform shell when this option is\n          omitted or set to \"none\".\n  -S\n          An alias for '--shell=default' (sh on Unix).\n  -N\n          An alias for '--shell=none'.\n  -i, --ignore-failure[=<MODE>]\n          Ignore failures of the benchmarked programs. Without a value or with\n          'all-non-zero', all non-zero exit codes are ignored. You can also provide\n          a comma-separated list of exit codes to ignore (e.g., --ignore-failure=1,2).\n      --export-csv <FILE>\n          Export summary statistics for all selected metrics as CSV to the given\n          FILE. Column names are prefixed with the metric name. Use the explicitly\n          selected units, or base units when unspecified.\n      --export-json <FILE>\n          Export all collected metrics and individual runs as JSON to the given FILE.\n          Values always use base units (seconds, bytes, counts).\n      --export-markdown <FILE>\n          Export the primary metric summary statistics as a Markdown table to the\n          given FILE. The unit can be set with --metrics METRIC:UNIT.\n      --show-output\n          Print the stdout and stderr of the benchmark instead of suppressing it.\n          This will increase the time it takes for benchmarks to run, so it should\n          only be used for debugging purposes or when trying to benchmark output\n          speed.\n  -n, --command-name <NAME>\n          Give a meaningful name to a command. This can be specified multiple times\n          if several commands are benchmarked.\n  -h, --help\n          Print help\n  -V, --version\n          Print version\n\n",
+          "stdout": "A command-line benchmarking tool.\n\nUsage: hyperfart [OPTIONS] <command>...\n\nArguments:\n  <command>...\n          The command to benchmark. This can be the name of an executable, a command\n          line like \"grep -i todo\" or a shell command like \"sleep 0.5 && echo test\".\n          The latter requires a shell, which can be enabled via '-S' or\n          '--shell=...'. If multiple commands are given, hyperfart will show a\n          comparison with the first command as the reference.\n\nOptions:\n      --metrics <PRESET|METRIC[:UNIT],…>\n          Performance metrics to measure, in order.\n\n          This is either a preset name, or a comma-separated list of metrics with\n          optional units. CSV exports all selected metrics; markup exports use the\n          first metric. JSON always includes all collected metrics.\n\n          Presets (use one on its own):\n            default  Wall-clock time and peak RSS\n            time     Wall-clock, CPU, user, and system time\n            all      All available metrics\n\n          Presets use automatic units.\n\n          Metrics and optional units:\n            Time: time_wall_clock, time_cpu, time_user, time_system\n              Units: ns, us, ms, s, min, h\n            Memory: memory_peak_resident\n              Units: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB\n\n          Examples:\n            --metrics time_cpu,time_user\n            --metrics memory_peak_resident:MiB,time_wall_clock:ms\n            --metrics time\n  -w, --warmup <NUM>\n          Perform NUM warmup runs before the actual benchmark. This can be used to\n          fill (disk) caches for I/O-heavy programs.\n  -r, --runs <NUM>\n          Perform exactly NUM runs for each command.\n      --env <ASSIGNMENTS>\n          Set environment variables for benchmark commands and their respective\n          setup, prepare, conclude, and cleanup commands. Assignments are\n          space-separated and support shell-style quoting, but no shell expansion:\n\n            hyperfart \\\n              --env 'OMP_NUM_THREADS=8 CFLAGS=\"-O3 -march=native\"' \\\n              'my_command'\n\n          Specify once for all commands or once per benchmark command:\n\n            hyperfart \\\n              --env 'OMP_NUM_THREADS=8' './benchmark-cpp' \\\n              --env 'RAYON_NUM_THREADS=8' './benchmark-rust'\n\n          Use an empty --env='' for no overrides. Values can contain parameter\n          placeholders. For example, the following benchmarks 'my_command' with\n          OMP_NUM_THREADS ranging from 1 to 8:\n\n            hyperfart -P threads 1 8 \\\n              --env 'OMP_NUM_THREADS={threads}' 'my_command'\n  -s, --setup <CMD>\n          Execute CMD before each set of benchmark runs. This is useful for\n          compiling your software with the provided parameters, or to do any other\n          work that should happen once before a series of benchmark runs, not every\n          time as would happen with the --prepare option.\n  -p, --prepare <CMD>\n          Execute CMD before each benchmark run. This is useful for clearing disk\n          caches, for example. The --prepare option can be specified once for all\n          commands or multiple times, once for each command.\n  -C, --conclude <CMD>\n          Execute CMD after each benchmark run. This is useful for killing\n          long-running processes started (e.g. a web server started in --prepare).\n          The --conclude option can be specified once for all commands or multiple\n          times, once for each command.\n  -c, --cleanup <CMD>\n          Execute CMD after the completion of all benchmarking runs for each\n          individual command to be benchmarked. This is useful if the commands to\n          be benchmarked produce artifacts that need to be cleaned up.\n  -P, --parameter-scan <VAR> <MIN> <MAX>\n          Perform benchmark runs for each value in the range MIN..MAX. Replaces the\n          string '{VAR}' in each command by the current parameter value.\n  -D, --parameter-step-size <DELTA>\n          This argument requires --parameter-scan to be specified as well.\n          Traverse the range MIN..MAX in steps of DELTA, which must be positive.\n  -L, --parameter-list <VAR> <VALUES>\n          Perform benchmark runs for each value in the comma-separated list VALUES.\n          Replaces the string '{VAR}' in each command by the current parameter\n          value. The option can be specified multiple times to run benchmarks for\n          all possible parameter combinations.\n      --shell <SHELL>\n          Set the shell to use for executing benchmarked commands, including warmup\n          runs (default: none). This can be the name or the path to the shell\n          executable, or a full command line like \"bash --norc\". It can also be set\n          to \"default\" to explicitly select the platform shell or \"none\" to disable\n          the shell. Setup, prepare, conclude, and cleanup commands always use a\n          shell: the selected shell, or the platform shell when this option is\n          omitted or set to \"none\".\n  -S\n          An alias for '--shell=default' (sh on Unix).\n  -N\n          An alias for '--shell=none'.\n  -i, --ignore-failure[=<MODE>]\n          Ignore failures of the benchmarked programs. Without a value or with\n          'all-non-zero', all non-zero exit codes are ignored. You can also provide\n          a comma-separated list of exit codes to ignore (e.g., --ignore-failure=1,2).\n      --export-csv <FILE>\n          Export summary statistics for all selected metrics as CSV to the given\n          FILE. Column names are prefixed with the metric name. Use the explicitly\n          selected units, or base units when unspecified.\n      --export-json <FILE>\n          Export all collected metrics and individual runs as JSON to the given FILE.\n          Values always use base units (seconds, bytes, counts).\n      --export-markdown <FILE>\n          Export the primary metric summary statistics as a Markdown table to the\n          given FILE. The unit can be set with --metrics METRIC:UNIT.\n      --show-output\n          Print the stdout and stderr of the benchmark instead of suppressing it.\n          This will increase the time it takes for benchmarks to run, so it should\n          only be used for debugging purposes or when trying to benchmark output\n          speed.\n      --output <WHERE>\n          Control where the output of the benchmark is redirected. Note that\n          some programs like 'grep' detect when standard output is /dev/null and\n          apply certain optimizations. To avoid that, consider using\n          '--output=pipe'.\n\n          <WHERE> can be:\n\n            null:     Redirect output to /dev/null (the default).\n\n            pipe:     Feed the output through a pipe before discarding it.\n\n            inherit:  Don't redirect the output at all (same as '--show-output').\n\n            <FILE>:   Write the output to the given file.\n\n          This option can be specified once for all commands or multiple times, once\n          for each command. Note: If you want to log the output of each and every\n          iteration, you can use a shell redirection and the\n          '$HYPERFINE_ITERATION' environment variable:\n              hyperfart -S 'my-command > output-${HYPERFINE_ITERATION}.log'\n      --input <WHERE>\n          Control where the input of the benchmark comes from.\n\n          <WHERE> can be:\n\n            null:     Read from /dev/null (the default).\n\n            <FILE>:   Read the input from the given file.\n  -n, --command-name <NAME>\n          Give a meaningful name to a command. This can be specified multiple times\n          if several commands are benchmarked.\n  -h, --help\n          Print help\n  -V, --version\n          Print version\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -305,7 +303,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "A command-line benchmarking tool.\n\nUsage: hyperfart [OPTIONS] <command>...\n\nArguments:\n  <command>...\n          The command to benchmark. This can be the name of an executable, a command\n          line like \"grep -i todo\" or a shell command like \"sleep 0.5 && echo test\".\n          The latter requires a shell, which can be enabled via '-S' or\n          '--shell=...'. If multiple commands are given, hyperfart will show a\n          comparison with the first command as the reference.\n\nOptions:\n      --metrics <PRESET|METRIC[:UNIT],…>\n          Performance metrics to measure, in order.\n\n          This is either a preset name, or a comma-separated list of metrics with\n          optional units. CSV exports all selected metrics; markup exports use the\n          first metric. JSON always includes all collected metrics.\n\n          Presets (use one on its own):\n            default  Wall-clock time and peak RSS\n            time     Wall-clock, CPU, user, and system time\n            all      All available metrics\n\n          Presets use automatic units.\n\n          Metrics and optional units:\n            Time: time_wall_clock, time_cpu, time_user, time_system\n              Units: ns, us, ms, s, min, h\n            Memory: memory_peak_resident\n              Units: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB\n\n          Examples:\n            --metrics time_cpu,time_user\n            --metrics memory_peak_resident:MiB,time_wall_clock:ms\n            --metrics time\n  -w, --warmup <NUM>\n          Perform NUM warmup runs before the actual benchmark. This can be used to\n          fill (disk) caches for I/O-heavy programs.\n  -r, --runs <NUM>\n          Perform exactly NUM runs for each command.\n      --env <ASSIGNMENTS>\n          Set environment variables for benchmark commands and their respective\n          setup, prepare, conclude, and cleanup commands. Assignments are\n          space-separated and support shell-style quoting, but no shell expansion:\n\n            hyperfart \\\n              --env 'OMP_NUM_THREADS=8 CFLAGS=\"-O3 -march=native\"' \\\n              'my_command'\n\n          Specify once for all commands or once per benchmark command:\n\n            hyperfart \\\n              --env 'OMP_NUM_THREADS=8' './benchmark-cpp' \\\n              --env 'RAYON_NUM_THREADS=8' './benchmark-rust'\n\n          Use an empty --env='' for no overrides. Values can contain parameter\n          placeholders. For example, the following benchmarks 'my_command' with\n          OMP_NUM_THREADS ranging from 1 to 8:\n\n            hyperfart -P threads 1 8 \\\n              --env 'OMP_NUM_THREADS={threads}' 'my_command'\n  -s, --setup <CMD>\n          Execute CMD before each set of benchmark runs. This is useful for\n          compiling your software with the provided parameters, or to do any other\n          work that should happen once before a series of benchmark runs, not every\n          time as would happen with the --prepare option.\n  -p, --prepare <CMD>\n          Execute CMD before each benchmark run. This is useful for clearing disk\n          caches, for example. The --prepare option can be specified once for all\n          commands or multiple times, once for each command.\n  -C, --conclude <CMD>\n          Execute CMD after each benchmark run. This is useful for killing\n          long-running processes started (e.g. a web server started in --prepare).\n          The --conclude option can be specified once for all commands or multiple\n          times, once for each command.\n  -c, --cleanup <CMD>\n          Execute CMD after the completion of all benchmarking runs for each\n          individual command to be benchmarked. This is useful if the commands to\n          be benchmarked produce artifacts that need to be cleaned up.\n  -P, --parameter-scan <VAR> <MIN> <MAX>\n          Perform benchmark runs for each value in the range MIN..MAX. Replaces the\n          string '{VAR}' in each command by the current parameter value.\n  -D, --parameter-step-size <DELTA>\n          This argument requires --parameter-scan to be specified as well.\n          Traverse the range MIN..MAX in steps of DELTA, which must be positive.\n  -L, --parameter-list <VAR> <VALUES>\n          Perform benchmark runs for each value in the comma-separated list VALUES.\n          Replaces the string '{VAR}' in each command by the current parameter\n          value. The option can be specified multiple times to run benchmarks for\n          all possible parameter combinations.\n      --shell <SHELL>\n          Set the shell to use for executing benchmarked commands, including warmup\n          runs (default: none). This can be the name or the path to the shell\n          executable, or a full command line like \"bash --norc\". It can also be set\n          to \"default\" to explicitly select the platform shell or \"none\" to disable\n          the shell. Setup, prepare, conclude, and cleanup commands always use a\n          shell: the selected shell, or the platform shell when this option is\n          omitted or set to \"none\".\n  -S\n          An alias for '--shell=default' (sh on Unix).\n  -N\n          An alias for '--shell=none'.\n  -i, --ignore-failure[=<MODE>]\n          Ignore failures of the benchmarked programs. Without a value or with\n          'all-non-zero', all non-zero exit codes are ignored. You can also provide\n          a comma-separated list of exit codes to ignore (e.g., --ignore-failure=1,2).\n      --export-csv <FILE>\n          Export summary statistics for all selected metrics as CSV to the given\n          FILE. Column names are prefixed with the metric name. Use the explicitly\n          selected units, or base units when unspecified.\n      --export-json <FILE>\n          Export all collected metrics and individual runs as JSON to the given FILE.\n          Values always use base units (seconds, bytes, counts).\n      --export-markdown <FILE>\n          Export the primary metric summary statistics as a Markdown table to the\n          given FILE. The unit can be set with --metrics METRIC:UNIT.\n      --show-output\n          Print the stdout and stderr of the benchmark instead of suppressing it.\n          This will increase the time it takes for benchmarks to run, so it should\n          only be used for debugging purposes or when trying to benchmark output\n          speed.\n  -n, --command-name <NAME>\n          Give a meaningful name to a command. This can be specified multiple times\n          if several commands are benchmarked.\n  -h, --help\n          Print help\n  -V, --version\n          Print version\n\n",
+          "stdout": "A command-line benchmarking tool.\n\nUsage: hyperfart [OPTIONS] <command>...\n\nArguments:\n  <command>...\n          The command to benchmark. This can be the name of an executable, a command\n          line like \"grep -i todo\" or a shell command like \"sleep 0.5 && echo test\".\n          The latter requires a shell, which can be enabled via '-S' or\n          '--shell=...'. If multiple commands are given, hyperfart will show a\n          comparison with the first command as the reference.\n\nOptions:\n      --metrics <PRESET|METRIC[:UNIT],…>\n          Performance metrics to measure, in order.\n\n          This is either a preset name, or a comma-separated list of metrics with\n          optional units. CSV exports all selected metrics; markup exports use the\n          first metric. JSON always includes all collected metrics.\n\n          Presets (use one on its own):\n            default  Wall-clock time and peak RSS\n            time     Wall-clock, CPU, user, and system time\n            all      All available metrics\n\n          Presets use automatic units.\n\n          Metrics and optional units:\n            Time: time_wall_clock, time_cpu, time_user, time_system\n              Units: ns, us, ms, s, min, h\n            Memory: memory_peak_resident\n              Units: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB\n\n          Examples:\n            --metrics time_cpu,time_user\n            --metrics memory_peak_resident:MiB,time_wall_clock:ms\n            --metrics time\n  -w, --warmup <NUM>\n          Perform NUM warmup runs before the actual benchmark. This can be used to\n          fill (disk) caches for I/O-heavy programs.\n  -r, --runs <NUM>\n          Perform exactly NUM runs for each command.\n      --env <ASSIGNMENTS>\n          Set environment variables for benchmark commands and their respective\n          setup, prepare, conclude, and cleanup commands. Assignments are\n          space-separated and support shell-style quoting, but no shell expansion:\n\n            hyperfart \\\n              --env 'OMP_NUM_THREADS=8 CFLAGS=\"-O3 -march=native\"' \\\n              'my_command'\n\n          Specify once for all commands or once per benchmark command:\n\n            hyperfart \\\n              --env 'OMP_NUM_THREADS=8' './benchmark-cpp' \\\n              --env 'RAYON_NUM_THREADS=8' './benchmark-rust'\n\n          Use an empty --env='' for no overrides. Values can contain parameter\n          placeholders. For example, the following benchmarks 'my_command' with\n          OMP_NUM_THREADS ranging from 1 to 8:\n\n            hyperfart -P threads 1 8 \\\n              --env 'OMP_NUM_THREADS={threads}' 'my_command'\n  -s, --setup <CMD>\n          Execute CMD before each set of benchmark runs. This is useful for\n          compiling your software with the provided parameters, or to do any other\n          work that should happen once before a series of benchmark runs, not every\n          time as would happen with the --prepare option.\n  -p, --prepare <CMD>\n          Execute CMD before each benchmark run. This is useful for clearing disk\n          caches, for example. The --prepare option can be specified once for all\n          commands or multiple times, once for each command.\n  -C, --conclude <CMD>\n          Execute CMD after each benchmark run. This is useful for killing\n          long-running processes started (e.g. a web server started in --prepare).\n          The --conclude option can be specified once for all commands or multiple\n          times, once for each command.\n  -c, --cleanup <CMD>\n          Execute CMD after the completion of all benchmarking runs for each\n          individual command to be benchmarked. This is useful if the commands to\n          be benchmarked produce artifacts that need to be cleaned up.\n  -P, --parameter-scan <VAR> <MIN> <MAX>\n          Perform benchmark runs for each value in the range MIN..MAX. Replaces the\n          string '{VAR}' in each command by the current parameter value.\n  -D, --parameter-step-size <DELTA>\n          This argument requires --parameter-scan to be specified as well.\n          Traverse the range MIN..MAX in steps of DELTA, which must be positive.\n  -L, --parameter-list <VAR> <VALUES>\n          Perform benchmark runs for each value in the comma-separated list VALUES.\n          Replaces the string '{VAR}' in each command by the current parameter\n          value. The option can be specified multiple times to run benchmarks for\n          all possible parameter combinations.\n      --shell <SHELL>\n          Set the shell to use for executing benchmarked commands, including warmup\n          runs (default: none). This can be the name or the path to the shell\n          executable, or a full command line like \"bash --norc\". It can also be set\n          to \"default\" to explicitly select the platform shell or \"none\" to disable\n          the shell. Setup, prepare, conclude, and cleanup commands always use a\n          shell: the selected shell, or the platform shell when this option is\n          omitted or set to \"none\".\n  -S\n          An alias for '--shell=default' (sh on Unix).\n  -N\n          An alias for '--shell=none'.\n  -i, --ignore-failure[=<MODE>]\n          Ignore failures of the benchmarked programs. Without a value or with\n          'all-non-zero', all non-zero exit codes are ignored. You can also provide\n          a comma-separated list of exit codes to ignore (e.g., --ignore-failure=1,2).\n      --export-csv <FILE>\n          Export summary statistics for all selected metrics as CSV to the given\n          FILE. Column names are prefixed with the metric name. Use the explicitly\n          selected units, or base units when unspecified.\n      --export-json <FILE>\n          Export all collected metrics and individual runs as JSON to the given FILE.\n          Values always use base units (seconds, bytes, counts).\n      --export-markdown <FILE>\n          Export the primary metric summary statistics as a Markdown table to the\n          given FILE. The unit can be set with --metrics METRIC:UNIT.\n      --show-output\n          Print the stdout and stderr of the benchmark instead of suppressing it.\n          This will increase the time it takes for benchmarks to run, so it should\n          only be used for debugging purposes or when trying to benchmark output\n          speed.\n      --output <WHERE>\n          Control where the output of the benchmark is redirected. Note that\n          some programs like 'grep' detect when standard output is /dev/null and\n          apply certain optimizations. To avoid that, consider using\n          '--output=pipe'.\n\n          <WHERE> can be:\n\n            null:     Redirect output to /dev/null (the default).\n\n            pipe:     Feed the output through a pipe before discarding it.\n\n            inherit:  Don't redirect the output at all (same as '--show-output').\n\n            <FILE>:   Write the output to the given file.\n\n          This option can be specified once for all commands or multiple times, once\n          for each command. Note: If you want to log the output of each and every\n          iteration, you can use a shell redirection and the\n          '$HYPERFINE_ITERATION' environment variable:\n              hyperfart -S 'my-command > output-${HYPERFINE_ITERATION}.log'\n      --input <WHERE>\n          Control where the input of the benchmark comes from.\n\n          <WHERE> can be:\n\n            null:     Read from /dev/null (the default).\n\n            <FILE>:   Read the input from the given file.\n  -n, --command-name <NAME>\n          Give a meaningful name to a command. This can be specified multiple times\n          if several commands are benchmarked.\n  -h, --help\n          Print help\n  -V, --version\n          Print version\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -668,7 +666,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (10 runs)\nmean ± σ min … max\nWall Time <num> µs ± <num> µs <num> µs … <num> µs\nCPU time <num> µs ± <num> µs <num> µs … <num> µs\nUser time <num> µs ± <num> µs <num> µs … <num> µs\nSystem time <num> µs ± <num> µs <num> µs … <num> µs\n\n",
+          "stdout": "Benchmark 1: true (10 runs)\nmean ± σ min … max\nWall Time <num> µs ± <num> µs <num> µs … <num> µs\nCPU time <num> µs ± <num> µs <num> µs … <num> µs\nUser time <num> µs ± <num> µs <num> µs … <num> µs\nSystem time <num> s ± <num> s <num> s … <num> s\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -689,6 +687,12 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "reference.stdout": [
+          "Benchmark 1: true (10 runs)\nmean ± σ min … max\nWall Time <num> µs ± <num> µs <num> µs … <num> µs\nCPU time <num> µs ± <num> µs <num> µs … <num> µs\nUser time <num> µs ± <num> µs <num> µs … <num> µs\nSystem time <num> s ± <num> s <num> s … <num> s\n\n",
+          "Benchmark 1: true (10 runs)\nmean ± σ min … max\nWall Time <num> µs ± <num> µs <num> µs … <num> µs\nCPU time <num> µs ± <num> µs <num> µs … <num> µs\nUser time <num> µs ± <num> µs <num> µs … <num> µs\nSystem time <num> µs ± <num> µs <num> µs … <num> µs\n\n"
+        ]
       }
     },
     {
@@ -765,7 +769,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Command: true\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
+          "stdout": "Command: A=1 true\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -835,7 +839,7 @@
         "stderr"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 0,
@@ -848,10 +852,10 @@
           "effect_numeric_formats": {}
         },
         "candidate": {
-          "exit": 2,
+          "exit": 0,
           "timed_out": false,
-          "stdout": "",
-          "stderr": "error: unexpected argument '--output=null' found\n\ntip: to pass '--output=null' as a value, use '-- --output=null'\n\nUsage: hyperfart [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stdout": "Command: true\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
+          "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -2072,7 +2076,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: unexpected argument '--output' found\n\ntip: to pass '--output' as a value, use '-- --output'\n\nUsage: hyperfart [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the argument '--show-output' cannot be used with '--output <WHERE>'\n\nUsage: hyperfart --show-output --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -3347,7 +3351,7 @@
         "stderr"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 1,
@@ -3360,10 +3364,10 @@
           "effect_numeric_formats": {}
         },
         "candidate": {
-          "exit": 2,
+          "exit": 1,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: unexpected argument '--input' found\n\ntip: to pass '--input' as a value, use '-- --input'\n\nUsage: hyperfart [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "Error: The file 'missing' specified as '--input' does not exist\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -3390,7 +3394,7 @@
         "stderr"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 1,
@@ -3403,10 +3407,10 @@
           "effect_numeric_formats": {}
         },
         "candidate": {
-          "exit": 2,
+          "exit": 1,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: unexpected argument '--input=missing' found\n\ntip: to pass '--input=missing' as a value, use '-- --input=missing'\n\nUsage: hyperfart [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "Error: The file 'missing' specified as '--input' does not exist\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -3434,7 +3438,7 @@
         "stderr"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 1,
@@ -3447,10 +3451,10 @@
           "effect_numeric_formats": {}
         },
         "candidate": {
-          "exit": 2,
+          "exit": 1,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: unexpected argument '--output' found\n\ntip: to pass '--output' as a value, use '-- --output'\n\nUsage: hyperfart [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "Error: Unknown output policy 'foo'. Use './foo' to output to a file named 'foo'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -3521,7 +3525,7 @@
         "stderr"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 1,
@@ -3537,7 +3541,7 @@
           "exit": 1,
           "timed_out": false,
           "stdout": "",
-          "stderr": "hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs\nError: Could not create export file 'missing/out.json': No such file or directory (os error 2)\n",
+          "stderr": "Error: Could not create export file 'missing/out.json': No such file or directory (os error 2)\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -3565,7 +3569,7 @@
         "stderr"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 1,
@@ -3581,7 +3585,7 @@
           "exit": 1,
           "timed_out": false,
           "stdout": "",
-          "stderr": "hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs\nError: Could not create export file '.': Is a directory (os error 21)\n",
+          "stderr": "Error: Could not create export file '.': Is a directory (os error 21)\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -4428,7 +4432,7 @@
         "stderr"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 1,
@@ -4441,10 +4445,10 @@
           "effect_numeric_formats": {}
         },
         "candidate": {
-          "exit": 2,
+          "exit": 1,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: unexpected argument '--output' found\n\ntip: to pass '--output' as a value, use '-- --output'\n\nUsage: hyperfart [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "Error: The '--output' option has to be provided just once or N times, where N=3 is the number of benchmark commands.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -4797,7 +4801,7 @@
         "effects"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 0,
@@ -4812,13 +4816,15 @@
           "effect_numeric_formats": {}
         },
         "candidate": {
-          "exit": 2,
+          "exit": 0,
           "timed_out": false,
-          "stdout": "",
-          "stderr": "error: unexpected argument '--input' found\n\ntip: to pass '--input' as a value, use '-- --input'\n\nUsage: hyperfart [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stdout": "Command: <PYTHON> child.py log events.jsonl bench ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
+          "stderr": "hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs\n",
           "stdout_markers": [],
           "stderr_markers": [],
-          "effects": {},
+          "effects": {
+            "events.jsonl": "{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"bench\", \"stdin\": \"\"}\n"
+          },
           "effect_numeric_formats": {}
         }
       },
@@ -4843,7 +4849,7 @@
         "effects"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 0,
@@ -4858,13 +4864,15 @@
           "effect_numeric_formats": {}
         },
         "candidate": {
-          "exit": 2,
+          "exit": 0,
           "timed_out": false,
-          "stdout": "",
-          "stderr": "error: unexpected argument '--input' found\n\ntip: to pass '--input' as a value, use '-- --input'\n\nUsage: hyperfart [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stdout": "Command: <PYTHON> child.py log events.jsonl bench ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
+          "stderr": "hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs\n",
           "stdout_markers": [],
           "stderr_markers": [],
-          "effects": {},
+          "effects": {
+            "events.jsonl": "{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"bench\", \"stdin\": \"FILE-DATA\\n\"}\n"
+          },
           "effect_numeric_formats": {}
         }
       },
@@ -4994,7 +5002,7 @@
         "stderr_markers"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 0,
@@ -5009,13 +5017,15 @@
           "effect_numeric_formats": {}
         },
         "candidate": {
-          "exit": 2,
+          "exit": 0,
           "timed_out": false,
-          "stdout": "",
-          "stderr": "error: unexpected argument '--output=null' found\n\ntip: to pass '--output=null' as a value, use '-- --output=null'\n\nUsage: hyperfart [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stdout": "Command: <PYTHON> child.py log events.jsonl bench ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
+          "stderr": "hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs\n",
           "stdout_markers": [],
           "stderr_markers": [],
-          "effects": {},
+          "effects": {
+            "events.jsonl": "{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"bench\", \"stdin\": \"\"}\n"
+          },
           "effect_numeric_formats": {}
         }
       },
@@ -5040,7 +5050,7 @@
         "stderr_markers"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 0,
@@ -5055,13 +5065,15 @@
           "effect_numeric_formats": {}
         },
         "candidate": {
-          "exit": 2,
+          "exit": 0,
           "timed_out": false,
-          "stdout": "",
-          "stderr": "error: unexpected argument '--output=pipe' found\n\ntip: to pass '--output=pipe' as a value, use '-- --output=pipe'\n\nUsage: hyperfart [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stdout": "Command: <PYTHON> child.py log events.jsonl bench ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
+          "stderr": "hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs\n",
           "stdout_markers": [],
           "stderr_markers": [],
-          "effects": {},
+          "effects": {
+            "events.jsonl": "{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"bench\", \"stdin\": \"\"}\n"
+          },
           "effect_numeric_formats": {}
         }
       },
@@ -5086,7 +5098,7 @@
         "stderr_markers"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 0,
@@ -5105,13 +5117,19 @@
           "effect_numeric_formats": {}
         },
         "candidate": {
-          "exit": 2,
+          "exit": 0,
           "timed_out": false,
-          "stdout": "",
-          "stderr": "error: unexpected argument '--output=inherit' found\n\ntip: to pass '--output=inherit' as a value, use '-- --output=inherit'\n\nUsage: hyperfart [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
-          "stdout_markers": [],
-          "stderr_markers": [],
-          "effects": {},
+          "stdout": "OUT:bench\nCommand: <PYTHON> child.py log events.jsonl bench ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
+          "stderr": "hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs\nERR:bench\n",
+          "stdout_markers": [
+            "OUT:bench"
+          ],
+          "stderr_markers": [
+            "ERR:bench"
+          ],
+          "effects": {
+            "events.jsonl": "{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"bench\", \"stdin\": \"\"}\n"
+          },
           "effect_numeric_formats": {}
         }
       },
@@ -5135,7 +5153,7 @@
         "effects"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 0,
@@ -5151,13 +5169,16 @@
           "effect_numeric_formats": {}
         },
         "candidate": {
-          "exit": 2,
+          "exit": 0,
           "timed_out": false,
-          "stdout": "",
-          "stderr": "error: unexpected argument '--output=./captured.log' found\n\ntip: to pass '--output=./captured.log' as a value, use '-- --output=./captured.log'\n\nUsage: hyperfart [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stdout": "Command: <PYTHON> child.py log events.jsonl bench ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
+          "stderr": "hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs\n",
           "stdout_markers": [],
           "stderr_markers": [],
-          "effects": {},
+          "effects": {
+            "captured.log": "OUT:bench\n",
+            "events.jsonl": "{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"bench\", \"stdin\": \"\"}\n"
+          },
           "effect_numeric_formats": {}
         }
       },
@@ -5181,7 +5202,7 @@
         "effects"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 0,
@@ -5197,13 +5218,16 @@
           "effect_numeric_formats": {}
         },
         "candidate": {
-          "exit": 2,
+          "exit": 0,
           "timed_out": false,
-          "stdout": "",
-          "stderr": "error: unexpected argument '--output=./captured.log' found\n\ntip: to pass '--output=./captured.log' as a value, use '-- --output=./captured.log'\n\nUsage: hyperfart [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stdout": "Command: <PYTHON> child.py log events.jsonl bench ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
+          "stderr": "hyperfart: warning: only 2 recorded runs; outlier detection may be unreliable below 10 runs\n",
           "stdout_markers": [],
           "stderr_markers": [],
-          "effects": {},
+          "effects": {
+            "captured.log": "OUT:bench\n",
+            "events.jsonl": "{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"bench\", \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"1\", \"iteration_present\": true, \"label\": \"bench\", \"stdin\": \"\"}\n"
+          },
           "effect_numeric_formats": {}
         }
       },
@@ -5229,7 +5253,7 @@
         "effects"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 0,
@@ -5246,13 +5270,17 @@
           "effect_numeric_formats": {}
         },
         "candidate": {
-          "exit": 2,
+          "exit": 0,
           "timed_out": false,
-          "stdout": "",
-          "stderr": "error: unexpected argument '--output=./one.log' found\n\ntip: to pass '--output=./one.log' as a value, use '-- --output=./one.log'\n\nUsage: hyperfart [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stdout": "Command: <PYTHON> child.py log events.jsonl one ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n\nCommand: <PYTHON> child.py log events.jsonl two ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\nEffect size vs first (Cohen's d): N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
+          "stderr": "hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs\n",
           "stdout_markers": [],
           "stderr_markers": [],
-          "effects": {},
+          "effects": {
+            "events.jsonl": "{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"one\", \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"two\", \"stdin\": \"\"}\n",
+            "one.log": "OUT:one\n",
+            "two.log": "OUT:two\n"
+          },
           "effect_numeric_formats": {}
         }
       },
@@ -5381,7 +5409,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "OUT:setup\nOUT:prepare\nOUT:benchmark\nOUT:conclude\nOUT:prepare\nOUT:benchmark\nOUT:conclude\nOUT:cleanup\nCommand: <PYTHON> child.py log events.jsonl benchmark ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
+          "stdout": "OUT:setup\nOUT:prepare\nOUT:benchmark\nOUT:conclude\nOUT:prepare\nOUT:benchmark\nOUT:conclude\nCommand: <PYTHON> child.py log events.jsonl benchmark ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\nOUT:cleanup\n",
           "stderr": "hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs\nERR:setup\nERR:prepare\nERR:benchmark\nERR:conclude\nERR:prepare\nERR:benchmark\nERR:conclude\nERR:cleanup\n",
           "stdout_markers": [
             "OUT:setup",
@@ -5567,7 +5595,7 @@
         "effects"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 0,
@@ -5583,13 +5611,16 @@
           "effect_numeric_formats": {}
         },
         "candidate": {
-          "exit": 2,
+          "exit": 0,
           "timed_out": false,
-          "stdout": "",
-          "stderr": "error: unexpected argument '--output=./captured.log' found\n\ntip: to pass '--output=./captured.log' as a value, use '-- --output=./captured.log'\n\nUsage: hyperfart [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stdout": "Command: <PYTHON> child.py log events.jsonl benchmark ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
+          "stderr": "hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs\n",
           "stdout_markers": [],
           "stderr_markers": [],
-          "effects": {},
+          "effects": {
+            "captured.log": "OUT:cleanup\n",
+            "events.jsonl": "{\"env\": {}, \"iteration\": null, \"iteration_present\": false, \"label\": \"setup\", \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"warmup-0\", \"iteration_present\": true, \"label\": \"prepare\", \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"warmup-0\", \"iteration_present\": true, \"label\": \"benchmark\", \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"warmup-0\", \"iteration_present\": true, \"label\": \"conclude\", \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"prepare\", \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"benchmark\", \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"conclude\", \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": null, \"iteration_present\": false, \"label\": \"cleanup\", \"stdin\": \"\"}\n"
+          },
           "effect_numeric_formats": {}
         }
       },
@@ -5851,7 +5882,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Command: <PYTHON> child.py log events.jsonl benchmark ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
+          "stdout": "Command: HYPERFINE_ITERATION=override PROBE_A=one <PYTHON> child.py log events.jsonl benchmark ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
           "stderr": "hyperfart: warning: only 2 recorded runs; outlier detection may be unreliable below 10 runs\n",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -5905,7 +5936,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Command: <PYTHON> child.py log events.jsonl benchmark ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
+          "stdout": "Command: HYPERFINE_ITERATION='' <PYTHON> child.py log events.jsonl benchmark ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
           "stderr": "hyperfart: warning: only 2 recorded runs; outlier detection may be unreliable below 10 runs\n",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -5962,7 +5993,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Command: <PYTHON> child.py log events.jsonl 'a' ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n\nCommand: <PYTHON> child.py log events.jsonl 'b' ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\nEffect size vs first (Cohen's d): <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
+          "stdout": "Command: PROBE_A=a <PYTHON> child.py log events.jsonl 'a' ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n\nCommand: PROBE_A=b <PYTHON> child.py log events.jsonl 'b' ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\nEffect size vs first (Cohen's d): <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
           "stderr": "hyperfart: warning: only 2 recorded runs; outlier detection may be unreliable below 10 runs\n",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -6015,7 +6046,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Command: <PYTHON> child.py log events.jsonl 'a' ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n\nCommand: <PYTHON> child.py log events.jsonl 'b' ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\nEffect size vs first (Cohen's d): N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
+          "stdout": "Command: PROBE_A=first <PYTHON> child.py log events.jsonl 'a' ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n\nCommand: PROBE_A=second <PYTHON> child.py log events.jsonl 'b' ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\nEffect size vs first (Cohen's d): N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
           "stderr": "hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs\n",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -6054,7 +6085,7 @@
         "effects"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 0,
@@ -6076,7 +6107,7 @@
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {
-            "offset.jsonl": "{\"env\": {}, \"iteration\": null, \"iteration_present\": false, \"label\": \"setup\", \"offset_format_ok\": null, \"offset_present\": false, \"offset_same_as_prev\": null, \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"warmup-0\", \"iteration_present\": true, \"label\": \"prepare\", \"offset_format_ok\": null, \"offset_present\": false, \"offset_same_as_prev\": null, \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"warmup-0\", \"iteration_present\": true, \"label\": \"benchmark\", \"offset_format_ok\": null, \"offset_present\": false, \"offset_same_as_prev\": null, \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"warmup-0\", \"iteration_present\": true, \"label\": \"conclude\", \"offset_format_ok\": null, \"offset_present\": false, \"offset_same_as_prev\": null, \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"prepare\", \"offset_format_ok\": null, \"offset_present\": false, \"offset_same_as_prev\": null, \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"benchmark\", \"offset_format_ok\": null, \"offset_present\": false, \"offset_same_as_prev\": null, \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"conclude\", \"offset_format_ok\": null, \"offset_present\": false, \"offset_same_as_prev\": null, \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": null, \"iteration_present\": false, \"label\": \"cleanup\", \"offset_format_ok\": null, \"offset_present\": false, \"offset_same_as_prev\": null, \"stdin\": \"\"}\n"
+            "offset.jsonl": "{\"env\": {}, \"iteration\": null, \"iteration_present\": false, \"label\": \"setup\", \"offset_format_ok\": true, \"offset_present\": true, \"offset_same_as_prev\": null, \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"warmup-0\", \"iteration_present\": true, \"label\": \"prepare\", \"offset_format_ok\": true, \"offset_present\": true, \"offset_same_as_prev\": null, \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"warmup-0\", \"iteration_present\": true, \"label\": \"benchmark\", \"offset_format_ok\": true, \"offset_present\": true, \"offset_same_as_prev\": null, \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"warmup-0\", \"iteration_present\": true, \"label\": \"conclude\", \"offset_format_ok\": true, \"offset_present\": true, \"offset_same_as_prev\": null, \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"prepare\", \"offset_format_ok\": true, \"offset_present\": true, \"offset_same_as_prev\": null, \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"benchmark\", \"offset_format_ok\": true, \"offset_present\": true, \"offset_same_as_prev\": null, \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"conclude\", \"offset_format_ok\": true, \"offset_present\": true, \"offset_same_as_prev\": null, \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": null, \"iteration_present\": false, \"label\": \"cleanup\", \"offset_format_ok\": true, \"offset_present\": true, \"offset_same_as_prev\": null, \"stdin\": \"\"}\n"
           },
           "effect_numeric_formats": {}
         }
@@ -6100,7 +6131,7 @@
         "effects"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 0,
@@ -6123,7 +6154,8 @@
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {
-            "offset.jsonl": "{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"benchmark\", \"offset_format_ok\": null, \"offset_present\": false, \"offset_same_as_prev\": null, \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"1\", \"iteration_present\": true, \"label\": \"benchmark\", \"offset_format_ok\": null, \"offset_present\": false, \"offset_same_as_prev\": null, \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"2\", \"iteration_present\": true, \"label\": \"benchmark\", \"offset_format_ok\": null, \"offset_present\": false, \"offset_same_as_prev\": null, \"stdin\": \"\"}\n"
+            "offset.jsonl": "{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"benchmark\", \"offset_format_ok\": true, \"offset_present\": true, \"offset_same_as_prev\": null, \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"1\", \"iteration_present\": true, \"label\": \"benchmark\", \"offset_format_ok\": true, \"offset_present\": true, \"offset_same_as_prev\": false, \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": \"2\", \"iteration_present\": true, \"label\": \"benchmark\", \"offset_format_ok\": true, \"offset_present\": true, \"offset_same_as_prev\": false, \"stdin\": \"\"}\n",
+            "offset.jsonl.offsetprev": "<OFFSET>"
           },
           "effect_numeric_formats": {}
         }
@@ -6149,7 +6181,7 @@
         "effects"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 0,
@@ -6173,7 +6205,7 @@
           "stderr_markers": [],
           "effects": {
             "events.jsonl": "{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"bench\", \"stdin\": \"\"}\n",
-            "wrapper-env.log": "offset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\noffset=absent\n"
+            "wrapper-env.log": "offset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\noffset=present invalid_chars=0 len_ok=1\n"
           },
           "effect_numeric_formats": {}
         }
@@ -6325,7 +6357,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\n",
+          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> s\nMemory <num> MiB\n\n",
           "stderr": "\nWarning: Command took less than 5 ms to complete. Note that the wall-clock measurements might be inaccurate because hyperfine can not calibrate the shell startup time much more precise than this limit. You can try to use the `-N`/`--shell=none` option to disable the shell completely.\n",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -6350,12 +6382,6 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
-      },
-      "unfocused_repeat_differences": {
-        "reference.stdout": [
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\n",
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> s\nMemory <num> MiB\n\n"
-        ]
       }
     },
     {
@@ -6510,7 +6536,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Command: <PYTHON> child.py log events.jsonl benchmark ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
+          "stdout": "Command: PROBE_A=one <PYTHON> child.py log events.jsonl benchmark ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
           "stderr": "hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs\n",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -6593,7 +6619,7 @@
         "effects"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 1,
@@ -6616,7 +6642,8 @@
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {
-            "events.jsonl": "{\"env\": {}, \"iteration\": null, \"iteration_present\": false, \"label\": \"setup\", \"stdin\": \"\"}\n"
+            "events.jsonl": "{\"env\": {}, \"iteration\": null, \"iteration_present\": false, \"label\": \"setup\", \"stdin\": \"\"}\n",
+            "out.json": ""
           },
           "effect_numeric_formats": {}
         }
@@ -6805,7 +6832,7 @@
         "candidate": {
           "exit": 1,
           "timed_out": false,
-          "stdout": "",
+          "stdout": "Command: <PYTHON> child.py log events.jsonl benchmark ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
           "stderr": "hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs\nError: The cleanup command failed: Command '<PYTHON> child.py log events.jsonl cleanup exit:8' terminated with non-zero exit code 8 in a non-benchmark run. Use the '--show-output' option to debug what went wrong. Append ' || true' to the command if this failure can be ignored.\n",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -6857,12 +6884,13 @@
         "candidate": {
           "exit": 1,
           "timed_out": false,
-          "stdout": "",
+          "stdout": "Command: <PYTHON> child.py log events.jsonl benchmark ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
           "stderr": "hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs\nError: The cleanup command failed: Command '<PYTHON> child.py log events.jsonl cleanup exit:8' terminated with non-zero exit code 8 in a non-benchmark run. Use the '--show-output' option to debug what went wrong. Append ' || true' to the command if this failure can be ignored.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {
-            "events.jsonl": "{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"benchmark\", \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": null, \"iteration_present\": false, \"label\": \"cleanup\", \"stdin\": \"\"}\n"
+            "events.jsonl": "{\"env\": {}, \"iteration\": \"0\", \"iteration_present\": true, \"label\": \"benchmark\", \"stdin\": \"\"}\n{\"env\": {}, \"iteration\": null, \"iteration_present\": false, \"label\": \"cleanup\", \"stdin\": \"\"}\n",
+            "out.json": ""
           },
           "effect_numeric_formats": {}
         }
@@ -7900,20 +7928,6 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
-      },
-      "unfocused_repeat_differences": {
-        "reference.stdout": [
-          "Benchmark 1: true (1 run)\nValue\nSystem time <num> s\n\n",
-          "Benchmark 1: true (1 run)\nValue\nSystem time <num> µs\n\n"
-        ],
-        "reference.effect_numeric_formats": [
-          {},
-          {
-            "out.csv": [
-              "dec"
-            ]
-          }
-        ]
       }
     },
     {
@@ -8345,6 +8359,12 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "reference.stdout": [
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\n\n",
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\n\n"
+        ]
       }
     },
     {
@@ -8404,6 +8424,12 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "reference.stdout": [
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nMemory <num> MiB\nCPU cycles <num> k\nInstructions <num> k\nCache references <num> k\nCache misses <num> k\nBranch misses <num> k\n\n",
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\nMemory <num> MiB\nCPU cycles <num> k\nInstructions <num> k\nCache references <num> k\nCache misses <num> k\nBranch misses <num> k\n\n"
+        ]
       }
     },
     {
@@ -8633,6 +8659,12 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "reference.stdout": [
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\n\n",
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\n\n"
+        ]
       }
     },
     {
@@ -8728,12 +8760,12 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Command: true\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
+          "stdout": "Command: A=1 PROBE_B=two true\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
           "stderr": "hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {
-            "out.json": "{\n  \"schema_version\": 2,\n  \"metadata\": {\n    \"hyperfart_version\": \"0.1.0\",\n    \"start_time\": \"<TIMESTAMP>\",\n    \"platform\": {\n      \"os\": \"Linux\",\n      \"architecture\": \"x86_64\"\n    }\n  },\n  \"primary_metric\": \"time_wall_clock\",\n  \"results\": [\n    {\n      \"command\": \"true\",\n      \"measurements\": [\n        {\n          \"time_wall_clock\": {\n            \"value\": <num>,\n            \"unit\": \"second\"\n          },\n          \"time_cpu\": {\n            \"value\": <num>,\n            \"unit\": \"second\"\n          },\n          \"time_user\": {\n            \"value\": <num>,\n            \"unit\": \"second\"\n          },\n          \"time_system\": {\n            \"value\": <num>,\n            \"unit\": \"second\"\n          },\n          \"memory_peak_resident\": {\n            \"value\": <num>,\n            \"unit\": \"byte\"\n          },\n          \"exit_code\": 0\n        }\n      ],\n      \"summary\": {\n        \"time_wall_clock\": {\n          \"unit\": \"second\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        },\n        \"time_cpu\": {\n          \"unit\": \"second\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        },\n        \"time_user\": {\n          \"unit\": \"second\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        },\n        \"time_system\": {\n          \"unit\": \"second\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        },\n        \"memory_peak_resident\": {\n          \"unit\": \"byte\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        }\n      }\n    }\n  ]\n}\n"
+            "out.json": "{\n  \"schema_version\": 2,\n  \"metadata\": {\n    \"hyperfart_version\": \"0.1.0\",\n    \"start_time\": \"<TIMESTAMP>\",\n    \"platform\": {\n      \"os\": \"Linux\",\n      \"architecture\": \"x86_64\"\n    }\n  },\n  \"primary_metric\": \"time_wall_clock\",\n  \"results\": [\n    {\n      \"command\": \"true\",\n      \"name\": \"A=1 PROBE_B=two true\",\n      \"measurements\": [\n        {\n          \"time_wall_clock\": {\n            \"value\": <num>,\n            \"unit\": \"second\"\n          },\n          \"time_cpu\": {\n            \"value\": <num>,\n            \"unit\": \"second\"\n          },\n          \"time_user\": {\n            \"value\": <num>,\n            \"unit\": \"second\"\n          },\n          \"time_system\": {\n            \"value\": <num>,\n            \"unit\": \"second\"\n          },\n          \"memory_peak_resident\": {\n            \"value\": <num>,\n            \"unit\": \"byte\"\n          },\n          \"exit_code\": 0\n        }\n      ],\n      \"environment\": {\n        \"A\": \"1\",\n        \"PROBE_B\": \"two\"\n      },\n      \"summary\": {\n        \"time_wall_clock\": {\n          \"unit\": \"second\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        },\n        \"time_cpu\": {\n          \"unit\": \"second\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        },\n        \"time_user\": {\n          \"unit\": \"second\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        },\n        \"time_system\": {\n          \"unit\": \"second\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        },\n        \"memory_peak_resident\": {\n          \"unit\": \"byte\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        }\n      }\n    }\n  ]\n}\n"
           },
           "effect_numeric_formats": {
             "out.json": [
@@ -9906,12 +9938,12 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Command: true\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
+          "stdout": "Command: A=1 true\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
           "stderr": "hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {
-            "out.json": "{\n  \"schema_version\": 2,\n  \"metadata\": {\n    \"hyperfart_version\": \"0.1.0\",\n    \"start_time\": \"<TIMESTAMP>\",\n    \"platform\": {\n      \"os\": \"Linux\",\n      \"architecture\": \"x86_64\"\n    }\n  },\n  \"primary_metric\": \"time_wall_clock\",\n  \"results\": [\n    {\n      \"command\": \"true\",\n      \"measurements\": [\n        {\n          \"time_wall_clock\": {\n            \"value\": <num>,\n            \"unit\": \"second\"\n          },\n          \"time_cpu\": {\n            \"value\": <num>,\n            \"unit\": \"second\"\n          },\n          \"time_user\": {\n            \"value\": <num>,\n            \"unit\": \"second\"\n          },\n          \"time_system\": {\n            \"value\": <num>,\n            \"unit\": \"second\"\n          },\n          \"memory_peak_resident\": {\n            \"value\": <num>,\n            \"unit\": \"byte\"\n          },\n          \"exit_code\": 0\n        }\n      ],\n      \"summary\": {\n        \"time_wall_clock\": {\n          \"unit\": \"second\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        },\n        \"time_cpu\": {\n          \"unit\": \"second\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        },\n        \"time_user\": {\n          \"unit\": \"second\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        },\n        \"time_system\": {\n          \"unit\": \"second\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        },\n        \"memory_peak_resident\": {\n          \"unit\": \"byte\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        }\n      }\n    }\n  ]\n}\n"
+            "out.json": "{\n  \"schema_version\": 2,\n  \"metadata\": {\n    \"hyperfart_version\": \"0.1.0\",\n    \"start_time\": \"<TIMESTAMP>\",\n    \"platform\": {\n      \"os\": \"Linux\",\n      \"architecture\": \"x86_64\"\n    }\n  },\n  \"primary_metric\": \"time_wall_clock\",\n  \"results\": [\n    {\n      \"command\": \"true\",\n      \"name\": \"A=1 true\",\n      \"measurements\": [\n        {\n          \"time_wall_clock\": {\n            \"value\": <num>,\n            \"unit\": \"second\"\n          },\n          \"time_cpu\": {\n            \"value\": <num>,\n            \"unit\": \"second\"\n          },\n          \"time_user\": {\n            \"value\": <num>,\n            \"unit\": \"second\"\n          },\n          \"time_system\": {\n            \"value\": <num>,\n            \"unit\": \"second\"\n          },\n          \"memory_peak_resident\": {\n            \"value\": <num>,\n            \"unit\": \"byte\"\n          },\n          \"exit_code\": 0\n        }\n      ],\n      \"environment\": {\n        \"A\": \"1\"\n      },\n      \"summary\": {\n        \"time_wall_clock\": {\n          \"unit\": \"second\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        },\n        \"time_cpu\": {\n          \"unit\": \"second\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        },\n        \"time_user\": {\n          \"unit\": \"second\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        },\n        \"time_system\": {\n          \"unit\": \"second\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        },\n        \"memory_peak_resident\": {\n          \"unit\": \"byte\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        }\n      }\n    }\n  ]\n}\n"
           },
           "effect_numeric_formats": {
             "out.json": [
@@ -9941,7 +9973,7 @@
         "effects"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 1,
@@ -9962,7 +9994,9 @@
           "stderr": "hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs\nError: Command 'false' terminated with non-zero exit code 1 in the first benchmark run. Use the '-i'/'--ignore-failure' option if you want to ignore this. Alternatively, use the '--show-output' option to debug what went wrong.\n",
           "stdout_markers": [],
           "stderr_markers": [],
-          "effects": {},
+          "effects": {
+            "out.json": ""
+          },
           "effect_numeric_formats": {}
         }
       },
@@ -10010,11 +10044,13 @@
         "candidate": {
           "exit": 1,
           "timed_out": false,
-          "stdout": "",
+          "stdout": "Command: true\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: N/A\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
           "stderr": "hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs\nError: Command 'false' terminated with non-zero exit code 1 in the first benchmark run. Use the '-i'/'--ignore-failure' option if you want to ignore this. Alternatively, use the '--show-output' option to debug what went wrong.\n",
           "stdout_markers": [],
           "stderr_markers": [],
-          "effects": {},
+          "effects": {
+            "out.json": ""
+          },
           "effect_numeric_formats": {}
         }
       },
@@ -10165,7 +10201,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true 1 x (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true 2 x (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true 1 y (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 4: true 2 y (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
+          "stdout": "Benchmark 1: true 1 x (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true 2 x (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true 1 y (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 4: true 2 y (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -10199,12 +10235,6 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
-      },
-      "unfocused_repeat_differences": {
-        "reference.stdout": [
-          "Benchmark 1: true 1 x (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true 2 x (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true 1 y (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 4: true 2 y (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
-          "Benchmark 1: true 1 x (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true 2 x (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true 1 y (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 4: true 2 y (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n"
-        ]
       }
     },
     {
@@ -11010,7 +11040,7 @@
         "effects"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 1,
@@ -11028,17 +11058,13 @@
           "exit": 1,
           "timed_out": false,
           "stdout": "",
-          "stderr": "hyperfart: warning: only 1 recorded run; outlier detection may be unreliable below 10 runs\nError: Could not create export file 'missing/out.csv': No such file or directory (os error 2)\n",
+          "stderr": "Error: Could not create export file 'missing/out.csv': No such file or directory (os error 2)\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {
-            "out.json": "{\n  \"schema_version\": 2,\n  \"metadata\": {\n    \"hyperfart_version\": \"0.1.0\",\n    \"start_time\": \"<TIMESTAMP>\",\n    \"platform\": {\n      \"os\": \"Linux\",\n      \"architecture\": \"x86_64\"\n    }\n  },\n  \"primary_metric\": \"time_wall_clock\",\n  \"results\": [\n    {\n      \"command\": \"true\",\n      \"measurements\": [\n        {\n          \"time_wall_clock\": {\n            \"value\": <num>,\n            \"unit\": \"second\"\n          },\n          \"time_cpu\": {\n            \"value\": <num>,\n            \"unit\": \"second\"\n          },\n          \"time_user\": {\n            \"value\": <num>,\n            \"unit\": \"second\"\n          },\n          \"time_system\": {\n            \"value\": <num>,\n            \"unit\": \"second\"\n          },\n          \"memory_peak_resident\": {\n            \"value\": <num>,\n            \"unit\": \"byte\"\n          },\n          \"exit_code\": 0\n        }\n      ],\n      \"summary\": {\n        \"time_wall_clock\": {\n          \"unit\": \"second\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        },\n        \"time_cpu\": {\n          \"unit\": \"second\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        },\n        \"time_user\": {\n          \"unit\": \"second\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        },\n        \"time_system\": {\n          \"unit\": \"second\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        },\n        \"memory_peak_resident\": {\n          \"unit\": \"byte\",\n          \"count\": 1,\n          \"mean\": <num>,\n          \"stddev\": null,\n          \"median\": <num>,\n          \"min\": <num>,\n          \"max\": <num>\n        }\n      }\n    }\n  ]\n}\n"
+            "out.json": ""
           },
-          "effect_numeric_formats": {
-            "out.json": [
-              "sci"
-            ]
-          }
+          "effect_numeric_formats": {}
         }
       },
       "repeat_consistent": {
@@ -11997,12 +12023,6 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
-      },
-      "unfocused_repeat_differences": {
-        "reference.stdout": [
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> s\nMemory <num> MiB\n\n",
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\n"
-        ]
       }
     },
     {
@@ -12148,6 +12168,12 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "reference.stdout": [
+          "Benchmark 1: true (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (n = 2) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (n = 3) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n",
+          "Benchmark 1: true (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (n = 2) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x slower)\nMemory <num> MiB <num>%\n\nBenchmark 3: true (n = 3) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n"
+        ]
       }
     },
     {
@@ -12746,6 +12772,12 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "reference.stdout": [
+          "Benchmark 1: true ( = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true ( = 2) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n",
+          "Benchmark 1: true ( = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true ( = 2) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n"
+        ]
       }
     },
     {
@@ -13168,7 +13200,7 @@
         "effects"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 0,
@@ -13185,12 +13217,12 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Command: sleep <num> (x = 1)\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n\nCommand: sleep <num> (x = 2)\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\nEffect size vs first (Cohen's d): <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
+          "stdout": "Command: PROBE_A=1 sleep <num>\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n\nCommand: PROBE_A=2 sleep <num>\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\nEffect size vs first (Cohen's d): <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
           "stderr": "hyperfart: warning: only 5 recorded runs; outlier detection may be unreliable below 10 runs\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {
-            "out.md": "| Command | Mean Wall Time [ms] | Change | Factor |\n|:---|---:|---:|:---|\n| `sleep <num> (x = 1)` | <num> ± <num> | | |\n| `sleep <num> (x = 2)` | <num> ± <num> | <num>% | |\n"
+            "out.md": "| Command | Mean Wall Time [ms] | Change | Factor |\n|:---|---:|---:|:---|\n| `PROBE_A=1 sleep <num>` | <num> ± <num> | | |\n| `PROBE_A=2 sleep <num>` | <num> ± <num> | <num>% | |\n"
           },
           "effect_numeric_formats": {}
         }
@@ -13221,7 +13253,7 @@
         "effects"
       ],
       "notes": "",
-      "status": "diverge",
+      "status": "match",
       "observations": {
         "reference": {
           "exit": 0,
@@ -13238,12 +13270,12 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Command: sleep <num> (x = 1)\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n\nCommand: sleep <num> (x = 2)\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\nEffect size vs first (Cohen's d): <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
+          "stdout": "Command: PROBE_A=fixed sleep <num> (x = 1)\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n\nCommand: PROBE_A=fixed sleep <num> (x = 2)\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\nEffect size vs first (Cohen's d): <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
           "stderr": "hyperfart: warning: only 5 recorded runs; outlier detection may be unreliable below 10 runs\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {
-            "out.md": "| Command | Mean Wall Time [ms] | Change | Factor |\n|:---|---:|---:|:---|\n| `sleep <num> (x = 1)` | <num> ± <num> | | |\n| `sleep <num> (x = 2)` | <num> ± <num> | <num>% | |\n"
+            "out.md": "| Command | Mean Wall Time [ms] | Change | Factor |\n|:---|---:|---:|:---|\n| `PROBE_A=fixed sleep <num> (x = 1)` | <num> ± <num> | | |\n| `PROBE_A=fixed sleep <num> (x = 2)` | <num> ± <num> | <num>% | |\n"
           },
           "effect_numeric_formats": {}
         }
@@ -13280,7 +13312,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: n-1 (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: n-2 (n = 2) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n",
+          "stdout": "Benchmark 1: n-1 (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: n-2 (n = 2) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -13314,6 +13346,12 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "reference.stdout": [
+          "Benchmark 1: n-1 (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: n-2 (n = 2) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
+          "Benchmark 1: n-1 (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: n-2 (n = 2) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n"
+        ]
       }
     },
     {
@@ -13424,7 +13462,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: printf ok > matched.out (1 run)\nValue\nWall Time <num> s\nMemory <num> MiB\n\n",
+          "stdout": "Benchmark 1: printf ok > matched.out (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\n",
           "stderr": "\nWarning: Command took less than 5 ms to complete. Note that the wall-clock measurements might be inaccurate because hyperfine can not calibrate the shell startup time much more precise than this limit. You can try to use the `-N`/`--shell=none` option to disable the shell completely.\n",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -13449,12 +13487,6 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
-      },
-      "unfocused_repeat_differences": {
-        "reference.stdout": [
-          "Benchmark 1: printf ok > matched.out (1 run)\nValue\nWall Time <num> s\nMemory <num> MiB\n\n",
-          "Benchmark 1: printf ok > matched.out (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\n"
-        ]
       }
     },
     {
@@ -13597,12 +13629,6 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
-      },
-      "unfocused_repeat_differences": {
-        "reference.stdout": [
-          "Benchmark 1: printf ok > matched.out (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\n",
-          "Benchmark 1: printf ok > matched.out (1 run)\nValue\nWall Time <num> s\nMemory <num> MiB\n\n"
-        ]
       }
     },
     {
@@ -14109,7 +14135,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "A command-line benchmarking tool.\n\nUsage: hyperfart [OPTIONS] <command>...\n\nArguments:\n<command>...\nThe command to benchmark. This can be the name of an executable, a command\nline like \"grep -i todo\" or a shell command like \"sleep 0.5 && echo test\".\nThe latter requires a shell, which can be enabled via '-S' or\n'--shell=...'. If multiple commands are given, hyperfart will show a\ncomparison with the first command as the reference.\n\nOptions:\n--metrics <PRESET|METRIC[:UNIT],…>\nPerformance metrics to measure, in order.\n\nThis is either a preset name, or a comma-separated list of metrics with\noptional units. CSV exports all selected metrics; markup exports use the\nfirst metric. JSON always includes all collected metrics.\n\nPresets (use one on its own):\ndefault Wall-clock time and peak RSS\ntime Wall-clock, CPU, user, and system time\nall All available metrics\n\nPresets use automatic units.\n\nMetrics and optional units:\nTime: time_wall_clock, time_cpu, time_user, time_system\nUnits: ns, us, ms, s, min, h\nMemory: memory_peak_resident\nUnits: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB\n\nExamples:\n--metrics time_cpu,time_user\n--metrics memory_peak_resident:MiB,time_wall_clock:ms\n--metrics time\n-w, --warmup <NUM>\nPerform NUM warmup runs before the actual benchmark. This can be used to\nfill (disk) caches for I/O-heavy programs.\n-r, --runs <NUM>\nPerform exactly NUM runs for each command.\n--env <ASSIGNMENTS>\nSet environment variables for benchmark commands and their respective\nsetup, prepare, conclude, and cleanup commands. Assignments are\nspace-separated and support shell-style quoting, but no shell expansion:\n\nhyperfart \\\n--env 'OMP_NUM_THREADS=8 CFLAGS=\"-O3 -march=native\"' \\\n'my_command'\n\nSpecify once for all commands or once per benchmark command:\n\nhyperfart \\\n--env 'OMP_NUM_THREADS=8' './benchmark-cpp' \\\n--env 'RAYON_NUM_THREADS=8' './benchmark-rust'\n\nUse an empty --env='' for no overrides. Values can contain parameter\nplaceholders. For example, the following benchmarks 'my_command' with\nOMP_NUM_THREADS ranging from 1 to 8:\n\nhyperfart -P threads 1 8 \\\n--env 'OMP_NUM_THREADS={threads}' 'my_command'\n-s, --setup <CMD>\nExecute CMD before each set of benchmark runs. This is useful for\ncompiling your software with the provided parameters, or to do any other\nwork that should happen once before a series of benchmark runs, not every\ntime as would happen with the --prepare option.\n-p, --prepare <CMD>\nExecute CMD before each benchmark run. This is useful for clearing disk\ncaches, for example. The --prepare option can be specified once for all\ncommands or multiple times, once for each command.\n-C, --conclude <CMD>\nExecute CMD after each benchmark run. This is useful for killing\nlong-running processes started (e.g. a web server started in --prepare).\nThe --conclude option can be specified once for all commands or multiple\ntimes, once for each command.\n-c, --cleanup <CMD>\nExecute CMD after the completion of all benchmarking runs for each\nindividual command to be benchmarked. This is useful if the commands to\nbe benchmarked produce artifacts that need to be cleaned up.\n-P, --parameter-scan <VAR> <MIN> <MAX>\nPerform benchmark runs for each value in the range MIN..MAX. Replaces the\nstring '{VAR}' in each command by the current parameter value.\n-D, --parameter-step-size <DELTA>\nThis argument requires --parameter-scan to be specified as well.\nTraverse the range MIN..MAX in steps of DELTA, which must be positive.\n-L, --parameter-list <VAR> <VALUES>\nPerform benchmark runs for each value in the comma-separated list VALUES.\nReplaces the string '{VAR}' in each command by the current parameter\nvalue. The option can be specified multiple times to run benchmarks for\nall possible parameter combinations.\n--shell <SHELL>\nSet the shell to use for executing benchmarked commands, including warmup\nruns (default: none). This can be the name or the path to the shell\nexecutable, or a full command line like \"bash --norc\". It can also be set\nto \"default\" to explicitly select the platform shell or \"none\" to disable\nthe shell. Setup, prepare, conclude, and cleanup commands always use a\nshell: the selected shell, or the platform shell when this option is\nomitted or set to \"none\".\n-S\nAn alias for '--shell=default' (sh on Unix).\n-N\nAn alias for '--shell=none'.\n-i, --ignore-failure[=<MODE>]\nIgnore failures of the benchmarked programs. Without a value or with\n'all-non-zero', all non-zero exit codes are ignored. You can also provide\na comma-separated list of exit codes to ignore (e.g., --ignore-failure=1,2).\n--export-csv <FILE>\nExport summary statistics for all selected metrics as CSV to the given\nFILE. Column names are prefixed with the metric name. Use the explicitly\nselected units, or base units when unspecified.\n--export-json <FILE>\nExport all collected metrics and individual runs as JSON to the given FILE.\nValues always use base units (seconds, bytes, counts).\n--export-markdown <FILE>\nExport the primary metric summary statistics as a Markdown table to the\ngiven FILE. The unit can be set with --metrics METRIC:UNIT.\n--show-output\nPrint the stdout and stderr of the benchmark instead of suppressing it.\nThis will increase the time it takes for benchmarks to run, so it should\nonly be used for debugging purposes or when trying to benchmark output\nspeed.\n-n, --command-name <NAME>\nGive a meaningful name to a command. This can be specified multiple times\nif several commands are benchmarked.\n-h, --help\nPrint help\n-V, --version\nPrint version\n\n",
+          "stdout": "A command-line benchmarking tool.\n\nUsage: hyperfart [OPTIONS] <command>...\n\nArguments:\n<command>...\nThe command to benchmark. This can be the name of an executable, a command\nline like \"grep -i todo\" or a shell command like \"sleep 0.5 && echo test\".\nThe latter requires a shell, which can be enabled via '-S' or\n'--shell=...'. If multiple commands are given, hyperfart will show a\ncomparison with the first command as the reference.\n\nOptions:\n--metrics <PRESET|METRIC[:UNIT],…>\nPerformance metrics to measure, in order.\n\nThis is either a preset name, or a comma-separated list of metrics with\noptional units. CSV exports all selected metrics; markup exports use the\nfirst metric. JSON always includes all collected metrics.\n\nPresets (use one on its own):\ndefault Wall-clock time and peak RSS\ntime Wall-clock, CPU, user, and system time\nall All available metrics\n\nPresets use automatic units.\n\nMetrics and optional units:\nTime: time_wall_clock, time_cpu, time_user, time_system\nUnits: ns, us, ms, s, min, h\nMemory: memory_peak_resident\nUnits: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB\n\nExamples:\n--metrics time_cpu,time_user\n--metrics memory_peak_resident:MiB,time_wall_clock:ms\n--metrics time\n-w, --warmup <NUM>\nPerform NUM warmup runs before the actual benchmark. This can be used to\nfill (disk) caches for I/O-heavy programs.\n-r, --runs <NUM>\nPerform exactly NUM runs for each command.\n--env <ASSIGNMENTS>\nSet environment variables for benchmark commands and their respective\nsetup, prepare, conclude, and cleanup commands. Assignments are\nspace-separated and support shell-style quoting, but no shell expansion:\n\nhyperfart \\\n--env 'OMP_NUM_THREADS=8 CFLAGS=\"-O3 -march=native\"' \\\n'my_command'\n\nSpecify once for all commands or once per benchmark command:\n\nhyperfart \\\n--env 'OMP_NUM_THREADS=8' './benchmark-cpp' \\\n--env 'RAYON_NUM_THREADS=8' './benchmark-rust'\n\nUse an empty --env='' for no overrides. Values can contain parameter\nplaceholders. For example, the following benchmarks 'my_command' with\nOMP_NUM_THREADS ranging from 1 to 8:\n\nhyperfart -P threads 1 8 \\\n--env 'OMP_NUM_THREADS={threads}' 'my_command'\n-s, --setup <CMD>\nExecute CMD before each set of benchmark runs. This is useful for\ncompiling your software with the provided parameters, or to do any other\nwork that should happen once before a series of benchmark runs, not every\ntime as would happen with the --prepare option.\n-p, --prepare <CMD>\nExecute CMD before each benchmark run. This is useful for clearing disk\ncaches, for example. The --prepare option can be specified once for all\ncommands or multiple times, once for each command.\n-C, --conclude <CMD>\nExecute CMD after each benchmark run. This is useful for killing\nlong-running processes started (e.g. a web server started in --prepare).\nThe --conclude option can be specified once for all commands or multiple\ntimes, once for each command.\n-c, --cleanup <CMD>\nExecute CMD after the completion of all benchmarking runs for each\nindividual command to be benchmarked. This is useful if the commands to\nbe benchmarked produce artifacts that need to be cleaned up.\n-P, --parameter-scan <VAR> <MIN> <MAX>\nPerform benchmark runs for each value in the range MIN..MAX. Replaces the\nstring '{VAR}' in each command by the current parameter value.\n-D, --parameter-step-size <DELTA>\nThis argument requires --parameter-scan to be specified as well.\nTraverse the range MIN..MAX in steps of DELTA, which must be positive.\n-L, --parameter-list <VAR> <VALUES>\nPerform benchmark runs for each value in the comma-separated list VALUES.\nReplaces the string '{VAR}' in each command by the current parameter\nvalue. The option can be specified multiple times to run benchmarks for\nall possible parameter combinations.\n--shell <SHELL>\nSet the shell to use for executing benchmarked commands, including warmup\nruns (default: none). This can be the name or the path to the shell\nexecutable, or a full command line like \"bash --norc\". It can also be set\nto \"default\" to explicitly select the platform shell or \"none\" to disable\nthe shell. Setup, prepare, conclude, and cleanup commands always use a\nshell: the selected shell, or the platform shell when this option is\nomitted or set to \"none\".\n-S\nAn alias for '--shell=default' (sh on Unix).\n-N\nAn alias for '--shell=none'.\n-i, --ignore-failure[=<MODE>]\nIgnore failures of the benchmarked programs. Without a value or with\n'all-non-zero', all non-zero exit codes are ignored. You can also provide\na comma-separated list of exit codes to ignore (e.g., --ignore-failure=1,2).\n--export-csv <FILE>\nExport summary statistics for all selected metrics as CSV to the given\nFILE. Column names are prefixed with the metric name. Use the explicitly\nselected units, or base units when unspecified.\n--export-json <FILE>\nExport all collected metrics and individual runs as JSON to the given FILE.\nValues always use base units (seconds, bytes, counts).\n--export-markdown <FILE>\nExport the primary metric summary statistics as a Markdown table to the\ngiven FILE. The unit can be set with --metrics METRIC:UNIT.\n--show-output\nPrint the stdout and stderr of the benchmark instead of suppressing it.\nThis will increase the time it takes for benchmarks to run, so it should\nonly be used for debugging purposes or when trying to benchmark output\nspeed.\n--output <WHERE>\nControl where the output of the benchmark is redirected. Note that\nsome programs like 'grep' detect when standard output is /dev/null and\napply certain optimizations. To avoid that, consider using\n'--output=pipe'.\n\n<WHERE> can be:\n\nnull: Redirect output to /dev/null (the default).\n\npipe: Feed the output through a pipe before discarding it.\n\ninherit: Don't redirect the output at all (same as '--show-output').\n\n<FILE>: Write the output to the given file.\n\nThis option can be specified once for all commands or multiple times, once\nfor each command. Note: If you want to log the output of each and every\niteration, you can use a shell redirection and the\n'$HYPERFINE_ITERATION' environment variable:\nhyperfart -S 'my-command > output-${HYPERFINE_ITERATION}.log'\n--input <WHERE>\nControl where the input of the benchmark comes from.\n\n<WHERE> can be:\n\nnull: Read from /dev/null (the default).\n\n<FILE>: Read the input from the given file.\n-n, --command-name <NAME>\nGive a meaningful name to a command. This can be specified multiple times\nif several commands are benchmarked.\n-h, --help\nPrint help\n-V, --version\nPrint version\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -14280,7 +14306,7 @@
         "candidate": {
           "exit": 1,
           "timed_out": false,
-          "stdout": "",
+          "stdout": "Command: true\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
           "stderr": "Error: Command 'false' terminated with non-zero exit code 1 in the first benchmark run. Use the '-i'/'--ignore-failure' option if you want to ignore this. Alternatively, use the '--show-output' option to debug what went wrong.\n",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -14930,7 +14956,7 @@
         "candidate": {
           "exit": 1,
           "timed_out": false,
-          "stdout": "",
+          "stdout": "Command: <PYTHON> child.py log events.jsonl first ok\nWall Time [s]:\nMean [s]: <num>\nStd. Dev. [s]: <num>\nMedian [s]: <num>\nMin [s]: <num>\nMax [s]: <num>\nOutliers: <n>\n95% CI [s]: <num> .. <num>\n\nMemory Peak Resident [B]:\nMean [B]: <num>\nStd. Dev. [B]: <num>\nMedian [B]: <num>\nMin [B]: <num>\nMax [B]: <num>\nOutliers: <n>\n",
           "stderr": "hyperfart: warning: only 2 recorded runs; outlier detection may be unreliable below 10 runs\nError: Command '<PYTHON> child.py log events.jsonl second exit:5' terminated with non-zero exit code 5 in the first benchmark run. Use the '-i'/'--ignore-failure' option if you want to ignore this. Alternatively, use the '--show-output' option to debug what went wrong.\n",
           "stdout_markers": [],
           "stderr_markers": [],

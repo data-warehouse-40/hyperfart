@@ -6,8 +6,11 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 
-int hyperfart_spawn_actions_create(void **result, int show_output);
-void hyperfart_spawn_actions_destroy(void *pointer);
+int hyperfart_child_io_create(void **result, int input_kind, const char *input_path,
+                              int output_kind, const char *output_path);
+void *hyperfart_child_io_actions(void *pointer);
+void hyperfart_child_io_after_spawn(void *pointer, int spawn_rc);
+void hyperfart_child_io_destroy(void *pointer);
 
 int main(void)
 {
@@ -16,7 +19,7 @@ int main(void)
     int flags[3], open_before[1024], status, i;
     char *args[] = {"/bin/true", NULL};
     char *env[] = {NULL};
-    posix_spawn_file_actions_t *actions;
+    void *actions;
     void *pointer = NULL;
     pid_t pid;
 
@@ -25,8 +28,8 @@ int main(void)
         flags[i] = fcntl(i, F_GETFD);
         if (flags[i] == -1 || fstat(i, &before[i]) != 0) return 1;
     }
-    if (hyperfart_spawn_actions_create(&pointer, 0) != 0) return 1;
-    actions = pointer;
+    if (hyperfart_child_io_create(&pointer, 0, "", 0, "") != 0) return 1;
+    actions = hyperfart_child_io_actions(pointer);
     if (getrlimit(RLIMIT_NOFILE, &original) != 0) return 1;
     limited = original;
     limited.rlim_cur = 0;
@@ -37,7 +40,8 @@ int main(void)
         waitpid(pid, NULL, 0);
         return 1;
     }
-    hyperfart_spawn_actions_destroy(pointer);
+    hyperfart_child_io_after_spawn(pointer, status);
+    hyperfart_child_io_destroy(pointer);
     for (i = 0; i < 1024; ++i)
         if ((fcntl(i, F_GETFD) != -1) != open_before[i]) return 1;
     for (i = 0; i < 3; ++i) {

@@ -20,8 +20,21 @@ def child():
         sys.exit(7)
 
 
+def offset_child():
+    path, phase = sys.argv[2:4]
+    offset = os.environ.get("HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET")
+    present = offset is not None
+    valid = present and len(offset) < 4096 and set(offset) <= {"X"}
+    with open(path, "a", encoding="utf-8") as log:
+        log.write(json.dumps([phase, present, len(offset) if present else None,
+                              valid]) + "\n")
+
+
 if len(sys.argv) > 1 and sys.argv[1] == "--child":
     child()
+    sys.exit(0)
+if len(sys.argv) > 1 and sys.argv[1] == "--offset-child":
+    offset_child()
     sys.exit(0)
 
 binary = str(Path(sys.argv[1]).resolve())
@@ -30,6 +43,10 @@ script = str(Path(__file__).resolve())
 
 def command(log, phase, label="one", failure="ok"):
     return shlex.join([sys.executable, script, "--child", str(log), phase, label, failure])
+
+
+def offset_command(log, phase):
+    return shlex.join([sys.executable, script, "--offset-child", str(log), phase])
 
 
 def run_case(mode, parent_value, override, expanded=False, failure=False):
@@ -80,6 +97,87 @@ def run_case(mode, parent_value, override, expanded=False, failure=False):
         print(f"ok: {mode} parent={parent_value is not None} override={override is not None} "
               f"expanded={expanded} failure={failure} ({len(actual)} events)")
 
+
+def run_offset_cases():
+    with tempfile.TemporaryDirectory(prefix="hyperfart-offset-") as temp:
+        root = Path(temp)
+        log = root / "offset.jsonl"
+
+        args = [binary, "-w", "1", "-r", "2",
+                "--setup", offset_command(log, "setup"),
+                "--prepare", offset_command(log, "prepare"),
+                "--conclude", offset_command(log, "conclude"),
+                "--cleanup", offset_command(log, "cleanup"),
+                offset_command(log, "benchmark")]
+        result = subprocess.run(args, text=True, capture_output=True, timeout=30)
+        assert result.returncode == 0, result.stderr
+        records = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+        assert len(records) == 11, records
+        assert all(record[1] and record[3] for record in records), records
+        phases = [record[0] for record in records]
+        for phase in ("setup", "prepare", "benchmark", "conclude", "cleanup"):
+            assert phase in phases, (phase, phases)
+
+        log.unlink()
+        args = [binary, "-r", "20", offset_command(log, "benchmark")]
+        result = subprocess.run(args, text=True, capture_output=True, timeout=30)
+        assert result.returncode == 0, result.stderr
+        records = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+        assert len(records) == 20, records
+        assert all(record[1] and record[3] for record in records), records
+        lengths = {record[2] for record in records}
+        assert len(lengths) > 1, lengths
+
+        # An --env or parent assignment is overridden for each launch.
+        log.unlink()
+        env = os.environ.copy()
+        env["HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET"] = "PARENT-SENTINEL"
+        result = subprocess.run(
+            [binary, "-r", "5", "--env", "HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET=fixed",
+             offset_command(log, "benchmark")],
+            env=env, text=True, capture_output=True, timeout=30)
+        assert result.returncode == 0, result.stderr
+        records = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+        assert len(records) == 5, records
+        assert all(record[1] and record[3] for record in records), records
+
+        # Calibration launches carry a fresh offset too.
+        wrapper = root / "offset-wrapper"
+        cal_log = root / "offset-cal.log"
+        wrapper.write_text(
+            "#!/bin/sh\n"
+            "if [ \"${HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET+x}\" = \"x\" ]; then\n"
+            "  value=$HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET\n"
+            "  bad=$(printf '%s' \"$value\" | tr -d 'X' | wc -c | tr -d ' ')\n"
+            "  printf '%s %s\\n' \"$bad\" \"${#value}\" >> offset-cal.log\n"
+            "else\n"
+            "  printf 'absent\\n' >> offset-cal.log\n"
+            "fi\n"
+            "exec /bin/sh \"$@\"\n", encoding="utf-8")
+        wrapper.chmod(0o755)
+        log.unlink()
+        result = subprocess.run(
+            [binary, "--shell", str(wrapper), "-r", "1",
+             offset_command(log, "benchmark")],
+            cwd=str(root), text=True, capture_output=True, timeout=25)
+        assert result.returncode == 0, result.stderr
+        cal_lines = cal_log.read_text(encoding="utf-8").splitlines()
+        assert len(cal_lines) >= 51, len(cal_lines)
+        cal_lengths = set()
+        for line in cal_lines:
+            fields = line.split()
+            assert len(fields) == 2, line
+            assert fields[0] == "0", line
+            length = int(fields[1])
+            assert 0 <= length < 4096, line
+            cal_lengths.add(length)
+        assert len(cal_lengths) > 1, cal_lengths
+        records = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+        assert records and all(record[1] and record[3] for record in records), records
+        print("ok: randomized offset presence, range, variation, override, and calibration")
+
+
+run_offset_cases()
 
 for mode in ("direct", "shell"):
     run_case(mode, None, None)

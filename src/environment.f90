@@ -4,7 +4,7 @@ module environment_mod
   implicit none
   private
   public :: env_assignment_t, parse_environment_assignments, &
-            substitute_environment_values
+            substitute_environment_values, shell_quote
 
   type :: env_assignment_t
     character(len=:), allocatable :: name
@@ -12,6 +12,44 @@ module environment_mod
   end type env_assignment_t
 
 contains
+
+  pure function shell_quote(value) result(text)
+    character(len=*), intent(in) :: value
+    character(len=:), allocatable :: text
+    character(len=1) :: c
+    integer :: i
+    logical :: special
+
+    if (len(value) == 0) then
+       text = "''"
+       return
+    end if
+    special = .false.
+    do i = 1, len(value)
+       c = value(i:i)
+       if (c == '|' .or. c == '&' .or. c == ';' .or. c == '<' .or. c == '>' .or. &
+           c == '(' .or. c == ')' .or. c == '$' .or. c == '`' .or. c == '\' .or. &
+           c == '"' .or. c == ' ' .or. c == achar(9) .or. c == achar(10) .or. &
+           c == '*' .or. c == '?' .or. c == '[' .or. c == '#' .or. c == '~' .or. &
+           c == '=' .or. c == '%' .or. c == "'") then
+          special = .true.
+          exit
+       end if
+    end do
+    if (.not. special) then
+       text = value
+       return
+    end if
+    text = "'"
+    do i = 1, len(value)
+       if (value(i:i) == "'") then
+          text = text // "'\''"
+       else
+          text = text // value(i:i)
+       end if
+    end do
+    text = text // "'"
+  end function shell_quote
 
   subroutine parse_environment_assignments(text, assignments, status, message)
     character(len=*), intent(in) :: text

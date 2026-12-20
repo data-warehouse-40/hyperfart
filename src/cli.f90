@@ -1,28 +1,50 @@
 module cli_mod
   use, intrinsic :: iso_fortran_env, only: int64, real64
+  use, intrinsic :: iso_c_binding, only: c_char, c_int, c_null_char
   use tokenizer_mod, only: string_t, tokenize
   use parameters_mod, only: parameter_value_t, split_parameter_list, &
        substitute_parameters, parameter_unused_suffix, duplicate_parameter_names, &
        generate_integer_range, generate_decimal_range
   use environment_mod, only: env_assignment_t, parse_environment_assignments, &
-       substitute_environment_values
+       substitute_environment_values, shell_quote
   use metrics_mod, only: metric_wall_clock, metric_memory_peak_resident, &
        metric_selection_t, parse_metrics_selection
   implicit none
   private
   public :: command_t, cli_options_t, parse_cli, parse_integer, usage_text, &
             clamp_adjusted_time, failure_mode_raise, failure_mode_all_nonzero, &
-            failure_mode_codes
+            failure_mode_codes, input_null, input_file, output_null, output_pipe, &
+            output_inherit, output_file
 
+  integer, parameter :: input_null = 0, input_file = 1
+  integer, parameter :: output_null = 0, output_pipe = 1, output_inherit = 2, &
+                        output_file = 3
+
+  interface
+    function c_access(path, mode) bind(c, name="access") result(rc)
+      import :: c_char, c_int
+      character(kind=c_char), intent(in) :: path(*)
+      integer(c_int), value :: mode
+      integer(c_int) :: rc
+    end function c_access
+  end interface
   integer, parameter :: failure_mode_raise = 0
   integer, parameter :: failure_mode_all_nonzero = 1
   integer, parameter :: failure_mode_codes = 2
+
+  type :: output_policy_t
+    integer :: kind = output_null
+    character(len=:), allocatable :: path
+  end type output_policy_t
 
   type :: command_t
     character(len=:), allocatable :: text
     character(len=:), allocatable :: template
     character(len=:), allocatable :: name
+    character(len=:), allocatable :: base_name
     character(len=:), allocatable :: display_text
+    integer :: output_policy = output_null
+    character(len=:), allocatable :: output_path
     type(parameter_value_t), allocatable :: parameters(:)
     logical :: has_prepare = .false.
     character(len=:), allocatable :: prepare_text
@@ -60,6 +82,8 @@ module cli_mod
     type(metric_selection_t), allocatable :: metric_selection(:)
     type(string_t), allocatable :: command_names(:)
     logical :: show_output = .false.
+    integer :: input_policy = input_null
+    character(len=:), allocatable :: input_path
     type(command_t), allocatable :: commands(:)
   end type cli_options_t
 
@@ -160,6 +184,10 @@ contains
        token = '--export-markdown <FILE>'
     case ('--show-output')
        token = '--show-output'
+    case ('--output')
+       token = '--output <WHERE>'
+    case ('--input')
+       token = '--input <WHERE>'
     case ('--command-name')
        token = '--command-name <NAME>'
     case ('--help')
@@ -185,6 +213,8 @@ contains
     type(string_t), allocatable :: range_values(:)
     type(string_t), allocatable :: names(:)
     type(string_t), allocatable :: command_name_values(:)
+    type(string_t), allocatable :: output_values(:)
+    type(output_policy_t), allocatable :: output_policies(:)
     type(string_t), allocatable :: duplicates(:)
     type(list_definition_t), allocatable :: list_defs(:)
     type(parameter_list_t), allocatable :: list_values(:)
@@ -201,7 +231,7 @@ contains
     character(len=:), allocatable :: long_name, eq_value, short_key
     character(len=:), allocatable :: shell_value_raw, shell_first_selector
     character(len=:), allocatable :: conflict_first, conflict_second
-    character(len=:), allocatable :: metrics_raw, failure_raw
+    character(len=:), allocatable :: metrics_raw, failure_raw, input_value
     character(len=:), allocatable :: attached_value, failure_reason
     type(string_t), allocatable :: usage_tokens(:)
     integer :: i, nargs, ncmd, n, eq_pos
@@ -209,14 +239,14 @@ contains
     integer :: conclude_count, command_name_count
     integer :: scan_status, env_status, ios1, ios2, ios3, imin, imax, istep
     integer :: total, entry_index, cmd_index, list_index, value_index, list_j, d
-    integer :: usage_count, metrics_status
+    integer :: usage_count, metrics_status, output_count, policy_index
     logical :: scan_set, step_set, advanced, failure_set, codes_ok
     logical :: setup_set, cleanup_set, metrics_set
     logical :: runs_set, warmup_set, show_output_set
     logical :: export_json_set, export_csv_set, export_markdown_set
     logical :: shell_value_set, option_terminator, conflict_pending
     logical :: saw_default_shell, saw_no_shell, shell_option_seen
-    logical :: has_eq, has_attached, ok_value, skip_usage
+    logical :: has_eq, has_attached, ok_value, skip_usage, input_set
 
     status = 0
     message = ''
@@ -228,6 +258,8 @@ contains
     opts%shell_explicit = .false.
     opts%failure_mode = failure_mode_raise
     opts%show_output = .false.
+    opts%input_policy = input_null
+    opts%input_path = ''
     allocate(opts%metric_selection(2))
     opts%metric_selection(1)%metric = metric_wall_clock
     opts%metric_selection(1)%scale = 1.0_real64
@@ -239,6 +271,7 @@ contains
     env_count = 0
     conclude_count = 0
     command_name_count = 0
+    output_count = 0
     usage_count = 0
     scan_set = .false.
     step_set = .false.
@@ -249,6 +282,8 @@ contains
     runs_set = .false.
     warmup_set = .false.
     show_output_set = .false.
+    input_set = .false.
+    input_value = ''
     export_json_set = .false.
     export_csv_set = .false.
     export_markdown_set = .false.
@@ -276,6 +311,7 @@ contains
     allocate(conclude_values(max(nargs, 1)))
     allocate(env_value_list(max(nargs, 1)))
     allocate(command_name_values(max(nargs, 1)))
+    allocate(output_values(max(nargs, 1)))
     allocate(list_defs(max(nargs, 1)))
     allocate(usage_tokens(max(2 * nargs + 2, 2)))
     ncmd = 0
@@ -369,7 +405,41 @@ contains
              end if
              show_output_set = .true.
              opts%show_output = .true.
-             call add_usage('--show-output')
+             if (output_count > 0) then
+                if (.not. conflict_pending) then
+                   conflict_pending = .true.
+                   conflict_first = '--output <WHERE>'
+                   conflict_second = '--show-output'
+                end if
+                skip_usage = .true.
+             end if
+             if (.not. skip_usage) call add_usage('--show-output')
+
+          case ('--output')
+             call next_value('--output <WHERE>', has_eq, eq_value, value, ok_value)
+             if (.not. ok_value) return
+             output_count = output_count + 1
+             output_values(output_count)%s = value
+             if (show_output_set) then
+                if (.not. conflict_pending) then
+                   conflict_pending = .true.
+                   conflict_first = '--show-output'
+                   conflict_second = '--output <WHERE>'
+                end if
+                skip_usage = .true.
+             end if
+             if (.not. skip_usage) call add_usage('--output <WHERE>')
+
+          case ('--input')
+             call next_value('--input <WHERE>', has_eq, eq_value, value, ok_value)
+             if (.not. ok_value) return
+             if (input_set) then
+                call fail_repeated('--input <WHERE>')
+                return
+             end if
+             input_set = .true.
+             input_value = value
+             call add_usage('--input <WHERE>')
 
           case ('--runs')
              call next_value('--runs <NUM>', has_eq, eq_value, value, ok_value)
@@ -886,6 +956,14 @@ contains
        return
     end if
 
+    if (output_count > 0) then
+       allocate(output_policies(output_count))
+       do i = 1, output_count
+          call parse_output_policy(output_values(i)%s, output_policies(i))
+          if (status /= 0) return
+       end do
+    end if
+
     shell_selectors = 0
     if (saw_default_shell) then
        call select_shell_value('default')
@@ -926,6 +1004,20 @@ contains
        else if (metrics_status /= 0) then
           call fail_validation(metrics_message)
           return
+       end if
+    end if
+
+    if (input_set) then
+       if (input_value == 'null') then
+          opts%input_policy = input_null
+       else
+          if (.not. path_exists(input_value)) then
+             call fail_validation("The file '" // input_value // &
+                  "' specified as '--input' does not exist")
+             return
+          end if
+          opts%input_policy = input_file
+          opts%input_path = input_value
        end if
     end if
 
@@ -1096,6 +1188,7 @@ contains
           end if
           substituted_env = substitute_environment_values(parsed_env, expanded(i)%parameters)
           call move_alloc(substituted_env, expanded(i)%env)
+          call update_command_display(expanded(i), parsed_env)
        end do
     end if
 
@@ -1146,6 +1239,30 @@ contains
           end if
           expanded(i)%has_conclude = .true.
           expanded(i)%conclude_text = substitute_parameters(value, expanded(i)%parameters)
+       end do
+    end if
+
+    if (opts%show_output) then
+       do i = 1, size(expanded)
+          expanded(i)%output_policy = output_inherit
+       end do
+    else if (output_count > 0) then
+       if (output_count /= 1 .and. output_count /= size(expanded)) then
+          call fail_validation("The '--output' option has to be provided just once " // &
+               'or N times, where N=' // integer_text(size(expanded)) // &
+               ' is the number of benchmark commands.')
+          return
+       end if
+       do i = 1, size(expanded)
+          if (output_count == 1) then
+             policy_index = 1
+          else
+             policy_index = i
+          end if
+          expanded(i)%output_policy = output_policies(policy_index)%kind
+          if (allocated(output_policies(policy_index)%path)) then
+             expanded(i)%output_path = output_policies(policy_index)%path
+          end if
        end do
     end if
 
@@ -1339,7 +1456,7 @@ contains
                '--conclude', '--cleanup', '--command-name', '--export-json', &
                '--export-csv', '--export-markdown', '--ignore-failure', &
                '--shell', '--parameter-scan', '--parameter-step-size', &
-               '--parameter-list')
+               '--parameter-list', '--output', '--input')
             known = .true.
          end select
          return
@@ -1361,13 +1478,13 @@ contains
       character(len=1), parameter :: nl = achar(10)
       character(len=:), allocatable :: suggestion, usage_line, msg
       integer :: k
-      character(len=24), parameter :: long_names(12) = [character(len=24) :: &
+      character(len=24), parameter :: long_names(14) = [character(len=24) :: &
            '--runs', '--warmup', '--metrics', '--env', '--setup', '--prepare', &
            '--conclude', '--cleanup', '--parameter-scan', '--parameter-list', &
-           '--command-name', '--export-json']
+           '--command-name', '--export-json', '--output', '--input']
       ! Later increments add --min-runs, --max-runs, --min-benchmarking-time,
-      ! --debug-mode, --style, --input, --output, --export-asciidoc, and
-      ! --export-orgmode to the accepted option set and help text.
+      ! --debug-mode, --style, --export-asciidoc, and --export-orgmode to the
+      ! accepted option set and help text.
 
       suggestion = ''
       if (len(token) > 2) then
@@ -1513,9 +1630,125 @@ contains
 
       substituted = substitute_parameters(raw_name, target%parameters)
       target%name = substituted
+      target%base_name = substituted
       suffix = parameter_unused_suffix(target%template, target%parameters)
       target%display_text = substituted // suffix
     end subroutine assign_command_name
+
+    subroutine update_command_display(target, raw_env)
+      type(command_t), intent(inout) :: target
+      type(env_assignment_t), intent(in) :: raw_env(:)
+      type(string_t), allocatable :: templates(:)
+      character(len=:), allocatable :: base, prefix, suffix
+      integer :: j
+
+      if (allocated(target%name)) then
+         base = target%name
+      else if (size(target%env) > 0) then
+         prefix = ''
+         do j = 1, size(target%env)
+            if (j > 1) prefix = prefix // ' '
+            prefix = prefix // target%env(j)%name // '=' // &
+                 shell_quote(target%env(j)%value)
+         end do
+         base = prefix // ' ' // target%text
+      else
+         base = target%text
+      end if
+      target%base_name = base
+      allocate(templates(size(raw_env)))
+      do j = 1, size(raw_env)
+         templates(j)%s = raw_env(j)%value
+      end do
+      suffix = parameter_unused_suffix(target%template, target%parameters, templates)
+      target%display_text = base // suffix
+    end subroutine update_command_display
+
+    pure function path_component_count(path) result(count)
+      character(len=*), intent(in) :: path
+      integer :: count, i, n, start_pos
+
+      count = 0
+      n = len(path)
+      i = 1
+      if (n > 0) then
+         if (path(1:1) == '/') then
+            count = 1
+            do while (i <= n)
+               if (path(i:i) /= '/') exit
+               i = i + 1
+            end do
+         else if (path(1:1) == '.') then
+            if (n == 1) then
+               count = 1
+               i = 2
+            else if (path(2:2) == '/') then
+               count = 1
+               i = 2
+               do while (i <= n)
+                  if (path(i:i) /= '/') exit
+                  i = i + 1
+               end do
+            end if
+         end if
+      end if
+      do while (i <= n)
+         do while (i <= n)
+            if (path(i:i) /= '/') exit
+            i = i + 1
+         end do
+         if (i > n) exit
+         start_pos = i
+         do while (i <= n)
+            if (path(i:i) == '/') exit
+            i = i + 1
+         end do
+         if (i - start_pos == 1) then
+            if (path(start_pos:start_pos) == '.') cycle
+         end if
+         count = count + 1
+      end do
+    end function path_component_count
+
+    subroutine parse_output_policy(value_in, policy)
+      character(len=*), intent(in) :: value_in
+      type(output_policy_t), intent(inout) :: policy
+
+      if (value_in == 'null') then
+         policy%kind = output_null
+      else if (value_in == 'pipe') then
+         policy%kind = output_pipe
+      else if (value_in == 'inherit') then
+         policy%kind = output_inherit
+      else
+         if (path_component_count(value_in) <= 1) then
+            call fail_validation("Unknown output policy '" // value_in // &
+                 "'. Use './" // value_in // "' to output to a file named '" // &
+                 value_in // "'.")
+            return
+         end if
+         policy%kind = output_file
+         allocate(character(len=len(value_in)) :: policy%path)
+         policy%path = value_in
+      end if
+    end subroutine parse_output_policy
+
+    function path_exists(path) result(exists)
+      character(len=*), intent(in) :: path
+      logical :: exists
+      character(kind=c_char), allocatable :: c_path(:)
+      integer :: i, n
+      integer(c_int) :: rc
+
+      n = len(path)
+      allocate(c_path(n + 1))
+      do i = 1, n
+         c_path(i) = path(i:i)
+      end do
+      c_path(n + 1) = c_null_char
+      rc = c_access(c_path, 0_c_int)
+      exists = rc == 0_c_int
+    end function path_exists
 
     subroutine emit_entry(cmd_text, params_in, target)
       character(len=*), intent(in) :: cmd_text
@@ -1534,7 +1767,9 @@ contains
       substituted = substitute_parameters(cmd_text, params_in)
       suffix = parameter_unused_suffix(cmd_text, params_in)
       target%text = substituted
+      target%base_name = substituted
       target%display_text = substituted // suffix
+      target%output_policy = output_null
       target%has_prepare = .false.
       target%has_setup = .false.
       target%has_conclude = .false.
@@ -1772,11 +2007,11 @@ contains
 
     nl = achar(10)
     ell = ellipsis_text()
-    ! Increment 3a lists only accepted options. Later increments add the
+    ! This help lists only accepted options. Later increments add the
     ! remaining reference options in their reference positions: -m/--min-runs
-    ! and -M/--max-runs after --warmup; --style, --export-asciidoc,
-    ! --export-orgmode, --output, and --input around the export and stream
-    ! options; --min-benchmarking-time and --debug-mode remain hidden.
+    ! and -M/--max-runs after --warmup; --style, --export-asciidoc, and
+    ! --export-orgmode around the export options;
+    ! --min-benchmarking-time and --debug-mode remain hidden.
 
     text = 'A command-line benchmarking tool.' // nl // nl // &
          'Usage: hyperfart [OPTIONS] <command>...' // nl // nl // &
@@ -1888,6 +2123,26 @@ contains
          '          This will increase the time it takes for benchmarks to run, so it should' // nl // &
          '          only be used for debugging purposes or when trying to benchmark output' // nl // &
          '          speed.' // nl // &
+         '      --output <WHERE>' // nl // &
+         '          Control where the output of the benchmark is redirected. Note that' // nl // &
+         '          some programs like ''grep'' detect when standard output is /dev/null and' // nl // &
+         '          apply certain optimizations. To avoid that, consider using' // nl // &
+         '          ''--output=pipe''.' // nl // nl // &
+         '          <WHERE> can be:' // nl // nl // &
+         '            null:     Redirect output to /dev/null (the default).' // nl // nl // &
+         '            pipe:     Feed the output through a pipe before discarding it.' // nl // nl // &
+         '            inherit:  Don''t redirect the output at all (same as ''--show-output'').' // nl // nl // &
+         '            <FILE>:   Write the output to the given file.' // nl // nl // &
+         '          This option can be specified once for all commands or multiple times, once' // nl // &
+         '          for each command. Note: If you want to log the output of each and every' // nl // &
+         '          iteration, you can use a shell redirection and the' // nl // &
+         '          ''$HYPERFINE_ITERATION'' environment variable:' // nl // &
+         '              hyperfart -S ''my-command > output-${HYPERFINE_ITERATION}.log''' // nl // &
+         '      --input <WHERE>' // nl // &
+         '          Control where the input of the benchmark comes from.' // nl // nl // &
+         '          <WHERE> can be:' // nl // nl // &
+         '            null:     Read from /dev/null (the default).' // nl // nl // &
+         '            <FILE>:   Read the input from the given file.' // nl // &
          '  -n, --command-name <NAME>' // nl // &
          '          Give a meaningful name to a command. This can be specified multiple times' // nl // &
          '          if several commands are benchmarked.' // nl // &

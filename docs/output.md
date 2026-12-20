@@ -55,9 +55,10 @@ places in the selected unit. Memory values in `B` are rounded to whole bytes;
 other memory units print three decimal places. Confidence interval bounds use
 the primary metric's unit and precision. Outliers are counted per metric.
 
-The `Command:` line uses the display name, including a substituted command name
-and unused-parameter suffix when present. The primary metric block alone has
-the 95% confidence interval. For commands after the first it also has the
+The `Command:` line uses the display name, including a substituted command
+name, an environment prefix when no explicit name was given, and the
+unused-parameter suffix when present. The primary metric block alone has the
+95% confidence interval. For commands after the first it also has the
 effect-size line, for example:
 
 ```text
@@ -70,31 +71,40 @@ report-only and do not add fields to exports.
 
 ## Export
 
-`--export-json FILE`, `--export-csv FILE`, and `--export-markdown FILE` write
-results after all commands finish successfully. Each also accepts the long
-equals form, for example `--export-json=FILE`. Different export options may be
-given together, but each option may appear only once. A missing value, or `-`
-for stdout, is a usage error. An empty path is accepted at parse time and fails
-before benchmarking with exit 1 and the reference create diagnostic. Export
-files are overwritten (truncated). An open failure prints `Error: Could not
-create export file '<path>': <system error> (os error <n>)`; a write or close
-failure prints `Error: Failed to export results to '<path>': <system error> (os
-error <n>)`. Both exit 1. Exports are written in JSON, CSV, then Markdown order
-before the report; a failure writing a later export can leave earlier exports
-written. A failing command exits before any export file is created or modified,
-unless the failure is accepted by `--ignore-failure`. Ignored failures are
-exported with their actual exit code; a signal termination exports `128 +
-signal` (for example `137` for SIGKILL and `143` for SIGTERM). No export is
-written to standard output.
+`--export-json FILE`, `--export-csv FILE`, and `--export-markdown FILE` accept
+the long equals form, for example `--export-json=FILE`. Different export
+options may be given together, but each option may appear only once. A missing
+value, or `-` for stdout, is a usage error. An empty path is accepted at parse
+time and fails during option handling with exit 1 and the reference create
+diagnostic.
+
+Configured export files are created and truncated in JSON, CSV, Markdown order
+during option handling, after the shell-syntax guard and option validation and
+before calibration and benchmark runs. A guard failure creates no export file.
+A create failure prints `Error: Could not create export file '<path>': <system
+error> (os error <n>)` and exits 1, leaving earlier created files truncated.
+A write or close failure prints `Error: Failed to export results to '<path>':
+<system error> (os error <n>)` and exits 1; reports for completed commands have
+already been printed. In this increment the files are written once after all
+commands complete. Rewriting them after each completed benchmark is deferred to
+increment 3b, so a failure in a later command leaves the export files empty
+rather than partially written. This differs from hyperfine's intermediate
+writes; see [compatibility](compatibility.md#exports). A cleanup failure leaves
+the printed report and empty export files. Ignored failures are exported with
+their actual exit code; a signal termination exports `128 + signal` (for example
+`137` for SIGKILL and `143` for SIGTERM). No export is written to standard
+output.
 
 `metadata.start_time` records the session start, captured after option parsing
 and the shell-syntax guard and before shell calibration or any benchmark run;
 it is not the export write time. The formats follow hyperfine 2.0.0 for the five
 CPU and memory metrics (commit `c5161524980522320c7d3425e714cc0965a869a5`,
-`src/metric.rs`, `src/export/*`). The start-time capture point matches hyperfine
-2.0.0, which builds metadata before the scheduler runs
-(`src/export/json/metadata.rs:11-19`). See [compatibility](compatibility.md) for
-format divergences.
+`src/metric.rs`, `src/export/*`), with the divergences recorded in
+[compatibility](compatibility.md): `hyperfart_version` metadata identity,
+hardware counter fields, JSON summary ordering, numeric notation, and Markdown
+metric labels remain for later increments. The start-time capture point matches
+hyperfine 2.0.0, which builds metadata before the scheduler runs
+(`src/export/json/metadata.rs:11-19`).
 
 ### JSON
 
@@ -107,8 +117,13 @@ with `os` and `architecture` from `uname`.
 JSON includes all five metrics regardless of `--metrics` selection and uses
 canonical seconds and bytes. Each result contains:
 
-- `command`, the substituted command line; `name` follows only when the
-  substituted command name differs from the command line.
+- `command`, the substituted command line; `name` follows only when the base
+  display name differs from the command line. The base name is the substituted
+  explicit name when `-n` was given (with no environment prefix), otherwise the
+  substituted environment assignments in `--env` order formatted as
+  `NAME=<shell-quoted value>` joined by spaces and followed by a space and the
+  substituted command line, or the substituted command line when there are no
+  overrides.
 - `measurements`, one entry per recorded run in order. Each has
   `time_wall_clock`, `time_cpu`, `time_user`, `time_system`, and
   `memory_peak_resident` in that order, plus `exit_code`. Exit codes are
@@ -117,6 +132,9 @@ canonical seconds and bytes. Each result contains:
   "second"}` and memory is `{value: bytes, unit: "byte"}`.
 - `parameters` when non-empty, an object with sorted parameter names and
   `{"value": "<string>"}` for each.
+- `environment` when non-empty, an object of substituted `--env` assignments
+  sorted by name. It is omitted when there are no overrides and appears after
+  `parameters` (when present) and before `summary`.
 - `summary`, containing the same five metrics in the same order, each with
   `unit`, `count`, `mean`, `stddev`, `median`, `min`, and `max`. `stddev` is
   null when count is 1.
@@ -127,8 +145,10 @@ The file uses two-space indentation, LF line endings, and a final newline.
 
 The header begins with `command`, followed for each selected metric in selection
 order by `<metric>_unit,<metric>_mean,<metric>_stddev,<metric>_median,<metric>_min,<metric>_max`.
-The first column is the substituted command name when one was given, otherwise
-the substituted command line, without the unused-parameter suffix. A unit
+The first column is the base display name: the substituted explicit name when
+one was given (with no environment prefix), otherwise the substituted
+environment-prefixed command line when `--env` overrides exist, or the
+substituted command line. It never includes the unused-parameter suffix. A unit
 suffix selects the symbol and divides numeric values by its scale at full
 real64 round-trip precision; without a suffix the units are `s` and `B`.
 
@@ -150,9 +170,9 @@ including the final line.
 Only the primary metric is exported. The table header is
 `| Command | Mean <Label> [<unit>] | Change | Factor |` with divider
 `|:---|---:|---:|:---|`. Labels match the console report. The command cell uses
-the display name, including the unused-parameter suffix when present. It
-escapes `|` as `\|` and uses a backtick delimiter one longer than the longest
-backtick run in the command.
+the display name, including the environment prefix when present and the
+unused-parameter suffix when present. It escapes `|` as `\|` and uses a
+backtick delimiter one longer than the longest backtick run in the command.
 
 An explicit primary-metric unit is used when given. Otherwise the first nonzero
 primary mean selects the largest unit whose scale does not exceed its absolute

@@ -18,21 +18,57 @@ module posix_mod
     type(c_ptr), allocatable :: cargv(:)
     type(c_ptr) :: program = c_null_ptr
     type(c_ptr) :: environ_address = c_null_ptr
-    type(c_ptr) :: file_actions = c_null_ptr
+    integer :: input_kind = 0
+    integer :: output_kind = 0
+    character(len=:), allocatable :: input_path
+    character(len=:), allocatable :: output_path
   end type prepared_command_t
 
   interface
-    function c_spawn_actions_create(actions, show_output) bind(c, name="hyperfart_spawn_actions_create") result(rc)
-      import :: c_ptr, c_int
-      type(c_ptr), intent(out) :: actions
-      integer(c_int), value :: show_output
+    function c_child_io_create(handle, input_kind, input_path, output_kind, output_path) &
+         bind(c, name="hyperfart_child_io_create") result(rc)
+      import :: c_ptr, c_int, c_char
+      type(c_ptr), intent(out) :: handle
+      integer(c_int), value :: input_kind, output_kind
+      character(kind=c_char), intent(in) :: input_path(*), output_path(*)
       integer(c_int) :: rc
-    end function c_spawn_actions_create
+    end function c_child_io_create
 
-    subroutine c_spawn_actions_destroy(actions) bind(c, name="hyperfart_spawn_actions_destroy")
+    function c_child_io_actions(handle) bind(c, name="hyperfart_child_io_actions") result(ptr)
       import :: c_ptr
-      type(c_ptr), value :: actions
-    end subroutine c_spawn_actions_destroy
+      type(c_ptr), value :: handle
+      type(c_ptr) :: ptr
+    end function c_child_io_actions
+
+    function c_child_io_read_fd(handle) bind(c, name="hyperfart_child_io_read_fd") result(fd)
+      import :: c_ptr, c_int
+      type(c_ptr), value :: handle
+      integer(c_int) :: fd
+    end function c_child_io_read_fd
+
+    subroutine c_child_io_after_spawn(handle, spawn_rc) &
+         bind(c, name="hyperfart_child_io_after_spawn")
+      import :: c_ptr, c_int
+      type(c_ptr), value :: handle
+      integer(c_int), value :: spawn_rc
+    end subroutine c_child_io_after_spawn
+
+    function c_child_io_drain(handle) bind(c, name="hyperfart_child_io_drain") result(rc)
+      import :: c_ptr, c_int
+      type(c_ptr), value :: handle
+      integer(c_int) :: rc
+    end function c_child_io_drain
+
+    subroutine c_child_io_destroy(handle) bind(c, name="hyperfart_child_io_destroy")
+      import :: c_ptr
+      type(c_ptr), value :: handle
+    end subroutine c_child_io_destroy
+
+    function c_random_offset_length(length) bind(c, name="hyperfart_random_offset_length") result(rc)
+      import :: c_int
+      integer(c_int), intent(out) :: length
+      integer(c_int) :: rc
+    end function c_random_offset_length
 
     function c_clock_gettime(clk_id, tp) bind(c, name="clock_gettime") result(rc)
       import :: c_int, timespec_t
@@ -227,17 +263,17 @@ contains
     end if
   end subroutine unset_process_environment
 
-  subroutine prepare_command(argv, prepared, status_code, message, show_output)
+  subroutine prepare_command(argv, prepared, status_code, message, &
+                             input_kind, input_path, output_kind, output_path)
     type(string_t), intent(in) :: argv(:)
     type(prepared_command_t), intent(inout) :: prepared
     integer, intent(out) :: status_code
     character(len=:), allocatable, intent(out) :: message
-    logical, intent(in), optional :: show_output
+    integer, intent(in), optional :: input_kind, output_kind
+    character(len=*), intent(in), optional :: input_path, output_path
 
     type(c_ptr) :: environ_address
     integer :: n, i, j, total_length, offset
-    integer(c_int) :: rc, output_flag
-    character(len=32) :: number_buffer
 
     call release_command(prepared)
     status_code = 1
@@ -277,16 +313,18 @@ contains
     end if
     ! The environment vector can move after setenv; retain its address, not its value.
     prepared%environ_address = environ_address
-    output_flag = 0_c_int
-    if (present(show_output)) then
-       if (show_output) output_flag = 1_c_int
+
+    prepared%input_kind = 0
+    prepared%output_kind = 0
+    if (present(input_kind)) prepared%input_kind = input_kind
+    if (present(output_kind)) prepared%output_kind = output_kind
+    if (present(input_path)) then
+       allocate(character(len=len(input_path)) :: prepared%input_path)
+       prepared%input_path = input_path
     end if
-    rc = c_spawn_actions_create(prepared%file_actions, output_flag)
-    if (rc /= 0_c_int) then
-       write(number_buffer, '(I0)') int(rc)
-       message = 'cannot prepare child streams: errno ' // trim(number_buffer)
-       call release_command(prepared)
-       return
+    if (present(output_path)) then
+       allocate(character(len=len(output_path)) :: prepared%output_path)
+       prepared%output_path = output_path
     end if
     status_code = 0
   end subroutine prepare_command
@@ -303,11 +341,15 @@ contains
     logical, intent(out), optional :: child_signaled
 
     character(len=32) :: number_buffer
-    integer(c_int) :: pid, wait_status, rc, wait_errno
+    integer(c_int) :: pid, wait_status, rc, wait_errno, io_rc
     logical :: exited, signaled
-    integer :: exit_code, term_signal
+    integer :: exit_code, term_signal, restore_status, offset_length
     type(rusage_t) :: usage
     type(c_ptr), pointer :: envp_ptr
+    type(c_ptr) :: handle, actions_ptr
+    character(kind=c_char), allocatable :: c_input_path(:), c_output_path(:)
+    character(len=:), allocatable :: old_offset, new_offset
+    logical :: offset_present
 
     status_code = 1
     message = ''
@@ -322,18 +364,76 @@ contains
        return
     end if
 
+    if (allocated(prepared%input_path)) then
+       call to_c_string(prepared%input_path, c_input_path)
+    else
+       allocate(c_input_path(1))
+       c_input_path(1) = c_null_char
+    end if
+    if (allocated(prepared%output_path)) then
+       call to_c_string(prepared%output_path, c_output_path)
+    else
+       allocate(c_output_path(1))
+       c_output_path(1) = c_null_char
+    end if
+
+    handle = c_null_ptr
+    rc = c_child_io_create(handle, int(prepared%input_kind, c_int), c_input_path, &
+                           int(prepared%output_kind, c_int), c_output_path)
+    if (rc /= 0_c_int) then
+       write(number_buffer, '(I0)') int(rc)
+       message = errno_text(int(rc)) // ' (os error ' // trim(number_buffer) // ')'
+       status_code = 2
+       return
+    end if
+    actions_ptr = c_child_io_actions(handle)
+
+    call get_process_environment('HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET', &
+                                 old_offset, offset_present)
+    offset_length = 0
+    io_rc = c_random_offset_length(offset_length)
+    if (io_rc /= 0_c_int) offset_length = 0
+    new_offset = repeat('X', int(offset_length))
+    call set_process_environment('HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET', &
+                                 new_offset, restore_status)
+    if (restore_status /= 0) then
+       call c_child_io_after_spawn(handle, 1_c_int)
+       call c_child_io_destroy(handle)
+       message = "cannot set environment variable 'HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET'"
+       status_code = 1
+       return
+    end if
+
     flush(output_unit)
     flush(error_unit)
 
     call c_f_pointer(prepared%environ_address, envp_ptr)
     pid = 0_c_int
-    rc = c_posix_spawnp(pid, prepared%program, prepared%file_actions, c_null_ptr, &
+    rc = c_posix_spawnp(pid, prepared%program, actions_ptr, c_null_ptr, &
                         prepared%cargv, envp_ptr)
+
+    if (offset_present) then
+       call set_process_environment('HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET', &
+                                    old_offset, restore_status)
+    else
+       call unset_process_environment('HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET', &
+                                      restore_status)
+    end if
+
     if (rc /= 0_c_int) then
+       call c_child_io_after_spawn(handle, 1_c_int)
+       call c_child_io_destroy(handle)
        write(number_buffer, '(I0)') int(rc)
        message = errno_text(int(rc)) // ' (os error ' // trim(number_buffer) // ')'
+       status_code = 1
        return
     end if
+
+    call c_child_io_after_spawn(handle, 0_c_int)
+    if (c_child_io_read_fd(handle) >= 0_c_int) then
+       io_rc = c_child_io_drain(handle)
+    end if
+    call c_child_io_destroy(handle)
 
     wait_status = 0_c_int
     do
@@ -389,10 +489,12 @@ contains
 
     if (associated(prepared%buffer)) deallocate(prepared%buffer)
     if (allocated(prepared%cargv)) deallocate(prepared%cargv)
-    if (c_associated(prepared%file_actions)) call c_spawn_actions_destroy(prepared%file_actions)
-    prepared%file_actions = c_null_ptr
+    if (allocated(prepared%input_path)) deallocate(prepared%input_path)
+    if (allocated(prepared%output_path)) deallocate(prepared%output_path)
     prepared%program = c_null_ptr
     prepared%environ_address = c_null_ptr
+    prepared%input_kind = 0
+    prepared%output_kind = 0
   end subroutine release_command
 
   subroutine spawn_command(argv, status_code, message)
