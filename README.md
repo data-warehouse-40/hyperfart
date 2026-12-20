@@ -43,8 +43,12 @@ expand a parameter across several benchmark commands:
 ./bin/hyperfart -L delay 0.05,0.10 'sleep {delay}'
 ```
 
-Child output is suppressed by default; use `--show-output` to inherit it.
-Use `./bin/hyperfart --help` for the CLI synopsis.
+Child output is suppressed by default; use `--show-output` to inherit it. The
+console report uses the hyperfine table layout and retains labeled outlier
+counts, a 95% confidence interval on the primary metric, and a Cohen's d
+effect-size line after the first command; `--style` selects the output style
+(`auto`, `basic`, `full`, `nocolor`, `color`, or `none`). Use
+`./bin/hyperfart --help` for the CLI synopsis.
 
 ## Reference
 

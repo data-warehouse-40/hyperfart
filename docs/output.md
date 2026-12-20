@@ -24,64 +24,91 @@ regardless of the suffix.
 
 ## Report
 
-Each command prints a `Command:` line followed by one block per selected metric
-in selection order, with blank lines between blocks and commands. The recorded
-run count is the actual automatic or bounded count for that command; statistics,
-confidence intervals, Cohen's d, outlier counts, the report, and exports all use
-that count without a layout or schema change. The default selection prints wall
+Each command prints a `Benchmark N:` heading followed by a table with one row
+per selected metric in selection order, then the retained outlier, confidence
+interval, and effect-size lines described below. The recorded run count is the
+actual automatic or bounded count for that command; statistics, confidence
+intervals, Cohen's d, outlier counts, the report, and exports all use that
+count without a layout or schema change. The default selection prints wall
 time and memory:
 
 ```text
-Command: sleep 0.05
-Wall Time [s]:
-Mean [s]: 0.050123
-Std. Dev. [s]: 0.000456
-Median [s]: 0.050100
-Min [s]: 0.049900
-Max [s]: 0.050700
-Outliers: 0
-95% CI [s]: 0.050000 .. 0.050246
-
-Memory Peak Resident [B]:
-Mean [B]: 4345856
-Std. Dev. [B]: 14482
-Median [B]: 4345856
-Min [B]: 4329472
-Max [B]: 4349952
-Outliers: 0
+Benchmark 1: sleep 0.05 (10 runs)
+                mean     ±       σ          min     …     max
+  Wall Time     50.1 ms  ±     0.5 ms      49.9 ms  …    50.7 ms
+  Memory         3.5 MiB ±     0.5 MiB      3.0 MiB …     4.0 MiB
+Outliers: Wall Time 0, Memory 0
+95% CI [ms]: 49.500000 .. 50.700000
 ```
 
-Block headings use `Wall Time`, `CPU Time`, `User Time`, `System Time`, or
-`Memory Peak Resident`, followed by the selected unit symbol in brackets. With
-no suffix, time uses `s` and memory uses `B`. Time values print six decimal
-places in the selected unit. Memory values in `B` are rounded to whole bytes;
-other memory units print three decimal places.
+The heading uses the display name, including a substituted command name, an
+environment prefix when no explicit name was given, and the unused-parameter
+suffix when present. Multiple-run tables have the `mean`, `±`, `σ`, `min`, `…`,
+`max` header and show mean, sample standard deviation, minimum, and maximum.
+Single-run tables use the `Value` header and show one value per metric. For
+commands after the first, each row also shows `Change` and `Factor` values
+after `max`; `Change` is `100 * (mean / reference_mean - 1)` as a signed
+one-decimal percent, `0.0%` when rounded to zero, or `N/A` when the reference
+mean is zero. `Factor` is `(N.Nx faster)` or `(N.Nx slower)` for time and
+`(N.Nx less)` or `(N.Nx more)` for memory and counters, only when the reference
+mean is positive and the ratio is at least 1.3 or at most 0.7; an infinite
+ratio uses `∞`. Table rows print three decimal places for unit `s` and one
+decimal place for every other unit. A line containing one space follows each
+command report.
 
-Counter blocks use `CPU cycles`, `Instructions`, `Cache references`,
-`Cache misses`, and `Branch misses`. With no explicit counter suffix, the
-report selects the largest counter unit whose scale does not exceed the
-absolute mean (`B`, `M`, `k`, or `count`); zero selects `count`. Counter values
-print one decimal place in the selected unit, and an explicit suffix divides by
-its scale and prints its symbol. Confidence interval bounds use the primary
-metric's unit and precision. Outliers are counted per metric. When a counter is
-incomplete under `--metrics all`, its block is omitted. An explicit unavailable
-counter fails after the first recorded run before the report is printed. The
-block layout, confidence interval, Cohen's d, and outlier lines remain
-hyperfart's layout; the reference table layout remains for increment 5.
+Row labels are `Wall Time`, `CPU time`, `User time`, `System time`, `Memory`,
+`CPU cycles`, `Instructions`, `Cache references`, `Cache misses`, and `Branch
+misses`. With no explicit suffix, each row selects an automatic unit from the
+metric mean: time uses `ns`, `µs`, `ms`, `s`, `min`, or `h`; memory uses `B`,
+`KiB`, `MiB`, `GiB`, or `TiB`; counters use `count`, `k`, `M`, or `B`; zero
+selects `s`, `B`, or `count`. For compared rows, unit selection uses the first
+command's mean when that metric is present and nonzero, otherwise the current
+mean. An explicit suffix divides by its scale and prints its symbol. When a
+counter is incomplete under `--metrics all`, its row is omitted. An explicit
+unavailable counter fails after the first recorded run before the report is
+printed.
 
-The `Command:` line uses the display name, including a substituted command
-name, an environment prefix when no explicit name was given, and the
-unused-parameter suffix when present. The primary metric block alone has the
-95% confidence interval. For commands after the first it also has the
-effect-size line, for example:
+The table layout, labels, units, colors, and comparison columns follow
+hyperfine 2.0.0. The console report additionally retains three lines that the
+reference table does not print:
 
-```text
-Effect size vs first (Cohen's d): +4.09
-```
+- `Outliers: <label> <count>[, <label> <count>...]` immediately after the table
+  rows, with one integer count per complete selected metric in selection order
+  and the labels above (including labels with spaces). For example,
+  `Outliers: Wall Time 0, Memory 0`.
+- `95% CI [<unit>]: <lower> .. <upper>` for the primary metric immediately
+  after the `Outliers:` line, using the primary metric's unit and canonical
+  precision (six decimals for time, three decimals for scaled memory, whole
+  bytes for memory in `B`, and one decimal for counters). A single recorded run
+  prints `N/A`.
+- `Effect size vs first (Cohen's d): +<value>` or `N/A` after the CI line for
+  commands after the first, for example `Effect size vs first (Cohen's d):
+  +4.09`.
 
-The [statistics reference](measurement.md#statistics) gives the formulas,
-warnings, and cases where these lines show `N/A`. CI and effect size are
-report-only and do not add fields to exports.
+The [statistics reference](measurement.md#statistics) gives the formulas and
+cases where these lines show `N/A`. The `Outliers:`, `95% CI`, and Cohen's d
+lines are console-report-only and do not add fields to exports. Their scope is
+an explicit compatibility exception described in
+[compatibility](compatibility.md#explicit-compatibility-exceptions).
+
+### Styles, colors, and compact layout
+
+Output style selection follows [--style](usage.md#options). `basic` and
+`nocolor` print no ANSI escapes, while explicit `full` and `color` emit ANSI
+colors even when stdout is not a TTY; `none` suppresses the report on stdout.
+When colors are enabled, the `Benchmark N` title is bold, the display name is
+bold white, the run count is dim, header and value cells use green for mean and
+standard deviation, cyan for min, and magenta for max, a negative `Change` is
+green and a positive `Change` is red, and the first data row is bold. Warning
+lines use the yellow warning prefix when warning colors are enabled; `--style
+none` keeps warnings on stderr with colors determined by the `auto`/`none`
+environment rules.
+
+On a stdout TTY whose width is known to be below 110 columns, the report uses
+the compact layout: metric labels carry the unit in brackets (`Wall Time
+[ms]`, `Memory [MiB]`, `CPU cycles [k]`) and value cells omit the unit suffix,
+with tighter column spacing. A count unit is omitted from value cells in both
+layouts.
 
 ## Export
 
@@ -135,9 +162,9 @@ with the explicit exception that metadata uses `hyperfart_version` (`0.1.0`)
 instead of `hyperfine_version` (`2.0.0`); see
 [compatibility](compatibility.md#exports). The start-time capture point matches
 hyperfine 2.0.0, which builds metadata before the scheduler runs
-(`src/export/json/metadata.rs:11-19`). Export markup labels differ from the
-retained console report labels until increment 5; the console report is
-unchanged.
+(`src/export/json/metadata.rs:11-19`). Export markup labels match the console
+report labels described above; the console report additionally retains the
+`Outliers:`, `95% CI`, and Cohen's d lines.
 
 ### JSON
 
@@ -243,10 +270,10 @@ including the final line.
 ### Markup exports
 
 Markdown, AsciiDoc, and org-mode export only the primary metric, which is the
-first selected metric. Export labels differ from the retained console report
-labels: `Wall Time`, `CPU time`, `User time`, `System time`, `Memory`,
-`CPU cycles`, `Instructions`, `Cache references`, `Cache misses`, and
-`Branch misses`. The command cell uses the display name, including the
+first selected metric. Labels are `Wall Time`, `CPU time`, `User time`,
+`System time`, `Memory`, `CPU cycles`, `Instructions`, `Cache references`,
+`Cache misses`, and `Branch misses`, matching the console report labels. The
+command cell uses the display name, including the
 environment prefix and unused-parameter suffix when present. Before wrapping,
 `|` is escaped as `\|` in all three formats.
 

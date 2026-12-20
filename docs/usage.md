@@ -14,8 +14,8 @@ Parse, syntax, missing-value, repeated-option, and conflict errors exit 2 with
 an `error:` diagnostic and a usage line. Post-parse validation, shell parsing,
 parameter, environment, metrics, export-path, guard, and runtime errors exit 1
 with an `Error:` diagnostic. Diagnostics use `hyperfart` as the program name.
-The remaining option implemented by a later increment, `--style`, is still
-rejected.
+`--style` parses and selects the console output style as described under
+Options.
 
 ## Options
 
@@ -31,8 +31,8 @@ rejected.
   with exit 2 and the reference conflict wording; `-r N` sets the minimum and
   maximum both to N. Repeating the option is a parse error. Without `-r`,
   hyperfart selects the recorded run count automatically with the bounds below.
-  The low-run warning is printed only for explicit `-r N` with N below 10; it
-  is not printed for automatic selection or for bounded `-m`/`-M` selections.
+  No low-run warning is printed for explicit, automatic, or bounded
+  selections.
 - Run bounds: `-m M` alone keeps the maximum unbounded; `-m M` and `-M X` are
   accepted when `min <= max`; `min > max` exits 1 after parsing with `Error:
   Conflicting requirements for the number of runs (empty range, min is larger
@@ -151,16 +151,41 @@ rejected.
   a mode; a separate token after `-i` is treated as a command. Invalid modes
   exit 1 with `Could not read numeric integer argument to '--ignore-failure':
   <reason>`. Spawn and wait errors and lifecycle command failures are never
-  ignored. Ignored recorded failures remain in measurements and produce the
-  existing hyperfart warning per command:
-  `hyperfart: warning: ignored <K> failing run for command '<display text>'`,
-  with `failing runs` for K other than 1. JSON records the actual exit code, or
-  `128 + signal` for a signal. The warning does not change the exit status.
+  ignored. Ignored recorded failures remain in measurements. When a command has
+  at least one ignored recorded failure, hyperfart prints
+  `  Warning: Ignoring non-zero exit code.` once per command on stderr after
+  the report and before cleanup; ignored warmup failures alone do not produce
+  this warning. JSON records the actual exit code, or `128 + signal` for a
+  signal. The warning does not change the exit status.
 - `--show-output`: inherit child stdout and stderr instead of suppressing them.
   It sets the output policy to `inherit` for all commands. Repeating the flag
   is a parse error; the equals form is rejected. It conflicts with `--output`
-  in either order, and the conflict is a parse error with exit 2 and the
-  reference `cannot be used with` wording.
+  and `--style` in either order, and the conflict is a parse error with exit 2
+  and the reference `cannot be used with` wording.
+- `--style TYPE`, `--style=TYPE`: console output style. TYPE is one of `auto`,
+  `basic`, `full`, `nocolor`, `color`, or `none`; the default is `auto`.
+  Missing or empty values and invalid values exit 2 with
+  `error: invalid value '<value>' for '--style <TYPE>'` or
+  `error: a value is required for '--style <TYPE>' but none was supplied`,
+  followed by `  [possible values: auto, basic, full, nocolor, color, none]`
+  and no usage line. Repeating the option exits 2 with the reference repeated
+  argument wording and a usage line. `--style` conflicts with `--show-output`
+  in either order at parse time with exit 2; `--output inherit` is accepted
+  with `--style`. Explicit `basic`, `full`, `nocolor`, `color`, and `none`
+  values apply regardless of terminal detection: `basic` and `nocolor` print a
+  plain report, `full` and `color` emit ANSI colors even when stdout is not a
+  TTY, and `none` suppresses the console report on stdout while warnings
+  remain on stderr and stdout exports still emit. `auto` and an unset `--style`
+  resolve to `basic` when stdout is not a TTY or any command output policy is
+  `inherit` (including `--output inherit`); otherwise they resolve to `nocolor`
+  when `TERM` is absent, `unknown`, or `dumb`, or `NO_COLOR` is set to a
+  non-empty value; otherwise they resolve to `full`. On a TTY narrower than
+  110 columns when the terminal width is available, the report uses the compact
+  layout in [output](output.md#report). A line containing one space precedes
+  each warning block; warning lines start with two spaces and `Warning: `, and
+  `Warning` is yellow when the effective style enables warning colors
+  (`full`/`color` enable them, `basic`/`nocolor` disable them, and `auto`/`none`
+  honor `CLICOLOR`, `CLICOLOR_FORCE`, `NO_COLOR`, and TTY state).
 - `--output WHERE`, `--output=WHERE`: child output policy. `null` redirects
   stdout and stderr to `/dev/null` (the default), `pipe` feeds stdout through a
   pipe that hyperfart drains and discards while stderr goes to `/dev/null`,
@@ -265,8 +290,10 @@ rejected.
   1 with the reference `--shell` diagnostics. `-S`/`-N` combined with each other
   or `--shell`, or repeated `-S`/`-N`, are parse errors with exit 2.
 - `-h`, `--help`: print help and exit 0. The help uses hyperfart identity and
-  lists only options accepted in the current implementation, including all
-  five export options; `--style` remains unimplemented.
+  lists only options accepted in the current implementation, including
+  `--style <TYPE>` between `--ignore-failure` and `--export-asciidoc` and all
+  five export options. The possible values list is omitted from help, and
+  hidden `--min-benchmarking-time` and `--debug-mode` remain omitted.
 - `-V`, `--version`: print `hyperfart 0.1.0` and exit 0.
 - `--export-asciidoc FILE`, `--export-asciidoc=FILE`: write an AsciiDoc table
   to FILE.
@@ -490,10 +517,19 @@ truncated during option handling and rewritten after each completed benchmark,
 so a failure before the first benchmark leaves them empty, a cleanup failure on
 the first benchmark leaves them empty, and a later failure leaves the completed
 results of earlier benchmarks; a guard failure creates none. See
-`--ignore-failure` above for accepted benchmark failures. The low-run warning applies only to explicit
-`-r N` with N below 10 before calibration; automatic selection and bounded
-`-m`/`-M` selections do not print it. The ignored-failure warning wording
-remains as in hyperfart; the reference warning policy is scheduled for the
-report increment. Unavailable explicit counters fail after the first recorded
-run with the counter permission diagnostic and exit 1. Export failures are
-described in [output](output.md#export).
+`--ignore-failure` above for accepted benchmark failures. Warnings follow the
+reference policy: a fast-shell warning when the wall-clock metric is selected
+in shell mode outside debug mode and the minimum wall time is below 5 ms, an
+ignored-failure warning once per command with at least one ignored recorded
+failure, and an initial-run outlier warning when the first recorded sample is a
+positive modified-z-score outlier. Each warning block on stderr is preceded by
+a line containing one space, and each warning line starts with two spaces and
+`Warning: ` (the word `Warning` is colored when the effective style enables
+warning colors). No low-run warning is printed. `--style none` suppresses the
+console report but keeps warnings on stderr. Help, version, usage errors, and
+guard failures print no benchmark warnings. A shell calibration failure exits 1
+with `Error: Could not measure shell execution time. Make sure you can run
+'<shell argv...> -c ""'.`, with each shell argv token shell-quoted, and prints
+no warning. Unavailable explicit counters fail after the first recorded run
+with the counter permission diagnostic and exit 1. Export failures are described
+in [output](output.md#export).
