@@ -578,7 +578,7 @@ CI`, and Cohen's d), and instrument limits.
   after the first. The console report retains only three extra lines: `Outliers:
   <label> <count>[, <label> <count>...]` after the table rows, `95% CI [<unit>]:
   <lower> .. <upper>` (or `N/A`) for the primary metric, and `Effect size vs
-  first (Cohen's d): +<value>` (or `N/A`) for commands after the first. The
+  first (Cohen's d): [+-]<value>` (or `N/A`) for commands after the first. The
   reference table has none of these lines. Evidence: `report_default_nontty`,
   `report_two_commands`, `report_single_run`, `report_command_names`,
   `report_parameter_unused_suffix`, `report_units_explicit`,
@@ -601,7 +601,11 @@ CI`, and Cohen's d), and instrument limits.
   `report_tty_default_narrow`, and `report_tty_default_wide` diverge only on
   the retained stdout lines, and `report_style_none` matches. Tests:
   `test/cli_tests.sh` covers explicit and PTY style layouts; `test_export.f90`
-  covers colors, compact labels, and warning colors.
+  covers colors, compact labels, and warning colors. Tracked limit: `--style`
+  parsing, selection, colors, report table, and compact layout follow the
+  reference, while animated progress-bar/spinner and ETA rendering remain
+  unimplemented and unprobed. The `--style` help text uses the reference
+  description of interactive elements.
 - Scope: automatic report units matched. Hyperfart selects report units from
   the metric mean (using the first command's mean for compared rows when
   present and nonzero) for time `ns`/`µs`/`ms`/`s`/`min`/`h`, memory
@@ -762,14 +766,16 @@ CI`, and Cohen's d), and instrument limits.
   maximum; hyperfart retains a two-sided 95% Student t confidence interval on
   the primary metric as `95% CI [<unit>]: <lower> .. <upper>` (or `N/A` for one
   run) and a Cohen's d effect-size line after the first command as `Effect size
-  vs first (Cohen's d): +<value>` (or `N/A`). Rationale: these are existing
+  vs first (Cohen's d): [+-]<value>` (or `N/A`). Rationale: these are existing
   scientifically grounded additions named by the original plan. Evidence: the
   `report_*`, `report_tty_*`, `life_failure_cleanup*`, `fail_later_command`,
   and `export_stdout_*` probes differ from the reference only by these retained
   lines (and JSON metadata identity where applicable) in
-  `bench/differential-linux-x86_64.json`. Tests: `test/cli_tests.sh`,
-  `test_export.f90`, and `test/test_streams.py` assert the exact table layout,
-  CI and Cohen's d placement and values, and the `N/A` forms.
+  `bench/differential-linux-x86_64.json`. Tests: `test/cli_tests.sh` and
+  `test/test_export.f90` assert the table layout, exact retained-line syntax,
+  CI and Cohen's d placement and values, and the `N/A` forms;
+  `test/test_streams.py` checks report and lifecycle `Benchmark` heading
+  presence and ordering.
 - **Retained outlier counts in the console report.** Scope: console report
   standard output only; the reference table does not show an outlier count and
   emits an initial-run outlier warning on stderr. Hyperfart prints
@@ -797,5 +803,9 @@ built reference in this audit. The macOS counter path (`cpu_cycles` and
 source-derived and compile/test-covered on macOS CI; macOS reference behavior
 is not measured. Permission-denied counter collection remains unprobed. The
 audit host is Linux x86_64 with `perf_event_paranoid = 2`, where all five
-counters were available in direct mode. See
+counters were available in direct mode. Interactive terminal output is a
+tracked limit: `--style` parsing, selection, colors, report table, and compact
+layout follow the reference, while animated progress-bar/spinner and ETA
+rendering remain unimplemented and unprobed. The `--style` help text uses the
+reference description of interactive elements. See
 `docs/hyperfine-parity-plan.md` for the platform and instrument limits.

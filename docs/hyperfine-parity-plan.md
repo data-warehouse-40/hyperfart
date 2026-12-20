@@ -835,8 +835,10 @@ metadata identity exception). Remaining divergences:
   normalized out so deterministic probes stay stable. It is not treated as a
   confirmed parity or divergence claim.
 - Terminal coverage uses a pseudo-terminal on stdout and a pipe on stderr at
-  widths 60 and 120. Full interactive progress-bar animation with a terminal
-  on stderr is not measured.
+  widths 60 and 120. `--style` parsing, selection, colors, report table, and
+  compact layout follow the reference. Animated progress-bar/spinner and ETA
+  rendering remain unimplemented and unprobed; the `--style` help text uses the
+  reference description of interactive elements.
 - Automatic run-count probes use the reference hidden `--debug-mode` and
   bounded `--min-benchmarking-time` values, or real commands bounded by
   `-m`, `-M`, and `-r`. No unbounded timing loops were run.
@@ -1218,9 +1220,9 @@ Decisions settled in increment 5:
    terminal width 110. Three console-only lines are retained after the table
    rows: `Outliers: <label> <count>[, <label> <count>...]`, `95% CI [<unit>]:
    <lower> .. <upper>` (or `N/A`) for the primary metric, and `Effect size vs
-   first (Cohen's d): +<value>` (or `N/A`) after the first command. These lines
-   are the exact exception scope for report stdout divergence; exports do not
-   include them.
+   first (Cohen's d): [+-]<value>` (or `N/A`) after the first command. These
+   lines are the exact exception scope for report stdout divergence; exports
+   do not include them.
 3. **Warning policy and calibration diagnostic.** Remove the low-run warning.
    Emit the reference fast-shell warning below 5 ms in shell mode when wall
    clock is selected outside debug, `Warning: Ignoring non-zero exit code.`
@@ -1246,7 +1248,10 @@ Decisions settled in increment 5:
    permission-denied counter collection, remain unprobed. The hidden debug
    `sleep -0.0`/`sleep 5e-324` notation boundary and the pre-existing large
    debug exponent Fortran runtime error remain tracked limits outside this
-   increment.
+   increment. Animated progress-bar/spinner and ETA rendering remain
+   unimplemented and unprobed; `--style` parsing, selection, colors, report
+   table, and compact layout follow the reference, and the `--style` help text
+   uses the reference description of interactive elements.
 
 ## Explicit compatibility exceptions
 
@@ -1283,14 +1288,16 @@ Decisions settled in increment 5:
   two-sided 95% Student t confidence interval on the primary metric as `95% CI
   [<unit>]: <lower> .. <upper>` (or `N/A` for one run) and a Cohen's d
   effect-size line after the first command as `Effect size vs first (Cohen's
-  d): +<value>` (or `N/A`). Rationale: these are existing scientifically
+  d): [+-]<value>` (or `N/A`). Rationale: these are existing scientifically
   grounded additions named by the original plan. Evidence: the `report_*`,
   `report_tty_*`, `life_failure_cleanup*`, `fail_later_command`, and
   `export_stdout_*` probes differ from the reference only by these retained
   lines (and JSON identity where applicable) in
-  `bench/differential-linux-x86_64.json`. Tests: `test/cli_tests.sh`,
-  `test_export.f90`, and `test/test_streams.py` assert the exact table layout,
-  CI and Cohen's d placement and values, and the `N/A` forms.
+  `bench/differential-linux-x86_64.json`. Tests: `test/cli_tests.sh` and
+  `test/test_export.f90` assert the table layout, exact retained-line syntax,
+  CI and Cohen's d placement and values, and the `N/A` forms;
+  `test/test_streams.py` checks report and lifecycle `Benchmark` heading
+  presence and ordering.
 - **Retained outlier counts in the console report.** Scope: console report
   standard output only; the reference table does not show an outlier count and
   emits an initial-run outlier warning on stderr. Hyperfart prints `Outliers:
@@ -1402,6 +1409,11 @@ remaining outside this increment:
   parameter scan and invalid debug-input diagnostic remain documented
   exceptions; macOS reference behavior and permission-denied counter collection
   remain unprobed instrument limits.
+- Interactive terminal output: `--style` parsing, selection, colors, report
+  table, and compact layout follow the reference, while animated
+  progress-bar/spinner and ETA rendering remain unimplemented and unprobed.
+  The `--style` help text uses the reference description of interactive
+  elements.
 - The differential report probes `report_default_nontty`,
   `report_two_commands`, `report_single_run`, `report_command_names`,
   `report_parameter_unused_suffix`, `report_units_explicit`,

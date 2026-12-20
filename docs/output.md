@@ -81,9 +81,9 @@ reference table does not print:
   precision (six decimals for time, three decimals for scaled memory, whole
   bytes for memory in `B`, and one decimal for counters). A single recorded run
   prints `N/A`.
-- `Effect size vs first (Cohen's d): +<value>` or `N/A` after the CI line for
+- `Effect size vs first (Cohen's d): [+-]<value>` or `N/A` after the CI line for
   commands after the first, for example `Effect size vs first (Cohen's d):
-  +4.09`.
+  +4.09` or `-0.10`.
 
 The [statistics reference](measurement.md#statistics) gives the formulas and
 cases where these lines show `N/A`. The `Outliers:`, `95% CI`, and Cohen's d
@@ -109,6 +109,11 @@ the compact layout: metric labels carry the unit in brackets (`Wall Time
 [ms]`, `Memory [MiB]`, `CPU cycles [k]`) and value cells omit the unit suffix,
 with tighter column spacing. A count unit is omitted from value cells in both
 layouts.
+
+Tracked limit: `--style` parsing, selection, colors, report table, and compact
+layout follow the reference, while animated progress-bar/spinner and ETA
+rendering remain unimplemented and unprobed. The `--style` help text uses the
+reference description of interactive elements.
 
 ## Export
 
