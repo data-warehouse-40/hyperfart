@@ -1193,9 +1193,491 @@ contains
          end if
 
          if (len(arg) >= 2 .and. arg(1:2) == '--') then
-            call parse_long_option(option_stop)
-            if (status /= 0) return
-            if (option_stop) return
+            eq_pos = index(arg, '=')
+            if (eq_pos > 2) then
+               long_name = arg(1:eq_pos - 1)
+               has_eq = .true.
+               eq_value = arg(eq_pos + 1:)
+            else
+               long_name = arg
+               has_eq = .false.
+               eq_value = ''
+            end if
+
+            select case (long_name)
+            case ('--reference')
+               if (has_eq) then
+                  value = eq_value
+               else if (i < nargs) then
+                  if (len(args(i + 1)%s) == 0) then
+                     value = ''
+                  else if (args(i + 1)%s == '-' .or. &
+                           args(i + 1)%s(1:1) /= '-') then
+                     i = i + 1
+                     value = args(i)%s
+                  else
+                     value = ''
+                  end if
+               else
+                  value = ''
+               end if
+               call fail_invalid_value('--reference [<CMD>]', value, &
+                    'The --reference option has been removed. Put your reference command first instead.')
+               return
+
+            case ('--help', '--version')
+               if (has_eq) then
+                  call fail_flag_value(long_name, eq_value)
+                  return
+               end if
+               if (long_name == '--help') then
+                  opts%show_help = .true.
+               else
+                  opts%show_version = .true.
+               end if
+               exit
+
+            case ('--show-output')
+               if (has_eq) then
+                  call fail_flag_value('--show-output', eq_value)
+                  return
+               end if
+               if (show_output_set) then
+                  call fail_repeated('--show-output')
+                  return
+               end if
+               show_output_set = .true.
+               opts%show_output = .true.
+               if (output_count > 0) then
+                  if (.not. conflict_pending) then
+                     conflict_pending = .true.
+                     conflict_first = '--output <WHERE>'
+                     conflict_second = '--show-output'
+                  end if
+                  skip_usage = .true.
+               end if
+               if (style_set) then
+                  if (.not. conflict_pending) then
+                     conflict_pending = .true.
+                     conflict_first = '--style <TYPE>'
+                     conflict_second = '--show-output'
+                  end if
+                  skip_usage = .true.
+               end if
+               if (.not. skip_usage) call add_usage('--show-output')
+
+            case ('--output')
+               call next_value('--output <WHERE>', has_eq, eq_value, value, ok_value)
+               if (.not. ok_value) return
+               output_count = output_count + 1
+               output_values(output_count)%s = value
+               if (show_output_set) then
+                  if (.not. conflict_pending) then
+                     conflict_pending = .true.
+                     conflict_first = '--show-output'
+                     conflict_second = '--output <WHERE>'
+                  end if
+                  skip_usage = .true.
+               end if
+               if (.not. skip_usage) call add_usage('--output <WHERE>')
+
+            case ('--input')
+               call next_value('--input <WHERE>', has_eq, eq_value, value, ok_value)
+               if (.not. ok_value) return
+               if (input_set) then
+                  call fail_repeated('--input <WHERE>')
+                  return
+               end if
+               input_set = .true.
+               input_value = value
+               call add_usage('--input <WHERE>')
+
+            case ('--min-runs')
+               call next_value('--min-runs <NUM>', has_eq, eq_value, value, ok_value)
+               if (.not. ok_value) return
+               if (min_runs_option_set) then
+                  call fail_repeated('--min-runs <NUM>')
+                  return
+               end if
+               call parse_bound_value(value, run_count_value, failure_reason)
+               if (len(failure_reason) > 0) then
+                  call fail_invalid_value('--min-runs <NUM>', value, failure_reason)
+                  return
+               end if
+               opts%min_runs = run_count_value
+               min_runs_option_set = .true.
+               skip_usage = .false.
+               if (runs_set) then
+                  if (.not. conflict_pending) then
+                     conflict_pending = .true.
+                     conflict_first = '--runs <NUM>'
+                     conflict_second = '--min-runs <NUM>'
+                     skip_usage = .true.
+                  else if (conflict_first == '--runs <NUM>') then
+                     call add_conflict_extra('--min-runs <NUM>')
+                     skip_usage = .true.
+                  end if
+               end if
+               if (.not. skip_usage) call add_usage('--min-runs <NUM>')
+
+            case ('--max-runs')
+               call next_value('--max-runs <NUM>', has_eq, eq_value, value, ok_value)
+               if (.not. ok_value) return
+               if (max_runs_option_set) then
+                  call fail_repeated('--max-runs <NUM>')
+                  return
+               end if
+               call parse_bound_value(value, run_count_value, failure_reason)
+               if (len(failure_reason) > 0) then
+                  call fail_invalid_value('--max-runs <NUM>', value, failure_reason)
+                  return
+               end if
+               opts%max_runs = run_count_value
+               max_runs_option_set = .true.
+               skip_usage = .false.
+               if (runs_set) then
+                  if (.not. conflict_pending) then
+                     conflict_pending = .true.
+                     conflict_first = '--runs <NUM>'
+                     conflict_second = '--max-runs <NUM>'
+                     skip_usage = .true.
+                  else if (conflict_first == '--runs <NUM>') then
+                     call add_conflict_extra('--max-runs <NUM>')
+                     skip_usage = .true.
+                  end if
+               end if
+               if (.not. skip_usage) call add_usage('--max-runs <NUM>')
+
+            case ('--runs')
+               call next_value('--runs <NUM>', has_eq, eq_value, value, ok_value)
+               if (.not. ok_value) return
+               if (runs_set) then
+                  call fail_repeated('--runs <NUM>')
+                  return
+               end if
+               call parse_bound_value(value, run_count_value, failure_reason)
+               if (len(failure_reason) > 0) then
+                  call fail_invalid_value('--runs <NUM>', value, failure_reason)
+                  return
+               end if
+               opts%runs = run_count_value
+               runs_set = .true.
+               opts%runs_explicit = .true.
+               skip_usage = .false.
+               if (min_runs_option_set .or. max_runs_option_set) then
+                  if (.not. conflict_pending) then
+                     conflict_pending = .true.
+                     if (min_runs_option_set) then
+                        conflict_first = '--min-runs <NUM>'
+                     else
+                        conflict_first = '--max-runs <NUM>'
+                     end if
+                     conflict_second = '--runs <NUM>'
+                     skip_usage = .true.
+                  else if (conflict_first == '--runs <NUM>') then
+                     call add_conflict_extra('--runs <NUM>')
+                     skip_usage = .true.
+                  end if
+               end if
+               if (.not. skip_usage) call add_usage('--runs <NUM>')
+
+            case ('--min-benchmarking-time')
+               call next_value('--min-benchmarking-time <min-benchmarking-time>', &
+                               has_eq, eq_value, value, ok_value)
+               if (.not. ok_value) return
+               if (min_time_set) then
+                  call fail_repeated('--min-benchmarking-time <min-benchmarking-time>')
+                  return
+               end if
+               min_time_set = .true.
+               min_time_raw = value
+
+            case ('--debug-mode')
+               if (has_eq) then
+                  call fail_flag_value('--debug-mode', eq_value)
+                  return
+               end if
+               if (opts%debug_mode) then
+                  call fail_repeated('--debug-mode')
+                  return
+               end if
+               opts%debug_mode = .true.
+               if (saw_default_shell .or. saw_no_shell) then
+                  if (.not. conflict_pending) then
+                     conflict_pending = .true.
+                     conflict_first = shell_first_selector
+                     conflict_second = '--debug-mode'
+                  end if
+               end if
+
+            case ('--warmup')
+               call next_value('--warmup <NUM>', has_eq, eq_value, value, ok_value)
+               if (.not. ok_value) return
+               if (warmup_set) then
+                  call fail_repeated('--warmup <NUM>')
+                  return
+               end if
+               call parse_count_value(value, 0, n, failure_reason)
+               if (len(failure_reason) > 0) then
+                  call fail_invalid_value('--warmup <NUM>', value, failure_reason)
+                  return
+               end if
+               opts%warmup = n
+               warmup_set = .true.
+               call add_usage('--warmup <NUM>')
+
+            case ('--metrics')
+               call next_value(metrics_syntax(), has_eq, eq_value, value, ok_value)
+               if (.not. ok_value) return
+               if (metrics_set) then
+                  call fail_repeated(metrics_syntax())
+                  return
+               end if
+               metrics_set = .true.
+               metrics_raw = value
+               call add_usage(metrics_syntax())
+
+            case ('--env')
+               call next_value('--env <ASSIGNMENTS>', has_eq, eq_value, value, ok_value)
+               if (.not. ok_value) return
+               env_count = env_count + 1
+               env_value_list(env_count)%s = value
+               call add_usage('--env <ASSIGNMENTS>')
+
+            case ('--setup')
+               call next_value('--setup <CMD>', has_eq, eq_value, value, ok_value)
+               if (.not. ok_value) return
+               if (setup_set) then
+                  call fail_repeated('--setup <CMD>')
+                  return
+               end if
+               setup_set = .true.
+               setup_arg = value
+               call add_usage('--setup <CMD>')
+
+            case ('--prepare')
+               call next_value('--prepare <CMD>', has_eq, eq_value, value, ok_value)
+               if (.not. ok_value) return
+               prepare_count = prepare_count + 1
+               prepare_values(prepare_count)%s = value
+               call add_usage('--prepare <CMD>')
+
+            case ('--conclude')
+               call next_value('--conclude <CMD>', has_eq, eq_value, value, ok_value)
+               if (.not. ok_value) return
+               conclude_count = conclude_count + 1
+               conclude_values(conclude_count)%s = value
+               call add_usage('--conclude <CMD>')
+
+            case ('--cleanup')
+               call next_value('--cleanup <CMD>', has_eq, eq_value, value, ok_value)
+               if (.not. ok_value) return
+               if (cleanup_set) then
+                  call fail_repeated('--cleanup <CMD>')
+                  return
+               end if
+               cleanup_set = .true.
+               cleanup_arg = value
+               call add_usage('--cleanup <CMD>')
+
+            case ('--command-name')
+               call next_value('--command-name <NAME>', has_eq, eq_value, value, ok_value)
+               if (.not. ok_value) return
+               command_name_count = command_name_count + 1
+               command_name_values(command_name_count)%s = value
+               call add_usage('--command-name <NAME>')
+
+            case ('--style')
+               call next_value('--style <TYPE>', has_eq, eq_value, value, ok_value, &
+                               style_possible_values())
+               if (.not. ok_value) return
+               if (style_set) then
+                  call fail_repeated('--style <TYPE>')
+                  return
+               end if
+               if (len(value) == 0) then
+                  call fail_style_parse("a value is required for '--style <TYPE>' " // &
+                       'but none was supplied')
+                  return
+               end if
+               if (.not. valid_style_value(value)) then
+                  call fail_style_parse("invalid value '" // value // &
+                       "' for '--style <TYPE>'")
+                  return
+               end if
+               style_set = .true.
+               opts%style_given = .true.
+               allocate(character(len=len(value)) :: opts%style)
+               opts%style = value
+               if (show_output_set) then
+                  if (.not. conflict_pending) then
+                     conflict_pending = .true.
+                     conflict_first = '--show-output'
+                     conflict_second = '--style <TYPE>'
+                  end if
+                  skip_usage = .true.
+               end if
+               if (.not. skip_usage) call add_usage('--style <TYPE>')
+
+            case ('--export-asciidoc', '--export-json', '--export-csv', &
+                  '--export-markdown', '--export-orgmode')
+               call next_value(usage_token_for(long_name), has_eq, eq_value, value, ok_value)
+               if (.not. ok_value) return
+               if (long_name == '--export-asciidoc' .and. export_asciidoc_set) then
+                  call fail_repeated('--export-asciidoc <FILE>')
+                  return
+               else if (long_name == '--export-json' .and. export_json_set) then
+                  call fail_repeated('--export-json <FILE>')
+                  return
+               else if (long_name == '--export-csv' .and. export_csv_set) then
+                  call fail_repeated('--export-csv <FILE>')
+                  return
+               else if (long_name == '--export-markdown' .and. export_markdown_set) then
+                  call fail_repeated('--export-markdown <FILE>')
+                  return
+               else if (long_name == '--export-orgmode' .and. export_orgmode_set) then
+                  call fail_repeated('--export-orgmode <FILE>')
+                  return
+               end if
+               select case (long_name)
+               case ('--export-asciidoc')
+                  export_asciidoc_set = .true.
+                  allocate(character(len=len(value)) :: opts%export_asciidoc)
+                  opts%export_asciidoc = value
+               case ('--export-json')
+                  export_json_set = .true.
+                  allocate(character(len=len(value)) :: opts%export_json)
+                  opts%export_json = value
+               case ('--export-csv')
+                  export_csv_set = .true.
+                  allocate(character(len=len(value)) :: opts%export_csv)
+                  opts%export_csv = value
+               case ('--export-markdown')
+                  export_markdown_set = .true.
+                  allocate(character(len=len(value)) :: opts%export_markdown)
+                  opts%export_markdown = value
+               case default
+                  export_orgmode_set = .true.
+                  allocate(character(len=len(value)) :: opts%export_orgmode)
+                  opts%export_orgmode = value
+               end select
+               call add_usage(usage_token_for(long_name))
+
+            case ('--ignore-failure')
+               if (has_eq) then
+                  if (failure_set) then
+                     call fail_repeated('--ignore-failure[=<MODE>]')
+                     return
+                  end if
+                  failure_set = .true.
+                  failure_raw = eq_value
+               else
+                  if (failure_set) then
+                     call fail_repeated('--ignore-failure[=<MODE>]')
+                     return
+                  end if
+                  failure_set = .true.
+                  failure_raw = 'all-non-zero'
+               end if
+               call add_usage('--ignore-failure[=<MODE>]')
+
+            case ('--shell')
+               call next_value('--shell <SHELL>', has_eq, eq_value, value, ok_value)
+               if (.not. ok_value) return
+               shell_option_seen = .true.
+               if (saw_default_shell .or. saw_no_shell) then
+                  if (.not. conflict_pending) then
+                     conflict_pending = .true.
+                     conflict_first = shell_first_selector
+                     conflict_second = '--shell <SHELL>'
+                  end if
+                  skip_usage = .true.
+               else
+                  shell_value_set = .true.
+                  shell_value_raw = value
+                  opts%shell_explicit = .true.
+                  if (len(shell_first_selector) == 0) &
+                       shell_first_selector = '--shell <SHELL>'
+                  call add_usage('--shell <SHELL>')
+               end if
+
+            case ('--parameter-scan')
+               if (has_eq) then
+                  call fail_multi_values('--parameter-scan <VAR> <MIN> <MAX>', 3, 1)
+                  return
+               end if
+               call consume_multi_values('--parameter-scan <VAR> <MIN> <MAX>', 3, &
+                    range_values, ok_value)
+               if (.not. ok_value) return
+               if (scan_set) then
+                  call fail_repeated('--parameter-scan <VAR> <MIN> <MAX>')
+                  return
+               end if
+               scan_name = range_values(1)%s
+               scan_min = range_values(2)%s
+               scan_max = range_values(3)%s
+               scan_set = .true.
+               if (list_count > 0) then
+                  if (.not. conflict_pending) then
+                     conflict_pending = .true.
+                     conflict_first = '--parameter-list <VAR> <VALUES>'
+                     conflict_second = '--parameter-scan <VAR> <MIN> <MAX>'
+                  end if
+                  skip_usage = .true.
+               end if
+               if (.not. skip_usage) &
+                    call add_usage('--parameter-scan <VAR> <MIN> <MAX>')
+
+            case ('--parameter-step-size')
+               call next_value('--parameter-step-size <DELTA>', has_eq, eq_value, &
+                               value, ok_value)
+               if (.not. ok_value) return
+               if (step_set) then
+                  call fail_repeated('--parameter-step-size <DELTA>')
+                  return
+               end if
+               scan_step = value
+               step_set = .true.
+               if (list_count > 0) then
+                  if (.not. conflict_pending) then
+                     conflict_pending = .true.
+                     conflict_first = '--parameter-list <VAR> <VALUES>'
+                     conflict_second = '--parameter-step-size <DELTA>'
+                  end if
+                  skip_usage = .true.
+               end if
+               if (.not. skip_usage) &
+                    call add_usage('--parameter-step-size <DELTA>')
+
+            case ('--parameter-list')
+               if (has_eq) then
+                  call fail_multi_values('--parameter-list <VAR> <VALUES>', 2, 1)
+                  return
+               end if
+               call consume_multi_values('--parameter-list <VAR> <VALUES>', 2, &
+                    range_values, ok_value)
+               if (.not. ok_value) return
+               list_count = list_count + 1
+               list_defs(list_count)%name = range_values(1)%s
+               list_defs(list_count)%values_text = range_values(2)%s
+               if (scan_set .or. step_set) then
+                  if (.not. conflict_pending) then
+                     conflict_pending = .true.
+                     if (scan_set) then
+                        conflict_first = '--parameter-scan <VAR> <MIN> <MAX>'
+                     else
+                        conflict_first = '--parameter-step-size <DELTA>'
+                     end if
+                     conflict_second = '--parameter-list <VAR> <VALUES>'
+                  end if
+                  skip_usage = .true.
+               end if
+               if (.not. skip_usage) call add_usage('--parameter-list <VAR> <VALUES>')
+
+            case default
+               call fail_unexpected(arg)
+               return
+            end select
             i = i + 1
             cycle
          end if
@@ -1207,498 +1689,6 @@ contains
          cycle
       end do
     end subroutine scan_arguments
-
-    subroutine parse_long_option(stop_requested)
-      logical, intent(out) :: stop_requested
-
-      stop_requested = .false.
-      eq_pos = index(arg, '=')
-      if (eq_pos > 2) then
-         long_name = arg(1:eq_pos - 1)
-         has_eq = .true.
-         eq_value = arg(eq_pos + 1:)
-      else
-         long_name = arg
-         has_eq = .false.
-         eq_value = ''
-      end if
-
-      select case (long_name)
-      case ('--reference')
-         if (has_eq) then
-            value = eq_value
-         else if (i < nargs) then
-            if (len(args(i + 1)%s) == 0) then
-               value = ''
-            else if (args(i + 1)%s == '-' .or. &
-                     args(i + 1)%s(1:1) /= '-') then
-               i = i + 1
-               value = args(i)%s
-            else
-               value = ''
-            end if
-         else
-            value = ''
-         end if
-         call fail_invalid_value('--reference [<CMD>]', value, &
-              'The --reference option has been removed. Put your reference command first instead.')
-         return
-
-      case ('--help', '--version')
-         if (has_eq) then
-            call fail_flag_value(long_name, eq_value)
-            return
-         end if
-         if (long_name == '--help') then
-            opts%show_help = .true.
-         else
-            opts%show_version = .true.
-         end if
-         stop_requested = .true.
-         return
-
-      case ('--show-output')
-         if (has_eq) then
-            call fail_flag_value('--show-output', eq_value)
-            return
-         end if
-         if (show_output_set) then
-            call fail_repeated('--show-output')
-            return
-         end if
-         show_output_set = .true.
-         opts%show_output = .true.
-         if (output_count > 0) then
-            if (.not. conflict_pending) then
-               conflict_pending = .true.
-               conflict_first = '--output <WHERE>'
-               conflict_second = '--show-output'
-            end if
-            skip_usage = .true.
-         end if
-         if (style_set) then
-            if (.not. conflict_pending) then
-               conflict_pending = .true.
-               conflict_first = '--style <TYPE>'
-               conflict_second = '--show-output'
-            end if
-            skip_usage = .true.
-         end if
-         if (.not. skip_usage) call add_usage('--show-output')
-
-      case ('--output')
-         call next_value('--output <WHERE>', has_eq, eq_value, value, ok_value)
-         if (.not. ok_value) return
-         output_count = output_count + 1
-         output_values(output_count)%s = value
-         if (show_output_set) then
-            if (.not. conflict_pending) then
-               conflict_pending = .true.
-               conflict_first = '--show-output'
-               conflict_second = '--output <WHERE>'
-            end if
-            skip_usage = .true.
-         end if
-         if (.not. skip_usage) call add_usage('--output <WHERE>')
-
-      case ('--input')
-         call next_value('--input <WHERE>', has_eq, eq_value, value, ok_value)
-         if (.not. ok_value) return
-         if (input_set) then
-            call fail_repeated('--input <WHERE>')
-            return
-         end if
-         input_set = .true.
-         input_value = value
-         call add_usage('--input <WHERE>')
-
-      case ('--min-runs')
-         call next_value('--min-runs <NUM>', has_eq, eq_value, value, ok_value)
-         if (.not. ok_value) return
-         if (min_runs_option_set) then
-            call fail_repeated('--min-runs <NUM>')
-            return
-         end if
-         call parse_bound_value(value, run_count_value, failure_reason)
-         if (len(failure_reason) > 0) then
-            call fail_invalid_value('--min-runs <NUM>', value, failure_reason)
-            return
-         end if
-         opts%min_runs = run_count_value
-         min_runs_option_set = .true.
-         skip_usage = .false.
-         if (runs_set) then
-            if (.not. conflict_pending) then
-               conflict_pending = .true.
-               conflict_first = '--runs <NUM>'
-               conflict_second = '--min-runs <NUM>'
-               skip_usage = .true.
-            else if (conflict_first == '--runs <NUM>') then
-               call add_conflict_extra('--min-runs <NUM>')
-               skip_usage = .true.
-            end if
-         end if
-         if (.not. skip_usage) call add_usage('--min-runs <NUM>')
-
-      case ('--max-runs')
-         call next_value('--max-runs <NUM>', has_eq, eq_value, value, ok_value)
-         if (.not. ok_value) return
-         if (max_runs_option_set) then
-            call fail_repeated('--max-runs <NUM>')
-            return
-         end if
-         call parse_bound_value(value, run_count_value, failure_reason)
-         if (len(failure_reason) > 0) then
-            call fail_invalid_value('--max-runs <NUM>', value, failure_reason)
-            return
-         end if
-         opts%max_runs = run_count_value
-         max_runs_option_set = .true.
-         skip_usage = .false.
-         if (runs_set) then
-            if (.not. conflict_pending) then
-               conflict_pending = .true.
-               conflict_first = '--runs <NUM>'
-               conflict_second = '--max-runs <NUM>'
-               skip_usage = .true.
-            else if (conflict_first == '--runs <NUM>') then
-               call add_conflict_extra('--max-runs <NUM>')
-               skip_usage = .true.
-            end if
-         end if
-         if (.not. skip_usage) call add_usage('--max-runs <NUM>')
-
-      case ('--runs')
-         call next_value('--runs <NUM>', has_eq, eq_value, value, ok_value)
-         if (.not. ok_value) return
-         if (runs_set) then
-            call fail_repeated('--runs <NUM>')
-            return
-         end if
-         call parse_bound_value(value, run_count_value, failure_reason)
-         if (len(failure_reason) > 0) then
-            call fail_invalid_value('--runs <NUM>', value, failure_reason)
-            return
-         end if
-         opts%runs = run_count_value
-         runs_set = .true.
-         opts%runs_explicit = .true.
-         skip_usage = .false.
-         if (min_runs_option_set .or. max_runs_option_set) then
-            if (.not. conflict_pending) then
-               conflict_pending = .true.
-               if (min_runs_option_set) then
-                  conflict_first = '--min-runs <NUM>'
-               else
-                  conflict_first = '--max-runs <NUM>'
-               end if
-               conflict_second = '--runs <NUM>'
-               skip_usage = .true.
-            else if (conflict_first == '--runs <NUM>') then
-               call add_conflict_extra('--runs <NUM>')
-               skip_usage = .true.
-            end if
-         end if
-         if (.not. skip_usage) call add_usage('--runs <NUM>')
-
-      case ('--min-benchmarking-time')
-         call next_value('--min-benchmarking-time <min-benchmarking-time>', &
-                         has_eq, eq_value, value, ok_value)
-         if (.not. ok_value) return
-         if (min_time_set) then
-            call fail_repeated('--min-benchmarking-time <min-benchmarking-time>')
-            return
-         end if
-         min_time_set = .true.
-         min_time_raw = value
-
-      case ('--debug-mode')
-         if (has_eq) then
-            call fail_flag_value('--debug-mode', eq_value)
-            return
-         end if
-         if (opts%debug_mode) then
-            call fail_repeated('--debug-mode')
-            return
-         end if
-         opts%debug_mode = .true.
-         if (saw_default_shell .or. saw_no_shell) then
-            if (.not. conflict_pending) then
-               conflict_pending = .true.
-               conflict_first = shell_first_selector
-               conflict_second = '--debug-mode'
-            end if
-         end if
-
-      case ('--warmup')
-         call next_value('--warmup <NUM>', has_eq, eq_value, value, ok_value)
-         if (.not. ok_value) return
-         if (warmup_set) then
-            call fail_repeated('--warmup <NUM>')
-            return
-         end if
-         call parse_count_value(value, 0, n, failure_reason)
-         if (len(failure_reason) > 0) then
-            call fail_invalid_value('--warmup <NUM>', value, failure_reason)
-            return
-         end if
-         opts%warmup = n
-         warmup_set = .true.
-         call add_usage('--warmup <NUM>')
-
-      case ('--metrics')
-         call next_value(metrics_syntax(), has_eq, eq_value, value, ok_value)
-         if (.not. ok_value) return
-         if (metrics_set) then
-            call fail_repeated(metrics_syntax())
-            return
-         end if
-         metrics_set = .true.
-         metrics_raw = value
-         call add_usage(metrics_syntax())
-
-      case ('--env')
-         call next_value('--env <ASSIGNMENTS>', has_eq, eq_value, value, ok_value)
-         if (.not. ok_value) return
-         env_count = env_count + 1
-         env_value_list(env_count)%s = value
-         call add_usage('--env <ASSIGNMENTS>')
-
-      case ('--setup')
-         call next_value('--setup <CMD>', has_eq, eq_value, value, ok_value)
-         if (.not. ok_value) return
-         if (setup_set) then
-            call fail_repeated('--setup <CMD>')
-            return
-         end if
-         setup_set = .true.
-         setup_arg = value
-         call add_usage('--setup <CMD>')
-
-      case ('--prepare')
-         call next_value('--prepare <CMD>', has_eq, eq_value, value, ok_value)
-         if (.not. ok_value) return
-         prepare_count = prepare_count + 1
-         prepare_values(prepare_count)%s = value
-         call add_usage('--prepare <CMD>')
-
-      case ('--conclude')
-         call next_value('--conclude <CMD>', has_eq, eq_value, value, ok_value)
-         if (.not. ok_value) return
-         conclude_count = conclude_count + 1
-         conclude_values(conclude_count)%s = value
-         call add_usage('--conclude <CMD>')
-
-      case ('--cleanup')
-         call next_value('--cleanup <CMD>', has_eq, eq_value, value, ok_value)
-         if (.not. ok_value) return
-         if (cleanup_set) then
-            call fail_repeated('--cleanup <CMD>')
-            return
-         end if
-         cleanup_set = .true.
-         cleanup_arg = value
-         call add_usage('--cleanup <CMD>')
-
-      case ('--command-name')
-         call next_value('--command-name <NAME>', has_eq, eq_value, value, ok_value)
-         if (.not. ok_value) return
-         command_name_count = command_name_count + 1
-         command_name_values(command_name_count)%s = value
-         call add_usage('--command-name <NAME>')
-
-      case ('--style')
-         call next_value('--style <TYPE>', has_eq, eq_value, value, ok_value, &
-                         style_possible_values())
-         if (.not. ok_value) return
-         if (style_set) then
-            call fail_repeated('--style <TYPE>')
-            return
-         end if
-         if (len(value) == 0) then
-            call fail_style_parse("a value is required for '--style <TYPE>' " // &
-                 'but none was supplied')
-            return
-         end if
-         if (.not. valid_style_value(value)) then
-            call fail_style_parse("invalid value '" // value // &
-                 "' for '--style <TYPE>'")
-            return
-         end if
-         style_set = .true.
-         opts%style_given = .true.
-         allocate(character(len=len(value)) :: opts%style)
-         opts%style = value
-         if (show_output_set) then
-            if (.not. conflict_pending) then
-               conflict_pending = .true.
-               conflict_first = '--show-output'
-               conflict_second = '--style <TYPE>'
-            end if
-            skip_usage = .true.
-         end if
-         if (.not. skip_usage) call add_usage('--style <TYPE>')
-
-      case ('--export-asciidoc', '--export-json', '--export-csv', &
-            '--export-markdown', '--export-orgmode')
-         call next_value(usage_token_for(long_name), has_eq, eq_value, value, ok_value)
-         if (.not. ok_value) return
-         if (long_name == '--export-asciidoc' .and. export_asciidoc_set) then
-            call fail_repeated('--export-asciidoc <FILE>')
-            return
-         else if (long_name == '--export-json' .and. export_json_set) then
-            call fail_repeated('--export-json <FILE>')
-            return
-         else if (long_name == '--export-csv' .and. export_csv_set) then
-            call fail_repeated('--export-csv <FILE>')
-            return
-         else if (long_name == '--export-markdown' .and. export_markdown_set) then
-            call fail_repeated('--export-markdown <FILE>')
-            return
-         else if (long_name == '--export-orgmode' .and. export_orgmode_set) then
-            call fail_repeated('--export-orgmode <FILE>')
-            return
-         end if
-         select case (long_name)
-         case ('--export-asciidoc')
-            export_asciidoc_set = .true.
-            allocate(character(len=len(value)) :: opts%export_asciidoc)
-            opts%export_asciidoc = value
-         case ('--export-json')
-            export_json_set = .true.
-            allocate(character(len=len(value)) :: opts%export_json)
-            opts%export_json = value
-         case ('--export-csv')
-            export_csv_set = .true.
-            allocate(character(len=len(value)) :: opts%export_csv)
-            opts%export_csv = value
-         case ('--export-markdown')
-            export_markdown_set = .true.
-            allocate(character(len=len(value)) :: opts%export_markdown)
-            opts%export_markdown = value
-         case default
-            export_orgmode_set = .true.
-            allocate(character(len=len(value)) :: opts%export_orgmode)
-            opts%export_orgmode = value
-         end select
-         call add_usage(usage_token_for(long_name))
-
-      case ('--ignore-failure')
-         if (has_eq) then
-            if (failure_set) then
-               call fail_repeated('--ignore-failure[=<MODE>]')
-               return
-            end if
-            failure_set = .true.
-            failure_raw = eq_value
-         else
-            if (failure_set) then
-               call fail_repeated('--ignore-failure[=<MODE>]')
-               return
-            end if
-            failure_set = .true.
-            failure_raw = 'all-non-zero'
-         end if
-         call add_usage('--ignore-failure[=<MODE>]')
-
-      case ('--shell')
-         call next_value('--shell <SHELL>', has_eq, eq_value, value, ok_value)
-         if (.not. ok_value) return
-         shell_option_seen = .true.
-         if (saw_default_shell .or. saw_no_shell) then
-            if (.not. conflict_pending) then
-               conflict_pending = .true.
-               conflict_first = shell_first_selector
-               conflict_second = '--shell <SHELL>'
-            end if
-            skip_usage = .true.
-         else
-            shell_value_set = .true.
-            shell_value_raw = value
-            opts%shell_explicit = .true.
-            if (len(shell_first_selector) == 0) &
-                 shell_first_selector = '--shell <SHELL>'
-            call add_usage('--shell <SHELL>')
-         end if
-
-      case ('--parameter-scan')
-         if (has_eq) then
-            call fail_multi_values('--parameter-scan <VAR> <MIN> <MAX>', 3, 1)
-            return
-         end if
-         call consume_multi_values('--parameter-scan <VAR> <MIN> <MAX>', 3, &
-              range_values, ok_value)
-         if (.not. ok_value) return
-         if (scan_set) then
-            call fail_repeated('--parameter-scan <VAR> <MIN> <MAX>')
-            return
-         end if
-         scan_name = range_values(1)%s
-         scan_min = range_values(2)%s
-         scan_max = range_values(3)%s
-         scan_set = .true.
-         if (list_count > 0) then
-            if (.not. conflict_pending) then
-               conflict_pending = .true.
-               conflict_first = '--parameter-list <VAR> <VALUES>'
-               conflict_second = '--parameter-scan <VAR> <MIN> <MAX>'
-            end if
-            skip_usage = .true.
-         end if
-         if (.not. skip_usage) &
-              call add_usage('--parameter-scan <VAR> <MIN> <MAX>')
-
-      case ('--parameter-step-size')
-         call next_value('--parameter-step-size <DELTA>', has_eq, eq_value, &
-                         value, ok_value)
-         if (.not. ok_value) return
-         if (step_set) then
-            call fail_repeated('--parameter-step-size <DELTA>')
-            return
-         end if
-         scan_step = value
-         step_set = .true.
-         if (list_count > 0) then
-            if (.not. conflict_pending) then
-               conflict_pending = .true.
-               conflict_first = '--parameter-list <VAR> <VALUES>'
-               conflict_second = '--parameter-step-size <DELTA>'
-            end if
-            skip_usage = .true.
-         end if
-         if (.not. skip_usage) &
-              call add_usage('--parameter-step-size <DELTA>')
-
-      case ('--parameter-list')
-         if (has_eq) then
-            call fail_multi_values('--parameter-list <VAR> <VALUES>', 2, 1)
-            return
-         end if
-         call consume_multi_values('--parameter-list <VAR> <VALUES>', 2, &
-              range_values, ok_value)
-         if (.not. ok_value) return
-         list_count = list_count + 1
-         list_defs(list_count)%name = range_values(1)%s
-         list_defs(list_count)%values_text = range_values(2)%s
-         if (scan_set .or. step_set) then
-            if (.not. conflict_pending) then
-               conflict_pending = .true.
-               if (scan_set) then
-                  conflict_first = '--parameter-scan <VAR> <MIN> <MAX>'
-               else
-                  conflict_first = '--parameter-step-size <DELTA>'
-               end if
-               conflict_second = '--parameter-list <VAR> <VALUES>'
-            end if
-            skip_usage = .true.
-         end if
-         if (.not. skip_usage) call add_usage('--parameter-list <VAR> <VALUES>')
-
-      case default
-         call fail_unexpected(arg)
-         return
-      end select
-    end subroutine parse_long_option
 
     subroutine parse_short_option(stop_requested)
       logical, intent(out) :: stop_requested
