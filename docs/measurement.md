@@ -1318,7 +1318,8 @@ audit, `passed: progress rendering helpers`, the new PTY progress block
 48 links, 38 anchors, 27 help options, 30 documented options, 3 documented
 exceptions, and `differential report consistency: 316 probes (229 match, 83
 diverge, 4 unavailable, 0 nondeterministic)`; `test_probe_definitions.py`
-passed.
+passed. A repeat final-tree `make test` after the documentation update exited 0
+in 53.27 s with zero warning/error lines and the same verification lines.
 
 Documentation corrections folded from PR #34 review: task-clock wording now
 reads parent-only CPU time (user and kernel), includes scheduling and syscall
@@ -1336,8 +1337,16 @@ owner implementation, no probe, and a separate follow-up. No general speed,
 memory, or parity superiority claim is made.
 
 CI impact: no new CI gate or timing-sensitive assertion was added. The new PTY
-progress block takes 10.62 s standalone; CI duration impact is
-limited to test and documentation cost, far below the 1,440 s 80% threshold
-and 1,620 s margin for the 30-minute timeout. New-head CI run ids, conclusions,
-and job durations are reported in the implementer report and orchestrator
-ledger.
+progress block takes 10.62 s standalone. Push run `50736523037` for
+implementation commit `a68d5c50dbb8ef3351df96d37948d9c3f9cfad17` succeeded on
+both platforms (`gh run view 50736523037 --json status,conclusion,jobs` and
+`gh run view 50736523037 --log`): `test (ubuntu-latest)` took 127 s total with
+112 s in `Build and test`, logged `passed: leak audit (11 cases)` with no skip
+line; `test (macos-26)` took 174 s total with 149 s in `Build and test`,
+logged `skip: leak audit (valgrind not installed)`; both logs contained
+`ok: pty progress rendering, phases, widths, and visibility` and
+`ok: differential report consistency: 316 probes (229 match, 83 diverge, 4
+unavailable, 0 nondeterministic)`. Durations are far below the 1,440 s 80%
+threshold and 1,620 s margin for the 30-minute timeout. Follow-up head CI run
+ids, conclusions, and job durations are reported in the implementer report and
+orchestrator ledger.
