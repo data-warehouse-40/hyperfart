@@ -1495,10 +1495,81 @@ is accepted under the adopted `-Os` build; the remaining growth is consistent
 with host-associated internal-procedure emission and changed inlining, and no
 speed or memory claim is made.
 
+The phase 2c code-overhaul increment decomposes `render_report` in
+`src/report.f90`. At baseline `91fe227f15be0bc6fcfa8917bcda67ac61786246`,
+`render_report` occupies `src/report.f90:239-541` (303 lines) with executable
+statements at `src/report.f90:268-540` (273 lines). The head keeps the public
+signature and all public entities of `report_mod` unchanged; the existing
+module-level helpers `report_unit_for`, `utf8_length`, `ansi_wrap`,
+`bold_wrap_line`, `run_suffix`, `format_retained_ci_value`, and `format_effect`
+are byte-identical at `src/report.f90:620-749`. `render_report` now occupies
+`src/report.f90:239-339` (101 lines) with executable statements at
+`src/report.f90:262-338` (77 lines). Four new private module-level helpers take
+explicit arguments: `build_report_rows` (`src/report.f90:341-438`, 98 lines)
+fills metric rows, handles the unavailable-metric status/message exit, and
+returns primary-metric metadata; `compute_report_widths`
+(`src/report.f90:440-477`, 38 lines) computes unit and column widths;
+`render_report_table` (`src/report.f90:479-570`, 92 lines) renders the report
+header and table rows; `append_retained_report` (`src/report.f90:572-618`,
+47 lines) appends `Outliers:`, `95% CI`, Cohen's d, and separator text. No new
+module, derived type, or public symbol is added.
+
+The gate `make clean && make build && make test` exited 0 in 52.90 s with zero
+compiler diagnostics; all ten unit binaries, `test/cli_tests.sh`,
+`test/test_iteration.py`, and `test/test_streams.py` passed, and no test file
+changed. The regenerated `bench/differential-linux-x86_64.json` (generated
+2026-12-21T00:03:25Z, sha256
+`e83b208318179cf2ac93d28e8d7f469b067ee70cedabc86b832cf6ec05f3dec1`) records the
+candidate size 394,184 bytes and sha256
+`0ec45918dd0a4d0ef54a4394193a5804f072a15ee445bbf4a2d82828b1603c8d`, keeps the
+reference metadata at commit `c5161524980522320c7d3425e714cc0965a869a5`, size
+1,390,536 bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, and version
+`hyperfine 2.0.0`, and preserves 307 probes with 220 match, 83 diverge, 4
+unavailable, 0 nondeterministic, and 0 per-probe status differences from the
+pre-change report.
+
+Measured against `main` at `91fe227f15be0bc6fcfa8917bcda67ac61786246` on Linux
+`7.3.8-378.current` x86_64 with GNU Fortran and GCC 15.2.1 20260604 under
+`-std=f2023 -Wall -Wextra -I src -Os`, C `-Wall -Wextra`, and link `-Wl,-s`,
+`main` produced a stripped 385,992-byte binary with sha256
+`e57f253ad391f22198656da34d2e128026395d5c6aff9c3cc3716b9fd91a56db`, and the
+phase 2c head produces 394,184 bytes with sha256
+`0ec45918dd0a4d0ef54a4394193a5804f072a15ee445bbf4a2d82828b1603c8d`, a measured
+delta of +8,192 bytes (+2.12%). Section measurements (`size -A`) are `.text`
+301,481 to 303,172 (+1,691), `.rodata` 32,836 to 32,900 (+64), and `.eh_frame`
+19,268 to 19,340 (+72); total section bytes rise from 383,247 to 385,074
+(+1,827). The 8,192-byte file delta includes a 4 KiB alignment shift as `.text`
+crosses the 0x4e000 boundary and `.rodata` moves to the next page. In
+`build/report.o`, `nm --print-size --size-sort --radix=d` shows
+`__report_mod_MOD_render_report` falling from 18,836 to 11,354 bytes;
+`render_report_table.constprop.0` is 6,633 bytes and
+`append_retained_report` is 3,619 bytes; `build_report_rows` and
+`compute_report_widths` are inlined into `render_report`; local render-phase
+text symbols total 21,606 bytes versus 18,836 on `main`. The existing helper
+`report_unit_for` and `bold_wrap_line` also appear only as inlined code in the
+head object; their source is unchanged.
+
+Bounded layout counterfactuals on the same host and flags gave: rows
+allocation and header construction inside `build_report_rows` 394,184 bytes
+stripped and 385,017 section bytes, with `render_report` 9,149,
+`build_report_rows` 8,797, and `append_retained_report` 3,619 bytes; the chosen
+header-in-`render_report` layout with rows passed `intent(inout)` 394,184
+stripped and 385,074 section bytes; switching the allocatable helper outputs to
+`intent(inout)` 394,184 stripped and 385,110 section bytes; and inlining the
+retained-line body back into `render_report` as a counterfactual 390,088
+stripped and 385,294 section bytes. Compiling `src/report.f90` with
+`-Os -finline-limit=100000` produced report.o `.text` 33,795 bytes versus
+31,353 on `main`. These measurements attribute the residual growth to
+separate-procedure emission and allocatable string management across the
+extracted helpers rather than to a single helper boundary or argument mode. The
++8,192-byte (+2.12%) stripped-file increase is accepted as a measured
+decomposition tradeoff under `-Os`; no speed or memory claim is made, and the
+old binary size and hash are baseline measurements rather than pass criteria.
+
 Remaining code-overhaul candidate:
 
-1. Decompose the `render_report` body in `src/report.f90` and the benchmark
-   loop in `src/main.f90`.
+1. Decompose the benchmark loop in `src/main.f90`.
 
 ## Documentation and project-statement increment
 
@@ -1818,8 +1889,8 @@ Remaining goal phases, in proposed order:
    `bench/tool-overhead-linux-x86_64.py`. Shell-mode tool-only CPU separation
    remains tracked.
 3. **Code-overhaul candidate.** Complete the remaining item in the
-   [Code overhaul](#code-overhaul) list: `render_report` plus main-loop
-   decomposition.
+   [Code overhaul](#code-overhaul) list: main-loop decomposition in
+   `src/main.f90`.
 4. **Verification and CI cleanup.** Review the CI workflow and test gates,
    keep documentation links, anchors, and option lists checked against
    `--help` and the differential report, and schedule refreshes of the
@@ -2789,8 +2860,9 @@ Remaining tracked candidates and limits: shell-mode tool-only CPU separation
 and the instrument limits documented in [Tool-specific peak RSS and tool-only
 CPU methodology](#tool-specific-peak-rss-and-tool-only-cpu-methodology), while
 tool-specific peak-RSS measurement and direct-mode CPU residual methodology
-are recorded there; the remaining code-overhaul candidate listed under
-[Code overhaul](#code-overhaul); verification and CI cleanup, including
+are recorded there; the remaining code-overhaul candidate (main-loop
+decomposition in `src/main.f90`) listed under [Code overhaul](#code-overhaul);
+verification and CI cleanup, including
 scheduled differential report refreshes; macOS reference parity, which
 remains unprobed because no macOS reference build was run; and
 permission-denied counter probing, which remains unprobed because changing

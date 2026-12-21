@@ -251,19 +251,13 @@ contains
 
     type(metric_selection_t), allocatable :: metrics(:)
     type(row_t), allocatable :: rows(:)
-    character(len=:), allocatable :: display_name, line, cell_text, symbol, &
-                                     styled, padding, sep, err_message, list_text
-    character(len=:), allocatable :: primary_symbol
+    character(len=:), allocatable :: display_name, err_message, primary_symbol
     integer, allocatable :: widths(:)
-    integer :: result_index, run_count, ncols, nrows, printed, k, metric
-    integer :: column, r, row_index, width, padding_len, metric_width
-    integer :: unit_width, value_col_end, primary_metric, report_status
-    integer :: row_unit_len, unit_padding
-    real(real64) :: scale_mean, unit_scale, primary_scale, baseline_mean
+    integer :: result_index, run_count, ncols, nrows, printed, unit_width
+    integer :: value_col_end, report_status
+    real(real64) :: primary_scale
     logical :: skip_flag, color_flag, compact_flag, include_sep, comparison
-    logical :: multiple_runs, complete, has_unit, is_change, is_factor
-    logical :: baseline_present, primary_complete, empty_unit, alpha
-    character(len=:), allocatable :: factor_text, change_text
+    logical :: multiple_runs, primary_complete
 
     result_index = 1
     if (present(index)) result_index = index
@@ -277,7 +271,6 @@ contains
     if (present(include_separator)) include_sep = include_separator
     report_status = 0
     err_message = ''
-    change_text = ''
 
     if (present(selection)) then
        allocate(metrics(size(selection)))
@@ -319,10 +312,60 @@ contains
        rows(1)%cells(ncols - 1)%text = ''
        rows(1)%cells(ncols)%text = ''
     end if
+
+    call build_report_rows(result, metrics, display_name, reference, rows, &
+         ncols, multiple_runs, comparison, skip_flag, compact_flag, printed, &
+         primary_complete, primary_symbol, primary_scale, report_status, &
+         err_message)
+
+    if (report_status /= 0) then
+       text = ''
+       if (present(status)) status = report_status
+       if (present(message)) message = err_message
+       return
+    end if
+    nrows = printed + 1
+
+    call compute_report_widths(rows, nrows, metrics, ncols, value_col_end, &
+         compact_flag, unit_width, widths)
+    call render_report_table(result_index, run_count, display_name, color_flag, &
+         compact_flag, multiple_runs, comparison, rows, nrows, widths, &
+         unit_width, ncols, value_col_end, text)
+    call append_retained_report(result, metrics, result_index, primary_complete, &
+         primary_symbol, primary_scale, include_sep, text)
+
+    if (present(status)) status = 0
+    if (present(message)) message = ''
+  end subroutine render_report
+
+  pure subroutine build_report_rows(result, metrics, display_name, reference, &
+                                    rows, ncols, multiple_runs, comparison, &
+                                    skip_flag, compact_flag, printed, &
+                                    primary_complete, primary_symbol, &
+                                    primary_scale, report_status, err_message)
+    type(command_result_t), intent(in) :: result
+    type(metric_selection_t), intent(in) :: metrics(:)
+    character(len=*), intent(in) :: display_name
+    type(command_result_t), intent(in), optional :: reference
+    type(row_t), intent(inout) :: rows(:)
+    integer, intent(in) :: ncols
+    logical, intent(in) :: multiple_runs, comparison, skip_flag, compact_flag
+    integer, intent(out) :: printed, report_status
+    logical, intent(out) :: primary_complete
+    character(len=:), allocatable, intent(out) :: primary_symbol, err_message
+    real(real64), intent(out) :: primary_scale
+
+    character(len=:), allocatable :: symbol, change_text, factor_text
+    integer :: k, metric
+    logical :: complete, baseline_present
+    real(real64) :: scale_mean, unit_scale, baseline_mean
+
     printed = 0
     primary_complete = .false.
     primary_symbol = ''
     primary_scale = 1.0_real64
+    report_status = 0
+    err_message = ''
 
     do k = 1, size(metrics)
        metric = metrics(k)%metric
@@ -392,14 +435,19 @@ contains
           primary_scale = unit_scale
        end if
     end do
+  end subroutine build_report_rows
 
-    if (report_status /= 0) then
-       text = ''
-       if (present(status)) status = report_status
-       if (present(message)) message = err_message
-       return
-    end if
-    nrows = printed + 1
+  pure subroutine compute_report_widths(rows, nrows, metrics, ncols, &
+                                        value_col_end, compact_flag, &
+                                        unit_width, widths)
+    type(row_t), intent(in) :: rows(:)
+    integer, intent(in) :: nrows, ncols, value_col_end
+    type(metric_selection_t), intent(in) :: metrics(:)
+    logical, intent(in) :: compact_flag
+    integer, intent(out) :: unit_width
+    integer, allocatable, intent(out) :: widths(:)
+
+    integer :: r, k, column, width, metric_width
 
     unit_width = min_unit_width
     do r = 1, nrows
@@ -426,6 +474,23 @@ contains
        end if
        widths(column) = width
     end do
+  end subroutine compute_report_widths
+
+  pure subroutine render_report_table(result_index, run_count, display_name, &
+                                      color_flag, compact_flag, multiple_runs, &
+                                      comparison, rows, nrows, widths, &
+                                      unit_width, ncols, value_col_end, text)
+    integer, intent(in) :: result_index, run_count, nrows, unit_width, ncols, &
+                           value_col_end
+    character(len=*), intent(in) :: display_name
+    logical, intent(in) :: color_flag, compact_flag, multiple_runs, comparison
+    type(row_t), intent(in) :: rows(:)
+    integer, intent(in) :: widths(:)
+    character(len=:), allocatable, intent(out) :: text
+
+    character(len=:), allocatable :: line, cell_text, styled, padding, sep, change_text
+    integer :: r, row_index, column, padding_len, row_unit_len, unit_padding
+    logical :: is_factor, is_change, has_unit, alpha, empty_unit
 
     text = ''
     text = text // ansi_wrap('Benchmark ' // integer_to_text(result_index), '1', color_flag) // &
@@ -502,6 +567,21 @@ contains
        if (row_index == 1) line = bold_wrap_line(line, color_flag)
        text = text // '  ' // line // achar(10)
     end do
+  end subroutine render_report_table
+
+  pure subroutine append_retained_report(result, metrics, result_index, &
+                                         primary_complete, primary_symbol, &
+                                         primary_scale, include_sep, text)
+    type(command_result_t), intent(in) :: result
+    type(metric_selection_t), intent(in) :: metrics(:)
+    integer, intent(in) :: result_index
+    logical, intent(in) :: primary_complete, include_sep
+    character(len=*), intent(in) :: primary_symbol
+    real(real64), intent(in) :: primary_scale
+    character(len=:), allocatable, intent(inout) :: text
+
+    character(len=:), allocatable :: list_text
+    integer :: k, metric, primary_metric
 
     list_text = ''
     do k = 1, size(metrics)
@@ -535,10 +615,7 @@ contains
     end if
 
     if (include_sep) text = text // ' ' // achar(10)
-
-    if (present(status)) status = 0
-    if (present(message)) message = ''
-  end subroutine render_report
+  end subroutine append_retained_report
 
   pure subroutine report_unit_for(selection, scale_mean, symbol, scale)
     type(metric_selection_t), intent(in) :: selection
