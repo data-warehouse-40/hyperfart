@@ -1569,10 +1569,10 @@ old binary size and hash are baseline measurements rather than pass criteria.
 
 The phase 2d code-overhaul increment decomposes the per-command benchmark loop
 in `src/main.f90`. At baseline `f252436682574ccdb99d2c3045ae339d611497c6`,
-`src/main.f90` has 1,236 lines: the program declaration block is lines 1-99,
-the executable body is lines 100-691, the per-command loop is lines 256-687
+`src/main.f90` has 1,236 lines: the program declaration block is lines 1-97,
+the executable body is lines 99-691, the per-command loop is lines 256-687
 (432 lines), and `contains` is at line 693 with existing internal helpers at
-lines 695-1235. The head file has 1,416 lines: a file-local module
+lines 695-1234. The head file has 1,416 lines: a file-local module
 `main_helpers_mod` occupies lines 1-80 with module procedure
 `assemble_command_result` at lines 14-78; program declarations are lines
 82-164; the executable body is lines 166-363; the per-command loop is lines
