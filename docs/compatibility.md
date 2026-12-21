@@ -15,12 +15,14 @@ hyperfart's side are named where they exist.
 
 ## Report summary and normalization
 
-The committed report records 307 probes on Linux x86_64 with
+The committed report records 316 probes on Linux x86_64 with
 `perf_event_paranoid = 2`, where all five hardware counters were available in
-direct mode: 220 match, 83 diverge, 4 unavailable, and 0 nondeterministic. Two
+direct mode: 229 match, 83 diverge, 4 unavailable, and 0 nondeterministic. Two
 full runs produced identical per-probe statuses and summary counts. The report
 pins reference commit `c5161524980522320c7d3425e714cc0965a869a5`, reports
-`hyperfine 2.0.0`, and records the reference binary size and sha256.
+`hyperfine 2.0.0`, and records the reference binary size and sha256. The nine
+progress probes use a dedicated progress stream normalization rule; the other
+307 probes retain the existing per-field normalization.
 
 `test/differential_hyperfine.py` normalizes timings, memory values, timestamps,
 randomized offset values, temporary paths, executable paths, horizontal
@@ -107,9 +109,17 @@ retained-only, 1 standard-output JSON export, and 1 parameter-scan exception.
 The 4 unavailable probes are `platform_macos_reference_unprobed`,
 `metrics_cache_references_darwin_unavailable`,
 `metrics_permission_denied_unprobed`, and
-`platform_windows_reference_unprobed`. Interactive progress-bar/spinner and
-ETA rendering are unimplemented and unprobed. These probing limits are listed
-under [Windows and platform limits](#windows-and-platform-limits).
+`platform_windows_reference_unprobed`. The nine progress probes
+`progress_full_stderr_tty_w80`, `progress_full_stderr_tty_w60`,
+`progress_nocolor_stderr_tty_w80`, `progress_auto_both_tty_w80`,
+`progress_basic_stderr_tty_hidden`,
+`progress_warmup_prepare_stderr_tty_w80`, `progress_shell_stderr_tty_w80`,
+`progress_two_commands_stderr_tty_w80`, and
+`progress_failure_stderr_tty_w80` all match after normalizing timing-dependent
+spinner, elapsed, ETA, and estimate values, transient tick frames, and
+canonical clear prefixes. Live mid-run terminal resize and Windows spinner or
+console behavior are not probed; these limits are listed under
+[Windows and platform limits](#windows-and-platform-limits).
 
 ## CLI and parsing
 
@@ -680,11 +690,34 @@ exact retained-line syntax, labels, CI and Cohen's d placement, and
   `report_tty_default_narrow`, and `report_tty_default_wide` diverge only on
   the retained stdout lines, and `report_style_none` matches. Tests:
   `test/cli_tests.sh` covers explicit and PTY style layouts; `test_export.f90`
-  covers colors, compact labels, and warning colors. Tracked limit: `--style`
-  parsing, selection, colors, report table, and compact layout follow the
-  reference, while animated progress-bar/spinner and ETA rendering remain
-  unimplemented and unprobed. The `--style` help text uses the reference
-  description of interactive elements.
+  covers colors, compact labels, and warning colors.
+- Interactive progress renders on stderr for `full` and `nocolor` when stderr
+  is a TTY, and is hidden for `basic`, `color`, `none`, and non-TTY stderr.
+  Explicit `full`/`nocolor` still render progress when stdout is a pipe, while
+  `auto`/unset on a stdout pipe or `--output inherit` resolves to `basic` and
+  hides progress. The templates, braille spinner cycle with 80 ms steady
+  ticks, `max(0, width - 48)`-cell `█`/`░` bar, `Benchmark N: <name>` headers,
+  green estimate and colored headers for `full`, plain text for `nocolor`,
+  `HH:MM:SS`/`Nd HH:MM:SS` ETA and elapsed format, 16-slot ETA estimator,
+  phase messages, terminal-width wrapping, and clear sequences follow the
+  reference. Progress clears before reports, warnings, exports, and error
+  lines on success and failure, and the SIGALRM timer and signal handler are
+  disarmed and restored when progress finishes or aborts. Evidence:
+  `progress_full_stderr_tty_w80`, `progress_full_stderr_tty_w60`,
+  `progress_nocolor_stderr_tty_w80`, `progress_auto_both_tty_w80`,
+  `progress_basic_stderr_tty_hidden`,
+  `progress_warmup_prepare_stderr_tty_w80`, `progress_shell_stderr_tty_w80`,
+  `progress_two_commands_stderr_tty_w80`, and
+  `progress_failure_stderr_tty_w80` match the reference under the progress
+  stream normalization rule; ten reference and ten candidate repetitions per
+  probe produced zero variants. Tests: `test/test_progress.f90`,
+  `test/cli_tests.sh` PTY progress block, and the nine probes. Exceptions:
+  live ETA, elapsed, and estimate numeric values and spinner tick timing or
+  frame count depend on scheduling and are normalized in probes; live mid-run
+  resize is not probed; Windows spinner and console behavior are a platform
+  exception. The full-style `Error:` prefix color difference observed in the
+  increment 8 audit remains a tracked follow-up (owner: implementation;
+  unprobed; separate follow-up).
 - Automatic report units match. Hyperfart selects report units from the metric
   mean (using the first command's mean for compared rows when present and
   nonzero) for time `ns`/`µs`/`ms`/`s`/`min`/`h`, memory
@@ -892,9 +925,11 @@ with cache and branch counters rejected pre-run) is source-derived and
 compile/test-covered on macOS CI; macOS reference behavior is not measured.
 Permission-denied counter collection is not probed; the measured Linux x86_64
 host has `perf_event_paranoid = 2`, where all five counters were available in
-direct mode. Interactive terminal output is a tracked limit: `--style`
-parsing, selection, colors, report table, and compact layout follow the
-reference, while animated progress-bar/spinner and ETA rendering remain
-unimplemented and unprobed. The `--style` help text uses the reference
-description of interactive elements. See `docs/hyperfine-parity-plan.md` for
-the platform and instrument limits.
+direct mode. Interactive progress follows the reference on Unix TTYs;
+Windows spinner and console behavior remain a platform exception, and live
+mid-run terminal resize is not probed. The timing-dependent spinner tick
+timing or frame count and live ETA, elapsed, and estimate values are normalized
+in the progress probes. The full-style `Error:` prefix color difference
+observed in the increment 8 audit is a tracked follow-up with owner
+implementation and no probe. See `docs/hyperfine-parity-plan.md` for the
+platform and instrument limits.

@@ -111,10 +111,39 @@ the compact layout: metric labels carry the unit in brackets (`Wall Time
 with tighter column spacing. A count unit is omitted from value cells in both
 layouts.
 
-Tracked limit: `--style` parsing, selection, colors, report table, and compact
-layout follow the reference, while animated progress-bar/spinner and ETA
-rendering remain unimplemented and unprobed. The `--style` help text uses the
-reference description of interactive elements.
+Interactive progress is drawn on stderr when the effective style is `full` or
+`nocolor` and stderr is a TTY. `basic`, `color`, and `none` draw no progress,
+and non-TTY stderr draws no progress. Explicit `full` and `nocolor` still draw
+progress when stdout is not a TTY; `auto` and an unset style resolve to `basic`
+when stdout is not a TTY or any command output policy is `inherit`, which
+hides progress.
+
+The default template is `" {spinner} {msg:<30} {wide_bar} ETA {eta_precise} "`
+and the initial template is `" {spinner} Initial run: {elapsed:<17} {wide_bar}
+ETA {eta_precise} "`. The spinner cycles through the ten braille glyphs
+`⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏` on 80 ms steady ticks. The wide bar uses
+`max(0, terminal_width - 48)` cells, with `floor(fraction * bar_width)` cells
+drawn as `█` and the remainder as `░`; terminal width zero falls back to 80
+columns, and the width is queried for each draw. ETA and elapsed values use
+`HH:MM:SS`, or `Nd HH:MM:SS` for durations of a day or more. The ETA estimator
+is a 16-slot rolling average of step durations updated on position draws.
+
+Warmup and benchmark bars carry the `Benchmark N: <display name>` header, bold
+for `Benchmark N` and bold white for the display name in `full`, and plain text
+in `nocolor`. The calibration bar has no header and shows `Measuring shell
+spawning time`. Warmup shows `Performing warmup runs`, the initial preparation
+phase shows `Running preparation command`, the initial run shows `Initial run`
+with the elapsed time, and subsequent states show `Current estimate: <value>`
+with the primary metric value in the report unit; the estimate is green in
+`full` and plain in `nocolor`.
+
+Each draw clears the previous logical rows using `\r\x1b[2K` for one row and
+the cursor-up, clear-line, cursor-down sequence for wrapped rows, where the
+row count sums `ceil(display_width(line) / terminal_width)` over the header
+and template lines. Progress is cleared before reports, warnings, exports, and
+error messages on both success and failure, with no residual progress text.
+Live ETA, elapsed, and estimate values and spinner tick timing or frame counts
+depend on scheduling; the differential probes normalize those values.
 
 ## Export
 

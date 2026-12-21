@@ -4404,6 +4404,336 @@ else
     fail "pty compact and wide layouts and style color selection"
 fi
 
+# Increment 8: deterministic PTY progress rendering, phases, widths, and cleanup.
+if python3 - "$BIN_ABS" <<'PY'
+import fcntl
+import os
+import pty
+import select
+import struct
+import subprocess
+import sys
+import termios
+import time
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+binary = sys.argv[1]
+root = Path(binary).resolve().parent.parent
+test_dir = root / 'test'
+if not (test_dir / 'differential_hyperfine.py').is_file():
+    test_dir = Path.cwd() / 'test'
+sys.path.insert(0, str(test_dir))
+import differential_hyperfine as dh
+
+ESC = '\x1b'
+
+
+def check(name, condition, detail=''):
+    if not condition:
+        raise SystemExit('%s failed %s' % (name, detail))
+
+
+def run_case(args, width=80, stderr_tty=True, stdout_tty=False, term='xterm-256color',
+             extra_env=None, timeout=25.0):
+    master_fds = []
+    slaves = {}
+    if stdout_tty:
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ,
+                    struct.pack('HHHH', 24, width, 0, 0))
+        master_fds.append((master, 'stdout'))
+        slaves['stdout'] = slave
+    if stderr_tty:
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ,
+                    struct.pack('HHHH', 24, width, 0, 0))
+        master_fds.append((master, 'stderr'))
+        slaves['stderr'] = slave
+    env = {
+        'PATH': os.environ.get('PATH', '/usr/bin:/bin'),
+        'HOME': os.environ.get('HOME', '/tmp'),
+        'TMPDIR': '/tmp',
+        'TERM': term,
+        'LANG': 'C',
+        'LC_ALL': 'C',
+        'TZ': 'UTC',
+    }
+    for key, value in (extra_env or {}).items():
+        if value is None:
+            env.pop(key, None)
+        else:
+            env[key] = value
+    proc = subprocess.Popen(
+        [binary] + args, stdin=subprocess.DEVNULL,
+        stdout=slaves.get('stdout') if stdout_tty else subprocess.PIPE,
+        stderr=slaves.get('stderr') if stderr_tty else subprocess.PIPE,
+        env=env, start_new_session=True)
+    for slave in slaves.values():
+        os.close(slave)
+    read_fds = dict(master_fds)
+    if not stdout_tty:
+        read_fds[proc.stdout.fileno()] = 'stdout'
+    if not stderr_tty:
+        read_fds[proc.stderr.fileno()] = 'stderr'
+    buffers = {'stdout': bytearray(), 'stderr': bytearray()}
+    closed = set()
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        watched = [fd for fd in read_fds if fd not in closed]
+        if not watched:
+            break
+        ready, _, _ = select.select(watched, [], [], 0.05)
+        for fd in ready:
+            try:
+                data = os.read(fd, 4096)
+            except OSError:
+                data = b''
+            if not data:
+                closed.add(fd)
+                continue
+            buffers[read_fds[fd]].extend(data)
+        if proc.poll() is not None and all(
+                not select.select([fd], [], [], 0)[0]
+                for fd in read_fds if fd not in closed):
+            break
+    if proc.poll() is None:
+        proc.kill()
+    proc.wait()
+    for master, _name in master_fds:
+        os.close(master)
+    for stream in (proc.stdout, proc.stderr):
+        if stream is not None:
+            stream.close()
+    return (proc.returncode, bytes(buffers['stdout']), bytes(buffers['stderr']))
+
+
+def norm_progress(raw, width):
+    text = raw.decode('utf-8', 'replace').replace('\r\n', '\n')
+    normalized, issues = dh.normalize_progress_stream(text, width)
+    check('progress normalization validation', not issues, issues)
+    second, issues2 = dh.normalize_progress_stream(normalized, width)
+    check('progress normalization idempotence', second == normalized and not issues2,
+          (normalized, second, issues2))
+    return normalized
+
+
+def bar(cells, filled):
+    return '█' * filled + '░' * (cells - filled)
+
+
+def header(number, name, color):
+    if color:
+        return (ESC + '[1mBenchmark %d' % number + ESC + '[0m: ' +
+                ESC + '[1;37m' + name + ESC + '[0m')
+    return 'Benchmark %d: %s' % (number, name)
+
+
+def field_initial():
+    return 'Initial run: <elapsed>'.ljust(30)
+
+
+def field_estimate(color):
+    if color:
+        content = 'Current estimate: ' + ESC + '[32m<est> ms' + ESC + '[0m'
+    else:
+        content = 'Current estimate: <est> ms'
+    return content + ' ' * 4
+
+
+def pline(field, cells, filled):
+    return ' S ' + field + ' ' + bar(cells, filled) + ' ETA <eta~~~> '
+
+
+def pframe(head, line):
+    return (head + '\n' + line) if head else line
+
+
+def frame_rows(head, line, width):
+    effective = 80 if width <= 0 else width
+
+    def rows(text):
+        if text == '':
+            return 1
+        w = dh.progress_display_width(text)
+        return (w + effective - 1) // effective if w > 0 else 0
+
+    return rows(head) + rows(line)
+
+
+def clear(rows):
+    return dh.progress_clear_sequence(rows)
+
+
+def expected_simple(width, color):
+    cells = max(0, (80 if width <= 0 else width) - 48)
+    head = header(1, 'sleep 0.25', color)
+    initial = pframe(head, pline(field_initial(), cells, 0))
+    estimate0 = pframe(head, pline(field_estimate(color), cells, 0))
+    half = cells // 2
+    estimate_half = pframe(head, pline(field_estimate(color), cells, half))
+    frames = [initial, estimate0]
+    if estimate_half != estimate0:
+        frames.append(estimate_half)
+    rows = frame_rows(head, pline(field_initial(), cells, 0), width)
+    output = frames[0]
+    for frame in frames[1:]:
+        output += clear(rows) + frame
+    output += clear(rows)
+    return output
+
+
+def expect_normalized(name, raw, width, expected):
+    normalized = norm_progress(raw, width)
+    check(name, normalized == expected, (normalized, expected))
+
+
+# Full and nocolor progress on an 80-column stderr TTY with stdout pipe.
+rc, out, err = run_case(['--style', 'full', '-r', '2', '-w', '0', 'sleep 0.25'],
+                        width=80, stderr_tty=True, stdout_tty=False)
+check('full stderr progress exit', rc == 0, rc)
+full_expected = expected_simple(80, True)
+expect_normalized('full stderr progress normalized', err, 80, full_expected)
+check('full stderr progress ANSI',
+      ESC + '[1mBenchmark 1' in full_expected and ESC + '[1;37msleep 0.25' in full_expected
+      and ESC + '[32m' in full_expected)
+check('full stderr progress leaves no raw trailing residue',
+      not err.decode('utf-8', 'replace').endswith('ETA 00:00:00 '))
+
+rc, out, err = run_case(['--style', 'nocolor', '-r', '2', '-w', '0', 'sleep 0.25'],
+                        width=80, stderr_tty=True, stdout_tty=False)
+check('nocolor stderr progress exit', rc == 0, rc)
+nocolor_expected = expected_simple(80, False)
+expect_normalized('nocolor stderr progress normalized', err, 80, nocolor_expected)
+check('nocolor stderr progress has no color ANSI',
+      not any(code in nocolor_expected for code in
+              (ESC + '[32m', ESC + '[1m', ESC + '[1;37m', ESC + '[0m')))
+
+# Hidden progress for basic/color/none, stderr pipe, and auto with stdout pipe.
+for style in ('basic', 'color', 'none'):
+    rc, out, err = run_case(['--style', style, '-r', '1', '-w', '0', 'sleep 0.05'],
+                            width=80, stderr_tty=True, stdout_tty=False)
+    check('hidden progress style ' + style, rc == 0 and err == b'', (rc, err))
+rc, out, err = run_case(['--style', 'full', '-r', '1', '-w', '0', 'sleep 0.05'],
+                        width=80, stderr_tty=False, stdout_tty=False)
+check('hidden progress stderr pipe', rc == 0 and err == b'', (rc, err))
+rc, out, err = run_case(['-r', '2', '-w', '0', 'sleep 0.25'],
+                        width=80, stderr_tty=True, stdout_tty=False)
+check('auto stdout pipe stderr tty hidden', rc == 0 and err == b'', (rc, err))
+
+# Auto and default style with both streams on TTYs.
+rc, out, err = run_case(['-r', '2', '-w', '0', 'sleep 0.25'],
+                        width=80, stderr_tty=True, stdout_tty=True)
+check('default both tty exit', rc == 0, rc)
+check('default both tty stdout color', ESC.encode() + b'[' in out, out[:200])
+expect_normalized('default both tty progress', err, 80, full_expected)
+rc, out, err = run_case(['--style', 'auto', '-r', '2', '-w', '0', 'sleep 0.25'],
+                        width=80, stderr_tty=True, stdout_tty=True)
+check('auto both tty exit', rc == 0, rc)
+expect_normalized('auto both tty progress', err, 80, full_expected)
+plain_expected = expected_simple(80, False)
+rc, out, err = run_case(['-r', '2', '-w', '0', 'sleep 0.25'],
+                        width=80, stderr_tty=True, stdout_tty=True, term='dumb')
+check('TERM dumb both tty exit', rc == 0, rc)
+expect_normalized('TERM dumb both tty progress', err, 80, plain_expected)
+rc, out, err = run_case(['-r', '2', '-w', '0', 'sleep 0.25'],
+                        width=80, stderr_tty=True, stdout_tty=True,
+                        extra_env={'NO_COLOR': '1'})
+check('NO_COLOR both tty exit', rc == 0, rc)
+expect_normalized('NO_COLOR both tty progress', err, 80, plain_expected)
+
+# Terminal widths, bar sizes, wrapping row counts, and clear sequences.
+for width in (60, 80, 48, 47, 20):
+    rc, out, err = run_case(['--style', 'full', '-r', '2', '-w', '0', 'sleep 0.25'],
+                            width=width, stderr_tty=True, stdout_tty=False)
+    check('width %d exit' % width, rc == 0, rc)
+    expected = expected_simple(width, True)
+    expect_normalized('width %d progress normalized' % width, err, width, expected)
+    cells = max(0, width - 48)
+    if cells == 0:
+        check('width %d has no bar glyphs' % width,
+              '█' not in expected and '░' not in expected, expected)
+    else:
+        check('width %d bar cells' % width,
+              expected.count('░') >= cells and expected.count('█') >= cells // 2,
+              (cells, expected.count('█'), expected.count('░')))
+    if width == 47:
+        check('width 47 clear sequence', clear(3) in expected, clear(3))
+    if width == 20:
+        check('width 20 clear sequence', clear(5) in expected, clear(5))
+
+# Shell calibration message and clear before the benchmark bar.
+rc, out, err = run_case(['--style', 'full', '-S', '-r', '2', '-w', '0', 'sleep 0.25'],
+                        width=80, stderr_tty=True, stdout_tty=False, timeout=25.0)
+check('shell progress exit', rc == 0, rc)
+calibration_line = pline('Measuring shell spawning time'.ljust(30), 32, 0)
+shell_expected = calibration_line + clear(1) + full_expected
+expect_normalized('shell progress normalized', err, 80, shell_expected)
+
+# Warmup and prepare phase messages.
+rc, out, err = run_case(
+    ['--style', 'full', '--prepare', 'sleep 0.25', '--conclude', 'sleep 0.25',
+     '-w', '2', '-r', '2', 'sleep 0.25'],
+    width=80, stderr_tty=True, stdout_tty=False, timeout=30.0)
+check('warmup prepare progress exit', rc == 0, rc)
+head = header(1, 'sleep 0.25', True)
+warm0 = pframe(head, pline('Performing warmup runs'.ljust(30), 32, 0))
+warm16 = pframe(head, pline('Performing warmup runs'.ljust(30), 32, 16))
+prep0 = pframe(head, pline('Running preparation command'.ljust(30), 32, 0))
+initial = pframe(head, pline(field_initial(), 32, 0))
+estimate0 = pframe(head, pline(field_estimate(True), 32, 0))
+estimate16 = pframe(head, pline(field_estimate(True), 32, 16))
+warm_frames = [warm0, warm16, prep0, initial, estimate0, estimate16]
+warm_expected = warm_frames[0]
+for frame in warm_frames[1:]:
+    warm_expected += clear(2) + frame
+warm_expected += clear(2)
+expect_normalized('warmup prepare progress normalized', err, 80, warm_expected)
+
+# Two-command headers and per-command clear.
+rc, out, err = run_case(
+    ['--style', 'full', '-r', '1', '-w', '0', 'sleep 0.25', 'sleep 0.3'],
+    width=80, stderr_tty=True, stdout_tty=False, timeout=25.0)
+check('two-command progress exit', rc == 0, rc)
+head1 = header(1, 'sleep 0.25', True)
+head2 = header(2, 'sleep 0.3', True)
+two_frames = [
+    pframe(head1, pline(field_initial(), 32, 0)),
+    pframe(head1, pline(field_estimate(True), 32, 0)),
+    pframe(head2, pline(field_initial(), 32, 0)),
+    pframe(head2, pline(field_estimate(True), 32, 0)),
+]
+two_expected = two_frames[0]
+for frame in two_frames[1:]:
+    two_expected += clear(2) + frame
+two_expected += clear(2)
+expect_normalized('two-command progress normalized', err, 80, two_expected)
+
+# Failure clears progress before the plain error line and exits 1.
+rc, out, err = run_case(
+    ['--style', 'nocolor', '-r', '2', '-w', '0', 'sh -c "sleep 0.25; exit 1"'],
+    width=80, stderr_tty=True, stdout_tty=False)
+check('failure progress exit', rc == 1 and out == b'', (rc, out))
+fail_head = header(1, 'sh -c "sleep 0.25; exit 1"', False)
+fail_initial = pframe(fail_head, pline(field_initial(), 32, 0))
+fail_error = (
+    "Error: Command 'sh -c \"sleep 0.25; exit 1\"' terminated with non-zero exit "
+    "code 1 in the first benchmark run. Use the '-i'/'--ignore-failure' option if "
+    "you want to ignore this. Alternatively, use the '--show-output' option to debug "
+    "what went wrong.\n")
+fail_expected = fail_initial + clear(2) + fail_error
+expect_normalized('failure progress normalized', err, 80, fail_expected)
+check('failure progress plain error',
+      not any(code in fail_expected for code in
+              (ESC + '[32m', ESC + '[1m', ESC + '[1;37m', ESC + '[0m')))
+print('pty progress rendering ok')
+PY
+then
+    pass "pty progress rendering, phases, widths, and visibility"
+else
+    fail "pty progress rendering, phases, widths, and visibility"
+fi
+
 # Increment 6: statistics parity for precomputed medians and absent metrics.
 stats_dir="$tmpdir/increment6"
 mkdir -p "$stats_dir"

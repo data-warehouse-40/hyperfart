@@ -107,7 +107,7 @@ program hyperfart
                        run_prepared_command, release_command, terminate_process, &
                        get_process_environment, set_process_environment, &
                        unset_process_environment, platform_kind, &
-                       stdout_is_tty, stdout_width
+                       stdout_is_tty, stdout_width, stderr_is_tty
   use statistics_mod, only: mean, median, sample_stddev, minimum_value, maximum_value, &
                             mean_ci95, cohens_d
   use outliers_mod, only: count_outliers, is_initial_outlier
@@ -120,10 +120,16 @@ program hyperfart
                         warning_ignored_failure_message, &
                         warning_initial_outlier_message, format_warning_line, &
                         should_warn_fast_shell, should_warn_ignored_failure, &
-                        compact_width_threshold
+                        compact_width_threshold, format_display_value
   use export_mod, only: write_json_export, write_csv_export, write_markdown_export, &
                         write_asciidoc_export, write_orgmode_export, &
                         create_export_file, current_epoch
+  use progress_mod, only: progress_style_visible, progress_configure, &
+                          progress_start_bar, progress_set_header, &
+                          progress_set_initial_template, &
+                          progress_finish_initial, progress_set_estimate, &
+                          progress_set_length, progress_inc, progress_finish_clear, &
+                          progress_abort, progress_is_active
   implicit none
 
   type :: saved_env_t
@@ -173,8 +179,8 @@ program hyperfart
   integer :: ignored_failures, primary_metric
   integer :: style_option, width_value
   logical :: style_enabled, color_enabled, warning_color_enabled, compact_report
-  logical :: stdout_tty, width_ok, any_inherit_output, term_present, no_color_present
-  logical :: clicolor_present, clicolor_force_present
+  logical :: stdout_tty, stderr_tty, width_ok, any_inherit_output, term_present
+  logical :: no_color_present, clicolor_present, clicolor_force_present
   character(len=:), allocatable :: term_value, no_color_value
   character(len=:), allocatable :: clicolor_value, clicolor_force_value
 
@@ -234,6 +240,9 @@ program hyperfart
   warning_color_enabled = warning_colors_enabled(style_option, stdout_tty, &
        clicolor_present, clicolor_value, clicolor_force_present, &
        clicolor_force_value, no_color_present)
+  stderr_tty = stderr_is_tty()
+  call progress_configure(progress_style_visible(style_option, stderr_tty), &
+       color_enabled)
 
   if (.not. opts%shell_mode .and. .not. opts%shell_explicit .and. &
       .not. opts%debug_mode) then
@@ -482,6 +491,10 @@ contains
     character(len=:), allocatable :: message
     real(real64) :: step_wall
 
+    if (cmd_opts%warmup > 0) then
+       call progress_start_bar(int(cmd_opts%warmup, int64), 'Performing warmup runs')
+       call progress_set_header(cmd_idx, cmd_opts%commands(cmd_idx)%display_text)
+    end if
     do run_index = 1, cmd_opts%warmup
        call set_iteration(run_index - 1, .true.)
        if (has_prepare_in) then
@@ -513,7 +526,9 @@ contains
                   when_phase_warmup, run_index - 1)
           end if
        end if
+       call progress_inc(1_int64)
     end do
+    if (cmd_opts%warmup > 0) call progress_finish_clear()
   end subroutine run_warmup_phase
 
   subroutine measure_initial_run(cmd_opts, cmd_idx, has_prepare_in, has_conclude_in, &
@@ -535,12 +550,19 @@ contains
     integer(int64), intent(out) :: initial_counters_out(5)
     logical, intent(out) :: initial_counter_present_out(5)
     integer, intent(out) :: initial_stored_code_out, ignored_failures_out
-    real(real64) :: prep_wall, conclusion_wall, t_start, t_end
-    integer :: spawn_status, child_exit_code
+    real(real64) :: prep_wall, conclusion_wall, t_start, t_end, primary_value
+    integer :: spawn_status, child_exit_code, counter_slot
     logical :: clock_ok, child_valid, child_signaled, initial_accepted_failure, check_ok
-    character(len=:), allocatable :: message, check_message
+    character(len=:), allocatable :: message, check_message, estimate_text
     logical :: initial_present(metric_count)
 
+    if (has_prepare_in) then
+       call progress_start_bar(int(cmd_opts%min_runs, int64), &
+            'Running preparation command')
+    else
+       call progress_start_bar(int(cmd_opts%min_runs, int64), 'Initial run')
+    end if
+    call progress_set_header(cmd_idx, cmd_opts%commands(cmd_idx)%display_text)
     call set_iteration(0, .false.)
     if (has_prepare_in) then
        if (cmd_opts%debug_mode) then
@@ -556,6 +578,7 @@ contains
        prep_overhead_out = 0.0_real64
     end if
 
+    call progress_set_initial_template()
     initial_counters_out = 0_int64
     initial_counter_present_out = .false.
     if (cmd_opts%debug_mode) then
@@ -604,6 +627,33 @@ contains
          cmd_opts%commands(cmd_idx)%text, cmd_opts%skip_unavailable_metrics, &
          check_ok, check_message)
     if (.not. check_ok) call exit_with_error(check_message, 1)
+    if (progress_is_active()) then
+       select case (cmd_opts%metric_selection(1)%metric)
+       case (metric_wall_clock)
+          primary_value = initial_wall_out
+       case (metric_cpu)
+          primary_value = initial_user_out + initial_system_out
+       case (metric_user)
+          primary_value = initial_user_out
+       case (metric_system)
+          primary_value = initial_system_out
+       case (metric_memory_peak_resident)
+          primary_value = initial_rss_out
+       case default
+          counter_slot = cmd_opts%metric_selection(1)%metric - metric_cpu_cycles + 1
+          if (counter_slot >= 1 .and. counter_slot <= 5) then
+             if (initial_counter_present_out(counter_slot)) then
+                primary_value = real(initial_counters_out(counter_slot), real64)
+             else
+                primary_value = 0.0_real64
+             end if
+          else
+             primary_value = 0.0_real64
+          end if
+       end select
+       estimate_text = format_display_value(cmd_opts%metric_selection(1), primary_value)
+       call progress_finish_initial(estimate_text)
+    end if
 
     if (has_conclude_in) then
        if (cmd_opts%debug_mode) then
@@ -652,10 +702,12 @@ contains
     integer, allocatable, intent(inout) :: run_exit_codes_out(:)
     integer(int64) :: run_counters(5), runs_in_min_time, selected_count_i64
     logical :: run_counter_present(5), run_present(metric_count), clock_ok, check_ok
-    character(len=:), allocatable :: check_message, message
+    character(len=:), allocatable :: check_message, message, estimate_text
     real(real64) :: min_time_ratio, t_start, t_end, step_wall
     real(real64) :: run_wall, run_user, run_system, run_cpu, run_rss
+    real(real64) :: primary_total, primary_mean
     integer :: counter_index, run_index, spawn_status, child_exit_code, stored_code
+    integer :: primary_metric_local
     logical :: child_valid, child_signaled, accepted_failure
 
     min_time_ratio = cmd_opts%min_benchmarking_time / &
@@ -664,6 +716,7 @@ contains
     selected_count_i64 = max(runs_in_min_time, cmd_opts%min_runs)
     if (cmd_opts%max_runs_set) selected_count_i64 = min(selected_count_i64, cmd_opts%max_runs)
     selected_count_out = int(selected_count_i64)
+    call progress_set_length(int(selected_count_out, int64))
 
     allocate(run_metric_samples_out(max(selected_count_out, 1), metric_count))
     allocate(run_counter_samples_out(max(selected_count_out, 1), 5))
@@ -693,8 +746,16 @@ contains
     run_metric_present_out(1, 1:metric_memory_peak_resident) = .true.
     run_metric_present_out(1, metric_cpu_cycles:metric_branch_misses) = &
          initial_counter_present(1:5)
+    primary_metric_local = cmd_opts%metric_selection(1)%metric
+    primary_total = run_metric_samples_out(1, primary_metric_local)
+    call progress_inc(1_int64)
 
     do run_index = 2, selected_count_out
+       if (progress_is_active()) then
+          primary_mean = primary_total / real(run_index - 1, real64)
+          estimate_text = format_display_value(cmd_opts%metric_selection(1), primary_mean)
+          call progress_set_estimate(estimate_text)
+       end if
        call set_iteration(run_index - 1, .false.)
        if (has_prepare_in) then
           if (cmd_opts%debug_mode) then
@@ -769,6 +830,8 @@ contains
             cmd_opts%commands(cmd_idx)%text, cmd_opts%skip_unavailable_metrics, &
             check_ok, check_message)
        if (.not. check_ok) call exit_with_error(check_message, 1)
+       primary_total = primary_total + run_metric_samples_out(run_index, primary_metric_local)
+       call progress_inc(1_int64)
        if (has_conclude_in) then
           if (cmd_opts%debug_mode) then
              call run_mock_command(cmd_opts%commands(cmd_idx)%conclude_text, step_wall)
@@ -779,6 +842,7 @@ contains
           end if
        end if
     end do
+    call progress_finish_clear()
     call restore_iteration(saved_iteration, iteration_present)
   end subroutine collect_run_samples
 
@@ -1379,6 +1443,8 @@ contains
     if (calibration_status /= 0) then
        call fail_calibration(shell_argv)
     end if
+    call progress_start_bar(int(calibration_runs, int64), &
+         'Measuring shell spawning time')
     sum_time = 0.0_real64
     sum_user = 0.0_real64
     sum_system = 0.0_real64
@@ -1402,7 +1468,9 @@ contains
        sum_time = sum_time + (t1 - t0)
        sum_user = sum_user + cal_user
        sum_system = sum_system + cal_system
+       call progress_inc(1_int64)
     end do
+    call progress_finish_clear()
     call release_command(calibration_command)
     startup = sum_time / real(calibration_runs, real64)
     startup_user = sum_user / real(calibration_runs, real64)
@@ -1456,6 +1524,7 @@ contains
     character(len=*), intent(in) :: err_message
     integer, intent(in) :: code
 
+    call progress_abort()
     write(error_unit, '(A)') 'Error: ' // err_message
     flush(error_unit)
     flush(output_unit)
@@ -1465,6 +1534,7 @@ contains
   subroutine exit_with_parse_error(err_message)
     character(len=*), intent(in) :: err_message
 
+    call progress_abort()
     write(error_unit, '(A)') err_message
     flush(error_unit)
     flush(output_unit)
