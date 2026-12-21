@@ -12,14 +12,15 @@ contains
 end module test_posix_alarm_mod
 
 program test_posix
-  use, intrinsic :: iso_c_binding, only: c_int, c_funptr, c_funloc, c_null_funptr
+  use, intrinsic :: iso_c_binding, only: c_int, c_char, c_funptr, c_funloc, &
+                                       c_null_funptr, c_null_char
   use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit, error_unit
   use tokenizer_mod, only: string_t, tokenize
   use posix_mod, only: monotonic_seconds, spawn_command, decode_wait_status, &
                        prepared_command_t, prepare_command, run_prepared_command, &
                        release_command, get_process_environment, &
                        set_process_environment, unset_process_environment, &
-                       path_exists, current_errno, errno_text
+                       path_exists, current_errno, errno_text, to_c_string
   use test_posix_alarm_mod, only: alarm_count, alarm_handler
   implicit none
 
@@ -38,8 +39,9 @@ program test_posix
   logical :: fd_before(0:1023), fds_unchanged, restore_present
   integer(c_int) :: rc_sigint
   type(c_funptr) :: previous_handler
-  character(len=:), allocatable :: message, env_value, long_value
+  character(len=:), allocatable :: message, env_value, long_value, c_text
   character(len=:), allocatable :: input_path, output_path, file_text, restore_value
+  character(kind=c_char), allocatable :: c_buffer(:)
   character(len=64) :: env_name
   type(string_t), allocatable :: tokens(:)
   type(prepared_command_t) :: prepared, prepared_second
@@ -116,6 +118,16 @@ program test_posix
   call check_true(errno_text(2) == 'No such file or directory', &
                   'errno_text ENOENT text')
   call check_true(.not. path_exists(''), 'path_exists rejects empty path')
+
+  call check_c_string('', 'c-string: empty')
+  call check_c_string('plain', 'c-string: plain')
+  call check_c_string('one two', 'c-string: internal spaces')
+  call check_c_string('tab' // achar(9) // 'punct ,;=+-_/!?', 'c-string: tab and punctuation')
+  call check_c_string(char(128) // char(200) // char(255), 'c-string: high bytes')
+  call check_c_string('trail   ', 'c-string: trailing spaces preserved')
+  c_text = repeat('long value 0123456789 ', 200)
+  call check_true(len(c_text) > 4096, 'c-string: long input length at least 4096')
+  call check_c_string(c_text, 'c-string: long string exact bytes')
 
   t1 = monotonic_seconds(ok)
   call check_true(ok, 'monotonic_seconds reports success')
@@ -303,6 +315,18 @@ program test_posix
   call check_true(env_present, 'environment long present after set')
   call check_int(len(env_value), len(long_value), 'environment long exact length')
   call check_true(env_value == long_value, 'environment long exact value')
+  call set_process_environment('HYPERFART_POSIX_ENV_TEST_14', long_value, env_status)
+  call check_int(env_status, 0, 'environment long expected set status 0')
+  call tokenize('sh -c ''test "$HYPERFART_POSIX_ENV_TEST_13" = "$HYPERFART_POSIX_ENV_TEST_14"''', &
+                tokens, spawn_status, message)
+  call check_int(spawn_status, 0, 'environment long spawn: tokenize')
+  call prepare_command(tokens, prepared, spawn_status, message)
+  call check_int(spawn_status, 0, 'environment long spawn: prepare')
+  call run_prepared_command(prepared, spawn_status, message)
+  call check_int(spawn_status, 0, 'environment long spawn: child sees exact value')
+  call release_command(prepared)
+  call unset_process_environment('HYPERFART_POSIX_ENV_TEST_14', env_status)
+  call check_int(env_status, 0, 'environment long expected unset status 0')
   call unset_process_environment('HYPERFART_POSIX_ENV_TEST_13', env_status)
   call check_int(env_status, 0, 'environment long unset final status 0')
   call get_process_environment('HYPERFART_POSIX_ENV_TEST_13', env_value, env_present)
@@ -511,6 +535,27 @@ contains
     open(newunit=unit_number, file=path, status='old', iostat=ios)
     if (ios == 0) close(unit_number, status='delete', iostat=ios)
   end subroutine remove_path
+
+  subroutine check_c_string(text, label)
+    character(len=*), intent(in) :: text, label
+    integer :: i, n
+    logical :: bytes_match, null_only_at_end
+
+    call to_c_string(text, c_buffer)
+    n = len(text)
+    bytes_match = allocated(c_buffer)
+    if (bytes_match) bytes_match = size(c_buffer) == n + 1
+    null_only_at_end = .false.
+    if (bytes_match) then
+       null_only_at_end = c_buffer(n + 1) == c_null_char
+       do i = 1, n
+          if (c_buffer(i) /= text(i:i)) bytes_match = .false.
+          if (c_buffer(i) == c_null_char) null_only_at_end = .false.
+       end do
+    end if
+    call check_true(bytes_match, label // ': exact length and bytes')
+    call check_true(null_only_at_end, label // ': null only at final element')
+  end subroutine check_c_string
 
   subroutine check_int(actual, expected, label)
     integer, intent(in) :: actual, expected
