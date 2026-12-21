@@ -998,3 +998,208 @@ Remaining follow-ups after this change (not implemented here):
 - Remaining tracked proposals: progress-bar/spinner/ETA implementation, CI
   policy items (merge/ledger CI enforcement and scheduled/manual differential
   refresh), and platform exceptions.
+
+### Shell-mode tool-only CPU separation methodology
+
+The increment 7 measurement ran on branch `measure/shell-cpu-separation` from
+`main` at `8f4fb1d90040b1cbb4a5b9fdbc5e21beeaef4c37`. It added
+`bench/shell-cpu-separation-linux-x86_64.py`, generated
+`bench/shell-cpu-separation-linux-x86_64.json`, and updated this document and
+`docs/hyperfine-parity-plan.md`. No production source, existing `bench/`
+script or artifact, `Makefile`, CI workflow, test, or `STATE.md` changed.
+
+The script compares the candidate `bin/hyperfart` (390,088 bytes, sha256
+`aba5c16f011be749ece02b67e94c6e3bf61636d46684d383cb7294523b6f1ff8`)
+with the pinned reference `/tmp/hf-ref-impl/target/release/hyperfine`
+(1,390,536 bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+`hyperfine 2.0.0`, pin `c5161524980522320c7d3425e714cc0965a869a5`) on two
+shell workloads: `shell_true_r20` (`-S --warmup 0 --runs 20 true`) and
+`shell_sleep005_r10` (`-S --warmup 0 --runs 10 'sleep 0.05'`). For both tools
+the script prepends `--style none --metrics
+time_wall_clock,time_cpu,time_user,time_system,memory_peak_resident` and
+appends `--export-csv <fresh temp path>`, matching the tool-overhead protocol
+argument construction. Both binaries accepted every measurement and perf
+invocation with exit status 0.
+
+The run used host `Linux 7.3.8-378.current x86_64`, glibc 2.44, AMD Ryzen 9
+9950X3D 16-Core Processor, 32 logical CPUs, `perf_event_paranoid = 2`, perf
+7.3.9, gfortran 15.2.1, and Python 3.14.11. The run recorded load averages
+0.32/0.23/0.60 at host capture, 0.37/0.25/0.60 before and after
+`shell_true_r20`, and 0.37/0.25/0.60 to 0.22/0.23/0.57 around
+`shell_sleep005_r10`. The run completed in 48.23 s with 20 alternating
+samples per workload and tool, no failures, no abort, and the temporary
+directory removed. A repeat 20-sample run to a temporary output exited 0 in
+48.26 s with no failures or abort, all three controls passing, H1-H3 held,
+and every candidate and reference workload mean within one reported sample
+standard deviation of the committed run. The fixed workload commands recorded
+in the artifact are:
+
+```sh
+env -u LC_ALL LC_NUMERIC=C perf stat -j --no-inherit \
+  -e task-clock:u,cycles:u,instructions:u \
+  ./bin/hyperfart --style none \
+  --metrics time_wall_clock,time_cpu,time_user,time_system,memory_peak_resident \
+  -S --warmup 0 --runs 20 --export-csv <fresh-temp.csv> true
+
+env -u LC_ALL LC_NUMERIC=C perf stat -j --no-inherit \
+  -e task-clock:u,cycles:u,instructions:u \
+  ./bin/hyperfart --style none \
+  --metrics time_wall_clock,time_cpu,time_user,time_system,memory_peak_resident \
+  -S --warmup 0 --runs 10 --export-csv <fresh-temp.csv> 'sleep 0.05'
+
+python3 bench/shell-cpu-separation-linux-x86_64.py \
+  --samples 20 --output bench/shell-cpu-separation-linux-x86_64.json
+```
+
+The reference invocations use the same argv with the reference path.
+
+#### Instruments and environment control
+
+External total CPU comes from `os.posix_spawn` plus `os.wait4` rusage
+(`ru_utime + ru_stime`) with stdout and stderr on `/dev/null`. Parent tool CPU
+comes from `perf stat -j --no-inherit -e
+task-clock:u,cycles:u,instructions:u`; perf stderr is captured to a temporary
+file, only JSON lines are parsed, exactly the three expected events are
+required, `task-clock` `msec` is converted to seconds, and the invocation must
+exit 0. Non-JSON warning lines from hyperfart or the reference are recorded
+per perf invocation and do not count as parse failures; `shell_true_r20`
+recorded 11 distinct warning lines and `shell_sleep005_r10` recorded none.
+Derived child CPU is `external wait4 total CPU - parent perf task-clock` per
+sample, computed across two separate invocations and left unclamped. The
+artifact labels it as an estimate that includes shell and child CPU plus
+any `wait4`-versus-`task-clock` accounting mismatch and timer granularity, with
+CSV export work inside parent tool CPU.
+
+The measured environment removes `LC_ALL` when present and sets
+`LC_NUMERIC=C`; `LANG` and the other locale variables stay inherited. The
+original locale was `LANG=en_DK.utf8` and `LC_NUMERIC=da_DK.utf8` with `LC_ALL`
+absent; the effective locale was `LC_NUMERIC=C` with `LC_ALL` absent. The
+locale control measured five repetitions of a sequential batch of 70 direct
+`/bin/sh` spawns (50 `-c ''` plus 20 `-c true`) per mode: inherited locale
+0.034625 ± 0.000275 s, `LC_NUMERIC=C` alone 0.034590 ± 0.000395 s, and
+`LC_ALL=C` 0.025155 ± 0.000193 s. The `LC_NUMERIC=C` mean is 0.999 times the
+inherited mean, while `LC_ALL=C` is 0.727 times the inherited mean. Setting
+`LC_ALL=C` would change child shell CPU and break comparability with the
+existing tool-overhead protocol; `LC_NUMERIC=C` fixes perf JSON decimal
+parsing without moving child shells into the faster C locale.
+
+#### Controls
+
+The busy-grandchild control ran a direct Python child that forks and waits
+for a 0.15 s busy grandchild (3 repetitions). External `wait4` CPU was
+0.156604 ± 0.000080 s while `perf stat --no-inherit` parent task-clock was
+0.006841 ± 0.000143 s, so external `wait4` includes the waited grandchild and
+parent-only task-clock stays small. The no-child debug control ran candidate
+`--debug-mode --runs 50 --style none 'sleep 0.001'` (3 repetitions): external
+`wait4` CPU was 0.000392 ± 0.000009 s, parent perf task-clock was 0.000448 ±
+0.000031 s, and the largest absolute difference was 0.0000797 s, below 1 ms.
+Both controls and the locale control passed; the artifact records their
+criteria and per-repetition values.
+
+#### Per-workload summaries
+
+Means are ± sample standard deviation (`n = 20`); brackets show `[min, max]`
+and `med` is the median. The artifact contains the same fields plus units.
+
+`shell_true_r20`:
+
+| Metric | Candidate | Reference |
+|---|---:|---:|
+| Wall time (s) | 0.036971 ± 0.000600 [0.035968, 0.038094], med 0.036793 | 0.038333 ± 0.000830 [0.037443, 0.040427], med 0.038211 |
+| External user CPU (s) | 0.028323 ± 0.001947 [0.025711, 0.032257], med 0.027964 | 0.029525 ± 0.002180 [0.024732, 0.032057], med 0.030038 |
+| External system CPU (s) | 0.008678 ± 0.001857 [0.004542, 0.011172], med 0.008762 | 0.009155 ± 0.002045 [0.005923, 0.013626], med 0.008654 |
+| External total CPU (s) | 0.037001 ± 0.000599 [0.036054, 0.038054], med 0.036812 | 0.038680 ± 0.000796 [0.037819, 0.040697], med 0.038576 |
+| Parent task-clock (s) | 0.002241 ± 0.000073 [0.002112, 0.002396], med 0.002251 | 0.003263 ± 0.000118 [0.003075, 0.003546], med 0.003247 |
+| Parent cycles | 3,512,269 ± 106,727 [3,368,566, 3,747,019], med 3,496,332.5 | 8,191,349 ± 230,715 [7,773,666, 8,647,231], med 8,216,160.5 |
+| Parent instructions | 5,977,260 ± 210,951 [5,550,876, 6,450,625], med 5,959,339 | 15,224,510 ± 21,849 [15,190,511, 15,263,834], med 15,221,850 |
+| Derived child CPU (s) | 0.034759 ± 0.000600 [0.033762, 0.035874], med 0.034608 | 0.035417 ± 0.000824 [0.034502, 0.037508], med 0.035329 |
+
+`shell_sleep005_r10`:
+
+| Metric | Candidate | Reference |
+|---|---:|---:|
+| Wall time (s) | 0.537635 ± 0.000913 [0.535754, 0.539704], med 0.537762 | 0.538653 ± 0.000750 [0.537572, 0.540514], med 0.538622 |
+| External user CPU (s) | 0.024967 ± 0.002382 [0.020489, 0.029000], med 0.024854 | 0.026055 ± 0.002189 [0.022426, 0.030189], med 0.026416 |
+| External system CPU (s) | 0.012091 ± 0.002046 [0.008505, 0.016032], med 0.011925 | 0.012278 ± 0.002268 [0.008310, 0.016149], med 0.012079 |
+| External total CPU (s) | 0.037057 ± 0.000887 [0.035251, 0.039085], med 0.037114 | 0.038333 ± 0.000722 [0.037294, 0.040122], med 0.038321 |
+| Parent task-clock (s) | 0.002339 ± 0.000147 [0.002011, 0.002632], med 0.002330 | 0.003340 ± 0.000149 [0.003112, 0.003616], med 0.003341 |
+| Parent cycles | 3,396,335 ± 216,312 [2,956,941, 3,739,429], med 3,426,022 | 7,792,234 ± 308,657 [7,360,445, 8,490,535], med 7,709,867 |
+| Parent instructions | 5,714,180 ± 264,983 [5,342,319, 6,288,920], med 5,665,517.5 | 13,105,401 ± 18,547 [13,072,383, 13,143,602], med 13,097,149 |
+| Derived child CPU (s) | 0.034719 ± 0.000917 [0.032813, 0.036662], med 0.034743 | 0.034993 ± 0.000707 [0.033918, 0.036506], med 0.034917 |
+
+#### Paired differences and hypotheses
+
+Paired differences are candidate minus reference per sample index (`n = 20`
+pairs); negative values mean the candidate is lower. Paired SD uses divisor
+`n - 1`, standard error is `paired_SD / sqrt(n)`, `t` is mean difference divided
+by standard error, and percent change divides the mean difference by the
+reference mean.
+
+| Workload | Metric | Mean difference | Paired SD | SE | t | Percent change |
+|---|---|---:|---:|---:|---:|---:|
+| `shell_true_r20` | Parent task-clock (s) | -0.001021490 | 0.000167385 | 0.000037428 | -27.29 | -31.31% |
+| `shell_true_r20` | Parent cycles | -4,679,079.7 | 287,772.3 | 64,347.9 | -72.72 | -57.12% |
+| `shell_true_r20` | Parent instructions | -9,247,249.8 | 211,127.5 | 47,209.5 | -195.88 | -60.74% |
+| `shell_true_r20` | External total CPU (s) | -0.001679350 | 0.000992336 | 0.000221893 | -7.57 | -4.34% |
+| `shell_true_r20` | Derived child CPU (s) | -0.000657860 | 0.000991845 | 0.000221783 | -2.97 | -1.86% |
+| `shell_sleep005_r10` | Parent task-clock (s) | -0.001001764 | 0.000193242 | 0.000043210 | -23.18 | -29.99% |
+| `shell_sleep005_r10` | Parent cycles | -4,395,899.2 | 362,738.3 | 81,110.8 | -54.20 | -56.41% |
+| `shell_sleep005_r10` | Parent instructions | -7,391,220.3 | 267,781.3 | 59,877.7 | -123.44 | -56.40% |
+| `shell_sleep005_r10` | External total CPU (s) | -0.001275950 | 0.001190767 | 0.000266264 | -4.79 | -3.33% |
+| `shell_sleep005_r10` | Derived child CPU (s) | -0.000274186 | 0.001143323 | 0.000255655 | -1.07 | -0.78% |
+
+Hypothesis outcomes under the artifact criteria:
+
+- **H1 held.** Candidate parent task-clock is lower on both workloads by
+  31.31% and 29.99% (paired t -27.29 and -23.18), and parent instructions are
+  lower by 60.74% and 56.40% (t -195.88 and -123.44). All four differences are
+  negative, exceed the paired sample standard deviation, and have `|t| > 2`;
+  the falsifier (difference within paired variance or opposite sign) is not
+  met. The pre-audit expectation was about 28-30% lower task-clock and 57-61%
+  lower instructions; the pre-charter audit measured 30.39% and 27.87% lower
+  task-clock and 61.41% and 57.35% lower instructions. The measured task-clock
+  means differ from the audit means by 0.018 ms on each binary for
+  `shell_true_r20` (0.27 and 0.15 audit sample standard deviations) and the
+  `shell_sleep005_r10` instruction difference from the audit is 0.48 and 0.75
+  audit sample standard deviations, under host load 0.37 against 0.15 in the
+  audit. The direction, margin over paired variance, and near-range values
+  hold.
+- **H2 held.** Derived child CPU is 93.94% and 91.56% of external total CPU
+  for candidate and reference on `shell_true_r20`, and 93.69% and 91.29% on
+  `shell_sleep005_r10`. All four child means are positive and exceed twice
+  their sample standard deviation. The candidate-minus-reference derived child
+  difference is -0.000658 s (t -2.97) on `shell_true_r20` and -0.000274 s
+  (t -1.07) on `shell_sleep005_r10`; both are smaller than the child CPU
+  magnitude and smaller than the parent task-clock differences (-0.001021 s
+  and -0.001002 s). The falsifier (derived child negative, dominated by noise,
+  or derived difference as large as the parent difference) is not met.
+- **H3 held.** Derived child CPU is at least 90% of external total CPU for
+  both tools and both workloads, and the external total does not agree with
+  parent task-clock within variance. The separated parent task-clock
+  difference is resolved on both workloads (H1), while the paired external
+  total differences are -4.34% (t -7.57) and -3.33% (t -4.79) and mix shell
+  child and parent effects. The falsifier (external total and parent
+  task-clock agree within variance, making child CPU negligible) is not met.
+
+#### Instrument limits and bounded comparison
+
+- External `wait4` CPU includes CPU used by waited shell and benchmark
+descendants, as the busy-grandchild control shows, so unseparated external CPU
+cannot attribute tool CPU.
+- Parent `perf stat --no-inherit` task-clock is parent-only user-space time,
+includes scheduling and syscall time, and excludes descendants, as the
+busy-grandchild and no-child controls show. Task-clock is quantized to the
+perf output resolution (0.001 ms in `msec` JSON), and cycles and instructions
+are parent user-space counters without call graphs.
+- Derived child CPU spans two instruments and two separate invocations per
+sample. It is an estimate of shell/child CPU that includes any accounting
+mismatch and timer granularity, is not a pure decomposition, and is not
+clamped; CSV export work is included in parent tool CPU.
+- The host was shared and no CPU affinity, frequency, `perf_event_paranoid`, or
+cache state was changed. Load averages before and after each workload are
+recorded in the artifact.
+- The result applies only to these two shell workloads, this host, the recorded
+locale and invocation definition, and the listed sample count. No general
+speed, memory, or size superiority claim is made, and no macOS or Windows
+result is claimed.

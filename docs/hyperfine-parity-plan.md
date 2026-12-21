@@ -1981,8 +1981,9 @@ tool-ranking evidence.
    [Build-flag and stripping experiment](#build-flag-and-stripping-experiment)
    remains the pre-adoption record in `bench/build-variants-linux-x86_64.json`.
    No runtime superiority claim is made. Tool-specific peak RSS and
-   direct-mode tool-only CPU methodology are recorded below; shell-mode
-   tool-only CPU separation remains tracked.
+   direct-mode and shell-mode tool-only CPU methodology are recorded below
+   and in the increment 7 record; shell-mode derived child CPU limits remain
+   recorded.
 2. **Tool-specific peak RSS measurement (methodology recorded; limits
    remain).** The Python spawn parent in the baseline artifact sets a 26.4 MB
    Linux `ru_maxrss` floor that hides tool-specific peak RSS on these
@@ -1994,8 +1995,8 @@ tool-ranking evidence.
    the tool-reported child memory. It does not measure descendant peak RSS,
    and tool-process values near the spawner floor are not resolvable. The
    historical baseline artifacts remain unchanged.
-3. **Tool-only CPU separation (direct-mode methodology recorded; shell-mode
-   unmeasured).** `wait4` CPU sums include reaped benchmark children, so the
+3. **Tool-only CPU separation (direct-mode and shell-mode methodology
+   recorded).** `wait4` CPU sums include reaped benchmark children, so the
    external CPU columns do not separate tool CPU from child CPU. The
    methodology in [Tool-specific peak RSS and tool-only CPU
    methodology](#tool-specific-peak-rss-and-tool-only-cpu-methodology)
@@ -2003,10 +2004,15 @@ tool-ranking evidence.
    direct-mode invocations and reports the unclamped residual with its
    instrument limits. The residual includes tool CPU, CSV export work, process
    spawn/exec and kernel accounting not represented in recorded child rusage,
-   and timer granularity. Shell-mode tool-only CPU remains unmeasured because
-   50 shell-calibration launches and calibrated startup subtraction are
-   excluded from recorded CSV means; tool-only CPU claims stay unmeasured for
-   shell mode until a different instrument is chosen.
+   and timer granularity. Shell-mode separation is recorded in
+   [Shell-mode tool-only CPU separation
+   methodology](measurement.md#shell-mode-tool-only-cpu-separation-methodology)
+   and `bench/shell-cpu-separation-linux-x86_64.json`, produced by
+   `bench/shell-cpu-separation-linux-x86_64.py`. It measures external `wait4`
+   total CPU and parent-only `perf stat --no-inherit` task-clock, cycles, and
+   instructions, and derives child CPU as an unclamped difference across two
+   invocations. The derived child CPU retains the accounting limits recorded
+   in the artifact.
 
 Remaining goal phases, in proposed order:
 
@@ -2016,13 +2022,16 @@ Remaining goal phases, in proposed order:
    `bench/baseline-linux-x86_64.py`. Results are measurements under the stated
    conditions; unmeasured size, speed, or memory claims stay goals or
    hypotheses.
-2. **Tool-specific peak RSS and direct-mode CPU methodology (completed).**
+2. **Tool-specific peak RSS and CPU methodology (completed).**
    The two-instrument measurement and its evidence are recorded in
    [Tool-specific peak RSS and tool-only CPU
    methodology](#tool-specific-peak-rss-and-tool-only-cpu-methodology) and
    `bench/tool-overhead-linux-x86_64.json`, produced by
    `bench/tool-overhead-linux-x86_64.py`. Shell-mode tool-only CPU separation
-   remains tracked.
+   is recorded in [Shell-mode tool-only CPU separation
+   methodology](measurement.md#shell-mode-tool-only-cpu-separation-methodology)
+   and `bench/shell-cpu-separation-linux-x86_64.json`, produced by
+   `bench/shell-cpu-separation-linux-x86_64.py`.
 3. **Code-overhaul candidate (completed).** The remaining item in the
    [Code overhaul](#code-overhaul) list, main-loop decomposition in
    `src/main.f90`, is recorded in the phase 2d record under [Code
@@ -2995,14 +3004,16 @@ the adopted source without a baseline update. The new wrapper and evidence
 record the adopted baseline and per-state builds without overwriting those
 files.
 
-Remaining tracked candidates and limits: shell-mode tool-only CPU separation
-and the instrument limits documented in [Tool-specific peak RSS and tool-only
-CPU methodology](#tool-specific-peak-rss-and-tool-only-cpu-methodology), while
-tool-specific peak-RSS measurement and direct-mode CPU residual methodology
-are recorded there; the code-overhaul candidates under [Code
-overhaul](#code-overhaul) are completed; scheduled or manual differential
-report and measurement refreshes, while
-routine verification and CI cleanup are completed in
+Remaining tracked candidates and limits: the instrument limits documented in
+[Tool-specific peak RSS and tool-only CPU
+methodology](#tool-specific-peak-rss-and-tool-only-cpu-methodology) and
+[Shell-mode tool-only CPU separation
+methodology](measurement.md#shell-mode-tool-only-cpu-separation-methodology),
+while tool-specific peak-RSS measurement, direct-mode CPU residual
+methodology, and shell-mode parent/child separation are recorded there; the
+code-overhaul candidates under [Code overhaul](#code-overhaul) are completed;
+scheduled or manual differential report and measurement refreshes remain
+tracked, while routine verification and CI cleanup are completed in
 [Verification and CI cleanup](#verification-and-ci-cleanup); macOS reference
 parity, which remains unprobed because no macOS reference build was run; and
 permission-denied counter probing, which remains unprobed because changing
@@ -4731,6 +4742,181 @@ Ranked follow-up bottlenecks (proposals, not implemented in this increment):
 4. **Remaining export numeric formatting loop.** `format_shortest_decimal`
    remains 94.44% of `scan_real5` and stays a parity-sensitive redesign.
 5. **Report formatting, startup, and platform items.** Report rendering,
+   `--version` startup, permission-denied counter collection, macOS reference
+   parity, and Windows `cmd.exe` handling remain lower priority or platform
+   exceptions.
+
+`STATE.md` was not edited in this increment.
+
+## Increment record: shell-mode tool-only CPU separation methodology
+
+This increment runs on branch `measure/shell-cpu-separation` from `main` at
+`8f4fb1d90040b1cbb4a5b9fdbc5e21beeaef4c37`. The changed files are the new
+`bench/shell-cpu-separation-linux-x86_64.py`, the new
+`bench/shell-cpu-separation-linux-x86_64.json`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. Existing `bench/` scripts and artifacts,
+production source, tests, `STATE.md`, `.github/workflows/ci.yml`, and
+`Makefile` are unchanged. The candidate binary remains 390,088 bytes with
+sha256
+`aba5c16f011be749ece02b67e94c6e3bf61636d46684d383cb7294523b6f1ff8`; the
+reference binary remains 1,390,536 bytes with sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+version `hyperfine 2.0.0`, pin
+`c5161524980522320c7d3425e714cc0965a869a5`.
+
+The methodology and the recorded run are in [Shell-mode tool-only CPU
+separation methodology](measurement.md#shell-mode-tool-only-cpu-separation-methodology)
+and `bench/shell-cpu-separation-linux-x86_64.json`. The script is standalone
+Python 3 standard library plus system perf. It uses two shell workloads
+(`-S --warmup 0 --runs 20 true` and `-S --warmup 0 --runs 10 'sleep 0.05'`)
+with `--style none --metrics
+time_wall_clock,time_cpu,time_user,time_system,memory_peak_resident` and a
+fresh `--export-csv` path per invocation. External CPU is `os.posix_spawn`
+plus `os.wait4` rusage; parent CPU is `perf stat -j --no-inherit -e
+task-clock:u,cycles:u,instructions:u`; derived child CPU is external total
+CPU minus parent task-clock, unclamped across two separate invocations.
+
+The recorded run completed in 48.23 s with 20 alternating samples per
+workload and tool, no failures, no abort, and the temporary directory removed.
+Host conditions were `Linux 7.3.8-378.current x86_64`, glibc 2.44, AMD Ryzen 9
+9950X3D 16-Core Processor, 32 logical CPUs, `perf_event_paranoid = 2`, perf
+7.3.9, gfortran 15.2.1, and Python 3.14.11. Load averages were 0.32/0.23/0.60
+at host capture, 0.37/0.25/0.60 around `shell_true_r20`, and 0.37/0.25/0.60 to
+0.22/0.23/0.57 around `shell_sleep005_r10`. The measured environment removed
+`LC_ALL` when present and set `LC_NUMERIC=C`; original `LANG=en_DK.utf8` and
+`LC_NUMERIC=da_DK.utf8` were otherwise inherited.
+
+Controls and locale evidence:
+
+- Busy-grandchild control (3 repetitions): external `wait4` CPU 0.156604 ±
+  0.000080 s, parent perf task-clock 0.006841 ± 0.000143 s. External CPU
+  includes the waited 0.15 s grandchild; parent task-clock stays parent-only.
+- No-child candidate debug control (3 repetitions, `--debug-mode --runs 50
+  --style none 'sleep 0.001'`): external `wait4` CPU 0.000392 ± 0.000009 s,
+  parent perf task-clock 0.000448 ± 0.000031 s, largest absolute difference
+  0.0000797 s, below 1 ms.
+- Locale control (5 repetitions of 70 sequential `/bin/sh` spawns: 50 `-c ''`
+  plus 20 `-c true`): inherited locale 0.034625 ± 0.000275 s, `LC_NUMERIC=C`
+  alone 0.034590 ± 0.000395 s, `LC_ALL=C` 0.025155 ± 0.000193 s. The
+  `LC_NUMERIC=C` ratio to inherited is 0.999 and the `LC_ALL=C` ratio is
+  0.727. `LC_ALL=C` would change child shell CPU and break comparability with
+  the existing tool-overhead protocol; `LC_NUMERIC=C` fixes perf decimal JSON
+  parsing while preserving inherited-locale child shell CPU.
+
+Measured candidate and reference 20-sample means (full mean, sample standard
+deviation, median, minimum, maximum, and per-sample values are in the artifact
+and `docs/measurement.md`):
+
+| Workload | Tool | Parent task-clock (ms) | Parent cycles | Parent instructions | External total CPU (ms) | Derived child CPU (ms) |
+|---|---|---:|---:|---:|---:|---:|
+| `shell_true_r20` | candidate | 2.241 ± 0.073 | 3,512,269 ± 106,727 | 5,977,260 ± 210,951 | 37.001 ± 0.599 | 34.759 ± 0.600 |
+| `shell_true_r20` | reference | 3.263 ± 0.118 | 8,191,349 ± 230,715 | 15,224,510 ± 21,849 | 38.680 ± 0.796 | 35.417 ± 0.824 |
+| `shell_sleep005_r10` | candidate | 2.339 ± 0.147 | 3,396,335 ± 216,312 | 5,714,180 ± 264,983 | 37.057 ± 0.887 | 34.719 ± 0.917 |
+| `shell_sleep005_r10` | reference | 3.340 ± 0.149 | 7,792,234 ± 308,657 | 13,105,401 ± 18,547 | 38.333 ± 0.722 | 34.993 ± 0.707 |
+
+Paired candidate-minus-reference differences (`n = 20` alternating pairs per
+workload):
+
+| Workload | Metric | Mean difference | Paired SD | SE | t | Percent change |
+|---|---|---:|---:|---:|---:|---:|
+| `shell_true_r20` | Parent task-clock (s) | -0.001021490 | 0.000167385 | 0.000037428 | -27.29 | -31.31% |
+| `shell_true_r20` | Parent cycles | -4,679,079.7 | 287,772.3 | 64,347.9 | -72.72 | -57.12% |
+| `shell_true_r20` | Parent instructions | -9,247,249.8 | 211,127.5 | 47,209.5 | -195.88 | -60.74% |
+| `shell_true_r20` | External total CPU (s) | -0.001679350 | 0.000992336 | 0.000221893 | -7.57 | -4.34% |
+| `shell_true_r20` | Derived child CPU (s) | -0.000657860 | 0.000991845 | 0.000221783 | -2.97 | -1.86% |
+| `shell_sleep005_r10` | Parent task-clock (s) | -0.001001764 | 0.000193242 | 0.000043210 | -23.18 | -29.99% |
+| `shell_sleep005_r10` | Parent cycles | -4,395,899.2 | 362,738.3 | 81,110.8 | -54.20 | -56.41% |
+| `shell_sleep005_r10` | Parent instructions | -7,391,220.3 | 267,781.3 | 59,877.7 | -123.44 | -56.40% |
+| `shell_sleep005_r10` | External total CPU (s) | -0.001275950 | 0.001190767 | 0.000266264 | -4.79 | -3.33% |
+| `shell_sleep005_r10` | Derived child CPU (s) | -0.000274186 | 0.001143323 | 0.000255655 | -1.07 | -0.78% |
+
+Hypothesis outcomes:
+
+- **H1 held.** Candidate parent task-clock is lower by 31.31% and 29.99%
+  (paired t -27.29 and -23.18) and parent instructions are lower by 60.74%
+  and 56.40% (t -195.88 and -123.44). All four differences are negative,
+  exceed the paired sample standard deviation, and have `|t| > 2`; the
+  falsifier (within paired variance or opposite sign) is not met. The
+  pre-audit expectation was about 28-30% lower task-clock and 57-61% lower
+  instructions; the pre-charter audit measured 30.39% and 27.87% lower
+  task-clock and 61.41% and 57.35% lower instructions. The measured task-clock
+  means differ from the audit means by 0.018 ms on each binary for
+  `shell_true_r20` (0.27 and 0.15 audit sample standard deviations), and the
+  `shell_sleep005_r10` instruction difference from the audit is 0.48 and 0.75
+  audit sample standard deviations under load 0.37 against 0.15 in the audit.
+  The direction, margin over paired variance, and near-range values hold.
+- **H2 held.** Derived child CPU is 93.94% and 91.56% of external total CPU
+  for candidate and reference on `shell_true_r20`, and 93.69% and 91.29% on
+  `shell_sleep005_r10`. All four child means are positive and exceed twice
+  their sample standard deviation. The derived child difference is -0.000658 s
+  (t -2.97) on `shell_true_r20` and -0.000274 s (t -1.07) on
+  `shell_sleep005_r10`; both are smaller than the child CPU magnitude and
+  smaller than the parent task-clock differences (-0.001021 s and -0.001002 s).
+  The falsifier (derived child negative, dominated by noise, or derived
+  difference as large as the parent difference) is not met.
+- **H3 held.** Derived child CPU is at least 90% of external total CPU for
+  both tools and both workloads, and external total CPU does not agree with
+  parent task-clock within variance. The separated parent task-clock
+  difference is resolved on both workloads (H1), while the paired external
+  total differences are -4.34% (t -7.57) and -3.33% (t -4.79) and mix shell
+  child and parent effects. The falsifier (external total and parent
+  task-clock agree within variance, making child CPU negligible) is not met.
+
+Instrument limits: external `wait4` CPU includes waited descendants, verified
+by the busy-grandchild control; parent `perf stat --no-inherit` task-clock is
+parent-only user-space time, includes scheduling and syscall time, excludes
+descendants, is quantized to 0.001 ms in the JSON output, and cycles and
+instructions are parent user-space counters without call graphs. Derived
+child CPU spans two instruments and two separate invocations per sample, is an
+estimate rather than a pure decomposition, includes accounting mismatch and
+timer granularity, is unclamped, and keeps CSV export work in parent tool CPU.
+The host was shared; no CPU affinity, frequency, `perf_event_paranoid`, or
+cache state was changed. Results apply only to the recorded workloads, host,
+locale, invocation definition, and sample count; no general speed, memory, or
+size superiority claim is made, and no macOS or Windows result is claimed.
+
+The shell-mode tool-only CPU methodology item is closed with the derived child
+CPU accounting limit recorded above and in the artifact. No remaining owner
+action is assigned for this item; the reproducer is
+`python3 bench/shell-cpu-separation-linux-x86_64.py --samples 20 --output
+bench/shell-cpu-separation-linux-x86_64.json`, and a revisit trigger is a new
+parent or child CPU instrument that can observe parent and child CPU without a
+two-invocation difference.
+
+Local gates: `make clean && make build` exited 0 in 3.68 s with zero lines
+matching `Warning:|Error:|:[0-9]+:[0-9]+:`, and the candidate stayed 390,088
+bytes with sha256
+`aba5c16f011be749ece02b67e94c6e3bf61636d46684d383cb7294523b6f1ff8`.
+`make test` exited 0 in 52.51 s with zero such lines, passed the 11-case leak
+audit, and reported `ok: differential report consistency: 307 probes (220
+match, 83 diverge, 4 unavailable, 0 nondeterministic)`; the differential report
+stayed sha256
+`bcd5d668635e3885eeed135c55973407cfbab9155c2262f112ee28d6e1b75a65`.
+`test/verify_documentation.py` passed the markdown link and anchor check after
+the documentation update. The measurement script ran in 48.23 s at 20 samples
+and exited 0 with the committed artifact, no failures, no abort, and the
+temporary directory removed. A repeat 20-sample run to a temporary output
+exited 0 in 48.26 s with no failures or abort, all three controls passing,
+H1-H3 held, and every compared candidate and reference workload mean within
+one reported sample standard deviation of the committed run.
+
+CI impact: no new CI gate or timing-sensitive test was added. The change adds
+two documentation files and a benchmark script and artifact only; CI duration
+change is limited to documentation verification cost and stays far below the
+1,440 s 80% threshold and 1,620 s margin for the 30-minute timeout. New-head CI
+run ids, conclusions, and job durations are reported in the implementer report
+and orchestrator ledger.
+
+Ranked follow-up bottlenecks (proposals, not implemented in this increment):
+
+1. **Progress-bar/spinner/ETA implementation and PTY probes.** Implement the
+   interactive rendering path and keep the existing PTY probes passing.
+2. **CI policy items.** Enforce post-merge merge-commit and ledger CI
+   verification, and add a scheduled/manual differential refresh path or record
+   the reference-build cost decision.
+3. **Remaining export numeric formatting loop.** `format_shortest_decimal`
+   remains 94.44% of `scan_real5` and stays a parity-sensitive redesign.
+4. **Report formatting, startup, and platform items.** Report rendering,
    `--version` startup, permission-denied counter collection, macOS reference
    parity, and Windows `cmd.exe` handling remain lower priority or platform
    exceptions.
