@@ -111,7 +111,8 @@ else
 fi
 
 # two commands: second mean greater than first
-out=$("$BIN" --runs 5 'sleep 0.05' 'sleep 0.10' 2>/dev/null)
+# 0.45 s separation with 10 runs tolerates host-load outliers
+out=$("$BIN" --runs 10 'sleep 0.05' 'sleep 0.50' 2>/dev/null)
 rc=$?
 check_eq "two-command exit code" 0 "$rc"
 set -- $(printf '%s\n' "$out" | python3 -c '

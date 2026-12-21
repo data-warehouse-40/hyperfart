@@ -1146,7 +1146,7 @@ Decisions settled in increment 3b:
    exponent, positive zero prints `0`, nonzero integral values omit the
    decimal point, and non-integral values print at full round-trip precision.
    The shortest-round-trip statement does not cover subnormal inputs or
-   negative zero. Tracked hidden-debug boundary:
+   negative zero. As of increment 5, tracked hidden-debug boundary:
    `--debug-mode -r 1 'sleep -0.0'` produces JSON `0.0` and CSV `0` where the
    reference produces `-0.0` and `-0`; `--debug-mode -r 1 'sleep 5e-324'`
    produces JSON `0.0` and CSV `0` where the reference produces `5e-324` and a
@@ -1255,10 +1255,10 @@ Decisions settled in increment 5:
    cases.
 5. **Remaining limits.** The differential run covers Linux x86_64 with
    `perf_event_paranoid = 2`. macOS and Windows reference behavior, and
-   permission-denied counter collection, remain unprobed. The hidden debug
-   `sleep -0.0`/`sleep 5e-324` notation boundary and the pre-existing large
-   debug exponent Fortran runtime error remain tracked limits outside this
-   increment. Animated progress-bar/spinner and ETA rendering remain
+   permission-denied counter collection, remain unprobed. As of increment 5,
+   the hidden debug `sleep -0.0`/`sleep 5e-324` notation boundary and the
+   pre-existing large debug exponent Fortran runtime error remain tracked
+   limits outside this increment. Animated progress-bar/spinner and ETA rendering remain
    unimplemented and unprobed; `--style` parsing, selection, colors, report
    table, and compact layout follow the reference, and the `--style` help text
    uses the reference description of interactive elements.
@@ -3674,7 +3674,7 @@ warning color resolution. No deterministic unit test change was needed.
 | Assertion | Location in `test/cli_tests.sh` | Classification | Action |
 |---|---|---|---|
 | Benchmark mean `--runs 5 -w 1 'sleep 0.05'` | lines 68-111 | fragile upper bound | hardened to `[0.045, 10.0]` |
-| Two-command `sleep 0.05` vs `sleep 0.10` ordering | lines 113-132 | safe relative same-run check | unchanged |
+| Two-command `sleep 0.05` vs `sleep 0.10` ordering | lines 113-132 | sensitive to host-load outliers | hardened to `--runs 10` with `sleep 0.05` vs `sleep 0.50`; strict `second > first` kept |
 | Shell compound mean | lines 786-804 | fragile platform-specific upper bound | hardened to `[0.08, 10.0]` |
 | Prepare command not timed | lines 1465-1482 | stale vacuous parse | fixed |
 | Default report `sleep 0.05` wall band | lines 2105-2150 | fragile upper bound | hardened to `[0.045, 10.0]` |
@@ -3942,3 +3942,56 @@ Green-phase evidence on the final tree:
   report sha256
   `bcd5d668635e3885eeed135c55973407cfbab9155c2262f112ee28d6e1b75a65`.
   The report's automatic-unit report probes contain `sleep 0.05`.
+
+## Correction record: two-command ordering check hardening
+
+This correction runs on branch `fix/debug-notation-probe-stability` from
+`9a130ee4c1479429874885d04311d79a27f9a940`. The changing commit is recorded
+after CI verification. The changed files are `test/cli_tests.sh` and
+`docs/hyperfine-parity-plan.md`. No production source, `Makefile`, CI workflow,
+`bench/`, or `STATE.md` changed.
+
+The prior classification of the two-command ordering check as a safe relative
+same-run comparison was falsified by macOS run `50712273965` at
+`9a130ee4c1479429874885d04311d79a27f9a940`, which failed
+`test/cli_tests.sh:113-132` with `FAIL: two-command second mean > first
+(first=0.1268 second=0.1165)` for `--runs 5 'sleep 0.05' 'sleep 0.10'`. The same
+commit passed both platforms in run `50712277494`. The 0.05 s separation was
+smaller than the observed host-load perturbation.
+
+`test/cli_tests.sh` now runs `--runs 10 'sleep 0.05' 'sleep 0.50'` and keeps the
+exit-code check, the two-mean parser, and the strict `b + 0 > a + 0` comparison
+without an ordering tolerance. The 0.45 s separation is 5.9 times the observed
+macOS first-mean excess of 0.0768 s (0.1268 s measured against 0.05 s nominal),
+and 10 runs halve the effect of the same total excess on the mean to about
+0.038 s, leaving about 0.41 s margin. This margin calculation is a hypothesis
+for the macOS runner; falsifier: a new-head macOS CI run that fails the hardened
+check.
+
+Local measured evidence on this Linux x86_64 host with `bin/hyperfart` sha256
+`7314416df51e4c56a8df46bbc45a11af98a5e09172524ea2bf5cce8d61803c14` (unchanged):
+
+| Command | Observed means (s) | Wall duration |
+|---|---:|---:|
+| `--runs 5 'sleep 0.05' 'sleep 0.10'` | 0.0525 / 0.1005 | 0.77 s |
+| `--runs 10 'sleep 0.05' 'sleep 0.50'` | 0.0505 / 0.5005 | 5.51 s |
+| `--runs 10 'sleep 0.50' 'sleep 0.05'` (falsifier) | 0.5018 / 0.0505 | not timed |
+
+The reversed-order falsifier command exited 0 and the same `awk -v a="$first"
+-v b="$second" 'BEGIN { exit !(b + 0 > a + 0) }'` guard exited 1, so the check
+still rejects inverted ordering.
+
+Local gates:
+
+- `sh test/cli_tests.sh ./bin/hyperfart` exited 0 in 23.21 s with
+  `ok: two-command second mean > first (first=0.0505 second=0.5006)`.
+- `make clean && make build && make test` exited 0 in 52.84 s with zero lines
+  matching `Warning:|Error:|:[0-9]+:[0-9]+:`. `bin/hyperfart` is 394,184 bytes
+  with sha256
+  `7314416df51e4c56a8df46bbc45a11af98a5e09172524ea2bf5cce8d61803c14`.
+  `test/verify_documentation.py` reported 307 probes (220 match, 83 diverge, 4
+  unavailable, 0 nondeterministic).
+
+Pre-commit baseline on this host: `bin/hyperfart` sha256
+`7314416df51e4c56a8df46bbc45a11af98a5e09172524ea2bf5cce8d61803c14`; the old
+pair took 0.77 s and the new pair took 5.51 s, a 4.74 s increase.
