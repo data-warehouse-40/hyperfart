@@ -2272,3 +2272,267 @@ execution, and direct-mode CPU includes child CPU. The paired pinned task-clock
 includes scheduler and syscall time and does not convert instruction reductions
 directly into wall time. The temporary measurement driver was removed after
 producing the committed artifact.
+
+## Report startup help-text formatting optimization
+
+This change runs on branch `increment-5-report-startup` from `main` at
+`bdb974eddda4a5b39acdb2a2b8adc5f95513fb88`. The changed files are
+`src/cli.f90`, `test/test_cli.f90`, `test/cli_tests.sh`,
+`docs/FINDINGS.md`, `docs/measurement.md`, `docs/hyperfine-parity-plan.md`,
+and the new machine-readable record
+`bench/performance-profile-report-startup-linux-x86_64.json` (sha256
+`4ddd211375df70476cdf813aeccc1654420afd92ee9212c9baf5842ef64dabfd`).
+`STATE.md`, `.github/`, `Makefile`, probe definitions, and all existing
+historical `bench/` artifacts are unchanged.
+
+### Implementation and measured mechanism
+
+`src/cli.f90:usage_text` built its 9,017-byte help string from 341
+concatenations whose `nl` and `ell` operands were allocatable variables. The
+change replaces those two local allocatable variables with character
+parameters `nl = achar(10)` and `ell = char(226) // char(128) // char(166)`.
+The literal expression then folds to one constant string, so `usage_text`
+allocates and copies the result once instead of performing 341 dynamic
+concatenations. The returned bytes, the trailing newline, the UTF-8 ellipsis,
+the option list, the error/guard behavior, and every report, export, warning,
+diagnostic, and exit status are unchanged.
+
+The measured bottleneck before the change was help-text concatenation.
+Callgrind on the `-g -Os` debug build recorded 1,016,286 Ir for `--help`, with
+`usage_text` inclusive 602,798 Ir (59.31%), libgfortran
+`_gfortran_concat_string` 473,304 Ir (46.57%) over 341 calls, libc
+`__memcpy_avx_unaligned_erms` 472,212 Ir (46.46%), `malloc` 79,135 Ir
+(7.79%), and `free` 45,238 Ir (4.45%). After the change `--help` recorded
+422,526 Ir, `usage_text` inclusive 9,169 Ir (2.17%), no
+`_gfortran_concat_string` cost, `__memcpy_avx_unaligned_erms` 9,154 Ir
+(2.17%), `malloc` 6,618 Ir (1.57%), and `free` 3,412 Ir (0.81%).
+
+### Host, binaries, and commands
+
+Measurements ran on `Linux 7.3.8-378.current x86_64`, glibc 2.44, AMD Ryzen 9
+9950X3D 16-Core Processor, 32 logical CPUs, `MemTotal` 195,455,324 kB, and
+`perf_event_paranoid = 2`. Tools were GNU Fortran and GCC 15.2.1 20260604,
+GNU Make 4.4.1, Python 3.14.11, GNU strip 2.47.0, valgrind 3.28.1,
+callgrind_annotate 3.28.1, and perf 7.3.9. Load average was 0.75/1.46/1.29 at
+capture and 1.17/1.53/1.32 after the measurements. Production builds used
+`make clean && make build` with
+`FFLAGS = -std=f2023 -Wall -Wextra -I src -Os` and
+`PRODUCTION_LDFLAGS = -Wl,-s`. The baseline production binary at
+`bdb974eddda4a5b39acdb2a2b8adc5f95513fb88` was 406,576 bytes, sha256
+`d1dc765e29ce77cab23ecba05e4cfe2309eb857c74fa7d77bcb868689dff80c3`, built in
+3.99 s. The candidate production binary is 390,192 bytes, sha256
+`66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba`, built in
+3.59 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`. The
+stripped binary size change is -16,384 bytes. Attribution used the `-g -Os`
+no-strip debug build with
+`FFLAGS='-std=f2023 -Wall -Wextra -I src -g -Os'`, `CFLAGS='-g -Os'`, and
+`PRODUCTION_LDFLAGS=`: baseline debug 710,840 bytes, sha256
+`4e87dfa13717a6afcbdcb1baa1f8c8a479312eceaafd176aba4a68ed04db146a`;
+candidate debug 685,064 bytes, sha256
+`124f91094611ec6e1aa6cc418f7d3c8612ec7692e8b8034e11f01bf17fa33bd8`.
+
+The recorded workloads were:
+
+```sh
+<binary> --version
+<binary> --help
+<binary> --debug-mode --runs 50 --style full 'sleep 0.001'
+<binary> --debug-mode --runs 50 --style full 'sleep 0.001' 'sleep 0.002'
+valgrind --tool=callgrind --callgrind-out-file=<out> <debug-binary> <workload>
+LC_ALL=C perf stat --no-inherit -x, -e task-clock:u,cycles:u,instructions:u -- <binary> <workload>
+taskset -c 2 perf stat --no-inherit -x, -e task-clock:u,cycles:u,instructions:u -- <binary> <workload>
+```
+
+The temporary measurement driver ran these commands and wrote the artifact;
+the driver and temporary reports were removed after the run.
+
+### Callgrind attribution
+
+Three repeated runs per workload on the `-g -Os` debug build all produced
+identical totals (sample SD 0): these four workloads are deterministic and
+spawn no child process. Callgrind parent instruction (`Ir`) totals:
+
+| Workload | Before Ir | After Ir | Change |
+|---|---:|---:|---:|
+| `version` | 403,016 | 403,000 | -0.00% |
+| `help` | 1,016,286 | 422,526 | -58.42% |
+| `report1` | 1,329,073 | 1,328,072 | -0.08% |
+| `report2` | 2,251,485 | 2,250,680 | -0.04% |
+
+The `--version` path remains loader-dominated: `_dl_start` inclusive was
+328,261 of 403,016 Ir (81.45%) before and 328,247 of 403,000 Ir (81.45%)
+after, with `do_lookup_x` 134,196 Ir (33.30%) and `MAIN__` 44,060 Ir (10.93%)
+before, 44,058 Ir (10.93%) after. No source-level startup gain is claimed for
+`--version`; its 16 Ir difference is loader and code-layout noise. After the
+change, `--help` total Ir is 422,526 with `_dl_start` inclusive 328,247
+(77.69%), `MAIN__` 63,584 (15.05%), and `usage_text` 9,169 (2.17%).
+
+Report formatting is unchanged and remains in the residual attribution.
+On `report1`, `render_report` inclusive is 190,401 Ir (14.34%, 190,365
+before), `render_report_table` 73,894 Ir (5.56%), `format_metric_value`
+66,803 Ir (5.03%, 66,779 before), `format_fixed` 59,883 Ir (4.51%),
+`append_retained_report` 33,828 Ir (2.55%), and `write_report_text` 20,532 Ir
+(1.55%). On `report2`, the two rendered reports total `render_report`
+inclusive 418,231 Ir (18.58%, 418,195 before), `render_report_table` 157,915
+Ir (7.02%), `format_metric_value` 126,797 Ir (5.63%, 126,773 before),
+`format_fixed` 119,525 Ir (5.31%), `append_retained_report` 80,282 Ir
+(3.57%), and `write_report_text` 39,744 Ir (1.77%). No report-formatting code
+changed in this increment.
+
+### Perf parent-only counters
+
+`LC_ALL=C perf stat --no-inherit -x,
+-e task-clock:u,cycles:u,instructions:u` used 10 alternating samples per
+workload with no CPU pinning and the inherited environment. Task-clock is in
+milliseconds, quantized to 0.01 ms, and includes scheduling and syscall time.
+Values are mean ± sample SD [median; min, max].
+
+| Workload | Metric | Before | After | Change |
+|---|---|---:|---:|---:|
+| `version` | task-clock (ms) | 0.399 ± 0.054 [0.380; 0.360, 0.510] | 0.395 ± 0.027 [0.390; 0.370, 0.450] | -1.00% |
+| `version` | cycles | 517,427.2 ± 45,815.0 [504,290.5; 480,380, 621,975] | 507,269.8 ± 31,383.5 [497,934; 476,844, 589,792] | -1.96% |
+| `version` | instructions | 380,234.1 ± 0.9 [380,234; 380,233, 380,235] | 380,237.4 ± 8.8 [380,235; 380,233, 380,262] | +0.00% |
+| `help` | task-clock (ms) | 0.433 ± 0.023 [0.440; 0.400, 0.470] | 0.417 ± 0.045 [0.425; 0.360, 0.510] | -3.70% |
+| `help` | cycles | 649,219.9 ± 27,968.8 [643,877; 614,035, 698,676] | 527,292.3 ± 40,230.8 [516,836.5; 481,296, 614,829] | -18.78% |
+| `help` | instructions | 599,201.3 ± 2.2 [599,201; 599,198, 599,205] | 382,120.1 ± 8.5 [382,117; 382,116, 382,144] | -36.23% |
+| `report1` | task-clock (ms) | 0.521 ± 0.051 [0.515; 0.460, 0.620] | 0.513 ± 0.061 [0.490; 0.470, 0.680] | -1.54% |
+| `report1` | cycles | 1,096,364.7 ± 68,776.2 [1,069,054; 1,034,176, 1,213,663] | 1,083,395.8 ± 44,549.1 [1,086,666.5; 1,033,160, 1,175,819] | -1.18% |
+| `report1` | instructions | 1,255,764.2 ± 1.3 [1,255,764; 1,255,763, 1,255,767] | 1,255,367.4 ± 1.4 [1,255,367; 1,255,365, 1,255,370] | -0.03% |
+| `report2` | task-clock (ms) | 0.564 ± 0.021 [0.560; 0.540, 0.610] | 0.588 ± 0.073 [0.550; 0.530, 0.750] | +4.26% |
+| `report2` | cycles | 1,360,624.8 ± 47,955.4 [1,350,556; 1,313,843, 1,470,632] | 1,379,705.8 ± 103,903.5 [1,344,620.5; 1,310,869, 1,669,501] | +1.40% |
+| `report2` | instructions | 2,128,473.5 ± 1.3 [2,128,473; 2,128,472, 2,128,476] | 2,128,472.9 ± 1.7 [2,128,472.5; 2,128,471, 2,128,477] | -0.00% |
+
+### Paired pinned timing and end-to-end timing
+
+Paired pinned timing used `taskset -c 2 perf stat --no-inherit -x,
+-e task-clock:u,cycles:u,instructions:u` with 60 alternating baseline/candidate
+pairs per workload; odd pairs reverse the order. The paired difference is
+baseline minus candidate, so positive values are reductions. Paired SD, SE,
+and t are computed from the 60 differences.
+
+| Workload | Counter | Before mean ± SD | After mean ± SD | Paired difference | Paired SD | SE | t | Change |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `version` | task-clock (ms) | 0.3427 ± 0.0102 | 0.3460 ± 0.0162 | -0.0033 | 0.0172 | 0.0022 | -1.50 | -0.97% |
+| `version` | cycles | 441,810.3 ± 9,090.4 | 440,878.4 ± 7,081.2 | 931.9 | 5,680.0 | 733.3 | 1.27 | 0.21% |
+| `version` | instructions | 380,234.3 ± 2.4 | 380,235.3 ± 6.3 | -1.0 | 7.0 | 0.9 | -1.11 | -0.00% |
+| `help` | task-clock (ms) | 0.3787 ± 0.0160 | 0.3507 ± 0.0153 | 0.0280 | 0.0219 | 0.0028 | 9.89 | 7.39% |
+| `help` | cycles | 569,119.6 ± 8,817.0 | 447,227.3 ± 8,063.9 | 121,892.3 | 11,255.6 | 1,453.1 | 83.88 | 21.42% |
+| `help` | instructions | 599,200.3 ± 3.6 | 382,118.4 ± 4.1 | 217,081.9 | 5.8 | 0.7 | 291,429.96 | 36.23% |
+| `report1` | task-clock (ms) | 0.4420 ± 0.0105 | 0.4477 ± 0.0189 | -0.0057 | 0.0207 | 0.0027 | -2.12 | -1.28% |
+| `report1` | cycles | 878,218.3 ± 14,618.3 | 879,782.0 ± 12,258.6 | -1,563.7 | 6,178.2 | 797.6 | -1.96 | -0.18% |
+| `report1` | instructions | 1,255,766.3 ± 8.4 | 1,255,371.0 ± 9.4 | 395.3 | 13.4 | 1.7 | 228.44 | 0.03% |
+| `report2` | task-clock (ms) | 0.5030 ± 0.0148 | 0.5047 ± 0.0146 | -0.0017 | 0.0197 | 0.0025 | -0.66 | -0.33% |
+| `report2` | cycles | 1,169,388.7 ± 4,577.5 | 1,174,017.2 ± 3,614.6 | -4,628.6 | 5,628.3 | 726.6 | -6.37 | -0.40% |
+| `report2` | instructions | 2,128,476.5 ± 14.0 | 2,128,475.9 ± 13.9 | 0.7 | 20.0 | 2.6 | 0.25 | 0.00% |
+
+End-to-end timing used `os.posix_spawn` plus `os.wait4`, Python
+`time.monotonic_ns` wall time, and `ru_utime + ru_stime` CPU time for the
+hyperfart process, with 50 alternating samples per workload.
+
+| Workload | Counter | Before mean ± SD (s) | After mean ± SD (s) | Change |
+|---|---|---:|---:|---:|
+| `version` | wall | 0.000409 ± 0.000081 | 0.000398 ± 0.000035 | -2.73% |
+| `version` | CPU | 0.000328 ± 0.000027 | 0.000328 ± 0.000027 | +0.20% |
+| `help` | wall | 0.000432 ± 0.000076 | 0.000397 ± 0.000026 | -8.08% |
+| `help` | CPU | 0.000352 ± 0.000018 | 0.000331 ± 0.000022 | -5.80% |
+| `report1` | wall | 0.000508 ± 0.000076 | 0.000495 ± 0.000031 | -2.55% |
+| `report1` | CPU | 0.000428 ± 0.000028 | 0.000427 ± 0.000023 | -0.40% |
+| `report2` | wall | 0.000564 ± 0.000046 | 0.000561 ± 0.000029 | -0.65% |
+| `report2` | CPU | 0.000493 ± 0.000021 | 0.000490 ± 0.000022 | -0.52% |
+
+The callgrind hypothesis predicted about a 58% reduction in help parent
+instructions; callgrind measured -58.42%, while native perf parent
+instructions fell 36.23% and cycles 18.78%. The difference between
+instruments is consistent with VEX IR instruction counts over-weighting the
+eliminated concatenation and allocation helpers relative to native code. The
+paired pinned help task-clock reduction is 7.39% (t = 9.89), smaller than the
+instruction reduction because the remaining time is loader, syscall, and
+scheduler cost. `report1` and `report2` instructions are unchanged within
+0.03%, and `version` instructions are unchanged. Inputs outside the help path
+show only code-layout noise; no timing regression is claimed or observed
+beyond the noisy `report2` unpaired task-clock sample.
+
+### Output parity, tests, and differential comparison
+
+Baseline and candidate binaries matched byte for byte in exit status, stdout,
+and stderr on `--version`, `--help` (9018 bytes, sha256
+`9b77eb6ca3f693c78c01283cfddc20a08b0fa74154f701604df46442cbaf2d71`),
+`report1`, `report2`, deterministic ignored-failure warning, fast-shell
+warning, runtime failure diagnostic, unknown-option diagnostic, and debug
+`--metrics all` console output. The deterministic five-export workload
+`--debug-mode --runs 10 --style none --export-json ... --export-csv ...
+--export-markdown ... --export-asciidoc ... --export-orgmode ... 'sleep
+0.001'` produced byte-identical CSV, Markdown, AsciiDoc, org-mode, console
+stdout, and stderr files; JSON matched raw and after parsed comparison with
+only the top-level `start_time` key considered (the debug JSON has no
+`start_time` key). Existing tests were not weakened. New assertions in
+`test/test_cli.f90` pin the `usage_text` byte length, opening line, UTF-8
+ellipsis, and final version option line; `test/cli_tests.sh` now pins the
+exact `--help` output length, newline and ellipsis counts, and sha256 digest.
+The new assertions also pass against the baseline binary because observable
+output is required to remain identical; the recorded old/new comparison is the
+byte-equality evidence.
+
+Two full differential runs with the recorded provenance flags exited 0 in
+66.97 s (`/tmp/hf-inc5-diff-run1.json`, sha256
+`deaf21d0b5749d44cff73b6ecbcd9f8ee044adc1e2f371aedf9e6f9b84c2b6c6`) and
+66.88 s (`/tmp/hf-inc5-diff-run2.json`, sha256
+`8c3799d6b21c378ace9077d41af943456d3b5518acd7eb8958463574e0c42214`). Both
+recorded 318 probes: 231 match, 83 diverge, 4 unavailable, 0
+nondeterministic, with 0 per-probe status, candidate-effect,
+`effect_numeric_formats`, and `repeat_consistent` differences from
+`bench/differential-linux-x86_64.json` (sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`
+unchanged). Probe definitions were unchanged at sha256
+`992eabaf67adb34502eabbf02592032191b53ae8768b7236b26cd68b9c49aaa6`.
+
+### CI evidence, gates, and limits
+
+PR #39 merge run `50907266763` for
+`a4c7a4ef9018a48c734d45f4d92a486419110a7c` (attempts 1 and 2 failed with
+`test (macos-26)` cancelled at 22:04:08Z and 22:19:22Z; attempt 3 succeeded)
+completed with `test (ubuntu-latest)` success 122 s and `test (macos-26)`
+success 216 s. PR #39 ledger run `50907282116` for
+`690ab7310cea04aaf52dffe240bbde198d5d5b1b` (attempt 1 failed with
+`test (macos-26)` cancelled at 22:04:13Z; attempt 2 succeeded) completed with
+`test (ubuntu-latest)` success 118 s and `test (macos-26)` success 205 s.
+PR #40 merge run `50922466547` for
+`1fae1c6f3c682c3aff10bfacf7e5b79500c1354f` attempt 1 completed success with
+`test (ubuntu-latest)` success in 106 s and `test (macos-26)` success in
+190 s, with no failing or cancelled job. PR #40 ledger run
+`50922479521` for `bdb974eddda4a5b39acdb2a2b8adc5f95513fb88` attempt 1
+completed success with `test (ubuntu-latest)` success 131 s,
+`test (macos-26)` success 203 s, and no failing or cancelled job.
+
+Candidate gates before the documentation update exited 0:
+`make clean && make build` in 3.58 s and `make test` in 65.34 s, both with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, and `bin/hyperfart` was
+390,192 bytes, sha256
+`66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba`.
+`python3 test/verify_documentation.py ./bin/hyperfart` reported 7 files, 59
+links, 45 anchors; 27 help options, 30 documented options, 3 documented
+exceptions; and 318 probes (231 match, 83 diverge, 4 unavailable, 0
+nondeterministic). `python3 test/test_probe_definitions.py` passed. The new
+`test/test_cli.f90` assertions add 4 `ok:` checks (1079 total `ok:` lines in
+`test_cli`). Expected CI time change is approximately 0 s because the change
+is two local parameter declarations and adds only fast local tests; local
+gates remain far below the 30-minute timeout. The increment's measurement
+artifact was written by a temporary `/tmp` driver that was removed; the
+differential temporary reports were removed after comparison.
+
+Instrument limits: callgrind measures parent user-space instructions after VEX
+IR on the `-g -Os` debug build and not CPU or wall time; its totals here have
+zero sample SD because all four workloads are deterministic. Perf
+`--no-inherit` reports parent user-space counters only, excludes child CPU,
+and quantizes task-clock to 0.01 ms; task-clock includes scheduler and syscall
+time; perf call graphs are unavailable at `perf_event_paranoid = 2`.
+End-to-end wall time includes spawn/exec/wait overhead, and its CPU is the
+wait4 rusage of the hyperfart child process itself. Paired pinned timing on
+CPU 2 still includes scheduler and syscall time.
+
+Residual attribution: `--version` remains 81.45% loader inclusive, so no
+source-level startup work is justified there. `--help` falls from 1,016,286
+to 422,526 Ir and is now 77.69% loader inclusive. Report rendering remains
+12-19% of the two debug report workloads and is left unchanged as a bounded
+follow-up. The change is bounded to the two parameter declarations in
+`src/cli.f90:usage_text`.
