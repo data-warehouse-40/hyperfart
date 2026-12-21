@@ -1,8 +1,11 @@
 program test_statistics
   use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit, error_unit
+  use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, &
+                                          ieee_positive_inf, ieee_negative_inf
   use statistics_mod, only: mean, median, sample_stddev, minimum_value, maximum_value, &
                             t_critical_95, mean_ci95, cohens_d
-  use outliers_mod, only: count_outliers, outlier_threshold, is_initial_outlier
+  use outliers_mod, only: count_outliers, modified_zscores, outlier_threshold, &
+                          is_initial_outlier
   implicit none
 
   real(real64), parameter :: t_table(30) = [ &
@@ -18,7 +21,7 @@ program test_statistics
   real(real64) :: empty_values(0)
   real(real64) :: lower, upper, d_value, expected_half, expected_d
   real(real64), allocatable :: sample(:)
-  real(real64), allocatable :: large_values(:), reference_sorted(:)
+  real(real64), allocatable :: large_values(:), reference_sorted(:), large_values_copy(:)
   real(real64), allocatable :: reference_deviations(:)
   real(real64) :: reference_median, reference_mad
   integer(int64) :: seed
@@ -199,10 +202,21 @@ program test_statistics
           reference_outliers = reference_outliers + 1
   end do
   call check_true(reference_outliers >= 1, 'large fixture reference has at least one outlier')
+  allocate(large_values_copy(600))
+  large_values_copy = large_values
   call check_close(median(large_values), reference_median, 1.0e-12_real64, &
                    'median on 600 deterministic values matches reference')
   call check_int(count_outliers(large_values), reference_outliers, &
                  'outlier count on 600 deterministic values matches reference')
+  call check_same_real_array(modified_zscores(large_values, reference_median), &
+       modified_zscores(large_values), 'large fixture optional median zscores')
+  call check_int(count_outliers(large_values, reference_median), reference_outliers, &
+                 'large fixture optional median outlier count')
+  call check_true(is_initial_outlier(large_values, reference_median) .eqv. &
+       is_initial_outlier(large_values), 'large fixture optional median initial outlier')
+  call check_optional_median_cases()
+  call check_same_real_array(large_values, large_values_copy, &
+       'large fixture median and outlier inputs unchanged')
 
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, ' statistics assertion(s)'
@@ -211,6 +225,89 @@ program test_statistics
   write(output_unit, '(A)') 'passed: statistics and outliers'
 
 contains
+
+  subroutine check_optional_median_cases()
+    real(real64) :: odd(3), even(4), ties_zero_mad(4), ties_odd(5), single(1)
+    real(real64) :: extreme(5), nan_values(5), inf_values(5), negative_inf(4)
+    real(real64), allocatable :: empty(:), zs_default(:), zs_precomputed(:)
+
+    odd = [0.3_real64, 0.1_real64, 0.2_real64]
+    even = [4.0_real64, 1.0_real64, 3.0_real64, 2.0_real64]
+    ties_zero_mad = [10.0_real64, 1.0_real64, 1.0_real64, 1.0_real64]
+    ties_odd = [2.0_real64, 2.0_real64, 2.0_real64, 1.0_real64, 3.0_real64]
+    single = [0.7_real64]
+    extreme = [huge(1.0_real64), -huge(1.0_real64), 0.0_real64, &
+               tiny(1.0_real64), 1.0_real64]
+    nan_values = [ieee_value(0.0_real64, ieee_quiet_nan), 1.0_real64, &
+                  2.0_real64, 3.0_real64, 4.0_real64]
+    inf_values = [ieee_value(0.0_real64, ieee_positive_inf), 1.0_real64, &
+                  2.0_real64, 3.0_real64, ieee_value(0.0_real64, ieee_positive_inf)]
+    negative_inf = [1.0_real64, ieee_value(0.0_real64, ieee_negative_inf), &
+                    2.0_real64, 3.0_real64]
+
+    call check_optional_median(odd, 'odd unsorted')
+    call check_optional_median(even, 'even unsorted')
+    call check_optional_median(ties_zero_mad, 'ties zero MAD')
+    call check_optional_median(ties_odd, 'ties odd')
+    call check_optional_median(single, 'single value')
+    call check_optional_median(extreme, 'finite extreme values')
+    call check_optional_median(nan_values, 'NaN samples')
+    call check_optional_median(inf_values, 'positive infinity samples')
+    call check_optional_median(negative_inf, 'negative infinity samples')
+
+    allocate(empty(0))
+    zs_default = modified_zscores(empty)
+    zs_precomputed = modified_zscores(empty, 0.0_real64)
+    call check_int(size(zs_default), 0, 'empty zscores default size 0')
+    call check_int(size(zs_precomputed), 0, 'empty zscores optional median size 0')
+    call check_int(count_outliers(empty, 0.0_real64), 0, &
+                   'empty outliers optional median = 0')
+    call check_true(.not. is_initial_outlier(empty, 0.0_real64), &
+                    'empty initial outlier optional median false')
+  end subroutine check_optional_median_cases
+
+  subroutine check_optional_median(values, label)
+    real(real64), intent(in) :: values(:)
+    character(len=*), intent(in) :: label
+    real(real64), allocatable :: input_copy(:), zs_expected(:), zs_actual(:)
+    real(real64) :: x_median
+
+    allocate(input_copy(size(values)))
+    input_copy = values
+    x_median = median(values)
+    zs_expected = modified_zscores(values)
+    zs_actual = modified_zscores(values, x_median)
+    call check_same_real_array(zs_actual, zs_expected, &
+         'optional median zscores ' // label)
+    call check_int(count_outliers(values, x_median), count_outliers(values), &
+                   'optional median outliers ' // label)
+    call check_true(is_initial_outlier(values, x_median) .eqv. &
+         is_initial_outlier(values), 'optional median initial outlier ' // label)
+    call check_same_real_array(values, input_copy, &
+         'median and outlier inputs unchanged ' // label)
+  end subroutine check_optional_median
+
+  subroutine check_same_real_array(actual, expected, label)
+    real(real64), intent(in) :: actual(:), expected(:)
+    character(len=*), intent(in) :: label
+    integer :: i
+    logical :: equal
+
+    if (size(actual) /= size(expected)) then
+       write(error_unit, '(A,A,A,I0,A,I0)') 'FAIL: ', label, &
+             ' size actual=', size(actual), ' expected=', size(expected)
+       failures = failures + 1
+       return
+    end if
+    equal = .true.
+    do i = 1, size(actual)
+       if (transfer(actual(i), 0_int64) /= transfer(expected(i), 0_int64)) then
+          equal = .false.
+          exit
+       end if
+    end do
+    call check_true(equal, label)
+  end subroutine check_same_real_array
 
   subroutine reference_sort(values)
     real(real64), intent(inout) :: values(:)

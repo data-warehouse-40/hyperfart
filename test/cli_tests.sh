@@ -4404,6 +4404,222 @@ else
     fail "pty compact and wide layouts and style color selection"
 fi
 
+# Increment 6: statistics parity for precomputed medians and absent metrics.
+stats_dir="$tmpdir/increment6"
+mkdir -p "$stats_dir"
+"$BIN" --debug-mode --runs 3 --style basic 'sleep 0.001' \
+    >"$stats_dir/debug-default.out" 2>"$stats_dir/debug-default.err"
+stats_debug_default_rc=$?
+"$BIN" --debug-mode --runs 3 --style basic 'sleep 0.001' 'sleep 0.002' \
+    >"$stats_dir/debug-two.out" 2>"$stats_dir/debug-two.err"
+stats_debug_two_rc=$?
+"$BIN" --debug-mode --metrics all --runs 3 --style basic \
+    --export-json "$stats_dir/all.json" --export-csv "$stats_dir/all.csv" \
+    --export-markdown "$stats_dir/all.md" --export-asciidoc "$stats_dir/all.adoc" \
+    --export-orgmode "$stats_dir/all.org" 'sleep 0.001' \
+    >"$stats_dir/debug-all.out" 2>"$stats_dir/debug-all.err"
+stats_debug_all_rc=$?
+"$BIN" --debug-mode --shell 'sleep 0.3' --metrics all --runs 3 --style basic \
+    'sleep 0.001' >"$stats_dir/debug-mock-shell-all.out" \
+    2>"$stats_dir/debug-mock-shell-all.err"
+stats_debug_mock_shell_rc=$?
+"$BIN" -S --warmup 0 --runs 3 --style basic 'sleep 0.02' \
+    >"$stats_dir/shell-default.out" 2>"$stats_dir/shell-default.err"
+stats_shell_default_rc=$?
+"$BIN" -S --warmup 0 --runs 3 --style basic --metrics all 'sleep 0.02' \
+    >"$stats_dir/shell-all.out" 2>"$stats_dir/shell-all.err"
+stats_shell_all_rc=$?
+"$BIN" --runs 1 --warmup 0 --style none -i false \
+    >"$stats_dir/warning.out" 2>"$stats_dir/warning.err"
+stats_warning_rc=$?
+if python3 - "$stats_dir" "$stats_debug_default_rc" "$stats_debug_two_rc" \
+       "$stats_debug_all_rc" "$stats_debug_mock_shell_rc" \
+       "$stats_shell_default_rc" "$stats_shell_all_rc" "$stats_warning_rc" <<'PY'
+import csv
+import json
+import re
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+rcs = [int(value) for value in sys.argv[2:]]
+if any(rcs):
+    raise SystemExit('increment 6 statistics command failed: %r' % (rcs,))
+
+base_labels = ['Wall Time', 'CPU time', 'User time', 'System time', 'Memory']
+counter_labels = ['CPU cycles', 'Instructions', 'Cache references',
+                  'Cache misses', 'Branch misses']
+
+
+def read(name):
+    return (root / name).read_text()
+
+
+def nonempty_lines(text):
+    return [line for line in text.splitlines() if line.strip()]
+
+
+def table_rows(lines):
+    labels = []
+    for line in lines:
+        if not line.startswith('  '):
+            continue
+        remainder = line[2:]
+        for label in base_labels + counter_labels:
+            if remainder == label or remainder.startswith(label + ' '):
+                labels.append(label)
+                break
+    return labels
+
+
+def check(condition, message):
+    if not condition:
+        raise SystemExit(message)
+
+
+default_lines = nonempty_lines(read('debug-default.out'))
+check(read('debug-default.err') == '', 'debug default report wrote stderr')
+check(table_rows(default_lines) == ['Wall Time', 'Memory'],
+      'debug default rows differ: %r' % (table_rows(default_lines),))
+check('Outliers: Wall Time 0, Memory 0' in default_lines,
+      'debug default outliers line differs: %r' % (default_lines,))
+check([line for line in default_lines if line.startswith('95% CI ')] ==
+      ['95% CI [ms]: 1.000000 .. 1.000000'],
+      'debug default CI line differs: %r' % (default_lines,))
+
+two_text = read('debug-two.out')
+two_lines = nonempty_lines(two_text)
+check(read('debug-two.err') == '', 'debug two-command report wrote stderr')
+sections = two_text.split('Benchmark ')
+check(len(sections) == 3, 'debug two-command section count differs')
+first_lines = nonempty_lines(sections[1])
+second_lines = nonempty_lines(sections[2])
+check(not any(line.startswith('Effect size ') for line in first_lines),
+      'first command unexpectedly has an effect line')
+effect_lines = [line for line in second_lines if line.startswith('Effect size ')]
+check(effect_lines == ["Effect size vs first (Cohen's d): N/A"],
+      'debug two-command effect line differs: %r' % (effect_lines,))
+ci_positions = [i for i, line in enumerate(second_lines) if line.startswith('95% CI ')]
+effect_positions = [i for i, line in enumerate(second_lines) if line.startswith('Effect size ')]
+check(len(ci_positions) == 1 and len(effect_positions) == 1 and
+      effect_positions[0] == ci_positions[0] + 1,
+      'debug two-command CI and effect ordering differs')
+check(any('+100.0%' in line and '(2.0x slower)' in line for line in second_lines),
+      'debug two-command comparison cells differ: %r' % (second_lines,))
+check(any(line.startswith('Outliers: Wall Time 0, Memory 0') for line in second_lines),
+      'debug two-command outliers line differs')
+
+all_lines = nonempty_lines(read('debug-all.out'))
+check(read('debug-all.err') == '', 'debug metrics all report wrote stderr')
+check(table_rows(all_lines) == base_labels,
+      'debug metrics all rows differ: %r' % (table_rows(all_lines),))
+check('Outliers: Wall Time 0, CPU time 0, User time 0, System time 0, Memory 0'
+      in all_lines, 'debug metrics all outliers line differs')
+check(len([line for line in all_lines if line.startswith('95% CI ')]) == 1,
+      'debug metrics all CI line count differs')
+for label in counter_labels:
+    check(not any(label in line for line in all_lines),
+          'debug metrics all report contains absent counter %s' % label)
+
+with (root / 'all.csv').open(newline='') as handle:
+    csv_rows = list(csv.reader(handle))
+header = csv_rows[0]
+check(len(csv_rows) == 2, 'debug metrics all CSV row count differs')
+expected_header = ['command']
+for metric in ('time_wall_clock', 'time_cpu', 'time_user', 'time_system',
+               'memory_peak_resident'):
+    expected_header.extend([
+        metric + '_unit', metric + '_mean', metric + '_stddev',
+        metric + '_median', metric + '_min', metric + '_max'])
+check(header == expected_header,
+      'debug metrics all CSV header differs: %r' % (header,))
+check(len(csv_rows[1]) == len(header), 'debug metrics all CSV row width differs')
+check(all('cpu_cycles' not in column and 'instructions' not in column
+          for column in header), 'debug metrics all CSV contains counters')
+
+doc = json.loads(read('all.json'))
+result = doc['results'][0]
+measurements = result['measurements']
+check(len(measurements) == 3, 'debug metrics all JSON measurement count differs')
+expected_measurement_keys = [
+    'time_wall_clock', 'time_cpu', 'time_user', 'time_system',
+    'memory_peak_resident', 'exit_code']
+for measurement in measurements:
+    check(list(measurement) == expected_measurement_keys,
+          'debug metrics all JSON measurement keys differ: %r' % (list(measurement),))
+    check(measurement['time_wall_clock'] == {'value': 0.001, 'unit': 'second'},
+          'debug metrics all JSON wall measurement differs')
+check(list(result['summary']) == [
+    'memory_peak_resident', 'time_cpu', 'time_system', 'time_user',
+    'time_wall_clock'], 'debug metrics all JSON summary key order differs: %r' %
+    (list(result['summary']),))
+check(all(summary['count'] == 3 and summary['mean'] == 0.0 and
+          summary['stddev'] == 0.0 and summary['median'] == 0.0 and
+          summary['min'] == 0.0 and summary['max'] == 0.0
+          for name, summary in result['summary'].items() if name != 'time_wall_clock'),
+      'debug metrics all JSON absent metric summary differs')
+check(result['summary']['time_wall_clock']['mean'] == 0.001,
+      'debug metrics all JSON wall summary differs')
+for name in ('cpu_cycles', 'instructions', 'cache_references', 'cache_misses',
+             'branch_misses'):
+    check(name not in read('all.json'), 'debug metrics all JSON contains %s' % name)
+
+markdown = read('all.md').splitlines()
+check(markdown[0] == '| Command | Mean Wall Time [ms] | Change | Factor |',
+      'debug metrics all markdown header differs: %r' % (markdown[:1],))
+check(len([line for line in markdown if line.startswith('| `')]) == 1,
+      'debug metrics all markdown row count differs')
+asciidoc = read('all.adoc')
+orgmode = read('all.org')
+for name, text in (('markdown', read('all.md')), ('asciidoc', asciidoc),
+                   ('orgmode', orgmode)):
+    check('Mean Wall Time [ms]' in text, '%s missing wall header' % name)
+    for label in counter_labels:
+        check(label not in text, '%s contains absent counter %s' % (name, label))
+
+mock_shell_lines = nonempty_lines(read('debug-mock-shell-all.out'))
+check(read('debug-mock-shell-all.err') == '',
+      'debug mock shell metrics all report wrote stderr')
+check(table_rows(mock_shell_lines) == base_labels,
+      'debug mock shell metrics all rows differ')
+check('Outliers: Wall Time 0, CPU time 0, User time 0, System time 0, Memory 0'
+      in mock_shell_lines, 'debug mock shell metrics all outliers line differs')
+
+shell_default_lines = nonempty_lines(read('shell-default.out'))
+check('Error:' not in read('shell-default.err'), 'shell default report wrote error')
+check(table_rows(shell_default_lines) == ['Wall Time', 'Memory'],
+      'shell default rows differ: %r' % (table_rows(shell_default_lines),))
+shell_default_outliers = [line for line in shell_default_lines
+                          if line.startswith('Outliers: ')]
+check(len(shell_default_outliers) == 1 and re.match(
+    r'^Outliers: Wall Time [0-9]+, Memory [0-9]+$', shell_default_outliers[0]),
+    'shell default outliers line differs: %r' % (shell_default_outliers,))
+check(len([line for line in shell_default_lines if line.startswith('95% CI ')]) == 1,
+      'shell default CI line count differs')
+
+shell_all_lines = nonempty_lines(read('shell-all.out'))
+check('Error:' not in read('shell-all.err'), 'shell metrics all report wrote error')
+check(table_rows(shell_all_lines) == base_labels,
+      'shell metrics all rows differ: %r' % (table_rows(shell_all_lines),))
+shell_all_outliers = [line for line in shell_all_lines
+                      if line.startswith('Outliers: ')]
+check(len(shell_all_outliers) == 1 and re.match(
+    r'^Outliers: Wall Time [0-9]+, CPU time [0-9]+, User time [0-9]+, '
+    r'System time [0-9]+, Memory [0-9]+$', shell_all_outliers[0]),
+    'shell metrics all outliers line differs: %r' % (shell_all_outliers,))
+check(len([line for line in shell_all_lines if line.startswith('95% CI ')]) == 1,
+      'shell metrics all CI line count differs')
+
+check(read('warning.out') == '', 'ignored-failure warning wrote stdout')
+check(read('warning.err') == " \n  Warning: Ignoring non-zero exit code.\n",
+      'ignored-failure warning text differs: %r' % (read('warning.err'),))
+PY
+then
+    pass "increment 6 debug, shell, absent-metric reports and exports keep statistics parity"
+else
+    fail "increment 6 debug, shell, absent-metric reports and exports keep statistics parity"
+fi
+
 if [ "$failures" -gt 0 ]; then
     printf 'FAILED: %s CLI integration check(s)\n' "$failures" >&2
     exit 1
