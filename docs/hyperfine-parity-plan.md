@@ -4452,3 +4452,137 @@ Ranked follow-up bottlenecks (proposals, not implemented in this increment):
    CPU are outside the existing tool-overhead record.
 
 `STATE.md` was not edited in this increment.
+
+## Increment record: lazy failure phrases and fast iteration decimal formatting
+
+This increment runs on branch `perf/lazy-iteration-format` from `main` at
+`b0a9aca41fed0e53317982ef01925b74bd0ae36c`. The changed files are
+`src/main.f90`, `test/cli_tests.sh`, `test/test_iteration.py`,
+`docs/measurement.md`, `docs/hyperfine-parity-plan.md`, and the new
+`bench/performance-profile-increment5-linux-x86_64.json`. Existing `bench/`
+artifacts and scripts are unchanged, `STATE.md` is unchanged, and
+`.github/workflows/ci.yml`, `Makefile`, and other `src/` files are unchanged.
+
+The production change is confined to `src/main.f90`:
+
+- Failure phrase formatting is lazy. `warmup_when` and `benchmark_when` are
+  replaced by phase constants (`when_phase_non_benchmark`,
+  `when_phase_warmup`, `when_phase_benchmark`) and an iteration index passed
+  through `run_lifecycle_command`, `run_preparation_timed`,
+  `handle_child_result`, `fail_intermediate`, and `fail_benchmark`. The new
+  `when_text` helper formats the existing phrases only when an error message
+  is built: `the first warmup run`, `warmup iteration k`, `the first
+  benchmark run`, `benchmark iteration k`, and `a non-benchmark run`.
+- `set_iteration` uses a local pure `decimal_text` helper instead of
+  `write(number, '(I0)')`. It produces exact nonnegative decimal strings for
+  iteration indices and handles negative values with a leading minus sign via
+  `int64` magnitude conversion. The `warmup-` prefix, environment variable
+  name, and `restore_iteration` save and restore behavior are unchanged.
+
+Measurements on the host and toolchain recorded in `docs/measurement.md` and
+`bench/performance-profile-increment5-linux-x86_64.json`:
+
+- Binaries: baseline at `b0a9aca` is 394,184 bytes, sha256
+  `a9dcebca910a9bb664264504c83e84f4cc8f38abcb77a856b4db757254c950c1`;
+  candidate is 390,088 bytes, sha256
+  `64e9d23fdb915b1e048649441f0285be1b60e60aceb635dadfcd4f04d97b1096`, built
+  by `make clean && make build` in 3.66 s with zero warning lines.
+- Callgrind parent instructions: nine-run means fell from 3,097,540 ± 56,192
+  to 2,730,515 ± 44,710 (-11.85%) on `direct50` and from 2,980,897 ± 71,604
+  to 2,863,149 ± 92,142 (-3.95%) on `shell20`; three-run `shell1` moved from
+  2,047,399 ± 61,728 to 1,997,112 ± 66,448 (-2.46%). Deterministic debug
+  workloads fell from 1,905,866 to 1,509,890 (-20.78%) on `report1`, from
+  3,379,150 to 2,613,064 (-22.67%) on `report2`, from 750,299 to 723,457
+  (-3.58%) on `warmup23`, and from 3,001,093 to 2,199,902 (-26.70%) on
+  `iterations100`. `benchmark_when` inclusive attribution is 0 after the
+  change; `set_iteration` inclusive attribution falls from 485,215 to 299,089
+  on `direct50`, 499,590 to 304,060 on `report1`, 940,126 to 584,629 on
+  `report2`, and 998,927 to 619,063 on `iterations100`.
+- Perf `--no-inherit`, 10 samples per workload: instructions fell from
+  2,944,556 ± 68,510 to 2,620,295 ± 36,628 on `direct50` (-11.01%), from
+  2,886,903 ± 64,199 to 2,739,318 ± 64,540 on `shell20` (-5.11%), from
+  1,771,463 ± 31 to 1,437,088 ± 1 on `report1` (-18.88%), from 3,134,091 ±
+  558 to 2,488,323 ± 1 on `report2` (-20.60%), from 698,806 ± 28 to 676,224
+  ± 5 on `warmup23` (-3.23%), and from 2,797,829 ± 10 to 2,119,714 ± 8 on
+  `iterations100` (-24.24%). `shell1` instructions are +0.22% (1,909,733 ±
+  68,385 to 1,913,926 ± 42,074); `version` and `help` instructions are
+  unchanged at 379,942 and 598,911. Full mean, sample standard deviation,
+  median, minimum, and maximum rows are in `docs/measurement.md`.
+- Paired pinned timing, 60 alternating pairs with `taskset -c 2`: paired
+  instructions fall 11.07% (`direct50`), 18.88% (`report1`), 20.60%
+  (`report2`), and 24.24% (`iterations100`), with t values 30.03, 20,432,
+  21,440, and 9,568. Paired cycles fall 17.50%, 13.10%, 17.98%, and 21.00%
+  (t=20.32, 26.00, 62.96, 15.18). Paired task-clock falls 5.87%, 6.89%,
+  10.05%, and 10.71% (t=6.98, 13.46, 22.97, 6.81), which is smaller than the
+  instruction reduction on every workload. `shell1` and `warmup23` paired
+  task-clock differences are within noise (0.41%, t=0.60; -0.17%, t=-0.14).
+  The hypothesis that task-clock falls proportionally with instructions is
+  refuted; the measured task-clock reductions are recorded separately from
+  instruction and cycle gains.
+- Combined instruction hypothesis result: the expected roughly 13%
+  `direct50`, 21% `report1`, 23-24% `report2`, and 27% `iterations100`
+  reductions overestimated the measured 11.01%, 18.88%, 20.60%, and 24.24%
+  changes by about 1.1 to 3.4 percentage points. The `shell20` 10-sample
+  instruction reduction is 5.11% (paired 3.64%, callgrind 3.95%).
+- Parity: 13 exact failure diagnostic cases matched baseline exit status,
+  stdout, and stderr byte for byte. `test/test_iteration.py` observed the
+  exact iteration boundary sequence `warmup-0`, `warmup-9`, `warmup-10`,
+  `warmup-99`, `warmup-100`, `0`, `9`, `10`, `99`, `100`, `999`, `1000`
+  across 101 warmup and 1001 recorded runs. Child environment bytes and
+  ordering matched baseline for four scenarios across three launches after
+  normalizing only `HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET` to a fixed
+  marker; every offset was all `X` and shorter than 4096 bytes. Exports were
+  byte-identical for CSV, Markdown, AsciiDoc, and org-mode and identical in
+  JSON after normalizing only `start_time`; negative-zero, subnormal, and
+  parameter-scan workloads matched; debug console reports for one and two
+  commands matched byte for byte.
+- Leak audit and differential: `make test` passed the 11-case leak audit
+  with 0 lost bytes and 3/3 descriptors, and representative still-reachable
+  counts matched baseline (`--runs 1` 45 blocks/2,376 B, `--runs 50`
+  45/10,413, `--warmup 50` 47/2,418, `-P n 1 50` 1,425/115,049, exports
+  60/2,893, shell 46/2,434, report 47/10,517). The failure path has one fewer
+  still-reachable block (39 blocks/2,555 B against 40/2,578 B) and no lost
+  allocation. A temporary full differential run recorded 307 probes (220
+  match, 83 diverge, 4 unavailable, 0 nondeterministic) with statuses,
+  `repeat_consistent` values, candidate `effects`, and candidate
+  `effect_numeric_formats` identical to `bench/differential-linux-x86_64.json`;
+  the unchanged reference binary showed the known timing-dependent
+  reference-side `effect_numeric_formats` toggle between `{}` and `['dec']`
+  on `metrics_base_time_user`. The committed report hash stayed
+  `bcd5d668635e3885eeed135c55973407cfbab9155c2262f112ee28d6e1b75a65`.
+- Local gates: `make clean && make build` exited 0 in 3.66 s with zero lines
+  matching `Warning:|Error:|:[0-9]+:[0-9]+:`; `make test` exited 0 in 52 s
+  with zero such lines, the 11-case leak audit passed, and
+  `verify_documentation.py` reported 307 probes (220 match, 83 diverge, 4
+  unavailable, 0 nondeterministic); `test_probe_definitions.py` passed.
+
+Instrument limits: callgrind measures parent user-space instructions after
+VEX IR on the debug build and does not see child execution; spawn-path totals
+vary with randomized offset length; perf `--no-inherit` excludes child CPU
+and reports parent task-clock quantized to 0.01 ms; task-clock includes
+scheduling and syscall time; Memcheck does not measure performance; paired
+task-clock was measured under pinned CPU 2 and does not separate scheduler or
+syscall components.
+
+CI impact: no new CI gate or timing-sensitive assertion was added. Current
+post-merge runs are Ubuntu 93-99 s and macOS 186-190 s; the change is expected
+to stay within noise and far below the 1,440 s 80% threshold and 1,620 s
+margin for the 30-minute timeout. New-head CI run ids, conclusions, and job
+durations are reported in the implementer report and orchestrator ledger.
+
+Ranked follow-up bottlenecks (proposals, not implemented in this increment):
+
+1. **Statistics workspace reuse and absent-metric handling.** `median` and
+   `count_outliers` remain in statistics assembly with the shares recorded in
+   the increment 4 record; exact median and outlier parity tests are required.
+2. **Remaining export numeric formatting loop.** `format_shortest_decimal`
+   remains 94.44% of `scan_real5` and stays a parity-sensitive redesign.
+3. **Report formatting, startup, and platform items.** Report rendering,
+   `--version` startup (loader-dominated), permission-denied counter
+   collection, macOS reference parity, and Windows `cmd.exe` handling remain
+   lower priority or platform exceptions.
+4. **Shell-mode tool-only CPU separation.** The methodology item remains; this
+   change reduces parent instructions on shell workloads but does not separate
+   shell-mode tool-only CPU.
+
+`STATE.md` was not edited in this increment.
