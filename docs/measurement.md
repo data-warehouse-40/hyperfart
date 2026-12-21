@@ -1551,19 +1551,29 @@ verifies with `gh run view` and `gh run view --log` that the merge commit and
 ledger commit each received a green push run on `ubuntu-latest` and
 `macos-26`, with Ubuntu `passed: leak audit (11 cases)` and no skip line, macOS
 `skip: leak audit (valgrind not installed)`, the PTY progress marker, and the
-318-probe consistency line; a merge is not complete until both runs pass.
-Workflow code cannot enforce this rule: repository code cannot force GitHub to
-create a push run if the platform suppresses it, and the merge-commit run
-starts before the ledger commit exists; no temporary-branch workaround is
-allowed. Fallback: record a platform incident and do not accept; a maintainer
-may rerun only if a run exists. The full PR #28 through #35 evidence, the
-`e7b2ea1f` ledger macOS failure, and the decision are recorded in
-`docs/hyperfine-parity-plan.md` under CI verification and refresh policy.
+active report consistency line (318 probes at this writing; PR #37 runs before
+the PR #38 report refresh logged 316 probes); a merge is not complete until
+both runs pass. Workflow code cannot enforce this rule: repository code cannot
+force GitHub to create a push run if the platform suppresses it, and the
+merge-commit run starts before the ledger commit exists; no temporary-branch
+workaround is allowed. Fallback: record a platform incident and do not accept;
+a maintainer may rerun only if a run exists. The full PR #28 through #38
+evidence, the `e7b2ea1f` ledger macOS failure, and the architect acceptance
+recorded on 2026-12-21 are recorded in `docs/hyperfine-parity-plan.md` under
+CI verification and refresh policy. The accepted process rules are unfiltered
+`on: push:` and `on: pull_request:` triggers with no branch or path filters and
+no cancelling concurrency; post-merge verification of merge and ledger push
+runs on `ubuntu-latest` and `macos-26`; and manual pre-merge Linux x86_64
+differential refresh with two full runs and provenance flags. The limits stay
+recorded: workflow code cannot force GitHub to create push runs, the
+merge-commit run cannot verify the later ledger run, and refresh remains
+manual.
 
-Decision: no scheduled or `workflow_dispatch` differential-refresh workflow is
-added in this cycle. Routine CI verifies consistency of the committed report;
-refresh remains a manual pre-merge Linux x86_64 procedure owned by the
-architect/maintainer. Reasons: the pinned reference build requires network
+Decision accepted by the architect on 2026-12-21: no scheduled or
+`workflow_dispatch` differential-refresh workflow is added in this cycle.
+Routine CI verifies consistency of the committed report; refresh remains a
+manual pre-merge Linux x86_64 procedure owned by the architect/maintainer with
+two full runs and the provenance flags. Reasons: the pinned reference build requires network
 access to clone hyperfine at `c5161524980522320c7d3425e714cc0965a869a5` and
 Rust `1.99.1` (`cargo +1.99.1 build --release --locked`; hyperfine 2.0 requires
 Rust >= 1.97), the 318-probe run has shared-host timing and nondeterminism and
@@ -1798,5 +1808,192 @@ steps after remaining queued from `2026-12-21T11:40:49Z` to `11:55:51Z`.
 `gh run rerun 50792679415 --failed` created attempt 2 with only the macOS job
 requeued (job id `156755960543`, status queued, no runner, zero steps); after
 bounded polling from `2026-12-21T11:57:46Z` to `12:07:35Z` the rerun remained
-queued with conclusion unset, so the merge commit's final green result is
-pending.
+queued with conclusion unset, so the merge commit's final green result was
+pending at that check. A later check on 2026-12-21 recorded attempt 3
+`success`; see the increment record below.
+
+## Increment record: findings decisions, platform scope, and CI policy
+
+This increment ran on branch `increment-3-findings-decisions` from `main` at
+`17570dce8b434ce00218f97a7d1a6dda9b86efe6`. Changed files: `docs/FINDINGS.md`,
+`docs/compatibility.md`, `docs/output.md`, `docs/usage.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. `README.md`,
+`src/`, `test/`, `bench/`, `Makefile`, `.github/`, and `STATE.md` are
+byte-identical. No probe, source, test, or behavior changed.
+
+### Host and platform re-verification
+
+The host is `Linux 7.3.8-378.current x86_64` with GNU Fortran (Solus) 15.2.1
+20260604, gcc (Solus) 15.2.1 20260604, GNU Make 4.4.1, Python 3.14.11, and
+`/proc/sys/kernel/perf_event_paranoid` equal to `2`.
+
+- F3 macOS reference parity: `uname -srm` returned
+  `Linux 7.3.8-378.current x86_64`; `git -C /tmp/hf-ref-impl rev-parse HEAD`
+  returned `c5161524980522320c7d3425e714cc0965a869a5` with empty
+  `git -C /tmp/hf-ref-impl status --porcelain`; `file` reported both
+  `/tmp/hf-ref-impl/target/release/hyperfine` and
+  `/tmp/hf-ref-audit/target/release/hyperfine` as Linux x86-64 ELF pie
+executables; a bounded `find /tmp -maxdepth 4 -type f -name hyperfine` found
+  those two paths only. No macOS host or macOS reference binary is present, so
+  F3 remains open as an unprobed environment exception with owner,
+  reproducer, and trigger.
+- F4 permission-denied counters: `/proc/sys/kernel/perf_event_paranoid` reads
+  `2` and was not changed. `id` reported `uid=1000(hakim) gid=1000(hakim)
+  groups=1000(hakim),65534(nobody)`; no restricted account was used. A bounded
+  direct run `./bin/hyperfart --style none --metrics all --runs 1 --export-csv
+  /tmp/hf-inc3/counters.csv true` exited 0 and emitted CSV headers for all
+  five counters (`cpu_cycles`, `instructions`, `cache_references`,
+  `cache_misses`, `branch_misses`) alongside the five base metrics. Counter
+  access is available on this host; no permission-denied result is claimed,
+  and F4 remains open as an unprobed environment exception with owner,
+  reproducer, and trigger.
+- F5 Windows: the architect decision recorded for this cycle keeps Windows
+  support out of scope; F5 remains an open platform exception with owner,
+  implementation for Windows support and environment for probing, reproducer,
+  and trigger. No Windows parity is claimed.
+
+### F7 progress display-width decision
+
+Decision: path (b), retain the documented progress display-width exception and
+the pinned test; do not implement Unicode display-column width in this
+increment. The candidate `src/progress.f90:146-178` `progress_display_width`
+strips ANSI CSI sequences and UTF-8 continuation bytes and counts each
+remaining UTF-8 scalar value as one column. The reference uses hyperfine
+`src/output/progress_bar.rs` (`DEFAULT_TEMPLATE`, `INITIAL_TEMPLATE`,
+`style_with_template`, `set_benchmark_header`, and `get_progress_bar`) with
+`Cargo.lock` pinning `indicatif 0.17.4`, `console 0.15.11`, and
+`unicode-width 0.2.2`. `indicatif` also pins a direct `unicode-width 0.1.14`
+dependency and its default features enable `unicode-width` and
+`console/unicode-width`. `indicatif-0.17.4/src/style.rs:41-49` defines
+`measure` with `unicode_width::UnicodeWidthStr::width`;
+`src/style.rs:407-445` `WideElement::expand` and `:681-722`
+`PaddedStringDisplay` use `console::measure_text_width`;
+`src/draw_target.rs:503-518` computes wrapped-row counts with
+`console::measure_text_width`. `console-0.15.11/src/utils.rs:73-75`
+`measure_text_width` strips ANSI codes and calls `str_width`, and `:709-723`
+`str_width` calls `unicode_width::UnicodeWidthStr::width`.
+`unicode-width-0.2.2/src/lib.rs:56-122` defines Unicode 16 East Asian
+wide/fullwidth, combining and zero-width, emoji ZWJ/modifier/presentation, and
+script-ligature rules; `src/tables.rs` is 22,869 lines and 1,563,226 bytes.
+
+The direct comparison used a Python PTY harness with stderr attached to a
+40-column slave pseudo-terminal (`TIOCSWINSZ` 24x40), stdout on `/dev/null`,
+`TERM=xterm-256color`, `LANG=C.UTF-8`, and inherited `PATH` and `HOME`. For
+each case the argv was `<binary> --style nocolor -r 1 -w 0 -n <name> 'sleep
+0.25'` with `<binary>` set to `/tmp/hf-ref-impl/target/release/hyperfine` or
+`./bin/hyperfart`. The harness command was `python3 /tmp/hf-inc3/pty_probe.py
+<binary>`; `/tmp/hf-inc3/pty_repeat.py <binary>` repeated each case three
+times. The three cases were 26 copies of U+4E2D `中`, 25 copies of `a` paired
+with U+0301 COMBINING ACUTE ACCENT (`a\u0301` repeated 25 times, 50 scalars),
+and five copies of the family emoji sequence U+1F468 U+200D U+1F469 U+200D
+U+1F467 U+200D U+1F466 (seven scalars per sequence). All 18 runs across the
+three cases, two binaries, and three repetitions exited 0. Clear sequence
+forms are recorded as cursor-up count and clear-line count:
+
+| Case | Reference clear sequences per run | Hyperfart clear sequences per run |
+| --- | --- | --- |
+| 26 CJK characters | 6 x (3A/4 clears) plus 2 x (1A/2 clears) | 7 x (2A/3 clears) plus 1 x (1A/2 clears) |
+| 25 combining-mark pairs | 6 x (2A/3 clears) plus 2 x (1A/2 clears) | 7 x (3A/4 clears) plus 1 x (1A/2 clears) |
+| five family-ZWJ sequences | 6 x (2A/3 clears) plus 2 x (1A/2 clears) | 7 x (3A/4 clears) plus 1 x (1A/2 clears) |
+
+Three repetitions per binary and case produced identical sequence counts. The
+six-against-seven wide-row frame count difference follows spinner tick timing;
+the frame counts are normalized in the progress probes. The wrapped-row clear
+counts are stable: 3A/4 clears is a four-row clear, 2A/3 clears is a three-row
+clear, and 1A/2 clears is the two-row headerless width-40 frame emitted by both
+binaries. The documented 26-CJK reproducer therefore remains reference four-row
+clears against hyperfart three-row clears, combining marks swap to reference
+three-row clears against hyperfart four-row clears, and the ZWJ sequence gives
+reference three-row clears against hyperfart four-row clears.
+
+Rationale: exact parity requires porting the `unicode-width 0.2.2` generated
+width tables and its sequence rules, including emoji ZWJ, modifier, and
+presentation sequences and script-specific ligatures. That is substantially
+larger than a compact range table. Partial support for wide and combining
+characters would still diverge on sequence cases and would replace a
+documented, bounded exception with a narrower exception. The observable
+difference is limited to wrapped-row clear sequences for narrow terminals when
+command names or progress messages contain wide or combining characters;
+ASCII and single-column progress behavior matches. The stripped `-Os` binary
+size goal and the absence of a new build or runtime dependency also support
+retaining the exception. `test/test_progress.f90` and `src/progress.f90` are
+unchanged; the test pins the CJK scalar width 1 and the three-row count. F7
+remains open with owner implementation, the recorded reproducer, trigger
+East Asian wide or combining characters in command display names or progress
+messages on a narrow terminal, and revisit condition Unicode display-column
+width support.
+
+### F9 CI decision and observed push runs
+
+F9 is closed by the architect decision recorded on 2026-12-21 accepting the
+current process rules: unfiltered `on: push:` and `on: pull_request:` triggers
+with no branch or path filters and no cancelling concurrency; post-merge
+verification of merge and ledger push runs on `ubuntu-latest` and `macos-26`;
+and manual pre-merge Linux x86_64 differential refresh with two full runs and
+the provenance flags recorded under CI verification and refresh policy in
+`docs/hyperfine-parity-plan.md`. The repository and platform limits remain
+recorded: workflow code cannot force GitHub to create push runs, the
+merge-commit run cannot verify the later ledger run, and refresh remains
+manual.
+
+The four main push runs were checked with `gh run view <id> --json ...`, `gh
+api repos/{owner}/{repo}/actions/runs/<id>/jobs`, and `gh run view <id> --log`
+using a temporary `XDG_CACHE_HOME` under `/tmp/hf-inc3-cache`. All four current
+results are `success` on both job names, runner group `GitHub Actions`:
+
+| PR / commit | Run | Attempt | Conclusion | Job | Duration | Runner |
+| --- | ---: | ---: | --- | --- | ---: | --- |
+| #37 merge `43c1b8055934412a33e2a78c62c1eeafed8933bb` | 50792679415 | 3 | success | `test (ubuntu-latest)` | 123 s (11:40:57Z to 11:43:00Z) | `GitHub Actions 1000000474` |
+| #37 merge `43c1b8055934412a33e2a78c62c1eeafed8933bb` | 50792679415 | 3 | success | `test (macos-26)` | 197 s (20:23:49Z to 20:27:06Z) | `GitHub Actions 1000000501` |
+| #37 ledger `e8100e84ee9bda066a3afbee5690b09539db2b4e` | 50792690605 | 1 | success | `test (ubuntu-latest)` | 121 s | `GitHub Actions 1000000476` |
+| #37 ledger `e8100e84ee9bda066a3afbee5690b09539db2b4e` | 50792690605 | 1 | success | `test (macos-26)` | 168 s | `GitHub Actions 1000000477` |
+| #38 merge `bb6207980dd09070e7a55aa1688901ce23c2aa20` | 50889901585 | 2 | success | `test (ubuntu-latest)` | 128 s (20:17:55Z to 20:20:03Z, job from attempt 1) | `GitHub Actions 1000000495` |
+| #38 merge `bb6207980dd09070e7a55aa1688901ce23c2aa20` | 50889901585 | 2 | success | `test (macos-26)` | 216 s (20:35:14Z to 20:38:50Z) | `GitHub Actions 1000000503` |
+| #38 ledger `17570dce8b434ce00218f97a7d1a6dda9b86efe6` | 50889914758 | 1 | success | `test (ubuntu-latest)` | 130 s (20:17:58Z to 20:20:08Z) | `GitHub Actions 1000000498` |
+| #38 ledger `17570dce8b434ce00218f97a7d1a6dda9b86efe6` | 50889914758 | 1 | success | `test (macos-26)` | 184 s (20:17:54Z to 20:20:58Z) | `GitHub Actions 1000000497` |
+
+PR #37 merge run attempt 1 had `failure` with Ubuntu success 123 s and macOS
+cancelled with zero steps, and attempt 2 was queued at the prior check; the
+current check observed attempt 3 `success`. PR #38 merge run attempt 1 was
+`failure` with Ubuntu success 128 s and macOS cancelled with zero steps from
+`20:17:47Z` to `20:32:49Z`; attempt 2 was already `success` when checked in
+this increment, so no new `gh run rerun --failed` was issued. Logs for all four
+current runs show Ubuntu `passed: leak audit (11 cases)` with no skip line,
+macOS `skip: leak audit (valgrind not installed)`, `ok: pty progress
+rendering, phases, widths, and visibility`, and `ok: differential report
+consistency`: 316 probes for PR #37 merge and ledger runs and 318 probes for
+PR #38 merge and ledger runs. Expected CI time change from this increment is
+0 s because it changes documentation only.
+
+### Documentation, gates, and unchanged artifacts
+
+Before the documentation update, `python3 test/verify_documentation.py
+./bin/hyperfart` reported 7 files, 58 links, and 44 anchors; 27 help options,
+30 documented options, and 3 documented exceptions; and 318 probes (231 match,
+83 diverge, 4 unavailable, 0 nondeterministic). After the update it reported 7
+files, 59 links, and 45 anchors; the same 27 help options, 30 documented
+options, and 3 documented exceptions; and the same 318 probes.
+`python3 test/test_probe_definitions.py` passed. `make clean && make build &&
+make test` exited 0 in 67.66 s on this host with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`; `bin/hyperfart` is 406,576 bytes with
+sha256 `faf3f3a1c1752d4172e452faa75f544e92c5758374e3b683b53a94d3ac41a0d9`.
+`bench/differential-linux-x86_64.json` remains 926,692 bytes with sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`;
+`bench/baseline-current-tree-linux-x86_64.json` remains
+`c732130d0e9507cc2f7a51617cfe19093699b63b2eb679cd76d6f308e279c9fd`,
+`bench/baseline-linux-x86_64.json` remains
+`8db997a913024e259ce36449db3dbea718de9460e225666f1a950fb8505838e2`, and
+`bench/verification-baseline-linux-x86_64.json` remains
+`ad5b7c94892c2a564331af69f05cd24fb4e076d9cb15f28e69070c45c8da38a6`; all other
+`bench/` artifacts are byte-identical by hash. A final-tree repeat
+`make clean && make build && make test` after the documentation update exited 0
+in 68.49 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, the same
+`bin/hyperfart` size and sha256, and the same verification counts.
+`passed: progress rendering helpers`, `passed: leak audit (11 cases)` with no
+skip line, and `ok: pty progress rendering, phases, widths, and visibility`
+appeared in the gate log.
+
+F9 is closed in `docs/FINDINGS.md`; F10 remains open because `STATE.md` is
+orchestrator-owned, out of scope, and byte-identical. F3, F4, and F5 remain
+open with owner, reproducer, and trigger; F7 remains open with the path (b)
+decision recorded.

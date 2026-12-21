@@ -958,7 +958,33 @@ exact retained-line syntax, labels, CI and Cohen's d placement, and
   scalar-width behavior for a CJK scalar and the three-row count for the
   26-character CJK header plus the 48-column template at width 40. Rationale:
   the renderer uses scalar counting so ASCII and single-column glyph behavior
-  matches the reference; full Unicode display width is deferred.
+  matches the reference; full Unicode display width is deferred. Decision
+  recorded 2026-12-21 (path (b)): retain the exception and the pinned test; do
+  not implement Unicode display-column width in this increment. The reference
+  clear-row computation uses hyperfine `src/output/progress_bar.rs` with
+  `Cargo.lock` pinning `indicatif 0.17.4`, `console 0.15.11`, and
+  `unicode-width 0.2.2` (indicatif also pins a direct `unicode-width 0.1.14`
+  dependency and enables its own `unicode-width` feature plus
+  `console/unicode-width`). `indicatif` `src/style.rs:41-49,407-445,681-722`
+  and `src/draw_target.rs:503-518` and `console` `src/utils.rs:73-75,709-723`
+  route width through `unicode-width`. `unicode-width 0.2.2` `src/lib.rs:56-122`
+  defines Unicode 16 East Asian wide/fullwidth, combining and zero-width,
+  emoji ZWJ/modifier/presentation, and script-ligature rules; `src/tables.rs`
+  is 22,869 lines and 1,563,226 bytes. Exact parity requires porting those
+  generated tables and sequence rules; partial wide and combining-character
+  support still diverges on sequence cases and replaces a documented, bounded
+  exception with a narrower exception. The observable difference is limited to
+  wrapped-row clear sequences on narrow terminals when command names or
+  progress messages contain wide or combining characters; ASCII and
+  single-column progress behavior matches, and no build or runtime dependency
+  is added. Direct 40-column stderr PTY comparisons on 2026-12-21 exited 0 in
+  all 18 runs across the 26-CJK reproducer, a 25-combining-mark name, and a
+  five-family-ZWJ name with three repetitions per binary and case; the
+  reference emitted four-row clears against three-row clears in hyperfart for
+  the 26-CJK case, three-row clears against four-row clears for the
+  25-combining-mark case, and three-row clears against four-row clears for the
+  five-family-ZWJ case; see `docs/measurement.md` for the commands and observed
+  sequences.
 
 All options described in this document are implemented. Remaining differences
 are the explicit exceptions above and the platform and instrument limits
@@ -973,7 +999,16 @@ with cache and branch counters rejected pre-run) is source-derived and
 compile/test-covered on macOS CI; macOS reference behavior is not measured.
 Permission-denied counter collection is not probed; the measured Linux x86_64
 host has `perf_event_paranoid = 2`, where all five counters were available in
-direct mode. Interactive progress follows the reference on Unix TTYs,
+direct mode. Re-verified 2026-12-21: the host is
+`Linux 7.3.8-378.current x86_64`; `/tmp/hf-ref-impl` is a Linux source checkout
+clean at pin `c5161524980522320c7d3425e714cc0965a869a5`; the `/tmp/hf-ref-impl`
+and `/tmp/hf-ref-audit` reference binaries are Linux x86-64 ELF and no macOS
+host or macOS reference binary is present; `/proc/sys/kernel/perf_event_paranoid`
+is `2`, a direct `--metrics all` run exited 0 with all five counter CSV
+columns, and no restricted account was used, so no permission-denied result is
+claimed; the architect decision recorded for this cycle keeps Windows support
+out of scope while F5 remains open. See `docs/FINDINGS.md` F3 through F5 and
+`docs/measurement.md`. Interactive progress follows the reference on Unix TTYs,
 including a live mid-run resize from 80 to 40 columns (`progress_resize_stderr_tty_w80_to_w40` matches); Windows spinner and console behavior remain
 a platform exception. Progress display width counts each UTF-8 scalar value as
 one column, so East Asian wide and combining characters can wrap differently

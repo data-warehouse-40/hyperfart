@@ -199,7 +199,12 @@ the console output style as described under Options.
   ticks, bar width, colors, ETA and elapsed format, phase messages, terminal
   width wrapping, and clearing behavior. The terminal width is queried for
   each draw, so a mid-run terminal resize changes subsequent frames and each
-  clear uses the row count of the previous frame at its drawn width.
+  clear uses the row count of the previous frame at its drawn width. Display
+  width counts each UTF-8 scalar value as one column under the documented
+  compatibility exception in
+  [compatibility](compatibility.md#explicit-compatibility-exceptions); East
+  Asian wide and combining characters can produce different wrapped-row clear
+  sequences on narrow terminals.
 - `--output WHERE`, `--output=WHERE`: child output policy. `null` redirects
   stdout and stderr to `/dev/null` (the default), `pipe` feeds stdout through a
   pipe that hyperfart drains and discards while stderr goes to `/dev/null`,
