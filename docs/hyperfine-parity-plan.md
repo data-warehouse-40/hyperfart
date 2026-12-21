@@ -849,10 +849,12 @@ metadata identity exception). Remaining divergences:
   progress probes. `--style` parsing, selection, colors, report table, compact
   layout, and interactive progress rendering follow the reference. Live ETA,
   elapsed, and estimate numeric values and spinner tick timing or frame count
-  depend on scheduling and are normalized in the progress probes; live mid-run
-  terminal resize is not probed. Progress display width counts each UTF-8
-  scalar value as one column, the documented compatibility exception for East
-  Asian wide characters and combining marks. The `--style` help text uses the
+  depend on scheduling and are normalized in the progress probes; the live
+  mid-run terminal resize probe `progress_resize_stderr_tty_w80_to_w40` matches
+  the reference, and `diagnostics_error_prefix_full` matches the reference
+  post-clap `Error:` color. Progress display width counts each UTF-8 scalar
+  value as one column, the documented compatibility exception for East Asian
+  wide characters and combining marks. The `--style` help text uses the
   reference description of interactive elements.
 - Automatic run-count probes use the reference hidden `--debug-mode` and
   bounded `--min-benchmarking-time` values, or real commands bounded by
@@ -1370,7 +1372,7 @@ complete until both runs pass. Each green run must log:
 - Ubuntu: `passed: leak audit (11 cases)` with no `skip: leak audit` line.
 - macOS: `skip: leak audit (valgrind not installed)`.
 - Both platforms: `ok: pty progress rendering, phases, widths, and visibility`
-  and `ok: differential report consistency: 316 probes (229 match, 83 diverge,
+  and `ok: differential report consistency: 318 probes (231 match, 83 diverge,
   4 unavailable, 0 nondeterministic)`.
 
 Limits: workflow code cannot enforce this process rule. Repository code cannot
@@ -1424,7 +1426,7 @@ Reasons:
   `c5161524980522320c7d3425e714cc0965a869a5` and Rust toolchain `1.99.1`
   (`cargo +1.99.1 build --release --locked`; hyperfine 2.0 requires Rust >=
   1.97).
-- The full 316-probe run has shared-host timing and nondeterminism and
+- The full 318-probe run has shared-host timing and nondeterminism and
   multi-minute cost; each probe runs twice, and two full runs are required
   before replacing the committed report.
 - A new workflow cannot be exercised before merge here, and the refresh path
@@ -5248,7 +5250,9 @@ unavailable, 0 nondeterministic)`, the repaired shell-export test, and
 exceptions, and the 316-probe consistency line. The differential report and
 all `bench/` artifacts are byte-identical.
 
-Current deferrals and exceptions (each names owner, reproducer, and trigger):
+Current deferrals and exceptions (each names owner, reproducer, and trigger;
+item numbers match F1 through F9 in the register, and items 6 and 8 are closed
+by the increment record below):
 
 1. **`format_shortest_decimal` precision-loop redesign.** Owner:
    implementation. Reproducer: the callgrind/perf export workload
@@ -5278,24 +5282,12 @@ Current deferrals and exceptions (each names owner, reproducer, and trigger):
    Windows reference build; probe `platform_windows_reference_unprobed` is
    unavailable. Trigger: Windows support scope or a Windows reference build.
    Status: platform exception, unprobed.
-6. **Live mid-run terminal resize probe.** Owner: implementation/probe owner.
-   Reproducer: attach stderr to a PTY, start
-   `--style nocolor -r 1 -w 0 'sleep 0.25'`, change `TIOCSWINSZ` mid-run, and
-   compare frames; the implementation queries width per draw and no probe
-   covers resize. Trigger: adding resize coverage or changing the width query.
-   Status: unprobed.
 7. **Progress display-width exception.** Owner: implementation. Reproducer:
    40-column stderr PTY with `--style nocolor -r 1 -w 0 -n <26 CJK characters>
    'sleep 0.25'` (reference four-row clears, candidate three-row clears).
    Trigger: East Asian wide or combining characters in command display names or
    progress messages on a narrow terminal. Revisit: Unicode display-column
    width support. Status: documented and tested compatibility exception.
-8. **Full-style `Error:` prefix color divergence.** Owner: implementation.
-   Reproducer: run a failing command under `--style full` and compare stderr
-   ANSI prefix color with the pinned reference; the increment 8 audit observed
-   the difference and no committed probe covers it. Trigger: adding a stderr
-   color probe or changing diagnostic prefix coloring. Status: unprobed
-   separate follow-up.
 9. **CI policy decisions.** Owner: architect for post-merge verification;
    architect/maintainer for refresh. Reproducer: `gh run view <run> --log` on
    the merge and ledger push runs after each merge, and the manual refresh
@@ -5417,3 +5409,97 @@ nondeterministic). After the update it reports 7 files, 58 links, 44 anchors;
 CI: the change is documentation and one new `bench/` artifact only; no CI job
 or differential CI gate was added. New-head CI results are reported in the
 implementer report.
+
+## Increment record: progress diagnostic color and mid-run resize parity
+
+This increment runs on branch `increment-2-progress-parity` from `main` at
+`e8100e84ee9bda066a3afbee5690b09539db2b4e`. Changed files: `src/cli.f90`,
+`src/main.f90`, `test/differential_hyperfine.py`, `test/cli_tests.sh`,
+`test/test_progress.f90`, `bench/differential-linux-x86_64.json`,
+`docs/FINDINGS.md`, `docs/compatibility.md`, `docs/output.md`,
+`docs/usage.md`, `docs/measurement.md`, and `docs/hyperfine-parity-plan.md`.
+`Makefile`, `.github/workflows/ci.yml`, `STATE.md`, `README.md`, and all other
+`test/` and `bench/` files are byte-identical. The detailed measurements,
+commands, environments, and limits are in the
+`docs/measurement.md` section "Increment record: diagnostic Error prefix color
+and mid-run resize parity".
+
+F8 outcome: `diagnostics_error_prefix_full` (`--style full --metrics bogus
+true`) matches the pinned reference with exit 1 and stderr beginning
+`\x1b[31mError:\x1b[0m Unknown metric 'bogus'.`. `src/cli.f90` marks the
+post-output-policy validation stage with `diagnostic_color_ready`, and
+`src/main.f90` resolves the existing warning-color rule before post-clap
+validation exits and wraps the `Error:` prefix in red when enabled. The
+reference's pre-style `EmptyRunsRange` and `UnknownOutputPolicy` errors remain
+plain, and exit-2 `error:` parse blocks are uncolored. `test/cli_tests.sh`
+pins 11 exact-prefix cases; the temporary baseline build at
+`e8100e84ee9bda066a3afbee5690b09539db2b4e` (406,568 bytes, sha256
+`b0d05f2d032ed8351f894e8f9023d70c0fd5e8c17a8d14ced1f350e3e64299f5`) failed the
+full validation and runtime prefix cases with plain `Error:` bytes, and the new
+binary passes them.
+
+F6 outcome: `progress_resize_stderr_tty_w80_to_w40` attaches stderr to an
+80-column PTY, runs `--style nocolor -r 1 -w 0 'sleep 0.25'`, changes
+`TIOCSWINSZ` to 40 columns after the wide `Initial run:` frame arrives, and
+matches the reference on exit status and normalized stderr. The normalizer
+validates each clear against the previous frame's row count at that frame's
+inferred width (32 bar cells at 80 columns, 0 at 40 columns) and requires kept
+frames at both widths. Both binaries emit the wide frame cleared with the
+two-row sequence (`\x1b[1A` plus two clears), then width-40 frames cleared with
+the three-row sequence (`\x1b[2A` plus three clears), and exit 0. Ten
+reference and ten candidate repetitions were consistent. No `src/` change was
+needed; `test/test_progress.f90` pins width-40 row count 3 and the
+`test/cli_tests.sh` PTY block pins the candidate resize stream. The standalone
+local PTY block measured 10.63 s before and 10.87 s after the resize case
+(+0.24 s, single run), with an expected CI change of about 0.3 s per platform
+against recorded jobs of about 127 s Ubuntu and 207 s macOS, far below the
+1,440 s 80% threshold and 1,620 s margin.
+
+Differential refresh: two full runs exited 0 in 66.75 s and 68.05 s with
+identical per-probe statuses and zero focused-field differences: 318 probes
+(231 match, 83 diverge, 4 unavailable, 0 nondeterministic). All 316 previous
+statuses are unchanged, the nine existing progress probes still match, and the
+two new probes match. The committed report is `bench/differential-linux-x86_64.json`
+(926,692 bytes, sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`), replacing
+the previous 316-probe report sha256
+`8e1f6900641a4aef48346bfd24fdbc89d496f39a04e413e9ab93801be3a5b0c9`. The 83
+divergences remain the recorded identity, JSON metadata identity, retained
+console stdout, standard-output JSON export, and twelve-decimal parameter-scan
+groups. The three historical baseline artifact hashes are unchanged and the
+other `bench/` files are byte-identical.
+
+Local gates: `make clean && make build && make test` exited 0 in 70.27 s with
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`. `bin/hyperfart` is
+406,576 bytes with sha256
+`faf3f3a1c1752d4172e452faa75f544e92c5758374e3b683b53a94d3ac41a0d9` and no new
+library dependency. `python3 test/verify_documentation.py ./bin/hyperfart`
+reported 7 files, 58 links, 44 anchors; 27 help options, 30 documented
+options, 3 documented exceptions; and 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic). `python3 test/test_probe_definitions.py`
+passed; a repeat final-tree `make clean && make build && make test` after the
+documentation update exited 0 in 67.81 s with zero warning/error lines and the
+same verification results. `docs/measurement.md` now labels the increment 3
+profile heading
+`### Historical baseline profile on the current tree`, and `docs/FINDINGS.md`
+closes F6 and F8 with recorded evidence while F7 remains unchanged.
+
+Tracked findings and current deferrals: F6 and F8 are closed by this increment
+and removed from the current deferrals list; F1 through F5, F7, F9, and F10
+remain open as recorded in `docs/FINDINGS.md`, and F11 remains closed. The
+current deferrals and exceptions section above keeps the register item numbers,
+so closed items 6 and 8 leave gaps. No new finding was discovered. `STATE.md`
+was not edited.
+
+Post-merge baseline CI recheck on 2026-12-21: push run `50792690605` for
+`e8100e84ee9bda066a3afbee5690b09539db2b4e` succeeded with
+`test (ubuntu-latest)` 121 s and `test (macos-26)` 168 s; push run
+`50792679415` for `43c1b8055934412a33e2a78c62c1eeafed8933bb` completed as
+`failure` on attempt 1 with `test (ubuntu-latest)` successful in 123 s and
+job `test (macos-26)` (job id `156746607595`) cancelled with zero steps after
+remaining queued from `2026-12-21T11:40:49Z` to `11:55:51Z`.
+`gh run rerun 50792679415 --failed` created attempt 2 with only the macOS job
+requeued (job id `156755960543`, status queued, no runner, zero steps); after
+bounded polling from `2026-12-21T11:57:46Z` to `12:07:35Z` the rerun remained
+queued with conclusion unset, so the merge commit's final green result is
+pending.

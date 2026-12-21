@@ -93,6 +93,7 @@ module cli_mod
     logical :: show_output = .false.
     logical :: style_given = .false.
     character(len=:), allocatable :: style
+    logical :: diagnostic_color_ready = .false.
     logical :: skip_unavailable_metrics = .false.
     integer :: input_policy = input_null
     character(len=:), allocatable :: input_path
@@ -388,6 +389,7 @@ contains
     opts%failure_mode = failure_mode_raise
     opts%show_output = .false.
     opts%style_given = .false.
+    opts%diagnostic_color_ready = .false.
     opts%skip_unavailable_metrics = .false.
     opts%input_policy = input_null
     if (present(platform_kind_in)) then
@@ -2067,6 +2069,7 @@ contains
          call parse_output_policy(output_values(i)%s, output_policies(i))
          if (status /= 0) return
       end do
+      opts%diagnostic_color_ready = .true.
 
       shell_selectors = 0
       if (opts%debug_mode) then

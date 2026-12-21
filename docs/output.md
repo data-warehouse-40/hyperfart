@@ -103,7 +103,15 @@ standard deviation, cyan for min, and magenta for max, a negative `Change` is
 green and a positive `Change` is red, and the first data row is bold. Warning
 lines use the yellow warning prefix when warning colors are enabled; `--style
 none` keeps warnings on stderr with colors determined by `CLICOLOR`,
-`CLICOLOR_FORCE`, `NO_COLOR`, and TTY state.
+`CLICOLOR_FORCE`, `NO_COLOR`, and TTY state. Post-parse validation and runtime
+failures exit 1 with a red `Error:` prefix (`\x1b[31mError:\x1b[0m `) when
+the effective style enables output colors: `full` and `color` always enable
+it, `basic` and `nocolor` disable it, and `none` follows the same
+`CLICOLOR`/`CLICOLOR_FORCE`/`NO_COLOR`/TTY rule as warnings. The reference's
+pre-style `EmptyRunsRange` and `UnknownOutputPolicy` errors keep a plain
+`Error: ` prefix, and exit-2 `error:` parse blocks are uncolored. Evidence:
+`diagnostics_error_prefix_full` matches the pinned reference, and
+`test/cli_tests.sh` pins the exact prefix bytes across style and error cases.
 
 On a stdout TTY whose width is known to be below 110 columns, the report uses
 the compact layout: metric labels carry the unit in brackets (`Wall Time
@@ -124,7 +132,13 @@ ETA {eta_precise} "`. The spinner cycles through the ten braille glyphs
 `⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏` on 80 ms steady ticks. The wide bar uses
 `max(0, terminal_width - 48)` cells, with `floor(fraction * bar_width)` cells
 drawn as `█` and the remainder as `░`; terminal width zero falls back to 80
-columns, and the width is queried for each draw. ETA and elapsed values use
+columns, and the width is queried for each draw. A live mid-run resize changes
+subsequent frames; each clear uses the row count of the previous frame at the
+width at which it was drawn. The measured 80-to-40-column resize reproducer
+(`progress_resize_stderr_tty_w80_to_w40`) matches the reference: the wide
+32-cell-bar frame is cleared with two rows (`\x1b[1A` plus two clears), then
+width-40 frames with no bar are cleared with three rows (`\x1b[2A` plus three
+clears), and both binaries exit 0. ETA and elapsed values use
 `HH:MM:SS`, or `Nd HH:MM:SS` for durations of a day or more. The ETA estimator
 is a 16-slot rolling average of step durations updated on position draws.
 

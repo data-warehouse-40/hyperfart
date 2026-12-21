@@ -13,9 +13,12 @@ CLI parsing follows hyperfine 2.0.0 (commit
 syntax, missing-value, repeated-option, and conflict errors exit 2 with an
 `error:` diagnostic and a usage line. Post-parse validation, shell parsing,
 parameter, environment, metrics, export-path, guard, and runtime errors exit 1
-with an `Error:` diagnostic. Diagnostics use `hyperfart` as the program name.
-`--style` parses and selects the console output style as described under
-Options.
+with an `Error:` diagnostic. When the effective style enables output colors,
+that prefix is red (`\x1b[31mError:\x1b[0m`); the reference's pre-style
+`EmptyRunsRange` and `UnknownOutputPolicy` errors keep the plain `Error:`
+prefix, and exit-2 parse errors keep the plain lowercase `error:` block.
+Diagnostics use `hyperfart` as the program name. `--style` parses and selects
+the console output style as described under Options.
 
 ## Options
 
@@ -185,13 +188,18 @@ Options.
   each warning block; warning lines start with two spaces and `Warning: `, and
   `Warning` is yellow when the effective style enables warning colors
   (`full`/`color` enable them, `basic`/`nocolor` disable them, and `none`
-  honors `CLICOLOR`, `CLICOLOR_FORCE`, `NO_COLOR`, and TTY state). Interactive
+  honors `CLICOLOR`, `CLICOLOR_FORCE`, `NO_COLOR`, and TTY state). The same
+  rule colors the `Error:` prefix on post-parse validation and runtime
+  failures; pre-style `EmptyRunsRange` and `UnknownOutputPolicy` errors remain
+  plain. Interactive
   progress is drawn on stderr when the effective style is `full` or `nocolor`
   and stderr is a TTY; `basic`, `color`, `none`, and non-TTY stderr show no
   progress, while explicit `full` or `nocolor` still shows progress when
   stdout is not a TTY. Progress uses the reference templates, braille spinner
   ticks, bar width, colors, ETA and elapsed format, phase messages, terminal
-  width wrapping, and clearing behavior.
+  width wrapping, and clearing behavior. The terminal width is queried for
+  each draw, so a mid-run terminal resize changes subsequent frames and each
+  clear uses the row count of the previous frame at its drawn width.
 - `--output WHERE`, `--output=WHERE`: child output policy. `null` redirects
   stdout and stderr to `/dev/null` (the default), `pipe` feeds stdout through a
   pipe that hyperfart drains and discards while stderr goes to `/dev/null`,

@@ -179,6 +179,7 @@ program hyperfart
   integer :: ignored_failures, primary_metric
   integer :: style_option, width_value
   logical :: style_enabled, color_enabled, warning_color_enabled, compact_report
+  logical :: diagnostic_color_enabled
   logical :: stdout_tty, stderr_tty, width_ok, any_inherit_output, term_present
   logical :: no_color_present, clicolor_present, clicolor_force_present
   character(len=:), allocatable :: term_value, no_color_value
@@ -191,19 +192,17 @@ program hyperfart
   end do
 
   call parse_cli(raw_args, opts, status, message, platform_kind)
-  if (status == 1) then
-     call exit_with_error(message, 1)
-  else if (status == 2) then
+  if (status == 2) then
      call exit_with_parse_error(message)
   end if
 
-  if (opts%show_help) then
+  if (status == 0 .and. opts%show_help) then
      write(output_unit, '(A)') usage_text()
      flush(output_unit)
      call terminate_process(0)
   end if
 
-  if (opts%show_version) then
+  if (status == 0 .and. opts%show_version) then
      write(output_unit, '(A)') 'hyperfart 0.1.0'
      flush(output_unit)
      call terminate_process(0)
@@ -215,11 +214,13 @@ program hyperfart
   if (stdout_tty) width_value = stdout_width(width_ok)
   compact_report = stdout_tty .and. width_ok .and. &
        width_value < compact_width_threshold
-  any_inherit_output = .false.
-  do cmd_index = 1, size(opts%commands)
-     if (opts%commands(cmd_index)%output_policy == output_inherit) &
-          any_inherit_output = .true.
-  end do
+  any_inherit_output = opts%show_output
+  if (allocated(opts%commands)) then
+     do cmd_index = 1, size(opts%commands)
+        if (opts%commands(cmd_index)%output_policy == output_inherit) &
+             any_inherit_output = .true.
+     end do
+  end if
   call get_process_environment('TERM', term_value, term_present)
   call get_process_environment('NO_COLOR', no_color_value, no_color_present)
   call get_process_environment('CLICOLOR', clicolor_value, clicolor_present)
@@ -240,6 +241,11 @@ program hyperfart
   warning_color_enabled = warning_colors_enabled(style_option, stdout_tty, &
        clicolor_present, clicolor_value, clicolor_force_present, &
        clicolor_force_value, no_color_present)
+  diagnostic_color_enabled = warning_color_enabled
+  if (status == 1) then
+     if (.not. opts%diagnostic_color_ready) diagnostic_color_enabled = .false.
+     call exit_with_error(message, 1)
+  end if
   stderr_tty = stderr_is_tty()
   call progress_configure(progress_style_visible(style_option, stderr_tty), &
        color_enabled)
@@ -1525,7 +1531,12 @@ contains
     integer, intent(in) :: code
 
     call progress_abort()
-    write(error_unit, '(A)') 'Error: ' // err_message
+    if (diagnostic_color_enabled) then
+       write(error_unit, '(A)') achar(27) // '[31mError:' // achar(27) // &
+            '[0m ' // err_message
+    else
+       write(error_unit, '(A)') 'Error: ' // err_message
+    end if
     flush(error_unit)
     flush(output_unit)
     call terminate_process(code)

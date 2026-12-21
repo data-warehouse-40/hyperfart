@@ -4255,6 +4255,61 @@ else
     fail "warning color follows effective style"
 fi
 
+if python3 - "$BIN" <<'PY'
+import os
+import subprocess
+import sys
+
+binary = sys.argv[1]
+base_env = dict(os.environ)
+for key in ('CLICOLOR', 'CLICOLOR_FORCE', 'NO_COLOR'):
+    base_env.pop(key, None)
+RED = b'\x1b[31mError:\x1b[0m '
+PLAIN = b'Error: '
+cases = [
+    ('full validation prefix',
+     ['--style', 'full', '--metrics', 'bogus', 'true'], {}, 1, RED + b"Unknown metric 'bogus'."),
+    ('color validation prefix',
+     ['--style', 'color', '--metrics', 'bogus', 'true'], {}, 1, RED + b"Unknown metric 'bogus'."),
+    ('basic validation prefix',
+     ['--style', 'basic', '--metrics', 'bogus', 'true'], {}, 1, PLAIN + b"Unknown metric 'bogus'."),
+    ('nocolor validation prefix',
+     ['--style', 'nocolor', '--metrics', 'bogus', 'true'], {}, 1, PLAIN + b"Unknown metric 'bogus'."),
+    ('none validation plain pipe',
+     ['--style', 'none', '--metrics', 'bogus', 'true'], {}, 1, PLAIN + b"Unknown metric 'bogus'."),
+    ('none validation forced color',
+     ['--style', 'none', '--metrics', 'bogus', 'true'],
+     {'CLICOLOR_FORCE': '1'}, 1, RED + b"Unknown metric 'bogus'."),
+    ('auto validation plain pipe',
+     ['--metrics', 'bogus', 'true'], {}, 1, PLAIN + b"Unknown metric 'bogus'."),
+    ('full pre-style runs range plain',
+     ['--style', 'full', '--min-runs', '5', '--max-runs', '2', 'true'], {},
+     1, PLAIN + b'Conflicting requirements for the number of runs'),
+    ('full pre-style output policy plain',
+     ['--style', 'full', '--output', 'foo', 'true'], {},
+     1, PLAIN + b"Unknown output policy 'foo'."),
+    ('full runtime failure prefix',
+     ['--style', 'full', '-r', '1', 'false'], {},
+     1, RED + b"Command 'false' terminated"),
+    ('basic runtime failure prefix',
+     ['--style', 'basic', '-r', '1', 'false'], {},
+     1, PLAIN + b"Command 'false' terminated"),
+]
+for label, args, extra, expected_rc, expected_prefix in cases:
+    env = dict(base_env)
+    env.update(extra)
+    result = subprocess.run([binary] + args, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+    if result.returncode != expected_rc or result.stdout != b'' or not result.stderr.startswith(expected_prefix):
+        raise SystemExit('%s: rc=%d stdout=%r stderr=%r' % (
+            label, result.returncode, result.stdout[:80], result.stderr[:120]))
+PY
+then
+    pass "diagnostic Error prefix color follows the reference style points"
+else
+    fail "diagnostic Error prefix color follows the reference style points"
+fi
+
 fast_expected=$(printf " \n  Warning: Command took less than 5 ms to complete. Note that the wall-clock measurements might be inaccurate because hyperfine can not calibrate the shell startup time much more precise than this limit. You can try to use the \`-N\`/\`--shell=none\` option to disable the shell completely.")
 fast_bound=10
 fast_attempts=0
@@ -4435,9 +4490,11 @@ def check(name, condition, detail=''):
 
 
 def run_case(args, width=80, stderr_tty=True, stdout_tty=False, term='xterm-256color',
-             extra_env=None, timeout=25.0):
+             extra_env=None, timeout=25.0, resize_width=None,
+             resize_trigger=None):
     master_fds = []
     slaves = {}
+    resize_fd = None
     if stdout_tty:
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ,
@@ -4450,6 +4507,8 @@ def run_case(args, width=80, stderr_tty=True, stdout_tty=False, term='xterm-256c
                     struct.pack('HHHH', 24, width, 0, 0))
         master_fds.append((master, 'stderr'))
         slaves['stderr'] = slave
+        if resize_width is not None:
+            resize_fd = slave
     env = {
         'PATH': os.environ.get('PATH', '/usr/bin:/bin'),
         'HOME': os.environ.get('HOME', '/tmp'),
@@ -4469,7 +4528,9 @@ def run_case(args, width=80, stderr_tty=True, stdout_tty=False, term='xterm-256c
         stdout=slaves.get('stdout') if stdout_tty else subprocess.PIPE,
         stderr=slaves.get('stderr') if stderr_tty else subprocess.PIPE,
         env=env, start_new_session=True)
-    for slave in slaves.values():
+    for name, slave in slaves.items():
+        if name == 'stderr' and resize_fd is not None:
+            continue
         os.close(slave)
     read_fds = dict(master_fds)
     if not stdout_tty:
@@ -4478,6 +4539,7 @@ def run_case(args, width=80, stderr_tty=True, stdout_tty=False, term='xterm-256c
         read_fds[proc.stderr.fileno()] = 'stderr'
     buffers = {'stdout': bytearray(), 'stderr': bytearray()}
     closed = set()
+    resized = False
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         watched = [fd for fd in read_fds if fd not in closed]
@@ -4493,6 +4555,13 @@ def run_case(args, width=80, stderr_tty=True, stdout_tty=False, term='xterm-256c
                 closed.add(fd)
                 continue
             buffers[read_fds[fd]].extend(data)
+            if (resize_fd is not None and not resized and
+                    read_fds[fd] == 'stderr' and
+                    resize_trigger is not None and
+                    resize_trigger in buffers['stderr']):
+                fcntl.ioctl(resize_fd, termios.TIOCSWINSZ,
+                            struct.pack('HHHH', 24, resize_width, 0, 0))
+                resized = True
         if proc.poll() is not None and all(
                 not select.select([fd], [], [], 0)[0]
                 for fd in read_fds if fd not in closed):
@@ -4502,6 +4571,8 @@ def run_case(args, width=80, stderr_tty=True, stdout_tty=False, term='xterm-256c
     proc.wait()
     for master, _name in master_fds:
         os.close(master)
+    if resize_fd is not None:
+        os.close(resize_fd)
     for stream in (proc.stdout, proc.stderr):
         if stream is not None:
             stream.close()
@@ -4661,6 +4732,29 @@ for width in (60, 80, 48, 47, 20):
         check('width 47 clear sequence', clear(3) in expected, clear(3))
     if width == 20:
         check('width 20 clear sequence', clear(5) in expected, clear(5))
+
+# Mid-run terminal resize: 80 columns to 40 after the wide initial frame.
+rc, out, err = run_case(['--style', 'nocolor', '-r', '1', '-w', '0', 'sleep 0.25'],
+                        width=80, stderr_tty=True, stdout_tty=False,
+                        resize_width=40, resize_trigger=b'Initial run:')
+check('resize progress exit', rc == 0, rc)
+resize_text = err.decode('utf-8', 'replace').replace('\r\n', '\n')
+resize_norm, resize_issues = dh.normalize_progress_stream(
+    resize_text, 80, widths=(80, 40))
+check('resize progress normalization validation', not resize_issues,
+      resize_issues)
+resize_second, resize_issues2 = dh.normalize_progress_stream(
+    resize_norm, 80, widths=(80, 40))
+check('resize progress normalization idempotence',
+      resize_second == resize_norm and not resize_issues2,
+      (resize_norm, resize_second, resize_issues2))
+resize_head = header(1, 'sleep 0.25', False)
+resize_expected = (
+    pframe(resize_head, pline(field_initial(), 32, 0)) + clear(2) +
+    pframe(resize_head, pline(field_initial(), 0, 0)) + clear(3) +
+    pframe(resize_head, pline(field_estimate(False), 0, 0)) + clear(3))
+check('resize progress frames and clear widths', resize_norm == resize_expected,
+      (resize_norm, resize_expected))
 
 # Shell calibration message and clear before the benchmark bar.
 rc, out, err = run_case(['--style', 'full', '-S', '-r', '2', '-w', '0', 'sleep 0.25'],
