@@ -5287,5 +5287,17 @@ Current deferrals and exceptions (each names owner, reproducer, and trigger):
 Pending `STATE.md` entries are listed in the implementer report for the ledger
 commit; `STATE.md` was not edited in this increment. Earlier ranked follow-up
 lists in increment records are historical; this list is the current deferrals
-and exceptions. New-head CI run ids, conclusions, job durations, and required
-log lines are reported in the implementer report and orchestrator ledger.
+and exceptions.
+
+New-head CI results at implementation commit
+`a372f4d4b0d796fd1dd047cc29365a31b1f834ad`: push run `50739282727` and
+pull-request run `50739292825` both succeeded. Push run jobs:
+`test (ubuntu-latest)` 115 s, `test (macos-26)` 191 s. Pull-request run jobs:
+`test (ubuntu-latest)` 117 s, `test (macos-26)` 169 s. Logs contained Ubuntu
+`passed: leak audit (11 cases)` with no skip line, macOS `skip: leak audit
+(valgrind not installed)`, `ok: shell mode export JSON schema and adjusted
+measurements` on both platforms, `ok: pty progress rendering, phases, widths,
+and visibility`, and `ok: differential report consistency: 316 probes (229
+match, 83 diverge, 4 unavailable, 0 nondeterministic)`. Documentation-commit CI
+results and the final merge and ledger evidence are reported in the implementer
+report and orchestrator ledger.
