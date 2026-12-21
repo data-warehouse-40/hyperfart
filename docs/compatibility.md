@@ -544,25 +544,29 @@ true`), `metrics_counter_instructions`,
   alphabetical summary order, all complete metrics, counter integer literals
   with decimal float summary statistics, and omitted counter units;
   `test/cli_tests.sh` checks summary ordering and complete counter inclusion.
-- Numeric notation matches for finite normal binary64 values. JSON uses
-  serde_json/ryu shortest round-trip notation: integral floats retain `.0`
-  (`0.0`, `123.0`, `216813.0`), non-integral decimals omit trailing zeros
-  (`0.123`, `0.000332658`), counter measurement values remain integer
-  literals, and scientific notation appears only at ryu's extreme exponents
-  (observed `1e-7` and `1e+16`). For finite normal binary64 values, CSV uses
+- Numeric notation matches for finite normal binary64 values, negative zero,
+  and the smallest subnormal. JSON uses serde_json/ryu shortest round-trip
+  notation: integral floats retain `.0` (`0.0`, `123.0`, `216813.0`),
+  non-integral decimals omit trailing zeros (`0.123`, `0.000332658`), counter
+  measurement values remain integer literals, and scientific notation appears
+  only at ryu's extreme exponents (observed `1e-7` and `1e+16`). Negative zero
+  prints as `-0.0` in JSON and `-0` in CSV with its sign bit preserved; in
+  debug mode `--debug-mode -r 1 'sleep -0.0'` emits measurement `-0.0`, mean
+  `0.0`, and median/min/max `-0.0` in JSON, and mean `0`, median/min/max `-0`
+  in CSV. The smallest subnormal prints as `5e-324` in JSON and as `0.`
+  followed by 323 zeros and `5` in CSV; debug mode `sleep 5e-324` selects the
+  `ns` display unit, prints `0.0 ns` in the console report, and uses
+  `Mean Wall Time [ns]` in Markdown. For finite binary64 values, CSV uses
   Rust `f64` Display: no scientific exponent, positive zero prints `0`,
   nonzero integral values omit a decimal point (`123`, `1024`), and
-  non-integral values print at full round-trip precision. The
-  shortest-round-trip statement does not cover subnormal inputs or negative
-  zero. Tracked hidden-debug boundary: `--debug-mode -r 1 'sleep -0.0'`
-  produces JSON `0.0` and CSV `0` where the reference produces `-0.0` and
-  `-0`, and `--debug-mode -r 1 'sleep 5e-324'` produces JSON `0.0` and CSV `0`
-  where the reference produces `5e-324` and a decimal approximation. Normal
-  measured values match. Evidence: `export_csv_numeric_format` matches
-  (classes `dec` and `int`); `export_json_notation` records matching classes
-  and effects and diverges only on metadata identity. Tests:
-  `test_export.f90` covers zero, integral, fractional, round-trip edge values,
-  negative values, and CSV no-exponent formatting.
+  non-integral values print at full round-trip precision. Evidence:
+  `export_csv_numeric_format` matches (classes `dec` and `int`);
+  `export_json_notation` records matching classes and effects and diverges
+  only on metadata identity; debug-mode outputs were compared with the
+  reference. Tests: `test_export.f90` covers zero, negative zero, subnormal,
+  integral, fractional, round-trip edge values, negative values, and CSV
+  no-exponent formatting; `test/cli_tests.sh` checks the debug-mode negative
+  zero and subnormal JSON, CSV, console, and Markdown outputs.
 - CSV schema matches. CSV headers, rows, parameter columns and order, quoting,
   truncation, selected metric units, base or explicit unit scaling,
   unavailable-across-all omission, and empty statistic fields for a command
@@ -634,10 +638,13 @@ true`), `metrics_counter_instructions`,
 - Guard failure leaves no export file and exits 1 in both tools. Evidence:
   `export_guard_no_file` (`-r 1 --export-json out.json 'true && true'`)
   matches. Tests: differential probe and `test/cli_tests.sh`.
-- Debug numeric boundaries. Pre-existing behavior:
-  `--debug-mode -r 1 'sleep 1.7976931348623157e308'` exits 2 with a Fortran
-  runtime error before export. Hidden debug `sleep -0.0` and `sleep 5e-324`
-  notation boundaries are described under numeric notation above.
+- Debug numeric boundaries match the reference. `--debug-mode -r 1 'sleep
+  1.7976931348623157e308'` exits 0 and prints the 307-character `Wall Time`
+  value with unit `h`; the retained `Outliers:` and `95% CI` lines remain
+  compatibility differences. Negative zero and subnormal notation are
+  described under numeric notation above. Tests: `test_metrics.f90`
+  (`test_shared_change_and_factor_formatting`), `test_export.f90`
+  (`test_number_notation`), and `test/cli_tests.sh`.
 
 ## Console report
 

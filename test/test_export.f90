@@ -1,5 +1,6 @@
 program test_export
   use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit, error_unit
+  use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_negative_zero, ieee_signbit
   use report_mod, only: command_result_t, render_report, print_results, &
                         warning_fast_shell_message, warning_ignored_failure_message, &
                         warning_initial_outlier_message, format_warning_line, &
@@ -1546,6 +1547,11 @@ contains
   end subroutine test_markup_unavailable
 
   subroutine test_number_notation()
+    real(real64) :: negative_zero, smallest_subnormal
+
+    negative_zero = ieee_value(0.0_real64, ieee_negative_zero)
+    smallest_subnormal = transfer(1_int64, 0.0_real64)
+
     call check_eq(format_number(0.30000000000000004_real64), &
          '0.30000000000000004', 'json shortest roundtrip decimal')
     call check_eq(format_number(2.6457513110645907_real64), &
@@ -1561,6 +1567,15 @@ contains
          'csv small decimal without exponent')
     call check_eq(format_display_number(-1024.0_real64), '-1024', &
          'csv negative integral')
+    call check_true(ieee_signbit(negative_zero), 'negative zero sign bit')
+    call check_eq(format_number(negative_zero), '-0.0', &
+                  'json negative zero')
+    call check_eq(format_display_number(negative_zero), '-0', &
+                  'csv negative zero')
+    call check_eq(format_number(smallest_subnormal), '5e-324', &
+                  'json smallest subnormal')
+    call check_eq(format_display_number(smallest_subnormal), &
+                  '0.' // repeat('0', 323) // '5', 'csv smallest subnormal')
   end subroutine test_number_notation
 
   pure function summary_keys_sorted(json_text) result(sorted)

@@ -919,21 +919,21 @@ def define_probes():
     # ---------------- Report output ----------------
     a = "report"
     add(Probe("report_default_nontty", a, "default non-TTY report layout",
-              ["-r", "10", "true"], focus=("exit", "stdout")))
+              ["-r", "10", "sleep 0.05"], focus=("exit", "stdout")))
     add(Probe("report_two_commands", a, "two-command comparison report",
               ["-r", "10", "sleep 0.01", "sleep 0.02"],
               focus=("exit", "stdout")))
     add(Probe("report_single_run", a, "single-run report layout",
-              ["-r", "1", "true"], focus=("exit", "stdout")))
+              ["-r", "1", "sleep 0.05"], focus=("exit", "stdout")))
     for style in ("auto", "basic", "full", "nocolor", "color", "none"):
         add(Probe("report_style_" + style, a, "--style " + style + " non-TTY",
-                  ["-r", "10", "--style", style, "true"],
+                  ["-r", "10", "--style", style, "sleep 0.05"],
                   focus=("exit", "stdout", "stderr")))
     add(Probe("report_tty_auto_narrow", a, "TTY auto style at width 60",
-              ["-r", "10", "--style", "auto", "true"],
+              ["-r", "10", "--style", "auto", "sleep 0.05"],
               focus=("exit", "stdout"), pty_width=60))
     add(Probe("report_tty_auto_wide", a, "TTY auto style at width 120",
-              ["-r", "10", "--style", "auto", "true"],
+              ["-r", "10", "--style", "auto", "sleep 0.05"],
               focus=("exit", "stdout"), pty_width=120))
     add(Probe("report_tty_default_narrow", a, "TTY default style at width 60",
               ["-r", "3", "sleep 0.01"],
@@ -956,7 +956,7 @@ def define_probes():
               ["-S", "-r", "1", "-w", "0", "true"],
               focus=("exit", "stderr"), timeout=25.0))
     add(Probe("report_outliers_line", a, "outlier display in report",
-              ["-r", "10", "true"], focus=("exit", "stdout")))
+              ["-r", "10", "sleep 0.05"], focus=("exit", "stdout")))
     add(Probe("report_auto_units_sleep", a, "automatic display unit for sleep 0.05",
               ["-r", "1", "sleep 0.05"], focus=("exit", "stdout")))
 

@@ -3786,10 +3786,10 @@ CI scope decisions:
   differential-report checks inside `make test` on `ubuntu-latest` and
   `macos-26`. No new job is added.
 - The differential probe script is not added to routine CI. It requires the
-  pinned hyperfine reference build and Rust `1.99.1` toolchain, and
-  timing-sensitive automatic-unit probes such as `report_style_basic` can
-  classify as nondeterministic under host load. Refresh the differential report
-  manually on a Linux host after CLI, report, export, parameter, or probe
+  pinned hyperfine reference build and Rust `1.99.1` toolchain. Automatic-unit
+  report probes now use `sleep 0.05` so the measured mean does not cross the
+  1 ms automatic-unit boundary under host load; the differential report remains
+  a manual Linux refresh after CLI, report, export, parameter, or probe
   changes, using up to three bounded full attempts and recording provenance and
   observed evidence instead of adding a brittle parity assertion to CI.
 - The tool-overhead measurement is not added to routine CI. It requires GNU
@@ -3834,11 +3834,6 @@ explicit compatibility exception, and `docs/usage.md`, `docs/output.md`, and
 `docs/compatibility.md` describe the implemented behavior. Tracked limits
 remaining outside this increment:
 
-- Debug notation boundaries: hidden debug-mode `sleep -0.0` and `sleep 5e-324`
-  inputs produce JSON `0.0` and CSV `0` where the reference produces `-0.0`/`-0`
-  and `5e-324`/a decimal approximation; normal measured values match.
-  Pre-existing on `main`: `--debug-mode -r 1 'sleep 1.7976931348623157e308'`
-  exits 2 with a Fortran runtime error before export.
 - Identity and limits: help/version/usage program-name substitution and the
   `exit_export_duplicate` usage line remain the identity exception; the JSON
   metadata key/version identity has its own explicit exception; the 12-decimal
@@ -3861,6 +3856,89 @@ remaining outside this increment:
   non-debug probes also differ on the retained `Outliers:`, `95% CI`, and
   Cohen's d stdout lines. Invalid debug input has no probe and exits 1 with an
   `Error: Invalid --debug-mode ...` diagnostic where the reference panics with
-  exit 101. `sleep -0.0` and `sleep 5e-324` remain tracked debug boundaries,
-  and the console single-run layout matches the reference with no
+  exit 101. The console single-run layout matches the reference with no
   standard-deviation cell while JSON uses null and CSV uses an empty field.
+
+## Increment record: debug numeric notation and report probe stability
+
+This increment ran on branch `fix/debug-notation-probe-stability` from `main`
+at `e9c202dab0d8267184155b5a1566827f1071a85b`. The changed files are
+`src/metrics.f90`, `src/export.f90`, `src/report.f90`, `test/test_metrics.f90`,
+`test/test_export.f90`, `test/cli_tests.sh`, `test/differential_hyperfine.py`,
+the new `test/test_probe_definitions.py`, `Makefile`,
+`docs/compatibility.md`, `docs/output.md`, `docs/hyperfine-parity-plan.md`, and
+the refreshed `bench/differential-linux-x86_64.json`. All other `bench/`
+artifacts are unchanged.
+
+The production changes are:
+
+- `src/metrics.f90`: `is_zero` now calls `is_exact_zero`, so positive zero and
+  negative zero are zero and subnormals such as `5e-324` are not. Automatic
+  unit selection therefore chooses `ns` for the smallest subnormal. Fixed-width
+  real buffers in `format_fixed` and `format_change_value` are 512 characters.
+- `src/export.f90`: `format_shortest_decimal` handles exact zero separately,
+  preserves its sign with `ieee_signbit`, and uses the same sign source for
+  finite values. Negative zero emits `-0.0` in JSON and `-0` in CSV; the
+  smallest subnormal emits `5e-324` in JSON and a 326-character fixed decimal
+  in CSV.
+- `src/report.f90`: the fixed-width real buffer in `format_effect` is 512
+  characters.
+- `test/differential_hyperfine.py`: the report probes with stdout focus and
+  automatic unit selection use `sleep 0.05` instead of `true`:
+  `report_default_nontty`, `report_single_run`, the six `report_style_*`
+  probes, `report_tty_auto_narrow`, `report_tty_auto_wide`, and
+  `report_outliers_line`. Probe count, normalization rules, focus fields, and
+  run counts are unchanged.
+- `test/test_probe_definitions.py` loads the probe definitions and fails when
+  an automatic-unit report probe uses bare `true` or when the `report_style_*`
+  family does not share `sleep 0.05`. `Makefile` runs it inside `make test`
+  after `verify_documentation.py`.
+
+Red-phase evidence on `e9c202d` before the production changes:
+
+- `make bin/test_metrics bin/test_export` built the new assertions. Running
+  `./bin/test_metrics` exited 2 with `At line 748 of file src/metrics.f90` and
+  `Fortran runtime error: End of record`, plus assertion failures `is zero
+  false at subnormal`, `is zero false at smallest subnormal`, and `wall
+  smallest subnormal unit ns` (actual `s`, expected `ns`). The abort occurred
+  at the first overflowing fixed-width write, before the later
+  `format_change_value` assertion.
+- Running `./bin/test_export` exited 1 with failures `json negative zero`
+  (actual `0.0`, expected `-0.0`), `csv negative zero` (actual `0`, expected
+  `-0`), `json smallest subnormal` (actual `0.0`, expected `5e-324`), and
+  `csv smallest subnormal` (actual `0`, expected the 326-character decimal).
+- Running `python3 test/test_probe_definitions.py` exited 1, reporting bare
+  `true` for the 11 automatic-unit report probes and a non-sleep style family.
+- `sh test/cli_tests.sh ./bin/hyperfart` exited 1 with failures for negative
+  zero (exit 0, JSON measurement `0.0`), subnormal (exit 0, JSON `0.0`), and
+  max-double console report (exit 2).
+
+Green-phase evidence on the final tree:
+
+- `make clean` exited 0 in 0.003 s and `make build` exited 0 in 4.106 s. The
+  build log contained zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`.
+  `bin/hyperfart` is 394,184 bytes, sha256
+  `7314416df51e4c56a8df46bbc45a11af98a5e09172524ea2bf5cce8d61803c14`,
+  stripped.
+- `make test` exited 0 in 47.232 s. The test log contained zero lines matching
+  `Warning:|Error:|:[0-9]+:[0-9]+:`. `test/verify_documentation.py` reported
+  307 probes (220 match, 83 diverge, 4 unavailable, 0 nondeterministic), and
+  `test/test_probe_definitions.py` reported that automatic-unit report probes
+  use stable sleep workloads.
+- Direct debug-mode checks against the reference produced: `sleep -0.0` JSON
+  measurement `-0.0`, mean `0.0`, median/min/max `-0.0`; CSV mean `0`,
+  median/min/max `-0`; `sleep 5e-324` JSON `5e-324`, CSV field length 326
+  (`0.` plus 323 zeros plus `5`), console `0.0 ns`, Markdown
+  `Mean Wall Time [ns]`; `sleep 1.7976931348623157e308` exit 0 with the
+  307-character `Wall Time` value and unit `h` on stdout and empty stderr.
+- The differential refresh ran once (exit 0, 44.072 s) with the pinned
+  reference command from the charter. The report records 307 probes (220
+  match, 83 diverge, 4 unavailable, 0 nondeterministic), reference metadata
+  unchanged (1,390,536 bytes, sha256
+  `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+  version `hyperfine 2.0.0`, commit
+  `c5161524980522320c7d3425e714cc0965a869a5`), candidate sha256
+  `7314416df51e4c56a8df46bbc45a11af98a5e09172524ea2bf5cce8d61803c14`, and
+  report sha256
+  `bcd5d668635e3885eeed135c55973407cfbab9155c2262f112ee28d6e1b75a65`.
+  The report's automatic-unit report probes contain `sleep 0.05`.

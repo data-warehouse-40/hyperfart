@@ -732,7 +732,7 @@ contains
   pure function format_effect(value) result(text)
     real(real64), intent(in) :: value
     character(len=:), allocatable :: text
-    character(len=64) :: buffer
+    character(len=512) :: buffer
 
     write(buffer, '(SP,F0.2)') value
     text = trim(buffer)

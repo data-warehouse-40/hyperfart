@@ -1,6 +1,7 @@
 program test_metrics
   use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit, error_unit
-  use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_positive_inf
+  use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, ieee_positive_inf, &
+                                          ieee_negative_zero, ieee_signbit
   use metrics_mod, only: metric_wall_clock, metric_cpu, metric_user, metric_system, &
                          metric_memory_peak_resident, metric_cpu_cycles, &
                          metric_instructions, metric_cache_references, &
@@ -619,16 +620,25 @@ contains
   end subroutine test_counter_units_and_formatting
 
   subroutine test_shared_change_and_factor_formatting()
-    real(real64) :: sub, tiny_sub, nan, infinity
+    real(real64) :: sub, tiny_sub, nan, infinity, smallest_subnormal, negative_zero
+    character(len=:), allocatable :: symbol, change_text
 
     sub = tiny(1.0_real64) / 2.0_real64
     tiny_sub = sub / 1.0e5_real64
     nan = ieee_value(0.0_real64, ieee_quiet_nan)
     infinity = ieee_value(0.0_real64, ieee_positive_inf)
+    smallest_subnormal = transfer(1_int64, 0.0_real64)
+    negative_zero = ieee_value(0.0_real64, ieee_negative_zero)
 
     call check_true(is_zero(0.0_real64), 'is zero at zero')
-    call check_true(is_zero(sub), 'is zero at subnormal')
+    call check_true(.not. is_zero(sub), 'is zero false at subnormal')
+    call check_true(.not. is_zero(smallest_subnormal), &
+                    'is zero false at smallest subnormal')
+    call check_true(is_zero(negative_zero), 'is zero at negative zero')
+    call check_true(ieee_signbit(negative_zero), 'negative zero sign bit')
     call check_true(.not. is_zero(1.0_real64), 'is zero nonzero')
+    call select_metric_unit(metric_wall_clock, smallest_subnormal, symbol)
+    call check_eq(symbol, 'ns', 'wall smallest subnormal unit ns')
 
     call check_eq(format_change_value(0.0_real64, 0.0_real64), 'N/A', &
                   'change N/A when baseline zero')
@@ -684,6 +694,17 @@ contains
                   'factor infinite current')
     call check_eq(format_factor_value(nan, 1.0_real64, metric_wall_clock), '', &
                   'factor empty for NaN current')
+    call check_eq(format_metric_value(metric_wall_clock, huge(1.0_real64), 'h'), &
+                  '499359204128420987594097371823627218899908287048749236513871' // &
+                  '566928292940697642260696350031975029859737377876807006377774' // &
+                  '878368544557423530845803327958572366532682860995307556253339' // &
+                  '045996221161407438024166808370347541168504135569095074419478' // &
+                  '647109537068054658746685117374565927537255850158175485885729' // &
+                  '99680.0', 'wall huge h formatting')
+    change_text = format_change_value(1.0e300_real64, 1.0_real64)
+    call check_true(len(change_text) > 64, 'change large finite length')
+    call check_true(change_text(len(change_text) - 2:len(change_text)) == '.0%', &
+                    'change large finite suffix')
   end subroutine test_shared_change_and_factor_formatting
 
   subroutine test_integer_to_text()

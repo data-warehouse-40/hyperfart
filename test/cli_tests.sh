@@ -3904,6 +3904,116 @@ else
     fail "debug mode creates no child output files and metrics all exports base metrics only (rc=$dbg_side_rc/$dbg_all_direct_rc/$dbg_all_shell_rc)"
 fi
 
+# Debug-mode numeric notation and extreme value boundaries.
+"$BIN" --debug-mode -r 1 --export-json "$dbgdir/negzero.json" \
+    --export-csv "$dbgdir/negzero.csv" 'sleep -0.0' \
+    >"$dbgdir/negzero.out" 2>"$dbgdir/negzero.err"
+negzero_rc=$?
+if [ "$negzero_rc" -eq 0 ] && python3 - "$dbgdir" <<'PY'
+import csv
+import json
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+doc = json.loads((root / 'negzero.json').read_text())
+result = doc['results'][0]
+measurement = result['measurements'][0]['time_wall_clock']['value']
+if json.dumps(measurement) != '-0.0':
+    raise SystemExit('negative zero JSON measurement differs: %r' % (measurement,))
+summary = result['summary']['time_wall_clock']
+if json.dumps(summary['mean']) != '0.0':
+    raise SystemExit('negative zero JSON mean differs: %r' % (summary['mean'],))
+for key in ('median', 'min', 'max'):
+    if json.dumps(summary[key]) != '-0.0':
+        raise SystemExit('negative zero JSON %s differs: %r' % (key, summary[key]))
+rows = list(csv.reader((root / 'negzero.csv').open(newline='')))
+header = rows[0]
+row = rows[1]
+if row[header.index('time_wall_clock_mean')] != '0':
+    raise SystemExit('negative zero CSV mean differs: %r' % (row,))
+for key in ('median', 'min', 'max'):
+    value = row[header.index('time_wall_clock_' + key)]
+    if value != '-0':
+        raise SystemExit('negative zero CSV %s differs: %r' % (key, value))
+PY
+then
+    pass "debug sleep -0.0 preserves negative zero in JSON and CSV"
+else
+    fail "debug sleep -0.0 preserves negative zero in JSON and CSV (exit $negzero_rc)"
+fi
+
+"$BIN" --debug-mode -r 1 --export-json "$dbgdir/subnormal.json" \
+    --export-csv "$dbgdir/subnormal.csv" --export-markdown "$dbgdir/subnormal.md" \
+    'sleep 5e-324' >"$dbgdir/subnormal.out" 2>"$dbgdir/subnormal.err"
+subnormal_rc=$?
+if [ "$subnormal_rc" -eq 0 ] && python3 - "$dbgdir" <<'PY'
+import csv
+import json
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+doc = json.loads((root / 'subnormal.json').read_text())
+result = doc['results'][0]
+measurement = result['measurements'][0]['time_wall_clock']['value']
+if json.dumps(measurement) != '5e-324':
+    raise SystemExit('subnormal JSON measurement differs: %r' % (measurement,))
+summary = result['summary']['time_wall_clock']
+for key in ('mean', 'median', 'min', 'max'):
+    if json.dumps(summary[key]) != '5e-324':
+        raise SystemExit('subnormal JSON %s differs: %r' % (key, summary[key]))
+rows = list(csv.reader((root / 'subnormal.csv').open(newline='')))
+header = rows[0]
+row = rows[1]
+expected_csv = '0.' + '0' * 323 + '5'
+for key in ('mean', 'median', 'min', 'max'):
+    value = row[header.index('time_wall_clock_' + key)]
+    if value != expected_csv:
+        raise SystemExit('subnormal CSV %s differs: len=%d %r' % (key, len(value), value))
+stdout = (root / 'subnormal.out').read_text()
+if not any('Wall Time' in line and '0.0 ns' in line for line in stdout.splitlines()):
+    raise SystemExit('subnormal console unit differs: %r' % (stdout,))
+markdown = (root / 'subnormal.md').read_text().splitlines()
+if not markdown or markdown[0] != '| Command | Mean Wall Time [ns] | Change | Factor |':
+    raise SystemExit('subnormal markdown header differs: %r' % (markdown[:1],))
+PY
+then
+    pass "debug sleep 5e-324 preserves subnormal notation and ns unit"
+else
+    fail "debug sleep 5e-324 preserves subnormal notation and ns unit (exit $subnormal_rc)"
+fi
+
+"$BIN" --debug-mode -r 1 'sleep 1.7976931348623157e308' \
+    >"$dbgdir/maxdouble.out" 2>"$dbgdir/maxdouble.err"
+maxdouble_rc=$?
+if [ "$maxdouble_rc" -eq 0 ] && python3 - "$dbgdir" <<'PY'
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+huge = (
+    '499359204128420987594097371823627218899908287048749236513871'
+    '566928292940697642260696350031975029859737377876807006377774'
+    '878368544557423530845803327958572366532682860995307556253339'
+    '045996221161407438024166808370347541168504135569095074419478'
+    '647109537068054658746685117374565927537255850158175485885729'
+    '99680.0'
+)
+stdout = (root / 'maxdouble.out').read_text()
+lines = stdout.splitlines()
+expected = '  Wall Time  ' + huge + ' h'
+if expected not in lines:
+    raise SystemExit('max-double Wall Time line differs')
+if not any('Memory' in line for line in lines):
+    raise SystemExit('max-double report missing Memory row')
+stderr = (root / 'maxdouble.err').read_text()
+if 'Fortran runtime error' in stderr:
+    raise SystemExit('max-double report emitted Fortran runtime error')
+PY
+then
+    pass "debug max-double console report renders without runtime error"
+else
+    fail "debug max-double console report renders without runtime error (exit $maxdouble_rc)"
+fi
+
 # Real bounded automatic selection and counter collection on every recorded run.
 autodir="$tmpdir/auto-real"
 mkdir -p "$autodir"

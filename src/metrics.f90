@@ -608,7 +608,7 @@ contains
   pure function is_zero(value) result(z)
     real(real64), intent(in) :: value
     logical :: z
-    z = abs(value) < tiny(1.0_real64)
+    z = is_exact_zero(value)
   end function is_zero
 
   pure function is_exact_zero(value) result(z)
@@ -737,7 +737,7 @@ contains
     real(real64), intent(in) :: value
     integer, intent(in) :: precision
     character(len=:), allocatable :: text
-    character(len=64) :: buffer
+    character(len=512) :: buffer
 
     select case (precision)
     case (6)
@@ -766,7 +766,7 @@ contains
   pure function format_change_value(current_mean, baseline_mean) result(text)
     real(real64), intent(in) :: current_mean, baseline_mean
     character(len=:), allocatable :: text
-    character(len=64) :: buffer
+    character(len=512) :: buffer
     real(real64) :: change
 
     if (is_exact_zero(baseline_mean)) then
