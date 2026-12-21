@@ -88,7 +88,7 @@ static int test_io_cycles(void)
     }
 
     {
-        char *args[] = {"/bin/cat", NULL};
+        char *args[] = {"cat", NULL};
         char *env[] = {NULL};
         char buffer[64];
         pid_t pid;
@@ -113,7 +113,7 @@ static int test_io_cycles(void)
     }
 
     {
-        char *args[] = {"/bin/true", NULL};
+        char *args[] = {"true", NULL};
         char *env[] = {NULL};
         pid_t pid;
         void *actions;

@@ -4038,9 +4038,10 @@ Test and gate changes:
   platform-neutral tests.
 - `test/test_spawn_actions.c` adds 100 create/destroy cycles for null, file,
   and pipe child I/O policies, 50 input/output open-failure cycles, a spawned
-  `/bin/cat` file-policy run, a spawned `/bin/true` pipe drain and
+  `cat` file-policy run, a spawned `true` pipe drain and
   `after_spawn` failure path, with a full descriptor snapshot comparison for
-  each section.
+  each section. The child commands are resolved through `PATH` (`cat` and
+  `true`), so the test runs on Linux and macOS.
 - `test/test_posix.f90` adds 25 prepare/run/release cycles with a descriptor
   snapshot comparison.
 - `test/test_export.f90` adds 50 JSON export and creation cycles, 20 CSV write
