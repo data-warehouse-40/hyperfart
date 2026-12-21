@@ -1350,3 +1350,96 @@ unavailable, 0 nondeterministic)`. Durations are far below the 1,440 s 80%
 threshold and 1,620 s margin for the 30-minute timeout. Follow-up head CI run
 ids, conclusions, and job durations are reported in the implementer report and
 orchestrator ledger.
+
+## CI verification and refresh policy
+
+The workflow keeps unfiltered `on: push:` and `on: pull_request:` triggers with
+no branch or path filters and no cancelling concurrency; its comment warns that
+filters, `paths-ignore`, or `cancel-in-progress` concurrency can suppress the
+merge-commit or ledger-commit push runs. After every merge, the architect
+verifies with `gh run view` and `gh run view --log` that the merge commit and
+ledger commit each received a green push run on `ubuntu-latest` and
+`macos-26`, with Ubuntu `passed: leak audit (11 cases)` and no skip line, macOS
+`skip: leak audit (valgrind not installed)`, the PTY progress marker, and the
+316-probe consistency line; a merge is not complete until both runs pass.
+Workflow code cannot enforce this rule: repository code cannot force GitHub to
+create a push run if the platform suppresses it, and the merge-commit run
+starts before the ledger commit exists; no temporary-branch workaround is
+allowed. Fallback: record a platform incident and do not accept; a maintainer
+may rerun only if a run exists. The full PR #28 through #35 evidence, the
+`e7b2ea1f` ledger macOS failure, and the decision are recorded in
+`docs/hyperfine-parity-plan.md` under CI verification and refresh policy.
+
+Decision: no scheduled or `workflow_dispatch` differential-refresh workflow is
+added in this cycle. Routine CI verifies consistency of the committed report;
+refresh remains a manual pre-merge Linux x86_64 procedure owned by the
+architect/maintainer. Reasons: the pinned reference build requires network
+access to clone hyperfine at `c5161524980522320c7d3425e714cc0965a869a5` and
+Rust `1.99.1` (`cargo +1.99.1 build --release --locked`; hyperfine 2.0 requires
+Rust >= 1.97), the 316-probe run has shared-host timing and nondeterminism and
+multi-minute cost, and a new workflow cannot be exercised before merge here.
+Trigger: any CLI, report, export, parameter, probe, or reference-pin change.
+Reproducer: the clone, pin checkout, build, and two bounded
+`test/differential_hyperfine.py` runs with provenance flags and 0
+nondeterministic probes recorded in `docs/hyperfine-parity-plan.md`; the
+future automation path is a `workflow_dispatch`-only workflow with the pinned
+reference build and artifact upload, outside PR jobs.
+
+## Increment record: CI policy, test hardening, and cycle verification
+
+This increment runs on branch `increment-9-ci-policy` from `main` at
+`e7b2ea1f6ee5c013e826a9434dd375cb89692eba`. Changed files:
+`.github/workflows/ci.yml` (comment only), `test/cli_tests.sh`,
+`test/test_progress.f90`, `docs/compatibility.md`, `docs/output.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No `src/` change,
+no new workflow file, `STATE.md` and existing `bench/` artifacts unchanged.
+
+Flaky shell-export test: ledger push run `50738161830` on `macos-26` failed
+`test/cli_tests.sh:980` with
+`shell export wall out of range: 0.0 wall=2.252401113510132` for
+`-S --runs 2 --export-json ... 'sleep 0.01 && true'`. Cause: the 50-shell
+calibration mean can exceed the tiny measured wall on loaded macOS, and the
+documented clamp `max(0, raw - calibration_mean)` legitimately yields `0.0`;
+the test rejected `value <= 0`. Fix: `test/cli_tests.sh` uses
+`sleep 0.05 && true` for the workload and expected JSON command string while
+retaining the JSON schema, units, CPU-sum, memory positivity, summary equality,
+upper-bound, and exit-code checks. Local Linux `make test` passed the repaired
+test; the failed ledger run remains failed history, followed by the new-head
+and final ledger runs on the corrected tree.
+
+Progress display-width exception: progress display width strips ANSI escapes
+and counts each UTF-8 scalar value as one column. ASCII and single-column
+Unicode match the reference; East Asian wide characters (reference width 2)
+and combining marks (reference width 0) can produce different wrapped-row
+clear sequences on narrow terminals. Reproducer: 40-column stderr PTY with
+`--style nocolor -r 1 -w 0 -n <26 CJK characters> 'sleep 0.25'` gives
+four-row clears in the reference and three-row clears in hyperfart.
+`test/test_progress.f90` pins the CJK scalar width of 1 and the three-row count
+for the 26-CJK-character header plus the 48-column template at width 40; the
+exception is recorded in `docs/compatibility.md`, `docs/output.md`, and
+`docs/hyperfine-parity-plan.md` with owner implementation, trigger, and
+revisit condition. No `src/` change.
+
+PR #34 wording corrections remain in place (`parent-only CPU time (user and
+kernel)` and JSON task-clock 1 ns/six decimals with perf text 0.01 ms), and
+the historical `bench/shell-cpu-separation-linux-x86_64.*` files remain
+byte-identical with their old wording noted as historical.
+
+Local gates: `make clean && make build` exited 0 in 3 s with zero lines
+matching `Warning:|Error:|:[0-9]+:[0-9]+:`; `bin/hyperfart` is 406,568 bytes
+with sha256 `b0d05f2d032ed8351f894e8f9023d70c0fd5e8c17a8d14ced1f350e3e64299f5`.
+`make test` exited 0 in 64 s with zero such lines, passed
+`passed: progress rendering helpers`, `passed: leak audit (11 cases)`,
+`ok: pty progress rendering, phases, widths, and visibility`,
+`ok: differential report consistency: 316 probes (229 match, 83 diverge, 4
+unavailable, 0 nondeterministic)`, the repaired shell-export test, and
+`test_probe_definitions.py`. `verify_documentation.py` reported 6 files, 48
+links, 38 anchors, 27 help options, 30 documented options, and 3 documented
+exceptions. The differential report is byte-identical with sha256
+`8e1f6900641a4aef48346bfd24fdbc89d496f39a04e413e9ab93801be3a5b0c9`; all
+`bench/` artifacts are unchanged. `.github/workflows/ci.yml` parses with
+Python `yaml.safe_load` (PyYAML 6.0.3); `actionlint` is absent on this host.
+
+New-head CI run ids, conclusions, job durations, log lines, and the final merge
+and ledger evidence are reported in the implementer report and orchestrator
+ledger.

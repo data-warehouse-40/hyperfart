@@ -845,9 +845,14 @@ metadata identity exception). Remaining divergences:
   normalized out so deterministic probes stay stable. It is not treated as a
   confirmed parity or divergence claim.
 - Terminal coverage uses a pseudo-terminal on stdout and a pipe on stderr at
-  widths 60 and 120. `--style` parsing, selection, colors, report table, and
-  compact layout follow the reference. Animated progress-bar/spinner and ETA
-  rendering remain unimplemented and unprobed; the `--style` help text uses the
+  widths 60 and 120 for report probes, and a pseudo-terminal on stderr for the
+  progress probes. `--style` parsing, selection, colors, report table, compact
+  layout, and interactive progress rendering follow the reference. Live ETA,
+  elapsed, and estimate numeric values and spinner tick timing or frame count
+  depend on scheduling and are normalized in the progress probes; live mid-run
+  terminal resize is not probed. Progress display width counts each UTF-8
+  scalar value as one column, the documented compatibility exception for East
+  Asian wide characters and combining marks. The `--style` help text uses the
   reference description of interactive elements.
 - Automatic run-count probes use the reference hidden `--debug-mode` and
   bounded `--min-benchmarking-time` values, or real commands bounded by
@@ -1258,10 +1263,13 @@ Decisions settled in increment 5:
    permission-denied counter collection, remain unprobed. As of increment 5,
    the hidden debug `sleep -0.0`/`sleep 5e-324` notation boundary and the
    pre-existing large debug exponent Fortran runtime error remain tracked
-   limits outside this increment. Animated progress-bar/spinner and ETA rendering remain
-   unimplemented and unprobed; `--style` parsing, selection, colors, report
-   table, and compact layout follow the reference, and the `--style` help text
-   uses the reference description of interactive elements.
+   limits outside this increment. Interactive progress rendering was
+   implemented in increment 8 with its own timing normalization and the
+   display-width exception recorded below; live mid-run resize, Windows
+   spinner and console behavior, and the display-width exception remain the
+   progress limits. `--style` parsing, selection, colors, report table, and
+   compact layout follow the reference, and the `--style` help text uses the
+   reference description of interactive elements.
 
 ## Explicit compatibility exceptions
 
@@ -1320,9 +1328,145 @@ Decisions settled in increment 5:
   harness normalizes only each count to `<n>` and keeps the labels and line
   visible. Tests: `test/cli_tests.sh` and `test_export.f90` assert the exact
   labeled line for default, multi-metric, memory-first, and counter selections.
+- **Progress display width for wide and combining characters.** Scope:
+  interactive progress rendering on stderr TTYs. Progress display width strips
+  ANSI escape sequences and counts each UTF-8 scalar value as one column. ASCII
+  and single-column Unicode characters (braille spinner glyphs, `█` and `░` bar
+  glyphs, and `µ`) match the reference. The reference counts East Asian wide
+  characters as two columns and combining marks as zero. On narrow terminals,
+  wide or combining characters in command display names or progress messages
+  can produce different wrapped-row clear sequences from the reference.
+  Measured reproducer: a 40-column stderr pseudo-terminal running `--style
+  nocolor -r 1 -w 0 -n <26 CJK characters> 'sleep 0.25'` produces four-row
+  clears (`\x1b[3A` plus four clears) in the reference and three-row clears
+  (`\x1b[2A` plus three clears) in hyperfart. Owner: implementation. Trigger:
+  East Asian wide or combining characters in command display names or
+  progress messages on a narrow terminal. Revisit condition: Unicode
+  display-column width support. Tests: `test/test_progress.f90` pins the
+  scalar-width behavior for a CJK scalar and the three-row count for the
+  26-character CJK header plus the 48-column template at width 40. Rationale:
+  the renderer uses scalar counting so ASCII and single-column glyph behavior
+  matches the reference; full Unicode display width is deferred.
 
 All options described in this plan are implemented. Remaining differences are
 the explicit exceptions above and the platform and instrument limits below.
+
+## CI verification and refresh policy
+
+### Post-merge merge and ledger verification
+
+Workflow rule: `.github/workflows/ci.yml` keeps unfiltered `on: push:` and
+`on: pull_request:` triggers with no branch or path filters and no cancelling
+concurrency. Branch or path filters, `paths-ignore`, or `cancel-in-progress`
+concurrency can suppress the push run for the merge commit or the immediate
+ledger commit, so the workflow carries a comment warning against those
+additions.
+
+Process rule: after every merge, the architect verifies with `gh run view` and
+`gh run view --log` that the merge commit and the ledger commit each received a
+push CI run, both green on `ubuntu-latest` and `macos-26`. A merge is not
+complete until both runs pass. Each green run must log:
+
+- Ubuntu: `passed: leak audit (11 cases)` with no `skip: leak audit` line.
+- macOS: `skip: leak audit (valgrind not installed)`.
+- Both platforms: `ok: pty progress rendering, phases, widths, and visibility`
+  and `ok: differential report consistency: 316 probes (229 match, 83 diverge,
+  4 unavailable, 0 nondeterministic)`.
+
+Limits: workflow code cannot enforce this process rule. Repository code cannot
+force GitHub to create a push run if the platform suppresses it, and the
+merge-commit run starts before the ledger commit exists, so the merge-commit
+run cannot verify the later ledger run. No temporary-branch workaround is
+allowed. Fallback: record a platform incident and do not accept; a maintainer
+may use GitHub's rerun path only if a run exists.
+
+Evidence, PR #28 through #35 (push runs on `main`):
+
+| PR | Merge commit | Merge run | Conclusion | Ledger commit | Ledger run | Conclusion |
+| --- | --- | --- | --- | --- | --- | --- |
+| #28 | `ae0625b1` | 50714524543 | success | `601c6d40` | 50714532265 | success |
+| #29 | `809ff8c0` | 50718889002 | success | `f94f49da` | 50718897916 | success |
+| #30 | `3ba36f05` | 50721469233 | success | `66a6f4a1` | 50721476312 | success |
+| #31 | `69f758d0` | 50724003802 | success | `b0a9aca4` | 50724011915 | success |
+| #32 | `8088de18` | 50726643145 | success | `68533f63` | 50726650953 | success |
+| #33 | `a1b4e02f` | 50729930648 | success | `8f4fb1d9` | 50729939422 | success |
+| #34 | `1a39e4fc` | 50732352488 | success | `4fad8986` | 50732360403 | success |
+| #35 | `ce3418fa` | 50738154323 | success | `e7b2ea1f` | 50738161830 | failure (`macos-26`) |
+
+Motivating incident: ledger commit
+`e7b2ea1f6ee5c013e826a9434dd375cb89692eba` (run `50738161830`) failed on
+`macos-26` (144 s total, 118 s in build-and-test) while `ubuntu-latest` passed
+(126 s total, 113 s in build-and-test). The macOS log stopped before the
+316-probe consistency line because `test/cli_tests.sh` failed
+`shell mode export JSON schema and adjusted measurements` at
+`test/cli_tests.sh:980` with
+`shell export wall out of range: 0.0 wall=2.252401113510132`. The test ran
+`-S --runs 2 --export-json ... 'sleep 0.01 && true'` and required a strictly
+positive adjusted wall sample; on loaded macOS the 50-shell calibration mean
+can exceed the tiny measured wall, and the documented shell clamp
+`max(0, raw - calibration_mean)` yields `0.0`. The final increment hardens the
+workload to `sleep 0.05 && true` and records the fix in the increment record
+below. The failed ledger run remains failed history; acceptance requires the
+final merge and ledger runs green on the corrected tree.
+
+### Differential report refresh decision
+
+Decision: do not add a scheduled or `workflow_dispatch` differential-refresh
+workflow in this cycle. Routine CI continues to verify consistency of the
+committed report through `test/verify_documentation.py`; refreshing the report
+remains a manual pre-merge Linux x86_64 procedure owned by the
+architect/maintainer. The scheduled/manual refresh item is removed from the
+ranked follow-ups; the manual procedure below is the only refresh path.
+
+Reasons:
+
+- Building the pinned reference requires network access to clone hyperfine at
+  `c5161524980522320c7d3425e714cc0965a869a5` and Rust toolchain `1.99.1`
+  (`cargo +1.99.1 build --release --locked`; hyperfine 2.0 requires Rust >=
+  1.97).
+- The full 316-probe run has shared-host timing and nondeterminism and
+  multi-minute cost; each probe runs twice, and two full runs are required
+  before replacing the committed report.
+- A new workflow cannot be exercised before merge here, and the refresh path
+  does not justify an untested workflow file in this cycle.
+
+Trigger: any CLI, report, export, parameter, probe, or reference-pin change.
+
+Reproducer commands (manual, Linux x86_64, from the repository root):
+
+```sh
+git clone https://github.com/sharkdp/hyperfine.git /tmp/hf-ref-impl
+cd /tmp/hf-ref-impl
+git fetch origin c5161524980522320c7d3425e714cc0965a869a5
+git checkout c5161524980522320c7d3425e714cc0965a869a5
+cargo +1.99.1 build --release --locked
+
+cd /path/to/hyperfart
+python3 test/differential_hyperfine.py \
+  --reference /tmp/hf-ref-impl/target/release/hyperfine \
+  --candidate ./bin/hyperfart \
+  --report /tmp/differential-run1.json \
+  --reference-commit c5161524980522320c7d3425e714cc0965a869a5 \
+  --reference-build-command "cargo +1.99.1 build --release --locked" \
+  --reference-toolchain "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
+python3 test/differential_hyperfine.py \
+  --reference /tmp/hf-ref-impl/target/release/hyperfine \
+  --candidate ./bin/hyperfart \
+  --report /tmp/differential-run2.json \
+  --reference-commit c5161524980522320c7d3425e714cc0965a869a5 \
+  --reference-build-command "cargo +1.99.1 build --release --locked" \
+  --reference-toolchain "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
+```
+
+Both runs use the script's per-probe timeout. Confirm both reports record 0
+nondeterministic probes and identical per-probe statuses before replacing
+`bench/differential-linux-x86_64.json`, and keep the committed report hash
+recorded in the increment record. If automated refresh is chosen later, add a
+`workflow_dispatch`-only workflow outside PR jobs that builds the pinned
+reference with Rust `1.99.1`, runs the two differential passes, verifies 0
+nondeterministic probes and matching statuses, and uploads the candidate report
+as an artifact for review; it requires a repository workflow owner and a
+testable review path before adoption.
 
 ## Code overhaul
 
@@ -2040,9 +2184,10 @@ Remaining goal phases, in proposed order:
    `test/verify_documentation.py` on both CI platforms to check documentation
    links and anchors, the option list against `--help`, and differential
    report consistency, and the CI `test` job has `timeout-minutes: 30`; see
-   [Verification and CI cleanup](#verification-and-ci-cleanup). Scheduled or
-   manual refreshes of the differential report and deferred macOS/permission
-   measurements remain tracked.
+   [Verification and CI cleanup](#verification-and-ci-cleanup). The differential
+   refresh decision and post-merge verification process rule are recorded under
+   CI verification and refresh policy in this document. Deferred macOS
+   reference parity and permission-denied counter probing remain tracked.
 
 ## Build-flag and stripping experiment
 
@@ -3852,10 +3997,14 @@ remaining outside this increment:
   exceptions; macOS reference behavior and permission-denied counter collection
   remain unprobed instrument limits.
 - Interactive terminal output: `--style` parsing, selection, colors, report
-  table, and compact layout follow the reference, while animated
-  progress-bar/spinner and ETA rendering remain unimplemented and unprobed.
-  The `--style` help text uses the reference description of interactive
-  elements.
+  table, and compact layout follow the reference. Interactive progress
+  rendering was implemented in increment 8 and matches the nine progress
+  probes under the documented timing and transient-frame normalization;
+  remaining progress limits are the display-width exception, live mid-run
+  resize (unprobed), Windows spinner and console behavior (platform exception),
+  and the full-style `Error:` prefix color divergence (owner implementation,
+  unprobed, separate follow-up). The `--style` help text uses the reference
+  description of interactive elements.
 - The differential report's remaining 83 divergences are accounted for by 37
   identity-substitution probes, 23 probes whose `out.json` effect differs only
   by metadata identity (seven debug probes have no other difference), 21 probes
@@ -5005,3 +5154,138 @@ parity, permission-denied hardware-counter probing, and Windows `cmd.exe`
 handling. Progress implementation is removed from the ranked follow-ups.
 
 `STATE.md` was not edited in this increment.
+
+## Increment record: CI policy, test hardening, and cycle verification
+
+This increment runs on branch `increment-9-ci-policy` from `main` at
+`e7b2ea1f6ee5c013e826a9434dd375cb89692eba`. The changed files are
+`.github/workflows/ci.yml` (comment only), `test/cli_tests.sh`,
+`test/test_progress.f90`, `docs/compatibility.md`, `docs/output.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. `src/`, `STATE.md`,
+all existing `bench/` artifacts, and every other test file are byte-identical;
+no workflow file was added.
+
+CI policy and workflow guardrail: `.github/workflows/ci.yml` keeps unfiltered
+`on: push:` and `on: pull_request:` triggers with no branch or path filters and
+no cancelling concurrency, and adds a guardrail comment against branch or path
+filters, `paths-ignore`, and `cancel-in-progress` concurrency. The comment
+change parses with Python `yaml.safe_load` (PyYAML 6.0.3); `actionlint` is
+absent on this host, and GitHub CI on the next push provides workflow
+validation. The post-merge merge/ledger push-run verification process rule,
+platform limits, PR #28 through #35 run evidence, and the motivating
+`e7b2ea1f` ledger macOS incident are recorded under CI verification and refresh
+policy. The differential-refresh decision (no scheduled or `workflow_dispatch`
+workflow in this cycle; manual Linux x86_64 pre-merge procedure) is recorded
+in the same section with owner, trigger, and reproducer commands.
+
+Flaky shell-export test: ledger push run `50738161830` on `macos-26` failed
+`test/cli_tests.sh:980` with
+`shell export wall out of range: 0.0 wall=2.252401113510132` for
+`-S --runs 2 --export-json ... 'sleep 0.01 && true'`. The 50-shell
+calibration mean can exceed the tiny measured wall on loaded macOS, and the
+documented clamp `max(0, raw - calibration_mean)` legitimately yields `0.0`.
+The bounded fix changes the command and expected JSON command string to
+`sleep 0.05 && true` and keeps every schema, unit, upper-bound, CPU-sum,
+memory, summary, and exit-code assertion. `test/cli_tests.sh` passes on local
+Linux and on the new-head macOS CI run; the failed ledger run remains history.
+
+Progress display-width exception: the renderer counts each UTF-8 scalar value
+as one column and strips ANSI escapes. ASCII and single-column Unicode match
+the reference; East Asian wide characters and combining marks can wrap
+differently on narrow terminals. The 40-column stderr PTY reproducer with
+`--style nocolor -r 1 -w 0 -n <26 CJK characters> 'sleep 0.25'` produces
+four-row clears in the reference and three-row clears in hyperfart. The
+exception is recorded under explicit compatibility exceptions and in the
+progress sections of `docs/compatibility.md`, `docs/output.md`, and this plan.
+`test/test_progress.f90` pins the scalar width (CJK scalar counts 1) and the
+three-row count for the 26-character CJK header plus the 48-column template at
+width 40, labeled as the documented exception. No `src/` change.
+
+Documentation audit: `README.md`, `docs/usage.md`, `docs/output.md`,
+`docs/compatibility.md`, `docs/measurement.md`, and this plan were checked for
+current-state binary size/hash (406,568 bytes, sha256
+`b0d05f2d032ed8351f894e8f9023d70c0fd5e8c17a8d14ced1f350e3e64299f5`),
+316-probe totals and report hash
+`8e1f6900641a4aef48346bfd24fdbc89d496f39a04e413e9ab93801be3a5b0c9`,
+implemented progress with timing normalization exceptions, stale
+unimplemented/unprobed/tracked claims, and unmeasured superiority claims. The
+PR #34 wording corrections (`parent-only CPU time (user and kernel)` and JSON
+task-clock 1 ns/six decimals with perf text 0.01 ms) remain in place, and the
+historical `bench/shell-cpu-separation-linux-x86_64.*` files remain unchanged
+with their old wording noted as historical.
+
+Final gates on this tree: `make clean && make build` exited 0 in 3 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`; `bin/hyperfart` is 406,568
+bytes with sha256 `b0d05f2d032ed8351f894e8f9023d70c0fd5e8c17a8d14ced1f350e3e64299f5`
+(unchanged). `make test` exited 0 in 64 s with zero such lines, passed
+`passed: progress rendering helpers`, `passed: leak audit (11 cases)` with no
+skip line, `ok: pty progress rendering, phases, widths, and visibility`,
+`ok: differential report consistency: 316 probes (229 match, 83 diverge, 4
+unavailable, 0 nondeterministic)`, the repaired shell-export test, and
+`test_probe_definitions.py`. `test/verify_documentation.py` reported 6 files,
+48 links, 38 anchors, 27 help options, 30 documented options, 3 documented
+exceptions, and the 316-probe consistency line. The differential report and
+all `bench/` artifacts are byte-identical.
+
+Current deferrals and exceptions (each names owner, reproducer, and trigger):
+
+1. **`format_shortest_decimal` precision-loop redesign.** Owner:
+   implementation. Reproducer: the callgrind/perf export workload
+   `-P n 1 5 --runs 1 --style none --export-csv /tmp/out.csv true` and its
+   deterministic `sleep 0.12345678901234567` variant; the loop remains 94.44%
+   of `scan_real5`. Trigger: an export numeric-formatting task or any change
+   that reopens the precision loop. Status: deferred, parity-sensitive.
+2. **Report formatting and startup headroom.** Owner: implementation.
+   Reproducer: `perf stat --no-inherit` and callgrind on `--version`, `--help`,
+   and `--debug-mode --runs 50 --style full 'sleep 0.001'`; `--version` is
+   loader-dominated (68.9% loader self attribution). Trigger: a report or
+   startup performance task. Status: deferred.
+3. **macOS reference parity.** Owner: maintainer/environment. Reproducer:
+   build the pinned reference on macOS with Rust `1.99.1` and run
+   `test/differential_hyperfine.py`; probes `platform_macos_reference_unprobed`
+   and `metrics_cache_references_darwin_unavailable` are unavailable. Trigger:
+   a macOS host with a built reference. Status: unprobed environment exception.
+4. **Permission-denied hardware-counter collection.** Owner:
+   maintainer/environment. Reproducer: run direct counter collection with
+   counter access denied (restricted account or changed
+   `perf_event_paranoid`); probe `metrics_permission_denied_unprobed` is
+   unavailable. Trigger: a host or account that denies counter access. Status:
+   unprobed environment exception.
+5. **Windows `cmd.exe` handling and progress spinner/console behavior.**
+   Owner: implementation for Windows support, environment for probing.
+   Reproducer: run the default shell and stderr progress on Windows against a
+   Windows reference build; probe `platform_windows_reference_unprobed` is
+   unavailable. Trigger: Windows support scope or a Windows reference build.
+   Status: platform exception, unprobed.
+6. **Live mid-run terminal resize probe.** Owner: implementation/probe owner.
+   Reproducer: attach stderr to a PTY, start
+   `--style nocolor -r 1 -w 0 'sleep 0.25'`, change `TIOCSWINSZ` mid-run, and
+   compare frames; the implementation queries width per draw and no probe
+   covers resize. Trigger: adding resize coverage or changing the width query.
+   Status: unprobed.
+7. **Progress display-width exception.** Owner: implementation. Reproducer:
+   40-column stderr PTY with `--style nocolor -r 1 -w 0 -n <26 CJK characters>
+   'sleep 0.25'` (reference four-row clears, candidate three-row clears).
+   Trigger: East Asian wide or combining characters in command display names or
+   progress messages on a narrow terminal. Revisit: Unicode display-column
+   width support. Status: documented and tested compatibility exception.
+8. **Full-style `Error:` prefix color divergence.** Owner: implementation.
+   Reproducer: run a failing command under `--style full` and compare stderr
+   ANSI prefix color with the pinned reference; the increment 8 audit observed
+   the difference and no committed probe covers it. Trigger: adding a stderr
+   color probe or changing diagnostic prefix coloring. Status: unprobed
+   separate follow-up.
+9. **CI policy decisions.** Owner: architect for post-merge verification;
+   architect/maintainer for refresh. Reproducer: `gh run view <run> --log` on
+   the merge and ledger push runs after each merge, and the manual refresh
+   commands under CI verification and refresh policy. Trigger: every merge and
+   ledger commit; report refresh on CLI, report, export, parameter, probe, or
+   reference-pin changes. Limits: repository code cannot force GitHub to create
+   push runs, the merge run cannot verify the later ledger run, and refresh is
+   manual in this cycle.
+
+Pending `STATE.md` entries are listed in the implementer report for the ledger
+commit; `STATE.md` was not edited in this increment. Earlier ranked follow-up
+lists in increment records are historical; this list is the current deferrals
+and exceptions. New-head CI run ids, conclusions, job durations, and required
+log lines are reported in the implementer report and orchestrator ledger.

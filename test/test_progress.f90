@@ -283,6 +283,17 @@ contains
          'display width spinner')
     call check_int(progress_display_width(char(27) // '[32mabc' // char(27) // '[0m'), 3, &
          'display width strips ANSI')
+    ! Documented compatibility exception: progress_display_width counts each
+    ! UTF-8 scalar value as one column, so an East Asian wide scalar counts 1
+    ! where the reference counts 2.
+    call check_int(progress_display_width(char(228) // char(184) // char(173)), 1, &
+         'display width CJK scalar counts 1 (documented exception)')
+    call check_int(progress_row_count( &
+         repeat(char(228) // char(184) // char(173), 26), &
+         progress_default_line(progress_spinner_glyph(0), 'Initial run', &
+              '00:00:00', 0.0_real64, 48), 40), 3, &
+         'row count 26 CJK header and 48-column template at width 40 is 3 ' // &
+         '(documented exception)')
   end subroutine test_fraction_and_display_width
 
   function filled_glyph() result(glyph)
