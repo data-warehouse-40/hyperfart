@@ -550,3 +550,211 @@ Remaining follow-ups after this change (not implemented here):
 - Shell-mode tool-only CPU separation remains a methodology item; the
   environment and C-string path reduction is measured in parent instructions
   but shell-mode tool-only CPU is not separable in the tool-overhead script.
+
+### Lazy failure phrasing and iteration decimal formatting
+
+This change is confined to `src/main.f90`. The failure phrase passed through
+`run_lifecycle_command`, `run_preparation_timed`, `handle_child_result`,
+`fail_intermediate`, and `fail_benchmark` is replaced by a phase constant and
+iteration index. `when_text` formats the existing phrase only inside the two
+failure-reporting subroutines. `set_iteration` uses a local `decimal_text`
+helper for nonnegative iteration indices instead of `write(number, '(I0)')`.
+The helper also formats negative integers with a leading minus sign through
+`int64` magnitude conversion. `HYPERFINE_ITERATION` values, parent save and
+restore in `restore_iteration`, child environment mutation and ordering,
+stored result fields, exports, console reports, exit statuses, and failure
+wording are unchanged.
+
+Measurements ran on the Linux x86_64 host `Linux 7.3.8-378.current x86_64`
+with glibc 2.44, AMD Ryzen 9 9950X3D 16-Core Processor, 32 logical CPUs,
+`MemTotal` 195,455,324 kB, and `perf_event_paranoid = 2`. Tools were GNU
+Fortran and GCC 15.2.1 20260604, GNU Make 4.4.1, Python 3.14.11, valgrind
+3.28.1, and perf 7.3.9. Load was about 0.04 to 0.5 during the measurements.
+The baseline binary at `b0a9aca41fed0e53317982ef01925b74bd0ae36c` was 394,184
+bytes, sha256
+`a9dcebca910a9bb664264504c83e84f4cc8f38abcb77a856b4db757254c950c1`. The
+candidate `bin/hyperfart` is 390,088 bytes, sha256
+`64e9d23fdb915b1e048649441f0285be1b60e60aceb635dadfcd4f04d97b1096`, built by
+`make clean && make build` in 3.66 s with zero compiler warning lines. The
+debug attribution build used the same command as the increment 3 profile;
+its baseline hash was `1de31ba2b9b63b2f27113b61cf7f41636d41f03eaf6bf4648e77847ea926efaf`
+and its candidate hash was
+`90f8d44f2277e621f77b9f615e5897d3d79e05c15a155384381d19668af660c5`,
+path-dependent through DWARF. The machine-readable record is
+`bench/performance-profile-increment5-linux-x86_64.json`.
+
+Callgrind parent instruction (`Ir`) totals on the `-g -Os` debug build, with
+nine repeated runs for `direct50` and `shell20`, three for `shell1`, and one
+for each deterministic debug report workload. Spawn-path totals vary with the
+randomized environment offset length:
+
+| Workload | Before Ir mean ± SD [min, max] | After Ir mean ± SD [min, max] | Change |
+|---|---:|---:|---:|
+| `direct50` (`--warmup 0 --runs 50 --style none true`) | 3,097,540 ± 56,192 [3,040,782, 3,223,120] | 2,730,515 ± 44,710 [2,690,718, 2,805,247] | -11.85% |
+| `shell1` (`-S --warmup 0 --runs 1 --style none true`) | 2,047,399 ± 61,728 [1,978,475, 2,097,593] | 1,997,112 ± 66,448 [1,931,802, 2,064,643] | -2.46% |
+| `shell20` (`-S --warmup 0 --runs 20 --style none true`) | 2,980,897 ± 71,604 [2,868,670, 3,091,347] | 2,863,149 ± 92,142 [2,741,275, 3,002,628] | -3.95% |
+| `report1` (`--debug-mode --runs 50 --style full 'sleep 0.001'`) | 1,905,866 | 1,509,890 | -20.78% |
+| `report2` (two mock commands, `--runs 50`) | 3,379,150 | 2,613,064 | -22.67% |
+| `warmup23` (`--warmup 2 --runs 3 --style full 'sleep 0.001'`) | 750,299 | 723,457 | -3.58% |
+| `iterations100` (`--runs 100 --style none 'sleep 0.001'`) | 3,001,093 | 2,199,902 | -26.70% |
+
+Attribution on the same callgrind runs:
+
+| Workload | Before `set_iteration` | After `set_iteration` | Before `benchmark_when` | After `benchmark_when` | Before `integer_to_text_default` | After `integer_to_text_default` |
+|---|---:|---:|---:|---:|---:|---:|
+| `direct50` | 485,215 | 299,089 | 215,847 | 0 | 201,891 | 0 |
+| `shell20` | 195,820 | 113,993 | 84,581 | 0 | 79,145 | 0 |
+| `report1` | 499,590 | 304,060 | 208,668 | 0 | 211,206 | 18,155 |
+| `report2` | 940,126 | 584,629 | 417,413 | 0 | 422,384 | 34,544 |
+| `warmup23` | 57,950 | 29,624 | 8,661 | 0 | 24,064 | 17,693 |
+| `iterations100` | 998,927 | 619,063 | 421,568 | 0 | 393,412 | 0 |
+
+Perf parent-only counters used
+`LC_ALL=C perf stat --no-inherit -x, -e task-clock:u,cycles:u,instructions:u`
+with 10 consecutive samples per workload in the inherited host environment.
+Task-clock is quantized to 0.01 ms and includes scheduling and syscall time.
+
+Task-clock:
+
+| Workload | Before mean ± SD (ms) | Before median [min, max] (ms) | After mean ± SD (ms) | After median [min, max] (ms) | Change |
+|---|---:|---:|---:|---:|---:|
+| `version` | 0.464 ± 0.140 | 0.440 [0.300, 0.720] | 0.405 ± 0.084 | 0.385 [0.320, 0.580] | -12.72% |
+| `help` | 0.452 ± 0.130 | 0.380 [0.340, 0.730] | 0.465 ± 0.114 | 0.470 [0.330, 0.590] | +2.88% |
+| `direct50` | 2.195 ± 0.385 | 2.160 [1.760, 2.740] | 2.231 ± 0.469 | 2.155 [1.720, 2.850] | +1.64% |
+| `shell1` | 1.935 ± 0.086 | 1.925 [1.820, 2.100] | 1.563 ± 0.354 | 1.450 [1.220, 2.280] | -19.22% |
+| `shell20` | 1.980 ± 0.380 | 2.050 [1.510, 2.370] | 2.067 ± 0.319 | 2.110 [1.580, 2.540] | +4.39% |
+| `report1` | 0.542 ± 0.099 | 0.505 [0.440, 0.690] | 0.536 ± 0.102 | 0.560 [0.400, 0.680] | -1.11% |
+| `report2` | 0.623 ± 0.092 | 0.565 [0.540, 0.760] | 0.634 ± 0.105 | 0.670 [0.490, 0.780] | +1.77% |
+| `warmup23` | 0.464 ± 0.105 | 0.405 [0.380, 0.650] | 0.422 ± 0.059 | 0.400 [0.360, 0.540] | -9.05% |
+| `iterations100` | 0.652 ± 0.096 | 0.665 [0.500, 0.780] | 0.520 ± 0.061 | 0.535 [0.430, 0.600] | -20.25% |
+
+Cycles:
+
+| Workload | Before mean ± SD | Before median [min, max] | After mean ± SD | After median [min, max] | Change |
+|---|---:|---:|---:|---:|---:|
+| `version` | 585,064 ± 185,991 | 469,902 [420,340, 893,153] | 477,587 ± 89,494 | 443,930 [419,237, 708,743] | -18.37% |
+| `help` | 718,210 ± 191,077 | 576,878 [562,479, 967,473] | 750,063 ± 195,136 | 727,078 [561,971, 1,003,297] | +4.44% |
+| `direct50` | 2,317,578 ± 430,742 | 2,233,524 [1,857,310, 2,961,176] | 2,131,279 ± 430,616 | 2,032,128 [1,652,578, 2,790,561] | -8.04% |
+| `shell1` | 2,135,012 ± 121,343 | 2,107,738 [1,921,962, 2,334,644] | 1,688,595 ± 407,698 | 1,681,614 [1,255,385, 2,362,017] | -20.91% |
+| `shell20` | 2,334,406 ± 437,228 | 2,484,684 [1,771,632, 2,819,993] | 2,241,408 ± 327,939 | 2,251,548 [1,767,763, 2,774,068] | -3.98% |
+| `report1` | 1,179,901 ± 171,177 | 1,083,888 [1,042,673, 1,468,041] | 1,149,978 ± 229,372 | 1,115,202 [925,631, 1,547,276] | -2.54% |
+| `report2` | 1,663,386 ± 193,931 | 1,525,958 [1,498,584, 1,942,289] | 1,482,187 ± 218,035 | 1,538,321 [1,221,617, 1,744,408] | -10.89% |
+| `warmup23` | 848,420 ± 226,874 | 709,214 [701,814, 1,193,065] | 745,509 ± 125,827 | 697,114 [690,527, 1,099,754] | -12.13% |
+| `iterations100` | 1,613,043 ± 207,941 | 1,589,894 [1,284,950, 1,944,763] | 1,101,559 ± 141,239 | 1,003,492 [984,517, 1,325,257] | -31.71% |
+
+Instructions:
+
+| Workload | Before mean ± SD | Before median [min, max] | After mean ± SD | After median [min, max] | Change |
+|---|---:|---:|---:|---:|---:|
+| `version` | 379,942 ± 1 | 379,942 [379,941, 379,944] | 379,942 ± 1 | 379,942 [379,940, 379,944] | 0.00% |
+| `help` | 598,911 ± 1 | 598,911 [598,909, 598,912] | 598,911 ± 1 | 598,911 [598,910, 598,913] | 0.00% |
+| `direct50` | 2,944,556 ± 68,510 | 2,941,296 [2,827,685, 3,039,194] | 2,620,295 ± 36,628 | 2,616,512 [2,555,208, 2,697,132] | -11.01% |
+| `shell1` | 1,909,733 ± 68,385 | 1,923,780 [1,827,053, 2,006,202] | 1,913,926 ± 42,074 | 1,925,255 [1,821,567, 1,961,865] | +0.22% |
+| `shell20` | 2,886,903 ± 64,199 | 2,890,692 [2,758,929, 2,959,164] | 2,739,318 ± 64,540 | 2,736,065 [2,608,068, 2,865,037] | -5.11% |
+| `report1` | 1,771,463 ± 31 | 1,771,451 [1,771,449, 1,771,548] | 1,437,088 ± 1 | 1,437,088 [1,437,087, 1,437,090] | -18.88% |
+| `report2` | 3,134,091 ± 558 | 3,133,914 [3,133,913, 3,135,679] | 2,488,323 ± 1 | 2,488,323 [2,488,321, 2,488,324] | -20.60% |
+| `warmup23` | 698,806 ± 28 | 698,797 [698,795, 698,887] | 676,224 ± 5 | 676,222 [676,221, 676,239] | -3.23% |
+| `iterations100` | 2,797,829 ± 10 | 2,797,825 [2,797,823, 2,797,852] | 2,119,714 ± 8 | 2,119,712 [2,119,710, 2,119,738] | -24.24% |
+
+Paired pinned timing used `taskset -c 2` with 60 alternating baseline and
+candidate pairs per workload. The paired difference is before minus after;
+positive values are reductions. Paired SD, SE, and t are computed from the 60
+differences:
+
+| Workload | Counter | Before mean ± SD | After mean ± SD | Paired difference | Paired SD | SE | t |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `direct50` | task-clock (ms) | 2.2020 ± 0.1313 | 2.0728 ± 0.1317 | 0.1292 (5.87%) | 0.1434 | 0.0185 | 6.98 |
+| `direct50` | cycles | 2,840,131 ± 151,298 | 2,343,023 ± 149,473 | 497,108 (17.50%) | 189,508 | 24,465 | 20.32 |
+| `direct50` | instructions | 2,964,990 ± 59,118 | 2,636,811 ± 58,028 | 328,179 (11.07%) | 84,639 | 10,927 | 30.03 |
+| `shell1` | task-clock (ms) | 1.6543 ± 0.0814 | 1.6475 ± 0.1302 | 0.0068 (0.41%) | 0.0875 | 0.0113 | 0.60 |
+| `shell1` | cycles | 1,975,373 ± 112,941 | 1,936,848 ± 157,117 | 38,525 (1.95%) | 107,601 | 13,891 | 2.77 |
+| `shell1` | instructions | 1,927,899 ± 61,810 | 1,925,232 ± 51,379 | 2,667 (0.14%) | 83,038 | 10,720 | 0.25 |
+| `shell20` | task-clock (ms) | 2.2282 ± 0.0963 | 2.1477 ± 0.0686 | 0.0805 (3.61%) | 0.0923 | 0.0119 | 6.76 |
+| `shell20` | cycles | 2,924,592 ± 147,050 | 2,619,618 ± 88,751 | 304,974 (10.43%) | 102,794 | 13,271 | 22.98 |
+| `shell20` | instructions | 2,873,980 ± 54,838 | 2,769,490 ± 74,201 | 104,490 (3.64%) | 87,821 | 11,338 | 9.22 |
+| `report1` | task-clock (ms) | 0.4668 ± 0.0455 | 0.4347 ± 0.0428 | 0.0322 (6.89%) | 0.0185 | 0.0024 | 13.46 |
+| `report1` | cycles | 1,096,907 ± 102,048 | 953,209 ± 84,268 | 143,698 (13.10%) | 42,816 | 5,527 | 26.00 |
+| `report1` | instructions | 1,771,479 ± 127 | 1,437,087 ± 1 | 334,392 (18.88%) | 127 | 16 | 20,432 |
+| `report2` | task-clock (ms) | 0.5472 ± 0.0350 | 0.4922 ± 0.0285 | 0.0550 (10.05%) | 0.0185 | 0.0024 | 22.97 |
+| `report2` | cycles | 1,526,719 ± 93,100 | 1,252,172 ± 64,768 | 274,547 (17.98%) | 33,777 | 4,361 | 62.96 |
+| `report2` | instructions | 3,133,951 ± 233 | 2,488,322 ± 2 | 645,628 (20.60%) | 233 | 30 | 21,440 |
+| `warmup23` | task-clock (ms) | 0.4025 ± 0.0560 | 0.4032 ± 0.0567 | -0.0007 (-0.17%) | 0.0371 | 0.0048 | -0.14 |
+| `warmup23` | cycles | 769,700 ± 146,475 | 753,173 ± 113,835 | 16,527 (2.15%) | 77,175 | 9,963 | 1.66 |
+| `warmup23` | instructions | 698,800 ± 8 | 676,224 ± 5 | 22,576 (3.23%) | 11 | 1 | 16,615 |
+| `iterations100` | task-clock (ms) | 0.5135 ± 0.0592 | 0.4585 ± 0.0641 | 0.0550 (10.71%) | 0.0626 | 0.0081 | 6.81 |
+| `iterations100` | cycles | 1,351,231 ± 163,396 | 1,067,473 ± 154,463 | 283,758 (21.00%) | 144,797 | 18,693 | 15.18 |
+| `iterations100` | instructions | 2,798,018 ± 549 | 2,119,712 ± 5 | 678,306 (24.24%) | 549 | 71 | 9,568 |
+
+The instruction reduction on the measured successful-path workloads is
+resolved by both instruments: -11.01% on `direct50`, -5.11% on `shell20`,
+-18.88% on `report1`, -20.60% on `report2`, -3.23% on `warmup23`, and -24.24%
+on `iterations100` in the 10-sample perf measurements. `shell1` instructions
+are +0.22% (paired t=0.25) and `version`/`help` instructions are unchanged.
+The combined parent instruction hypothesis of roughly 13% on `direct50`, 21%
+on `report1`, 23-24% on `report2`, and 27% on `iterations100` overestimated
+the measured reductions by about 1.1 to 3.4 percentage points. The hypothesis
+that task-clock would fall proportionally with instructions is refuted:
+paired task-clock changes are -5.87% on `direct50`, -6.89% on `report1`,
+-10.05% on `report2`, and -10.71% on `iterations100`, while instructions fall
+11.07%, 18.88%, 20.60%, and 24.24% and cycles fall 17.50%, 13.10%, 17.98%,
+and 21.00%. Paired task-clock changes on `shell1` (0.41%, t=0.60) and
+`warmup23` (-0.17%, t=-0.14) are within sample noise. The change was kept
+because instruction reductions on the targeted workloads exceed sample
+variance, cycles fall without a material regression, and no diagnostic,
+environment, export, report, differential, or leak check changed. The
+falsifier for the optimization is an instruction or cycle reduction within
+sample variance, any output or diagnostic byte difference, a differential
+status or effect change, a new leak, or a material paired task-clock
+regression.
+
+Parity evidence: 13 failure diagnostic cases matched the baseline binary in
+exit status, stdout, and stderr byte for byte, covering first benchmark,
+benchmark iteration 1, warmup iteration 1, prepare, conclude, setup, cleanup,
+shell first-run, debug command error, prepare warmup iteration 1, prepare
+benchmark iteration 1, conclude warmup iteration 1, and conclude benchmark
+iteration 1 wording. The iteration boundary test observed the exact sequence
+`warmup-0`, `warmup-9`, `warmup-10`, `warmup-99`, `warmup-100`, `0`, `9`,
+`10`, `99`, `100`, `999`, `1000` across 101 warmup and 1001 recorded runs, and
+`test/test_iteration.py` passed on both binaries. Four child environment
+scenarios (direct and shell modes, with and without `--env` values containing
+spaces, equals signs, empty values, and trailing spaces, and inherited
+trailing-space values) produced identical environment bytes and ordering
+across three launches after normalizing only
+`HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET` to a fixed marker; every offset was
+all `X` and shorter than 4096 bytes. CSV, Markdown, AsciiDoc, and org-mode
+exports were byte-identical for deterministic five-format, negative-zero
+(`sleep -0.0`), subnormal (`sleep 5e-324`), and parameter-scan CSV workloads;
+JSON exports were byte-identical after normalizing only `start_time`; debug
+console reports for one and two commands matched byte for byte.
+
+Leak audit and differential: `make test` passed the 11-case leak audit with
+0 bytes in 0 blocks for definitely lost, indirectly lost, and possibly lost
+and 3/3 open/inherited descriptors in every case. Representative
+still-reachable counts were identical between baseline and candidate:
+`--runs 1 true` 45 blocks (2,376 B); `--runs 50 true` 45 blocks (10,413 B);
+`--warmup 50 --runs 1 true` 47 blocks (2,418 B); `-P n 1 50 --runs 1 true`
+1,425 blocks (115,049 B); five exports 60 blocks (2,893 B with equal-length
+temporary directory names); `-S --runs 1 'sleep 0.05'` 46 blocks (2,434 B);
+and debug 50-run report 47 blocks (10,517 B). The failure path `--runs 1
+--style none false` has one fewer still-reachable block (39 blocks, 2,555 B
+against 40 blocks, 2,578 B) and no lost allocations or new block. A temporary
+full differential run recorded 307 probes (220 match, 83 diverge, 4
+unavailable, 0 nondeterministic), with statuses, `repeat_consistent` values,
+candidate `effects`, and candidate `effect_numeric_formats` identical to
+`bench/differential-linux-x86_64.json`; the unchanged reference binary showed
+the known timing-dependent reference-side `effect_numeric_formats` toggle
+between `{}` and `['dec']` on `metrics_base_time_user`. The committed report
+hash stayed
+`bcd5d668635e3885eeed135c55973407cfbab9155c2262f112ee28d6e1b75a65`.
+
+Remaining follow-ups after this change (not implemented here):
+
+- `median` and `count_outliers` remain in statistics assembly: after this
+  change, `direct50` and the debug report workloads keep the same statistics
+  shares recorded for increment 4.
+- The `format_shortest_decimal` write/read precision loop remains 94.44% of
+  `scan_real5` and stays a parity-sensitive redesign.
+- Report formatting, startup, permission-denied counters, macOS reference
+  parity, and Windows `cmd.exe` handling remain lower-priority or platform
+  items.
+- Shell-mode tool-only CPU separation remains a methodology item.

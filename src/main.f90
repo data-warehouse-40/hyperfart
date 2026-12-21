@@ -121,6 +121,9 @@ program hyperfart
   end type saved_env_t
 
   integer, parameter :: calibration_runs = 50
+  integer, parameter :: when_phase_non_benchmark = 0
+  integer, parameter :: when_phase_warmup = 1
+  integer, parameter :: when_phase_benchmark = 2
 
   type(cli_options_t) :: opts
   type(prepared_command_t) :: prepared
@@ -450,7 +453,7 @@ contains
           call run_mock_command(cmd_opts%commands(cmd_idx)%setup_text, step_wall)
        else
           call run_lifecycle_command('setup', cmd_opts%commands(cmd_idx)%setup_text, &
-                                     prepared_setup_cmd, 'a non-benchmark run')
+                                     prepared_setup_cmd, when_phase_non_benchmark, 0)
        end if
     end if
   end subroutine prepare_command_run
@@ -474,8 +477,8 @@ contains
              call run_mock_command(cmd_opts%commands(cmd_idx)%prepare_text, step_wall)
           else
              call run_preparation_timed(prepared_prepare_cmd, &
-                  cmd_opts%commands(cmd_idx)%prepare_text, warmup_when(run_index - 1), &
-                  step_wall)
+                  cmd_opts%commands(cmd_idx)%prepare_text, when_phase_warmup, &
+                  run_index - 1, step_wall)
           end if
        end if
        if (cmd_opts%debug_mode) then
@@ -486,7 +489,7 @@ contains
                                     child_signaled=child_signaled)
           call handle_child_result(cmd_opts%commands(cmd_idx)%text, spawn_status, &
                                    message, child_valid, child_exit_code, &
-                                   child_signaled, warmup_when(run_index - 1), &
+                                   child_signaled, when_phase_warmup, run_index - 1, &
                                    accepted_failure, stored_code)
        end if
        if (has_conclude_in) then
@@ -495,7 +498,7 @@ contains
           else
              call run_lifecycle_command('conclusion', &
                   cmd_opts%commands(cmd_idx)%conclude_text, prepared_conclude_cmd, &
-                  warmup_when(run_index - 1))
+                  when_phase_warmup, run_index - 1)
           end if
        end if
     end do
@@ -532,7 +535,8 @@ contains
           call run_mock_command(cmd_opts%commands(cmd_idx)%prepare_text, prep_wall)
        else
           call run_preparation_timed(prepared_prepare_cmd, &
-               cmd_opts%commands(cmd_idx)%prepare_text, benchmark_when(0), prep_wall)
+               cmd_opts%commands(cmd_idx)%prepare_text, when_phase_benchmark, &
+               0, prep_wall)
        end if
        if (cmd_opts%shell_mode) prep_wall = clamp_adjusted_time(prep_wall, shell_startup)
        prep_overhead_out = prep_wall + executor_overhead
@@ -576,7 +580,7 @@ contains
     end if
     call handle_child_result(cmd_opts%commands(cmd_idx)%text, spawn_status, message, &
                              child_valid, child_exit_code, child_signaled, &
-                             benchmark_when(0), initial_accepted_failure, &
+                             when_phase_benchmark, 0, initial_accepted_failure, &
                              initial_stored_code_out)
     ignored_failures_out = 0
     if (initial_accepted_failure) ignored_failures_out = 1
@@ -596,7 +600,7 @@ contains
        else
           call run_lifecycle_command('conclusion', &
                cmd_opts%commands(cmd_idx)%conclude_text, prepared_conclude_cmd, &
-               benchmark_when(0), wall_out=conclusion_wall)
+               when_phase_benchmark, 0, wall_out=conclusion_wall)
        end if
        if (cmd_opts%shell_mode) &
             conclusion_wall = clamp_adjusted_time(conclusion_wall, shell_startup)
@@ -685,8 +689,8 @@ contains
              call run_mock_command(cmd_opts%commands(cmd_idx)%prepare_text, step_wall)
           else
              call run_preparation_timed(prepared_prepare_cmd, &
-                  cmd_opts%commands(cmd_idx)%prepare_text, &
-                  benchmark_when(run_index - 1), step_wall)
+                  cmd_opts%commands(cmd_idx)%prepare_text, when_phase_benchmark, &
+                  run_index - 1, step_wall)
           end if
        end if
        run_counters = 0_int64
@@ -725,7 +729,7 @@ contains
        end if
        call handle_child_result(cmd_opts%commands(cmd_idx)%text, spawn_status, message, &
                                 child_valid, child_exit_code, child_signaled, &
-                                benchmark_when(run_index - 1), accepted_failure, &
+                                when_phase_benchmark, run_index - 1, accepted_failure, &
                                 stored_code)
        if (accepted_failure) ignored_failures_io = ignored_failures_io + 1
        run_exit_codes_out(run_index) = stored_code
@@ -759,7 +763,7 @@ contains
           else
              call run_lifecycle_command('conclusion', &
                   cmd_opts%commands(cmd_idx)%conclude_text, prepared_conclude_cmd, &
-                  benchmark_when(run_index - 1))
+                  when_phase_benchmark, run_index - 1)
           end if
        end if
     end do
@@ -860,7 +864,7 @@ contains
           call run_mock_command(cmd_opts%commands(cmd_idx)%cleanup_text, step_wall)
        else
           call run_lifecycle_command('cleanup', cmd_opts%commands(cmd_idx)%cleanup_text, &
-                                     prepared_cleanup_cmd, 'a non-benchmark run')
+                                     prepared_cleanup_cmd, when_phase_non_benchmark, 0)
        end if
     end if
     if (.not. cmd_opts%debug_mode) then
@@ -984,16 +988,48 @@ contains
   subroutine set_iteration(index, warmup)
     integer, intent(in) :: index
     logical, intent(in) :: warmup
-    character(len=32) :: number
     character(len=:), allocatable :: value
     integer :: set_status
 
-    write(number, '(I0)') index
-    value = trim(number)
+    value = decimal_text(index)
     if (warmup) value = 'warmup-' // value
     call set_process_environment('HYPERFINE_ITERATION', value, set_status)
     if (set_status /= 0) call exit_with_error("cannot set environment variable 'HYPERFINE_ITERATION'", 1)
   end subroutine set_iteration
+
+  pure function decimal_text(value) result(text)
+    integer, intent(in) :: value
+    character(len=:), allocatable :: text
+    character(len=16) :: digits
+    integer(int64) :: magnitude
+    integer :: count, digit, target, source
+
+    if (value == 0) then
+       text = '0'
+       return
+    end if
+    magnitude = int(value, int64)
+    if (magnitude < 0_int64) magnitude = -magnitude
+    count = 0
+    do while (magnitude > 0_int64)
+       digit = int(mod(magnitude, 10_int64))
+       count = count + 1
+       digits(count:count) = achar(iachar('0') + digit)
+       magnitude = magnitude / 10_int64
+    end do
+    if (value < 0) then
+       allocate(character(len=count + 1) :: text)
+       text(1:1) = '-'
+       target = 2
+    else
+       allocate(character(len=count) :: text)
+       target = 1
+    end if
+    do source = count, 1, -1
+       text(target:target) = digits(source:source)
+       target = target + 1
+    end do
+  end function decimal_text
 
   subroutine restore_iteration(value, present)
     character(len=*), intent(in) :: value
@@ -1029,10 +1065,11 @@ contains
     end if
   end subroutine prepare_lifecycle_command
 
-  subroutine run_lifecycle_command(kind, command_text, prepared_command, when_phrase, &
-                                   wall_out)
-    character(len=*), intent(in) :: kind, command_text, when_phrase
+  subroutine run_lifecycle_command(kind, command_text, prepared_command, when_phase, &
+                                   when_index, wall_out)
+    character(len=*), intent(in) :: kind, command_text
     type(prepared_command_t), intent(in) :: prepared_command
+    integer, intent(in) :: when_phase, when_index
     real(real64), intent(out), optional :: wall_out
     integer :: lifecycle_status, lc_exit_code
     logical :: lc_child_valid, lc_signaled, clock_ok_inner
@@ -1056,14 +1093,16 @@ contains
     end if
     if (lifecycle_status /= 0) then
        call fail_intermediate(kind, command_text, lifecycle_message, &
-            lc_child_valid, lc_exit_code, lc_signaled, when_phrase, &
+            lc_child_valid, lc_exit_code, lc_signaled, when_phase, when_index, &
             lifecycle_status == 2)
     end if
   end subroutine run_lifecycle_command
 
-  subroutine run_preparation_timed(prepared_command, command_text, when_phrase, wall_out)
+  subroutine run_preparation_timed(prepared_command, command_text, when_phase, &
+                                   when_index, wall_out)
     type(prepared_command_t), intent(in) :: prepared_command
-    character(len=*), intent(in) :: command_text, when_phrase
+    character(len=*), intent(in) :: command_text
+    integer, intent(in) :: when_phase, when_index
     real(real64), intent(out) :: wall_out
     integer :: prep_status, prep_code
     logical :: prep_valid, prep_signaled, clock_ok_inner
@@ -1083,7 +1122,7 @@ contains
     wall_out = prep_end - prep_start
     if (prep_status /= 0) then
        call fail_intermediate('preparation', command_text, prep_message, &
-            prep_valid, prep_code, prep_signaled, when_phrase, prep_status == 2)
+            prep_valid, prep_code, prep_signaled, when_phase, when_index, prep_status == 2)
     end if
   end subroutine run_preparation_timed
 
@@ -1148,9 +1187,9 @@ contains
 
   subroutine fail_intermediate(kind, command_text, run_message, &
                                child_valid_in, child_code, child_signaled_in, &
-                               when_phrase, io_error)
-    character(len=*), intent(in) :: kind, command_text, run_message, when_phrase
-    integer, intent(in) :: child_code
+                               when_phase, when_index, io_error)
+    character(len=*), intent(in) :: kind, command_text, run_message
+    integer, intent(in) :: child_code, when_phase, when_index
     logical, intent(in) :: child_valid_in, child_signaled_in
     logical, intent(in), optional :: io_error
     character(len=:), allocatable :: cause, inner
@@ -1172,7 +1211,8 @@ contains
     else
        cause = 'terminated with non-zero exit code ' // integer_to_text(child_code)
     end if
-    inner = "Command '" // command_text // "' " // cause // ' in ' // when_phrase // &
+    inner = "Command '" // command_text // "' " // cause // ' in ' // &
+         when_text(when_phase, when_index) // &
          ". Use the '--show-output' option to debug what went wrong. Append ' || true' " // &
          'to the command if this failure can be ignored.'
     call exit_with_error('The ' // kind // ' command failed: ' // inner, 1)
@@ -1218,10 +1258,10 @@ contains
   end subroutine restore_command_environment
 
   subroutine handle_child_result(command_text, run_status, run_message, child_valid_in, &
-                                 child_code, child_signaled_in, when_phrase, &
+                                 child_code, child_signaled_in, when_phase, when_index, &
                                  accepted_failure_out, stored_exit_code)
-    character(len=*), intent(in) :: command_text, run_message, when_phrase
-    integer, intent(in) :: run_status, child_code
+    character(len=*), intent(in) :: command_text, run_message
+    integer, intent(in) :: run_status, child_code, when_phase, when_index
     logical, intent(in) :: child_valid_in, child_signaled_in
     logical, intent(out) :: accepted_failure_out
     integer, intent(out) :: stored_exit_code
@@ -1255,42 +1295,45 @@ contains
           accepted_failure_out = .true.
           stored_exit_code = child_code
        else
-          call fail_benchmark(command_text, cause, when_phrase)
+          call fail_benchmark(command_text, cause, when_phase, when_index)
        end if
     case default
-       call fail_benchmark(command_text, cause, when_phrase)
+       call fail_benchmark(command_text, cause, when_phase, when_index)
     end select
   end subroutine handle_child_result
 
-  subroutine fail_benchmark(command_text, cause, when_phrase)
-    character(len=*), intent(in) :: command_text, cause, when_phrase
+  subroutine fail_benchmark(command_text, cause, when_phase, when_index)
+    character(len=*), intent(in) :: command_text, cause
+    integer, intent(in) :: when_phase, when_index
     character(len=:), allocatable :: msg
 
-    msg = "Command '" // command_text // "' " // cause // ' in ' // when_phrase // &
+    msg = "Command '" // command_text // "' " // cause // ' in ' // &
+         when_text(when_phase, when_index) // &
          ". Use the '-i'/'--ignore-failure' option if you want to ignore this. " // &
          "Alternatively, use the '--show-output' option to debug what went wrong."
     call exit_with_error(msg, 1)
   end subroutine fail_benchmark
 
-  pure function warmup_when(index) result(text)
-    integer, intent(in) :: index
+  pure function when_text(phase, index) result(text)
+    integer, intent(in) :: phase, index
     character(len=:), allocatable :: text
-    if (index == 0) then
-       text = 'the first warmup run'
-    else
-       text = 'warmup iteration ' // integer_to_text(index)
-    end if
-  end function warmup_when
-
-  pure function benchmark_when(index) result(text)
-    integer, intent(in) :: index
-    character(len=:), allocatable :: text
-    if (index == 0) then
-       text = 'the first benchmark run'
-    else
-       text = 'benchmark iteration ' // integer_to_text(index)
-    end if
-  end function benchmark_when
+    select case (phase)
+    case (when_phase_warmup)
+       if (index == 0) then
+          text = 'the first warmup run'
+       else
+          text = 'warmup iteration ' // integer_to_text(index)
+       end if
+    case (when_phase_benchmark)
+       if (index == 0) then
+          text = 'the first benchmark run'
+       else
+          text = 'benchmark iteration ' // integer_to_text(index)
+       end if
+    case default
+       text = 'a non-benchmark run'
+    end select
+  end function when_text
 
   pure function failure_code_listed(code, codes) result(listed)
     integer, intent(in) :: code, codes(:)

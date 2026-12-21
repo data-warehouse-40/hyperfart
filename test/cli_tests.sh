@@ -1991,6 +1991,91 @@ fi
 "$BIN" -C a -C b 'true' >/dev/null 2>&1
 check_eq "--conclude count mismatch exits 1" 1 "$?"
 
+# increment 5 exact failure diagnostics
+check_failure_diagnostic() {
+    label=$1
+    expected=$2
+    shift 2
+    out=$("$@" 2>"$tmpdir/failure-diagnostic.err")
+    rc=$?
+    err=$(cat "$tmpdir/failure-diagnostic.err")
+    if [ "$rc" -eq 1 ] && [ -z "$out" ] && [ "$err" = "$expected" ]; then
+        pass "$label"
+    else
+        fail "$label (exit $rc, stdout [$out], stderr [$err])"
+    fi
+}
+fail_iter_script="$tmpdir/fail-at-iteration-1.sh"
+fail_warmup_script="$tmpdir/fail-at-warmup-1.sh"
+cat > "$fail_iter_script" <<'SH'
+#!/bin/sh
+[ "${HYPERFINE_ITERATION:-}" = "1" ] && exit 1
+exit 0
+SH
+chmod +x "$fail_iter_script"
+cat > "$fail_warmup_script" <<'SH'
+#!/bin/sh
+[ "${HYPERFINE_ITERATION:-}" = "warmup-1" ] && exit 1
+exit 0
+SH
+chmod +x "$fail_warmup_script"
+bench_i1_cmd="sh $fail_iter_script"
+warmup_i1_cmd="sh $fail_warmup_script"
+bench_help="Use the '-i'/'--ignore-failure' option if you want to ignore this. Alternatively, use the '--show-output' option to debug what went wrong."
+lifecycle_help="Use the '--show-output' option to debug what went wrong. Append ' || true' to the command if this failure can be ignored."
+
+check_failure_diagnostic "first benchmark failure wording is exact" \
+    "Error: Command 'false' terminated with non-zero exit code 1 in the first benchmark run. $bench_help" \
+    "$BIN" --runs 1 --style none false
+
+check_failure_diagnostic "benchmark iteration 1 failure wording is exact" \
+    "Error: Command '$bench_i1_cmd' terminated with non-zero exit code 1 in benchmark iteration 1. $bench_help" \
+    "$BIN" --runs 3 --style none "$bench_i1_cmd"
+
+check_failure_diagnostic "warmup iteration 1 failure wording is exact" \
+    "Error: Command '$warmup_i1_cmd' terminated with non-zero exit code 1 in warmup iteration 1. $bench_help" \
+    "$BIN" --warmup 2 --runs 1 --style none "$warmup_i1_cmd"
+
+check_failure_diagnostic "prepare failure wording is exact" \
+    "Error: The preparation command failed: Command 'false' terminated with non-zero exit code 1 in the first benchmark run. $lifecycle_help" \
+    "$BIN" --prepare false --runs 1 --style none true
+
+check_failure_diagnostic "conclude failure wording is exact" \
+    "Error: The conclusion command failed: Command 'false' terminated with non-zero exit code 1 in the first benchmark run. $lifecycle_help" \
+    "$BIN" --conclude false --runs 1 --style none true
+
+check_failure_diagnostic "setup failure wording is exact" \
+    "Error: The setup command failed: Command 'false' terminated with non-zero exit code 1 in a non-benchmark run. $lifecycle_help" \
+    "$BIN" --setup false --runs 1 --style none true
+
+check_failure_diagnostic "cleanup failure wording is exact" \
+    "Error: The cleanup command failed: Command 'false' terminated with non-zero exit code 1 in a non-benchmark run. $lifecycle_help" \
+    "$BIN" --cleanup false --runs 1 --style none true
+
+check_failure_diagnostic "shell first-run failure wording is exact" \
+    "Error: Command 'false' terminated with non-zero exit code 1 in the first benchmark run. $bench_help" \
+    "$BIN" -S --runs 1 --style none false
+
+check_failure_diagnostic "debug command failure wording is exact" \
+    "Error: Invalid --debug-mode command 'badcmd': expected 'sleep <seconds>'" \
+    "$BIN" --debug-mode -r 1 badcmd
+
+check_failure_diagnostic "prepare warmup iteration 1 failure wording is exact" \
+    "Error: The preparation command failed: Command '$warmup_i1_cmd' terminated with non-zero exit code 1 in warmup iteration 1. $lifecycle_help" \
+    "$BIN" --prepare "$warmup_i1_cmd" --warmup 2 --runs 1 --style none true
+
+check_failure_diagnostic "prepare benchmark iteration 1 failure wording is exact" \
+    "Error: The preparation command failed: Command '$bench_i1_cmd' terminated with non-zero exit code 1 in benchmark iteration 1. $lifecycle_help" \
+    "$BIN" --prepare "$bench_i1_cmd" --warmup 0 --runs 3 --style none true
+
+check_failure_diagnostic "conclude warmup iteration 1 failure wording is exact" \
+    "Error: The conclusion command failed: Command '$warmup_i1_cmd' terminated with non-zero exit code 1 in warmup iteration 1. $lifecycle_help" \
+    "$BIN" --conclude "$warmup_i1_cmd" --warmup 2 --runs 1 --style none true
+
+check_failure_diagnostic "conclude benchmark iteration 1 failure wording is exact" \
+    "Error: The conclusion command failed: Command '$bench_i1_cmd' terminated with non-zero exit code 1 in benchmark iteration 1. $lifecycle_help" \
+    "$BIN" --conclude "$bench_i1_cmd" --warmup 0 --runs 3 --style none true
+
 help_out=$("$BIN" --help 2>/dev/null)
 if printf '%s\n' "$help_out" | grep -Fq -- '--setup' && \
    printf '%s\n' "$help_out" | grep -Fq -- '--conclude' && \

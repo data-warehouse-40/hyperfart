@@ -177,7 +177,33 @@ def run_offset_cases():
         print("ok: randomized offset presence, range, variation, override, and calibration")
 
 
+def run_decimal_boundary_case():
+    with tempfile.TemporaryDirectory(prefix="hyperfart-boundary-") as temp:
+        root = Path(temp)
+        log = root / "boundary.log"
+        script = root / "record-boundary.sh"
+        script.write_text(
+            "#!/bin/sh\n"
+            "case \"${HYPERFINE_ITERATION:-}\" in\n"
+            "  0|9|10|99|100|999|1000|warmup-0|warmup-9|warmup-10|warmup-99|warmup-100)\n"
+            "    printf '%s\\n' \"$HYPERFINE_ITERATION\" >> \"$1\" ;;\n"
+            "esac\n"
+            "exit 0\n", encoding="utf-8")
+        script.chmod(0o755)
+        command = shlex.join([str(script), str(log)])
+        result = subprocess.run(
+            [binary, "--warmup", "101", "--runs", "1001", "--style", "none", command],
+            text=True, capture_output=True, timeout=60)
+        assert result.returncode == 0, (result.returncode, result.stderr)
+        actual = log.read_text(encoding="utf-8").splitlines()
+        expected = ["warmup-0", "warmup-9", "warmup-10", "warmup-99", "warmup-100",
+                    "0", "9", "10", "99", "100", "999", "1000"]
+        assert actual == expected, (actual, expected)
+        print("ok: iteration decimal boundaries %s" % ",".join(expected))
+
+
 run_offset_cases()
+run_decimal_boundary_case()
 
 for mode in ("direct", "shell"):
     run_case(mode, None, None)
