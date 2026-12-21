@@ -59,6 +59,7 @@ program test_export
   call test_asciidoc_orgmode_tables()
   call test_markup_unavailable()
   call test_number_notation()
+  call test_number_notation_formats()
   call test_export_release_cycles()
 
   if (failures > 0) then
@@ -1589,6 +1590,144 @@ contains
     call check_eq(format_display_number(smallest_subnormal), &
                   '0.' // repeat('0', 323) // '5', 'csv smallest subnormal')
   end subroutine test_number_notation
+
+  subroutine test_number_notation_formats()
+    type(command_result_t), allocatable :: results(:)
+    real(real64) :: negative_zero, values(11), parsed
+    character(len=32) :: commands(11)
+    character(len=40) :: expected_json(11)
+    character(len=360) :: expected_csv(11)
+    character(len=:), allocatable :: text, expected, expected_md, expected_adoc
+    character(len=:), allocatable :: expected_org, fixed_text
+    character(len=1) :: nl
+    integer :: i, ios
+
+    nl = achar(10)
+    negative_zero = ieee_value(0.0_real64, ieee_negative_zero)
+    values = [negative_zero, transfer(1_int64, 0.0_real64), &
+         1.7976931348623157e308_real64, 1.0e-7_real64, 1.0e16_real64, &
+         1.0e20_real64, 0.5_real64, 9.6_real64, &
+         6.84940421565126e-195_real64, 9.999999999999998_real64, &
+         0.9999999999999999_real64]
+    commands = [character(len=32) :: 'negzero', 'subnormal', 'maxdouble', &
+         'powten-small', 'powten-large', 'powten-e20', 'p1-half', 'p2-cross', &
+         'p15-power', 'p16-cross', 'p16-under1']
+    expected_json = [character(len=40) :: '-0.0', '5e-324', &
+         '1.7976931348623157e+308', '1e-7', '1e+16', '1e+20', '0.5', '9.6', &
+         '6.84940421565126e-195', '9.999999999999998', '0.9999999999999999']
+    expected_csv(1) = '-0'
+    expected_csv(2) = '0.' // repeat('0', 323) // '5'
+    expected_csv(3) = '17976931348623157' // repeat('0', 292)
+    expected_csv(4) = '0.0000001'
+    expected_csv(5) = '10000000000000000'
+    expected_csv(6) = '1' // repeat('0', 20)
+    expected_csv(7) = '0.5'
+    expected_csv(8) = '9.6'
+    expected_csv(9) = '0.' // repeat('0', 194) // '684940421565126'
+    expected_csv(10) = '9.999999999999998'
+    expected_csv(11) = '0.9999999999999999'
+
+    do i = 1, 11
+       allocate(results(1))
+       results(1)%command_text = trim(commands(i))
+       results(1)%display_text = trim(commands(i))
+       if (i == 1) then
+          call set_metric(results(1), metric_wall_clock, [values(i)], &
+               0.0_real64, 0.0_real64, values(i), values(i), values(i))
+       else
+          call set_metric(results(1), metric_wall_clock, [values(i)], &
+               values(i), 0.0_real64, values(i), values(i), values(i))
+       end if
+
+       call check_eq(format_number(values(i)), trim(expected_json(i)), &
+                     'json edge notation ' // trim(commands(i)))
+       call check_eq(format_display_number(values(i)), trim(expected_csv(i)), &
+                     'csv edge notation ' // trim(commands(i)))
+       if (i /= 1) then
+          read(expected_json(i), *, iostat=ios) parsed
+          call check_true(ios == 0 .and. &
+               transfer(parsed, 0_int64) == transfer(values(i), 0_int64), &
+               'json edge roundtrip ' // trim(commands(i)))
+          read(expected_csv(i), *, iostat=ios) parsed
+          call check_true(ios == 0 .and. &
+               transfer(parsed, 0_int64) == transfer(values(i), 0_int64), &
+               'csv edge roundtrip ' // trim(commands(i)))
+       end if
+
+       text = format_json(results, '2026-01-01T00:00:00Z', 'Linux', 'x86_64')
+       call check_contains(text, '"value": ' // trim(expected_json(i)) // ',', &
+            'json export value notation ' // trim(commands(i)))
+       if (i == 1) then
+          call check_contains(text, '"mean": 0.0,', &
+               'json export mean notation ' // trim(commands(i)))
+       else
+          call check_contains(text, '"mean": ' // trim(expected_json(i)) // ',', &
+               'json export mean notation ' // trim(commands(i)))
+       end if
+       call check_contains(text, '"median": ' // trim(expected_json(i)) // ',', &
+            'json export median notation ' // trim(commands(i)))
+       call check_contains(text, '"min": ' // trim(expected_json(i)) // ',', &
+            'json export min notation ' // trim(commands(i)))
+       call check_contains(text, '"max": ' // trim(expected_json(i)) // nl, &
+            'json export max notation ' // trim(commands(i)))
+
+       text = format_csv(results)
+       if (i == 1) then
+          expected = trim(commands(i)) // ',s,0,,-0,-0,-0' // nl
+       else
+          expected = trim(commands(i)) // ',s,' // trim(expected_csv(i)) // &
+               ',,' // trim(expected_csv(i)) // ',' // trim(expected_csv(i)) // &
+               ',' // trim(expected_csv(i)) // nl
+       end if
+       call check_eq(text, 'command,time_wall_clock_unit,time_wall_clock_mean,' // &
+            'time_wall_clock_stddev,time_wall_clock_median,time_wall_clock_min,' // &
+            'time_wall_clock_max' // nl // expected, &
+            'csv export row notation ' // trim(commands(i)))
+
+       if (i == 1) then
+          fixed_text = expected_fixed3(0.0_real64)
+       else
+          fixed_text = expected_fixed3(values(i))
+       end if
+       expected_md = '| Command | Mean Wall Time [s] | Change | Factor |' // nl // &
+            '|:---|---:|---:|:---|' // nl // &
+            '| `' // trim(commands(i)) // '` | ' // fixed_text // ' |  |  |' // nl
+       text = format_markdown(results, metric_wall_clock, 's')
+       call check_eq(text, expected_md, &
+                     'markdown export notation ' // trim(commands(i)))
+
+       expected_adoc = '[cols="<,>,>,<"]' // nl // '|===' // nl // &
+            '| Command' // nl // '| Mean Wall Time [s]' // nl // &
+            '| Change' // nl // '| Factor' // nl // nl // &
+            '| `' // trim(commands(i)) // '`' // nl // &
+            '| ' // fixed_text // nl // '|' // nl // '|' // nl // &
+            '|===' // nl
+       text = format_asciidoc(results, metric_wall_clock, 's')
+       call check_eq(text, expected_adoc, &
+                     'asciidoc export notation ' // trim(commands(i)))
+
+       expected_org = '| Command  |  Mean Wall Time [s] |  Change |  Factor |' // nl // &
+            '|--+--+--+--|' // nl // &
+            '| =' // trim(commands(i)) // '=  |  ' // fixed_text // &
+            ' |   |   |' // nl
+       text = format_orgmode(results, metric_wall_clock, 's')
+       call check_eq(text, expected_org, &
+                     'orgmode export notation ' // trim(commands(i)))
+       deallocate(results)
+    end do
+  end subroutine test_number_notation_formats
+
+  function expected_fixed3(value) result(text)
+    real(real64), intent(in) :: value
+    character(len=:), allocatable :: text
+    character(len=512) :: buffer
+
+    write(buffer, '(F0.3)') value
+    text = trim(adjustl(buffer))
+    if (len(text) >= 1) then
+       if (text(1:1) == '.') text = '0' // text
+    end if
+  end function expected_fixed3
 
   subroutine test_export_release_cycles()
     type(command_result_t), allocatable :: results(:)

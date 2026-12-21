@@ -5672,3 +5672,138 @@ expected CI time change is 0 s. A final-tree repeat `make clean && make build
 && make test` after the documentation update exited 0 in 68.49 s with zero
 lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, the same binary size and
 sha256, and the same verification counts.
+
+## Increment record: format_shortest_decimal precision-loop redesign
+
+This increment ran on branch `increment-4-format-shortest-decimal` from `main`
+at `690ab7310cea04aaf52dffe240bbde198d5d5b1b`. Changed files:
+`src/export.f90`, `test/test_export.f90`, `test/cli_tests.sh`,
+`docs/FINDINGS.md`, `docs/measurement.md`, `docs/hyperfine-parity-plan.md`,
+and the new `bench/performance-profile-format-shortest-decimal-linux-x86_64.json`
+(sha256 `55daddbf6651157bbb85e680d422170f9f9a7983593bcf680da893bdd4a3cc86`).
+`STATE.md`, `.github/`, `Makefile`, probe definitions, and all existing
+historical `bench/` artifacts are byte-identical.
+
+The production change is confined to `format_shortest_decimal` and its local
+`probe_decimal_precision` helper in `src/export.f90`:
+
+- precision 1 is tested first; precisions 2..15 use a binary search over the
+  same `ES40.pE3` write/read/`same_real` predicate; when 1..15 all fail,
+  precision 16 and then precision 17 are tested; a lower-bound guard probes
+  `selected - 1` when its false status is not already recorded and falls back
+  to the original linear `p = 1..17` scan if the boundary violation appears;
+- the nonmonotone precision-16 case near powers of two (asymmetric binary64
+  rounding interval against a comparable 16th-digit decimal step) is kept out
+  of the binary search midpoints, and the written argument and edge
+  verification are recorded in `docs/measurement.md`;
+- per-probe `trim(adjustl(...))`, digit concatenation, exponent/mantissa
+  substring allocations, integer/fraction string allocations, and repeated
+  fractional trailing-zero slicing are replaced by fixed buffers and one
+  exact-length result assignment;
+- rounding, sign, exponent, zero, negative-zero, subnormal, maximum-double,
+  JSON/CSV notation, and the 12-decimal parameter-scan compatibility exception
+  are unchanged.
+
+Monotonicity verification checked 1,039,954 positive finite values: explicit
+edges, all powers of two with +/-200 ulp neighbours, and 200,000 random bit
+patterns. The new selection and formatted text matched the linear scan with 0
+mismatches; 9 nonmonotone observations were all precision 16 false after
+precision 13, 14, or 15 succeeded, and precision 17 succeeded in every case.
+The required edge values (negative zero, smallest subnormal, maximum double,
+powers of ten, exponent-crossing `9.6` and `9.999999999999998`, nonmonotone
+power-of-two `2^-645`, and precisions 1, 2, 15, 16, and 17) are covered by new
+exact tests in `test/test_export.f90` and `test/cli_tests.sh` across JSON, CSV,
+Markdown, AsciiDoc, and org-mode exports.
+
+Measurements on host `Linux 7.3.8-378.current x86_64`, glibc 2.44, AMD Ryzen
+9 9950X3D 16-Core Processor, 32 logical CPUs, `MemTotal` 195,455,324 kB,
+`perf_event_paranoid = 2`, GNU Fortran/GCC 15.2.1 20260604, GNU Make 4.4.1,
+Python 3.14.11, GNU strip 2.47.0, valgrind 3.28.1, perf 7.3.9, load
+0.37/1.03/1.00 to 0.58/1.04/1.01:
+
+- Binaries: baseline production 406,576 bytes sha256
+  `faf3f3a1c1752d4172e452faa75f544e92c5758374e3b683b53a94d3ac41a0d9`;
+  candidate production 406,576 bytes sha256
+  `d1dc765e29ce77cab23ecba05e4cfe2309eb857c74fa7d77bcb868689dff80c3`, built
+  by `make clean && make build` in 3.86 s; debug baseline 711,736 bytes sha256
+  `cd6c44b92ba564859e751fbce540e96db9373f1d20eea8f89c0e9fb845c44fdc`;
+  debug candidate 710,824 bytes sha256
+  `d45e68444b37f77ee47cfa2a794774bb9e1c6a23527340e6829f8a3c074b0f66`;
+  stripped size delta 0 bytes.
+- Callgrind five alternating runs per workload: total Ir
+  `scan_real5` 18,778,986.2 ± 228,352.6 to 9,928,872.2 ± 232,522.8
+  (-47.13%), `scan_dbg_precise5` 13,760,107 to 6,686,195 (-51.41%),
+  `exports_dbg10` 1,951,421 to 1,454,572 (-25.46%);
+  `format_shortest_decimal` inclusive share 95.01% to 90.57%, 93.83% to
+  87.24%, and 53.51% to 37.64%.
+- Perf `--no-inherit` 10 alternating samples per workload: instructions
+  `scan_real5` 17,389,293.6 ± 641,540.9 to 9,976,495.9 ± 81,030.7
+  (-42.63%), task-clock 1.730 ± 0.124 ms to 1.284 ± 0.082 ms (-25.78%),
+  cycles 6,617,225.2 ± 214,337.9 to 4,164,603.2 ± 77,120.3 (-37.06%);
+  `scan_dbg_precise5` instructions 13,053,406.1 ± 568.8 to 6,366,554.1 ±
+  4.977 (-51.23%), task-clock 1.244 ± 0.085 ms to 0.796 ± 0.038 ms
+  (-36.01%), cycles 4,843,554.8 ± 96,383.7 to 2,649,773.0 ± 57,290.4
+  (-45.29%); `exports_dbg10` instructions 1,832,022.9 ± 96.8 to
+  1,364,236.0 ± 37.8 (-25.53%), task-clock 0.588 ± 0.043 ms to 0.509 ±
+  0.047 ms (-13.44%), cycles 1,257,086.7 ± 82,469.8 to 1,032,322.2 ±
+  51,686.7 (-17.88%).
+- Paired pinned 60 alternating pairs on CPU 2: paired differences (baseline
+  minus candidate) for instructions `scan_real5` 7,579,797.7, SD 520,164.5,
+  SE 67,152.9, t 112.87, 43.28%; `scan_dbg_precise5` 6,686,835.0, SD 1,214.4,
+  SE 156.8, t 42,652.54, 51.23%; `exports_dbg10` 467,768.1, SD 59.9, SE 7.7,
+  t 60,443.71, 25.53%; paired task-clock changes +28.30%, +36.18%, and
+  +5.95% (t 59.08, 281.28, 4.39).
+- End-to-end 50 alternating samples: wall/CPU `scan_real5` 0.002587 ±
+  0.000311 s to 0.002075 ± 0.000101 s (-19.81%) and 0.002501 ± 0.000166 s
+  to 0.002026 ± 0.000100 s (-19.00%); `scan_dbg_precise5` 0.001186 ±
+  0.000082 s to 0.000782 ± 0.000054 s (-34.10%) and 0.001128 ± 0.000080 s
+  to 0.000722 ± 0.000047 s (-35.98%); `exports_dbg10` 0.000511 ± 0.000033 s
+  to 0.000490 ± 0.000052 s (-4.06%) and 0.000458 ± 0.000030 s to 0.000432 ±
+  0.000041 s (-5.66%).
+
+Export parity: 29 non-JSON files (CSV, Markdown, AsciiDoc, org-mode, console
+reports) were byte-identical and 4 JSON files equal after normalizing only the
+top-level `start_time` value across the deterministic five-export workload,
+`-P n 1 5` scan, 12-decimal parameter scan across all five formats,
+negative-zero all-five-format generation, negative-zero CSV, and debug one-
+and two-command console reports. New exact tests were added to
+`test/test_export.f90` and `test/cli_tests.sh`; existing tests were not
+weakened.
+
+Differential: two full runs with the recorded provenance flags exited 0 in
+66.68 s (`/tmp/hf-f1-diff-run1.json`, sha256
+`1676c168dbac7eec5515cf41bbe00a7ac366045777d00e3cf3ac712c60d7ef13`) and
+66.62 s (`/tmp/hf-f1-diff-run2.json`, sha256
+`830249275b613a773a637c48f0b3ba999e1cd65a7ca52694f75c054ee06238bf`). Both
+recorded 318 probes: 231 match, 83 diverge, 4 unavailable, 0
+nondeterministic, with 0 per-probe status, candidate-effect, and
+`effect_numeric_formats` differences from
+`bench/differential-linux-x86_64.json` (sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`
+unchanged). `param_scan_decimal_12_places` remained `diverge`; probe
+definitions were unchanged at sha256
+`992eabaf67adb34502eabbf02592032191b53ae8768b7236b26cd68b9c49aaa6`.
+
+Local gates on the starting tree exited 0: `make clean && make build` in
+3.95 s and `make test` in 66.03 s, zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`, binary size 406,576 bytes and sha256
+`faf3f3a1c1752d4172e452faa75f544e92c5758374e3b683b53a94d3ac41a0d9`.
+Candidate gates before the documentation update exited 0: build 3.87 s and
+`make test` 64.61 s, zero such lines, binary size 406,576 bytes and sha256
+`d1dc765e29ce77cab23ecba05e4cfe2309eb857c74fa7d77bcb868689dff80c3`;
+`verify_documentation.py` reported 7 files, 59 links, 45 anchors; 27 help
+options, 30 documented options, 3 documented exceptions; and 318 probes (231
+match, 83 diverge, 4 unavailable, 0 nondeterministic);
+`test_probe_definitions.py` passed. The final-tree repeat `make clean && make
+build && make test` after the documentation update exited 0 in 68.64 s (build
+3.89 s, test 64.74 s) with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`, the same 406,576-byte binary and sha256,
+`passed: leak audit (11 cases)`, the same documentation verification counts,
+and `test_probe_definitions.py` passed. Expected CI time change is
+approximately 0 s because the change is bounded to the export
+peak-instruction path and adds only fast local tests; local gates stay far
+below the 30-minute timeout.
+
+F1 is closed in `docs/FINDINGS.md` with this recorded evidence. F2 through F5
+and F7 remain open; F6, F8, F9, and F11 remain closed; F10 remains open
+because `STATE.md` is orchestrator-owned and unchanged.

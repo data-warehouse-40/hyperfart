@@ -38,6 +38,12 @@ module export_mod
        metric_branch_misses, metric_cache_misses, metric_cache_references, &
        metric_cpu_cycles, metric_instructions, metric_memory_peak_resident, &
        metric_cpu, metric_system, metric_user, metric_wall_clock]
+  character(len=11), parameter :: precision_formats(17) = [character(len=11) :: &
+       '(ES40.0E3)', '(ES40.1E3)', '(ES40.2E3)', '(ES40.3E3)', &
+       '(ES40.4E3)', '(ES40.5E3)', '(ES40.6E3)', '(ES40.7E3)', &
+       '(ES40.8E3)', '(ES40.9E3)', '(ES40.10E3)', '(ES40.11E3)', &
+       '(ES40.12E3)', '(ES40.13E3)', '(ES40.14E3)', '(ES40.15E3)', &
+       '(ES40.16E3)']
 
 contains
 
@@ -194,6 +200,32 @@ contains
     equal = transfer(a, 0_int64) == transfer(b, 0_int64)
   end function same_real
 
+  pure subroutine probe_decimal_precision(magnitude, precision, buffer, first, last, ok)
+    real(real64), intent(in) :: magnitude
+    integer, intent(in) :: precision
+    character(len=64), intent(out) :: buffer
+    integer, intent(out) :: first, last
+    logical, intent(out) :: ok
+    real(real64) :: parsed
+    integer :: ios
+
+    write(buffer, precision_formats(precision)) magnitude
+    first = 1
+    do while (first <= len(buffer))
+       if (buffer(first:first) /= ' ') exit
+       first = first + 1
+    end do
+    last = len(buffer)
+    do while (last >= first)
+       if (buffer(last:last) /= ' ') exit
+       last = last - 1
+    end do
+    ok = .false.
+    if (first > last) return
+    read(buffer(first:last), *, iostat=ios) parsed
+    ok = ios == 0 .and. same_real(parsed, magnitude)
+  end subroutine probe_decimal_precision
+
   pure function metric_sample_value(result, metric, index) result(value)
     type(command_result_t), intent(in) :: result
     integer, intent(in) :: metric, index
@@ -305,19 +337,16 @@ contains
     real(real64), intent(in) :: value
     logical, intent(in) :: json_style
     character(len=:), allocatable :: text
-    character(len=64) :: buffer
-    character(len=11), parameter :: precision_formats(17) = [character(len=11) :: &
-         '(ES40.0E3)', '(ES40.1E3)', '(ES40.2E3)', '(ES40.3E3)', &
-         '(ES40.4E3)', '(ES40.5E3)', '(ES40.6E3)', '(ES40.7E3)', &
-         '(ES40.8E3)', '(ES40.9E3)', '(ES40.10E3)', '(ES40.11E3)', &
-         '(ES40.12E3)', '(ES40.13E3)', '(ES40.14E3)', '(ES40.15E3)', &
-         '(ES40.16E3)']
-    character(len=:), allocatable :: formatted, mantissa, digits, exp_part
-    character(len=:), allocatable :: intpart, frac, sign_prefix
+    character(len=64) :: buffer, selected_buffer, trimmed
+    character(len=32) :: digits
+    character(len=400) :: out
+    character(len=:), allocatable :: exp_text
     character(len=1) :: exp_sign
-    real(real64) :: magnitude, parsed
-    integer :: p, ios, epos, i, exp10, digit, j, dlen
-    logical :: negative
+    real(real64) :: magnitude
+    integer :: low, high, mid, selected, first, last, best_first, best_last
+    integer :: epos, i, exp10, digit, j, dlen, pos, k, slen
+    integer :: frac_start, frac_len, lead_zeros, false_mask
+    logical :: negative, ok, found, fallback
 
     if (is_zero(value)) then
        if (ieee_signbit(value)) then
@@ -339,25 +368,107 @@ contains
     magnitude = abs(value)
     if (.not. ieee_is_finite(magnitude)) then
        write(buffer, '(G0)') value
-       text = trim(adjustl(buffer))
+       first = 1
+       do while (first <= len(buffer))
+          if (buffer(first:first) /= ' ') exit
+          first = first + 1
+       end do
+       last = len(buffer)
+       do while (last >= first)
+          if (buffer(last:last) /= ' ') exit
+          last = last - 1
+       end do
+       if (first <= last) then
+          text = buffer(first:last)
+       else
+          text = ''
+       end if
        return
     end if
 
-    formatted = ''
-    do p = 1, 17
-       write(buffer, precision_formats(p)) magnitude
-       formatted = trim(adjustl(buffer))
-       read(formatted, *, iostat=ios) parsed
-       if (ios == 0 .and. same_real(parsed, magnitude)) exit
-    end do
-    if (p > 17) p = 17
-    if (len(formatted) == 0) then
-       write(buffer, precision_formats(17)) magnitude
-       formatted = trim(adjustl(buffer))
+    ! The round-trip predicate is monotone on precisions 1..15. Precision 16
+    ! can fail after 15 succeeds near a power of two because the binary
+    ! rounding interval is asymmetric while the 16th digit step is comparable
+    ! to it; precision 17 always round-trips. Search 1..15, then test 16/17,
+    ! and verify the lower boundary with a full linear fallback if it fails.
+    false_mask = 0
+    call probe_decimal_precision(magnitude, 1, buffer, first, last, ok)
+    found = .false.
+    selected = 17
+    if (ok) then
+       selected = 1
+       best_first = first
+       best_last = last
+       selected_buffer = buffer
+       found = .true.
+    else
+       false_mask = 1
+       low = 2
+       high = 15
+       do while (low <= high)
+          mid = (low + high) / 2
+          call probe_decimal_precision(magnitude, mid, buffer, first, last, ok)
+          if (ok) then
+             selected = mid
+             best_first = first
+             best_last = last
+             selected_buffer = buffer
+             found = .true.
+             high = mid - 1
+          else
+             false_mask = ior(false_mask, ishft(1, mid - 1))
+             low = mid + 1
+          end if
+       end do
+       if (.not. found) then
+          call probe_decimal_precision(magnitude, 16, buffer, first, last, ok)
+          if (ok) then
+             selected = 16
+             best_first = first
+             best_last = last
+             selected_buffer = buffer
+             found = .true.
+          else
+             call probe_decimal_precision(magnitude, 17, buffer, first, last, ok)
+             selected = 17
+             best_first = first
+             best_last = last
+             selected_buffer = buffer
+          end if
+       end if
+    end if
+    fallback = .false.
+    if (found .and. selected > 2 .and. selected <= 15) then
+       if (.not. btest(false_mask, selected - 2)) then
+          call probe_decimal_precision(magnitude, selected - 1, buffer, first, last, ok)
+          fallback = ok
+       end if
+    end if
+    if (fallback) then
+       found = .false.
+       do k = 1, 17
+          call probe_decimal_precision(magnitude, k, buffer, first, last, ok)
+          if (ok) then
+             selected = k
+             best_first = first
+             best_last = last
+             selected_buffer = buffer
+             found = .true.
+             exit
+          end if
+       end do
+       if (.not. found) then
+          selected = 17
+          best_first = first
+          best_last = last
+          selected_buffer = buffer
+       end if
     end if
 
-    epos = index(formatted, 'E')
-    if (epos == 0) epos = index(formatted, 'e')
+    trimmed = selected_buffer(best_first:best_last)
+    slen = best_last - best_first + 1
+    epos = index(trimmed(1:slen), 'E')
+    if (epos == 0) epos = index(trimmed(1:slen), 'e')
     if (epos == 0) then
        if (json_style) then
           text = '0.0'
@@ -366,15 +477,14 @@ contains
        end if
        return
     end if
-    mantissa = formatted(1:epos - 1)
-    exp_part = formatted(epos + 1:)
-    digits = ''
-    do i = 1, len(mantissa)
-       if (mantissa(i:i) >= '0' .and. mantissa(i:i) <= '9') then
-          digits = digits // mantissa(i:i)
+    dlen = 0
+    do i = 1, epos - 1
+       if (trimmed(i:i) >= '0' .and. trimmed(i:i) <= '9') then
+          dlen = dlen + 1
+          digits(dlen:dlen) = trimmed(i:i)
        end if
     end do
-    if (len(digits) == 0) then
+    if (dlen == 0) then
        if (json_style) then
           text = '0.0'
        else
@@ -383,76 +493,108 @@ contains
        return
     end if
     exp_sign = '+'
-    j = 1
-    if (len(exp_part) >= 1) then
-       if (exp_part(1:1) == '-' .or. exp_part(1:1) == '+') then
-          exp_sign = exp_part(1:1)
-          j = 2
+    j = epos + 1
+    if (j <= slen) then
+       if (trimmed(j:j) == '-' .or. trimmed(j:j) == '+') then
+          exp_sign = trimmed(j:j)
+          j = j + 1
        end if
     end if
     exp10 = 0
-    do while (j <= len(exp_part))
-       if (exp_part(j:j) < '0' .or. exp_part(j:j) > '9') exit
-       digit = iachar(exp_part(j:j)) - iachar('0')
+    do while (j <= slen)
+       if (trimmed(j:j) < '0' .or. trimmed(j:j) > '9') exit
+       digit = iachar(trimmed(j:j)) - iachar('0')
        exp10 = exp10 * 10 + digit
        j = j + 1
     end do
     if (exp_sign == '-') exp10 = -exp10
 
-    do while (len(digits) > 1)
-       if (digits(len(digits):len(digits)) /= '0') exit
-       digits = digits(1:len(digits) - 1)
+    do while (dlen > 1)
+       if (digits(dlen:dlen) /= '0') exit
+       dlen = dlen - 1
     end do
-    if (negative) then
-       sign_prefix = '-'
-    else
-       sign_prefix = ''
-    end if
 
+    pos = 1
+    if (negative) then
+       out(pos:pos) = '-'
+       pos = pos + 1
+    end if
     if (json_style .and. (exp10 < -5 .or. exp10 >= 16)) then
-       if (len(digits) == 1) then
-          mantissa = digits
-       else
-          mantissa = digits(1:1) // '.' // digits(2:)
+       out(pos:pos) = digits(1:1)
+       pos = pos + 1
+       if (dlen > 1) then
+          out(pos:pos) = '.'
+          pos = pos + 1
+          out(pos:pos + dlen - 2) = digits(2:dlen)
+          pos = pos + dlen - 1
        end if
        if (exp10 >= 0) then
-          text = sign_prefix // mantissa // 'e+' // integer_to_text(exp10)
+          out(pos:pos + 1) = 'e+'
+          exp_text = integer_to_text(exp10)
        else
-          text = sign_prefix // mantissa // 'e-' // integer_to_text(-exp10)
+          out(pos:pos + 1) = 'e-'
+          exp_text = integer_to_text(-exp10)
        end if
+       pos = pos + 2
+       k = len(exp_text)
+       out(pos:pos + k - 1) = exp_text
+       pos = pos + k
+       text = out(1:pos - 1)
        return
     end if
 
-    dlen = len(digits)
+    frac_start = 0
+    frac_len = 0
+    lead_zeros = 0
     if (exp10 >= 0) then
        if (exp10 + 1 >= dlen) then
-          intpart = digits // repeat('0', exp10 + 1 - dlen)
-          frac = ''
+          out(pos:pos + dlen - 1) = digits(1:dlen)
+          pos = pos + dlen
+          do i = 1, exp10 + 1 - dlen
+             out(pos:pos) = '0'
+             pos = pos + 1
+          end do
        else
-          intpart = digits(1:exp10 + 1)
-          frac = digits(exp10 + 2:dlen)
+          k = exp10 + 1
+          out(pos:pos + k - 1) = digits(1:k)
+          pos = pos + k
+          frac_start = k + 1
+          frac_len = dlen - k
        end if
     else
-       intpart = '0'
-       frac = repeat('0', -exp10 - 1) // digits
+       out(pos:pos) = '0'
+       pos = pos + 1
+       frac_start = 1
+       frac_len = dlen
+       lead_zeros = -exp10 - 1
     end if
-    do while (len(frac) > 0)
-       if (frac(len(frac):len(frac)) /= '0') exit
-       frac = frac(1:len(frac) - 1)
-    end do
     if (json_style) then
-       if (len(frac) == 0) then
-          text = sign_prefix // intpart // '.0'
+       out(pos:pos) = '.'
+       pos = pos + 1
+       do i = 1, lead_zeros
+          out(pos:pos) = '0'
+          pos = pos + 1
+       end do
+       if (frac_len > 0) then
+          out(pos:pos + frac_len - 1) = digits(frac_start:frac_start + frac_len - 1)
+          pos = pos + frac_len
        else
-          text = sign_prefix // intpart // '.' // frac
+          out(pos:pos) = '0'
+          pos = pos + 1
        end if
-    else
-       if (len(frac) == 0) then
-          text = sign_prefix // intpart
-       else
-          text = sign_prefix // intpart // '.' // frac
+    else if (frac_len > 0 .or. lead_zeros > 0) then
+       out(pos:pos) = '.'
+       pos = pos + 1
+       do i = 1, lead_zeros
+          out(pos:pos) = '0'
+          pos = pos + 1
+       end do
+       if (frac_len > 0) then
+          out(pos:pos + frac_len - 1) = digits(frac_start:frac_start + frac_len - 1)
+          pos = pos + frac_len
        end if
     end if
+    text = out(1:pos - 1)
   end function format_shortest_decimal
 
   pure function floor_div_i64(a, b) result(q)
