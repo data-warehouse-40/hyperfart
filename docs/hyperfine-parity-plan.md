@@ -4139,3 +4139,9 @@ Local gates:
   pull_request run `50716859724` both completed with success; job durations
   were 99 s for ubuntu-latest and 163 s for macos-26 in run `50716853458`, and
   97 s for ubuntu-latest and 147 s for macos-26 in run `50716859724`.
+- CI evidence at commit `a4a26667f85973c01502e787f8cc57afd89a7f03`: push run
+  `50717706660` and pull_request run `50717712482` both completed with success.
+  Ubuntu job durations were 83 s (push) and 85 s (pull_request); macOS job
+  durations were 156 s (push) and 149 s (pull_request). The Ubuntu logs contain
+  `passed: leak audit (11 cases)` and no `skip: leak audit` line; the macOS logs
+  contain `skip: leak audit (valgrind not installed)`.

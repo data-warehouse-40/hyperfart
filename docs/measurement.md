@@ -186,4 +186,10 @@ the expected exit code, and `ERROR SUMMARY: 0 errors`. On ubuntu-latest,
 packages, so `make test` runs the 11-case gate on Linux CI. On macos-26,
 valgrind is absent; `make test` prints
 `skip: leak audit (valgrind not installed)` and still runs the platform-neutral
-tests.
+tests. CI runs `50717706660` (push) and `50717712482` (pull_request) at commit
+`a4a26667f85973c01502e787f8cc57afd89a7f03` passed on both platforms. Ubuntu
+installed valgrind 1:3.26.0-0ubuntu1, printed
+`passed: leak audit (11 cases)`, and contained no `skip: leak audit` line;
+macOS printed `skip: leak audit (valgrind not installed)`. Ubuntu job durations
+were 83 s (push) and 85 s (pull_request); macOS job durations were 156 s (push)
+and 149 s (pull_request).
