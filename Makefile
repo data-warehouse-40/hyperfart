@@ -58,6 +58,11 @@ test: build $(TEST_BINS)
 	./$(BIN_DIR)/test_export
 	./$(BIN_DIR)/test_posix
 	./$(BIN_DIR)/test_spawn_actions
+	@if command -v valgrind >/dev/null 2>&1; then \
+		sh test/leak_audit.sh ./$(BIN_DIR)/hyperfart; \
+	else \
+		printf 'skip: leak audit (valgrind not installed)\n'; \
+	fi
 	sh test/cli_tests.sh ./$(BIN_DIR)/hyperfart
 	python3 test/test_iteration.py ./$(BIN_DIR)/hyperfart
 	python3 test/test_streams.py ./$(BIN_DIR)/hyperfart

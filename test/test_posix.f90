@@ -91,6 +91,23 @@ program test_posix
   end do
   call check_true(fds_unchanged, 'stream actions: descriptors unchanged after spawn errors')
 
+  call tokenize('true', tokens, spawn_status, message)
+  call check_int(spawn_status, 0, 'stream cycle: tokenize true')
+  do repeat_index = 1, 25
+     call prepare_command(tokens, prepared, spawn_status, message)
+     if (spawn_status /= 0) exit
+     call run_prepared_command(prepared, spawn_status, message)
+     if (spawn_status /= 0) exit
+     call release_command(prepared)
+  end do
+  call check_int(spawn_status, 0, 'stream cycle: 25 prepare/run/release cycles succeed')
+  fds_unchanged = .true.
+  do fd_index = 0, 1023
+     if ((c_fcntl_getfd(int(fd_index, c_int), 1_c_int) /= -1_c_int) .neqv. &
+         fd_before(fd_index)) fds_unchanged = .false.
+  end do
+  call check_true(fds_unchanged, 'stream cycle: descriptors unchanged after successful launches')
+
   call check_true(path_exists('/dev/null'), 'path_exists sees /dev/null')
   call check_true(.not. path_exists('/nonexistent-hyperfart-posix-path'), &
                   'path_exists rejects missing path')
