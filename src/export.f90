@@ -306,7 +306,13 @@ contains
     logical, intent(in) :: json_style
     character(len=:), allocatable :: text
     character(len=64) :: buffer
-    character(len=:), allocatable :: formatted, fmt, mantissa, digits, exp_part
+    character(len=11), parameter :: precision_formats(17) = [character(len=11) :: &
+         '(ES40.0E3)', '(ES40.1E3)', '(ES40.2E3)', '(ES40.3E3)', &
+         '(ES40.4E3)', '(ES40.5E3)', '(ES40.6E3)', '(ES40.7E3)', &
+         '(ES40.8E3)', '(ES40.9E3)', '(ES40.10E3)', '(ES40.11E3)', &
+         '(ES40.12E3)', '(ES40.13E3)', '(ES40.14E3)', '(ES40.15E3)', &
+         '(ES40.16E3)']
+    character(len=:), allocatable :: formatted, mantissa, digits, exp_part
     character(len=:), allocatable :: intpart, frac, sign_prefix
     character(len=1) :: exp_sign
     real(real64) :: magnitude, parsed
@@ -339,16 +345,14 @@ contains
 
     formatted = ''
     do p = 1, 17
-       fmt = '(ES40.' // integer_to_text(p - 1) // 'E3)'
-       write(buffer, fmt) magnitude
+       write(buffer, precision_formats(p)) magnitude
        formatted = trim(adjustl(buffer))
        read(formatted, *, iostat=ios) parsed
        if (ios == 0 .and. same_real(parsed, magnitude)) exit
     end do
     if (p > 17) p = 17
     if (len(formatted) == 0) then
-       fmt = '(ES40.16E3)'
-       write(buffer, fmt) magnitude
+       write(buffer, precision_formats(17)) magnitude
        formatted = trim(adjustl(buffer))
     end if
 
