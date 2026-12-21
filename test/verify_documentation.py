@@ -1,0 +1,387 @@
+#!/usr/bin/env python3
+"""Verify documentation links, option lists, and differential report consistency."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+USAGE_PATH = ROOT / "docs" / "usage.md"
+REPORT_PATH = ROOT / "bench" / "differential-linux-x86_64.json"
+
+EXPECTED_REFERENCE = {
+    "commit": "c5161524980522320c7d3425e714cc0965a869a5",
+    "version": "hyperfine 2.0.0",
+    "size_bytes": 1390536,
+    "sha256": "81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf",
+}
+ALLOWED_STATUSES = ("match", "diverge", "unavailable")
+DOCUMENTED_ONLY_OPTIONS = (
+    "--debug-mode",
+    "--min-benchmarking-time",
+    "--reference",
+)
+REQUIRED_TOP_LEVEL = ("harness", "reference", "candidate", "host", "summary")
+LINK_RE = re.compile(r"\[[^\[\]]*\]\(([^)\n]+)\)", re.DOTALL)
+HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+HELP_OPTION_RE = re.compile(r"^ {2,6}(?:-[A-Za-z0-9],\s+)?--([a-z][a-z0-9-]*)")
+LONG_OPTION_RE = re.compile(r"--[a-z][a-z0-9-]*")
+
+
+def mask_fenced_code(text):
+    """Replace fenced code block contents with spaces, preserving newlines."""
+    masked = []
+    in_fence = False
+    for line in text.splitlines(keepends=True):
+        stripped = line.lstrip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            in_fence = not in_fence
+            masked.append(re.sub(r"[^\n]", " ", line))
+        elif in_fence:
+            masked.append(re.sub(r"[^\n]", " ", line))
+        else:
+            masked.append(line)
+    return "".join(masked)
+
+
+def heading_anchor(heading):
+    """Compute a GitHub-style anchor from heading text."""
+    text = heading.replace("`", "").lower()
+    chars = []
+    for ch in text:
+        if ch.isalnum() or ch == " " or ch == "-":
+            chars.append(ch)
+    return "".join(chars).replace(" ", "-")
+
+
+def markdown_anchors(text):
+    """Return heading and explicit id anchors for a markdown document."""
+    masked = mask_fenced_code(text)
+    anchors = set()
+    counts = Counter()
+    for line in masked.splitlines():
+        match = HEADING_RE.match(line)
+        if not match:
+            continue
+        base = heading_anchor(match.group(2))
+        occurrence = counts[base]
+        counts[base] += 1
+        anchors.add(base if occurrence == 0 else "%s-%d" % (base, occurrence))
+    for match in re.finditer(r"<a\s+[^>]*\bid=[\"']([^\"']+)[\"']", masked, re.IGNORECASE):
+        anchors.add(match.group(1))
+    return anchors
+
+
+def check_markdown_links():
+    files = [ROOT / "README.md"] + sorted((ROOT / "docs").glob("*.md"))
+    failures = []
+    anchor_cache = {}
+    links_checked = 0
+    anchors_checked = 0
+
+    def get_anchors(path):
+        if path not in anchor_cache:
+            anchor_cache[path] = markdown_anchors(path.read_text(encoding="utf-8"))
+        return anchor_cache[path]
+
+    for path in files:
+        rel = path.relative_to(ROOT).as_posix()
+        text = path.read_text(encoding="utf-8")
+        masked = mask_fenced_code(text)
+        for match in LINK_RE.finditer(masked):
+            raw = match.group(1).strip()
+            if raw.startswith("<") and ">" in raw:
+                target = raw[1:raw.index(">")]
+            else:
+                parts = raw.split()
+                target = parts[0] if parts else raw
+            if not target:
+                continue
+            lowered = target.lower()
+            if lowered.startswith(("http://", "https://", "mailto:")):
+                continue
+            links_checked += 1
+            line_number = masked.count("\n", 0, match.start()) + 1
+            if "#" in target:
+                path_part, anchor = target.split("#", 1)
+            else:
+                path_part, anchor = target, ""
+            if path_part:
+                target_path = Path(path_part)
+                if not target_path.is_absolute():
+                    target_path = path.parent / target_path
+                target_path = target_path.resolve()
+            else:
+                target_path = path.resolve()
+            if not target_path.exists():
+                failures.append(
+                    "%s:%d: missing link target '%s'" % (rel, line_number, target)
+                )
+                continue
+            if anchor and target_path.suffix.lower() == ".md":
+                anchors_checked += 1
+                if anchor not in get_anchors(target_path):
+                    target_rel = target_path.relative_to(ROOT).as_posix()
+                    failures.append(
+                        "%s:%d: missing anchor '#%s' in %s"
+                        % (rel, line_number, anchor, target_rel)
+                    )
+
+    summary = "markdown links and anchors: %d files, %d links, %d anchors" % (
+        len(files),
+        links_checked,
+        anchors_checked,
+    )
+    return summary, failures
+
+
+def extract_help_options(help_text):
+    options = set()
+    for line in help_text.splitlines():
+        match = HELP_OPTION_RE.match(line)
+        if match:
+            options.add("--" + match.group(1))
+    return options
+
+
+def extract_documented_options(usage_text):
+    options = set()
+    in_options = False
+    for line in usage_text.splitlines():
+        if line.startswith("## "):
+            in_options = line.strip() == "## Options"
+            continue
+        if not in_options or not line.startswith("- "):
+            continue
+        in_code = False
+        cut = len(line)
+        for index, ch in enumerate(line):
+            if ch == "`":
+                in_code = not in_code
+            elif ch == ":" and not in_code:
+                cut = index
+                break
+        prefix = line[:cut]
+        options.update(LONG_OPTION_RE.findall(prefix))
+    return options
+
+
+def resolve_binary(argument):
+    candidate = Path(argument)
+    if candidate.is_absolute():
+        return candidate
+    if candidate.exists():
+        return candidate.resolve()
+    return (ROOT / candidate).resolve()
+
+
+def check_option_list(binary_argument):
+    failures = []
+    usage_text = USAGE_PATH.read_text(encoding="utf-8")
+    binary = resolve_binary(binary_argument)
+    help_text = ""
+    try:
+        result = subprocess.run(
+            [str(binary), "--help"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if result.returncode != 0:
+            failures.append(
+                "%s --help exited %d" % (binary, result.returncode)
+            )
+        if not result.stdout.strip():
+            failures.append("%s --help produced empty output" % binary)
+        help_text = result.stdout
+    except (OSError, subprocess.SubprocessError) as error:
+        failures.append("could not run %s --help: %s" % (binary, error))
+
+    help_options = extract_help_options(help_text)
+    documented = extract_documented_options(usage_text)
+
+    for option in sorted(help_options - documented):
+        failures.append("help option %s is not documented in docs/usage.md" % option)
+    exceptions = set(DOCUMENTED_ONLY_OPTIONS)
+    for option in sorted(documented - help_options - exceptions):
+        failures.append(
+            "documented option %s is not in --help and is not a documented exception"
+            % option
+        )
+    for option in sorted(exceptions):
+        if option not in documented or option not in usage_text:
+            failures.append(
+                "documented exception %s is missing from docs/usage.md" % option
+            )
+
+    summary = (
+        "option list matches --help: %d help options, %d documented options, "
+        "%d documented exceptions"
+        % (len(help_options), len(documented), len(exceptions))
+    )
+    return summary, failures
+
+
+def normalized_counts(counts):
+    return {key: value for key, value in counts.items() if value}
+
+
+def normalized_area_counts(area_counts):
+    result = {}
+    for area, counts in area_counts.items():
+        if not isinstance(counts, dict):
+            return None
+        entry = normalized_counts(counts)
+        if entry:
+            result[area] = entry
+    return result
+
+
+def check_differential_report():
+    failures = []
+    try:
+        data = json.loads(REPORT_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        return "differential report consistency: 0 probes", [
+            "could not parse %s: %s"
+            % (REPORT_PATH.relative_to(ROOT).as_posix(), error)
+        ]
+
+    if not isinstance(data, dict):
+        return "differential report consistency: 0 probes", [
+            "%s top level is not a JSON object"
+            % REPORT_PATH.relative_to(ROOT).as_posix()
+        ]
+
+    for key in REQUIRED_TOP_LEVEL:
+        if not isinstance(data.get(key), dict):
+            failures.append("differential report missing top-level object '%s'" % key)
+    probes = data.get("probes")
+    if not isinstance(probes, list):
+        failures.append("differential report missing top-level list 'probes'")
+        probes = []
+
+    seen_ids = set()
+    status_counts = Counter()
+    area_status = defaultdict(Counter)
+    for index, probe in enumerate(probes):
+        if not isinstance(probe, dict):
+            failures.append("probe at index %d is not an object" % index)
+            continue
+        probe_id = probe.get("id")
+        if not isinstance(probe_id, str) or not probe_id:
+            failures.append("probe at index %d has missing or non-string id" % index)
+        elif probe_id in seen_ids:
+            failures.append("duplicate probe id '%s'" % probe_id)
+        else:
+            seen_ids.add(probe_id)
+        status = probe.get("status")
+        if status not in ALLOWED_STATUSES:
+            failures.append(
+                "probe '%s' has status '%s' outside %s"
+                % (probe_id, status, "/".join(ALLOWED_STATUSES))
+            )
+        else:
+            status_counts[status] += 1
+        area = probe.get("area")
+        if not isinstance(area, str) or not area:
+            failures.append("probe '%s' has missing or non-string area" % probe_id)
+        elif status in ALLOWED_STATUSES:
+            area_status[area][status] += 1
+
+    summary = data.get("summary")
+    if not isinstance(summary, dict):
+        summary = {}
+        failures.append("differential report summary is not an object")
+    else:
+        total = summary.get("total_probes")
+        if total != len(probes):
+            failures.append(
+                "summary.total_probes is %r, expected %d" % (total, len(probes))
+            )
+        by_status = summary.get("by_status")
+        if not isinstance(by_status, dict):
+            failures.append("summary.by_status is missing or not an object")
+        else:
+            reported_status = normalized_counts(by_status)
+            observed_status = normalized_counts(status_counts)
+            if reported_status != observed_status:
+                failures.append(
+                    "summary.by_status %r does not match probe counts %r"
+                    % (reported_status, observed_status)
+                )
+            if by_status.get("nondeterministic", 0) != 0:
+                failures.append(
+                    "summary.by_status nondeterministic is %r, expected 0"
+                    % by_status.get("nondeterministic")
+                )
+        if status_counts.get("nondeterministic", 0) != 0:
+            failures.append("differential report has nondeterministic probe statuses")
+        by_area = summary.get("by_area")
+        if not isinstance(by_area, dict):
+            failures.append("summary.by_area is missing or not an object")
+        else:
+            reported_area = normalized_area_counts(by_area)
+            observed_area = normalized_area_counts(
+                {area: dict(counts) for area, counts in area_status.items()}
+            )
+            if reported_area is None or reported_area != observed_area:
+                failures.append(
+                    "summary.by_area does not match probe area/status counts"
+                )
+
+    reference = data.get("reference")
+    if isinstance(reference, dict):
+        for key, expected in EXPECTED_REFERENCE.items():
+            actual = reference.get(key)
+            if actual != expected:
+                failures.append(
+                    "reference.%s is %r, expected %r" % (key, actual, expected)
+                )
+    else:
+        failures.append("differential report reference is not an object")
+
+    counts = ", ".join(
+        "%d %s" % (status_counts.get(status, 0), status)
+        for status in ALLOWED_STATUSES
+    )
+    summary_line = "differential report consistency: %d probes (%s, 0 nondeterministic)" % (
+        len(probes),
+        counts,
+    )
+    return summary_line, failures
+
+
+def main(argv):
+    if len(argv) > 2:
+        print("usage: verify_documentation.py [binary-path]", file=sys.stderr)
+        return 2
+    binary_argument = argv[1] if len(argv) == 2 else "./bin/hyperfart"
+
+    checks = [
+        check_markdown_links(),
+        check_option_list(binary_argument),
+        check_differential_report(),
+    ]
+    failed = False
+    for summary_line, failures in checks:
+        if failures:
+            failed = True
+            for failure in failures:
+                print("FAIL: " + failure)
+        else:
+            print("ok: " + summary_line)
+    if failed:
+        count = sum(len(failures) for _, failures in checks)
+        print("failed: %d check(s) failed" % count)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

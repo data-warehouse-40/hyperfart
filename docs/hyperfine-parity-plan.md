@@ -1891,10 +1891,13 @@ Remaining goal phases, in proposed order:
 3. **Code-overhaul candidate.** Complete the remaining item in the
    [Code overhaul](#code-overhaul) list: main-loop decomposition in
    `src/main.f90`.
-4. **Verification and CI cleanup.** Review the CI workflow and test gates,
-   keep documentation links, anchors, and option lists checked against
-   `--help` and the differential report, and schedule refreshes of the
-   differential report and deferred macOS/permission measurements.
+4. **Verification and CI cleanup (completed).** Routine `make test` runs
+   `test/verify_documentation.py` on both CI platforms to check documentation
+   links and anchors, the option list against `--help`, and differential
+   report consistency, and the CI `test` job has `timeout-minutes: 30`; see
+   [Verification and CI cleanup](#verification-and-ci-cleanup). Scheduled or
+   manual refreshes of the differential report and deferred macOS/permission
+   measurements remain tracked.
 
 ## Build-flag and stripping experiment
 
@@ -2862,9 +2865,10 @@ CPU methodology](#tool-specific-peak-rss-and-tool-only-cpu-methodology), while
 tool-specific peak-RSS measurement and direct-mode CPU residual methodology
 are recorded there; the remaining code-overhaul candidate (main-loop
 decomposition in `src/main.f90`) listed under [Code overhaul](#code-overhaul);
-verification and CI cleanup, including
-scheduled differential report refreshes; macOS reference parity, which
-remains unprobed because no macOS reference build was run; and
+scheduled or manual differential report and measurement refreshes, while
+routine verification and CI cleanup are completed in
+[Verification and CI cleanup](#verification-and-ci-cleanup); macOS reference
+parity, which remains unprobed because no macOS reference build was run; and
 permission-denied counter probing, which remains unprobed because changing
 `perf_event_paranoid` or using a restricted account was outside the rules.
 
@@ -3570,6 +3574,96 @@ pure tests and skip-unavailable integration paths. The differential report
 remains Linux x86_64 only and was not refreshed by this increment; macOS
 reference parity, Windows behavior, and deferred macOS reference measurements
 remain unprobed as recorded under Not probed and instrument limits.
+
+## Verification and CI cleanup
+
+The verification and CI cleanup increment ran on branch `verify/ci-cleanup`
+from `main` at `453d576a9d2e7acee97033796181ac782f48d1b5` (tree
+`0fc630e25c6f1c86fbba9cd23bfa2093d9d053be`). The changed files are
+`test/verify_documentation.py`, `Makefile`, `.github/workflows/ci.yml`, and this
+plan. No production source, existing test, `bench/` artifact, `STATE.md`,
+`docs/measurement.md`, `README.md`, or user-facing document changed.
+
+`test/verify_documentation.py` uses only the Python 3 standard library and no
+network access. It resolves the repository root from the script path and runs
+these checks:
+
+- Markdown links and anchors: scan `README.md` and every `docs/*.md`, skip
+  `http://`, `https://`, and `mailto:` targets, resolve relative targets, and
+  verify GitHub-style heading anchors, including `-1`, `-2` suffixes for
+  duplicate headings. The current tree reports 6 files, 43 links, and 33
+  anchors checked, with 0 failures.
+- Option list against `--help`: extract long options from option-definition
+  lines in `--help` output and from option bullet lines in the `## Options`
+  section of `docs/usage.md`, requiring every help option to be documented and
+  allowing only the documented hidden/removed exceptions `--debug-mode`,
+  `--min-benchmarking-time`, and `--reference`. The current tree reports 27
+  help options, 30 documented options, 3 documented exceptions, and 0
+  failures.
+- Differential report consistency: parse `bench/differential-linux-x86_64.json`
+  and check required top-level objects, total probe count, per-status and
+  per-area/status summary counts, unique probe IDs, allowed statuses, zero
+  `nondeterministic` statuses, and the pinned reference metadata (`commit
+  c5161524980522320c7d3425e714cc0965a869a5`, version `hyperfine 2.0.0`, size
+  1,390,536 bytes, sha256
+  `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`). It does
+  not assert a fixed probe count or candidate hash/size. The current report
+  passes with 307 probes: 220 `match`, 83 `diverge`, 4 `unavailable`, and 0
+  `nondeterministic`.
+
+`make test` runs `python3 test/verify_documentation.py ./$(BIN_DIR)/hyperfart`
+after the existing CLI and streams checks. The script took 0.0355 s in one
+local run measured with shell `date +%s.%N` on the Linux x86_64 host. With the
+new script wired into `make test`, `make clean && make build && make test`
+exited 0 in 53.50 s measured by shell `date +%s.%N`; the combined build and
+test log contained zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, the
+new check ran inside `make test`, and all existing tests passed unchanged. The
+rebuilt `bin/hyperfart` measured 394,184 bytes, sha256
+`0ec45918dd0a4d0ef54a4394193a5804f072a15ee445bbf4a2d82828b1603c8d`, stripped;
+the source did not change, so this remains an unchanged-source observation.
+The differential report sha256 remains
+`e83b208318179cf2ac93d28e8d7f469b067ee70cedabc86b832cf6ec05f3dec1`, and the
+five historical bench JSON hashes remain unchanged:
+`verification-baseline-linux-x86_64.json`
+`ad5b7c94892c2a564331af69f05cd24fb4e076d9cb15f28e69070c45c8da38a6`,
+`baseline-linux-x86_64.json`
+`8db997a913024e259ce36449db3dbea718de9460e225666f1a950fb8505838e2`,
+`build-variants-linux-x86_64.json`
+`51fde479c39c83c47bd3121be97a02fa52fddd49b4decf0546c26dee5dd4a8cf`,
+`adopted-build-linux-x86_64.json`
+`6c15298d2e735589a647748bba95e768e4a4d55e688ba52d288b465a6ae88558`, and
+`tool-overhead-linux-x86_64.json`
+`808670738b8f12a17ea83494e48b721568da9bc51b518b4e2260b9c66eb79800`.
+
+`.github/workflows/ci.yml` adds `timeout-minutes: 30` to the existing `test`
+job. No new job or matrix entry was added, and the CI steps and commands are
+unchanged. The recorded job durations on the PR #25 merge and ledger runs are
+76 s to 97 s for `ubuntu-latest` and 169 s to 186 s for `macos-26`. The new
+check runs inside the existing `make test` step on both platforms and is
+expected to add under 1 s per job (0.0355 s locally in one run). The 30-minute
+limit has an 80% threshold of 24 minutes (1,440 s), which is at least 7.7 times
+the recorded macOS maximum of 186 s.
+
+CI scope decisions:
+
+- Routine CI runs the fast deterministic documentation, option-list, and
+  differential-report checks inside `make test` on `ubuntu-latest` and
+  `macos-26`. No new job is added.
+- The differential probe script is not added to routine CI. It requires the
+  pinned hyperfine reference build and Rust `1.99.1` toolchain, and
+  timing-sensitive automatic-unit probes such as `report_style_basic` can
+  classify as nondeterministic under host load. Refresh the differential report
+  manually on a Linux host after CLI, report, export, parameter, or probe
+  changes, using up to three bounded full attempts and recording provenance and
+  observed evidence instead of adding a brittle parity assertion to CI.
+- The tool-overhead measurement is not added to routine CI. It requires GNU
+  `/usr/bin/time`, records shared-host measurements, and produces evidence
+  rather than a deterministic pass/fail gate.
+- macOS reference parity and permission-denied counter probing remain
+  unmeasured on this Linux host and in the current CI matrix. CI builds and
+  tests hyperfart on macOS but does not build a macOS reference binary or
+  provide a restricted performance-counter environment. Both remain deferred
+  with no invented measurements.
 
 ## Tracked findings outside this increment
 
