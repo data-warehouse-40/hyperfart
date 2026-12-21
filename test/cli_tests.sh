@@ -927,7 +927,7 @@ fi
 
 shell_json="$tmpdir/shell.json"
 wall_before=$(python3 -c 'import time; print(time.time())')
-"$BIN" -S --runs 2 --export-json "$shell_json" 'sleep 0.01 && true' >/dev/null 2>&1
+"$BIN" -S --runs 2 --export-json "$shell_json" 'sleep 0.05 && true' >/dev/null 2>&1
 shell_export_rc=$?
 wall_after=$(python3 -c 'import time; print(time.time())')
 if [ "$shell_export_rc" -eq 0 ] && python3 - "$shell_json" "$wall_before" "$wall_after" <<'PY'
@@ -955,7 +955,7 @@ metric_names = ['time_wall_clock', 'time_cpu', 'time_user', 'time_system',
                 'memory_peak_resident']
 time_metrics = {'time_wall_clock', 'time_cpu', 'time_user', 'time_system'}
 results = doc['results']
-if len(results) != 1 or results[0]['command'] != 'sleep 0.01 && true':
+if len(results) != 1 or results[0]['command'] != 'sleep 0.05 && true':
     raise SystemExit('shell export command differs')
 result = results[0]
 if list(result.keys()) != ['command', 'measurements', 'summary']:

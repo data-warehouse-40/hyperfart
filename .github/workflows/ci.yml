@@ -1,3 +1,9 @@
+# Keep push and pull_request unfiltered and without cancelling concurrency.
+# Branch or path filters, paths-ignore, or cancel-in-progress concurrency can
+# suppress the post-merge push run for the merge commit or the immediate ledger
+# commit. Post-merge verification requires a push run for both commits on both
+# platforms; see docs/hyperfine-parity-plan.md, section "CI verification and
+# refresh policy".
 name: ci
 
 on:

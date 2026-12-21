@@ -715,9 +715,19 @@ exact retained-line syntax, labels, CI and Cohen's d placement, and
   live ETA, elapsed, and estimate numeric values and spinner tick timing or
   frame count depend on scheduling and are normalized in probes; live mid-run
   resize is not probed; Windows spinner and console behavior are a platform
-  exception. The full-style `Error:` prefix color difference observed in the
-  increment 8 audit remains a tracked follow-up (owner: implementation;
-  unprobed; separate follow-up).
+  exception. Progress display width counts each UTF-8 scalar value as one
+  column: ASCII and single-column Unicode (braille, bar glyphs, `µ`) match the
+  reference, while East Asian wide characters (reference width 2) and
+  combining marks (reference width 0) can produce different wrapped-row clear
+  sequences from the reference on narrow terminals. A 40-column stderr PTY
+  with `--style nocolor -r 1 -w 0 -n <26 CJK characters> 'sleep 0.25'`
+  produces four-row clears (`\x1b[3A` plus four clears) in the reference and
+  three-row clears (`\x1b[2A` plus three clears) in hyperfart. This bounded
+  compatibility exception has owner implementation and revisit condition
+  Unicode display-column width support; `test/test_progress.f90` pins the
+  scalar-width behavior and the three-row count. The full-style `Error:`
+  prefix color difference observed in the increment 8 audit remains a tracked
+  follow-up (owner: implementation; unprobed; separate follow-up).
 - Automatic report units match. Hyperfart selects report units from the metric
   mean (using the first command's mean for compared rows when present and
   nonzero) for time `ns`/`µs`/`ms`/`s`/`min`/`h`, memory
@@ -911,6 +921,25 @@ exact retained-line syntax, labels, CI and Cohen's d placement, and
   visible. Tests: `test/cli_tests.sh` and `test_export.f90` assert the exact
   labeled `Outliers:` line for default, multi-metric, memory-first, and
   counter selections. The scope is console report only; exports are unchanged.
+- **Progress display width for wide and combining characters.** Scope:
+  interactive progress rendering on stderr TTYs. Progress display width strips
+  ANSI escape sequences and counts each UTF-8 scalar value as one column. ASCII
+  and single-column Unicode characters (braille spinner glyphs, `█` and `░` bar
+  glyphs, and `µ`) match the reference. The reference counts East Asian wide
+  characters as two columns and combining marks as zero. On narrow terminals,
+  wide or combining characters in command display names or progress messages
+  can produce different wrapped-row clear sequences from the reference.
+  Measured reproducer: a 40-column stderr pseudo-terminal running `--style
+  nocolor -r 1 -w 0 -n <26 CJK characters> 'sleep 0.25'` produces four-row
+  clears (`\x1b[3A` plus four clears) in the reference and three-row clears
+  (`\x1b[2A` plus three clears) in hyperfart. Owner: implementation. Trigger:
+  East Asian wide or combining characters in command display names or
+  progress messages on a narrow terminal. Revisit condition: Unicode
+  display-column width support. Tests: `test/test_progress.f90` pins the
+  scalar-width behavior for a CJK scalar and the three-row count for the
+  26-character CJK header plus the 48-column template at width 40. Rationale:
+  the renderer uses scalar counting so ASCII and single-column glyph behavior
+  matches the reference; full Unicode display width is deferred.
 
 All options described in this document are implemented. Remaining differences
 are the explicit exceptions above and the platform and instrument limits
@@ -927,9 +956,11 @@ Permission-denied counter collection is not probed; the measured Linux x86_64
 host has `perf_event_paranoid = 2`, where all five counters were available in
 direct mode. Interactive progress follows the reference on Unix TTYs;
 Windows spinner and console behavior remain a platform exception, and live
-mid-run terminal resize is not probed. The timing-dependent spinner tick
-timing or frame count and live ETA, elapsed, and estimate values are normalized
-in the progress probes. The full-style `Error:` prefix color difference
-observed in the increment 8 audit is a tracked follow-up with owner
-implementation and no probe. See `docs/hyperfine-parity-plan.md` for the
-platform and instrument limits.
+mid-run terminal resize is not probed. Progress display width counts each UTF-8
+scalar value as one column, so East Asian wide and combining characters can
+wrap differently from the reference as recorded under explicit compatibility
+exceptions. The timing-dependent spinner tick timing or frame count and live
+ETA, elapsed, and estimate values are normalized in the progress probes. The
+full-style `Error:` prefix color difference observed in the increment 8 audit
+is a tracked follow-up with owner implementation and no probe. See
+`docs/hyperfine-parity-plan.md` for the platform and instrument limits.

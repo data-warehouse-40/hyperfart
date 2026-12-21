@@ -140,10 +140,17 @@ with the primary metric value in the report unit; the estimate is green in
 Each draw clears the previous logical rows using `\r\x1b[2K` for one row and
 the cursor-up, clear-line, cursor-down sequence for wrapped rows, where the
 row count sums `ceil(display_width(line) / terminal_width)` over the header
-and template lines. Progress is cleared before reports, warnings, exports, and
-error messages on both success and failure, with no residual progress text.
-Live ETA, elapsed, and estimate values and spinner tick timing or frame counts
-depend on scheduling; the differential probes normalize those values.
+and template lines. Display width strips ANSI escape sequences and counts each
+UTF-8 scalar value as one column: ASCII and single-column Unicode (braille
+spinner glyphs, `█` and `░` bar glyphs, and `µ`) match the reference, while
+East Asian wide characters (reference width 2) and combining marks (reference
+width 0) can produce different wrapped-row clear sequences from the reference
+on narrow terminals. That bounded difference is recorded under explicit
+compatibility exceptions in `docs/compatibility.md`. Progress is cleared
+before reports, warnings, exports, and error messages on both success and
+failure, with no residual progress text. Live ETA, elapsed, and estimate
+values and spinner tick timing or frame counts depend on scheduling; the
+differential probes normalize those values.
 
 ## Export
 
