@@ -185,7 +185,13 @@ Options.
   each warning block; warning lines start with two spaces and `Warning: `, and
   `Warning` is yellow when the effective style enables warning colors
   (`full`/`color` enable them, `basic`/`nocolor` disable them, and `none`
-  honors `CLICOLOR`, `CLICOLOR_FORCE`, `NO_COLOR`, and TTY state).
+  honors `CLICOLOR`, `CLICOLOR_FORCE`, `NO_COLOR`, and TTY state). Interactive
+  progress is drawn on stderr when the effective style is `full` or `nocolor`
+  and stderr is a TTY; `basic`, `color`, `none`, and non-TTY stderr show no
+  progress, while explicit `full` or `nocolor` still shows progress when
+  stdout is not a TTY. Progress uses the reference templates, braille spinner
+  ticks, bar width, colors, ETA and elapsed format, phase messages, terminal
+  width wrapping, and clearing behavior.
 - `--output WHERE`, `--output=WHERE`: child output policy. `null` redirects
   stdout and stderr to `/dev/null` (the default), `pipe` feeds stdout through a
   pipe that hyperfart drains and discards while stderr goes to `/dev/null`,

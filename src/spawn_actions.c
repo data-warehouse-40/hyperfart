@@ -1,10 +1,12 @@
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <spawn.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -197,6 +199,113 @@ int hyperfart_stdout_width(int *width)
     if (ioctl(1, TIOCGWINSZ, &ws) != 0) return 0;
     *width = (int)ws.ws_col;
     return 1;
+}
+
+int hyperfart_stderr_is_tty(void)
+{
+    return isatty(2) ? 1 : 0;
+}
+
+int hyperfart_stderr_width(int *width)
+{
+    struct winsize ws;
+
+    if (width == NULL) return 0;
+    if (ioctl(2, TIOCGWINSZ, &ws) != 0) return 0;
+    *width = (int)ws.ws_col;
+    return 1;
+}
+
+int hyperfart_stderr_write(const char *data, size_t length)
+{
+    size_t offset = 0;
+
+    if (data == NULL && length > 0) return EINVAL;
+    while (offset < length) {
+        ssize_t written = write(2, data + offset, length - offset);
+        if (written < 0) {
+            if (errno == EINTR) continue;
+            return errno;
+        }
+        offset += (size_t)written;
+    }
+    return 0;
+}
+
+static struct sigaction progress_saved_action;
+static struct itimerval progress_saved_timer;
+static int progress_timer_installed = 0;
+static volatile sig_atomic_t progress_alarm_pending = 0;
+
+static void progress_alarm_handler(int signo)
+{
+    (void)signo;
+    progress_alarm_pending = 1;
+}
+
+int hyperfart_progress_timer_install(void)
+{
+    struct sigaction action;
+    struct itimerval zero;
+
+    if (progress_timer_installed) return 0;
+    memset(&action, 0, sizeof(action));
+    action.sa_handler = progress_alarm_handler;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = 0;
+    if (sigaction(SIGALRM, &action, &progress_saved_action) != 0) return 1;
+    if (getitimer(ITIMER_REAL, &progress_saved_timer) != 0) {
+        sigaction(SIGALRM, &progress_saved_action, NULL);
+        return 1;
+    }
+    memset(&zero, 0, sizeof(zero));
+    setitimer(ITIMER_REAL, &zero, NULL);
+    progress_alarm_pending = 0;
+    progress_timer_installed = 1;
+    return 0;
+}
+
+void hyperfart_progress_timer_uninstall(void)
+{
+    struct itimerval zero;
+
+    if (!progress_timer_installed) return;
+    memset(&zero, 0, sizeof(zero));
+    setitimer(ITIMER_REAL, &zero, NULL);
+    sigaction(SIGALRM, &progress_saved_action, NULL);
+    setitimer(ITIMER_REAL, &progress_saved_timer, NULL);
+    progress_alarm_pending = 0;
+    progress_timer_installed = 0;
+}
+
+int hyperfart_progress_timer_arm(int interval_us)
+{
+    struct itimerval timer;
+
+    if (interval_us <= 0) return EINVAL;
+    progress_alarm_pending = 0;
+    memset(&timer, 0, sizeof(timer));
+    timer.it_value.tv_sec = interval_us / 1000000;
+    timer.it_value.tv_usec = interval_us % 1000000;
+    timer.it_interval = timer.it_value;
+    if (setitimer(ITIMER_REAL, &timer, NULL) != 0) return errno;
+    return 0;
+}
+
+void hyperfart_progress_timer_disarm(void)
+{
+    struct itimerval zero;
+
+    memset(&zero, 0, sizeof(zero));
+    setitimer(ITIMER_REAL, &zero, NULL);
+    progress_alarm_pending = 0;
+}
+
+int hyperfart_progress_timer_take_alarm(void)
+{
+    int pending = progress_alarm_pending ? 1 : 0;
+    progress_alarm_pending = 0;
+    return pending;
 }
 
 int hyperfart_random_offset_length(int *length)

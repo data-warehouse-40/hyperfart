@@ -4864,8 +4864,9 @@ Hypothesis outcomes:
 
 Instrument limits: external `wait4` CPU includes waited descendants, verified
 by the busy-grandchild control; parent `perf stat --no-inherit` task-clock is
-parent-only user-space time, includes scheduling and syscall time, excludes
-descendants, is quantized to 0.001 ms in the JSON output, and cycles and
+parent-only CPU time (user and kernel), includes scheduling and syscall time,
+excludes descendants, is recorded at 1 ns resolution in JSON `msec` (six
+decimals) while perf text output is quantized to 0.01 ms, and cycles and
 instructions are parent user-space counters without call graphs. Derived
 child CPU spans two instruments and two separate invocations per sample, is an
 estimate rather than a pure decomposition, includes accounting mismatch and
@@ -4920,5 +4921,87 @@ Ranked follow-up bottlenecks (proposals, not implemented in this increment):
    `--version` startup, permission-denied counter collection, macOS reference
    parity, and Windows `cmd.exe` handling remain lower priority or platform
    exceptions.
+
+`STATE.md` was not edited in this increment.
+
+## Increment record: progress rendering and PTY probes
+
+This increment runs on branch `increment-8-progress` from `main` at
+`4fad8986a10d91b2145f2cc91cdf29f44023eade`. The changed files are the new
+`src/progress.f90` and `test/test_progress.f90`, plus `src/main.f90`,
+`src/posix.f90`, `src/spawn_actions.c`, `Makefile`, `test/cli_tests.sh`,
+`test/differential_hyperfine.py`, `bench/differential-linux-x86_64.json`,
+`docs/usage.md`, `docs/output.md`, `docs/compatibility.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. Existing `bench/`
+scripts and artifacts other than the differential report, `STATE.md`,
+`.github/workflows/ci.yml`, and other source and test files are byte-identical.
+
+The reference PTY baseline, pre-implementation gap, implementation mechanism,
+normalization design and self-check, repeatability, differential runs, leak
+evidence, gates, and tracked exceptions are recorded in the
+`docs/measurement.md` section "Increment 8: progress rendering and PTY
+probes".
+The nine progress probes match the reference under the progress stream
+normalization rule; ten reference and ten candidate repetitions per probe had
+zero variants. The committed differential report records 316 probes (229
+match, 83 diverge, 4 unavailable, 0 nondeterministic) with sha256
+`8e1f6900641a4aef48346bfd24fdbc89d496f39a04e413e9ab93801be3a5b0c9`. A second
+full run recorded the same statuses and effects with zero focused-field
+differences. Existing 307 probe definitions, focus fields, args, and
+normalization are unchanged; statuses, effects, effect numeric formats,
+repeat-consistency, and focused observations are unchanged, while 23 unfocused
+stdout/effect-numeric-format values vary with timing-dependent unit and factor
+display. The candidate is 406,568 bytes with sha256
+`b0d05f2d032ed8351f894e8f9023d70c0fd5e8c17a8d14ced1f350e3e64299f5`, and `ldd`
+reports the same library list as the baseline with no new dependency or
+pthread linkage. The 11-case leak audit passed unchanged; the PTY progress
+valgrind smoke showed 0/0/0 lost bytes and 2,672/51 still-reachable bytes and
+blocks, a 0/0 delta against non-progress and baseline smoke runs.
+
+Tracked exceptions and follow-ups for this increment: live ETA, elapsed, and
+estimate values and spinner tick timing or frame count are timing-dependent and
+normalized in probes; Windows spinner and console behavior remain a platform
+exception; live mid-run resize is not probed; the full-style `Error:` prefix
+color difference observed in the increment 8 audit is a tracked follow-up with
+owner implementation, no probe, and a separate follow-up. The PR #34 Low
+documentation corrections are folded into the measurement and compatibility
+text: task-clock is parent-only CPU time (user and kernel), includes scheduling
+and syscall time; JSON `msec` resolution is 1 ns (six decimals) with perf text
+output 0.01 ms. Historical `bench/shell-cpu-separation-linux-x86_64.*` files
+remain byte-identical with their old wording.
+
+Ranked follow-up bottlenecks (proposals, not implemented in this increment):
+
+1. **CI policy items.** Enforce post-merge merge-commit and ledger CI
+   verification, and add a scheduled/manual differential refresh path or record
+   the reference-build cost decision.
+2. **Remaining export numeric formatting loop.** `format_shortest_decimal`
+   remains 94.4% of `scan_real5` and stays a parity-sensitive redesign.
+3. **Report formatting, startup, and platform items.** Report formatting and
+   startup headroom, macOS reference parity, permission-denied hardware-counter
+   probing, and Windows `cmd.exe` handling remain lower-priority or platform
+   exceptions.
+4. **Progress follow-ups.** Windows spinner and console behavior, a live
+   mid-run resize probe, and the full-style `Error:` prefix color divergence
+   observed during the increment 8 audit remain tracked; the last has owner
+   implementation, no probe, and a separate follow-up.
+
+Pending ledger items for the next `STATE.md` update (this increment does not
+edit `STATE.md`): all entries still missing from `STATE.md` (`Decisions: None`,
+`Open findings: None`, merged table through #34): process-lifetime
+still-reachable allocation non-finding; closed two-command ordering finding;
+task-clock non-proportionality note; `memcpy` binding portability note;
+optional reference `effect_numeric_formats` normalization note; resolved
+blind-gate finding; increment 6 closure; shell-report test stderr policy note;
+increment 7 closure with derived-child accounting limit; PR #34 Low
+documentation corrections folded into increment 8 docs with the shell-cpu
+script and artifact old string left historical. Increment 8 outcome: new
+binary size/hash, 316-probe differential totals and report hash, normalization
+design and timing exceptions, platform limits, and remaining progress
+follow-ups (Windows spinner/console, live resize probe, full/color `Error:`
+prefix divergence). Explicit deferrals recorded above: `format_shortest_decimal`
+precision-loop redesign, report formatting/startup headroom, macOS reference
+parity, permission-denied hardware-counter probing, and Windows `cmd.exe`
+handling. Progress implementation is removed from the ranked follow-ups.
 
 `STATE.md` was not edited in this increment.

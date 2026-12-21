@@ -186,8 +186,9 @@ def argv_cmd(log, *args):
 
 class Probe:
     def __init__(self, ident, area, description, args, *, focus=None, files=None,
-                 stdin=None, env=None, pty_width=None, timeout=20.0,
-                 normalize_numbers=True, platforms=None, unavailable=None, notes=""):
+                 stdin=None, env=None, pty_width=None, stderr_pty_width=None,
+                 progress=False, timeout=20.0, normalize_numbers=True,
+                 platforms=None, unavailable=None, notes=""):
         self.id = ident
         self.area = area
         self.description = description
@@ -197,6 +198,8 @@ class Probe:
         self.stdin = stdin
         self.env = dict(env or {})
         self.pty_width = pty_width
+        self.stderr_pty_width = stderr_pty_width
+        self.progress = progress
         self.timeout = timeout
         self.normalize_numbers = normalize_numbers
         self.platforms = platforms
@@ -1156,6 +1159,48 @@ def define_probes():
     add(Probe("platform_windows_reference_unprobed", a, "Windows behavior of the built reference",
               [], unavailable="No Windows host was reachable and reference Windows behavior is outside this audit."))
 
+    # ---------------- Progress rendering on a stderr TTY ----------------
+    a = "progress"
+    add(Probe("progress_full_stderr_tty_w80",
+              a, "full-style progress bar on an 80-column stderr PTY",
+              ["--style", "full", "-r", "2", "-w", "0", "sleep 0.25"],
+              focus=("exit", "stderr"), stderr_pty_width=80, progress=True))
+    add(Probe("progress_full_stderr_tty_w60",
+              a, "full-style progress bar on a 60-column stderr PTY",
+              ["--style", "full", "-r", "2", "-w", "0", "sleep 0.25"],
+              focus=("exit", "stderr"), stderr_pty_width=60, progress=True))
+    add(Probe("progress_nocolor_stderr_tty_w80",
+              a, "nocolor-style progress bar on an 80-column stderr PTY",
+              ["--style", "nocolor", "-r", "2", "-w", "0", "sleep 0.25"],
+              focus=("exit", "stderr"), stderr_pty_width=80, progress=True))
+    add(Probe("progress_auto_both_tty_w80",
+              a, "automatic style progress bar with stdout and stderr PTYs at 80 columns",
+              ["-r", "2", "-w", "0", "sleep 0.25"],
+              focus=("exit", "stderr"), pty_width=80, stderr_pty_width=80,
+              progress=True))
+    add(Probe("progress_basic_stderr_tty_hidden",
+              a, "basic-style progress bar hidden on an 80-column stderr PTY",
+              ["--style", "basic", "-r", "1", "-w", "0", "sleep 0.05"],
+              focus=("exit", "stderr"), stderr_pty_width=80, progress=True))
+    add(Probe("progress_warmup_prepare_stderr_tty_w80",
+              a, "warmup and prepare progress phases on an 80-column stderr PTY",
+              ["--style", "full", "--prepare", "sleep 0.25", "--conclude", "sleep 0.25",
+               "-w", "2", "-r", "2", "sleep 0.25"],
+              focus=("exit", "stderr"), stderr_pty_width=80, progress=True))
+    add(Probe("progress_shell_stderr_tty_w80",
+              a, "shell calibration progress phase on an 80-column stderr PTY",
+              ["--style", "full", "-S", "-r", "2", "-w", "0", "sleep 0.25"],
+              focus=("exit", "stderr"), stderr_pty_width=80, progress=True))
+    add(Probe("progress_two_commands_stderr_tty_w80",
+              a, "two-command progress headers on an 80-column stderr PTY",
+              ["--style", "full", "-r", "1", "-w", "0", "sleep 0.25", "sleep 0.3"],
+              focus=("exit", "stderr"), stderr_pty_width=80, progress=True))
+    add(Probe("progress_failure_stderr_tty_w80",
+              a, "failure clears progress before the plain error line",
+              ["--style", "nocolor", "-r", "2", "-w", "0",
+               'sh -c "sleep 0.25; exit 1"'],
+              focus=("exit", "stderr"), stderr_pty_width=80, progress=True))
+
     return probes
 
 
@@ -1319,6 +1364,394 @@ def strip_timing_warnings(text):
     return "".join(out)
 
 
+PROGRESS_ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+PROGRESS_CLEAR_RE = re.compile(
+    r"\x1b\[\d+A\r\x1b\[2K(?:\x1b\[1B\r\x1b\[2K)*\x1b\[\d+A|\r\x1b\[2K")
+PROGRESS_BRAILLE = set("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
+PROGRESS_DURATION_RE = re.compile(r"^(?:\d+d )?\d{2}:\d{2}:\d{2}$")
+PROGRESS_NORMAL_ETA_RE = re.compile(r"^<eta~*>$")
+PROGRESS_ESTIMATE_BODY_RE = re.compile(
+    r"^(?:[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|<est>)$")
+PROGRESS_EFFECTIVE_WIDTH = 80
+PROGRESS_SPINNER_PLACEHOLDER = "S"
+
+
+def progress_display_width(text):
+    return len(PROGRESS_ANSI_RE.sub("", text))
+
+
+def progress_clear_sequence(rows):
+    if rows <= 0:
+        return ""
+    clear_line = "\r\x1b[2K"
+    if rows == 1:
+        return clear_line
+    up = "\x1b[%dA" % (rows - 1)
+    return up + clear_line + ("\x1b[1B" + clear_line) * (rows - 1) + up
+
+
+def parse_progress_clear(raw):
+    if raw == "":
+        return 0
+    if raw == "\r\x1b[2K":
+        return 1
+    match = re.fullmatch(
+        r"\x1b\[(\d+)A\r\x1b\[2K(?:\x1b\[1B\r\x1b\[2K)*\x1b\[(\d+)A", raw)
+    if not match or match.group(1) != match.group(2):
+        return None
+    n = int(match.group(1))
+    if n < 1 or raw != progress_clear_sequence(n + 1):
+        return None
+    return n + 1
+
+
+def progress_line_rows(line, width):
+    if line == "":
+        return 1
+    line_width = progress_display_width(line)
+    if line_width <= 0:
+        return 0
+    effective = width if width > 0 else PROGRESS_EFFECTIVE_WIDTH
+    return (line_width + effective - 1) // effective
+
+
+def progress_frame_rows(data, width):
+    return sum(progress_line_rows(line, width) for line in data.split("\n"))
+
+
+def split_progress_entries(text):
+    if text == "":
+        return []
+    matches = list(PROGRESS_CLEAR_RE.finditer(text))
+    if not matches:
+        return [("", text)]
+    entries = []
+    if matches[0].start() > 0:
+        entries.append(("", text[:matches[0].start()]))
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        entries.append((match.group(0), text[match.end():end]))
+    return entries
+
+
+def progress_eta_placeholder(width):
+    if width >= 5:
+        return "<eta" + "~" * (width - 5) + ">"
+    return "?" * width
+
+
+def parse_progress_frame(data, width, issues):
+    lines = data.split("\n")
+    if len(lines) == 1:
+        header = None
+        template_line = lines[0]
+    elif len(lines) == 2:
+        header = lines[0]
+        template_line = lines[1]
+    else:
+        if " ETA " in data:
+            issues.append("progress frame has unexpected line count %d" % len(lines))
+        return None
+    if " ETA " not in template_line or not template_line.endswith(" "):
+        if " ETA " in template_line:
+            issues.append("progress template missing trailing space")
+        return None
+    eta_index = template_line.rfind(" ETA ")
+    if eta_index < 0:
+        return None
+    eta_raw = template_line[eta_index + 5:-1]
+    prefix = template_line[:eta_index]
+    bar_start = len(prefix)
+    while bar_start > 0 and prefix[bar_start - 1] in "█░":
+        bar_start -= 1
+    bar_raw = prefix[bar_start:]
+    head = prefix[:bar_start]
+    if not head.endswith(" "):
+        issues.append("progress template missing separator before bar")
+        return None
+    head = head[:-1]
+    if len(head) < 3 or head[0] != " " or head[2] != " ":
+        issues.append("progress template spinner frame malformed")
+        return None
+    spinner = head[1]
+    field_raw = head[3:]
+    if spinner != PROGRESS_SPINNER_PLACEHOLDER and spinner not in PROGRESS_BRAILLE:
+        issues.append("unrecognized progress spinner glyph %r" % spinner)
+        return None
+    if PROGRESS_DURATION_RE.match(eta_raw):
+        eta_norm = progress_eta_placeholder(len(eta_raw))
+    elif PROGRESS_NORMAL_ETA_RE.match(eta_raw):
+        eta_norm = eta_raw
+    else:
+        issues.append("unrecognized progress eta %r" % eta_raw)
+        return None
+    visible_field = PROGRESS_ANSI_RE.sub("", field_raw)
+    template_type = "default"
+    if visible_field.startswith("Initial run: "):
+        template_type = "initial"
+        match = re.fullmatch(
+            r"Initial run: ((?:\d+d )?\d{2}:\d{2}:\d{2}|<elapsed>)( *)",
+            visible_field)
+        if not match:
+            issues.append("malformed initial progress field %r" % visible_field)
+            return None
+        content = "Initial run: <elapsed>"
+        target_width = progress_display_width(field_raw)
+        field_norm = content
+        if progress_display_width(content) < target_width:
+            field_norm += " " * (target_width - progress_display_width(content))
+    elif visible_field.startswith("Current estimate: "):
+        match = re.fullmatch(
+            r"(Current estimate: )(\x1b\[[0-9;]*m)?([^ \x1b]+(?: [^\x1b ]+)?)"
+            r"(\x1b\[[0-9;]*m)?( *)", field_raw)
+        if not match:
+            issues.append("malformed estimate progress field %r" % field_raw)
+            return None
+        prefix_text, open_code, body, close_code, _pad = match.groups()
+        parts = body.split(" ", 1)
+        value_part = parts[0]
+        unit_part = parts[1] if len(parts) > 1 else ""
+        if not PROGRESS_ESTIMATE_BODY_RE.match(value_part):
+            issues.append("unrecognized estimate progress value %r" % value_part)
+            return None
+        content = prefix_text + (open_code or "") + "<est>"
+        if unit_part:
+            content += " " + unit_part
+        content += close_code or ""
+        target_width = progress_display_width(field_raw)
+        field_norm = content
+        if progress_display_width(content) < target_width:
+            field_norm += " " * (target_width - progress_display_width(content))
+    else:
+        field_norm = field_raw
+    normalized_line = (
+        " " + PROGRESS_SPINNER_PLACEHOLDER + " " + field_norm + " " + bar_raw +
+        " ETA " + eta_norm + " ")
+    message_visible = PROGRESS_ANSI_RE.sub("", field_raw).strip()
+    drop = False
+    header_present = header is not None and header != ""
+    if not header_present and message_visible != "Measuring shell spawning time":
+        drop = True
+    if template_type == "default" and message_visible == "Initial run":
+        drop = True
+    if bar_raw and "░" not in bar_raw and "█" in bar_raw:
+        drop = True
+    normalized = (header + "\n" + normalized_line) if header_present else normalized_line
+    return {
+        "normalized": normalized,
+        "drop": drop,
+        "header_present": header_present,
+        "bar": bar_raw,
+        "field": field_norm,
+        "eta": eta_norm,
+        "spinner": spinner,
+        "template_type": template_type,
+    }
+
+
+def normalize_progress_stream(text, width=80):
+    issues = []
+    entries = split_progress_entries(text)
+    for index, (clear, data) in enumerate(entries):
+        if not clear:
+            continue
+        rows = parse_progress_clear(clear)
+        if rows is None:
+            issues.append("invalid progress clear structure at entry %d: %r" % (index, clear))
+            continue
+        if index == 0:
+            previous_rows = 0
+        else:
+            previous_data = entries[index - 1][1]
+            previous_rows = progress_frame_rows(previous_data, width) if previous_data else 0
+        if rows != previous_rows:
+            issues.append(
+                "progress clear row mismatch at entry %d: clear %d previous %d"
+                % (index, rows, previous_rows))
+    output = []
+    previous_kept_rows = None
+    previous_kept_normalized = None
+    for clear, data in entries:
+        if data == "":
+            if clear:
+                if previous_kept_rows is not None:
+                    output.append(progress_clear_sequence(previous_kept_rows))
+                previous_kept_rows = None
+                previous_kept_normalized = None
+            continue
+        parsed = parse_progress_frame(data, width, issues)
+        if parsed is not None:
+            if parsed["drop"]:
+                continue
+            normalized = parsed["normalized"]
+            if previous_kept_normalized is not None and normalized == previous_kept_normalized:
+                continue
+            if previous_kept_rows is not None:
+                output.append(progress_clear_sequence(previous_kept_rows))
+            output.append(normalized)
+            previous_kept_rows = progress_frame_rows(data, width)
+            previous_kept_normalized = normalized
+        else:
+            if clear and previous_kept_rows is not None:
+                output.append(progress_clear_sequence(previous_kept_rows))
+            output.append(data)
+            previous_kept_rows = None
+            previous_kept_normalized = None
+    return "".join(output), issues
+
+
+def _progress_fixture_line(message, *, spinner="⠋", eta="00:00:00", bar=None,
+                           initial=False):
+    if bar is None:
+        bar = "░" * 32
+    if initial:
+        field = ("Initial run: " + message).ljust(30)
+    else:
+        field = message.ljust(30)
+    return " " + spinner + " " + field + " " + bar + " ETA " + eta + " "
+
+
+def _progress_fixture_frame(header, template):
+    return (header + "\n" + template) if header else template
+
+
+def self_check_progress_normalization():
+    header = "Benchmark 1: sleep 0.25"
+    empty_bar = "░" * 32
+    half_bar = "█" * 16 + "░" * 16
+    full_bar = "█" * 32
+    initial_frame = _progress_fixture_frame(
+        header, _progress_fixture_line("00:00:00", initial=True, bar=empty_bar))
+    estimate_frame = _progress_fixture_frame(
+        header, _progress_fixture_line("Current estimate: 250.5 ms", bar=half_bar))
+    colored_header = "\x1b[1mBenchmark 1\x1b[0m: \x1b[1;37msleep 0.25\x1b[0m"
+    colored_field = (
+        "Current estimate: \x1b[32m250.5 ms\x1b[0m    ")
+    colored_frame = _progress_fixture_frame(
+        colored_header,
+        " ⠋ " + colored_field + " " + half_bar + " ETA 00:00:00 ")
+    plain_frame = _progress_fixture_frame(
+        header,
+        " ⠋ " + "Current estimate: 250.5 ms    " + " " + half_bar +
+        " ETA 00:00:00 ")
+    narrow_frame = _progress_fixture_frame(
+        header,
+        " ⠋ " + "Current estimate: 250.5 ms    " + " " + ("█" * 6 + "░" * 6) +
+        " ETA 00:00:00 ")
+
+    # Spinner, elapsed/ETA/estimate values, and consecutive duplicate frames.
+    repeated = (
+        initial_frame + "\x1b[1A\r\x1b[2K\x1b[1B\r\x1b[2K\x1b[1A" +
+        _progress_fixture_frame(
+            header, _progress_fixture_line(
+                "00:00:03", spinner="⠙", eta="00:00:01", initial=True, bar=empty_bar)) +
+        "\x1b[1A\r\x1b[2K\x1b[1B\r\x1b[2K\x1b[1A" + estimate_frame +
+        "\x1b[1A\r\x1b[2K\x1b[1B\r\x1b[2K\x1b[1A" +
+        _progress_fixture_frame(
+            header, _progress_fixture_line(
+                "Current estimate: 251.2 ms", spinner="⠹", eta="00:00:03",
+                bar=half_bar)) +
+        "\x1b[1A\r\x1b[2K\x1b[1B\r\x1b[2K\x1b[1A")
+    repeated_norm, issues = normalize_progress_stream(repeated, 80)
+    if issues:
+        raise SystemExit(
+            "differential_hyperfine: progress normalization validation self-check "
+            "failed on repeated frames: " + repr(issues))
+    if repeated_norm.count("\n") != 2:
+        raise SystemExit(
+            "differential_hyperfine: progress normalization did not collapse "
+            "repeated frames: " + repr(repeated_norm))
+    for token in ("<elapsed>", "<eta~~~>", "<est>", "250.5", "251.2", "00:00:00"):
+        present = token in repeated_norm
+        if token.startswith("0") or token.startswith("25"):
+            if present:
+                raise SystemExit(
+                    "differential_hyperfine: progress normalization kept raw value %r: %r"
+                    % (token, repeated_norm))
+        elif not present:
+            raise SystemExit(
+                "differential_hyperfine: progress normalization dropped placeholder %r: %r"
+                % (token, repeated_norm))
+    if PROGRESS_SPINNER_PLACEHOLDER + " " not in repeated_norm:
+        raise SystemExit(
+            "differential_hyperfine: progress normalization did not replace spinner")
+
+    # ANSI preservation and color difference preservation.
+    colored_norm, issues = normalize_progress_stream(colored_frame + "\x1b[1A\r\x1b[2K\x1b[1B\r\x1b[2K\x1b[1A", 80)
+    plain_norm, plain_issues = normalize_progress_stream(plain_frame, 80)
+    if issues or plain_issues:
+        raise SystemExit(
+            "differential_hyperfine: progress normalization ANSI self-check issues: "
+            + repr((issues, plain_issues)))
+    if "\x1b[32m" not in colored_norm or "\x1b[0m" not in colored_norm or \
+            "\x1b[1;37m" not in colored_norm:
+        raise SystemExit(
+            "differential_hyperfine: progress normalization dropped ANSI color: "
+            + repr(colored_norm))
+    if "\x1b[" in plain_norm or colored_norm == plain_norm:
+        raise SystemExit(
+            "differential_hyperfine: progress normalization did not preserve color "
+            "difference")
+
+    # Bar width and fill preservation.
+    narrow_norm, narrow_issues = normalize_progress_stream(narrow_frame, 60)
+    wide_norm, wide_issues = normalize_progress_stream(plain_frame, 80)
+    if narrow_issues or wide_issues:
+        raise SystemExit(
+            "differential_hyperfine: progress normalization bar self-check issues: "
+            + repr((narrow_issues, wide_issues)))
+    if narrow_norm.count("█") != 6 or narrow_norm.count("░") != 6:
+        raise SystemExit(
+            "differential_hyperfine: progress normalization changed narrow bar: "
+            + repr(narrow_norm))
+    if wide_norm.count("█") != 16 or wide_norm.count("░") != 16:
+        raise SystemExit(
+            "differential_hyperfine: progress normalization changed wide bar: "
+            + repr(wide_norm))
+
+    # Transient no-header, bare Initial run, and fully-filled frames collapse.
+    transient = (
+        _progress_fixture_frame(None, _progress_fixture_line("Initial run")) +
+        "\r\x1b[2K" +
+        _progress_fixture_frame(header, _progress_fixture_line("Initial run")) +
+        "\x1b[1A\r\x1b[2K\x1b[1B\r\x1b[2K\x1b[1A" + initial_frame +
+        "\x1b[1A\r\x1b[2K\x1b[1B\r\x1b[2K\x1b[1A" +
+        _progress_fixture_frame(
+            header, _progress_fixture_line("Current estimate: 250.5 ms", bar=full_bar)) +
+        "\x1b[1A\r\x1b[2K\x1b[1B\r\x1b[2K\x1b[1A")
+    transient_norm, issues = normalize_progress_stream(transient, 80)
+    if issues:
+        raise SystemExit(
+            "differential_hyperfine: progress transient self-check issues: " + repr(issues))
+    initial_only, initial_issues = normalize_progress_stream(
+        initial_frame + "\x1b[1A\r\x1b[2K\x1b[1B\r\x1b[2K\x1b[1A", 80)
+    if initial_issues or transient_norm != initial_only:
+        raise SystemExit(
+            "differential_hyperfine: progress transient frames not dropped: %r versus %r"
+            % (transient_norm, initial_only))
+
+    # Clear validation rejects a clear whose row count mismatches the frame.
+    invalid_clear = initial_frame + "\r\x1b[2K" + estimate_frame
+    _bad_norm, bad_issues = normalize_progress_stream(invalid_clear, 80)
+    if not bad_issues:
+        raise SystemExit(
+            "differential_hyperfine: progress clear validation accepted a short clear")
+
+    # Idempotence over every fixture and width.
+    for raw, width in ((repeated, 80), (colored_frame, 80), (plain_frame, 80),
+                       (narrow_frame, 60), (transient, 80), (invalid_clear, 80)):
+        first, first_issues = normalize_progress_stream(raw, width)
+        second, second_issues = normalize_progress_stream(first, width)
+        if first_issues and raw != invalid_clear:
+            raise SystemExit(
+                "differential_hyperfine: progress idempotence fixture issues: "
+                + repr(first_issues))
+        if not first_issues and (second != first or second_issues):
+            raise SystemExit(
+                "differential_hyperfine: progress normalization not idempotent: %r -> %r "
+                "(issues %r)" % (first, second, second_issues))
+
+
 def normalize_json_text(text):
     formats = set()
     def repl(match):
@@ -1422,7 +1855,7 @@ def base_environment(tmp, probe):
         "LANG": "C",
         "LC_ALL": "C",
         "TZ": "UTC",
-        "TERM": "xterm-256color" if probe.pty_width else "dumb",
+        "TERM": "xterm-256color" if (probe.pty_width or probe.stderr_pty_width) else "dumb",
     }
     for key, value in probe.env.items():
         if value is None:
@@ -1618,25 +2051,129 @@ def run_pty_stdout(binary, probe, tmp, ctx_env):
     return rc, bytes(out), bytes(err), timed_out, time.monotonic() - started
 
 
+def run_pty_streams(binary, probe, tmp, ctx_env):
+    master_fds = []
+    read_fds = {}
+    slave_map = {}
+    if probe.pty_width:
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ,
+                    struct.pack("HHHH", 24, probe.pty_width, 0, 0))
+        master_fds.append(master)
+        read_fds[master] = "stdout"
+        slave_map["stdout"] = slave
+    if probe.stderr_pty_width:
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ,
+                    struct.pack("HHHH", 24, probe.stderr_pty_width, 0, 0))
+        master_fds.append(master)
+        read_fds[master] = "stderr"
+        slave_map["stderr"] = slave
+    args = [binary] + probe.args
+    started = time.monotonic()
+    proc = subprocess.Popen(
+        args, cwd=str(tmp), env=ctx_env, stdin=subprocess.DEVNULL,
+        stdout=slave_map.get("stdout") if probe.pty_width else subprocess.PIPE,
+        stderr=slave_map.get("stderr") if probe.stderr_pty_width else subprocess.PIPE,
+        start_new_session=True)
+    for slave in slave_map.values():
+        os.close(slave)
+    buffers = {"stdout": bytearray(), "stderr": bytearray()}
+    if not probe.pty_width:
+        read_fds[proc.stdout.fileno()] = "stdout"
+    if not probe.stderr_pty_width:
+        read_fds[proc.stderr.fileno()] = "stderr"
+    closed = set()
+    timed_out = False
+    deadline = started + probe.timeout
+    try:
+        while True:
+            if time.monotonic() > deadline:
+                timed_out = True
+                break
+            watched = [fd for fd in read_fds if fd not in closed]
+            if not watched:
+                break
+            ready, _, _ = select.select(watched, [], [], 0.05)
+            for fd in ready:
+                try:
+                    data = os.read(fd, 4096)
+                except OSError:
+                    data = b""
+                if not data:
+                    closed.add(fd)
+                    continue
+                buffers[read_fds[fd]].extend(data)
+            if proc.poll() is not None and all(
+                    not select.select([fd], [], [], 0)[0]
+                    for fd in read_fds if fd not in closed):
+                break
+        if timed_out:
+            try:
+                os.killpg(proc.pid, 15)
+            except OSError:
+                pass
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(proc.pid, 9)
+                except OSError:
+                    pass
+                proc.wait()
+        else:
+            proc.wait()
+    finally:
+        for master in master_fds:
+            try:
+                os.close(master)
+            except OSError:
+                pass
+        try:
+            if proc.stdout is not None:
+                proc.stdout.close()
+        except OSError:
+            pass
+        try:
+            if proc.stderr is not None:
+                proc.stderr.close()
+        except OSError:
+            pass
+    rc = None if timed_out else proc.returncode
+    return (rc, bytes(buffers["stdout"]), bytes(buffers["stderr"]), timed_out,
+            time.monotonic() - started)
+
+
 def observe(binary, probe, root_tmp, ctx_base):
     tmp = Path(tempfile.mkdtemp(prefix="hf-diff-", dir=str(root_tmp)))
     try:
         initial = write_fixtures(tmp, probe)
         env = base_environment(tmp, probe)
         ctx = Context(tmp, probe, ctx_base["reference"], ctx_base["candidate"])
-        if probe.pty_width:
+        if probe.stderr_pty_width is not None:
+            rc, out, err, timed_out, _ = run_pty_streams(binary, probe, tmp, env)
+        elif probe.pty_width:
             rc, out, err, timed_out, _ = run_pty_stdout(binary, probe, tmp, env)
         else:
             rc, out, err, timed_out, _ = run_plain(binary, probe, tmp, env)
         stdout_raw = out.decode("utf-8", "replace")
         stderr_raw = err.decode("utf-8", "replace")
-        if probe.pty_width:
+        if probe.pty_width or probe.stderr_pty_width:
             stdout_raw = stdout_raw.replace("\r\n", "\n")
             stderr_raw = stderr_raw.replace("\r\n", "\n")
         stdout = normalize_text(
             stdout_raw, ctx, normalize_numbers=probe.normalize_numbers)
-        stderr = normalize_text(
-            stderr_raw, ctx, normalize_numbers=probe.normalize_numbers)
+        if probe.progress:
+            raw_normalized, progress_issues = normalize_progress_stream(
+                stderr_raw, probe.stderr_pty_width or 80)
+            if progress_issues:
+                raise SystemExit(
+                    "differential_hyperfine: progress normalization validation "
+                    "failed for probe %s: %s" % (probe.id, "; ".join(progress_issues)))
+            stderr = normalize_paths(raw_normalized, ctx)
+        else:
+            stderr = normalize_text(
+                stderr_raw, ctx, normalize_numbers=probe.normalize_numbers)
         effects, numeric_formats = collect_effects(tmp, initial, ctx)
         return {
             "exit": rc,
@@ -1770,6 +2307,7 @@ def host_facts():
 
 def main():
     self_check_outliers_normalization()
+    self_check_progress_normalization()
     parser = argparse.ArgumentParser(
         description="Run differential hyperfine 2.0.X probes against a candidate binary.")
     parser.add_argument("--reference", required=True, help="built hyperfine reference binary")
@@ -1953,7 +2491,13 @@ def main():
                 "timing-dependent initial-outlier warnings are removed, and "
                 "CSV and JSON numeric notation classes are tracked separately in "
                 "effect_numeric_formats; scientific tokens below 1e-3 are ignored "
-                "because near-zero measurements switch representation."),
+                "because near-zero measurements switch representation. Progress "
+                "probes use normalize_progress_stream, which validates raw clear "
+                "sequences against frame row counts, canonicalizes clears from the "
+                "previous kept frame, replaces spinner glyphs and elapsed/ETA/estimate "
+                "values with width-preserving placeholders while preserving ANSI, "
+                "unit text, spacing, and bar fill, and drops transient or duplicate "
+                "frames."),
             "stability_scope": (
                 "Repeat consistency and status compare the fields listed in each "
                 "probe's focus; variation in other recorded fields is retained "

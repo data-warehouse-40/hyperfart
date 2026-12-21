@@ -10,10 +10,21 @@ module posix_mod
             run_prepared_command, release_command, spawn_command, &
             decode_wait_status, terminate_process, get_process_environment, &
             set_process_environment, unset_process_environment, platform_kind, &
-            stdout_is_tty, stdout_width, to_c_string, errno_text, current_errno, &
+            stdout_is_tty, stdout_width, stderr_is_tty, stderr_width, &
+            write_stderr, progress_timer_install, progress_timer_uninstall, &
+            set_progress_tick_hook, clear_progress_tick_hook, &
+            progress_tick_callback, to_c_string, errno_text, current_errno, &
             path_exists, c_time, c_fopen, c_fclose, c_fwrite, c_fflush
 
   integer(c_int), parameter :: wait_options = 0_c_int
+  integer(c_int), parameter :: progress_tick_interval_us = 80000_c_int
+
+  abstract interface
+    subroutine progress_tick_callback()
+    end subroutine progress_tick_callback
+  end interface
+
+  procedure(progress_tick_callback), pointer, save :: progress_tick_hook => null()
 
   type :: prepared_command_t
     character(kind=c_char), pointer :: buffer(:) => null()
@@ -76,6 +87,46 @@ module posix_mod
       integer(c_int), intent(out) :: width
       integer(c_int) :: rc
     end function c_stdout_width
+
+    function c_stderr_is_tty() bind(c, name="hyperfart_stderr_is_tty") result(rc)
+      import :: c_int
+      integer(c_int) :: rc
+    end function c_stderr_is_tty
+
+    function c_stderr_width(width) bind(c, name="hyperfart_stderr_width") result(rc)
+      import :: c_int
+      integer(c_int), intent(out) :: width
+      integer(c_int) :: rc
+    end function c_stderr_width
+
+    function c_stderr_write(buffer, length) bind(c, name="hyperfart_stderr_write") result(rc)
+      import :: c_char, c_size_t, c_int
+      character(kind=c_char), intent(in) :: buffer(*)
+      integer(c_size_t), value :: length
+      integer(c_int) :: rc
+    end function c_stderr_write
+
+    function c_progress_timer_install() bind(c, name="hyperfart_progress_timer_install") result(rc)
+      import :: c_int
+      integer(c_int) :: rc
+    end function c_progress_timer_install
+
+    subroutine c_progress_timer_uninstall() bind(c, name="hyperfart_progress_timer_uninstall")
+    end subroutine c_progress_timer_uninstall
+
+    function c_progress_timer_arm(interval_us) bind(c, name="hyperfart_progress_timer_arm") result(rc)
+      import :: c_int
+      integer(c_int), value :: interval_us
+      integer(c_int) :: rc
+    end function c_progress_timer_arm
+
+    subroutine c_progress_timer_disarm() bind(c, name="hyperfart_progress_timer_disarm")
+    end subroutine c_progress_timer_disarm
+
+    function c_progress_timer_take_alarm() bind(c, name="hyperfart_progress_timer_take_alarm") result(rc)
+      import :: c_int
+      integer(c_int) :: rc
+    end function c_progress_timer_take_alarm
 
     function c_random_offset_length(length) bind(c, name="hyperfart_random_offset_length") result(rc)
       import :: c_int
@@ -241,6 +292,54 @@ contains
     ok = rc /= 0_c_int
     width = int(raw_width)
   end function stdout_width
+
+  function stderr_is_tty() result(tty)
+    logical :: tty
+    integer(c_int) :: rc
+
+    rc = c_stderr_is_tty()
+    tty = rc /= 0_c_int
+  end function stderr_is_tty
+
+  function stderr_width(ok) result(width)
+    integer :: width
+    logical, intent(out) :: ok
+    integer(c_int) :: raw_width, rc
+
+    raw_width = 0_c_int
+    rc = c_stderr_width(raw_width)
+    ok = rc /= 0_c_int
+    width = int(raw_width)
+  end function stderr_width
+
+  subroutine write_stderr(text)
+    character(len=*), intent(in) :: text
+    integer(c_int) :: rc
+
+    if (len(text) == 0) return
+    rc = c_stderr_write(text, int(len(text), c_size_t))
+  end subroutine write_stderr
+
+  function progress_timer_install() result(status_code)
+    integer :: status_code
+    integer(c_int) :: rc
+
+    rc = c_progress_timer_install()
+    status_code = int(rc)
+  end function progress_timer_install
+
+  subroutine progress_timer_uninstall()
+    call c_progress_timer_uninstall()
+  end subroutine progress_timer_uninstall
+
+  subroutine set_progress_tick_hook(handler)
+    procedure(progress_tick_callback), pointer, intent(in) :: handler
+    progress_tick_hook => handler
+  end subroutine set_progress_tick_hook
+
+  subroutine clear_progress_tick_hook()
+    nullify(progress_tick_hook)
+  end subroutine clear_progress_tick_hook
 
   function monotonic_seconds(ok) result(seconds)
     real(real64) :: seconds
@@ -463,7 +562,7 @@ contains
 
     character(len=32) :: number_buffer
     integer(c_int) :: pid, wait_status, rc, wait_errno, io_rc
-    logical :: exited, signaled, collect_flag
+    logical :: exited, signaled, collect_flag, timer_armed
     integer :: exit_code, term_signal, restore_status, offset_length
     integer :: counter_index, counter_limit
     integer(c_int64_t) :: raw_counter_values(5)
@@ -576,14 +675,26 @@ contains
     if (collect_flag) call c_counters_before_reap(pid, raw_counter_values, &
                                                    raw_counter_present)
 
+    timer_armed = .false.
+    if (associated(progress_tick_hook)) then
+       if (c_progress_timer_arm(progress_tick_interval_us) == 0_c_int) timer_armed = .true.
+    end if
     wait_status = 0_c_int
     do
        rc = c_wait4(pid, wait_status, wait_options, usage)
        if (rc /= -1_c_int) exit
        wait_errno = current_errno()
-       if (wait_errno == errno_eintr) cycle
+       if (wait_errno == errno_eintr) then
+          if (timer_armed) then
+             if (c_progress_timer_take_alarm() /= 0_c_int) then
+                if (associated(progress_tick_hook)) call progress_tick_hook()
+             end if
+          end if
+          cycle
+       end if
        exit
     end do
+    if (timer_armed) call c_progress_timer_disarm()
     if (rc /= pid) then
        if (collect_flag) call c_counters_abort(counter_handle)
        message = 'wait4 failed'

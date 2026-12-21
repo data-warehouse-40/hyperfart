@@ -1187,11 +1187,12 @@ Hypothesis outcomes under the artifact criteria:
 - External `wait4` CPU includes CPU used by waited shell and benchmark
 descendants, as the busy-grandchild control shows, so unseparated external CPU
 cannot attribute tool CPU.
-- Parent `perf stat --no-inherit` task-clock is parent-only user-space time,
-includes scheduling and syscall time, and excludes descendants, as the
-busy-grandchild and no-child controls show. Task-clock is quantized to the
-perf output resolution (0.001 ms in `msec` JSON), and cycles and instructions
-are parent user-space counters without call graphs.
+- Parent `perf stat --no-inherit` task-clock is parent-only CPU time (user and
+kernel), includes scheduling and syscall time, and excludes descendants, as
+the busy-grandchild and no-child controls show. JSON `msec` values record
+task-clock at 1 ns resolution (six decimals), while perf text output is
+quantized to 0.01 ms; cycles and instructions are parent user-space counters
+without call graphs.
 - Derived child CPU spans two instruments and two separate invocations per
 sample. It is an estimate of shell/child CPU that includes any accounting
 mismatch and timer granularity, is not a pure decomposition, and is not
@@ -1203,3 +1204,140 @@ recorded in the artifact.
 locale and invocation definition, and the listed sample count. No general
 speed, memory, or size superiority claim is made, and no macOS or Windows
 result is claimed.
+
+## Increment 8: progress rendering and PTY probes
+
+The increment 8 implementation ran on branch `increment-8-progress` from
+`main` at `4fad8986a10d91b2145f2cc91cdf29f44023eade`. It added `src/progress.f90`
+and `test/test_progress.f90`, extended `src/main.f90`, `src/posix.f90`, and
+`src/spawn_actions.c`, added progress tests to `Makefile`, `test/cli_tests.sh`,
+and `test/differential_hyperfine.py`, refreshed
+`bench/differential-linux-x86_64.json`, and updated `docs/usage.md`,
+`docs/output.md`, `docs/compatibility.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. Existing `bench/` scripts and artifacts other
+than the differential report, `STATE.md`, `.github/workflows/ci.yml`, and all
+other source and test files are byte-identical.
+
+Reference baseline and pre-implementation gap: the reference source at pin
+`c5161524980522320c7d3425e714cc0965a869a5` uses the default template
+`" {spinner} {msg:<30} {wide_bar} ETA {eta_precise} "`, initial template
+`" {spinner} Initial run: {elapsed:<17} {wide_bar} ETA {eta_precise} "`, ten
+braille tick glyphs with 80 ms steady ticks, `max(0, width - 48)` bar cells
+with `█`/`░`, and a 16-slot step-duration estimator. Measured with a Python
+PTY attaching stderr to a slave with `TIOCSWINSZ` at widths 80, 60, 48, 47,
+and 20, the reference draws progress only for `full` and `nocolor` when stderr
+is a TTY, hides it for `basic`, `color`, `none`, and non-TTY stderr, shows
+header and estimate colors in `full` and plain text in `nocolor`, uses bar
+widths 32, 12, 0, 0, and 0 and row counts 2, 2, 2, 3, and 5, emits the
+calibration, warmup, prepare, initial-run, estimate, and per-command clear
+frames, and clears before the plain error line on failure. The pre-change
+candidate binary was 390,088 bytes with sha256
+`aba5c16f011be749ece02b67e94c6e3bf61636d46684d383cb7294523b6f1ff8`; under
+the same 80-column stderr PTY and `--style full -r 2 -w 0 'sleep 0.25'` it
+returned exit 0 with 0 stderr bytes, while the increment 8 candidate returned
+exit 0 with 2,528 raw stderr bytes and identical 467-byte stdout length.
+
+Implementation mechanism: `src/progress.f90` holds the pure duration, bar
+width/fill, template, row-count, clear-sequence, spinner, estimator, and
+style-visibility helpers plus the rendering state. `src/posix.f90` exposes
+stderr TTY/width queries, an EINTR-safe stderr write, a SIGALRM hook installed
+with `sigaction` without `SA_RESTART`, and timer arm/disarm/install/uninstall
+calls; `run_prepared_command` arms an 80 ms `ITIMER_REAL` around `wait4` only
+when the hook is installed and calls the tick hook on EINTR when the alarm
+flag is set. `src/spawn_actions.c` implements the C wrappers, saves and
+restores the previous SIGALRM action and interval timer, and writes stderr
+through a loop that retries EINTR. Progress is disabled before any allocation
+on non-TTY paths and for `basic`, `color`, and `none`; enabled states allocate
+only while a bar is active and deallocate on clear or abort. `make build`
+links the same library list as the baseline (`ldd` reports libgfortran, libm,
+libgcc_s, libc, and the dynamic loader; no pthread or new dependency appears).
+
+Probe and normalization design: nine new probes use 0.25 s sleeps and the
+`progress` area: `progress_full_stderr_tty_w80`,
+`progress_full_stderr_tty_w60`, `progress_nocolor_stderr_tty_w80`,
+`progress_auto_both_tty_w80`, `progress_basic_stderr_tty_hidden`,
+`progress_warmup_prepare_stderr_tty_w80`, `progress_shell_stderr_tty_w80`,
+`progress_two_commands_stderr_tty_w80`, and
+`progress_failure_stderr_tty_w80`. Existing 307 probe definitions, focus
+fields, args, and normalization are unchanged. The new
+`normalize_progress_stream` rule splits stderr at clear sequences, validates
+each raw clear sequence against the previous raw frame's wrapped-row count at
+the probe width, validates canonical clear structure, canonicalizes each kept
+frame's clear prefix from the previous kept frame's row count, replaces
+spinner glyphs with `S`, elapsed/ETA/estimate values with width-preserving
+placeholders (`<elapsed>`, `<eta...>`, `<est>`) while keeping ANSI colors, unit
+text, template spacing, and bar fill, drops headerless benchmark transients,
+bare `Initial run` frames, and fully filled transient frames, collapses
+consecutive identical normalized frames, and retains the final clear or error
+entry. `self_check_progress_normalization()` runs at startup and covers
+spinner and time replacement, ANSI preservation, bar width and fill
+preservation, color difference preservation, clear validation rejection of a
+short clear, transient-frame collapse, and idempotence over every fixture and
+width.
+
+Repeatability and differential runs: `--repeats 10 --filter progress_` ran 10
+reference and 10 candidate executions per new probe in 2 m 8.2 s; all nine
+probes matched, both `repeat_consistent` flags were true, and the report
+recorded no `repeat_differences` or `unfocused_repeat_differences` entries.
+The first temporary full differential run to `/tmp/full1.json` recorded 316
+probes (229 match, 83 diverge, 4 unavailable, 0 nondeterministic). All 307
+existing probes retained identical status, effects, effect numeric formats,
+repeat-consistency, and focused observation fields; 23 unfocused
+stdout/effect-numeric-format values differed because timing-dependent unit and
+factor display changed between runs (for example shell-mode tiny runs crossing
+the zero boundary select `s` instead of `µs` or `ns`, and the reference-side
+`effect_numeric_formats` toggle noted in earlier increments). The refreshed
+committed report is `bench/differential-linux-x86_64.json` with sha256
+`8e1f6900641a4aef48346bfd24fdbc89d496f39a04e413e9ab93801be3a5b0c9`. A second
+temporary full run to `/tmp/full2.json` recorded the same 316 probes (229
+match, 83 diverge, 4 unavailable, 0 nondeterministic) with zero status,
+effect, or focused-field differences against the committed report. The
+report's candidate metadata records 406,568 bytes and sha256
+`b0d05f2d032ed8351f894e8f9023d70c0fd5e8c17a8d14ced1f350e3e64299f5`.
+
+Leak evidence: `test/leak_audit.sh` passed all 11 non-TTY cases with 0 bytes in
+0 blocks for definitely, indirectly, and possibly lost and 3/3 open/inherited
+descriptors in every case, unchanged from the baseline. A PTY progress smoke
+case (`--style full -r 2 -w 0 'sleep 0.05'`, stderr slave PTY at width 80 under
+valgrind 3.28.1 with `--leak-check=full --show-leak-kinds=all --track-fds=yes
+--error-exitcode=99`) exited 0 with 0/0/0 lost bytes in 0 blocks, 3/3
+descriptors, 0 errors, and 2,672 still-reachable bytes in 51 blocks, identical
+to the same candidate command with stderr on a pipe (2,672 bytes, 51 blocks)
+and to the baseline binary on the same non-progress command (2,672 bytes, 51
+blocks): still-reachable delta 0 bytes and 0 blocks. The progress path added
+443 heap allocations, all freed before exit (1,366 allocations and 1,315 frees
+with 51 still-reachable blocks, versus 923/872 with 51 for the non-progress
+path).
+
+Local gates: `make clean && make build` exited 0 in 3.83 s with zero lines
+matching `Warning:|Error:|:[0-9]+:[0-9]+:`; the candidate is 406,568 bytes with
+sha256 `b0d05f2d032ed8351f894e8f9023d70c0fd5e8c17a8d14ced1f350e3e64299f5`.
+`make test` exited 0 in 63.18 s with zero such lines, passed the 11-case leak
+audit, `passed: progress rendering helpers`, the new PTY progress block
+(`pty progress rendering ok`), and `verify_documentation.py` reported 6 files,
+48 links, 38 anchors, 27 help options, 30 documented options, 3 documented
+exceptions, and `differential report consistency: 316 probes (229 match, 83
+diverge, 4 unavailable, 0 nondeterministic)`; `test_probe_definitions.py`
+passed.
+
+Documentation corrections folded from PR #34 review: task-clock wording now
+reads parent-only CPU time (user and kernel), includes scheduling and syscall
+time; JSON `msec` resolution now reads 1 ns (six decimals) with perf text
+output noted as 0.01 ms. The historical
+`bench/shell-cpu-separation-linux-x86_64.*` files remain byte-identical and
+retain their old wording; the next ledger update records that note.
+
+Limits and tracked findings: live ETA, elapsed, and estimate numeric values and
+spinner tick timing or frame count depend on scheduling and are normalized in
+probes; live mid-run terminal resize is not probed; Windows spinner and console
+behavior remain a platform exception. The full-style `Error:` prefix color
+difference observed in the increment 8 audit remains a tracked follow-up with
+owner implementation, no probe, and a separate follow-up. No general speed,
+memory, or parity superiority claim is made.
+
+CI impact: no new CI gate or timing-sensitive assertion was added. The new PTY
+progress block takes 10.62 s standalone; CI duration impact is
+limited to test and documentation cost, far below the 1,440 s 80% threshold
+and 1,620 s margin for the 30-minute timeout. New-head CI run ids, conclusions,
+and job durations are reported in the implementer report and orchestrator
+ledger.
