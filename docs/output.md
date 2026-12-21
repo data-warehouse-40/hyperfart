@@ -160,7 +160,12 @@ spinner glyphs, `█` and `░` bar glyphs, and `µ`) match the reference, while
 East Asian wide characters (reference width 2) and combining marks (reference
 width 0) can produce different wrapped-row clear sequences from the reference
 on narrow terminals. That bounded difference is recorded under explicit
-compatibility exceptions in `docs/compatibility.md`. Progress is cleared
+compatibility exceptions in `docs/compatibility.md`. The path (b) decision
+recorded on 2026-12-21 retains this exception and the pinned test instead of
+porting the reference `unicode-width 0.2.2` generated tables and sequence
+rules; direct 40-column PTY comparisons for the 26-CJK, 25-combining-mark, and
+five-family-ZWJ cases produced different wrapped-row clear counts and all
+exited 0; see `docs/measurement.md`. Progress is cleared
 before reports, warnings, exports, and error messages on both success and
 failure, with no residual progress text. Live ETA, elapsed, and estimate
 values and spinner tick timing or frame counts depend on scheduling; the
