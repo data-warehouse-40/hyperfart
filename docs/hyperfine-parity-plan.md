@@ -4274,6 +4274,18 @@ Local gates:
   The temporary run's timing-dependent stdout unit/factor differences on 8
   probes are the known normalization scope and not status changes.
 
+CI evidence at commit `e033f6c2dbda22abd8ded8c951c0944356cb6cc4`: push run
+`50720154267` and pull_request run `50720165924` both completed with success on
+`ubuntu-latest` and `macos-26`. In run `50720154267`, job durations were 110 s
+for `ubuntu-latest` and 154 s for `macos-26`; in run `50720165924`, job
+durations were 115 s for `ubuntu-latest` and 128 s for `macos-26`. The Ubuntu
+logs contain `passed: leak audit (11 cases)` and no `skip: leak audit` line;
+the macOS logs contain `skip: leak audit (valgrind not installed)`. Both logs
+report `ok: differential report consistency: 307 probes (220 match, 83
+diverge, 4 unavailable, 0 nondeterministic)`. Durations stay within the recent
+run range and far below the 1,440 s 80% threshold and 1,620 s margin for the
+30-minute timeout; no new CI gate or timing-sensitive assertion was added.
+
 Ranked follow-up bottlenecks (proposals, not implemented in this increment):
 
 1. **Remaining export numeric formatting loop.** After the change,
