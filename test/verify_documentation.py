@@ -54,7 +54,7 @@ def heading_anchor(heading):
     text = heading.replace("`", "").lower()
     chars = []
     for ch in text:
-        if ch.isalnum() or ch == " " or ch == "-":
+        if ch.isalnum() or ch in " _-":
             chars.append(ch)
     return "".join(chars).replace(" ", "-")
 
