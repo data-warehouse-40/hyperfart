@@ -1576,9 +1576,9 @@ lines 695-1235. The head file has 1,416 lines: a file-local module
 `main_helpers_mod` occupies lines 1-80 with module procedure
 `assemble_command_result` at lines 14-78; program declarations are lines
 82-164; the executable body is lines 166-363; the per-command loop is lines
-322-359 (38 lines); `contains` is at line 365; and the seven new helpers
-occupy lines 367-873 before the existing helpers at lines 875-1414. Existing
-helpers keep their names, signatures, and behavior.
+323-359 (37 lines); `contains` is at line 365; and the six new internal
+helpers occupy lines 367-873 before the existing helpers at lines 875-1414.
+Existing helpers keep their names, signatures, and behavior.
 
 New helper signatures and line ranges:
 
