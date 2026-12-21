@@ -181,6 +181,9 @@ check.
 `test/leak_audit.sh` runs 11 representative cases when `command -v valgrind`
 succeeds and is invoked from `make test`. The script checks 0 bytes in 0 blocks
 for definitely lost, indirectly lost, and possibly lost, no new descriptor,
-the expected exit code, and `ERROR SUMMARY: 0 errors`. When valgrind is absent
-(the macOS CI runner), `make test` prints a skip line naming valgrind and still
-runs the platform-neutral tests.
+the expected exit code, and `ERROR SUMMARY: 0 errors`. When valgrind is absent,
+`make test` prints `skip: leak audit (valgrind not installed)` and still runs
+the platform-neutral tests. Both CI runners (ubuntu-latest and macos-26) lacked
+valgrind in runs `50716361933` and `50716366607`, so both printed that skip line;
+installing valgrind on ubuntu-latest requires a workflow change outside this
+increment.

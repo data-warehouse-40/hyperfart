@@ -4120,9 +4120,21 @@ Local gates:
   bytes, sha256
   `c07911ef80898f84f217caae880505cd5b62f7463c094e1d9ba49b508c02d436`,
   stripped `-Os`.
-- `make test` exited 0 in 50.75 s with zero lines matching
+- `make test` exited 0 on the code/test head `63d75e5` in 39.95 s (50.75 s on
+  the preceding head `a1ca9de`) with zero lines matching
   `Warning:|Error:|:[0-9]+:[0-9]+:`. `test/verify_documentation.py` reported
   307 probes (220 match, 83 diverge, 4 unavailable, 0 nondeterministic). The
-  11-case Valgrind gate added 3.857 s on this host; projected Ubuntu CI job
-  duration is about 90-104 s and macOS stays near 182-187 s, both below the
-  1,440 s 80% threshold and 1,620 s three-minute margin.
+  11-case Valgrind gate added 3.857 s on this host. Both CI runners lacked
+  valgrind, so `make test` printed `skip: leak audit (valgrind not installed)`
+  on ubuntu-latest and macos-26 in runs `50716361933` and `50716366607`.
+  Ubuntu and macOS job durations remained below the 1,440 s 80% threshold and
+  1,620 s three-minute margin for the 30-minute timeout.
+- CI evidence at commit `63d75e5c653a022c4b8fcafc6e4c39ee55ee55eb`: push run
+  `50716361933` and pull_request run `50716366607` both completed with success.
+  Job durations were 98 s for ubuntu-latest and 122 s for macos-26 in run
+  `50716361933`, and 89 s for ubuntu-latest and 190 s for macos-26 in run
+  `50716366607`.
+- Tracked finding: the ubuntu-latest CI runner does not ship valgrind, so the
+  guarded leak gate skips there as it does on macOS. A CI install step or
+  required-check policy needs `.github/workflows/ci.yml`, which is outside
+  this increment; owner is the CI policy increment.
