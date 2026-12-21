@@ -1,0 +1,7144 @@
+{
+ "schema_version": 1,
+ "kind": "performance-profile-report-startup",
+ "increment": 5,
+ "branch": "increment-5-report-startup",
+ "base_commit": "bdb974eddda4a5b39acdb2a2b8adc5f95513fb88",
+ "host": {
+  "system": "Linux 7.3.8-378.current x86_64",
+  "kernel_release": "7.3.8-378.current",
+  "architecture": "x86_64",
+  "glibc": "glibc 2.44",
+  "cpu": "AMD Ryzen 9 9950X3D 16-Core Processor",
+  "logical_cpus": 32,
+  "mem_total_kb": 195455324,
+  "perf_event_paranoid": "2",
+  "loadavg_start": "0.75 1.46 1.29 2/3039 19201",
+  "loadavg_end": "1.17 1.53 1.32 3/3035 20778"
+ },
+ "toolchain": {
+  "gfortran": {
+   "path": "/usr/bin/gfortran",
+   "version": "GNU Fortran (Solus) 15.2.1 20260604"
+  },
+  "gcc": {
+   "path": "/usr/bin/gcc",
+   "version": "gcc (Solus) 15.2.1 20260604"
+  },
+  "make": {
+   "path": "/usr/bin/make",
+   "version": "GNU Make 4.4.1"
+  },
+  "python3": {
+   "path": "/usr/bin/python3",
+   "version": "Python 3.14.11"
+  },
+  "strip": {
+   "path": "/usr/bin/strip",
+   "version": "GNU strip (GNU Binutils) 2.47.0"
+  },
+  "valgrind": {
+   "path": "/usr/bin/valgrind",
+   "version": "valgrind-3.28.1"
+  },
+  "perf": {
+   "path": "/usr/bin/perf",
+   "version": "perf version 7.3.9"
+  },
+  "taskset": {
+   "path": "/usr/bin/taskset",
+   "version": "taskset from util-linux 2.42.4"
+  },
+  "callgrind_annotate": {
+   "path": "/usr/bin/callgrind_annotate",
+   "version": "callgrind_annotate-3.28.1"
+  }
+ },
+ "build_flags": {
+  "FFLAGS": "-std=f2023 -Wall -Wextra -I src -Os",
+  "CFLAGS": "(default cc -Wall -Wextra)",
+  "PRODUCTION_LDFLAGS": "-Wl,-s",
+  "debug_FFLAGS": "-std=f2023 -Wall -Wextra -I src -g -Os",
+  "debug_CFLAGS": "-g -Os",
+  "debug_PRODUCTION_LDFLAGS": ""
+ },
+ "binaries": {
+  "baseline_production": {
+   "path": "/tmp/hf-inc5-baseline/hyperfart-baseline",
+   "size_bytes": 406576,
+   "sha256": "d1dc765e29ce77cab23ecba05e4cfe2309eb857c74fa7d77bcb868689dff80c3",
+   "source_commit": "bdb974eddda4a5b39acdb2a2b8adc5f95513fb88",
+   "build_command": "make clean && make build",
+   "build_seconds": 3.99
+  },
+  "candidate_production": {
+   "path": "/tmp/hf-inc5-candidate/hyperfart-candidate",
+   "size_bytes": 390192,
+   "sha256": "66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba",
+   "branch": "increment-5-report-startup",
+   "base_commit": "bdb974eddda4a5b39acdb2a2b8adc5f95513fb88",
+   "build_command": "make clean && make build",
+   "build_seconds": 3.59
+  },
+  "baseline_debug": {
+   "path": "/tmp/hf-inc5-baseline/hyperfart-baseline-debug",
+   "size_bytes": 710840,
+   "sha256": "4e87dfa13717a6afcbdcb1baa1f8c8a479312eceaafd176aba4a68ed04db146a",
+   "build_command": "make BUILD_DIR=/tmp/hf-inc5-baseline/debug-build/build BIN_DIR=/tmp/hf-inc5-baseline/debug-build/bin MOD_DIR=/tmp/hf-inc5-baseline/debug-build/build/mod TEST_BUILD_DIR=/tmp/hf-inc5-baseline/debug-build/build-test TEST_MOD_DIR=/tmp/hf-inc5-baseline/debug-build/build-test/mod FFLAGS='-std=f2023 -Wall -Wextra -I src -g -Os' CFLAGS='-g -Os' PRODUCTION_LDFLAGS= build",
+   "build_seconds": 4.47
+  },
+  "candidate_debug": {
+   "path": "/tmp/hf-inc5-candidate/hyperfart-candidate-debug",
+   "size_bytes": 685064,
+   "sha256": "124f91094611ec6e1aa6cc418f7d3c8612ec7692e8b8034e11f01bf17fa33bd8",
+   "build_command": "make BUILD_DIR=/tmp/hf-inc5-candidate/debug-build/build BIN_DIR=/tmp/hf-inc5-candidate/debug-build/bin MOD_DIR=/tmp/hf-inc5-candidate/debug-build/build/mod TEST_BUILD_DIR=/tmp/hf-inc5-candidate/debug-build/build-test TEST_MOD_DIR=/tmp/hf-inc5-candidate/debug-build/build-test/mod FFLAGS='-std=f2023 -Wall -Wextra -I src -g -Os' CFLAGS='-g -Os' PRODUCTION_LDFLAGS= build",
+   "build_seconds": 4.12
+  }
+ },
+ "commands": {
+  "callgrind": "valgrind --tool=callgrind --callgrind-out-file=<out> <debug-binary> <workload>",
+  "callgrind_annotate": "callgrind_annotate --inclusive=yes --threshold=100 <out>",
+  "perf_stat_no_inherit": "LC_ALL=C perf stat --no-inherit -x, -e task-clock:u,cycles:u,instructions:u -- <binary> <workload>",
+  "paired_pinned": "taskset -c 2 perf stat --no-inherit -x, -e task-clock:u,cycles:u,instructions:u -- <binary> <workload>",
+  "end_to_end": "os.posix_spawn + os.wait4 with time.monotonic_ns wall and ru_utime+ru_stime CPU",
+  "production_build": "make clean && make build",
+  "debug_build": "make BUILD_DIR=/tmp/hf-inc5-baseline/debug-build/build BIN_DIR=/tmp/hf-inc5-baseline/debug-build/bin MOD_DIR=/tmp/hf-inc5-baseline/debug-build/build/mod TEST_BUILD_DIR=/tmp/hf-inc5-baseline/debug-build/build-test TEST_MOD_DIR=/tmp/hf-inc5-baseline/debug-build/build-test/mod FFLAGS='-std=f2023 -Wall -Wextra -I src -g -Os' CFLAGS='-g -Os' PRODUCTION_LDFLAGS= build"
+ },
+ "workloads": {
+  "version": [
+   "--version"
+  ],
+  "help": [
+   "--help"
+  ],
+  "report1": [
+   "--debug-mode",
+   "--runs",
+   "50",
+   "--style",
+   "full",
+   "sleep 0.001"
+  ],
+  "report2": [
+   "--debug-mode",
+   "--runs",
+   "50",
+   "--style",
+   "full",
+   "sleep 0.001",
+   "sleep 0.002"
+  ]
+ },
+ "callgrind": {
+  "tool": "valgrind --tool=callgrind 3.28.1",
+  "events": [
+   "Ir"
+  ],
+  "repeats_per_workload": 3,
+  "note": "All four recorded workloads are deterministic here (no child spawn; debug-mode mock commands), so repeated totals and target counts have zero sample SD.",
+  "baseline": {
+   "version": {
+    "runs": [
+     {
+      "total_ir": 403016,
+      "targets": {
+       "usage_text": 0,
+       "concat_string": 0,
+       "memcpy_avx_unaligned_erms": 65,
+       "malloc": 6528,
+       "free": 3163,
+       "dl_start": 328261,
+       "do_lookup_x": 134196,
+       "MAIN__": 44060,
+       "parse_cli": 12686,
+       "render_report": 0,
+       "render_report_table": 0,
+       "append_retained_report": 0,
+       "write_report_text": 0,
+       "format_metric_value": 0,
+       "format_fixed": 0,
+       "assemble_command_result": 16,
+       "median": 0,
+       "count_outliers": 0
+      }
+     },
+     {
+      "total_ir": 403016,
+      "targets": {
+       "usage_text": 0,
+       "concat_string": 0,
+       "memcpy_avx_unaligned_erms": 65,
+       "malloc": 6528,
+       "free": 3163,
+       "dl_start": 328261,
+       "do_lookup_x": 134196,
+       "MAIN__": 44060,
+       "parse_cli": 12686,
+       "render_report": 0,
+       "render_report_table": 0,
+       "append_retained_report": 0,
+       "write_report_text": 0,
+       "format_metric_value": 0,
+       "format_fixed": 0,
+       "assemble_command_result": 16,
+       "median": 0,
+       "count_outliers": 0
+      }
+     },
+     {
+      "total_ir": 403016,
+      "targets": {
+       "usage_text": 0,
+       "concat_string": 0,
+       "memcpy_avx_unaligned_erms": 65,
+       "malloc": 6528,
+       "free": 3163,
+       "dl_start": 328261,
+       "do_lookup_x": 134196,
+       "MAIN__": 44060,
+       "parse_cli": 12686,
+       "render_report": 0,
+       "render_report_table": 0,
+       "append_retained_report": 0,
+       "write_report_text": 0,
+       "format_metric_value": 0,
+       "format_fixed": 0,
+       "assemble_command_result": 16,
+       "median": 0,
+       "count_outliers": 0
+      }
+     }
+    ],
+    "total_ir_summary": {
+     "n": 3,
+     "mean": 403016.0,
+     "sample_sd": 0.0,
+     "median": 403016,
+     "min": 403016,
+     "max": 403016,
+     "samples": [
+      403016,
+      403016,
+      403016
+     ]
+    },
+    "targets_summary": {
+     "usage_text": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "concat_string": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "memcpy_avx_unaligned_erms": {
+      "mean": 65.0,
+      "sample_sd": 0.0,
+      "min": 65,
+      "max": 65,
+      "samples": [
+       65,
+       65,
+       65
+      ],
+      "share_of_run1_percent": 0.02
+     },
+     "malloc": {
+      "mean": 6528.0,
+      "sample_sd": 0.0,
+      "min": 6528,
+      "max": 6528,
+      "samples": [
+       6528,
+       6528,
+       6528
+      ],
+      "share_of_run1_percent": 1.62
+     },
+     "free": {
+      "mean": 3163.0,
+      "sample_sd": 0.0,
+      "min": 3163,
+      "max": 3163,
+      "samples": [
+       3163,
+       3163,
+       3163
+      ],
+      "share_of_run1_percent": 0.78
+     },
+     "dl_start": {
+      "mean": 328261.0,
+      "sample_sd": 0.0,
+      "min": 328261,
+      "max": 328261,
+      "samples": [
+       328261,
+       328261,
+       328261
+      ],
+      "share_of_run1_percent": 81.45
+     },
+     "do_lookup_x": {
+      "mean": 134196.0,
+      "sample_sd": 0.0,
+      "min": 134196,
+      "max": 134196,
+      "samples": [
+       134196,
+       134196,
+       134196
+      ],
+      "share_of_run1_percent": 33.3
+     },
+     "MAIN__": {
+      "mean": 44060.0,
+      "sample_sd": 0.0,
+      "min": 44060,
+      "max": 44060,
+      "samples": [
+       44060,
+       44060,
+       44060
+      ],
+      "share_of_run1_percent": 10.93
+     },
+     "parse_cli": {
+      "mean": 12686.0,
+      "sample_sd": 0.0,
+      "min": 12686,
+      "max": 12686,
+      "samples": [
+       12686,
+       12686,
+       12686
+      ],
+      "share_of_run1_percent": 3.15
+     },
+     "render_report": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "render_report_table": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "append_retained_report": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "write_report_text": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "format_metric_value": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "format_fixed": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "assemble_command_result": {
+      "mean": 16.0,
+      "sample_sd": 0.0,
+      "min": 16,
+      "max": 16,
+      "samples": [
+       16,
+       16,
+       16
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "median": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "count_outliers": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     }
+    },
+    "first_run_top_functions_ge_1pct": [
+     {
+      "function": "???:0x0000000000025ee0 [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 403016,
+      "share_percent": 100.0
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:_dl_start [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 328261,
+      "share_percent": 81.45
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_start [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 327651,
+      "share_percent": 81.3
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:dl_main [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 290782,
+      "share_percent": 72.15
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_relocate_object_no_relro [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 221261,
+      "share_percent": 54.9
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_relocate_object [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 221091,
+      "share_percent": 54.86
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:_dl_lookup_symbol_x [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 182258,
+      "share_percent": 45.22
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:do_lookup_x [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 134196,
+      "share_percent": 33.3
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/csu/../sysdeps/x86_64/start.S:(below main) [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 48017,
+      "share_percent": 11.91
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../csu/libc-start.c:__libc_start_main@@GLIBC_2.34 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 48005,
+      "share_percent": 11.91
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../sysdeps/nptl/libc_start_call_main.h:(below main) [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 47845,
+      "share_percent": 11.87
+     },
+     {
+      "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:main",
+      "inclusive_ir": 47789,
+      "share_percent": 11.86
+     },
+     {
+      "function": "src/main.f90:main [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 47789,
+      "share_percent": 11.86
+     },
+     {
+      "function": "src/main.f90:MAIN__ [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 44060,
+      "share_percent": 10.93
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-trampoline.h:_dl_runtime_resolve_xsave [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 34850,
+      "share_percent": 8.65
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:check_match [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 34595,
+      "share_percent": 8.58
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-runtime.c:_dl_fixup [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 33128,
+      "share_percent": 8.22
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/strcmp-sse2.S:strcmp [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 30505,
+      "share_percent": 7.57
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-deps.c:_dl_map_object_deps [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 30183,
+      "share_percent": 7.49
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.c:__GI___tunables_init [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 28514,
+      "share_percent": 7.08
+     }
+    ]
+   },
+   "help": {
+    "runs": [
+     {
+      "total_ir": 1016286,
+      "targets": {
+       "usage_text": 602798,
+       "concat_string": 473304,
+       "memcpy_avx_unaligned_erms": 472212,
+       "malloc": 79135,
+       "free": 45238,
+       "dl_start": 328261,
+       "do_lookup_x": 135126,
+       "MAIN__": 657330,
+       "parse_cli": 12565,
+       "render_report": 0,
+       "render_report_table": 0,
+       "append_retained_report": 0,
+       "write_report_text": 0,
+       "format_metric_value": 0,
+       "format_fixed": 0,
+       "assemble_command_result": 16,
+       "median": 0,
+       "count_outliers": 0
+      }
+     },
+     {
+      "total_ir": 1016286,
+      "targets": {
+       "usage_text": 602798,
+       "concat_string": 473304,
+       "memcpy_avx_unaligned_erms": 472212,
+       "malloc": 79135,
+       "free": 45238,
+       "dl_start": 328261,
+       "do_lookup_x": 135126,
+       "MAIN__": 657330,
+       "parse_cli": 12565,
+       "render_report": 0,
+       "render_report_table": 0,
+       "append_retained_report": 0,
+       "write_report_text": 0,
+       "format_metric_value": 0,
+       "format_fixed": 0,
+       "assemble_command_result": 16,
+       "median": 0,
+       "count_outliers": 0
+      }
+     },
+     {
+      "total_ir": 1016286,
+      "targets": {
+       "usage_text": 602798,
+       "concat_string": 473304,
+       "memcpy_avx_unaligned_erms": 472212,
+       "malloc": 79135,
+       "free": 45238,
+       "dl_start": 328261,
+       "do_lookup_x": 135126,
+       "MAIN__": 657330,
+       "parse_cli": 12565,
+       "render_report": 0,
+       "render_report_table": 0,
+       "append_retained_report": 0,
+       "write_report_text": 0,
+       "format_metric_value": 0,
+       "format_fixed": 0,
+       "assemble_command_result": 16,
+       "median": 0,
+       "count_outliers": 0
+      }
+     }
+    ],
+    "total_ir_summary": {
+     "n": 3,
+     "mean": 1016286.0,
+     "sample_sd": 0.0,
+     "median": 1016286,
+     "min": 1016286,
+     "max": 1016286,
+     "samples": [
+      1016286,
+      1016286,
+      1016286
+     ]
+    },
+    "targets_summary": {
+     "usage_text": {
+      "mean": 602798.0,
+      "sample_sd": 0.0,
+      "min": 602798,
+      "max": 602798,
+      "samples": [
+       602798,
+       602798,
+       602798
+      ],
+      "share_of_run1_percent": 59.31
+     },
+     "concat_string": {
+      "mean": 473304.0,
+      "sample_sd": 0.0,
+      "min": 473304,
+      "max": 473304,
+      "samples": [
+       473304,
+       473304,
+       473304
+      ],
+      "share_of_run1_percent": 46.57
+     },
+     "memcpy_avx_unaligned_erms": {
+      "mean": 472212.0,
+      "sample_sd": 0.0,
+      "min": 472212,
+      "max": 472212,
+      "samples": [
+       472212,
+       472212,
+       472212
+      ],
+      "share_of_run1_percent": 46.46
+     },
+     "malloc": {
+      "mean": 79135.0,
+      "sample_sd": 0.0,
+      "min": 79135,
+      "max": 79135,
+      "samples": [
+       79135,
+       79135,
+       79135
+      ],
+      "share_of_run1_percent": 7.79
+     },
+     "free": {
+      "mean": 45238.0,
+      "sample_sd": 0.0,
+      "min": 45238,
+      "max": 45238,
+      "samples": [
+       45238,
+       45238,
+       45238
+      ],
+      "share_of_run1_percent": 4.45
+     },
+     "dl_start": {
+      "mean": 328261.0,
+      "sample_sd": 0.0,
+      "min": 328261,
+      "max": 328261,
+      "samples": [
+       328261,
+       328261,
+       328261
+      ],
+      "share_of_run1_percent": 32.3
+     },
+     "do_lookup_x": {
+      "mean": 135126.0,
+      "sample_sd": 0.0,
+      "min": 135126,
+      "max": 135126,
+      "samples": [
+       135126,
+       135126,
+       135126
+      ],
+      "share_of_run1_percent": 13.3
+     },
+     "MAIN__": {
+      "mean": 657330.0,
+      "sample_sd": 0.0,
+      "min": 657330,
+      "max": 657330,
+      "samples": [
+       657330,
+       657330,
+       657330
+      ],
+      "share_of_run1_percent": 64.68
+     },
+     "parse_cli": {
+      "mean": 12565.0,
+      "sample_sd": 0.0,
+      "min": 12565,
+      "max": 12565,
+      "samples": [
+       12565,
+       12565,
+       12565
+      ],
+      "share_of_run1_percent": 1.24
+     },
+     "render_report": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "render_report_table": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "append_retained_report": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "write_report_text": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "format_metric_value": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "format_fixed": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "assemble_command_result": {
+      "mean": 16.0,
+      "sample_sd": 0.0,
+      "min": 16,
+      "max": 16,
+      "samples": [
+       16,
+       16,
+       16
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "median": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "count_outliers": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     }
+    },
+    "first_run_top_functions_ge_1pct": [
+     {
+      "function": "???:0x0000000000025ee0 [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 1016286,
+      "share_percent": 100.0
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/csu/../sysdeps/x86_64/start.S:(below main) [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 661287,
+      "share_percent": 65.07
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../csu/libc-start.c:__libc_start_main@@GLIBC_2.34 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 661275,
+      "share_percent": 65.07
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../sysdeps/nptl/libc_start_call_main.h:(below main) [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 661115,
+      "share_percent": 65.05
+     },
+     {
+      "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:main",
+      "inclusive_ir": 661059,
+      "share_percent": 65.05
+     },
+     {
+      "function": "src/main.f90:main [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 661059,
+      "share_percent": 65.05
+     },
+     {
+      "function": "src/main.f90:MAIN__ [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 657330,
+      "share_percent": 64.68
+     },
+     {
+      "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/cli.f90:__cli_mod_MOD_usage_text",
+      "inclusive_ir": 602798,
+      "share_percent": 59.31
+     },
+     {
+      "function": "src/cli.f90:__cli_mod_MOD_usage_text [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 602798,
+      "share_percent": 59.31
+     },
+     {
+      "function": "???:0x00000000048f2500 [???]",
+      "inclusive_ir": 474370,
+      "share_percent": 46.68
+     },
+     {
+      "function": "???:_gfortran_concat_string [/usr/lib64/libgfortran.so.5.0.0]",
+      "inclusive_ir": 473304,
+      "share_percent": 46.57
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S:__memcpy_avx_unaligned_erms [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 472212,
+      "share_percent": 46.46
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:_dl_start [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 328261,
+      "share_percent": 32.3
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_start [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 327651,
+      "share_percent": 32.24
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:dl_main [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 290782,
+      "share_percent": 28.61
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_relocate_object_no_relro [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 221261,
+      "share_percent": 21.77
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_relocate_object [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 221091,
+      "share_percent": 21.75
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:_dl_lookup_symbol_x [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 183562,
+      "share_percent": 18.06
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:do_lookup_x [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 135126,
+      "share_percent": 13.3
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:malloc [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 79135,
+      "share_percent": 7.79
+     }
+    ]
+   },
+   "report1": {
+    "runs": [
+     {
+      "total_ir": 1329073,
+      "targets": {
+       "usage_text": 0,
+       "concat_string": 13496,
+       "memcpy_avx_unaligned_erms": 18296,
+       "malloc": 73133,
+       "free": 49578,
+       "dl_start": 328247,
+       "do_lookup_x": 144861,
+       "MAIN__": 970125,
+       "parse_cli": 30249,
+       "render_report": 190365,
+       "render_report_table": 73894,
+       "append_retained_report": 33828,
+       "write_report_text": 20487,
+       "format_metric_value": 66779,
+       "format_fixed": 59883,
+       "assemble_command_result": 105805,
+       "median": 84238,
+       "count_outliers": 44450
+      }
+     },
+     {
+      "total_ir": 1329073,
+      "targets": {
+       "usage_text": 0,
+       "concat_string": 13496,
+       "memcpy_avx_unaligned_erms": 18296,
+       "malloc": 73133,
+       "free": 49578,
+       "dl_start": 328247,
+       "do_lookup_x": 144861,
+       "MAIN__": 970125,
+       "parse_cli": 30249,
+       "render_report": 190365,
+       "render_report_table": 73894,
+       "append_retained_report": 33828,
+       "write_report_text": 20487,
+       "format_metric_value": 66779,
+       "format_fixed": 59883,
+       "assemble_command_result": 105805,
+       "median": 84238,
+       "count_outliers": 44450
+      }
+     },
+     {
+      "total_ir": 1329073,
+      "targets": {
+       "usage_text": 0,
+       "concat_string": 13496,
+       "memcpy_avx_unaligned_erms": 18296,
+       "malloc": 73133,
+       "free": 49578,
+       "dl_start": 328247,
+       "do_lookup_x": 144861,
+       "MAIN__": 970125,
+       "parse_cli": 30249,
+       "render_report": 190365,
+       "render_report_table": 73894,
+       "append_retained_report": 33828,
+       "write_report_text": 20487,
+       "format_metric_value": 66779,
+       "format_fixed": 59883,
+       "assemble_command_result": 105805,
+       "median": 84238,
+       "count_outliers": 44450
+      }
+     }
+    ],
+    "total_ir_summary": {
+     "n": 3,
+     "mean": 1329073.0,
+     "sample_sd": 0.0,
+     "median": 1329073,
+     "min": 1329073,
+     "max": 1329073,
+     "samples": [
+      1329073,
+      1329073,
+      1329073
+     ]
+    },
+    "targets_summary": {
+     "usage_text": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "concat_string": {
+      "mean": 13496.0,
+      "sample_sd": 0.0,
+      "min": 13496,
+      "max": 13496,
+      "samples": [
+       13496,
+       13496,
+       13496
+      ],
+      "share_of_run1_percent": 1.02
+     },
+     "memcpy_avx_unaligned_erms": {
+      "mean": 18296.0,
+      "sample_sd": 0.0,
+      "min": 18296,
+      "max": 18296,
+      "samples": [
+       18296,
+       18296,
+       18296
+      ],
+      "share_of_run1_percent": 1.38
+     },
+     "malloc": {
+      "mean": 73133.0,
+      "sample_sd": 0.0,
+      "min": 73133,
+      "max": 73133,
+      "samples": [
+       73133,
+       73133,
+       73133
+      ],
+      "share_of_run1_percent": 5.5
+     },
+     "free": {
+      "mean": 49578.0,
+      "sample_sd": 0.0,
+      "min": 49578,
+      "max": 49578,
+      "samples": [
+       49578,
+       49578,
+       49578
+      ],
+      "share_of_run1_percent": 3.73
+     },
+     "dl_start": {
+      "mean": 328247.0,
+      "sample_sd": 0.0,
+      "min": 328247,
+      "max": 328247,
+      "samples": [
+       328247,
+       328247,
+       328247
+      ],
+      "share_of_run1_percent": 24.7
+     },
+     "do_lookup_x": {
+      "mean": 144861.0,
+      "sample_sd": 0.0,
+      "min": 144861,
+      "max": 144861,
+      "samples": [
+       144861,
+       144861,
+       144861
+      ],
+      "share_of_run1_percent": 10.9
+     },
+     "MAIN__": {
+      "mean": 970125.0,
+      "sample_sd": 0.0,
+      "min": 970125,
+      "max": 970125,
+      "samples": [
+       970125,
+       970125,
+       970125
+      ],
+      "share_of_run1_percent": 72.99
+     },
+     "parse_cli": {
+      "mean": 30249.0,
+      "sample_sd": 0.0,
+      "min": 30249,
+      "max": 30249,
+      "samples": [
+       30249,
+       30249,
+       30249
+      ],
+      "share_of_run1_percent": 2.28
+     },
+     "render_report": {
+      "mean": 190365.0,
+      "sample_sd": 0.0,
+      "min": 190365,
+      "max": 190365,
+      "samples": [
+       190365,
+       190365,
+       190365
+      ],
+      "share_of_run1_percent": 14.32
+     },
+     "render_report_table": {
+      "mean": 73894.0,
+      "sample_sd": 0.0,
+      "min": 73894,
+      "max": 73894,
+      "samples": [
+       73894,
+       73894,
+       73894
+      ],
+      "share_of_run1_percent": 5.56
+     },
+     "append_retained_report": {
+      "mean": 33828.0,
+      "sample_sd": 0.0,
+      "min": 33828,
+      "max": 33828,
+      "samples": [
+       33828,
+       33828,
+       33828
+      ],
+      "share_of_run1_percent": 2.55
+     },
+     "write_report_text": {
+      "mean": 20487.0,
+      "sample_sd": 0.0,
+      "min": 20487,
+      "max": 20487,
+      "samples": [
+       20487,
+       20487,
+       20487
+      ],
+      "share_of_run1_percent": 1.54
+     },
+     "format_metric_value": {
+      "mean": 66779.0,
+      "sample_sd": 0.0,
+      "min": 66779,
+      "max": 66779,
+      "samples": [
+       66779,
+       66779,
+       66779
+      ],
+      "share_of_run1_percent": 5.02
+     },
+     "format_fixed": {
+      "mean": 59883.0,
+      "sample_sd": 0.0,
+      "min": 59883,
+      "max": 59883,
+      "samples": [
+       59883,
+       59883,
+       59883
+      ],
+      "share_of_run1_percent": 4.51
+     },
+     "assemble_command_result": {
+      "mean": 105805.0,
+      "sample_sd": 0.0,
+      "min": 105805,
+      "max": 105805,
+      "samples": [
+       105805,
+       105805,
+       105805
+      ],
+      "share_of_run1_percent": 7.96
+     },
+     "median": {
+      "mean": 84238.0,
+      "sample_sd": 0.0,
+      "min": 84238,
+      "max": 84238,
+      "samples": [
+       84238,
+       84238,
+       84238
+      ],
+      "share_of_run1_percent": 6.34
+     },
+     "count_outliers": {
+      "mean": 44450.0,
+      "sample_sd": 0.0,
+      "min": 44450,
+      "max": 44450,
+      "samples": [
+       44450,
+       44450,
+       44450
+      ],
+      "share_of_run1_percent": 3.34
+     }
+    },
+    "first_run_top_functions_ge_1pct": [
+     {
+      "function": "???:0x0000000000025ee0 [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 1329073,
+      "share_percent": 100.0
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/csu/../sysdeps/x86_64/start.S:(below main) [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 974082,
+      "share_percent": 73.29
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../csu/libc-start.c:__libc_start_main@@GLIBC_2.34 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 974070,
+      "share_percent": 73.29
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../sysdeps/nptl/libc_start_call_main.h:(below main) [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 973910,
+      "share_percent": 73.28
+     },
+     {
+      "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:main",
+      "inclusive_ir": 973854,
+      "share_percent": 73.27
+     },
+     {
+      "function": "src/main.f90:main [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 973854,
+      "share_percent": 73.27
+     },
+     {
+      "function": "src/main.f90:MAIN__ [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 970125,
+      "share_percent": 72.99
+     },
+     {
+      "function": "src/main.f90:collect_run_samples.28.constprop.0 [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 557428,
+      "share_percent": 41.94
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:_dl_start [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 328247,
+      "share_percent": 24.7
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_start [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 327637,
+      "share_percent": 24.65
+     },
+     {
+      "function": "src/main.f90:set_iteration.21.isra.0 [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 302857,
+      "share_percent": 22.79
+     },
+     {
+      "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_set_process_environment",
+      "inclusive_ir": 291843,
+      "share_percent": 21.96
+     },
+     {
+      "function": "src/posix.f90:__posix_mod_MOD_set_process_environment [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 291843,
+      "share_percent": 21.96
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:dl_main [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 290768,
+      "share_percent": 21.88
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:setenv [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 275688,
+      "share_percent": 20.74
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:__add_to_environ [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 273388,
+      "share_percent": 20.57
+     },
+     {
+      "function": "src/main.f90:run_mock_command.14 [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 230348,
+      "share_percent": 17.33
+     },
+     {
+      "function": "events annotated",
+      "inclusive_ir": 230225,
+      "share_percent": 17.32
+     },
+     {
+      "function": "src/main.f90:parse_mock_sleep.15 [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 226798,
+      "share_percent": 17.06
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_relocate_object_no_relro [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 221261,
+      "share_percent": 16.65
+     }
+    ]
+   },
+   "report2": {
+    "runs": [
+     {
+      "total_ir": 2251485,
+      "targets": {
+       "usage_text": 0,
+       "concat_string": 29430,
+       "memcpy_avx_unaligned_erms": 38155,
+       "malloc": 123713,
+       "free": 100740,
+       "dl_start": 328247,
+       "do_lookup_x": 144861,
+       "MAIN__": 1892537,
+       "parse_cli": 37249,
+       "render_report": 418195,
+       "render_report_table": 157915,
+       "append_retained_report": 80282,
+       "write_report_text": 39744,
+       "format_metric_value": 126773,
+       "format_fixed": 119525,
+       "assemble_command_result": 213638,
+       "median": 168710,
+       "count_outliers": 89010
+      }
+     },
+     {
+      "total_ir": 2251485,
+      "targets": {
+       "usage_text": 0,
+       "concat_string": 29430,
+       "memcpy_avx_unaligned_erms": 38155,
+       "malloc": 123713,
+       "free": 100740,
+       "dl_start": 328247,
+       "do_lookup_x": 144861,
+       "MAIN__": 1892537,
+       "parse_cli": 37249,
+       "render_report": 418195,
+       "render_report_table": 157915,
+       "append_retained_report": 80282,
+       "write_report_text": 39744,
+       "format_metric_value": 126773,
+       "format_fixed": 119525,
+       "assemble_command_result": 213638,
+       "median": 168710,
+       "count_outliers": 89010
+      }
+     },
+     {
+      "total_ir": 2251485,
+      "targets": {
+       "usage_text": 0,
+       "concat_string": 29430,
+       "memcpy_avx_unaligned_erms": 38155,
+       "malloc": 123713,
+       "free": 100740,
+       "dl_start": 328247,
+       "do_lookup_x": 144861,
+       "MAIN__": 1892537,
+       "parse_cli": 37249,
+       "render_report": 418195,
+       "render_report_table": 157915,
+       "append_retained_report": 80282,
+       "write_report_text": 39744,
+       "format_metric_value": 126773,
+       "format_fixed": 119525,
+       "assemble_command_result": 213638,
+       "median": 168710,
+       "count_outliers": 89010
+      }
+     }
+    ],
+    "total_ir_summary": {
+     "n": 3,
+     "mean": 2251485.0,
+     "sample_sd": 0.0,
+     "median": 2251485,
+     "min": 2251485,
+     "max": 2251485,
+     "samples": [
+      2251485,
+      2251485,
+      2251485
+     ]
+    },
+    "targets_summary": {
+     "usage_text": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "concat_string": {
+      "mean": 29430.0,
+      "sample_sd": 0.0,
+      "min": 29430,
+      "max": 29430,
+      "samples": [
+       29430,
+       29430,
+       29430
+      ],
+      "share_of_run1_percent": 1.31
+     },
+     "memcpy_avx_unaligned_erms": {
+      "mean": 38155.0,
+      "sample_sd": 0.0,
+      "min": 38155,
+      "max": 38155,
+      "samples": [
+       38155,
+       38155,
+       38155
+      ],
+      "share_of_run1_percent": 1.69
+     },
+     "malloc": {
+      "mean": 123713.0,
+      "sample_sd": 0.0,
+      "min": 123713,
+      "max": 123713,
+      "samples": [
+       123713,
+       123713,
+       123713
+      ],
+      "share_of_run1_percent": 5.49
+     },
+     "free": {
+      "mean": 100740.0,
+      "sample_sd": 0.0,
+      "min": 100740,
+      "max": 100740,
+      "samples": [
+       100740,
+       100740,
+       100740
+      ],
+      "share_of_run1_percent": 4.47
+     },
+     "dl_start": {
+      "mean": 328247.0,
+      "sample_sd": 0.0,
+      "min": 328247,
+      "max": 328247,
+      "samples": [
+       328247,
+       328247,
+       328247
+      ],
+      "share_of_run1_percent": 14.58
+     },
+     "do_lookup_x": {
+      "mean": 144861.0,
+      "sample_sd": 0.0,
+      "min": 144861,
+      "max": 144861,
+      "samples": [
+       144861,
+       144861,
+       144861
+      ],
+      "share_of_run1_percent": 6.43
+     },
+     "MAIN__": {
+      "mean": 1892537.0,
+      "sample_sd": 0.0,
+      "min": 1892537,
+      "max": 1892537,
+      "samples": [
+       1892537,
+       1892537,
+       1892537
+      ],
+      "share_of_run1_percent": 84.06
+     },
+     "parse_cli": {
+      "mean": 37249.0,
+      "sample_sd": 0.0,
+      "min": 37249,
+      "max": 37249,
+      "samples": [
+       37249,
+       37249,
+       37249
+      ],
+      "share_of_run1_percent": 1.65
+     },
+     "render_report": {
+      "mean": 418195.0,
+      "sample_sd": 0.0,
+      "min": 418195,
+      "max": 418195,
+      "samples": [
+       418195,
+       418195,
+       418195
+      ],
+      "share_of_run1_percent": 18.57
+     },
+     "render_report_table": {
+      "mean": 157915.0,
+      "sample_sd": 0.0,
+      "min": 157915,
+      "max": 157915,
+      "samples": [
+       157915,
+       157915,
+       157915
+      ],
+      "share_of_run1_percent": 7.01
+     },
+     "append_retained_report": {
+      "mean": 80282.0,
+      "sample_sd": 0.0,
+      "min": 80282,
+      "max": 80282,
+      "samples": [
+       80282,
+       80282,
+       80282
+      ],
+      "share_of_run1_percent": 3.57
+     },
+     "write_report_text": {
+      "mean": 39744.0,
+      "sample_sd": 0.0,
+      "min": 39744,
+      "max": 39744,
+      "samples": [
+       39744,
+       39744,
+       39744
+      ],
+      "share_of_run1_percent": 1.77
+     },
+     "format_metric_value": {
+      "mean": 126773.0,
+      "sample_sd": 0.0,
+      "min": 126773,
+      "max": 126773,
+      "samples": [
+       126773,
+       126773,
+       126773
+      ],
+      "share_of_run1_percent": 5.63
+     },
+     "format_fixed": {
+      "mean": 119525.0,
+      "sample_sd": 0.0,
+      "min": 119525,
+      "max": 119525,
+      "samples": [
+       119525,
+       119525,
+       119525
+      ],
+      "share_of_run1_percent": 5.31
+     },
+     "assemble_command_result": {
+      "mean": 213638.0,
+      "sample_sd": 0.0,
+      "min": 213638,
+      "max": 213638,
+      "samples": [
+       213638,
+       213638,
+       213638
+      ],
+      "share_of_run1_percent": 9.49
+     },
+     "median": {
+      "mean": 168710.0,
+      "sample_sd": 0.0,
+      "min": 168710,
+      "max": 168710,
+      "samples": [
+       168710,
+       168710,
+       168710
+      ],
+      "share_of_run1_percent": 7.49
+     },
+     "count_outliers": {
+      "mean": 89010.0,
+      "sample_sd": 0.0,
+      "min": 89010,
+      "max": 89010,
+      "samples": [
+       89010,
+       89010,
+       89010
+      ],
+      "share_of_run1_percent": 3.95
+     }
+    },
+    "first_run_top_functions_ge_1pct": [
+     {
+      "function": "???:0x0000000000025ee0 [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 2251485,
+      "share_percent": 100.0
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/csu/../sysdeps/x86_64/start.S:(below main) [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 1896494,
+      "share_percent": 84.23
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../csu/libc-start.c:__libc_start_main@@GLIBC_2.34 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 1896482,
+      "share_percent": 84.23
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../sysdeps/nptl/libc_start_call_main.h:(below main) [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 1896322,
+      "share_percent": 84.23
+     },
+     {
+      "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:main",
+      "inclusive_ir": 1896266,
+      "share_percent": 84.22
+     },
+     {
+      "function": "src/main.f90:main [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 1896266,
+      "share_percent": 84.22
+     },
+     {
+      "function": "src/main.f90:MAIN__ [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 1892537,
+      "share_percent": 84.06
+     },
+     {
+      "function": "src/main.f90:collect_run_samples.28.constprop.0 [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 1092920,
+      "share_percent": 48.54
+     },
+     {
+      "function": "src/main.f90:set_iteration.21.isra.0 [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 583247,
+      "share_percent": 25.9
+     },
+     {
+      "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_set_process_environment",
+      "inclusive_ir": 561401,
+      "share_percent": 24.93
+     },
+     {
+      "function": "src/posix.f90:__posix_mod_MOD_set_process_environment [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 561401,
+      "share_percent": 24.93
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:setenv [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 530002,
+      "share_percent": 23.54
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:__add_to_environ [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 525402,
+      "share_percent": 23.34
+     },
+     {
+      "function": "events annotated",
+      "inclusive_ir": 468118,
+      "share_percent": 20.79
+     },
+     {
+      "function": "src/main.f90:run_mock_command.14 [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 450083,
+      "share_percent": 19.99
+     },
+     {
+      "function": "src/main.f90:parse_mock_sleep.15 [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 442983,
+      "share_percent": 19.68
+     },
+     {
+      "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/report.f90:__report_mod_MOD_render_report",
+      "inclusive_ir": 418195,
+      "share_percent": 18.57
+     },
+     {
+      "function": "src/report.f90:__report_mod_MOD_render_report [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 418195,
+      "share_percent": 18.57
+     },
+     {
+      "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/cli.f90:__cli_mod_MOD_parse_float_value",
+      "inclusive_ir": 396591,
+      "share_percent": 17.61
+     },
+     {
+      "function": "src/cli.f90:__cli_mod_MOD_parse_float_value [/tmp/hf-inc5-baseline/hyperfart-baseline-debug]",
+      "inclusive_ir": 396591,
+      "share_percent": 17.61
+     }
+    ]
+   }
+  },
+  "candidate": {
+   "version": {
+    "runs": [
+     {
+      "total_ir": 403000,
+      "targets": {
+       "usage_text": 0,
+       "concat_string": 0,
+       "memcpy_avx_unaligned_erms": 65,
+       "malloc": 6528,
+       "free": 3163,
+       "dl_start": 328247,
+       "do_lookup_x": 134196,
+       "MAIN__": 44058,
+       "parse_cli": 12684,
+       "render_report": 0,
+       "render_report_table": 0,
+       "append_retained_report": 0,
+       "write_report_text": 0,
+       "format_metric_value": 0,
+       "format_fixed": 0,
+       "assemble_command_result": 16,
+       "median": 0,
+       "count_outliers": 0
+      }
+     },
+     {
+      "total_ir": 403000,
+      "targets": {
+       "usage_text": 0,
+       "concat_string": 0,
+       "memcpy_avx_unaligned_erms": 65,
+       "malloc": 6528,
+       "free": 3163,
+       "dl_start": 328247,
+       "do_lookup_x": 134196,
+       "MAIN__": 44058,
+       "parse_cli": 12684,
+       "render_report": 0,
+       "render_report_table": 0,
+       "append_retained_report": 0,
+       "write_report_text": 0,
+       "format_metric_value": 0,
+       "format_fixed": 0,
+       "assemble_command_result": 16,
+       "median": 0,
+       "count_outliers": 0
+      }
+     },
+     {
+      "total_ir": 403000,
+      "targets": {
+       "usage_text": 0,
+       "concat_string": 0,
+       "memcpy_avx_unaligned_erms": 65,
+       "malloc": 6528,
+       "free": 3163,
+       "dl_start": 328247,
+       "do_lookup_x": 134196,
+       "MAIN__": 44058,
+       "parse_cli": 12684,
+       "render_report": 0,
+       "render_report_table": 0,
+       "append_retained_report": 0,
+       "write_report_text": 0,
+       "format_metric_value": 0,
+       "format_fixed": 0,
+       "assemble_command_result": 16,
+       "median": 0,
+       "count_outliers": 0
+      }
+     }
+    ],
+    "total_ir_summary": {
+     "n": 3,
+     "mean": 403000.0,
+     "sample_sd": 0.0,
+     "median": 403000,
+     "min": 403000,
+     "max": 403000,
+     "samples": [
+      403000,
+      403000,
+      403000
+     ]
+    },
+    "targets_summary": {
+     "usage_text": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "concat_string": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "memcpy_avx_unaligned_erms": {
+      "mean": 65.0,
+      "sample_sd": 0.0,
+      "min": 65,
+      "max": 65,
+      "samples": [
+       65,
+       65,
+       65
+      ],
+      "share_of_run1_percent": 0.02
+     },
+     "malloc": {
+      "mean": 6528.0,
+      "sample_sd": 0.0,
+      "min": 6528,
+      "max": 6528,
+      "samples": [
+       6528,
+       6528,
+       6528
+      ],
+      "share_of_run1_percent": 1.62
+     },
+     "free": {
+      "mean": 3163.0,
+      "sample_sd": 0.0,
+      "min": 3163,
+      "max": 3163,
+      "samples": [
+       3163,
+       3163,
+       3163
+      ],
+      "share_of_run1_percent": 0.78
+     },
+     "dl_start": {
+      "mean": 328247.0,
+      "sample_sd": 0.0,
+      "min": 328247,
+      "max": 328247,
+      "samples": [
+       328247,
+       328247,
+       328247
+      ],
+      "share_of_run1_percent": 81.45
+     },
+     "do_lookup_x": {
+      "mean": 134196.0,
+      "sample_sd": 0.0,
+      "min": 134196,
+      "max": 134196,
+      "samples": [
+       134196,
+       134196,
+       134196
+      ],
+      "share_of_run1_percent": 33.3
+     },
+     "MAIN__": {
+      "mean": 44058.0,
+      "sample_sd": 0.0,
+      "min": 44058,
+      "max": 44058,
+      "samples": [
+       44058,
+       44058,
+       44058
+      ],
+      "share_of_run1_percent": 10.93
+     },
+     "parse_cli": {
+      "mean": 12684.0,
+      "sample_sd": 0.0,
+      "min": 12684,
+      "max": 12684,
+      "samples": [
+       12684,
+       12684,
+       12684
+      ],
+      "share_of_run1_percent": 3.15
+     },
+     "render_report": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "render_report_table": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "append_retained_report": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "write_report_text": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "format_metric_value": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "format_fixed": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "assemble_command_result": {
+      "mean": 16.0,
+      "sample_sd": 0.0,
+      "min": 16,
+      "max": 16,
+      "samples": [
+       16,
+       16,
+       16
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "median": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "count_outliers": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     }
+    },
+    "first_run_top_functions_ge_1pct": [
+     {
+      "function": "???:0x0000000000025ee0 [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 403000,
+      "share_percent": 100.0
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:_dl_start [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 328247,
+      "share_percent": 81.45
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_start [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 327637,
+      "share_percent": 81.3
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:dl_main [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 290768,
+      "share_percent": 72.15
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_relocate_object_no_relro [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 221261,
+      "share_percent": 54.9
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_relocate_object [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 221091,
+      "share_percent": 54.86
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:_dl_lookup_symbol_x [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 182258,
+      "share_percent": 45.23
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:do_lookup_x [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 134196,
+      "share_percent": 33.3
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/csu/../sysdeps/x86_64/start.S:(below main) [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 48015,
+      "share_percent": 11.91
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../csu/libc-start.c:__libc_start_main@@GLIBC_2.34 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 48003,
+      "share_percent": 11.91
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../sysdeps/nptl/libc_start_call_main.h:(below main) [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 47843,
+      "share_percent": 11.87
+     },
+     {
+      "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:main",
+      "inclusive_ir": 47787,
+      "share_percent": 11.86
+     },
+     {
+      "function": "src/main.f90:main [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 47787,
+      "share_percent": 11.86
+     },
+     {
+      "function": "src/main.f90:MAIN__ [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 44058,
+      "share_percent": 10.93
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-trampoline.h:_dl_runtime_resolve_xsave [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 34850,
+      "share_percent": 8.65
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:check_match [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 34595,
+      "share_percent": 8.58
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-runtime.c:_dl_fixup [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 33128,
+      "share_percent": 8.22
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/strcmp-sse2.S:strcmp [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 30505,
+      "share_percent": 7.57
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-deps.c:_dl_map_object_deps [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 30183,
+      "share_percent": 7.49
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.c:__GI___tunables_init [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 28514,
+      "share_percent": 7.08
+     }
+    ]
+   },
+   "help": {
+    "runs": [
+     {
+      "total_ir": 422526,
+      "targets": {
+       "usage_text": 9169,
+       "concat_string": 0,
+       "memcpy_avx_unaligned_erms": 9154,
+       "malloc": 6618,
+       "free": 3412,
+       "dl_start": 328247,
+       "do_lookup_x": 134708,
+       "MAIN__": 63584,
+       "parse_cli": 12556,
+       "render_report": 0,
+       "render_report_table": 0,
+       "append_retained_report": 0,
+       "write_report_text": 0,
+       "format_metric_value": 0,
+       "format_fixed": 0,
+       "assemble_command_result": 16,
+       "median": 0,
+       "count_outliers": 0
+      }
+     },
+     {
+      "total_ir": 422526,
+      "targets": {
+       "usage_text": 9169,
+       "concat_string": 0,
+       "memcpy_avx_unaligned_erms": 9154,
+       "malloc": 6618,
+       "free": 3412,
+       "dl_start": 328247,
+       "do_lookup_x": 134708,
+       "MAIN__": 63584,
+       "parse_cli": 12556,
+       "render_report": 0,
+       "render_report_table": 0,
+       "append_retained_report": 0,
+       "write_report_text": 0,
+       "format_metric_value": 0,
+       "format_fixed": 0,
+       "assemble_command_result": 16,
+       "median": 0,
+       "count_outliers": 0
+      }
+     },
+     {
+      "total_ir": 422526,
+      "targets": {
+       "usage_text": 9169,
+       "concat_string": 0,
+       "memcpy_avx_unaligned_erms": 9154,
+       "malloc": 6618,
+       "free": 3412,
+       "dl_start": 328247,
+       "do_lookup_x": 134708,
+       "MAIN__": 63584,
+       "parse_cli": 12556,
+       "render_report": 0,
+       "render_report_table": 0,
+       "append_retained_report": 0,
+       "write_report_text": 0,
+       "format_metric_value": 0,
+       "format_fixed": 0,
+       "assemble_command_result": 16,
+       "median": 0,
+       "count_outliers": 0
+      }
+     }
+    ],
+    "total_ir_summary": {
+     "n": 3,
+     "mean": 422526.0,
+     "sample_sd": 0.0,
+     "median": 422526,
+     "min": 422526,
+     "max": 422526,
+     "samples": [
+      422526,
+      422526,
+      422526
+     ]
+    },
+    "targets_summary": {
+     "usage_text": {
+      "mean": 9169.0,
+      "sample_sd": 0.0,
+      "min": 9169,
+      "max": 9169,
+      "samples": [
+       9169,
+       9169,
+       9169
+      ],
+      "share_of_run1_percent": 2.17
+     },
+     "concat_string": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "memcpy_avx_unaligned_erms": {
+      "mean": 9154.0,
+      "sample_sd": 0.0,
+      "min": 9154,
+      "max": 9154,
+      "samples": [
+       9154,
+       9154,
+       9154
+      ],
+      "share_of_run1_percent": 2.17
+     },
+     "malloc": {
+      "mean": 6618.0,
+      "sample_sd": 0.0,
+      "min": 6618,
+      "max": 6618,
+      "samples": [
+       6618,
+       6618,
+       6618
+      ],
+      "share_of_run1_percent": 1.57
+     },
+     "free": {
+      "mean": 3412.0,
+      "sample_sd": 0.0,
+      "min": 3412,
+      "max": 3412,
+      "samples": [
+       3412,
+       3412,
+       3412
+      ],
+      "share_of_run1_percent": 0.81
+     },
+     "dl_start": {
+      "mean": 328247.0,
+      "sample_sd": 0.0,
+      "min": 328247,
+      "max": 328247,
+      "samples": [
+       328247,
+       328247,
+       328247
+      ],
+      "share_of_run1_percent": 77.69
+     },
+     "do_lookup_x": {
+      "mean": 134708.0,
+      "sample_sd": 0.0,
+      "min": 134708,
+      "max": 134708,
+      "samples": [
+       134708,
+       134708,
+       134708
+      ],
+      "share_of_run1_percent": 31.88
+     },
+     "MAIN__": {
+      "mean": 63584.0,
+      "sample_sd": 0.0,
+      "min": 63584,
+      "max": 63584,
+      "samples": [
+       63584,
+       63584,
+       63584
+      ],
+      "share_of_run1_percent": 15.05
+     },
+     "parse_cli": {
+      "mean": 12556.0,
+      "sample_sd": 0.0,
+      "min": 12556,
+      "max": 12556,
+      "samples": [
+       12556,
+       12556,
+       12556
+      ],
+      "share_of_run1_percent": 2.97
+     },
+     "render_report": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "render_report_table": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "append_retained_report": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "write_report_text": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "format_metric_value": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "format_fixed": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "assemble_command_result": {
+      "mean": 16.0,
+      "sample_sd": 0.0,
+      "min": 16,
+      "max": 16,
+      "samples": [
+       16,
+       16,
+       16
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "median": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "count_outliers": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     }
+    },
+    "first_run_top_functions_ge_1pct": [
+     {
+      "function": "???:0x0000000000025ee0 [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 422526,
+      "share_percent": 100.0
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:_dl_start [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 328247,
+      "share_percent": 77.69
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_start [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 327637,
+      "share_percent": 77.54
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:dl_main [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 290768,
+      "share_percent": 68.82
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_relocate_object_no_relro [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 221261,
+      "share_percent": 52.37
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_relocate_object [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 221091,
+      "share_percent": 52.33
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:_dl_lookup_symbol_x [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 182909,
+      "share_percent": 43.29
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:do_lookup_x [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 134708,
+      "share_percent": 31.88
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/csu/../sysdeps/x86_64/start.S:(below main) [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 67541,
+      "share_percent": 15.99
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../csu/libc-start.c:__libc_start_main@@GLIBC_2.34 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 67529,
+      "share_percent": 15.98
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../sysdeps/nptl/libc_start_call_main.h:(below main) [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 67369,
+      "share_percent": 15.94
+     },
+     {
+      "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:main",
+      "inclusive_ir": 67313,
+      "share_percent": 15.93
+     },
+     {
+      "function": "src/main.f90:main [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 67313,
+      "share_percent": 15.93
+     },
+     {
+      "function": "src/main.f90:MAIN__ [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 63584,
+      "share_percent": 15.05
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86_64/dl-trampoline.h:_dl_runtime_resolve_xsave [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 35641,
+      "share_percent": 8.44
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:check_match [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 34734,
+      "share_percent": 8.22
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-runtime.c:_dl_fixup [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 33878,
+      "share_percent": 8.02
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/strcmp-sse2.S:strcmp [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 30580,
+      "share_percent": 7.24
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-deps.c:_dl_map_object_deps [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 30183,
+      "share_percent": 7.14
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.c:__GI___tunables_init [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 28514,
+      "share_percent": 6.75
+     }
+    ]
+   },
+   "report1": {
+    "runs": [
+     {
+      "total_ir": 1328072,
+      "targets": {
+       "usage_text": 0,
+       "concat_string": 13496,
+       "memcpy_avx_unaligned_erms": 18296,
+       "malloc": 73133,
+       "free": 49578,
+       "dl_start": 328261,
+       "do_lookup_x": 144861,
+       "MAIN__": 969110,
+       "parse_cli": 30256,
+       "render_report": 190401,
+       "render_report_table": 73894,
+       "append_retained_report": 33828,
+       "write_report_text": 20532,
+       "format_metric_value": 66803,
+       "format_fixed": 59883,
+       "assemble_command_result": 105805,
+       "median": 84238,
+       "count_outliers": 44450
+      }
+     },
+     {
+      "total_ir": 1328072,
+      "targets": {
+       "usage_text": 0,
+       "concat_string": 13496,
+       "memcpy_avx_unaligned_erms": 18296,
+       "malloc": 73133,
+       "free": 49578,
+       "dl_start": 328261,
+       "do_lookup_x": 144861,
+       "MAIN__": 969110,
+       "parse_cli": 30256,
+       "render_report": 190401,
+       "render_report_table": 73894,
+       "append_retained_report": 33828,
+       "write_report_text": 20532,
+       "format_metric_value": 66803,
+       "format_fixed": 59883,
+       "assemble_command_result": 105805,
+       "median": 84238,
+       "count_outliers": 44450
+      }
+     },
+     {
+      "total_ir": 1328072,
+      "targets": {
+       "usage_text": 0,
+       "concat_string": 13496,
+       "memcpy_avx_unaligned_erms": 18296,
+       "malloc": 73133,
+       "free": 49578,
+       "dl_start": 328261,
+       "do_lookup_x": 144861,
+       "MAIN__": 969110,
+       "parse_cli": 30256,
+       "render_report": 190401,
+       "render_report_table": 73894,
+       "append_retained_report": 33828,
+       "write_report_text": 20532,
+       "format_metric_value": 66803,
+       "format_fixed": 59883,
+       "assemble_command_result": 105805,
+       "median": 84238,
+       "count_outliers": 44450
+      }
+     }
+    ],
+    "total_ir_summary": {
+     "n": 3,
+     "mean": 1328072.0,
+     "sample_sd": 0.0,
+     "median": 1328072,
+     "min": 1328072,
+     "max": 1328072,
+     "samples": [
+      1328072,
+      1328072,
+      1328072
+     ]
+    },
+    "targets_summary": {
+     "usage_text": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "concat_string": {
+      "mean": 13496.0,
+      "sample_sd": 0.0,
+      "min": 13496,
+      "max": 13496,
+      "samples": [
+       13496,
+       13496,
+       13496
+      ],
+      "share_of_run1_percent": 1.02
+     },
+     "memcpy_avx_unaligned_erms": {
+      "mean": 18296.0,
+      "sample_sd": 0.0,
+      "min": 18296,
+      "max": 18296,
+      "samples": [
+       18296,
+       18296,
+       18296
+      ],
+      "share_of_run1_percent": 1.38
+     },
+     "malloc": {
+      "mean": 73133.0,
+      "sample_sd": 0.0,
+      "min": 73133,
+      "max": 73133,
+      "samples": [
+       73133,
+       73133,
+       73133
+      ],
+      "share_of_run1_percent": 5.51
+     },
+     "free": {
+      "mean": 49578.0,
+      "sample_sd": 0.0,
+      "min": 49578,
+      "max": 49578,
+      "samples": [
+       49578,
+       49578,
+       49578
+      ],
+      "share_of_run1_percent": 3.73
+     },
+     "dl_start": {
+      "mean": 328261.0,
+      "sample_sd": 0.0,
+      "min": 328261,
+      "max": 328261,
+      "samples": [
+       328261,
+       328261,
+       328261
+      ],
+      "share_of_run1_percent": 24.72
+     },
+     "do_lookup_x": {
+      "mean": 144861.0,
+      "sample_sd": 0.0,
+      "min": 144861,
+      "max": 144861,
+      "samples": [
+       144861,
+       144861,
+       144861
+      ],
+      "share_of_run1_percent": 10.91
+     },
+     "MAIN__": {
+      "mean": 969110.0,
+      "sample_sd": 0.0,
+      "min": 969110,
+      "max": 969110,
+      "samples": [
+       969110,
+       969110,
+       969110
+      ],
+      "share_of_run1_percent": 72.97
+     },
+     "parse_cli": {
+      "mean": 30256.0,
+      "sample_sd": 0.0,
+      "min": 30256,
+      "max": 30256,
+      "samples": [
+       30256,
+       30256,
+       30256
+      ],
+      "share_of_run1_percent": 2.28
+     },
+     "render_report": {
+      "mean": 190401.0,
+      "sample_sd": 0.0,
+      "min": 190401,
+      "max": 190401,
+      "samples": [
+       190401,
+       190401,
+       190401
+      ],
+      "share_of_run1_percent": 14.34
+     },
+     "render_report_table": {
+      "mean": 73894.0,
+      "sample_sd": 0.0,
+      "min": 73894,
+      "max": 73894,
+      "samples": [
+       73894,
+       73894,
+       73894
+      ],
+      "share_of_run1_percent": 5.56
+     },
+     "append_retained_report": {
+      "mean": 33828.0,
+      "sample_sd": 0.0,
+      "min": 33828,
+      "max": 33828,
+      "samples": [
+       33828,
+       33828,
+       33828
+      ],
+      "share_of_run1_percent": 2.55
+     },
+     "write_report_text": {
+      "mean": 20532.0,
+      "sample_sd": 0.0,
+      "min": 20532,
+      "max": 20532,
+      "samples": [
+       20532,
+       20532,
+       20532
+      ],
+      "share_of_run1_percent": 1.55
+     },
+     "format_metric_value": {
+      "mean": 66803.0,
+      "sample_sd": 0.0,
+      "min": 66803,
+      "max": 66803,
+      "samples": [
+       66803,
+       66803,
+       66803
+      ],
+      "share_of_run1_percent": 5.03
+     },
+     "format_fixed": {
+      "mean": 59883.0,
+      "sample_sd": 0.0,
+      "min": 59883,
+      "max": 59883,
+      "samples": [
+       59883,
+       59883,
+       59883
+      ],
+      "share_of_run1_percent": 4.51
+     },
+     "assemble_command_result": {
+      "mean": 105805.0,
+      "sample_sd": 0.0,
+      "min": 105805,
+      "max": 105805,
+      "samples": [
+       105805,
+       105805,
+       105805
+      ],
+      "share_of_run1_percent": 7.97
+     },
+     "median": {
+      "mean": 84238.0,
+      "sample_sd": 0.0,
+      "min": 84238,
+      "max": 84238,
+      "samples": [
+       84238,
+       84238,
+       84238
+      ],
+      "share_of_run1_percent": 6.34
+     },
+     "count_outliers": {
+      "mean": 44450.0,
+      "sample_sd": 0.0,
+      "min": 44450,
+      "max": 44450,
+      "samples": [
+       44450,
+       44450,
+       44450
+      ],
+      "share_of_run1_percent": 3.35
+     }
+    },
+    "first_run_top_functions_ge_1pct": [
+     {
+      "function": "???:0x0000000000025ee0 [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 1328072,
+      "share_percent": 100.0
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/csu/../sysdeps/x86_64/start.S:(below main) [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 973067,
+      "share_percent": 73.27
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../csu/libc-start.c:__libc_start_main@@GLIBC_2.34 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 973055,
+      "share_percent": 73.27
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../sysdeps/nptl/libc_start_call_main.h:(below main) [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 972895,
+      "share_percent": 73.26
+     },
+     {
+      "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:main",
+      "inclusive_ir": 972839,
+      "share_percent": 73.25
+     },
+     {
+      "function": "src/main.f90:main [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 972839,
+      "share_percent": 73.25
+     },
+     {
+      "function": "src/main.f90:MAIN__ [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 969110,
+      "share_percent": 72.97
+     },
+     {
+      "function": "src/main.f90:collect_run_samples.28.constprop.0 [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 556335,
+      "share_percent": 41.89
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:_dl_start [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 328261,
+      "share_percent": 24.72
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_start [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 327651,
+      "share_percent": 24.67
+     },
+     {
+      "function": "src/main.f90:set_iteration.21.isra.0 [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 302425,
+      "share_percent": 22.77
+     },
+     {
+      "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_set_process_environment",
+      "inclusive_ir": 291411,
+      "share_percent": 21.94
+     },
+     {
+      "function": "src/posix.f90:__posix_mod_MOD_set_process_environment [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 291411,
+      "share_percent": 21.94
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:dl_main [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 290782,
+      "share_percent": 21.9
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:setenv [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 275256,
+      "share_percent": 20.73
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:__add_to_environ [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 272956,
+      "share_percent": 20.55
+     },
+     {
+      "function": "events annotated",
+      "inclusive_ir": 230225,
+      "share_percent": 17.34
+     },
+     {
+      "function": "src/main.f90:run_mock_command.14 [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 229686,
+      "share_percent": 17.29
+     },
+     {
+      "function": "src/main.f90:parse_mock_sleep.15 [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 226136,
+      "share_percent": 17.03
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_relocate_object_no_relro [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 221261,
+      "share_percent": 16.66
+     }
+    ]
+   },
+   "report2": {
+    "runs": [
+     {
+      "total_ir": 2250680,
+      "targets": {
+       "usage_text": 0,
+       "concat_string": 29430,
+       "memcpy_avx_unaligned_erms": 38155,
+       "malloc": 123713,
+       "free": 100740,
+       "dl_start": 328261,
+       "do_lookup_x": 144861,
+       "MAIN__": 1891728,
+       "parse_cli": 37246,
+       "render_report": 418231,
+       "render_report_table": 157915,
+       "append_retained_report": 80282,
+       "write_report_text": 39744,
+       "format_metric_value": 126797,
+       "format_fixed": 119525,
+       "assemble_command_result": 213638,
+       "median": 168710,
+       "count_outliers": 89010
+      }
+     },
+     {
+      "total_ir": 2250680,
+      "targets": {
+       "usage_text": 0,
+       "concat_string": 29430,
+       "memcpy_avx_unaligned_erms": 38155,
+       "malloc": 123713,
+       "free": 100740,
+       "dl_start": 328261,
+       "do_lookup_x": 144861,
+       "MAIN__": 1891728,
+       "parse_cli": 37246,
+       "render_report": 418231,
+       "render_report_table": 157915,
+       "append_retained_report": 80282,
+       "write_report_text": 39744,
+       "format_metric_value": 126797,
+       "format_fixed": 119525,
+       "assemble_command_result": 213638,
+       "median": 168710,
+       "count_outliers": 89010
+      }
+     },
+     {
+      "total_ir": 2250680,
+      "targets": {
+       "usage_text": 0,
+       "concat_string": 29430,
+       "memcpy_avx_unaligned_erms": 38155,
+       "malloc": 123713,
+       "free": 100740,
+       "dl_start": 328261,
+       "do_lookup_x": 144861,
+       "MAIN__": 1891728,
+       "parse_cli": 37246,
+       "render_report": 418231,
+       "render_report_table": 157915,
+       "append_retained_report": 80282,
+       "write_report_text": 39744,
+       "format_metric_value": 126797,
+       "format_fixed": 119525,
+       "assemble_command_result": 213638,
+       "median": 168710,
+       "count_outliers": 89010
+      }
+     }
+    ],
+    "total_ir_summary": {
+     "n": 3,
+     "mean": 2250680.0,
+     "sample_sd": 0.0,
+     "median": 2250680,
+     "min": 2250680,
+     "max": 2250680,
+     "samples": [
+      2250680,
+      2250680,
+      2250680
+     ]
+    },
+    "targets_summary": {
+     "usage_text": {
+      "mean": 0.0,
+      "sample_sd": 0.0,
+      "min": 0,
+      "max": 0,
+      "samples": [
+       0,
+       0,
+       0
+      ],
+      "share_of_run1_percent": 0.0
+     },
+     "concat_string": {
+      "mean": 29430.0,
+      "sample_sd": 0.0,
+      "min": 29430,
+      "max": 29430,
+      "samples": [
+       29430,
+       29430,
+       29430
+      ],
+      "share_of_run1_percent": 1.31
+     },
+     "memcpy_avx_unaligned_erms": {
+      "mean": 38155.0,
+      "sample_sd": 0.0,
+      "min": 38155,
+      "max": 38155,
+      "samples": [
+       38155,
+       38155,
+       38155
+      ],
+      "share_of_run1_percent": 1.7
+     },
+     "malloc": {
+      "mean": 123713.0,
+      "sample_sd": 0.0,
+      "min": 123713,
+      "max": 123713,
+      "samples": [
+       123713,
+       123713,
+       123713
+      ],
+      "share_of_run1_percent": 5.5
+     },
+     "free": {
+      "mean": 100740.0,
+      "sample_sd": 0.0,
+      "min": 100740,
+      "max": 100740,
+      "samples": [
+       100740,
+       100740,
+       100740
+      ],
+      "share_of_run1_percent": 4.48
+     },
+     "dl_start": {
+      "mean": 328261.0,
+      "sample_sd": 0.0,
+      "min": 328261,
+      "max": 328261,
+      "samples": [
+       328261,
+       328261,
+       328261
+      ],
+      "share_of_run1_percent": 14.58
+     },
+     "do_lookup_x": {
+      "mean": 144861.0,
+      "sample_sd": 0.0,
+      "min": 144861,
+      "max": 144861,
+      "samples": [
+       144861,
+       144861,
+       144861
+      ],
+      "share_of_run1_percent": 6.44
+     },
+     "MAIN__": {
+      "mean": 1891728.0,
+      "sample_sd": 0.0,
+      "min": 1891728,
+      "max": 1891728,
+      "samples": [
+       1891728,
+       1891728,
+       1891728
+      ],
+      "share_of_run1_percent": 84.05
+     },
+     "parse_cli": {
+      "mean": 37246.0,
+      "sample_sd": 0.0,
+      "min": 37246,
+      "max": 37246,
+      "samples": [
+       37246,
+       37246,
+       37246
+      ],
+      "share_of_run1_percent": 1.65
+     },
+     "render_report": {
+      "mean": 418231.0,
+      "sample_sd": 0.0,
+      "min": 418231,
+      "max": 418231,
+      "samples": [
+       418231,
+       418231,
+       418231
+      ],
+      "share_of_run1_percent": 18.58
+     },
+     "render_report_table": {
+      "mean": 157915.0,
+      "sample_sd": 0.0,
+      "min": 157915,
+      "max": 157915,
+      "samples": [
+       157915,
+       157915,
+       157915
+      ],
+      "share_of_run1_percent": 7.02
+     },
+     "append_retained_report": {
+      "mean": 80282.0,
+      "sample_sd": 0.0,
+      "min": 80282,
+      "max": 80282,
+      "samples": [
+       80282,
+       80282,
+       80282
+      ],
+      "share_of_run1_percent": 3.57
+     },
+     "write_report_text": {
+      "mean": 39744.0,
+      "sample_sd": 0.0,
+      "min": 39744,
+      "max": 39744,
+      "samples": [
+       39744,
+       39744,
+       39744
+      ],
+      "share_of_run1_percent": 1.77
+     },
+     "format_metric_value": {
+      "mean": 126797.0,
+      "sample_sd": 0.0,
+      "min": 126797,
+      "max": 126797,
+      "samples": [
+       126797,
+       126797,
+       126797
+      ],
+      "share_of_run1_percent": 5.63
+     },
+     "format_fixed": {
+      "mean": 119525.0,
+      "sample_sd": 0.0,
+      "min": 119525,
+      "max": 119525,
+      "samples": [
+       119525,
+       119525,
+       119525
+      ],
+      "share_of_run1_percent": 5.31
+     },
+     "assemble_command_result": {
+      "mean": 213638.0,
+      "sample_sd": 0.0,
+      "min": 213638,
+      "max": 213638,
+      "samples": [
+       213638,
+       213638,
+       213638
+      ],
+      "share_of_run1_percent": 9.49
+     },
+     "median": {
+      "mean": 168710.0,
+      "sample_sd": 0.0,
+      "min": 168710,
+      "max": 168710,
+      "samples": [
+       168710,
+       168710,
+       168710
+      ],
+      "share_of_run1_percent": 7.5
+     },
+     "count_outliers": {
+      "mean": 89010.0,
+      "sample_sd": 0.0,
+      "min": 89010,
+      "max": 89010,
+      "samples": [
+       89010,
+       89010,
+       89010
+      ],
+      "share_of_run1_percent": 3.95
+     }
+    },
+    "first_run_top_functions_ge_1pct": [
+     {
+      "function": "???:0x0000000000025ee0 [/usr/lib64/ld-linux-x86-64.so.2]",
+      "inclusive_ir": 2250680,
+      "share_percent": 100.0
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/csu/../sysdeps/x86_64/start.S:(below main) [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 1895685,
+      "share_percent": 84.23
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../csu/libc-start.c:__libc_start_main@@GLIBC_2.34 [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 1895673,
+      "share_percent": 84.23
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/csu/../sysdeps/nptl/libc_start_call_main.h:(below main) [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 1895513,
+      "share_percent": 84.22
+     },
+     {
+      "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:main",
+      "inclusive_ir": 1895457,
+      "share_percent": 84.22
+     },
+     {
+      "function": "src/main.f90:main [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 1895457,
+      "share_percent": 84.22
+     },
+     {
+      "function": "src/main.f90:MAIN__ [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 1891728,
+      "share_percent": 84.05
+     },
+     {
+      "function": "src/main.f90:collect_run_samples.28.constprop.0 [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 1092115,
+      "share_percent": 48.52
+     },
+     {
+      "function": "src/main.f90:set_iteration.21.isra.0 [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 583211,
+      "share_percent": 25.91
+     },
+     {
+      "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_set_process_environment",
+      "inclusive_ir": 561365,
+      "share_percent": 24.94
+     },
+     {
+      "function": "src/posix.f90:__posix_mod_MOD_set_process_environment [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 561365,
+      "share_percent": 24.94
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:setenv [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 529966,
+      "share_percent": 23.55
+     },
+     {
+      "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:__add_to_environ [/usr/lib64/glibc-hwcaps/x86-64-v3/libc.so.6]",
+      "inclusive_ir": 525366,
+      "share_percent": 23.34
+     },
+     {
+      "function": "events annotated",
+      "inclusive_ir": 468118,
+      "share_percent": 20.8
+     },
+     {
+      "function": "src/main.f90:run_mock_command.14 [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 449277,
+      "share_percent": 19.96
+     },
+     {
+      "function": "src/main.f90:parse_mock_sleep.15 [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 442177,
+      "share_percent": 19.65
+     },
+     {
+      "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/report.f90:__report_mod_MOD_render_report",
+      "inclusive_ir": 418231,
+      "share_percent": 18.58
+     },
+     {
+      "function": "src/report.f90:__report_mod_MOD_render_report [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 418231,
+      "share_percent": 18.58
+     },
+     {
+      "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/cli.f90:__cli_mod_MOD_parse_float_value",
+      "inclusive_ir": 395977,
+      "share_percent": 17.59
+     },
+     {
+      "function": "src/cli.f90:__cli_mod_MOD_parse_float_value [/tmp/hf-inc5-candidate/hyperfart-candidate-debug]",
+      "inclusive_ir": 395977,
+      "share_percent": 17.59
+     }
+    ]
+   }
+  }
+ },
+ "perf_stat": {
+  "tool": "perf 7.3.9",
+  "command": "LC_ALL=C perf stat --no-inherit -x, -e task-clock:u,cycles:u,instructions:u -- <binary> <workload>",
+  "note": "Parent-only user-space counters; task-clock is in milliseconds, quantized to 0.01 ms, includes scheduling and syscall time; child CPU excluded by --no-inherit; 10 alternating baseline/candidate samples per workload.",
+  "samples_per_workload": 10,
+  "loadavg_before": "0.75 1.46 1.29 2/3039 19201",
+  "workloads": {
+   "version": {
+    "baseline": {
+     "task_clock_ms": {
+      "n": 10,
+      "mean": 0.399,
+      "sample_sd": 0.05425249610233002,
+      "median": 0.38,
+      "min": 0.36,
+      "max": 0.51,
+      "samples": [
+       0.49,
+       0.39,
+       0.38,
+       0.51,
+       0.38,
+       0.38,
+       0.36,
+       0.37,
+       0.37,
+       0.36
+      ]
+     },
+     "cycles": {
+      "n": 10,
+      "mean": 517427.2,
+      "sample_sd": 45815.010082334855,
+      "median": 504290.5,
+      "min": 480380.0,
+      "max": 621975.0,
+      "samples": [
+       621975.0,
+       507926.0,
+       480380.0,
+       575216.0,
+       509804.0,
+       489415.0,
+       489299.0,
+       500655.0,
+       517435.0,
+       482167.0
+      ]
+     },
+     "instructions": {
+      "n": 10,
+      "mean": 380234.1,
+      "sample_sd": 0.8755950357709131,
+      "median": 380234.0,
+      "min": 380233.0,
+      "max": 380235.0,
+      "samples": [
+       380235.0,
+       380234.0,
+       380233.0,
+       380235.0,
+       380235.0,
+       380234.0,
+       380233.0,
+       380234.0,
+       380235.0,
+       380233.0
+      ]
+     }
+    },
+    "candidate": {
+     "task_clock_ms": {
+      "n": 10,
+      "mean": 0.395,
+      "sample_sd": 0.027182510717166816,
+      "median": 0.39,
+      "min": 0.37,
+      "max": 0.45,
+      "samples": [
+       0.42,
+       0.37,
+       0.41,
+       0.39,
+       0.41,
+       0.37,
+       0.45,
+       0.37,
+       0.39,
+       0.37
+      ]
+     },
+     "cycles": {
+      "n": 10,
+      "mean": 507269.8,
+      "sample_sd": 31383.516422903707,
+      "median": 497934.0,
+      "min": 476844.0,
+      "max": 589792.0,
+      "samples": [
+       589792.0,
+       503325.0,
+       524439.0,
+       494863.0,
+       503407.0,
+       492953.0,
+       493115.0,
+       492955.0,
+       501005.0,
+       476844.0
+      ]
+     },
+     "instructions": {
+      "n": 10,
+      "mean": 380237.4,
+      "sample_sd": 8.846845012017939,
+      "median": 380235.0,
+      "min": 380233.0,
+      "max": 380262.0,
+      "samples": [
+       380233.0,
+       380233.0,
+       380239.0,
+       380235.0,
+       380262.0,
+       380235.0,
+       380235.0,
+       380233.0,
+       380236.0,
+       380233.0
+      ]
+     }
+    },
+    "change_percent": {
+     "task_clock_ms": -1.0025062656641612,
+     "cycles": -1.9630587645952944,
+     "instructions": 0.000867886388950009
+    }
+   },
+   "help": {
+    "baseline": {
+     "task_clock_ms": {
+      "n": 10,
+      "mean": 0.433,
+      "sample_sd": 0.02311805451253293,
+      "median": 0.44,
+      "min": 0.4,
+      "max": 0.47,
+      "samples": [
+       0.41,
+       0.45,
+       0.44,
+       0.43,
+       0.4,
+       0.44,
+       0.4,
+       0.47,
+       0.45,
+       0.44
+      ]
+     },
+     "cycles": {
+      "n": 10,
+      "mean": 649219.9,
+      "sample_sd": 27968.771440264904,
+      "median": 643877.0,
+      "min": 614035.0,
+      "max": 698676.0,
+      "samples": [
+       698676.0,
+       632571.0,
+       673418.0,
+       660339.0,
+       635617.0,
+       652137.0,
+       614035.0,
+       677061.0,
+       615611.0,
+       632734.0
+      ]
+     },
+     "instructions": {
+      "n": 10,
+      "mean": 599201.3,
+      "sample_sd": 2.2135943621178655,
+      "median": 599201.0,
+      "min": 599198.0,
+      "max": 599205.0,
+      "samples": [
+       599199.0,
+       599205.0,
+       599201.0,
+       599198.0,
+       599203.0,
+       599204.0,
+       599202.0,
+       599200.0,
+       599200.0,
+       599201.0
+      ]
+     }
+    },
+    "candidate": {
+     "task_clock_ms": {
+      "n": 10,
+      "mean": 0.417,
+      "sample_sd": 0.04498147766951786,
+      "median": 0.425,
+      "min": 0.36,
+      "max": 0.51,
+      "samples": [
+       0.42,
+       0.37,
+       0.43,
+       0.43,
+       0.4,
+       0.37,
+       0.43,
+       0.51,
+       0.45,
+       0.36
+      ]
+     },
+     "cycles": {
+      "n": 10,
+      "mean": 527292.3,
+      "sample_sd": 40230.74983986475,
+      "median": 516836.5,
+      "min": 481296.0,
+      "max": 614829.0,
+      "samples": [
+       614829.0,
+       517531.0,
+       551012.0,
+       539676.0,
+       488944.0,
+       491669.0,
+       516142.0,
+       557872.0,
+       513952.0,
+       481296.0
+      ]
+     },
+     "instructions": {
+      "n": 10,
+      "mean": 382120.1,
+      "sample_sd": 8.45182426067493,
+      "median": 382117.0,
+      "min": 382116.0,
+      "max": 382144.0,
+      "samples": [
+       382119.0,
+       382117.0,
+       382116.0,
+       382118.0,
+       382117.0,
+       382117.0,
+       382144.0,
+       382119.0,
+       382117.0,
+       382117.0
+      ]
+     }
+    },
+    "change_percent": {
+     "task_clock_ms": -3.6951501154734445,
+     "cycles": -18.780631955366736,
+     "instructions": -36.22842607317442
+    }
+   },
+   "report1": {
+    "baseline": {
+     "task_clock_ms": {
+      "n": 10,
+      "mean": 0.521,
+      "sample_sd": 0.051088159097779196,
+      "median": 0.515,
+      "min": 0.46,
+      "max": 0.62,
+      "samples": [
+       0.52,
+       0.48,
+       0.52,
+       0.48,
+       0.48,
+       0.51,
+       0.46,
+       0.57,
+       0.57,
+       0.62
+      ]
+     },
+     "cycles": {
+      "n": 10,
+      "mean": 1096364.7,
+      "sample_sd": 68776.20480151547,
+      "median": 1069054.0,
+      "min": 1034176.0,
+      "max": 1213663.0,
+      "samples": [
+       1111878.0,
+       1034176.0,
+       1135714.0,
+       1073118.0,
+       1042989.0,
+       1039274.0,
+       1040244.0,
+       1064990.0,
+       1207601.0,
+       1213663.0
+      ]
+     },
+     "instructions": {
+      "n": 10,
+      "mean": 1255764.2,
+      "sample_sd": 1.3165611772087666,
+      "median": 1255764.0,
+      "min": 1255763.0,
+      "max": 1255767.0,
+      "samples": [
+       1255764.0,
+       1255763.0,
+       1255767.0,
+       1255763.0,
+       1255763.0,
+       1255764.0,
+       1255764.0,
+       1255764.0,
+       1255766.0,
+       1255764.0
+      ]
+     }
+    },
+    "candidate": {
+     "task_clock_ms": {
+      "n": 10,
+      "mean": 0.513,
+      "sample_sd": 0.06111010100175295,
+      "median": 0.49,
+      "min": 0.47,
+      "max": 0.68,
+      "samples": [
+       0.49,
+       0.47,
+       0.48,
+       0.51,
+       0.48,
+       0.52,
+       0.49,
+       0.49,
+       0.52,
+       0.68
+      ]
+     },
+     "cycles": {
+      "n": 10,
+      "mean": 1083395.8,
+      "sample_sd": 44549.13355136975,
+      "median": 1086666.5,
+      "min": 1033160.0,
+      "max": 1175819.0,
+      "samples": [
+       1089629.0,
+       1052174.0,
+       1039413.0,
+       1115755.0,
+       1033160.0,
+       1110130.0,
+       1039213.0,
+       1083704.0,
+       1094961.0,
+       1175819.0
+      ]
+     },
+     "instructions": {
+      "n": 10,
+      "mean": 1255367.4,
+      "sample_sd": 1.429840705968481,
+      "median": 1255367.0,
+      "min": 1255365.0,
+      "max": 1255370.0,
+      "samples": [
+       1255367.0,
+       1255366.0,
+       1255367.0,
+       1255368.0,
+       1255365.0,
+       1255370.0,
+       1255369.0,
+       1255367.0,
+       1255368.0,
+       1255367.0
+      ]
+     }
+    },
+    "change_percent": {
+     "task_clock_ms": -1.5355086372360858,
+     "cycles": -1.1829001791100997,
+     "instructions": -0.03159828891443526
+    }
+   },
+   "report2": {
+    "baseline": {
+     "task_clock_ms": {
+      "n": 10,
+      "mean": 0.5640000000000001,
+      "sample_sd": 0.021186998109427577,
+      "median": 0.56,
+      "min": 0.54,
+      "max": 0.61,
+      "samples": [
+       0.54,
+       0.56,
+       0.55,
+       0.56,
+       0.59,
+       0.57,
+       0.56,
+       0.55,
+       0.55,
+       0.61
+      ]
+     },
+     "cycles": {
+      "n": 10,
+      "mean": 1360624.8,
+      "sample_sd": 47955.41286978052,
+      "median": 1350556.0,
+      "min": 1313843.0,
+      "max": 1470632.0,
+      "samples": [
+       1359902.0,
+       1351810.0,
+       1314195.0,
+       1358561.0,
+       1470632.0,
+       1335411.0,
+       1313843.0,
+       1338125.0,
+       1349302.0,
+       1414467.0
+      ]
+     },
+     "instructions": {
+      "n": 10,
+      "mean": 2128473.5,
+      "sample_sd": 1.2692955176439846,
+      "median": 2128473.0,
+      "min": 2128472.0,
+      "max": 2128476.0,
+      "samples": [
+       2128472.0,
+       2128473.0,
+       2128473.0,
+       2128474.0,
+       2128473.0,
+       2128475.0,
+       2128474.0,
+       2128476.0,
+       2128472.0,
+       2128473.0
+      ]
+     }
+    },
+    "candidate": {
+     "task_clock_ms": {
+      "n": 10,
+      "mean": 0.588,
+      "sample_sd": 0.07345444544447635,
+      "median": 0.55,
+      "min": 0.53,
+      "max": 0.75,
+      "samples": [
+       0.55,
+       0.6,
+       0.55,
+       0.57,
+       0.55,
+       0.54,
+       0.69,
+       0.53,
+       0.55,
+       0.75
+      ]
+     },
+     "cycles": {
+      "n": 10,
+      "mean": 1379705.8,
+      "sample_sd": 103903.46314386681,
+      "median": 1344620.5,
+      "min": 1310869.0,
+      "max": 1669501.0,
+      "samples": [
+       1335944.0,
+       1353168.0,
+       1363598.0,
+       1346261.0,
+       1392020.0,
+       1310869.0,
+       1339812.0,
+       1342905.0,
+       1342980.0,
+       1669501.0
+      ]
+     },
+     "instructions": {
+      "n": 10,
+      "mean": 2128472.9,
+      "sample_sd": 1.66332999331662,
+      "median": 2128472.5,
+      "min": 2128471.0,
+      "max": 2128477.0,
+      "samples": [
+       2128472.0,
+       2128474.0,
+       2128473.0,
+       2128472.0,
+       2128472.0,
+       2128473.0,
+       2128472.0,
+       2128471.0,
+       2128473.0,
+       2128477.0
+      ]
+     }
+    },
+    "change_percent": {
+     "task_clock_ms": 4.255319148936154,
+     "cycles": 1.4023704404035557,
+     "instructions": -2.818921636060455e-05
+    }
+   }
+  },
+  "change_percent_definition": "candidate minus baseline divided by baseline; negative values are reductions."
+ },
+ "paired_pinned_timing": {
+  "command": "taskset -c 2 perf stat --no-inherit -x, -e task-clock:u,cycles:u,instructions:u -- <binary> <workload>",
+  "note": "60 alternating baseline/candidate pairs per workload, odd pairs reverse order; paired difference is baseline minus candidate, positive values are reductions; paired SD, SE, and t computed from the 60 differences.",
+  "loadavg_before": "1.17 1.53 1.32 2/3035 20378",
+  "workloads": {
+   "version": {
+    "task_clock_ms": {
+     "samples": 60,
+     "baseline": {
+      "n": 60,
+      "mean": 0.3426666666666666,
+      "sample_sd": 0.010229016001628975,
+      "median": 0.34,
+      "min": 0.32,
+      "max": 0.37,
+      "samples": [
+       0.37,
+       0.33,
+       0.36,
+       0.35,
+       0.34,
+       0.35,
+       0.34,
+       0.34,
+       0.35,
+       0.34,
+       0.35,
+       0.35,
+       0.35,
+       0.33,
+       0.33,
+       0.37,
+       0.33,
+       0.35,
+       0.35,
+       0.35,
+       0.34,
+       0.34,
+       0.35,
+       0.34,
+       0.35,
+       0.34,
+       0.35,
+       0.34,
+       0.35,
+       0.32,
+       0.34,
+       0.35,
+       0.34,
+       0.34,
+       0.33,
+       0.34,
+       0.33,
+       0.34,
+       0.35,
+       0.33,
+       0.33,
+       0.33,
+       0.35,
+       0.35,
+       0.33,
+       0.35,
+       0.36,
+       0.33,
+       0.35,
+       0.34,
+       0.35,
+       0.35,
+       0.34,
+       0.33,
+       0.34,
+       0.35,
+       0.34,
+       0.33,
+       0.34,
+       0.33
+      ]
+     },
+     "candidate": {
+      "n": 60,
+      "mean": 0.34600000000000003,
+      "sample_sd": 0.016176987211908064,
+      "median": 0.345,
+      "min": 0.32,
+      "max": 0.42,
+      "samples": [
+       0.36,
+       0.36,
+       0.36,
+       0.35,
+       0.35,
+       0.42,
+       0.33,
+       0.38,
+       0.35,
+       0.33,
+       0.35,
+       0.35,
+       0.35,
+       0.35,
+       0.35,
+       0.35,
+       0.33,
+       0.35,
+       0.35,
+       0.34,
+       0.35,
+       0.35,
+       0.35,
+       0.34,
+       0.33,
+       0.34,
+       0.36,
+       0.34,
+       0.34,
+       0.34,
+       0.38,
+       0.35,
+       0.35,
+       0.35,
+       0.35,
+       0.33,
+       0.35,
+       0.34,
+       0.34,
+       0.35,
+       0.32,
+       0.34,
+       0.34,
+       0.34,
+       0.33,
+       0.39,
+       0.33,
+       0.33,
+       0.34,
+       0.33,
+       0.33,
+       0.33,
+       0.35,
+       0.33,
+       0.33,
+       0.34,
+       0.34,
+       0.35,
+       0.34,
+       0.34
+      ]
+     },
+     "paired_difference_baseline_minus_candidate_mean": -0.003333333333333332,
+     "paired_sd": 0.01723876855355212,
+     "paired_se": 0.002225515450567716,
+     "t": -1.497780360268008,
+     "change_percent": -0.9727626459143967
+    },
+    "cycles": {
+     "samples": 60,
+     "baseline": {
+      "n": 60,
+      "mean": 441810.25,
+      "sample_sd": 9090.41679159516,
+      "median": 439433.0,
+      "min": 431567.0,
+      "max": 495594.0,
+      "samples": [
+       495594.0,
+       462282.0,
+       444497.0,
+       442193.0,
+       437145.0,
+       441182.0,
+       439256.0,
+       437665.0,
+       438675.0,
+       435999.0,
+       437194.0,
+       434040.0,
+       439930.0,
+       440744.0,
+       431699.0,
+       442774.0,
+       436868.0,
+       438268.0,
+       437125.0,
+       431567.0,
+       439610.0,
+       438453.0,
+       435472.0,
+       435025.0,
+       437182.0,
+       435856.0,
+       441674.0,
+       441474.0,
+       436038.0,
+       441968.0,
+       436041.0,
+       450785.0,
+       443723.0,
+       441548.0,
+       438673.0,
+       446221.0,
+       441038.0,
+       447959.0,
+       444547.0,
+       448735.0,
+       442865.0,
+       447008.0,
+       447023.0,
+       459956.0,
+       448697.0,
+       448167.0,
+       436281.0,
+       438352.0,
+       436352.0,
+       443395.0,
+       439093.0,
+       442472.0,
+       437242.0,
+       439707.0,
+       436755.0,
+       436564.0,
+       439178.0,
+       445916.0,
+       438158.0,
+       438715.0
+      ]
+     },
+     "candidate": {
+      "n": 60,
+      "mean": 440878.36666666664,
+      "sample_sd": 7081.161651724462,
+      "median": 439875.5,
+      "min": 431236.0,
+      "max": 474189.0,
+      "samples": [
+       474189.0,
+       462059.0,
+       448637.0,
+       437341.0,
+       436090.0,
+       443339.0,
+       439853.0,
+       439958.0,
+       440659.0,
+       432278.0,
+       440368.0,
+       440496.0,
+       438622.0,
+       440429.0,
+       441217.0,
+       442516.0,
+       437999.0,
+       438721.0,
+       432752.0,
+       436056.0,
+       435674.0,
+       438950.0,
+       438891.0,
+       436234.0,
+       432416.0,
+       436040.0,
+       439972.0,
+       440000.0,
+       435911.0,
+       439232.0,
+       441108.0,
+       440389.0,
+       442035.0,
+       436968.0,
+       443088.0,
+       439004.0,
+       446744.0,
+       442489.0,
+       440109.0,
+       442627.0,
+       439898.0,
+       438963.0,
+       464773.0,
+       445782.0,
+       445422.0,
+       444855.0,
+       436928.0,
+       437610.0,
+       436718.0,
+       437983.0,
+       442066.0,
+       439091.0,
+       445468.0,
+       442590.0,
+       434287.0,
+       438951.0,
+       439018.0,
+       441026.0,
+       438577.0,
+       431236.0
+      ]
+     },
+     "paired_difference_baseline_minus_candidate_mean": 931.8833333333333,
+     "paired_sd": 5679.961888424499,
+     "paired_se": 733.2799266986972,
+     "t": 1.2708425519416158,
+     "change_percent": 0.21092388266984147
+    },
+    "instructions": {
+     "samples": 60,
+     "baseline": {
+      "n": 60,
+      "mean": 380234.3333333333,
+      "sample_sd": 2.384033518893776,
+      "median": 380234.0,
+      "min": 380231.0,
+      "max": 380250.0,
+      "samples": [
+       380234.0,
+       380235.0,
+       380231.0,
+       380236.0,
+       380235.0,
+       380236.0,
+       380237.0,
+       380234.0,
+       380235.0,
+       380233.0,
+       380233.0,
+       380235.0,
+       380235.0,
+       380234.0,
+       380234.0,
+       380233.0,
+       380234.0,
+       380236.0,
+       380235.0,
+       380233.0,
+       380232.0,
+       380236.0,
+       380233.0,
+       380234.0,
+       380235.0,
+       380235.0,
+       380232.0,
+       380234.0,
+       380233.0,
+       380233.0,
+       380235.0,
+       380234.0,
+       380234.0,
+       380234.0,
+       380233.0,
+       380234.0,
+       380234.0,
+       380234.0,
+       380235.0,
+       380234.0,
+       380233.0,
+       380232.0,
+       380237.0,
+       380234.0,
+       380233.0,
+       380233.0,
+       380235.0,
+       380233.0,
+       380233.0,
+       380234.0,
+       380250.0,
+       380233.0,
+       380233.0,
+       380235.0,
+       380234.0,
+       380235.0,
+       380235.0,
+       380235.0,
+       380234.0,
+       380233.0
+      ]
+     },
+     "candidate": {
+      "n": 60,
+      "mean": 380235.3333333333,
+      "sample_sd": 6.25629626359343,
+      "median": 380234.0,
+      "min": 380231.0,
+      "max": 380263.0,
+      "samples": [
+       380233.0,
+       380234.0,
+       380236.0,
+       380233.0,
+       380234.0,
+       380233.0,
+       380233.0,
+       380260.0,
+       380235.0,
+       380233.0,
+       380234.0,
+       380235.0,
+       380233.0,
+       380231.0,
+       380233.0,
+       380233.0,
+       380236.0,
+       380232.0,
+       380234.0,
+       380233.0,
+       380234.0,
+       380234.0,
+       380237.0,
+       380233.0,
+       380234.0,
+       380234.0,
+       380235.0,
+       380236.0,
+       380233.0,
+       380235.0,
+       380236.0,
+       380234.0,
+       380233.0,
+       380232.0,
+       380236.0,
+       380234.0,
+       380263.0,
+       380233.0,
+       380233.0,
+       380236.0,
+       380235.0,
+       380235.0,
+       380234.0,
+       380232.0,
+       380234.0,
+       380235.0,
+       380233.0,
+       380262.0,
+       380233.0,
+       380235.0,
+       380232.0,
+       380235.0,
+       380238.0,
+       380234.0,
+       380233.0,
+       380234.0,
+       380231.0,
+       380233.0,
+       380236.0,
+       380233.0
+      ]
+     },
+     "paired_difference_baseline_minus_candidate_mean": -1.0,
+     "paired_sd": 6.986670116874984,
+     "paired_se": 0.9019752336033946,
+     "t": -1.1086778913041726,
+     "change_percent": -0.00026299571404651346
+    }
+   },
+   "help": {
+    "task_clock_ms": {
+     "samples": 60,
+     "baseline": {
+      "n": 60,
+      "mean": 0.37866666666666665,
+      "sample_sd": 0.01599434928465513,
+      "median": 0.38,
+      "min": 0.35,
+      "max": 0.44,
+      "samples": [
+       0.37,
+       0.36,
+       0.38,
+       0.36,
+       0.38,
+       0.37,
+       0.39,
+       0.4,
+       0.39,
+       0.36,
+       0.39,
+       0.37,
+       0.38,
+       0.38,
+       0.38,
+       0.38,
+       0.37,
+       0.36,
+       0.38,
+       0.44,
+       0.38,
+       0.39,
+       0.37,
+       0.37,
+       0.38,
+       0.38,
+       0.38,
+       0.37,
+       0.37,
+       0.38,
+       0.41,
+       0.41,
+       0.38,
+       0.38,
+       0.37,
+       0.35,
+       0.39,
+       0.36,
+       0.36,
+       0.37,
+       0.37,
+       0.38,
+       0.38,
+       0.38,
+       0.38,
+       0.37,
+       0.39,
+       0.38,
+       0.43,
+       0.38,
+       0.39,
+       0.39,
+       0.38,
+       0.37,
+       0.35,
+       0.38,
+       0.37,
+       0.37,
+       0.36,
+       0.38
+      ]
+     },
+     "candidate": {
+      "n": 60,
+      "mean": 0.3506666666666666,
+      "sample_sd": 0.01527895047716353,
+      "median": 0.35,
+      "min": 0.33,
+      "max": 0.43,
+      "samples": [
+       0.35,
+       0.34,
+       0.35,
+       0.34,
+       0.33,
+       0.35,
+       0.36,
+       0.35,
+       0.34,
+       0.35,
+       0.34,
+       0.34,
+       0.34,
+       0.35,
+       0.35,
+       0.34,
+       0.34,
+       0.35,
+       0.36,
+       0.35,
+       0.4,
+       0.34,
+       0.35,
+       0.34,
+       0.35,
+       0.38,
+       0.35,
+       0.43,
+       0.35,
+       0.35,
+       0.36,
+       0.34,
+       0.36,
+       0.35,
+       0.34,
+       0.35,
+       0.36,
+       0.33,
+       0.36,
+       0.36,
+       0.36,
+       0.35,
+       0.35,
+       0.37,
+       0.34,
+       0.35,
+       0.35,
+       0.35,
+       0.35,
+       0.35,
+       0.34,
+       0.35,
+       0.35,
+       0.35,
+       0.34,
+       0.33,
+       0.34,
+       0.35,
+       0.35,
+       0.35
+      ]
+     },
+     "paired_difference_baseline_minus_candidate_mean": 0.028000000000000004,
+     "paired_sd": 0.02192436922927761,
+     "paired_se": 0.002830423896703151,
+     "t": 9.892511165064047,
+     "change_percent": 7.3943661971831
+    },
+    "cycles": {
+     "samples": 60,
+     "baseline": {
+      "n": 60,
+      "mean": 569119.5833333334,
+      "sample_sd": 8817.04670816452,
+      "median": 567385.5,
+      "min": 561165.0,
+      "max": 627392.0,
+      "samples": [
+       572549.0,
+       566170.0,
+       563774.0,
+       562342.0,
+       562792.0,
+       562409.0,
+       564060.0,
+       569339.0,
+       563293.0,
+       567763.0,
+       569861.0,
+       566313.0,
+       566360.0,
+       569175.0,
+       568850.0,
+       566545.0,
+       567095.0,
+       565641.0,
+       570768.0,
+       567177.0,
+       564709.0,
+       573979.0,
+       564230.0,
+       568617.0,
+       564411.0,
+       576278.0,
+       571011.0,
+       572177.0,
+       571517.0,
+       573232.0,
+       578007.0,
+       573616.0,
+       627392.0,
+       575930.0,
+       569111.0,
+       575465.0,
+       568767.0,
+       567960.0,
+       570695.0,
+       574010.0,
+       574798.0,
+       579275.0,
+       573327.0,
+       564551.0,
+       567594.0,
+       565073.0,
+       563508.0,
+       561165.0,
+       565145.0,
+       568487.0,
+       563493.0,
+       566491.0,
+       565976.0,
+       566260.0,
+       564658.0,
+       569901.0,
+       562707.0,
+       563340.0,
+       565863.0,
+       562173.0
+      ]
+     },
+     "candidate": {
+      "n": 60,
+      "mean": 447227.3333333333,
+      "sample_sd": 8063.8724235491745,
+      "median": 446235.0,
+      "min": 439340.0,
+      "max": 501564.0,
+      "samples": [
+       450064.0,
+       447348.0,
+       442251.0,
+       445918.0,
+       444482.0,
+       443731.0,
+       455568.0,
+       443692.0,
+       446513.0,
+       443549.0,
+       443057.0,
+       446166.0,
+       442001.0,
+       440577.0,
+       448596.0,
+       447400.0,
+       447740.0,
+       445143.0,
+       447462.0,
+       442697.0,
+       454019.0,
+       453916.0,
+       442461.0,
+       446812.0,
+       445549.0,
+       458430.0,
+       448693.0,
+       501564.0,
+       444997.0,
+       447388.0,
+       449223.0,
+       451090.0,
+       445691.0,
+       449610.0,
+       447328.0,
+       447301.0,
+       450208.0,
+       443450.0,
+       446311.0,
+       448560.0,
+       446654.0,
+       443474.0,
+       450684.0,
+       450218.0,
+       447451.0,
+       445691.0,
+       446304.0,
+       440289.0,
+       442851.0,
+       443104.0,
+       442587.0,
+       444971.0,
+       442920.0,
+       439340.0,
+       444234.0,
+       440340.0,
+       442724.0,
+       445642.0,
+       449082.0,
+       448524.0
+      ]
+     },
+     "paired_difference_baseline_minus_candidate_mean": 121892.25,
+     "paired_sd": 11255.60226253455,
+     "paired_se": 1453.0920038110278,
+     "t": 83.88474348514265,
+     "change_percent": 21.417686821823473
+    },
+    "instructions": {
+     "samples": 60,
+     "baseline": {
+      "n": 60,
+      "mean": 599200.3,
+      "sample_sd": 3.6233704695106783,
+      "median": 599200.0,
+      "min": 599198.0,
+      "max": 599226.0,
+      "samples": [
+       599199.0,
+       599201.0,
+       599201.0,
+       599199.0,
+       599200.0,
+       599199.0,
+       599201.0,
+       599200.0,
+       599201.0,
+       599199.0,
+       599202.0,
+       599198.0,
+       599198.0,
+       599200.0,
+       599199.0,
+       599198.0,
+       599198.0,
+       599200.0,
+       599198.0,
+       599199.0,
+       599198.0,
+       599199.0,
+       599198.0,
+       599201.0,
+       599201.0,
+       599201.0,
+       599200.0,
+       599202.0,
+       599200.0,
+       599198.0,
+       599200.0,
+       599201.0,
+       599202.0,
+       599199.0,
+       599198.0,
+       599198.0,
+       599203.0,
+       599199.0,
+       599200.0,
+       599202.0,
+       599226.0,
+       599199.0,
+       599200.0,
+       599200.0,
+       599200.0,
+       599198.0,
+       599201.0,
+       599202.0,
+       599201.0,
+       599199.0,
+       599201.0,
+       599201.0,
+       599201.0,
+       599198.0,
+       599201.0,
+       599200.0,
+       599199.0,
+       599200.0,
+       599200.0,
+       599201.0
+      ]
+     },
+     "candidate": {
+      "n": 60,
+      "mean": 382118.4166666667,
+      "sample_sd": 4.068446864222961,
+      "median": 382118.0,
+      "min": 382114.0,
+      "max": 382133.0,
+      "samples": [
+       382119.0,
+       382133.0,
+       382118.0,
+       382119.0,
+       382119.0,
+       382133.0,
+       382116.0,
+       382117.0,
+       382116.0,
+       382117.0,
+       382117.0,
+       382119.0,
+       382117.0,
+       382133.0,
+       382118.0,
+       382116.0,
+       382119.0,
+       382117.0,
+       382120.0,
+       382118.0,
+       382118.0,
+       382116.0,
+       382116.0,
+       382118.0,
+       382119.0,
+       382117.0,
+       382118.0,
+       382119.0,
+       382116.0,
+       382117.0,
+       382119.0,
+       382117.0,
+       382116.0,
+       382116.0,
+       382117.0,
+       382116.0,
+       382118.0,
+       382132.0,
+       382117.0,
+       382118.0,
+       382115.0,
+       382117.0,
+       382118.0,
+       382118.0,
+       382118.0,
+       382117.0,
+       382118.0,
+       382114.0,
+       382118.0,
+       382120.0,
+       382114.0,
+       382117.0,
+       382118.0,
+       382116.0,
+       382116.0,
+       382118.0,
+       382119.0,
+       382117.0,
+       382118.0,
+       382118.0
+      ]
+     },
+     "paired_difference_baseline_minus_candidate_mean": 217081.88333333333,
+     "paired_sd": 5.769856405306211,
+     "paired_se": 0.7448852589253049,
+     "t": 291429.9628462667,
+     "change_percent": 36.228600575355735
+    }
+   },
+   "report1": {
+    "task_clock_ms": {
+     "samples": 60,
+     "baseline": {
+      "n": 60,
+      "mean": 0.442,
+      "sample_sd": 0.010544498123569756,
+      "median": 0.44,
+      "min": 0.42,
+      "max": 0.48,
+      "samples": [
+       0.47,
+       0.45,
+       0.45,
+       0.45,
+       0.44,
+       0.47,
+       0.44,
+       0.44,
+       0.45,
+       0.43,
+       0.43,
+       0.45,
+       0.44,
+       0.44,
+       0.45,
+       0.43,
+       0.44,
+       0.44,
+       0.43,
+       0.43,
+       0.44,
+       0.43,
+       0.44,
+       0.43,
+       0.45,
+       0.44,
+       0.44,
+       0.45,
+       0.45,
+       0.42,
+       0.45,
+       0.44,
+       0.45,
+       0.48,
+       0.45,
+       0.44,
+       0.43,
+       0.44,
+       0.44,
+       0.44,
+       0.44,
+       0.44,
+       0.44,
+       0.44,
+       0.44,
+       0.43,
+       0.45,
+       0.44,
+       0.43,
+       0.43,
+       0.44,
+       0.44,
+       0.45,
+       0.43,
+       0.45,
+       0.44,
+       0.44,
+       0.45,
+       0.45,
+       0.43
+      ]
+     },
+     "candidate": {
+      "n": 60,
+      "mean": 0.44766666666666666,
+      "sample_sd": 0.018899077788160402,
+      "median": 0.44,
+      "min": 0.43,
+      "max": 0.51,
+      "samples": [
+       0.47,
+       0.45,
+       0.45,
+       0.45,
+       0.44,
+       0.43,
+       0.44,
+       0.46,
+       0.45,
+       0.45,
+       0.44,
+       0.44,
+       0.45,
+       0.43,
+       0.45,
+       0.51,
+       0.44,
+       0.44,
+       0.43,
+       0.45,
+       0.45,
+       0.49,
+       0.44,
+       0.44,
+       0.44,
+       0.44,
+       0.43,
+       0.45,
+       0.48,
+       0.43,
+       0.44,
+       0.44,
+       0.45,
+       0.44,
+       0.45,
+       0.43,
+       0.44,
+       0.44,
+       0.44,
+       0.44,
+       0.45,
+       0.44,
+       0.43,
+       0.43,
+       0.43,
+       0.43,
+       0.45,
+       0.43,
+       0.46,
+       0.44,
+       0.44,
+       0.44,
+       0.51,
+       0.45,
+       0.45,
+       0.49,
+       0.45,
+       0.44,
+       0.5,
+       0.43
+      ]
+     },
+     "paired_difference_baseline_minus_candidate_mean": -0.005666666666666668,
+     "paired_sd": 0.020696897881588534,
+     "paired_se": 0.002671958027118265,
+     "t": -2.120791797309117,
+     "change_percent": -1.2820512820512822
+    },
+    "cycles": {
+     "samples": 60,
+     "baseline": {
+      "n": 60,
+      "mean": 878218.25,
+      "sample_sd": 14618.259908995638,
+      "median": 875526.5,
+      "min": 865862.0,
+      "max": 974215.0,
+      "samples": [
+       974215.0,
+       922148.0,
+       891968.0,
+       884761.0,
+       874104.0,
+       885381.0,
+       880804.0,
+       877070.0,
+       875410.0,
+       876122.0,
+       874230.0,
+       875286.0,
+       874812.0,
+       871347.0,
+       874789.0,
+       874835.0,
+       871890.0,
+       878215.0,
+       878664.0,
+       872351.0,
+       872970.0,
+       874929.0,
+       875681.0,
+       872930.0,
+       867702.0,
+       880799.0,
+       872011.0,
+       871995.0,
+       879726.0,
+       872990.0,
+       871997.0,
+       878106.0,
+       871415.0,
+       885748.0,
+       877134.0,
+       875650.0,
+       874937.0,
+       865862.0,
+       870948.0,
+       875392.0,
+       872315.0,
+       879890.0,
+       877679.0,
+       876216.0,
+       879875.0,
+       874170.0,
+       875643.0,
+       872666.0,
+       869934.0,
+       872243.0,
+       877753.0,
+       881313.0,
+       876968.0,
+       876183.0,
+       878143.0,
+       871734.0,
+       876733.0,
+       875908.0,
+       876677.0,
+       873728.0
+      ]
+     },
+     "candidate": {
+      "n": 60,
+      "mean": 879781.9666666667,
+      "sample_sd": 12258.60965512958,
+      "median": 877251.5,
+      "min": 867536.0,
+      "max": 964159.0,
+      "samples": [
+       964159.0,
+       899108.0,
+       895165.0,
+       882779.0,
+       882807.0,
+       876335.0,
+       879891.0,
+       880974.0,
+       875356.0,
+       883382.0,
+       875923.0,
+       877037.0,
+       876324.0,
+       872559.0,
+       875023.0,
+       889390.0,
+       881615.0,
+       883147.0,
+       878960.0,
+       881930.0,
+       874214.0,
+       877623.0,
+       873361.0,
+       867536.0,
+       876481.0,
+       869510.0,
+       876812.0,
+       877682.0,
+       880052.0,
+       875639.0,
+       882543.0,
+       873017.0,
+       872313.0,
+       875130.0,
+       874798.0,
+       872415.0,
+       879112.0,
+       873865.0,
+       875364.0,
+       880252.0,
+       879793.0,
+       882181.0,
+       874197.0,
+       876549.0,
+       878970.0,
+       875075.0,
+       876709.0,
+       873942.0,
+       876765.0,
+       879075.0,
+       878405.0,
+       877873.0,
+       881007.0,
+       877466.0,
+       884160.0,
+       876182.0,
+       881556.0,
+       876346.0,
+       876789.0,
+       884295.0
+      ]
+     },
+     "paired_difference_baseline_minus_candidate_mean": -1563.7166666666667,
+     "paired_sd": 6178.242828166056,
+     "paired_se": 797.6077194104182,
+     "t": -1.9605084411953118,
+     "change_percent": -0.17805558773877297
+    },
+    "instructions": {
+     "samples": 60,
+     "baseline": {
+      "n": 60,
+      "mean": 1255766.25,
+      "sample_sd": 8.384054680246065,
+      "median": 1255764.0,
+      "min": 1255762.0,
+      "max": 1255801.0,
+      "samples": [
+       1255766.0,
+       1255765.0,
+       1255764.0,
+       1255764.0,
+       1255765.0,
+       1255763.0,
+       1255763.0,
+       1255765.0,
+       1255764.0,
+       1255764.0,
+       1255762.0,
+       1255764.0,
+       1255763.0,
+       1255764.0,
+       1255765.0,
+       1255765.0,
+       1255763.0,
+       1255765.0,
+       1255763.0,
+       1255764.0,
+       1255762.0,
+       1255781.0,
+       1255801.0,
+       1255764.0,
+       1255764.0,
+       1255765.0,
+       1255764.0,
+       1255765.0,
+       1255765.0,
+       1255766.0,
+       1255763.0,
+       1255765.0,
+       1255763.0,
+       1255801.0,
+       1255764.0,
+       1255765.0,
+       1255763.0,
+       1255765.0,
+       1255789.0,
+       1255765.0,
+       1255763.0,
+       1255765.0,
+       1255766.0,
+       1255791.0,
+       1255765.0,
+       1255763.0,
+       1255763.0,
+       1255763.0,
+       1255763.0,
+       1255762.0,
+       1255762.0,
+       1255764.0,
+       1255763.0,
+       1255764.0,
+       1255762.0,
+       1255764.0,
+       1255763.0,
+       1255764.0,
+       1255762.0,
+       1255762.0
+      ]
+     },
+     "candidate": {
+      "n": 60,
+      "mean": 1255371.0,
+      "sample_sd": 9.355502323703071,
+      "median": 1255368.0,
+      "min": 1255366.0,
+      "max": 1255404.0,
+      "samples": [
+       1255370.0,
+       1255369.0,
+       1255366.0,
+       1255367.0,
+       1255367.0,
+       1255367.0,
+       1255384.0,
+       1255396.0,
+       1255369.0,
+       1255386.0,
+       1255383.0,
+       1255366.0,
+       1255368.0,
+       1255368.0,
+       1255367.0,
+       1255369.0,
+       1255367.0,
+       1255368.0,
+       1255368.0,
+       1255369.0,
+       1255367.0,
+       1255367.0,
+       1255366.0,
+       1255367.0,
+       1255367.0,
+       1255403.0,
+       1255404.0,
+       1255368.0,
+       1255368.0,
+       1255369.0,
+       1255370.0,
+       1255372.0,
+       1255367.0,
+       1255367.0,
+       1255368.0,
+       1255367.0,
+       1255368.0,
+       1255368.0,
+       1255368.0,
+       1255367.0,
+       1255367.0,
+       1255368.0,
+       1255366.0,
+       1255366.0,
+       1255367.0,
+       1255367.0,
+       1255368.0,
+       1255368.0,
+       1255368.0,
+       1255366.0,
+       1255368.0,
+       1255367.0,
+       1255368.0,
+       1255368.0,
+       1255367.0,
+       1255367.0,
+       1255383.0,
+       1255367.0,
+       1255404.0,
+       1255368.0
+      ]
+     },
+     "paired_difference_baseline_minus_candidate_mean": 395.25,
+     "paired_sd": 13.40202994996135,
+     "paired_se": 1.7301946267191108,
+     "t": 228.44250808332154,
+     "change_percent": 0.031474806716616247
+    }
+   },
+   "report2": {
+    "task_clock_ms": {
+     "samples": 60,
+     "baseline": {
+      "n": 60,
+      "mean": 0.503,
+      "sample_sd": 0.014763675074144493,
+      "median": 0.5,
+      "min": 0.48,
+      "max": 0.57,
+      "samples": [
+       0.48,
+       0.49,
+       0.5,
+       0.48,
+       0.51,
+       0.51,
+       0.49,
+       0.54,
+       0.51,
+       0.5,
+       0.54,
+       0.5,
+       0.52,
+       0.5,
+       0.5,
+       0.5,
+       0.5,
+       0.51,
+       0.5,
+       0.48,
+       0.49,
+       0.5,
+       0.49,
+       0.5,
+       0.5,
+       0.5,
+       0.52,
+       0.5,
+       0.5,
+       0.49,
+       0.5,
+       0.5,
+       0.49,
+       0.49,
+       0.5,
+       0.51,
+       0.5,
+       0.5,
+       0.51,
+       0.51,
+       0.51,
+       0.53,
+       0.51,
+       0.5,
+       0.57,
+       0.51,
+       0.51,
+       0.51,
+       0.5,
+       0.5,
+       0.5,
+       0.49,
+       0.5,
+       0.49,
+       0.5,
+       0.51,
+       0.49,
+       0.49,
+       0.5,
+       0.5
+      ]
+     },
+     "candidate": {
+      "n": 60,
+      "mean": 0.5046666666666667,
+      "sample_sd": 0.014551680742422116,
+      "median": 0.5,
+      "min": 0.48,
+      "max": 0.57,
+      "samples": [
+       0.5,
+       0.5,
+       0.49,
+       0.49,
+       0.49,
+       0.51,
+       0.51,
+       0.5,
+       0.5,
+       0.49,
+       0.5,
+       0.5,
+       0.5,
+       0.5,
+       0.54,
+       0.52,
+       0.5,
+       0.51,
+       0.51,
+       0.5,
+       0.5,
+       0.5,
+       0.5,
+       0.48,
+       0.5,
+       0.51,
+       0.5,
+       0.5,
+       0.5,
+       0.5,
+       0.49,
+       0.5,
+       0.5,
+       0.49,
+       0.57,
+       0.5,
+       0.5,
+       0.5,
+       0.51,
+       0.51,
+       0.51,
+       0.5,
+       0.51,
+       0.51,
+       0.51,
+       0.52,
+       0.52,
+       0.51,
+       0.51,
+       0.56,
+       0.5,
+       0.5,
+       0.5,
+       0.5,
+       0.5,
+       0.51,
+       0.5,
+       0.49,
+       0.5,
+       0.5
+      ]
+     },
+     "paired_difference_baseline_minus_candidate_mean": -0.001666666666666668,
+     "paired_sd": 0.019672459168022547,
+     "paired_se": 0.0025397035578898913,
+     "t": -0.6562445689730085,
+     "change_percent": -0.331345261762757
+    },
+    "cycles": {
+     "samples": 60,
+     "baseline": {
+      "n": 60,
+      "mean": 1169388.6666666667,
+      "sample_sd": 4577.537798182044,
+      "median": 1169424.0,
+      "min": 1159495.0,
+      "max": 1180043.0,
+      "samples": [
+       1168929.0,
+       1171130.0,
+       1167084.0,
+       1164753.0,
+       1168202.0,
+       1169055.0,
+       1161834.0,
+       1167338.0,
+       1171972.0,
+       1162265.0,
+       1170645.0,
+       1166592.0,
+       1174426.0,
+       1174038.0,
+       1173393.0,
+       1174611.0,
+       1170185.0,
+       1171159.0,
+       1175613.0,
+       1168587.0,
+       1170128.0,
+       1165808.0,
+       1164595.0,
+       1171149.0,
+       1172240.0,
+       1161054.0,
+       1178463.0,
+       1167531.0,
+       1166703.0,
+       1165397.0,
+       1169793.0,
+       1170662.0,
+       1169985.0,
+       1164151.0,
+       1169844.0,
+       1176043.0,
+       1173589.0,
+       1173862.0,
+       1166698.0,
+       1165067.0,
+       1164617.0,
+       1168756.0,
+       1176216.0,
+       1171945.0,
+       1173242.0,
+       1180043.0,
+       1165308.0,
+       1168991.0,
+       1166415.0,
+       1171875.0,
+       1178294.0,
+       1172303.0,
+       1173809.0,
+       1167417.0,
+       1162665.0,
+       1167865.0,
+       1159495.0,
+       1167608.0,
+       1160489.0,
+       1171394.0
+      ]
+     },
+     "candidate": {
+      "n": 60,
+      "mean": 1174017.2166666666,
+      "sample_sd": 3614.6089414648322,
+      "median": 1173666.5,
+      "min": 1167643.0,
+      "max": 1182946.0,
+      "samples": [
+       1179298.0,
+       1168572.0,
+       1173768.0,
+       1168250.0,
+       1176065.0,
+       1171418.0,
+       1174149.0,
+       1176687.0,
+       1172588.0,
+       1173198.0,
+       1177473.0,
+       1174302.0,
+       1175883.0,
+       1173163.0,
+       1181708.0,
+       1175781.0,
+       1173388.0,
+       1181286.0,
+       1174095.0,
+       1171600.0,
+       1182777.0,
+       1171472.0,
+       1170133.0,
+       1172424.0,
+       1173919.0,
+       1174023.0,
+       1168214.0,
+       1171285.0,
+       1176709.0,
+       1170734.0,
+       1176318.0,
+       1178854.0,
+       1174228.0,
+       1177938.0,
+       1167643.0,
+       1170770.0,
+       1170433.0,
+       1174062.0,
+       1174322.0,
+       1170469.0,
+       1173213.0,
+       1174711.0,
+       1173075.0,
+       1179959.0,
+       1171359.0,
+       1175907.0,
+       1175357.0,
+       1172607.0,
+       1172154.0,
+       1182946.0,
+       1172238.0,
+       1173565.0,
+       1171948.0,
+       1175636.0,
+       1177333.0,
+       1178277.0,
+       1173125.0,
+       1168990.0,
+       1168709.0,
+       1170525.0
+      ]
+     },
+     "paired_difference_baseline_minus_candidate_mean": -4628.55,
+     "paired_sd": 5628.257831496049,
+     "paired_se": 726.6049616515222,
+     "t": -6.370105138670716,
+     "change_percent": -0.3958093773213696
+    },
+    "instructions": {
+     "samples": 60,
+     "baseline": {
+      "n": 60,
+      "mean": 2128476.533333333,
+      "sample_sd": 14.01508469007792,
+      "median": 2128473.0,
+      "min": 2128470.0,
+      "max": 2128546.0,
+      "samples": [
+       2128474.0,
+       2128472.0,
+       2128474.0,
+       2128472.0,
+       2128472.0,
+       2128472.0,
+       2128472.0,
+       2128472.0,
+       2128472.0,
+       2128473.0,
+       2128470.0,
+       2128472.0,
+       2128473.0,
+       2128473.0,
+       2128476.0,
+       2128474.0,
+       2128473.0,
+       2128473.0,
+       2128546.0,
+       2128474.0,
+       2128501.0,
+       2128472.0,
+       2128472.0,
+       2128488.0,
+       2128472.0,
+       2128493.0,
+       2128474.0,
+       2128474.0,
+       2128472.0,
+       2128474.0,
+       2128472.0,
+       2128472.0,
+       2128472.0,
+       2128471.0,
+       2128487.0,
+       2128473.0,
+       2128546.0,
+       2128473.0,
+       2128472.0,
+       2128473.0,
+       2128473.0,
+       2128474.0,
+       2128474.0,
+       2128476.0,
+       2128474.0,
+       2128473.0,
+       2128472.0,
+       2128473.0,
+       2128474.0,
+       2128475.0,
+       2128472.0,
+       2128472.0,
+       2128472.0,
+       2128473.0,
+       2128471.0,
+       2128472.0,
+       2128472.0,
+       2128474.0,
+       2128472.0,
+       2128472.0
+      ]
+     },
+     "candidate": {
+      "n": 60,
+      "mean": 2128475.8833333333,
+      "sample_sd": 13.851624963313647,
+      "median": 2128472.0,
+      "min": 2128469.0,
+      "max": 2128544.0,
+      "samples": [
+       2128474.0,
+       2128544.0,
+       2128471.0,
+       2128473.0,
+       2128474.0,
+       2128473.0,
+       2128472.0,
+       2128472.0,
+       2128472.0,
+       2128471.0,
+       2128471.0,
+       2128472.0,
+       2128473.0,
+       2128472.0,
+       2128473.0,
+       2128476.0,
+       2128473.0,
+       2128473.0,
+       2128473.0,
+       2128473.0,
+       2128470.0,
+       2128471.0,
+       2128471.0,
+       2128471.0,
+       2128472.0,
+       2128499.0,
+       2128489.0,
+       2128475.0,
+       2128472.0,
+       2128473.0,
+       2128471.0,
+       2128472.0,
+       2128471.0,
+       2128469.0,
+       2128472.0,
+       2128472.0,
+       2128472.0,
+       2128472.0,
+       2128471.0,
+       2128471.0,
+       2128475.0,
+       2128472.0,
+       2128474.0,
+       2128472.0,
+       2128472.0,
+       2128475.0,
+       2128472.0,
+       2128499.0,
+       2128476.0,
+       2128473.0,
+       2128471.0,
+       2128473.0,
+       2128472.0,
+       2128472.0,
+       2128472.0,
+       2128544.0,
+       2128473.0,
+       2128471.0,
+       2128473.0,
+       2128471.0
+      ]
+     },
+     "paired_difference_baseline_minus_candidate_mean": 0.65,
+     "paired_sd": 20.028644741207316,
+     "paired_se": 2.585686917660023,
+     "t": 0.2513838761996106,
+     "change_percent": 3.053827419849716e-05
+    }
+   }
+  },
+  "change_percent_definition": "baseline minus candidate divided by baseline; positive values are reductions."
+ },
+ "end_to_end": {
+  "method": "os.posix_spawn + os.wait4 with time.monotonic_ns wall and ru_utime+ru_stime CPU",
+  "note": "50 alternating baseline/candidate samples per workload; wall time includes spawn, exec, and wait overhead for the hyperfart process; CPU is wait4 rusage of the hyperfart child process itself, not of any benchmarked command (these workloads execute no spawned child).",
+  "loadavg_before": "1.17 1.53 1.32 2/3035 20778",
+  "workloads": {
+   "version": {
+    "wall_seconds": {
+     "baseline": {
+      "n": 50,
+      "mean": 0.00040935689999999997,
+      "sample_sd": 8.149813633708668e-05,
+      "median": 0.00039059,
+      "min": 0.000334771,
+      "max": 0.000826241,
+      "samples": [
+       0.00048866,
+       0.00039107,
+       0.00045263,
+       0.00037081,
+       0.000407161,
+       0.00039418,
+       0.00040902,
+       0.0003648,
+       0.00035373,
+       0.00034815,
+       0.00036168,
+       0.00041701,
+       0.00048082,
+       0.00036112,
+       0.00041689,
+       0.00039913,
+       0.000388501,
+       0.000370181,
+       0.00042847,
+       0.000698951,
+       0.00042513,
+       0.000429261,
+       0.00038111,
+       0.00041575,
+       0.000408491,
+       0.00042309,
+       0.000826241,
+       0.00040234,
+       0.000387871,
+       0.00039011,
+       0.000378301,
+       0.00035845,
+       0.00034002,
+       0.00040128,
+       0.00036905,
+       0.000354611,
+       0.00038086,
+       0.000334771,
+       0.00037664,
+       0.000443871,
+       0.00038599,
+       0.00034095,
+       0.000367991,
+       0.00038692,
+       0.00037522,
+       0.00042136,
+       0.00046214,
+       0.000415001,
+       0.00038852,
+       0.000393541
+      ]
+     },
+     "candidate": {
+      "n": 50,
+      "mean": 0.00039818974,
+      "sample_sd": 3.538916481925633e-05,
+      "median": 0.000395465,
+      "min": 0.000340351,
+      "max": 0.00049357,
+      "samples": [
+       0.00045078,
+       0.000340351,
+       0.00037439,
+       0.00040416,
+       0.00041736,
+       0.00038095,
+       0.000374251,
+       0.00036612,
+       0.000346161,
+       0.00034937,
+       0.000360291,
+       0.00040748,
+       0.00046705,
+       0.000453541,
+       0.00037453,
+       0.00034517,
+       0.0004448,
+       0.0004662,
+       0.00038746,
+       0.0003971,
+       0.00039333,
+       0.00042049,
+       0.00043152,
+       0.00038441,
+       0.00042624,
+       0.00049357,
+       0.00040093,
+       0.00039945,
+       0.00042399,
+       0.00039918,
+       0.00042678,
+       0.00037819,
+       0.000406881,
+       0.00042092,
+       0.0004013,
+       0.00038844,
+       0.00035495,
+       0.00041572,
+       0.00041496,
+       0.0003805,
+       0.0003665,
+       0.00034545,
+       0.00036157,
+       0.00036253,
+       0.00042866,
+       0.000442231,
+       0.00036589,
+       0.00039383,
+       0.00039053,
+       0.00038303
+      ]
+     },
+     "change_percent": -2.72797649190718
+    },
+    "cpu_seconds": {
+     "baseline": {
+      "n": 50,
+      "mean": 0.0003276,
+      "sample_sd": 2.6711611783672518e-05,
+      "median": 0.000328,
+      "min": 0.000281,
+      "max": 0.000399,
+      "samples": [
+       0.000361,
+       0.000308,
+       0.000376,
+       0.000317,
+       0.00034199999999999996,
+       0.00033,
+       0.000334,
+       0.00031,
+       0.000297,
+       0.000292,
+       0.000308,
+       0.000359,
+       0.000399,
+       0.000288,
+       0.000359,
+       0.000341,
+       0.00033299999999999996,
+       0.000292,
+       0.000363,
+       0.00036199999999999996,
+       0.00033999999999999997,
+       0.000359,
+       0.000329,
+       0.00035299999999999996,
+       0.000332,
+       0.00033099999999999997,
+       0.000327,
+       0.000328,
+       0.000328,
+       0.000328,
+       0.00031499999999999996,
+       0.000303,
+       0.000281,
+       0.000332,
+       0.00029099999999999997,
+       0.000294,
+       0.000325,
+       0.000281,
+       0.000321,
+       0.000352,
+       0.000325,
+       0.000286,
+       0.000309,
+       0.000328,
+       0.00031,
+       0.000345,
+       0.000377,
+       0.00033,
+       0.000318,
+       0.00033099999999999997
+      ]
+     },
+     "candidate": {
+      "n": 50,
+      "mean": 0.00032826000000000003,
+      "sample_sd": 2.7056863778919762e-05,
+      "median": 0.0003275,
+      "min": 0.00027499999999999996,
+      "max": 0.00041,
+      "samples": [
+       0.000367,
+       0.00027499999999999996,
+       0.000314,
+       0.00033999999999999997,
+       0.000357,
+       0.000329,
+       0.000309,
+       0.000308,
+       0.000292,
+       0.000296,
+       0.000298,
+       0.000307,
+       0.000347,
+       0.000365,
+       0.000314,
+       0.00029099999999999997,
+       0.00037099999999999996,
+       0.000348,
+       0.00031499999999999996,
+       0.000332,
+       0.000328,
+       0.00036399999999999996,
+       0.00035999999999999997,
+       0.000327,
+       0.000314,
+       0.00041,
+       0.000336,
+       0.000314,
+       0.00037,
+       0.000332,
+       0.000356,
+       0.000317,
+       0.000338,
+       0.00035299999999999996,
+       0.000305,
+       0.000329,
+       0.000301,
+       0.000348,
+       0.000332,
+       0.00031,
+       0.000303,
+       0.000287,
+       0.000306,
+       0.000305,
+       0.00035099999999999997,
+       0.00035999999999999997,
+       0.00031099999999999997,
+       0.00033,
+       0.00032399999999999996,
+       0.000317
+      ]
+     },
+     "change_percent": 0.201465201465213
+    }
+   },
+   "help": {
+    "wall_seconds": {
+     "baseline": {
+      "n": 50,
+      "mean": 0.00043228782,
+      "sample_sd": 7.556926085648524e-05,
+      "median": 0.00041779999999999996,
+      "min": 0.000377441,
+      "max": 0.00087914,
+      "samples": [
+       0.0004113,
+       0.00087914,
+       0.00042595,
+       0.0004657,
+       0.00040615,
+       0.000396391,
+       0.00042358,
+       0.00044365,
+       0.000434151,
+       0.000425131,
+       0.00043216,
+       0.00045356,
+       0.000409251,
+       0.00041513,
+       0.00045125,
+       0.00038736,
+       0.00039803,
+       0.00046705,
+       0.00043971,
+       0.00041764,
+       0.00039272,
+       0.00039987,
+       0.00041864,
+       0.00042267,
+       0.00041901,
+       0.000448171,
+       0.0004335,
+       0.00042227,
+       0.000394161,
+       0.00043191,
+       0.000396931,
+       0.00040309,
+       0.00040003,
+       0.00040753,
+       0.00039985,
+       0.00065572,
+       0.00039874,
+       0.00040722,
+       0.00042801,
+       0.00041328,
+       0.00041412,
+       0.000432571,
+       0.00040534,
+       0.00041796,
+       0.000383971,
+       0.000407511,
+       0.00045569,
+       0.00043424,
+       0.000377441,
+       0.00040994
+      ]
+     },
+     "candidate": {
+      "n": 50,
+      "mean": 0.000397369,
+      "sample_sd": 2.6146713751444937e-05,
+      "median": 0.00039612,
+      "min": 0.00034978,
+      "max": 0.00047019,
+      "samples": [
+       0.00041703,
+       0.000426671,
+       0.00039314,
+       0.000406051,
+       0.00039014,
+       0.00047019,
+       0.00038551,
+       0.000392,
+       0.00037183,
+       0.00035109,
+       0.00040903,
+       0.00039126,
+       0.00038782,
+       0.00040587,
+       0.000380171,
+       0.00039786,
+       0.00035457,
+       0.000435991,
+       0.00042392,
+       0.000403561,
+       0.000417601,
+       0.00045231,
+       0.00039031,
+       0.00039942,
+       0.00040667,
+       0.00039968,
+       0.00037626,
+       0.0003703,
+       0.00037089,
+       0.00040907,
+       0.00037406,
+       0.00040259,
+       0.00036359,
+       0.000437471,
+       0.00034978,
+       0.000404911,
+       0.000418961,
+       0.00038122,
+       0.00038053,
+       0.000364421,
+       0.00042986,
+       0.00038442,
+       0.00037623,
+       0.00044101,
+       0.00038929,
+       0.00039961,
+       0.00039548,
+       0.00036314,
+       0.0004289,
+       0.00039676
+      ]
+     },
+     "change_percent": -8.077678431929906
+    },
+    "cpu_seconds": {
+     "baseline": {
+      "n": 50,
+      "mean": 0.00035192000000000003,
+      "sample_sd": 1.8447764092160323e-05,
+      "median": 0.0003505,
+      "min": 0.000312,
+      "max": 0.00039,
+      "samples": [
+       0.00034899999999999997,
+       0.00037299999999999996,
+       0.00033,
+       0.000374,
+       0.000345,
+       0.00033,
+       0.000367,
+       0.000376,
+       0.000356,
+       0.000368,
+       0.000374,
+       0.000368,
+       0.000348,
+       0.000359,
+       0.000365,
+       0.000326,
+       0.000338,
+       0.00037299999999999996,
+       0.000359,
+       0.000359,
+       0.000328,
+       0.000332,
+       0.000312,
+       0.000329,
+       0.000345,
+       0.00036899999999999997,
+       0.00036899999999999997,
+       0.00037099999999999996,
+       0.00033999999999999997,
+       0.00037099999999999996,
+       0.000339,
+       0.000345,
+       0.000346,
+       0.00034399999999999996,
+       0.000341,
+       0.00039,
+       0.000326,
+       0.000348,
+       0.000361,
+       0.000355,
+       0.00035,
+       0.00037999999999999997,
+       0.00035099999999999997,
+       0.000355,
+       0.00033,
+       0.000323,
+       0.000377,
+       0.000366,
+       0.00031999999999999997,
+       0.000346
+      ]
+     },
+     "candidate": {
+      "n": 50,
+      "mean": 0.0003315,
+      "sample_sd": 2.2314313151620225e-05,
+      "median": 0.000329,
+      "min": 0.000296,
+      "max": 0.000396,
+      "samples": [
+       0.000343,
+       0.000366,
+       0.00031499999999999996,
+       0.000341,
+       0.000325,
+       0.000396,
+       0.000328,
+       0.000339,
+       0.000312,
+       0.000297,
+       0.00035299999999999996,
+       0.000329,
+       0.000325,
+       0.000329,
+       0.000323,
+       0.00034199999999999996,
+       0.000296,
+       0.00036899999999999997,
+       0.000346,
+       0.000346,
+       0.00031299999999999996,
+       0.00037799999999999997,
+       0.000327,
+       0.00033,
+       0.000328,
+       0.000341,
+       0.000318,
+       0.000319,
+       0.000301,
+       0.000346,
+       0.00031499999999999996,
+       0.00034399999999999996,
+       0.000308,
+       0.000338,
+       0.000296,
+       0.000335,
+       0.000347,
+       0.000303,
+       0.00031,
+       0.000306,
+       0.000361,
+       0.00032199999999999997,
+       0.000317,
+       0.000363,
+       0.000337,
+       0.000329,
+       0.00033099999999999997,
+       0.000296,
+       0.00036399999999999996,
+       0.000332
+      ]
+     },
+     "change_percent": -5.802455103432613
+    }
+   },
+   "report1": {
+    "wall_seconds": {
+     "baseline": {
+      "n": 50,
+      "mean": 0.0005084396599999999,
+      "sample_sd": 7.558349575371218e-05,
+      "median": 0.0004991305,
+      "min": 0.00043487,
+      "max": 0.00098022,
+      "samples": [
+       0.00051742,
+       0.00052906,
+       0.0004607,
+       0.00051505,
+       0.000508631,
+       0.000528381,
+       0.0004913,
+       0.000459561,
+       0.00047485,
+       0.000511261,
+       0.00047947,
+       0.00045327,
+       0.000473461,
+       0.00060203,
+       0.00052819,
+       0.00047955,
+       0.00048812,
+       0.00053245,
+       0.00050054,
+       0.00052103,
+       0.00049804,
+       0.00053019,
+       0.000467791,
+       0.00057293,
+       0.000450021,
+       0.00049583,
+       0.00052269,
+       0.0005223,
+       0.00048681,
+       0.00046857,
+       0.000520291,
+       0.000500221,
+       0.00053099,
+       0.000493741,
+       0.00045951,
+       0.000465481,
+       0.00098022,
+       0.00050754,
+       0.00050495,
+       0.00052979,
+       0.00052254,
+       0.00050659,
+       0.00055281,
+       0.00049583,
+       0.00045595,
+       0.00046359,
+       0.000483691,
+       0.000480991,
+       0.00046289,
+       0.00043487
+      ]
+     },
+     "candidate": {
+      "n": 50,
+      "mean": 0.0004954920799999999,
+      "sample_sd": 3.0563527175737436e-05,
+      "median": 0.00048734500000000003,
+      "min": 0.00044864,
+      "max": 0.00057224,
+      "samples": [
+       0.000533731,
+       0.00046626,
+       0.000483171,
+       0.00047299,
+       0.00055498,
+       0.00048297,
+       0.00054421,
+       0.00047661,
+       0.00051602,
+       0.00045927,
+       0.00047386,
+       0.00050695,
+       0.00044864,
+       0.000549231,
+       0.0005299,
+       0.000508201,
+       0.00051024,
+       0.000464981,
+       0.00051292,
+       0.000456981,
+       0.00052757,
+       0.000476581,
+       0.00051222,
+       0.00047629,
+       0.00048841,
+       0.00046893,
+       0.000509171,
+       0.00050992,
+       0.000449321,
+       0.00046356,
+       0.00052907,
+       0.00052049,
+       0.0004976,
+       0.000515,
+       0.0005111,
+       0.00046557,
+       0.00048255,
+       0.000479521,
+       0.000485501,
+       0.00057224,
+       0.000505241,
+       0.0004943,
+       0.000500561,
+       0.00055866,
+       0.000475971,
+       0.00045172,
+       0.00048005,
+       0.00048628,
+       0.0004639,
+       0.00046519
+      ]
+     },
+     "change_percent": -2.546532266975394
+    },
+    "cpu_seconds": {
+     "baseline": {
+      "n": 50,
+      "mean": 0.00042825999999999997,
+      "sample_sd": 2.812131880670911e-05,
+      "median": 0.000425,
+      "min": 0.000377,
+      "max": 0.000531,
+      "samples": [
+       0.00045,
+       0.000448,
+       0.00039999999999999996,
+       0.000406,
+       0.00043,
+       0.000472,
+       0.000435,
+       0.000404,
+       0.00041799999999999997,
+       0.00045099999999999996,
+       0.000423,
+       0.000396,
+       0.00042199999999999996,
+       0.00040699999999999997,
+       0.000457,
+       0.00041799999999999997,
+       0.000435,
+       0.00043999999999999996,
+       0.000406,
+       0.000435,
+       0.000425,
+       0.000466,
+       0.000416,
+       0.00047999999999999996,
+       0.00039799999999999997,
+       0.000421,
+       0.000432,
+       0.000441,
+       0.00041999999999999996,
+       0.00039799999999999997,
+       0.000461,
+       0.000428,
+       0.000448,
+       0.000414,
+       0.00039999999999999996,
+       0.000394,
+       0.000531,
+       0.000444,
+       0.000425,
+       0.000455,
+       0.000454,
+       0.00043799999999999997,
+       0.000464,
+       0.000405,
+       0.00039799999999999997,
+       0.00039,
+       0.000426,
+       0.00040899999999999997,
+       0.00040199999999999996,
+       0.000377
+      ]
+     },
+     "candidate": {
+      "n": 50,
+      "mean": 0.00042656,
+      "sample_sd": 2.293038266099351e-05,
+      "median": 0.00042699999999999997,
+      "min": 0.000385,
+      "max": 0.00048699999999999997,
+      "samples": [
+       0.00042899999999999997,
+       0.00040199999999999996,
+       0.000419,
+       0.00041,
+       0.000415,
+       0.000423,
+       0.00048699999999999997,
+       0.000426,
+       0.00043,
+       0.000403,
+       0.000415,
+       0.000444,
+       0.00039799999999999997,
+       0.00043799999999999997,
+       0.00043799999999999997,
+       0.000439,
+       0.000453,
+       0.000406,
+       0.000434,
+       0.000401,
+       0.000466,
+       0.000403,
+       0.00045599999999999997,
+       0.00042699999999999997,
+       0.00042899999999999997,
+       0.000412,
+       0.000443,
+       0.000443,
+       0.000388,
+       0.000404,
+       0.000452,
+       0.000455,
+       0.00044199999999999996,
+       0.000445,
+       0.000435,
+       0.00040899999999999997,
+       0.00039999999999999996,
+       0.000417,
+       0.00041999999999999996,
+       0.000464,
+       0.000434,
+       0.000428,
+       0.00041999999999999996,
+       0.00047599999999999997,
+       0.00042199999999999996,
+       0.000387,
+       0.00042699999999999997,
+       0.00042899999999999997,
+       0.000385,
+       0.00039999999999999996
+      ]
+     },
+     "change_percent": -0.3969551207210543
+    }
+   },
+   "report2": {
+    "wall_seconds": {
+     "baseline": {
+      "n": 50,
+      "mean": 0.00056440168,
+      "sample_sd": 4.644152812900039e-05,
+      "median": 0.0005581900000000001,
+      "min": 0.00052108,
+      "max": 0.00085702,
+      "samples": [
+       0.000576791,
+       0.00056381,
+       0.000549001,
+       0.000572831,
+       0.0005744,
+       0.00054017,
+       0.0005566,
+       0.00053005,
+       0.000574401,
+       0.00054937,
+       0.000562261,
+       0.000545451,
+       0.00055489,
+       0.0005383,
+       0.0005722,
+       0.00052108,
+       0.00057323,
+       0.00053593,
+       0.00052805,
+       0.000573121,
+       0.00055911,
+       0.000529901,
+       0.00054148,
+       0.00056205,
+       0.0005743,
+       0.00055215,
+       0.00056613,
+       0.00053035,
+       0.000553561,
+       0.00054033,
+       0.000616591,
+       0.000546501,
+       0.00056648,
+       0.00054094,
+       0.00055219,
+       0.00085702,
+       0.00060226,
+       0.00056572,
+       0.000576981,
+       0.00059423,
+       0.00054126,
+       0.00055727,
+       0.00056274,
+       0.00055228,
+       0.00056303,
+       0.00054316,
+       0.000574631,
+       0.000580211,
+       0.00057579,
+       0.0005495
+      ]
+     },
+     "candidate": {
+      "n": 50,
+      "mean": 0.00056075154,
+      "sample_sd": 2.9020693151407728e-05,
+      "median": 0.000555576,
+      "min": 0.00050861,
+      "max": 0.000633001,
+      "samples": [
+       0.00055468,
+       0.00052514,
+       0.00059247,
+       0.00056826,
+       0.000590761,
+       0.00056588,
+       0.000558321,
+       0.00056985,
+       0.00057815,
+       0.00054851,
+       0.00060675,
+       0.00055816,
+       0.00054319,
+       0.000564381,
+       0.000529591,
+       0.0006057,
+       0.000542841,
+       0.00052109,
+       0.000623511,
+       0.00053387,
+       0.00054171,
+       0.00054218,
+       0.00061215,
+       0.000624231,
+       0.00055013,
+       0.000561201,
+       0.000633001,
+       0.00054457,
+       0.00057185,
+       0.00054406,
+       0.0005364,
+       0.00052524,
+       0.00050861,
+       0.000583371,
+       0.000555181,
+       0.00050969,
+       0.000567451,
+       0.00054239,
+       0.0005378,
+       0.000548911,
+       0.00056272,
+       0.000556261,
+       0.00055082,
+       0.000546451,
+       0.000555971,
+       0.00060245,
+       0.00053694,
+       0.00057068,
+       0.00058221,
+       0.000551841
+      ]
+     },
+     "change_percent": -0.6467273449646695
+    },
+    "cpu_seconds": {
+     "baseline": {
+      "n": 50,
+      "mean": 0.0004927,
+      "sample_sd": 2.0940391591371925e-05,
+      "median": 0.000489,
+      "min": 0.00045799999999999997,
+      "max": 0.000574,
+      "samples": [
+       0.000513,
+       0.000507,
+       0.000488,
+       0.000502,
+       0.0004969999999999999,
+       0.000477,
+       0.000489,
+       0.000468,
+       0.00047999999999999996,
+       0.000484,
+       0.000498,
+       0.00047999999999999996,
+       0.000495,
+       0.000473,
+       0.000489,
+       0.000472,
+       0.000514,
+       0.00048499999999999997,
+       0.00045799999999999997,
+       0.000507,
+       0.000503,
+       0.00047,
+       0.00047599999999999997,
+       0.000498,
+       0.00048699999999999997,
+       0.000486,
+       0.0004919999999999999,
+       0.00046899999999999996,
+       0.00049,
+       0.000489,
+       0.000552,
+       0.00047799999999999996,
+       0.000508,
+       0.000479,
+       0.000494,
+       0.000574,
+       0.0004969999999999999,
+       0.000504,
+       0.0005099999999999999,
+       0.0005239999999999999,
+       0.00047599999999999997,
+       0.000486,
+       0.000505,
+       0.00048199999999999995,
+       0.000481,
+       0.00046699999999999997,
+       0.000499,
+       0.000511,
+       0.000509,
+       0.000463
+      ]
+     },
+     "candidate": {
+      "n": 50,
+      "mean": 0.00049012,
+      "sample_sd": 2.2002448843300167e-05,
+      "median": 0.0004875,
+      "min": 0.00045599999999999997,
+      "max": 0.000554,
+      "samples": [
+       0.0005,
+       0.000472,
+       0.00047799999999999996,
+       0.0005,
+       0.000509,
+       0.000509,
+       0.000489,
+       0.000507,
+       0.000516,
+       0.000489,
+       0.000518,
+       0.00047599999999999997,
+       0.000486,
+       0.000512,
+       0.000472,
+       0.000521,
+       0.00047799999999999996,
+       0.00046499999999999997,
+       0.0005459999999999999,
+       0.000474,
+       0.000461,
+       0.000486,
+       0.000511,
+       0.000554,
+       0.000479,
+       0.00049,
+       0.000529,
+       0.000473,
+       0.000493,
+       0.000474,
+       0.000486,
+       0.00046699999999999997,
+       0.000457,
+       0.000526,
+       0.00048699999999999997,
+       0.00045599999999999997,
+       0.000491,
+       0.000481,
+       0.00047099999999999996,
+       0.000468,
+       0.000495,
+       0.00049,
+       0.000488,
+       0.00045999999999999996,
+       0.000488,
+       0.000498,
+       0.000464,
+       0.000481,
+       0.000498,
+       0.00048699999999999997
+      ]
+     },
+     "change_percent": -0.5236452202151339
+    }
+   }
+  },
+  "change_percent_definition": "candidate minus baseline divided by baseline; negative values are reductions."
+ },
+ "output_parity": {
+  "tool": "temporary Python parity driver under /tmp (removed)",
+  "binaries": {
+   "baseline": "/tmp/hf-inc5-baseline/hyperfart-baseline",
+   "candidate": "/tmp/hf-inc5-candidate/hyperfart-candidate"
+  },
+  "cases": {
+   "version": {
+    "baseline": {
+     "exit": 0,
+     "stdout_sha256": "e77bc59261e668ff2d00161dfdb296b3411f26cc3b7a100a2d011693de6d6fa9",
+     "stdout_bytes": 16,
+     "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "stderr_bytes": 0
+    },
+    "candidate": {
+     "exit": 0,
+     "stdout_sha256": "e77bc59261e668ff2d00161dfdb296b3411f26cc3b7a100a2d011693de6d6fa9",
+     "stdout_bytes": 16,
+     "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "stderr_bytes": 0
+    },
+    "equal": true
+   },
+   "help": {
+    "baseline": {
+     "exit": 0,
+     "stdout_sha256": "9b77eb6ca3f693c78c01283cfddc20a08b0fa74154f701604df46442cbaf2d71",
+     "stdout_bytes": 9018,
+     "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "stderr_bytes": 0
+    },
+    "candidate": {
+     "exit": 0,
+     "stdout_sha256": "9b77eb6ca3f693c78c01283cfddc20a08b0fa74154f701604df46442cbaf2d71",
+     "stdout_bytes": 9018,
+     "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "stderr_bytes": 0
+    },
+    "equal": true
+   },
+   "report1": {
+    "baseline": {
+     "exit": 0,
+     "stdout_sha256": "19dbea86f4eb4d18969ae34eb4cd782f682063b3304abb31265c8d5a9d7f1816",
+     "stdout_bytes": 463,
+     "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "stderr_bytes": 0
+    },
+    "candidate": {
+     "exit": 0,
+     "stdout_sha256": "19dbea86f4eb4d18969ae34eb4cd782f682063b3304abb31265c8d5a9d7f1816",
+     "stdout_bytes": 463,
+     "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "stderr_bytes": 0
+    },
+    "equal": true
+   },
+   "report2": {
+    "baseline": {
+     "exit": 0,
+     "stdout_sha256": "0147e1ab06d9b0a40cc43eabd7e8d9709b89b567bebbc8b44a23804ed4eb3917",
+     "stdout_bytes": 1056,
+     "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "stderr_bytes": 0
+    },
+    "candidate": {
+     "exit": 0,
+     "stdout_sha256": "0147e1ab06d9b0a40cc43eabd7e8d9709b89b567bebbc8b44a23804ed4eb3917",
+     "stdout_bytes": 1056,
+     "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "stderr_bytes": 0
+    },
+    "equal": true
+   },
+   "warning_ignored": {
+    "baseline": {
+     "exit": 0,
+     "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "stdout_bytes": 0,
+     "stderr_sha256": "a96cd24e1b811980c5fd6c4c69b81d61e1034b151ada4accd1ffdfafab181365",
+     "stderr_bytes": 42
+    },
+    "candidate": {
+     "exit": 0,
+     "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "stdout_bytes": 0,
+     "stderr_sha256": "a96cd24e1b811980c5fd6c4c69b81d61e1034b151ada4accd1ffdfafab181365",
+     "stderr_bytes": 42
+    },
+    "equal": true
+   },
+   "warning_fast_shell": {
+    "baseline": {
+     "exit": 0,
+     "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "stdout_bytes": 0,
+     "stderr_sha256": "61c6e3af8b60140aff4f5164f1ae26a513fc0a6bcfab7c73f38d1e528819cd5e",
+     "stderr_bytes": 289
+    },
+    "candidate": {
+     "exit": 0,
+     "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "stdout_bytes": 0,
+     "stderr_sha256": "61c6e3af8b60140aff4f5164f1ae26a513fc0a6bcfab7c73f38d1e528819cd5e",
+     "stderr_bytes": 289
+    },
+    "equal": true
+   },
+   "diagnostic_failure": {
+    "baseline": {
+     "exit": 1,
+     "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "stdout_bytes": 0,
+     "stderr_sha256": "a298988d0342f5d5223774bd9bb7686602a88a2479d57393da8298ba80067764",
+     "stderr_bytes": 227
+    },
+    "candidate": {
+     "exit": 1,
+     "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "stdout_bytes": 0,
+     "stderr_sha256": "a298988d0342f5d5223774bd9bb7686602a88a2479d57393da8298ba80067764",
+     "stderr_bytes": 227
+    },
+    "equal": true
+   },
+   "diagnostic_unknown_option": {
+    "baseline": {
+     "exit": 2,
+     "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "stdout_bytes": 0,
+     "stderr_sha256": "279e6f8c51292b22a8ee84fe6f0ccaf58715ae606079d8e36b332527a13413c1",
+     "stderr_bytes": 174
+    },
+    "candidate": {
+     "exit": 2,
+     "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "stdout_bytes": 0,
+     "stderr_sha256": "279e6f8c51292b22a8ee84fe6f0ccaf58715ae606079d8e36b332527a13413c1",
+     "stderr_bytes": 174
+    },
+    "equal": true
+   },
+   "debug_metrics_all": {
+    "baseline": {
+     "exit": 0,
+     "stdout_sha256": "bf9a42e6c615764dd08646df499b7c0cafaf88c0e875dc79c69801eae214679a",
+     "stdout_bytes": 853,
+     "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "stderr_bytes": 0
+    },
+    "candidate": {
+     "exit": 0,
+     "stdout_sha256": "bf9a42e6c615764dd08646df499b7c0cafaf88c0e875dc79c69801eae214679a",
+     "stdout_bytes": 853,
+     "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "stderr_bytes": 0
+    },
+    "equal": true
+   }
+  },
+  "five_exports_debug_runs10_sleep0001": {
+   "exit": {
+    "baseline": 0,
+    "candidate": 0
+   },
+   "stdout_stderr_equal": true,
+   "files": {
+    "json": {
+     "mode": "parsed_equal_after_removing_top_level_start_time",
+     "baseline_sha256": "535b002ec9b5532739f5020926c88ef609d8e8934f2a850a6c003069009079f8",
+     "candidate_sha256": "535b002ec9b5532739f5020926c88ef609d8e8934f2a850a6c003069009079f8",
+     "baseline_bytes": 6712,
+     "candidate_bytes": 6712,
+     "start_time_present": false,
+     "equal": true
+    },
+    "csv": {
+     "mode": "byte_equal",
+     "baseline_sha256": "fe0788d4497ba0c5650c80453167ff42f0af0f80bafc39aa3dab5802ddfd5ec5",
+     "candidate_sha256": "fe0788d4497ba0c5650c80453167ff42f0af0f80bafc39aa3dab5802ddfd5ec5",
+     "baseline_bytes": 396,
+     "candidate_bytes": 396,
+     "equal": true
+    },
+    "markdown": {
+     "mode": "byte_equal",
+     "baseline_sha256": "1be502687a95a88d40c57fd7cb9d261204e1cb835a83ce8ab4e14a1e9efb02e4",
+     "candidate_sha256": "1be502687a95a88d40c57fd7cb9d261204e1cb835a83ce8ab4e14a1e9efb02e4",
+     "baseline_bytes": 111,
+     "candidate_bytes": 111,
+     "equal": true
+    },
+    "asciidoc": {
+     "mode": "byte_equal",
+     "baseline_sha256": "57073bf51168bfaa07d5286ffd6edf7070b6eace44d5ee113a4720af2fabf488",
+     "candidate_sha256": "57073bf51168bfaa07d5286ffd6edf7070b6eace44d5ee113a4720af2fabf488",
+     "baseline_bytes": 111,
+     "candidate_bytes": 111,
+     "equal": true
+    },
+    "orgmode": {
+     "mode": "byte_equal",
+     "baseline_sha256": "be98b41c8dda564a8388e75019249427908a68efb56ebf63cb3ce379036ca340",
+     "candidate_sha256": "be98b41c8dda564a8388e75019249427908a68efb56ebf63cb3ce379036ca340",
+     "baseline_bytes": 111,
+     "candidate_bytes": 111,
+     "equal": true
+    }
+   }
+  },
+  "all_equal": true
+ },
+ "differential": {
+  "committed_report": "/home/hakim/Projects/ai/vibe/hyperfart/bench/differential-linux-x86_64.json",
+  "committed_sha256": "8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c",
+  "probe_definitions_file": "test/differential_hyperfine.py",
+  "probe_definitions_sha256": "992eabaf67adb34502eabbf02592032191b53ae8768b7236b26cd68b9c49aaa6",
+  "reference_commit": "c5161524980522320c7d3425e714cc0965a869a5",
+  "reference_sha256": "81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf",
+  "runs": [
+   {
+    "run": 1,
+    "report": "/tmp/hf-inc5-diff-run1.json",
+    "sha256": "deaf21d0b5749d44cff73b6ecbcd9f8ee044adc1e2f371aedf9e6f9b84c2b6c6",
+    "exit_status": 0,
+    "seconds": 66.97,
+    "summary": {
+     "total_probes": 318,
+     "by_status": {
+      "diverge": 83,
+      "match": 231,
+      "unavailable": 4
+     },
+     "by_area": {
+      "cli": {
+       "diverge": 24,
+       "match": 31
+      },
+      "exits": {
+       "match": 40,
+       "diverge": 12
+      },
+      "streams": {
+       "match": 16
+      },
+      "iteration": {
+       "match": 11
+      },
+      "lifecycle": {
+       "match": 13,
+       "diverge": 2
+      },
+      "runs": {
+       "match": 7,
+       "diverge": 7
+      },
+      "metrics": {
+       "match": 30,
+       "diverge": 4,
+       "unavailable": 2
+      },
+      "exports": {
+       "diverge": 12,
+       "match": 17
+      },
+      "report": {
+       "diverge": 17,
+       "match": 3
+      },
+      "parameters": {
+       "match": 22,
+       "diverge": 1
+      },
+      "shells": {
+       "match": 7
+      },
+      "guards": {
+       "match": 9,
+       "diverge": 1
+      },
+      "failures": {
+       "match": 15,
+       "diverge": 3
+      },
+      "platform": {
+       "unavailable": 2
+      },
+      "progress": {
+       "match": 10
+      }
+     }
+    },
+    "candidate": {
+     "path": "/home/hakim/Projects/ai/vibe/hyperfart/bin/hyperfart",
+     "resolved_path": "/home/hakim/Projects/ai/vibe/hyperfart/bin/hyperfart",
+     "size_bytes": 390192,
+     "sha256": "66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba",
+     "version_command_exit": 0,
+     "version": "hyperfart 0.1.0",
+     "version_stderr": ""
+    },
+    "probe_ids_equal_committed": true,
+    "differences_vs_committed": {
+     "status": 0,
+     "candidate_effects": 0,
+     "candidate_effect_numeric_formats": 0,
+     "repeat_consistent": 0,
+     "missing_committed": 0
+    }
+   },
+   {
+    "run": 2,
+    "report": "/tmp/hf-inc5-diff-run2.json",
+    "sha256": "8c3799d6b21c378ace9077d41af943456d3b5518acd7eb8958463574e0c42214",
+    "exit_status": 0,
+    "seconds": 66.88,
+    "summary": {
+     "total_probes": 318,
+     "by_status": {
+      "diverge": 83,
+      "match": 231,
+      "unavailable": 4
+     },
+     "by_area": {
+      "cli": {
+       "diverge": 24,
+       "match": 31
+      },
+      "exits": {
+       "match": 40,
+       "diverge": 12
+      },
+      "streams": {
+       "match": 16
+      },
+      "iteration": {
+       "match": 11
+      },
+      "lifecycle": {
+       "match": 13,
+       "diverge": 2
+      },
+      "runs": {
+       "match": 7,
+       "diverge": 7
+      },
+      "metrics": {
+       "match": 30,
+       "diverge": 4,
+       "unavailable": 2
+      },
+      "exports": {
+       "diverge": 12,
+       "match": 17
+      },
+      "report": {
+       "diverge": 17,
+       "match": 3
+      },
+      "parameters": {
+       "match": 22,
+       "diverge": 1
+      },
+      "shells": {
+       "match": 7
+      },
+      "guards": {
+       "match": 9,
+       "diverge": 1
+      },
+      "failures": {
+       "match": 15,
+       "diverge": 3
+      },
+      "platform": {
+       "unavailable": 2
+      },
+      "progress": {
+       "match": 10
+      }
+     }
+    },
+    "candidate": {
+     "path": "/home/hakim/Projects/ai/vibe/hyperfart/bin/hyperfart",
+     "resolved_path": "/home/hakim/Projects/ai/vibe/hyperfart/bin/hyperfart",
+     "size_bytes": 390192,
+     "sha256": "66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba",
+     "version_command_exit": 0,
+     "version": "hyperfart 0.1.0",
+     "version_stderr": ""
+    },
+    "probe_ids_equal_committed": true,
+    "differences_vs_committed": {
+     "status": 0,
+     "candidate_effects": 0,
+     "candidate_effect_numeric_formats": 0,
+     "repeat_consistent": 0,
+     "missing_committed": 0
+    }
+   }
+  ]
+ },
+ "stripped_binary_size_delta_bytes": -16384,
+ "hypothesis_and_result": {
+  "hypothesis": "usage_text builds its help string from 341 concatenations of allocatable nl and ell variables, causing repeated copying and per-concatenation allocation; replacing nl and ell with character parameters lets the compiler fold the concatenation into one constant literal, reducing callgrind help instructions by about 58% without changing output bytes.",
+  "mechanism": "Callgrind before the change attributed 602,798 of 1,016,286 Ir (59.31%) to usage_text inclusive, including 473,304 Ir to _gfortran_concat_string (341 calls), 472,212 Ir to __memcpy_avx_unaligned_erms, 79,135 Ir to malloc, and 45,238 Ir to free. After the change usage_text inclusive fell to 9,169 Ir and _gfortran_concat_string disappeared; the help output remained 9018 bytes with identical sha256 9b77eb6ca3f693c78c01283cfddc20a08b0fa74154f701604df46442cbaf2d71.",
+  "result": "Measured help total callgrind Ir fell from 1,016,286 to 422,526 (-58.42%); perf parent instructions fell from 599,201.3 +/- 2.2 to 382,120.1 +/- 8.5 (-36.23%), cycles fell 18.78%, paired pinned instructions fell 36.23% (t=291,429.96), and paired pinned task-clock fell 7.39% (t=9.89). The candidate stripped production binary shrank from 406,576 to 390,192 bytes (-16,384 bytes). Output bytes matched across version, help, report1, report2, deterministic warnings, diagnostics, debug metrics-all console output, and five-export files (JSON equal after normalizing only top-level start_time where present; debug JSON had no start_time key and matched raw). Differential statuses, candidate effects, effect_numeric_formats, and repeat_consistent values matched the committed 318-probe report in both runs.",
+  "falsifier": "A help instruction reduction within sample variance, any help/stdout/stderr/export byte difference, any differential probe status or effect change, a material binary size increase, or a new compiler warning refutes the change.",
+  "version_startup": "The --version workload remains loader-dominated: callgrind _dl_start inclusive was 328,261 of 403,016 Ir (81.45%) before and 328,247 of 403,000 Ir (81.45%) after, with do_lookup_x 134,196 Ir (33.30%). No source-level startup reduction is claimed for --version; the 16 Ir difference is loader/code-layout noise.",
+  "report_residual": "report1 report formatting remains dominated by render_report (190,401 Ir, 14.34%), render_report_table (73,894 Ir, 5.56%), format_metric_value (66,803 Ir, 5.03%), format_fixed (59,883 Ir, 4.51%), and append_retained_report (33,828 Ir, 2.55%); report2 scales the same shares roughly two-fold (render_report 418,231 Ir, 18.58%; render_report_table 157,915 Ir, 7.02%; format_metric_value 126,797 Ir, 5.63%; format_fixed 119,525 Ir, 5.31%; append_retained_report 80,282 Ir, 3.57%). No report-formatting code changed in this increment."
+ },
+ "instrument_limits": [
+  "Callgrind measures parent user-space instructions after VEX IR on the -g -Os debug build and does not measure CPU or wall time; it cannot see child execution. All four recorded workloads here are deterministic debug-mode or startup workloads, so three repeats have zero sample SD.",
+  "perf stat --no-inherit reports parent user-space counters only and excludes child CPU; task-clock is quantized to 0.01 ms and includes scheduler and syscall time.",
+  "Perf call graphs are unavailable on this host at perf_event_paranoid = 2.",
+  "End-to-end wall time includes spawn, exec, and wait overhead; CPU is wait4 child rusage and is near zero for these workloads because they spawn no child.",
+  "Paired pinned timing uses taskset -c 2 and still includes scheduler and syscall time; it does not isolate instruction-time conversion.",
+  "The temporary measurement and parity drivers lived under /tmp and were removed after producing this artifact."
+ ],
+ "residual_attribution_and_bounds": {
+  "help_after": "After the change, help total Ir is 422,526: _dl_start inclusive 328,247 (77.69%), MAIN__ 63,584 (15.05%), usage_text 9,169 (2.17%), parse_cli 12,566 (2.97%).",
+  "version_after": "--version total Ir is 403,000: _dl_start inclusive 328,247 (81.45%), MAIN__ 44,060 (10.93%), parse_cli 12,686 (3.15%). Source-level work is below 12% and loader cost dominates.",
+  "report_after": "report1 total Ir is 1,328,072 with render_report inclusive 190,401 (14.34%); report2 total Ir is 2,250,680 with render_report inclusive across its two reports 418,435 (18.59%). Statistics, environment setup, and mock-command parsing hold the larger shares; report formatting remains a bounded follow-up rather than part of this change.",
+  "bound": "The change is bounded to two parameter declarations in src/cli.f90:usage_text and does not alter any output format, rounding, warning, export, diagnostic, exit status, or report path."
+ }
+}

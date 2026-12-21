@@ -5807,3 +5807,133 @@ below the 30-minute timeout.
 F1 is closed in `docs/FINDINGS.md` with this recorded evidence. F2 through F5
 and F7 remain open; F6, F8, F9, and F11 remain closed; F10 remains open
 because `STATE.md` is orchestrator-owned and unchanged.
+
+## Increment record: report startup help-text formatting
+
+This increment ran on branch `increment-5-report-startup` from `main` at
+`bdb974eddda4a5b39acdb2a2b8adc5f95513fb88`. Changed files: `src/cli.f90`,
+`test/test_cli.f90`, `test/cli_tests.sh`, `docs/FINDINGS.md`,
+`docs/measurement.md`, `docs/hyperfine-parity-plan.md`, and the new
+`bench/performance-profile-report-startup-linux-x86_64.json` (sha256
+`4ddd211375df70476cdf813aeccc1654420afd92ee9212c9baf5842ef64dabfd`).
+`STATE.md`, `.github/`, `Makefile`, probe definitions, and all existing
+historical `bench/` artifacts are byte-identical. The recorded workloads were:
+`version` = `--version`; `help` = `--help`; `report1` =
+`--debug-mode --runs 50 --style full 'sleep 0.001'`; `report2` =
+`--debug-mode --runs 50 --style full 'sleep 0.001' 'sleep 0.002'`.
+
+The production change is confined to `src/cli.f90:usage_text`. The local
+allocatable `nl` and `ell` variables become character parameters
+`nl = achar(10)` and `ell = char(226) // char(128) // char(166)`. The 341-term
+literal concatenation then folds to one constant string, replacing 341
+dynamic concatenations and allocations with a single result allocation while
+preserving all output bytes.
+
+Measurements on host `Linux 7.3.8-378.current x86_64`, glibc 2.44, AMD Ryzen
+9 9950X3D 16-Core Processor, 32 logical CPUs, `MemTotal` 195,455,324 kB,
+`perf_event_paranoid = 2`, GNU Fortran/GCC 15.2.1 20260604, GNU Make 4.4.1,
+Python 3.14.11, GNU strip 2.47.0, valgrind 3.28.1, callgrind_annotate 3.28.1,
+perf 7.3.9, load 0.75/1.46/1.29 to 1.17/1.53/1.32:
+
+- Binaries: baseline production 406,576 bytes sha256
+  `d1dc765e29ce77cab23ecba05e4cfe2309eb857c74fa7d77bcb868689dff80c3`, built
+  by `make clean && make build` in 3.99 s; candidate production 390,192 bytes
+  sha256 `66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba`,
+  built in 3.59 s; stripped size delta -16,384 bytes; debug baseline 710,840
+  bytes sha256
+  `4e87dfa13717a6afcbdcb1baa1f8c8a479312eceaafd176aba4a68ed04db146a`;
+  debug candidate 685,064 bytes sha256
+  `124f91094611ec6e1aa6cc418f7d3c8612ec7692e8b8034e11f01bf17fa33bd8`.
+- Callgrind three deterministic repeats per workload (zero SD): total Ir
+  `version` 403,016 to 403,000 (-0.00%), `help` 1,016,286 to 422,526
+  (-58.42%), `report1` 1,329,073 to 1,328,072 (-0.08%), `report2` 2,251,485
+  to 2,250,680 (-0.04%). On `help`, `usage_text` inclusive fell 602,798 to
+  9,169 Ir, `_gfortran_concat_string` fell 473,304 Ir to 0, libc
+  `__memcpy_avx_unaligned_erms` fell 472,212 to 9,154, `malloc` 79,135 to
+  6,618, and `free` 45,238 to 3,412. `--version` remains loader-dominated
+  (`_dl_start` inclusive 328,261/403,016 = 81.45% before and
+  328,247/403,000 = 81.45% after).
+- Perf `--no-inherit` 10 alternating samples per workload: instructions
+  `help` 599,201.3 ± 2.2 to 382,120.1 ± 8.5 (-36.23%), cycles 649,219.9 ±
+  27,968.8 to 527,292.3 ± 40,230.8 (-18.78%), task-clock 0.433 ± 0.023 ms to
+  0.417 ± 0.045 ms (-3.70%); `version` instructions 380,234.1 ± 0.9 to
+  380,237.4 ± 8.8 (+0.00%); `report1` instructions 1,255,764.2 ± 1.3 to
+  1,255,367.4 ± 1.4 (-0.03%); `report2` instructions 2,128,473.5 ± 1.3 to
+  2,128,472.9 ± 1.7 (-0.00%).
+- Paired pinned 60 alternating pairs on CPU 2: `help` paired instructions
+  reduction 217,081.9, SD 5.8, SE 0.7, t 291,429.96 (36.23%); cycles
+  121,892.3, SD 11,255.6, SE 1,453.1, t 83.88 (21.42%); task-clock 0.0280 ms,
+  SD 0.0219, SE 0.0028, t 9.89 (7.39% reduction). `version`, `report1`, and
+  `report2` paired instruction changes are -0.00%, +0.03%, and +0.00%.
+- End-to-end 50 alternating samples: `help` wall 0.000432 ± 0.000076 s to
+  0.000397 ± 0.000026 s (-8.08%) and CPU 0.000352 ± 0.000018 s to 0.000331 ±
+  0.000022 s (-5.80%); `version`, `report1`, and `report2` wall changes are
+  -2.73%, -2.55%, and -0.65%.
+- Residual attribution: `report1` `render_report` inclusive 190,401 Ir
+  (14.34%), `render_report_table` 73,894 Ir (5.56%), `format_metric_value`
+  66,803 Ir (5.03%), `format_fixed` 59,883 Ir (4.51%), and
+  `append_retained_report` 33,828 Ir (2.55%); `report2` `render_report`
+  inclusive 418,231 Ir (18.58%), `render_report_table` 157,915 Ir (7.02%),
+  `format_metric_value` 126,797 Ir (5.63%), `format_fixed` 119,525 Ir
+  (5.31%), and `append_retained_report` 80,282 Ir (3.57%). No report
+  formatting code changed.
+
+Output parity: baseline and candidate matched byte for byte in exit status,
+stdout, and stderr for `--version`, `--help` (9018 bytes, sha256
+`9b77eb6ca3f693c78c01283cfddc20a08b0fa74154f701604df46442cbaf2d71`),
+`report1`, `report2`, deterministic ignored-failure and fast-shell warnings,
+runtime failure and unknown-option diagnostics, and debug `--metrics all`
+console output. The deterministic debug five-export workload produced
+byte-identical CSV, Markdown, AsciiDoc, org-mode, stdout, and stderr; JSON
+matched raw and after parsed comparison considering only top-level
+`start_time` (absent in debug JSON). New tests pin the `usage_text` length,
+opening line, UTF-8 ellipsis, and final version option line in
+`test/test_cli.f90` (4 new `ok:` checks, 1079 total) and the exact `--help`
+byte length, newline/ellipsis counts, and sha256 digest in `test/cli_tests.sh`;
+existing tests were not weakened. The new assertions also pass against the
+baseline binary because output is unchanged.
+
+Differential: two full runs with the recorded provenance flags exited 0 in
+66.97 s (`/tmp/hf-inc5-diff-run1.json`, sha256
+`deaf21d0b5749d44cff73b6ecbcd9f8ee044adc1e2f371aedf9e6f9b84c2b6c6`) and
+66.88 s (`/tmp/hf-inc5-diff-run2.json`, sha256
+`8c3799d6b21c378ace9077d41af943456d3b5518acd7eb8958463574e0c42214`). Both
+recorded 318 probes: 231 match, 83 diverge, 4 unavailable, 0
+nondeterministic, with 0 per-probe status, candidate-effect,
+`effect_numeric_formats`, and `repeat_consistent` differences from
+`bench/differential-linux-x86_64.json` (sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`
+unchanged); probe definitions were unchanged at sha256
+`992eabaf67adb34502eabbf02592032191b53ae8768b7236b26cd68b9c49aaa6`.
+
+CI evidence: PR #39 merge run `50907266763` for
+`a4c7a4ef9018a48c734d45f4d92a486419110a7c` (attempts 1 and 2 failed with
+`test (macos-26)` cancelled at 22:04:08Z and 22:19:22Z; attempt 3 succeeded)
+completed with `test (ubuntu-latest)` success 122 s and `test (macos-26)`
+success 216 s. PR #39 ledger run `50907282116` for
+`690ab7310cea04aaf52dffe240bbde198d5d5b1b` (attempt 1 failed with
+`test (macos-26)` cancelled at 22:04:13Z; attempt 2 succeeded) completed with
+`test (ubuntu-latest)` success 118 s and `test (macos-26)` success 205 s.
+PR #40 merge run `50922466547` for
+`1fae1c6f3c682c3aff10bfacf7e5b79500c1354f` attempt 1 completed success with
+`test (ubuntu-latest)` success in 106 s and `test (macos-26)` success in
+190 s, with no failing or cancelled job. PR #40 ledger run `50922479521` for
+`bdb974eddda4a5b39acdb2a2b8adc5f95513fb88` attempt 1 completed success with
+`test (ubuntu-latest)` success 131 s and `test (macos-26)` success 203 s, with
+no failing or cancelled job.
+
+Local gates before the documentation update exited 0: `make clean && make
+build` in 3.58 s and `make test` in 65.34 s, zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`, binary size 390,192 bytes and sha256
+`66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba`;
+`verify_documentation.py` reported 7 files, 59 links, 45 anchors; 27 help
+options, 30 documented options, 3 documented exceptions; and 318 probes (231
+match, 83 diverge, 4 unavailable, 0 nondeterministic);
+`test_probe_definitions.py` passed. Expected CI time change is approximately
+0 s because the change is two local parameter declarations and adds only fast
+local tests; local gates stay far below the 30-minute timeout.
+
+F2 is closed in `docs/FINDINGS.md` with this recorded optimization, residual
+attribution, and measurement artifact. F3, F4, F5, F7, and F10 remain open;
+F1, F6, F8, F9, and F11 remain closed. After this increment the remaining
+work is the final verification, documentation, and register review increment.

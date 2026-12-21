@@ -1272,6 +1272,25 @@ else
     fail "--help does not print warnings (exit $help1_rc)"
 fi
 
+"$BIN" --help > "$tmpdir/help-exact.out" 2> "$tmpdir/help-exact.err"
+help_exact_rc=$?
+if [ "$help_exact_rc" -eq 0 ] && [ ! -s "$tmpdir/help-exact.err" ] && \
+   python3 - "$tmpdir/help-exact.out" <<'PY'
+import hashlib
+import sys
+
+data = open(sys.argv[1], 'rb').read()
+if len(data) != 9018 or data.count(b'\n') != 182 or data.count(b'\xe2\x80\xa6') != 1:
+    raise SystemExit('help size or structure changed: %d bytes' % len(data))
+if hashlib.sha256(data).hexdigest() != '9b77eb6ca3f693c78c01283cfddc20a08b0fa74154f701604df46442cbaf2d71':
+    raise SystemExit('help bytes changed')
+PY
+then
+    pass "--help emits exact pinned bytes"
+else
+    fail "--help emits exact pinned bytes (exit $help_exact_rc)"
+fi
+
 guard_low_err=$("$BIN" --runs 1 'true && true' 2>&1 >/dev/null)
 guard_low_rc=$?
 guard_low_lines=$(printf '%s\n' "$guard_low_err" | wc -l | tr -d ' ')

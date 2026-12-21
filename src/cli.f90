@@ -2699,10 +2699,9 @@ contains
 
   function usage_text() result(text)
     character(len=:), allocatable :: text
-    character(len=:), allocatable :: nl, ell
+    character(len=1), parameter :: nl = achar(10)
+    character(len=3), parameter :: ell = char(226) // char(128) // char(166)
 
-    nl = achar(10)
-    ell = ellipsis_text()
     ! This help lists only accepted options. --min-benchmarking-time and
     ! --debug-mode remain hidden.
 

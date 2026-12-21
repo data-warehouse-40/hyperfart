@@ -2005,6 +2005,20 @@ program test_cli
   call check_true(warning_colors_enabled(output_style_none, .false., .false., '', &
        .true., '1', .false.), 'warning colors none CLICOLOR_FORCE enables')
 
+  block
+    character(len=:), allocatable :: help_text
+    help_text = usage_text()
+    call check_int(len(help_text), 9017, 'usage_text byte length')
+    call check_char(help_text(1:33), 'A command-line benchmarking tool.', &
+                    'usage_text opening line')
+    call check_true(index(help_text, '--metrics <PRESET|METRIC[:UNIT],' // &
+         char(226) // char(128) // char(166) // '>') > 0, &
+         'usage_text keeps UTF-8 ellipsis')
+    call check_true(index(help_text, '  -V, --version' // achar(10) // &
+         '          Print version' // achar(10)) > 0, &
+         'usage_text keeps final version option line')
+  end block
+
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, ' CLI assertion(s)'
      stop 1
