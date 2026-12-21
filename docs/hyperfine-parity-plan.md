@@ -4586,3 +4586,153 @@ Ranked follow-up bottlenecks (proposals, not implemented in this increment):
    shell-mode tool-only CPU.
 
 `STATE.md` was not edited in this increment.
+
+## Increment record: single median reuse and absent-metric statistics skip
+
+This increment runs on branch `perf/statistics-followups` from `main` at
+`68533f63dedb35b2abc790a4493652a6c5d0b5ed`. The changed files are
+`src/outliers.f90`, `src/main.f90`, `test/test_statistics.f90`,
+`test/cli_tests.sh`, `docs/measurement.md`, `docs/hyperfine-parity-plan.md`,
+and the new `bench/performance-profile-increment6-linux-x86_64.json`.
+Existing `bench/` artifacts and scripts are unchanged, `STATE.md` is unchanged,
+and `.github/workflows/ci.yml`, `Makefile`, and other `src/` files are
+unchanged.
+
+The production change is confined to `src/outliers.f90` and `src/main.f90`:
+
+- `modified_zscores`, `count_outliers`, and `is_initial_outlier` take an
+  optional `precomputed_median` argument. Calls that omit it keep the previous
+  behavior. `count_outliers` and `is_initial_outlier` compute the MAD with the
+  same `median_absolute_deviation` helper and evaluate
+  `(x - median) / MAD` without allocating a `zs` array. A shared
+  `median_absolute_deviation` helper preserves the existing `epsilon` fallback
+  for non-positive MAD.
+- `assemble_command_result` computes one median per metric with any recorded
+  `metric_present` true, stores it, and passes it to `count_outliers`.
+  `render_command_report` passes the stored primary median to
+  `is_initial_outlier`.
+- `assemble_command_result` skips mean, standard deviation, median, minimum,
+  maximum, and outlier computation for a metric with no recorded
+  `metric_present` true. It still allocates and copies the sample array, keeps
+  the presence flags, and leaves the `metric_statistics_t` zero defaults, so
+  run counts, confidence-interval and effect-size inputs on zero samples, and
+  all report/export guards are unchanged.
+- Sample arrays are not sorted in place. `median`'s merge-sort comparison order
+  and even-count formula are unchanged.
+
+Measurements on the host and toolchain recorded in `docs/measurement.md` and
+`bench/performance-profile-increment6-linux-x86_64.json`:
+
+- Binaries: baseline at `68533f6` is 390,088 bytes, sha256
+  `64e9d23fdb915b1e048649441f0285be1b60e60aceb635dadfcd4f04d97b1096`;
+  candidate is 390,088 bytes, sha256
+  `aba5c16f011be749ece02b67e94c6e3bf61636d46684d383cb7294523b6f1ff8`, built
+  by `make clean && make build` in 3.75 s with zero warning lines.
+- Callgrind parent instructions: five-run `direct50` fell from 2,709,206 ±
+  60,831 to 2,620,456 ± 66,818 (-3.28%); three-run `shell1` moved from
+  2,002,976 ± 39,258 to 1,980,421 ± 42,754 (-1.13%); three-run `shell20` fell
+  from 2,897,686 ± 39,045 to 2,764,115 ± 36,708 (-4.61%); deterministic
+  `report1` fell from 1,510,343 to 1,327,064 (-12.13%), `report2` from
+  2,612,132 to 2,247,974 (-13.94%), and `iterations100` from 2,199,400 to
+  1,810,415 (-17.69%). `version` and `help` changed by 7 and 3 Ir. Inclusive
+  `median` attribution fell from 265,542 to 175,343 on `direct50`, 243,815 to
+  84,238 on `report1`, 487,311 to 168,710 on `report2`, and 529,273 to 182,504
+  on `iterations100`; `modified_zscores` inclusive attribution is 0 after the
+  change because outlier functions evaluate the score directly.
+- Counterfactual debug builds: reuse-only measured -3.45% on `direct50`, -6.21%
+  on `report1`, -7.18% on `report2`, and -9.09% on `iterations100`; skip-only
+  measured +0.68% on `direct50` (all metrics present, within spawn-path run
+  variation), -8.75% on `report1`, -10.02% on `report2`, and -12.77% on
+  `iterations100`.
+- Perf `--no-inherit`, 10 samples per workload: instructions fell from
+  2,617,580 ± 53,892 to 2,520,430 ± 70,266 on `direct50` (-3.71%), from
+  1,436,930 ± 1 to 1,253,190 ± 15 on `report1` (-12.79%), from 2,490,020 ± 14
+  to 2,125,270 ± 1 on `report2` (-14.65%), and from 2,119,350 ± 1 to
+  1,728,060 ± 9 on `iterations100` (-18.46%). `shell20` instructions moved from
+  2,715,540 ± 76,441 to 2,689,600 ± 77,760 (-0.96%, within spread), `shell1`
+  from 1,926,090 ± 57,243 to 1,933,160 ± 66,291 (+0.37%, within spread), and
+  `version` and `help` instructions are unchanged. Full mean, sample standard
+  deviation, median, minimum, and maximum rows for task-clock, cycles, and
+  instructions are in `docs/measurement.md`.
+- Paired pinned timing, 60 alternating pairs with `taskset -c 2`: paired
+  instructions fall 4.46% (`direct50`), 12.73% (`report1`), 14.73% (`report2`),
+  18.39% (`iterations100`), and 2.69% (`shell20`), with t values 11.88,
+  127,365, 183,942, 756,376, and 5.13. Paired cycles fall 2.34%, 3.43%, 5.17%,
+  7.15%, and 1.37% (t=9.42, 34.77, 57.67, 71.62, 5.46). Paired task-clock
+  changes are smaller: 0.82% (`direct50`), 1.91% (`report1`), 2.72%
+  (`report2`), 3.48% (`iterations100`), and 0.44% (`shell20`), with t values
+  3.05, 5.34, 9.48, 9.15, and 2.04. `shell1` paired task-clock, cycles, and
+  instructions changes are within noise (0.28%, t=1.21; 0.65%, t=2.38; 0.80%,
+  t=1.31). The hypothesis that task-clock falls proportionally with
+  instructions is refuted; instruction and cycle gains are recorded separately
+  from paired task-clock.
+- Hypothesis result: the single-median 3-4% `direct50` hypothesis held (-3.28%
+  callgrind, -4.46% paired instructions). The reuse-only counterfactual
+  matched its 5-7%, 6-7%, and 8-9% report hypotheses at -6.21%, -7.18%, and
+  -9.09%. The skip-only candidate measured -8.75%, -10.02%, and -12.77%
+  against the 10-12%, 12-15%, and 15-18% hypotheses. Combined debug reductions
+  are 2.9 to 5.2 percentage points below the combined 15-17%, 18-22%, and
+  23-27% hypotheses. `shell20` combined callgrind is -4.61% and paired
+  instructions -2.69%; `shell1` is within noise; `version`/`help` are
+  unchanged.
+- Parity: `test/test_statistics.f90` adds optional-median parity checks for
+  odd, even, unsorted, tied, zero-MAD, single, finite-extreme, NaN, infinite,
+  and empty inputs, the 600-value fixture, and input immutability; all 134
+  assertions passed. The new CLI block passed debug default, two-command,
+  full-style, `--metrics all`, and mock-shell reports; absent-counter JSON,
+  CSV, Markdown, AsciiDoc, and org-mode exports; shell default and
+  `--metrics all` reports; `Outliers:` lines, `95% CI`, Cohen's d, field
+  ordering, statuses, and ignored-failure warning. Baseline and candidate
+  reports, warnings, CSV, Markdown, AsciiDoc, and org-mode exports matched byte
+  for byte for the deterministic debug and negative-zero/subnormal workloads;
+  JSON matched after normalizing only `start_time`; shell report row and label
+  structure matched while measured values differ between executions.
+- Leak audit and differential: `make test` passed the 11-case leak audit with
+  0 lost bytes and 3/3 descriptors, and representative still-reachable counts
+  matched baseline (`--runs 1` 45 blocks/2,376 B, `--runs 50` 45/10,413,
+  `--warmup 50` 47/2,418, `-P n 1 50` 1,425/115,049, five debug exports
+  62/4,544 with equal-length temporary directory names, shell 46/2,434, debug
+  report 47/10,517). A temporary full differential run recorded 307 probes
+  (220 match, 83 diverge, 4 unavailable, 0 nondeterministic) with statuses,
+  `repeat_consistent`, candidate `effects`, and candidate
+  `effect_numeric_formats` identical to `bench/differential-linux-x86_64.json`;
+  the committed report hash stayed
+  `bcd5d668635e3885eeed135c55973407cfbab9155c2262f112ee28d6e1b75a65`.
+- Local gates: `make clean && make build` exited 0 in 3.75 s with zero lines
+  matching `Warning:|Error:|:[0-9]+:[0-9]+:`; `make test` exited 0 in 54.06 s
+  with zero such lines, the 11-case leak audit passed, and
+  `verify_documentation.py` reported 307 probes (220 match, 83 diverge, 4
+  unavailable, 0 nondeterministic); `test_probe_definitions.py` passed.
+
+Instrument limits: callgrind measures parent user-space instructions after
+VEX IR on the debug build and does not see child execution; spawn-path totals
+vary with randomized offset length; perf `--no-inherit` excludes child CPU and
+reports parent task-clock quantized to 0.01 ms; task-clock includes scheduling
+and syscall time; Memcheck does not measure performance; paired task-clock was
+measured under pinned CPU 2 and does not separate scheduler or syscall
+components.
+
+CI impact: no new CI gate or timing-sensitive assertion was added. Current
+post-merge runs are Ubuntu 102-119 s and macOS 181-189 s; the change is expected
+to stay within noise and far below the 1,440 s 80% threshold and 1,620 s
+margin for the 30-minute timeout. New-head CI run ids, conclusions, and job
+durations are reported in the implementer report and orchestrator ledger.
+
+Ranked follow-up bottlenecks (proposals, not implemented in this increment):
+
+1. **Shell-mode tool-only CPU separation methodology.** Define and implement a
+   method that separates shell-mode parent tool CPU from shell child CPU, and
+   record a measurement artifact.
+2. **Progress-bar/spinner/ETA implementation and PTY probes.** Implement the
+   interactive rendering path and keep the existing PTY probes passing.
+3. **CI policy items.** Enforce post-merge merge-commit and ledger CI
+   verification, and add a scheduled/manual differential refresh path or record
+   the reference-build cost decision.
+4. **Remaining export numeric formatting loop.** `format_shortest_decimal`
+   remains 94.44% of `scan_real5` and stays a parity-sensitive redesign.
+5. **Report formatting, startup, and platform items.** Report rendering,
+   `--version` startup, permission-denied counter collection, macOS reference
+   parity, and Windows `cmd.exe` handling remain lower priority or platform
+   exceptions.
+
+`STATE.md` was not edited in this increment.

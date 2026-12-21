@@ -758,3 +758,243 @@ Remaining follow-ups after this change (not implemented here):
   parity, and Windows `cmd.exe` handling remain lower-priority or platform
   items.
 - Shell-mode tool-only CPU separation remains a methodology item.
+
+### Single median reuse and absent-metric statistics skip
+
+This change is confined to `src/outliers.f90` and `src/main.f90`.
+`modified_zscores`, `count_outliers`, and `is_initial_outlier` take an
+optional `precomputed_median` argument. Existing callers that omit the argument
+compute the median exactly as before. `count_outliers` and `is_initial_outlier`
+compute the MAD from the same precomputed or freshly computed median and
+evaluate the same modified z-score expression without allocating a `zs` array.
+`assemble_command_result` computes one median per present metric, stores it in
+the result, and passes it to `count_outliers`; `render_command_report` passes
+the stored primary median to `is_initial_outlier`. Sample arrays are never
+sorted in place. `assemble_command_result` also skips mean, standard deviation,
+median, minimum, maximum, and outlier computation for a metric when no recorded
+run has `metric_present` true. The metric still allocates and copies its sample
+array, stores its presence flags, and keeps the `metric_statistics_t` zero
+defaults, so report, export, confidence-interval, and effect-size guards
+consume the same data as before.
+
+Measurements ran on the Linux x86_64 host `Linux 7.3.8-378.current x86_64`
+with glibc 2.44, AMD Ryzen 9 9950X3D 16-Core Processor, 32 logical CPUs,
+`MemTotal` 195,455,324 kB, and `perf_event_paranoid = 2`. Tools were GNU Fortran
+and GCC 15.2.1 20260604, GNU Make 4.4.1, Python 3.14.11, valgrind 3.28.1, and
+perf 7.3.9. The baseline binary at `68533f6` is 390,088 bytes, sha256
+`64e9d23fdb915b1e048649441f0285be1b60e60aceb635dadfcd4f04d97b1096`. The
+candidate `bin/hyperfart` is 390,088 bytes, sha256
+`aba5c16f011be749ece02b67e94c6e3bf61636d46684d383cb7294523b6f1ff8`, built by
+`make clean && make build` in 3.75 s with zero compiler warning lines. The
+debug attribution build used the same command as the increment 3 profile; its
+baseline hash was
+`cb6f9b84afc84786a0f90f77686eb9bf30aec71d3c2323bd4c3fb58e8340dde4` and its
+candidate hash was
+`67a3e5d1aee8670e80ff09f52e00a54e0c210994d8a22f275b7e36078ff37010`,
+path-dependent through DWARF. Counterfactual debug builds with only the
+precomputed-median change and only the absent-metric skip change were built from
+baseline `68533f6` in temporary trees; their debug hashes were
+`24f12ad3f3e59c07ec3e0bca1bb88d324a4a2cd9a8ae3ee603dc680a5c9a6235` and
+`90a713b26fdee267037fc4c3129e8e4d93a1cede3af8898f95e6c166b372b686`. The
+machine-readable record is
+`bench/performance-profile-increment6-linux-x86_64.json`.
+
+Callgrind parent instruction (`Ir`) totals on the `-g -Os` debug build used five
+repeated runs for `direct50` and three for `shell1` and `shell20`; deterministic
+debug workloads and `version`/`help` used one run per binary. Spawn-path totals
+vary with the randomized environment offset length:
+
+| Workload | Before Ir mean ± SD [min, max] | After Ir mean ± SD [min, max] | Change |
+|---|---:|---:|---:|
+| `version` | 401,896 ± 0 [401,896, 401,896] | 401,889 ± 0 [401,889, 401,889] | -0.00% |
+| `help` | 1,015,638 ± 0 [1,015,638, 1,015,638] | 1,015,635 ± 0 [1,015,635, 1,015,635] | -0.00% |
+| `direct50` (`--warmup 0 --runs 50 --style none true`) | 2,709,206 ± 60,831 [2,630,659, 2,789,176] | 2,620,456 ± 66,818 [2,523,033, 2,710,520] | -3.28% |
+| `shell1` (`-S --warmup 0 --runs 1 --style none true`) | 2,002,976 ± 39,258 [1,976,127, 2,048,032] | 1,980,421 ± 42,754 [1,947,688, 2,028,792] | -1.13% |
+| `shell20` (`-S --warmup 0 --runs 20 --style none true`) | 2,897,686 ± 39,045 [2,865,176, 2,940,993] | 2,764,115 ± 36,708 [2,721,737, 2,786,058] | -4.61% |
+| `report1` (`--debug-mode --runs 50 --style full 'sleep 0.001'`) | 1,510,343 ± 0 [1,510,343, 1,510,343] | 1,327,064 ± 0 [1,327,064, 1,327,064] | -12.13% |
+| `report2` (two mock commands, `--runs 50`) | 2,612,132 ± 0 [2,612,132, 2,612,132] | 2,247,974 ± 0 [2,247,974, 2,247,974] | -13.94% |
+| `iterations100` (`--debug-mode --runs 100 --style none 'sleep 0.001'`) | 2,199,400 ± 0 [2,199,400, 2,199,400] | 1,810,415 ± 0 [1,810,415, 1,810,415] | -17.69% |
+
+Inclusive attribution on the same callgrind runs:
+
+| Workload | `assemble_command_result` before → after | `median` before → after | `count_outliers` before → after | `modified_zscores` before → after | `is_initial_outlier` before → after |
+|---|---:|---:|---:|---:|---:|
+| `direct50` | 300,844 → 209,712 | 265,542 → 175,343 | 188,006 → 96,348 | 196,879 → 0 | 18,107 → 8,807 |
+| `shell1` | 12,456 → 5,884 | 5,676 → 2,149 | 8,196 → 2,229 | 6,818 → 0 | 651 → 624 |
+| `shell20` | 114,365 → 45,210 | 95,323 → 34,223 | 70,921 → 18,747 | 72,934 → 0 | 6,879 → 4,107 |
+| `report1` | 279,985 → 105,805 | 243,815 → 84,238 | 174,111 → 44,450 | 181,742 → 0 | 16,858 → 8,303 |
+| `report2` | 561,830 → 213,638 | 487,311 → 168,710 | 348,165 → 89,010 | 363,427 → 0 | 33,716 → 17,158 |
+| `iterations100` | 591,587 → 219,971 | 529,273 → 182,504 | 370,005 → 94,035 | 389,532 → 0 | 36,054 → 18,182 |
+
+The counterfactual builds isolate each candidate. On `direct50`, where all ten
+metrics are present, reuse-only records 2,615,631 Ir (-3.45% against baseline)
+and skip-only records 2,727,681 Ir (+0.68%, within spawn-path run variation as
+expected for zero skips). On the deterministic report workloads, reuse-only is
+6.21%, 7.18%, and 9.09% lower on `report1`, `report2`, and `iterations100`;
+skip-only is 8.75%, 10.02%, and 12.77% lower. On `shell20`, reuse-only is 1.55%
+lower, skip-only 1.96% lower, and combined 4.61% lower; on `shell1` the
+three-run differences are within the spawn-path spread. The mechanism is
+visible in attribution: `median` calls fall from 32 to 21 per run when all ten
+metrics are present, and absent counter metrics remove the remaining calls on
+debug and shell workloads; `modified_zscores` inclusive cost is 0 because
+`count_outliers` and `is_initial_outlier` evaluate the same score directly.
+
+Perf parent-only counters used
+`LC_ALL=C perf stat --no-inherit -x, -e task-clock:u,cycles:u,instructions:u`
+with 10 consecutive samples per workload in the inherited host environment.
+Task-clock is quantized to 0.01 ms and includes scheduling and syscall time.
+
+Task-clock:
+
+| Workload | Before mean ± SD (ms) | Before median [min, max] (ms) | After mean ± SD (ms) | After median [min, max] (ms) | Change |
+|---|---:|---:|---:|---:|---:|
+| `version` | 0.406 ± 0.042 | 0.395 [0.36, 0.48] | 0.390 ± 0.067 | 0.395 [0.30, 0.51] | -3.94% |
+| `help` | 0.415 ± 0.053 | 0.410 [0.34, 0.52] | 0.382 ± 0.049 | 0.370 [0.33, 0.49] | -7.95% |
+| `direct50` | 2.106 ± 0.227 | 2.215 [1.70, 2.32] | 2.059 ± 0.263 | 2.100 [1.71, 2.38] | -2.23% |
+| `shell1` | 1.499 ± 0.166 | 1.560 [1.21, 1.74] | 1.453 ± 0.183 | 1.510 [1.13, 1.64] | -3.07% |
+| `shell20` | 1.944 ± 0.232 | 1.975 [1.59, 2.24] | 1.910 ± 0.207 | 2.005 [1.47, 2.08] | -1.75% |
+| `report1` | 0.520 ± 0.047 | 0.515 [0.47, 0.61] | 0.520 ± 0.090 | 0.515 [0.40, 0.64] | +0.00% |
+| `report2` | 0.571 ± 0.050 | 0.560 [0.52, 0.65] | 0.550 ± 0.067 | 0.540 [0.47, 0.68] | -3.68% |
+| `iterations100` | 0.517 ± 0.052 | 0.515 [0.43, 0.60] | 0.470 ± 0.082 | 0.425 [0.40, 0.66] | -9.09% |
+
+Cycles:
+
+| Workload | Before mean ± SD | Before median [min, max] | After mean ± SD | After median [min, max] | Change |
+|---|---:|---:|---:|---:|---:|
+| `version` | 533,405 ± 68,928 | 530,982 [456,824, 673,698] | 493,220 ± 80,297 | 445,058 [415,934, 669,262] | -7.53% |
+| `help` | 605,447 ± 28,952 | 610,167 [562,773, 637,724] | 580,298 ± 28,657 | 570,924 [555,949, 651,112] | -4.15% |
+| `direct50` | 2,041,170 ± 242,055 | 2,155,040 [1,668,530, 2,282,290] | 1,935,850 ± 258,420 | 1,986,860 [1,618,660, 2,299,590] | -5.16% |
+| `shell1` | 1,627,040 ± 163,908 | 1,716,650 [1,346,830, 1,774,600] | 1,496,530 ± 154,499 | 1,568,860 [1,228,730, 1,672,320] | -8.02% |
+| `shell20` | 2,148,850 ± 244,164 | 2,206,500 [1,792,770, 2,483,850] | 2,051,020 ± 207,439 | 2,097,060 [1,690,740, 2,259,270] | -4.55% |
+| `report1` | 1,046,440 ± 72,263 | 1,052,510 [938,607, 1,152,900] | 941,457 ± 110,142 | 884,720 [874,140, 1,187,950] | -10.03% |
+| `report2` | 1,339,550 ± 85,369 | 1,340,720 [1,236,180, 1,460,300] | 1,237,740 ± 77,311 | 1,198,910 [1,166,340, 1,373,360] | -7.60% |
+| `iterations100` | 1,055,290 ± 58,830 | 1,045,310 [987,820, 1,176,860] | 962,360 ± 63,453 | 930,758 [919,882, 1,083,070] | -8.81% |
+
+Instructions:
+
+| Workload | Before mean ± SD | Before median [min, max] | After mean ± SD | After median [min, max] | Change |
+|---|---:|---:|---:|---:|---:|
+| `version` | 379,942 ± 0.95 | 379,942 [379,941, 379,944] | 379,943 ± 5.93 | 379,942 [379,940, 379,960] | +0.00% |
+| `help` | 598,910 ± 1.42 | 598,910 [598,908, 598,913] | 598,911 ± 1.16 | 598,910 [598,909, 598,913] | +0.00% |
+| `direct50` | 2,617,580 ± 53,892 | 2,597,150 [2,546,590, 2,720,140] | 2,520,430 ± 70,266 | 2,507,990 [2,431,260, 2,657,540] | -3.71% |
+| `shell1` | 1,926,090 ± 57,243 | 1,927,460 [1,834,200, 2,005,460] | 1,933,160 ± 66,291 | 1,920,380 [1,845,090, 2,059,750] | +0.37% |
+| `shell20` | 2,715,540 ± 76,441 | 2,707,690 [2,573,100, 2,884,670] | 2,689,600 ± 77,760 | 2,705,420 [2,552,930, 2,779,010] | -0.96% |
+| `report1` | 1,436,930 ± 1.05 | 1,436,930 [1,436,930, 1,436,930] | 1,253,190 ± 15.42 | 1,253,180 [1,253,180, 1,253,220] | -12.79% |
+| `report2` | 2,490,020 ± 13.75 | 2,490,010 [2,490,010, 2,490,050] | 2,125,270 ± 0.63 | 2,125,270 [2,125,270, 2,125,280] | -14.65% |
+| `iterations100` | 2,119,350 ± 0.82 | 2,119,350 [2,119,350, 2,119,350] | 1,728,060 ± 8.67 | 1,728,060 [1,728,050, 1,728,080] | -18.46% |
+
+Paired pinned timing used `taskset -c 2` with 60 alternating baseline and
+candidate pairs per workload. The paired difference is before minus after;
+positive values are reductions. Paired SD, SE, and t are computed from the 60
+differences:
+
+| Workload | Counter | Before mean ± SD | After mean ± SD | Paired difference | Paired SD | SE | t |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `direct50` | task-clock (ms) | 1.9412 ± 0.0413 | 1.9253 ± 0.0204 | 0.0158 (0.82%) | 0.0402 | 0.0052 | 3.05 |
+| `direct50` | cycles | 2,300,990 ± 38,550 | 2,247,060 ± 36,490 | 53,939 (2.34%) | 44,371 | 5,728 | 9.42 |
+| `direct50` | instructions | 2,635,740 ± 62,903 | 2,518,110 ± 52,266 | 117,627 (4.46%) | 76,688 | 9,900 | 11.88 |
+| `shell1` | task-clock (ms) | 1.5642 ± 0.0278 | 1.5598 ± 0.0231 | 0.0043 (0.28%) | 0.0276 | 0.0036 | 1.21 |
+| `shell1` | cycles | 1,870,580 ± 26,534 | 1,858,410 ± 26,726 | 12,168 (0.65%) | 39,651 | 5,119 | 2.38 |
+| `shell1` | instructions | 1,938,210 ± 57,588 | 1,922,800 ± 63,670 | 15,410 (0.80%) | 91,059 | 11,756 | 1.31 |
+| `shell20` | task-clock (ms) | 2.0647 ± 0.0230 | 2.0557 ± 0.0240 | 0.0090 (0.44%) | 0.0342 | 0.0044 | 2.04 |
+| `shell20` | cycles | 2,579,610 ± 33,354 | 2,544,360 ± 32,650 | 35,242 (1.37%) | 49,976 | 6,452 | 5.46 |
+| `shell20` | instructions | 2,744,690 ± 66,058 | 2,670,860 ± 77,255 | 73,835 (2.69%) | 111,571 | 14,404 | 5.13 |
+| `report1` | task-clock (ms) | 0.4107 ± 0.0097 | 0.4028 ± 0.0067 | 0.0078 (1.91%) | 0.0114 | 0.0015 | 5.34 |
+| `report1` | cycles | 910,215 ± 7,579 | 879,010 ± 4,705 | 31,205 (3.43%) | 6,952 | 898 | 34.77 |
+| `report1` | instructions | 1,436,710 ± 7.93 | 1,253,780 ± 7.21 | 182,931 (12.73%) | 11.13 | 1.44 | 127,365 |
+| `report2` | task-clock (ms) | 0.4773 ± 0.0082 | 0.4643 ± 0.0062 | 0.0130 (2.72%) | 0.0106 | 0.0014 | 9.48 |
+| `report2` | cycles | 1,239,930 ± 6,490 | 1,175,780 ± 4,718 | 64,148 (5.17%) | 8,616 | 1,112 | 57.67 |
+| `report2` | instructions | 2,490,230 ± 13.26 | 2,123,440 ± 7.26 | 366,787 (14.73%) | 15.45 | 1.99 | 183,942 |
+| `iterations100` | task-clock (ms) | 0.4217 ± 0.0089 | 0.4070 ± 0.0081 | 0.0147 (3.48%) | 0.0124 | 0.0016 | 9.15 |
+| `iterations100` | cycles | 998,286 ± 6,276 | 926,955 ± 4,275 | 71,332 (7.15%) | 7,715 | 996 | 71.62 |
+| `iterations100` | instructions | 2,118,910 ± 3.59 | 1,729,300 ± 1.30 | 389,607 (18.39%) | 3.99 | 0.52 | 756,376 |
+
+The single-median hypothesis held on `direct50` (3-4% expected; 3.28%
+callgrind, 3.71% 10-sample instructions, 4.46% paired instructions) and on the
+reuse-only counterfactual for `report1`, `report2`, and `iterations100`
+(6.21%, 7.18%, 9.09% against 5-7%, 6-7%, 8-9% expected). The absent-metric
+skip hypothesis for debug workloads overestimated the isolated candidate:
+8.75%, 10.02%, and 12.77% measured against 10-12%, 12-15%, and 15-18%
+expected. The combined debug hypotheses overestimated the measured reductions
+by 2.9 to 5.2 percentage points: callgrind is -12.13% on `report1`, -13.94% on
+`report2`, and -17.69% on `iterations100`; paired instructions are -12.73%,
+-14.73%, and -18.39%. On `shell20`, callgrind records -4.61%, paired
+instructions -2.69% (t=5.13), and the 10-sample instruction change is -0.96%
+within its 76k-78k sample standard deviation. `shell1` instruction changes are
++0.37% in 10 samples and -0.80% paired (t=1.31), within noise. `version` and
+`help` instructions are unchanged. The hypothesis that task-clock falls
+proportionally with instructions is refuted again: paired task-clock falls
+0.82% on `direct50`, 0.28% on `shell1`, 0.44% on `shell20`, 1.91% on
+`report1`, 2.72% on `report2`, and 3.48% on `iterations100`, against
+instruction reductions of 4.46%, 0.80%, 2.69%, 12.73%, 14.73%, and 18.39% and
+cycle reductions of 2.34%, 0.65%, 1.37%, 3.43%, 5.17%, and 7.15%. The change
+was kept because instruction and cycle reductions exceed sample variance on
+the targeted workloads, the two candidates each show measurable instruction
+reductions or the expected zero effect on direct-only workloads, and no parity
+or gate failed. The falsifier is an instruction or cycle reduction within
+sample variance, any statistics value or input mutation difference, any output
+or diagnostic byte difference, a differential status or effect change, a new
+leak, or a material paired task-clock regression.
+
+Parity evidence: `test/test_statistics.f90` adds optional-median parity cases
+for odd, even, unsorted, tied, zero-MAD, single, finite-extreme, NaN,
+infinite, and empty inputs, the 600-value deterministic fixture, and input
+immutability before and after median and outlier calls; all 134 assertions
+passed. The new deterministic CLI coverage checks debug default, two-command,
+full-style, `--metrics all`, and debug mock-shell reports; absent-counter JSON,
+CSV, Markdown, AsciiDoc, and org-mode exports; shell default and
+`--metrics all` reports; `Outliers:` lines, `95% CI`, Cohen's d line placement
+and N/A value, field ordering, exit statuses, and ignored-failure warning text.
+Baseline and candidate outputs matched byte for byte for debug default,
+two-command, full-style, mock-shell `--metrics all`, direct and shell
+ignored-failure warnings, and CSV, Markdown, AsciiDoc, and org-mode exports for
+the deterministic five-format, negative-zero (`sleep -0.0`), and subnormal
+(`sleep 5e-324`) debug workloads; JSON exports matched after normalizing only
+`start_time`. Shell report measured values vary between executions, so shell
+reports were compared by row labels, label order, `Outliers:` label order, and
+CI line structure; those matched.
+
+Leak audit and differential: `make test` passed the 11-case leak audit with
+0 bytes in 0 blocks for definitely lost, indirectly lost, and possibly lost
+and 3/3 open/inherited descriptors in every case. Representative
+still-reachable counts were identical between baseline and candidate:
+`--runs 1 true` 45 blocks (2,376 B); `--runs 50 true` 45 blocks (10,413 B);
+`--warmup 50 --runs 1 true` 47 blocks (2,418 B); `-P n 1 50 --runs 1 true`
+1,425 blocks (115,049 B); five debug exports 62 blocks (4,544 B with
+equal-length temporary directory names); `-S --runs 1 'sleep 0.05'` 46 blocks
+(2,434 B); and debug 50-run report 47 blocks (10,517 B). A temporary full
+differential run recorded 307 probes (220 match, 83 diverge, 4 unavailable, 0
+nondeterministic), with statuses, `repeat_consistent` values, candidate
+`effects`, and candidate `effect_numeric_formats` identical to
+`bench/differential-linux-x86_64.json`; no reference-side format toggle was
+observed in this run. The committed report hash stayed
+`bcd5d668635e3885eeed135c55973407cfbab9155c2262f112ee28d6e1b75a65`.
+
+Local gates: `make clean && make build` exited 0 in 3.75 s with zero lines
+matching `Warning:|Error:|:[0-9]+:[0-9]+:`; `make test` exited 0 in 54.06 s
+with zero such lines, the 11-case leak audit passed, and
+`verify_documentation.py` reported 307 probes (220 match, 83 diverge, 4
+unavailable, 0 nondeterministic); `test_probe_definitions.py` passed.
+
+Instrument limits: callgrind measures parent user-space instructions after VEX
+IR on the debug build and does not see child execution; spawn-path totals vary
+with randomized offset length; perf `--no-inherit` excludes child CPU and
+reports parent task-clock quantized to 0.01 ms; task-clock includes scheduling
+and syscall time; Memcheck does not measure performance; paired task-clock was
+measured under pinned CPU 2 and does not separate scheduler or syscall
+components.
+
+Remaining follow-ups after this change (not implemented here):
+
+- Statistics median workspace reuse remains below 1% of workload cost in the
+  baseline because merge comparisons dominate and allocations are a small
+  fraction of median cost.
+- The `format_shortest_decimal` write/read precision loop remains 94.44% of
+  `scan_real5` and stays a parity-sensitive redesign.
+- Report formatting, `--version` startup, permission-denied counter
+  collection, macOS reference parity, and Windows `cmd.exe` handling remain
+  lower-priority or platform exceptions.
+- Shell-mode tool-only CPU separation remains a measurement methodology item.
+- Remaining tracked proposals: progress-bar/spinner/ETA implementation, CI
+  policy items (merge/ledger CI enforcement and scheduled/manual differential
+  refresh), and platform exceptions.

@@ -22,7 +22,9 @@ contains
     integer(int64), allocatable, intent(inout) :: run_counter_samples(:,:)
     logical, allocatable, intent(inout) :: run_metric_present(:,:)
     integer, allocatable, intent(inout) :: run_exit_codes(:)
-    integer :: env_index, metric_index
+    integer :: env_index, metric_index, run_index
+    logical :: metric_recorded
+    real(real64) :: metric_median
 
     results(cmd_index)%command_text = command%text
     if (allocated(command%base_name)) then
@@ -49,18 +51,28 @@ contains
        allocate(results(cmd_index)%metrics(metric_index)%samples(selected_count))
        results(cmd_index)%metrics(metric_index)%samples = &
             run_metric_samples(1:selected_count, metric_index)
-       results(cmd_index)%metrics(metric_index)%mean = &
-            mean(results(cmd_index)%metrics(metric_index)%samples)
-       results(cmd_index)%metrics(metric_index)%stddev = &
-            sample_stddev(results(cmd_index)%metrics(metric_index)%samples)
-       results(cmd_index)%metrics(metric_index)%median = &
-            median(results(cmd_index)%metrics(metric_index)%samples)
-       results(cmd_index)%metrics(metric_index)%minimum = &
-            minimum_value(results(cmd_index)%metrics(metric_index)%samples)
-       results(cmd_index)%metrics(metric_index)%maximum = &
-            maximum_value(results(cmd_index)%metrics(metric_index)%samples)
-       results(cmd_index)%metrics(metric_index)%outliers = &
-            count_outliers(results(cmd_index)%metrics(metric_index)%samples)
+       metric_recorded = .false.
+       do run_index = 1, selected_count
+          if (results(cmd_index)%metric_present(run_index, metric_index)) then
+             metric_recorded = .true.
+             exit
+          end if
+       end do
+       if (metric_recorded) then
+          results(cmd_index)%metrics(metric_index)%mean = &
+               mean(results(cmd_index)%metrics(metric_index)%samples)
+          results(cmd_index)%metrics(metric_index)%stddev = &
+               sample_stddev(results(cmd_index)%metrics(metric_index)%samples)
+          metric_median = median(results(cmd_index)%metrics(metric_index)%samples)
+          results(cmd_index)%metrics(metric_index)%median = metric_median
+          results(cmd_index)%metrics(metric_index)%minimum = &
+               minimum_value(results(cmd_index)%metrics(metric_index)%samples)
+          results(cmd_index)%metrics(metric_index)%maximum = &
+               maximum_value(results(cmd_index)%metrics(metric_index)%samples)
+          results(cmd_index)%metrics(metric_index)%outliers = &
+               count_outliers(results(cmd_index)%metrics(metric_index)%samples, &
+                              metric_median)
+       end if
     end do
     deallocate(run_metric_samples)
     deallocate(run_counter_samples)
@@ -818,7 +830,8 @@ contains
          cmd_opts%debug_mode, min_wall)
     warn_ignored = should_warn_ignored_failure(ignored_failures_in)
     initial_outlier = is_initial_outlier( &
-         results(cmd_idx)%metrics(primary_metric_in)%samples)
+         results(cmd_idx)%metrics(primary_metric_in)%samples, &
+         results(cmd_idx)%metrics(primary_metric_in)%median)
     warn_outlier = initial_outlier
     if (warn_fast .or. warn_ignored .or. warn_outlier) then
        write(error_unit, '(A)') ' '
