@@ -1873,6 +1873,16 @@ behavior, and interactive progress rendering.
 
 ## Measurement baseline
 
+This section is a historical record for commit
+`2206017a4f89d94176189f797722103f24da23b7`. The artifact
+`bench/baseline-linux-x86_64.json` (sha256
+`8db997a913024e259ce36449db3dbea718de9460e225666f1a950fb8505838e2`) is a
+historical artifact; its numbers, hashes, and host conditions do not describe
+the current tree. Current-tree measurements are recorded in
+[Current-tree baseline](measurement.md#current-tree-baseline) and
+`bench/baseline-current-tree-linux-x86_64.json`. Open deferrals and exceptions
+are tracked in [the findings register](FINDINGS.md).
+
 The measurement-baseline increment ran on branch
 `measurement-baseline-linux-x86_64` from `main` at
 `2206017a4f89d94176189f797722103f24da23b7`. `make clean && make build && make test`
@@ -2160,12 +2170,14 @@ tool-ranking evidence.
 
 Remaining goal phases, in proposed order:
 
-1. **Measurement baselines (completed).** The Linux x86_64 measured baseline is
-   recorded in [Measurement baseline](#measurement-baseline) and
+1. **Measurement baselines (completed).** The historical Linux x86_64 measured
+   baseline is recorded in [Measurement baseline](#measurement-baseline) and
    `bench/baseline-linux-x86_64.json`, produced by
-   `bench/baseline-linux-x86_64.py`. Results are measurements under the stated
-   conditions; unmeasured size, speed, or memory claims stay goals or
-   hypotheses.
+   `bench/baseline-linux-x86_64.py`. Current-tree measurements are recorded in
+   [Current-tree baseline](measurement.md#current-tree-baseline) and
+   `bench/baseline-current-tree-linux-x86_64.json`, produced by the same
+   script. Results are measurements under the stated conditions; unmeasured
+   size, speed, or memory claims stay goals or hypotheses.
 2. **Tool-specific peak RSS and CPU methodology (completed).**
    The two-instrument measurement and its evidence are recorded in
    [Tool-specific peak RSS and tool-only CPU
@@ -3167,6 +3179,15 @@ permission-denied counter probing, which remains unprobed because changing
 
 ## Pre-overhaul verification baseline
 
+This section is a historical record for commit
+`3d5e1991b01002fecb9577c897b7e48cb4f4702f`. The artifact
+`bench/verification-baseline-linux-x86_64.json` (sha256
+`ad5b7c94892c2a564331af69f05cd24fb4e076d9cb15f28e69070c45c8da38a6`) is a
+historical artifact; its numbers, hashes, and host conditions do not describe
+the current tree. Current-tree measurements are recorded in
+[Current-tree baseline](measurement.md#current-tree-baseline) and
+`bench/baseline-current-tree-linux-x86_64.json`.
+
 The pre-overhaul verification increment ran on branch
 `verification/pre-overhaul-baseline` from `main` at
 `3d5e1991b01002fecb9577c897b7e48cb4f4702f`. No production source, test,
@@ -3424,7 +3445,7 @@ The `instrument` object in the artifact records these measurement limits:
 intact and describe earlier commits `2206017a4f89d94176189f797722103f24da23b7`
 and `067bd36ea4903b8cf5422f1f48f25d69186c1baf`. The remaining historical
 `bench/` artifacts and scripts retain their recorded hashes. Phase 1
-verification is recorded for the current tree at
+verification was recorded for the tree at
 `3d5e1991b01002fecb9577c897b7e48cb4f4702f`. `docs/measurement.md` is unchanged
 because runtime measurement semantics are unchanged. The Phase 3
 [Tool-specific peak RSS and tool-only CPU
@@ -5287,7 +5308,9 @@ Current deferrals and exceptions (each names owner, reproducer, and trigger):
 Pending `STATE.md` entries are listed in the implementer report for the ledger
 commit; `STATE.md` was not edited in this increment. Earlier ranked follow-up
 lists in increment records are historical; this list is the current deferrals
-and exceptions.
+and exceptions. Each current deferral and exception is tracked with owner,
+reproducer or pointer, trigger, status, and closure criterion in
+[the findings register](FINDINGS.md).
 
 New-head CI results at implementation commit
 `a372f4d4b0d796fd1dd047cc29365a31b1f834ad`: push run `50739282727` and
@@ -5301,3 +5324,96 @@ and visibility`, and `ok: differential report consistency: 316 probes (229
 match, 83 diverge, 4 unavailable, 0 nondeterministic)`. Documentation-commit CI
 results and the final merge and ledger evidence are reported in the implementer
 report and orchestrator ledger.
+
+## Increment record: reference confirmation, differential re-run, and current-tree baseline
+
+This increment runs on branch `increment-1-reference-baseline` from `main` at
+`abe5cf705d24a31f4f69b982bf427ff619e20bd9`. The changed files are the new
+`bench/baseline-current-tree-linux-x86_64.json`, the new `docs/FINDINGS.md`,
+`docs/measurement.md`, `docs/hyperfine-parity-plan.md`, and `README.md`.
+Production source, tests, `Makefile`, `.github/workflows/ci.yml`, `STATE.md`,
+and all pre-existing `bench/` files are byte-identical.
+
+Reference pin confirmation: on 2026-12-21,
+`timeout 30 git ls-remote --tags https://github.com/sharkdp/hyperfine.git
+'refs/tags/v2.0.*'` exited 0 and returned only `v2.0.0`,
+`v2.0.0-alpha.1`, and `v2.0.0-alpha.2`; no newer 2.0.X tag exists, so the pin
+stays at `c5161524980522320c7d3425e714cc0965a869a5`. The existing reference
+binary `/tmp/hf-ref-impl/target/release/hyperfine` was reused, not rebuilt:
+size 1,390,536 bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+`--version` `hyperfine 2.0.0`, and the `/tmp/hf-ref-impl` checkout was clean
+at commit `c5161524980522320c7d3425e714cc0965a869a5`.
+
+Local gates: `make clean && make build && make test` exited 0 at commit
+`abe5cf705d24a31f4f69b982bf427ff619e20bd9` on the branch in 72.41 s measured
+by shell `date +%s.%N`; the combined log contains zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`. The resulting `bin/hyperfart` is 406,568
+bytes with sha256
+`b0d05f2d032ed8351f894e8f9023d70c0fd5e8c17a8d14ced1f350e3e64299f5` and
+`--version` `hyperfart 0.1.0`. Host and toolchain: Solus 4.9 Serenity with
+`Linux 7.3.8-378.current x86_64 GNU/Linux`, glibc 2.44, GNU Fortran and gcc
+15.2.1 20260604, GNU Make 4.4.1, Python 3.14.11.
+
+Differential re-run: the committed 316-probe result reproduced on the current
+tree with the manual procedure under CI verification and refresh policy:
+
+```sh
+python3 test/differential_hyperfine.py \
+  --reference /tmp/hf-ref-impl/target/release/hyperfine \
+  --candidate ./bin/hyperfart \
+  --report /tmp/increment1-differential.json \
+  --reference-commit c5161524980522320c7d3425e714cc0965a869a5 \
+  --reference-build-command "cargo +1.99.1 build --release --locked" \
+  --reference-toolchain "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
+```
+
+The command exited 0 in 66.82 s. The temporary report recorded 316 probes with
+229 `match`, 83 `diverge`, 4 `unavailable`, and 0 `nondeterministic`, equal
+summary counts, zero per-probe status differences, zero `repeat_consistent`
+differences, and zero focus-field differences against
+`bench/differential-linux-x86_64.json`. The committed report remains
+byte-identical with sha256
+`8e1f6900641a4aef48346bfd24fdbc89d496f39a04e413e9ab93801be3a5b0c9`; the
+temporary report was removed after comparison.
+
+Current-tree baseline: `bench/baseline-linux-x86_64.py` exited 0 in 25.93 s
+measured by shell `date +%s.%N` and wrote
+`bench/baseline-current-tree-linux-x86_64.json` (173,493 bytes, sha256
+`c732130d0e9507cc2f7a51617cfe19093699b63b2eb679cd76d6f308e279c9fd`). The
+artifact records `failures: []`, `aborted: false`,
+`temporary_directory_removed: true`, `exit_status: 0`, and all reference
+provenance checks true (`source_commit_matches_pin`,
+`version_matches_expected`, `size_matches_expected`,
+`sha256_matches_expected`). Default sampling was used: 15 timed invocations and
+2 warmups per workload and tool, 30 s timeout, 300 s budget. Host load average
+at capture was `5.53 4.59 2.58 6/3368 96311`, readable `scaling_cur_freq`
+5,262,266 kHz, and measurement-process `VmRSS`/`VmHWM` 24,500 KiB. Candidate
+and reference size, sha256, version, build flags, per-metric mean, median,
+stdev, min, max, CSV observation, and instrument limits are recorded in
+[Current-tree baseline](measurement.md#current-tree-baseline). Every external
+`peak_rss_bytes` row is the 25,395,200-byte Linux inherited-parent floor with
+`stdev = 0`, so the instrument does not resolve tool-specific peak RSS; `wait4`
+CPU also includes reaped children and cannot separate tool-only CPU, wall time
+includes Python spawn and wait overhead, and no hardware counters are read.
+No size, speed, or memory superiority claim is made.
+
+Findings register: `docs/FINDINGS.md` records the nine current deferrals and
+exceptions from the end of this plan with owner, reproducer or pointer,
+trigger, status, and closure criterion (F1 through F9), the open `STATE.md`
+Decisions and Open-findings ledger gap (F10, not closed because `STATE.md` is
+out of scope), and the closed current-tree baseline refresh stocktake item
+(F11, closed by this increment). `STATE.md` was not edited. The register is
+linked from `README.md`, `docs/measurement.md`, and this plan.
+
+Documentation verification: before the update,
+`python3 test/verify_documentation.py ./bin/hyperfart` reported 6 files, 48
+links, 38 anchors; 27 help options, 30 documented options, 3 documented
+exceptions; and 316 probes (229 match, 83 diverge, 4 unavailable, 0
+nondeterministic). After the update it reports 7 files, 58 links, 44 anchors;
+27 help options, 30 documented options, 3 documented exceptions; and the same
+316-probe counts.
+
+CI: the change is documentation and one new `bench/` artifact only; no CI job
+or differential CI gate was added. New-head CI results are reported in the
+implementer report.

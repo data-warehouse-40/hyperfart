@@ -82,6 +82,8 @@ Hyperfine is the compatibility reference and an excellent tool.
   statistics, and platform caveats.
 - <a id="divergences-from-hyperfine"></a>[Compatibility](docs/compatibility.md):
   hyperfine compatibility and divergences.
+- [Findings](docs/FINDINGS.md): tracked deferrals, exceptions, the `STATE.md`
+  ledger gap, and the closed current-tree baseline refresh stocktake item.
 
 ## License
 

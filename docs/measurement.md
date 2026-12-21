@@ -119,6 +119,196 @@ neither output data nor exit status. Help, version, usage errors, and guard
 failures print no benchmark warnings. `--style none` suppresses the console
 report but keeps warnings on stderr.
 
+## Current-tree baseline
+
+This section records the current-tree baseline run on branch
+`increment-1-reference-baseline` from `main` at
+`abe5cf705d24a31f4f69b982bf427ff619e20bd9`. The artifact is
+`bench/baseline-current-tree-linux-x86_64.json` (sha256
+`c732130d0e9507cc2f7a51617cfe19093699b63b2eb679cd76d6f308e279c9fd`,
+173,493 bytes), produced by `bench/baseline-linux-x86_64.py`. The numbers in
+this section are the current-tree measurements for that commit.
+`bench/baseline-linux-x86_64.json` (commit
+`2206017a4f89d94176189f797722103f24da23b7`, sha256
+`8db997a913024e259ce36449db3dbea718de9460e225666f1a950fb8505838e2`) and
+`bench/verification-baseline-linux-x86_64.json` (commit
+`3d5e1991b01002fecb9577c897b7e48cb4f4702f`, sha256
+`ad5b7c94892c2a564331af69f05cd24fb4e076d9cb15f28e69070c45c8da38a6`) are
+historical records for those older commits; their numbers, hashes, and host
+conditions do not describe the current tree. Their measurement details are in
+[the historical measurement baseline](hyperfine-parity-plan.md#measurement-baseline)
+and [the historical pre-overhaul verification baseline](hyperfine-parity-plan.md#pre-overhaul-verification-baseline).
+Open deferrals and exceptions are tracked in
+[the findings register](FINDINGS.md).
+
+### Host, build, and binaries
+
+The run started at `2026-12-21T11:25:17Z` and ended at `2026-12-21T11:25:43Z`
+with `duration_seconds` 25.88036316400394; the shell wrapper measured 25.93 s.
+The script exited 0 and recorded `failures: []`, `aborted: false`,
+`temporary_directory_removed: true`, and `exit_status: 0`.
+
+- Host: Solus 4.9 Serenity with `Linux 7.3.8-378.current x86_64 GNU/Linux`
+  (`Linux-7.3.8-378.current-x86_64-with-glibc2.44`), glibc 2.44, AMD Ryzen 9
+  9950X3D 16-Core Processor, 32 logical CPUs, `MemTotal` 195,455,324 kB
+  (200,146,251,776 bytes), and `perf_event_paranoid` 2.
+- Host capture load average: `5.53 4.59 2.58 6/3368 96311`; readable
+  `scaling_cur_freq` 5,262,266 kHz (5,262.266 MHz); measurement-process
+  `VmRSS` and `VmHWM` 24,500 KiB (25,088,000 bytes). Per-block load averages
+  (1/5/15-minute values) were `direct_true_r20` `5.53 4.59 2.58` to
+  `5.53 4.59 2.58`, `direct_sleep005_r10` `5.53 4.59 2.58` to
+  `5.14 4.57 2.62`, `shell_true_r20` `5.14 4.57 2.62` to `5.05 4.56 2.63`,
+  and the CSV observation `5.05 4.56 2.63` to `5.05 4.56 2.63`. The host is
+  shared.
+- Toolchain: GNU Fortran (Solus) 15.2.1 20260604, gcc (Solus) 15.2.1
+  20260604, GNU Make 4.4.1, GNU strip (GNU Binutils) 2.47.0, file-5.48, and
+  CPython 3.14.11. Resolved tools: `true` `/usr/bin/true`, `sleep`
+  `/usr/bin/sleep`, and `sh` `/usr/bin/sh`.
+- Gate: `make clean && make build && make test` exited 0 at commit
+  `abe5cf705d24a31f4f69b982bf427ff619e20bd9` on branch
+  `increment-1-reference-baseline` in 72.41 s with no source changes and zero
+  lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`.
+- Makefile flags: `FFLAGS = -std=f2023 -Wall -Wextra -I src -Os`,
+  `TEST_FFLAGS = $(FFLAGS) -fcheck=all` (expanded
+  `-std=f2023 -Wall -Wextra -I src -Os -fcheck=all`), C compilation
+  `$(CC) $(CFLAGS) -Wall -Wextra -c $< -o $@`, and link
+  `$(FC) $(FFLAGS) $(APP_OBJS) $(PLATFORM_LDFLAGS) $(PRODUCTION_LDFLAGS) -o $@`.
+  The Makefile sha256 is
+  `7f5ca5fc75b333bc4b5d0782ff1f323cc825c09ef34c5cf4ac55a7ce56d44d8d`; the
+  Makefile has no production `strip` recipe.
+
+| Binary | Path | State | Size (bytes) | sha256 | Version |
+| --- | --- | --- | ---: | --- | --- |
+| hyperfart | `bin/hyperfart` | `stripped` | 406,568 | `b0d05f2d032ed8351f894e8f9023d70c0fd5e8c17a8d14ced1f350e3e64299f5` | `hyperfart 0.1.0` |
+| hyperfart re-stripped copy | temporary copy, removed after measurement | `stripped` | 406,568 | `152f6eca1eaaa283b3ab63415216d6cf8fc5e16e0de50c63f4e69c91ca27d59c` | `hyperfart 0.1.0` |
+| hyperfine reference | `/tmp/hf-ref-impl/target/release/hyperfine` | `stripped` | 1,390,536 | `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf` | `hyperfine 2.0.0` |
+
+The reference binary was reused from the existing checkout, not rebuilt. The
+checkout `/tmp/hf-ref-impl` was clean at commit
+`c5161524980522320c7d3425e714cc0965a869a5`, matching the pin. A bounded tag query
+`git ls-remote --tags https://github.com/sharkdp/hyperfine.git 'refs/tags/v2.0.*'`
+returned only `v2.0.0`, `v2.0.0-alpha.1`, and `v2.0.0-alpha.2`, so no newer
+2.0.X tag exists and the pin stays at that commit. The artifact records
+`source_commit_matches_pin`, `version_matches_expected`,
+`size_matches_expected`, and `sha256_matches_expected` all true, build command
+`cargo +1.99.1 build --release --locked`, toolchain `rustc 1.99.1
+(58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)`, and
+`[profile.release]` lines `lto = true`, `strip = true`, `codegen-units = 1`.
+The production `bin/hyperfart` is already stripped by `-Wl,-s`; the script
+copy and `strip --strip-all` produced the re-stripped copy at
+`/tmp/hyperfart-baseline-y_5fxf66/hyperfart.stripped` with matching `--version`
+output, and the script recorded `removed_after_measurement: true`.
+
+### Procedure and commands
+
+The exact baseline command was:
+
+```sh
+python3 bench/baseline-linux-x86_64.py \
+  --output bench/baseline-current-tree-linux-x86_64.json \
+  --build-gate-result "make clean && make build && make test exited 0 at commit abe5cf705d24a31f4f69b982bf427ff619e20bd9 (branch increment-1-reference-baseline) in 72.41 s with no source changes and zero warning/error lines"
+```
+
+The script used default sampling: 15 timed invocations and 2 discarded warmup
+invocations per workload and tool, 30 s per-invocation timeout, 300 s global
+budget, and alternating candidate-first on even sample indexes and
+reference-first on odd sample indexes. Workloads:
+
+- `direct_true_r20`: `--warmup 0 --runs 20 true`.
+- `direct_sleep005_r10`: `--warmup 2 --runs 10 "sleep 0.05"`, where
+  `"sleep 0.05"` is one positional argument.
+- `shell_true_r20`: `-S --warmup 0 --runs 20 true`.
+
+### Measured external tool-process results
+
+Values are from the current-tree artifact; seconds are rounded to six decimal
+places for display and raw floats are in the JSON. `n = 15` for every row.
+`peak_rss_bytes` is in bytes with `stdev = 0` for every row. These values are
+measurements for these binaries under the recorded host, load, and commands;
+they are not a size, speed, or memory superiority claim.
+
+| Workload | Tool | Metric | n | Mean | Median | Stdev | Min | Max |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `direct_true_r20` | candidate | `wall_seconds` | 15 | 0.004618 | 0.004511 | 0.000451 | 0.004048 | 0.005730 |
+| `direct_true_r20` | candidate | `user_seconds` | 15 | 0.003894 | 0.003905 | 0.000421 | 0.002921 | 0.004694 |
+| `direct_true_r20` | candidate | `system_seconds` | 15 | 0.000683 | 0.000474 | 0.000570 | 0.000183 | 0.002461 |
+| `direct_true_r20` | candidate | `peak_rss_bytes` | 15 | 25395200 | 25395200 | 0 | 25395200 | 25395200 |
+| `direct_true_r20` | reference | `wall_seconds` | 15 | 0.005171 | 0.004902 | 0.000663 | 0.004448 | 0.006693 |
+| `direct_true_r20` | reference | `user_seconds` | 15 | 0.003902 | 0.004178 | 0.000664 | 0.002690 | 0.004696 |
+| `direct_true_r20` | reference | `system_seconds` | 15 | 0.001307 | 0.001277 | 0.000717 | 0.000355 | 0.002603 |
+| `direct_true_r20` | reference | `peak_rss_bytes` | 15 | 25395200 | 25395200 | 0 | 25395200 | 25395200 |
+| `direct_sleep005_r10` | candidate | `wall_seconds` | 15 | 0.608102 | 0.606695 | 0.003782 | 0.606156 | 0.619934 |
+| `direct_sleep005_r10` | candidate | `user_seconds` | 15 | 0.003960 | 0.003772 | 0.000731 | 0.002929 | 0.005354 |
+| `direct_sleep005_r10` | candidate | `system_seconds` | 15 | 0.001947 | 0.002260 | 0.000910 | 0.000363 | 0.003562 |
+| `direct_sleep005_r10` | candidate | `peak_rss_bytes` | 15 | 25395200 | 25395200 | 0 | 25395200 | 25395200 |
+| `direct_sleep005_r10` | reference | `wall_seconds` | 15 | 0.608381 | 0.606916 | 0.003876 | 0.606447 | 0.619449 |
+| `direct_sleep005_r10` | reference | `user_seconds` | 15 | 0.004386 | 0.004551 | 0.001012 | 0.002708 | 0.005875 |
+| `direct_sleep005_r10` | reference | `system_seconds` | 15 | 0.001952 | 0.001731 | 0.001177 | 0.000298 | 0.003899 |
+| `direct_sleep005_r10` | reference | `peak_rss_bytes` | 15 | 25395200 | 25395200 | 0 | 25395200 | 25395200 |
+| `shell_true_r20` | candidate | `wall_seconds` | 15 | 0.039090 | 0.038639 | 0.001441 | 0.038021 | 0.043271 |
+| `shell_true_r20` | candidate | `user_seconds` | 15 | 0.028864 | 0.028219 | 0.001936 | 0.024732 | 0.032510 |
+| `shell_true_r20` | candidate | `system_seconds` | 15 | 0.010140 | 0.010125 | 0.002200 | 0.007482 | 0.016670 |
+| `shell_true_r20` | candidate | `peak_rss_bytes` | 15 | 25395200 | 25395200 | 0 | 25395200 | 25395200 |
+| `shell_true_r20` | reference | `wall_seconds` | 15 | 0.039638 | 0.039577 | 0.000938 | 0.038623 | 0.042465 |
+| `shell_true_r20` | reference | `user_seconds` | 15 | 0.029889 | 0.029908 | 0.001990 | 0.026477 | 0.033079 |
+| `shell_true_r20` | reference | `system_seconds` | 15 | 0.009937 | 0.010172 | 0.002170 | 0.006614 | 0.014176 |
+| `shell_true_r20` | reference | `peak_rss_bytes` | 15 | 25395200 | 25395200 | 0 | 25395200 | 25395200 |
+
+Wall-time sample standard deviations range from 0.000451 s on
+`direct_true_r20` to 0.003876 s on `direct_sleep005_r10`; median and mean
+differences stay within the recorded spreads. The `true` workloads approach
+process and scheduler resolution, so dispersion is reported rather than
+treating a single run as a claim.
+
+### Reported CSV observation for `direct_sleep005_r10`
+
+The script ran 3 interleaved invocations per tool with `--warmup 2 --runs 10
+--export-csv <temp-file> "sleep 0.05"`, parsed the single CSV row, and
+recorded the reported values. Export-file work is included in the external
+process measurement of these invocations and is not merged into the 15-sample
+table. `time_wall_clock_unit` is `s` and `memory_peak_resident_unit` is `B`.
+
+| Tool | Invocation | Wall mean (s) | Wall stdev (s) | Memory mean (B) | Memory stdev (B) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| candidate | 0 | 0.051519 | 0.003246 | 4364697.6 | 16965.3 |
+| reference | 0 | 0.050505 | 0.000036 | 4345856.0 | 80612.5 |
+| reference | 1 | 0.050478 | 0.000057 | 4368384.0 | 4424.2 |
+| candidate | 1 | 0.050475 | 0.000052 | 4343808.0 | 84192.5 |
+| candidate | 2 | 0.050507 | 0.000036 | 4370432.0 | 3344.4 |
+| reference | 2 | 0.050453 | 0.000047 | 4370022.4 | 3586.4 |
+
+Candidate reported wall means ranged 0.050475 s to 0.051519 s and reported
+memory means 4,343,808.0 B to 4,370,432.0 B; reference wall means ranged
+0.050453 s to 0.050505 s and memory means 4,345,856.0 B to 4,370,022.4 B.
+
+### Instrument limits
+
+- Peak RSS is the Linux inherited-parent floor where the stored floor applies:
+  `wait4` `ru_maxrss` for the spawned tool includes pages inherited from the
+  Python measurement process before `exec`. Every external
+  `peak_rss_bytes` row in this run recorded the same 25,395,200-byte floor
+  (24,800 KiB) with `stdev = 0`, so this instrument does not resolve
+  tool-specific peak RSS on these workloads. It is the tool process's
+  `ru_maxrss`, not a separate measurement of descendant peak RSS.
+- `wait4` CPU totals include CPU used by benchmark children that the tool
+  reaped, so this measurement cannot separate tool-only CPU from child CPU,
+  especially in shell mode.
+- Wall time includes Python spawn and wait overhead and tool startup;
+  differences near that overhead cannot be resolved by this instrument.
+- The measurement reads no hardware counters or instruction counts.
+- The host is shared; load average and readable CPU frequency are recorded,
+  and no CPU governor, frequency, `perf_event_paranoid`, or cache state is
+  changed.
+- Page cache is warm after the discarded warmup invocations; `drop_caches` is
+  not used because it requires privilege and would change the system state.
+- The measurement covers Linux x86_64 only. No macOS host or macOS reference
+  binary is available, and no macOS result is claimed. Windows and
+  hardware-counter measurements are out of scope.
+- Small workloads such as `true` approach process and scheduler resolution;
+  dispersion is reported rather than treating a single run as a claim. These
+  values are measurements for the recorded binaries and conditions and make
+  no size, speed, or memory superiority claim.
+
 ## Leak and descriptor audit
 
 The Linux x86_64 memory and descriptor audit runs Valgrind Memcheck 3.28.1 with
