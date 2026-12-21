@@ -4100,6 +4100,170 @@ else
     fail "debug max-double console report renders without runtime error (exit $maxdouble_rc)"
 fi
 
+
+# Export numeric notation across all five formats and precision boundaries.
+notation_dir="$tmpdir/notation-edges"
+mkdir -p "$notation_dir"
+"$BIN" --debug-mode -r 1 --style none \
+    --export-json "$notation_dir/e.json" --export-csv "$notation_dir/e.csv" \
+    --export-markdown "$notation_dir/e.md" --export-asciidoc "$notation_dir/e.adoc" \
+    --export-orgmode "$notation_dir/e.org" \
+    'sleep -0.0' 'sleep 5e-324' 'sleep 1.7976931348623157e308' \
+    'sleep 1e-7' 'sleep 1e16' 'sleep 1e20' 'sleep 0.5' 'sleep 9.6' \
+    'sleep 6.84940421565126e-195' 'sleep 9.999999999999998' \
+    'sleep 0.9999999999999999' \
+    >"$notation_dir/stdout" 2>"$notation_dir/stderr"
+notation_rc=$?
+if [ "$notation_rc" -eq 0 ] && python3 - "$notation_dir" <<'PY'
+import csv
+import re
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+commands = [
+    'sleep -0.0',
+    'sleep 5e-324',
+    'sleep 1.7976931348623157e308',
+    'sleep 1e-7',
+    'sleep 1e16',
+    'sleep 1e20',
+    'sleep 0.5',
+    'sleep 9.6',
+    'sleep 6.84940421565126e-195',
+    'sleep 9.999999999999998',
+    'sleep 0.9999999999999999',
+]
+expected_json = {
+    'sleep -0.0': '-0.0',
+    'sleep 5e-324': '5e-324',
+    'sleep 1.7976931348623157e308': '1.7976931348623157e+308',
+    'sleep 1e-7': '1e-7',
+    'sleep 1e16': '1e+16',
+    'sleep 1e20': '1e+20',
+    'sleep 0.5': '0.5',
+    'sleep 9.6': '9.6',
+    'sleep 6.84940421565126e-195': '6.84940421565126e-195',
+    'sleep 9.999999999999998': '9.999999999999998',
+    'sleep 0.9999999999999999': '0.9999999999999999',
+}
+expected_csv_value = {
+    'sleep -0.0': '-0',
+    'sleep 5e-324': '0.' + '0' * 323 + '5',
+    'sleep 1.7976931348623157e308': '17976931348623157' + '0' * 292,
+    'sleep 1e-7': '0.0000001',
+    'sleep 1e16': '10000000000000000',
+    'sleep 1e20': '1' + '0' * 20,
+    'sleep 0.5': '0.5',
+    'sleep 9.6': '9.6',
+    'sleep 6.84940421565126e-195': '0.' + '0' * 194 + '684940421565126',
+    'sleep 9.999999999999998': '9.999999999999998',
+    'sleep 0.9999999999999999': '0.9999999999999999',
+}
+raw = (root / 'e.json').read_text()
+blocks = {}
+for match in re.finditer(
+        r'"command": "([^"]+)",(.*?)(?=\n      "command":|\n    }\n  \]|\Z)',
+        raw, re.S):
+    blocks[match.group(1)] = match.group(2)
+if list(blocks) != commands:
+    raise SystemExit('JSON command blocks differ: %r' % (list(blocks),))
+for command in commands:
+    match = re.search(r'^\s*"value": ([^,\n]+),', blocks[command], re.M)
+    if not match or match.group(1) != expected_json[command]:
+        raise SystemExit('JSON measurement notation differs for %r: %r' % (
+            command, match.group(1) if match else None))
+rows = list(csv.reader((root / 'e.csv').open(newline='')))
+header = [
+    'command', 'time_wall_clock_unit', 'time_wall_clock_mean',
+    'time_wall_clock_stddev', 'time_wall_clock_median',
+    'time_wall_clock_min', 'time_wall_clock_max',
+    'memory_peak_resident_unit', 'memory_peak_resident_mean',
+    'memory_peak_resident_stddev', 'memory_peak_resident_median',
+    'memory_peak_resident_min', 'memory_peak_resident_max',
+]
+if rows[0] != header:
+    raise SystemExit('CSV header differs: %r' % (rows[0],))
+expected_rows = []
+for command in commands:
+    if command == 'sleep -0.0':
+        row = [command, 's', '0', '', '-0', '-0', '-0', 'B', '0', '', '0', '0', '0']
+    else:
+        value = expected_csv_value[command]
+        row = [command, 's', value, '', value, value, value, 'B', '0', '', '0', '0', '0']
+    expected_rows.append(row)
+if rows[1:] != expected_rows:
+    raise SystemExit('CSV rows differ')
+expected_md = '| Command | Mean Wall Time [ns] | Change | Factor |\n|:---|---:|---:|:---|\n| `sleep -0.0` | 0.0 |  |  |\n| `sleep 5e-324` | 0.0 | N/A |  |\n| `sleep 1.7976931348623157e308` | Inf | N/A |  |\n| `sleep 1e-7` | 100.0 | N/A |  |\n| `sleep 1e16` | 9999999999999998758486016.0 | N/A |  |\n| `sleep 1e20` | 99999999999999991433150857216.0 | N/A |  |\n| `sleep 0.5` | 500000000.0 | N/A |  |\n| `sleep 9.6` | 9600000000.0 | N/A |  |\n| `sleep 6.84940421565126e-195` | 0.0 | N/A |  |\n| `sleep 9.999999999999998` | 10000000000.0 | N/A |  |\n| `sleep 0.9999999999999999` | 1000000000.0 | N/A |  |\n'
+expected_adoc = '[cols="<,>,>,<"]\n|===\n| Command\n| Mean Wall Time [ns]\n| Change\n| Factor\n\n| `sleep -0.0`\n| 0.0\n|\n|\n\n| `sleep 5e-324`\n| 0.0\n| N/A\n|\n\n| `sleep 1.7976931348623157e308`\n| Inf\n| N/A\n|\n\n| `sleep 1e-7`\n| 100.0\n| N/A\n|\n\n| `sleep 1e16`\n| 9999999999999998758486016.0\n| N/A\n|\n\n| `sleep 1e20`\n| 99999999999999991433150857216.0\n| N/A\n|\n\n| `sleep 0.5`\n| 500000000.0\n| N/A\n|\n\n| `sleep 9.6`\n| 9600000000.0\n| N/A\n|\n\n| `sleep 6.84940421565126e-195`\n| 0.0\n| N/A\n|\n\n| `sleep 9.999999999999998`\n| 10000000000.0\n| N/A\n|\n\n| `sleep 0.9999999999999999`\n| 1000000000.0\n| N/A\n|\n|===\n'
+expected_org = '| Command  |  Mean Wall Time [ns] |  Change |  Factor |\n|--+--+--+--|\n| =sleep -0.0=  |  0.0 |   |   |\n| =sleep 5e-324=  |  0.0 |  N/A |   |\n| =sleep 1.7976931348623157e308=  |  Inf |  N/A |   |\n| =sleep 1e-7=  |  100.0 |  N/A |   |\n| =sleep 1e16=  |  9999999999999998758486016.0 |  N/A |   |\n| =sleep 1e20=  |  99999999999999991433150857216.0 |  N/A |   |\n| =sleep 0.5=  |  500000000.0 |  N/A |   |\n| =sleep 9.6=  |  9600000000.0 |  N/A |   |\n| =sleep 6.84940421565126e-195=  |  0.0 |  N/A |   |\n| =sleep 9.999999999999998=  |  10000000000.0 |  N/A |   |\n| =sleep 0.9999999999999999=  |  1000000000.0 |  N/A |   |\n'
+for name, expected in (('e.md', expected_md), ('e.adoc', expected_adoc),
+                       ('e.org', expected_org)):
+    actual = (root / name).read_text()
+    if actual != expected:
+        raise SystemExit('%s notation differs:\n%r\n%r' % (name, actual, expected))
+PY
+then
+    pass "export numeric notation covers edge values across all five formats"
+else
+    fail "export numeric notation covers edge values across all five formats (exit $notation_rc)"
+fi
+
+# 12-decimal parameter scan notation across all five formats.
+tiny_desc_dir="$tmpdir/tiny-scan-all"
+mkdir -p "$tiny_desc_dir"
+"$BIN" --debug-mode -P d 0.123456789012 0.123456789013 -D 0.000000000001 \
+    --runs 1 --style none \
+    --export-json "$tiny_desc_dir/e.json" --export-csv "$tiny_desc_dir/e.csv" \
+    --export-markdown "$tiny_desc_dir/e.md" --export-asciidoc "$tiny_desc_dir/e.adoc" \
+    --export-orgmode "$tiny_desc_dir/e.org" 'sleep {d}' \
+    >"$tiny_desc_dir/stdout" 2>"$tiny_desc_dir/stderr"
+tiny_desc_rc=$?
+if [ "$tiny_desc_rc" -eq 0 ] && python3 - "$tiny_desc_dir" <<'PY'
+import csv
+import re
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+raw = (root / 'e.json').read_text()
+for command, value in (
+        ('sleep 0.123456789012', '0.123456789012'),
+        ('sleep 0.123456789013', '0.123456789013')):
+    block_match = re.search(
+        r'"command": "%s",(.*?)(?=\n      "command":|\n    }\n  \]|\Z)' % re.escape(command),
+        raw, re.S)
+    if not block_match:
+        raise SystemExit('JSON command block missing: %r' % (command,))
+    block = block_match.group(1)
+    if not re.search(r'^\s*"value": %s,' % re.escape(value), block, re.M):
+        raise SystemExit('JSON measurement notation differs for %r' % (command,))
+    if '"value": "%s"' % value not in block:
+        raise SystemExit('JSON parameter string differs for %r' % (command,))
+rows = list(csv.reader((root / 'e.csv').open(newline='')))
+expected_rows = [
+    ['sleep 0.123456789012', 's', '0.123456789012', '', '0.123456789012',
+     '0.123456789012', '0.123456789012', 'B', '0', '', '0', '0', '0',
+     '0.123456789012'],
+    ['sleep 0.123456789013', 's', '0.123456789013', '', '0.123456789013',
+     '0.123456789013', '0.123456789013', 'B', '0', '', '0', '0', '0',
+     '0.123456789013'],
+]
+if rows[1:] != expected_rows:
+    raise SystemExit('12-decimal CSV rows differ: %r' % (rows[1:],))
+expected_md = '| Command | Mean Wall Time [ms] | Change | Factor |\n|:---|---:|---:|:---|\n| `sleep 0.123456789012` | 123.5 |  |  |\n| `sleep 0.123456789013` | 123.5 | 0.0% |  |\n'
+expected_adoc = '[cols="<,>,>,<"]\n|===\n| Command\n| Mean Wall Time [ms]\n| Change\n| Factor\n\n| `sleep 0.123456789012`\n| 123.5\n|\n|\n\n| `sleep 0.123456789013`\n| 123.5\n| 0.0%\n|\n|===\n'
+expected_org = '| Command  |  Mean Wall Time [ms] |  Change |  Factor |\n|--+--+--+--|\n| =sleep 0.123456789012=  |  123.5 |   |   |\n| =sleep 0.123456789013=  |  123.5 |  0.0% |   |\n'
+for name, expected in (('e.md', expected_md), ('e.adoc', expected_adoc),
+                       ('e.org', expected_org)):
+    actual = (root / name).read_text()
+    if actual != expected:
+        raise SystemExit('12-decimal %s notation differs' % name)
+PY
+then
+    pass "12-decimal parameter scan preserves notation across all five formats"
+else
+    fail "12-decimal parameter scan preserves notation across all five formats (exit $tiny_desc_rc)"
+fi
+
 # Real bounded automatic selection and counter collection on every recorded run.
 autodir="$tmpdir/auto-real"
 mkdir -p "$autodir"

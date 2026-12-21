@@ -1997,3 +1997,278 @@ F9 is closed in `docs/FINDINGS.md`; F10 remains open because `STATE.md` is
 orchestrator-owned, out of scope, and byte-identical. F3, F4, and F5 remain
 open with owner, reproducer, and trigger; F7 remains open with the path (b)
 decision recorded.
+
+## Format-shortest-decimal precision-loop redesign
+
+This change runs on branch `increment-4-format-shortest-decimal` from `main`
+at `690ab7310cea04aaf52dffe240bbde198d5d5b1b`. The changed files are
+`src/export.f90`, `test/test_export.f90`, `test/cli_tests.sh`,
+`docs/FINDINGS.md`, `docs/measurement.md`, `docs/hyperfine-parity-plan.md`,
+and the new machine-readable record
+`bench/performance-profile-format-shortest-decimal-linux-x86_64.json` (sha256
+`55daddbf6651157bbb85e680d422170f9f9a7983593bcf680da893bdd4a3cc86`).
+`STATE.md`, `.github/`, `Makefile`, probe definitions, and all existing
+historical `bench/` artifacts are unchanged.
+
+### Implementation and monotonicity verification
+
+`src/export.f90:format_shortest_decimal` previously scanned `p = 1..17`
+linearly, performed one formatted `write` plus list-directed `read` per
+precision, and built trimmed, mantissa, digit, exponent, integer, fractional,
+and sign strings with repeated dynamic allocation. The new implementation
+keeps the same `ES40.pE3` descriptors, `read(..., iostat=...)`, and
+`same_real` round-trip predicate, and keeps the same output construction rules
+for zero, negative zero, subnormal, maximum double, sign, exponent, trailing
+zeros, `.0` on JSON integrals, and CSV no-exponent notation.
+
+The precision search is:
+
+- test precision 1 first and return it when it round-trips;
+- otherwise binary-search precisions 2..15;
+- when 1..15 all fail, test precision 16 and then precision 17;
+- when the selected precision is above 2 and at most 15 and its lower boundary
+  was not already probed false, probe `selected - 1` and, if that round-trips,
+  run the original linear `p = 1..17` scan and take its first passing
+  precision.
+
+A written monotonicity argument is not unconditional. For a finite positive
+binary64 value, if the p-digit rounded decimal lies in the value's binary64
+rounding interval, the next finer decimal has a smaller rounding error because
+the p-digit decimal is also on the p+1-digit decimal grid. On the monotone
+side, the asymptotic decimal step at precision 16 is comparable to the
+binary64 ulp, and at a power of two the binary64 rounding interval is asymmetric
+(two ulps above against one ulp below), so precision 15 can round-trip while
+precision 16 rounds to the narrower lower side and fails; precision 17 then
+succeeds. Precision 1..15 are monotone because the next decimal step exceeds
+the interval width; precision 16 is isolated; precision 17 round-trips for
+finite binary64 values. The implementation therefore keeps precision 16 and 17
+out of the binary-search midpoints and adds the lower-bound guard and linear
+fallback for exactness if a boundary check fails.
+
+Edge verification used 1,039,954 positive finite values: the explicit edge
+list (negative zero, smallest subnormal, maximum double, powers of ten,
+`9.6`, `9.999999999999998`, `0.9999999999999999`, `0.5`, and the
+nonmonotone power `2^-645`), every power of two exponent with +/-200 ulp
+neighbours, and 200,000 random bit patterns. Comparing the new selection and
+formatted text against the linear scan recorded 0 selected-precision or
+formatted-text mismatches and 9 nonmonotone predicate observations, all at
+precision 16 false after precision 13, 14, or 15 succeeded; precision 17
+succeeded in every case. The edge values cover powers of ten, values where
+p-digit rounding crosses a decimal exponent (`9.6` at precision 1 and
+`9.999999999999998` at precision 15), shortest precisions 1, 2, 15, 16, and
+17, negative zero, smallest subnormal, and maximum double.
+
+The remainder of the function uses fixed `character(len=64)` write/read
+buffers, first/last nonblank indexing instead of `trim(adjustl(...))`
+allocations per probe, a fixed digit buffer instead of digit concatenation,
+and direct construction into a 400-byte output buffer before one exact-length
+assignment to the returned allocatable string.
+
+### Host, binaries, and commands
+
+Measurements ran on `Linux 7.3.8-378.current x86_64`, glibc 2.44, AMD Ryzen 9
+9950X3D 16-Core Processor, 32 logical CPUs, `MemTotal` 195,455,324 kB, and
+`perf_event_paranoid = 2`. Tools were GNU Fortran and GCC 15.2.1 20260604,
+GNU Make 4.4.1, Python 3.14.11, GNU strip 2.47.0, valgrind 3.28.1, and perf
+7.3.9. Load average was 0.37/1.03/1.00 at capture, 0.54/1.04/1.01 before and
+after the perf samples, 0.54/1.04/1.01 to 0.58/1.04/1.01 around paired timing,
+and 0.58/1.04/1.01 around end-to-end timing. Production builds used
+`make clean && make build` with `FFLAGS = -std=f2023 -Wall -Wextra -I src -Os`
+and `PRODUCTION_LDFLAGS = -Wl,-s`. The baseline production binary at
+`690ab7310cea04aaf52dffe240bbde198d5d5b1b` was 406,576 bytes, sha256
+`faf3f3a1c1752d4172e452faa75f544e92c5758374e3b683b53a94d3ac41a0d9`. The
+candidate production binary is 406,576 bytes, sha256
+`d1dc765e29ce77cab23ecba05e4cfe2309eb857c74fa7d77bcb868689dff80c3`, built
+by `make clean && make build` in 3.86 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`. The stripped binary size change is 0 bytes.
+Attribution used the `-g -Os` no-strip debug build with
+`FFLAGS='-std=f2023 -Wall -Wextra -I src -g -Os'`, `CFLAGS='-g -Os'`, and
+`PRODUCTION_LDFLAGS=`: baseline debug 711,736 bytes, sha256
+`cd6c44b92ba564859e751fbce540e96db9373f1d20eea8f89c0e9fb845c44fdc`;
+candidate debug 710,824 bytes, sha256
+`d45e68444b37f77ee47cfa2a794774bb9e1c6a23527340e6829f8a3c074b0f66`.
+
+The measured workloads used placeholder paths `<tmp>` for fresh temporary
+outputs:
+
+```sh
+<binary> -P n 1 5 --runs 1 --style none --export-csv <tmp>/e.csv true
+<binary> --debug-mode -P n 1 5 --runs 1 --style none --export-csv <tmp>/e.csv 'sleep 0.12345678901234567'
+<binary> --debug-mode --runs 10 --style none --export-json <tmp>/e.json --export-csv <tmp>/e.csv --export-markdown <tmp>/e.md --export-asciidoc <tmp>/e.adoc --export-orgmode <tmp>/e.org 'sleep 0.001'
+valgrind --tool=callgrind --callgrind-out-file=<out> <debug-binary> <workload>
+LC_ALL=C perf stat --no-inherit -x, -e task-clock:u,cycles:u,instructions:u -- <binary> <workload>
+taskset -c 2 perf stat --no-inherit -x, -e task-clock:u,cycles:u,instructions:u -- <binary> <workload>
+```
+
+The temporary measurement driver ran these commands and wrote the artifact;
+the driver was removed after the run. The artifact records host and load
+snapshots, tool paths and versions, build flags, binary hashes and sizes,
+workload arguments with placeholder paths, every callgrind and perf sample,
+paired-difference statistics, end-to-end samples, export parity, the
+monotonicity verification, differential results, and instrument limits.
+
+### Callgrind attribution
+
+Callgrind parent instruction (`Ir`) totals and `format_shortest_decimal`
+attribution from five alternating runs per workload (mean ± sample SD
+[minimum, maximum]; deterministic workloads have zero sample SD):
+
+| Workload | Total Ir before | Total Ir after | Change | `format_shortest_decimal` inclusive before (share) | Inclusive after (share) | Self before -> after |
+|---|---:|---:|---:|---:|---:|---:|
+| `scan_real5` | 18,778,986.2 ± 228,352.6 [18,538,710, 19,065,990] | 9,928,872.2 ± 232,522.8 [9,803,354, 10,343,765] | -47.13% | 17,841,969.6 ± 219,921.8 (95.01%) | 8,992,949.2 ± 230,233.6 (90.57%) | 280,086.4 ± 2,972.6 -> 75,340.8 ± 327.9 |
+| `scan_dbg_precise5` | 13,760,107 [13,760,107, 13,760,107] | 6,686,195 [6,686,195, 6,686,195] | -51.41% | 12,911,035 (93.83%) | 5,833,353 (87.24%) | 198,252 -> 45,000 |
+| `exports_dbg10` | 1,951,421 [1,951,421, 1,951,421] | 1,454,572 [1,454,572, 1,454,572] | -25.46% | 1,044,284 (53.51%) | 547,429 (37.64%) | 24,259 -> 11,984 |
+
+The remaining `format_shortest_decimal` cost is the bounded set of formatted
+write/read round-trip probes and output construction; the total parent
+instruction reduction exceeds sample variance on all three workloads.
+
+### Perf parent-only counters
+
+`LC_ALL=C perf stat --no-inherit -x,
+-e task-clock:u,cycles:u,instructions:u` with 10 alternating samples per
+workload, no CPU pinning, inherited environment. Task-clock values are
+milliseconds; values are mean ± sample SD [median; min, max].
+
+| Workload | Metric | Before | After | Change |
+|---|---|---:|---:|---:|
+| `scan_real5` | task-clock (ms) | 1.730 ± 0.124 [1.695; 1.60, 2.03] | 1.284 ± 0.082 [1.250; 1.21, 1.43] | -25.78% |
+| `scan_real5` | cycles | 6,617,225.2 ± 214,337.9 [6,595,504; 6,292,596, 6,957,721] | 4,164,603.2 ± 77,120.3 [4,153,616.5; 4,077,095, 4,344,059] | -37.06% |
+| `scan_real5` | instructions | 17,389,293.6 ± 641,540.9 [17,734,317.5; 16,351,324, 17,958,247] | 9,976,495.9 ± 81,030.7 [9,970,955.5; 9,873,522, 10,097,025] | -42.63% |
+| `scan_dbg_precise5` | task-clock (ms) | 1.244 ± 0.085 [1.200; 1.17, 1.41] | 0.796 ± 0.038 [0.795; 0.75, 0.89] | -36.01% |
+| `scan_dbg_precise5` | cycles | 4,843,554.8 ± 96,383.7 [4,859,158.5; 4,733,139, 5,052,962] | 2,649,773.0 ± 57,290.4 [2,653,265.5; 2,564,380, 2,767,096] | -45.29% |
+| `scan_dbg_precise5` | instructions | 13,053,406.1 ± 568.8 [13,053,226.5; 13,053,224, 13,055,025] | 6,366,554.1 ± 4.977 [6,366,552.5; 6,366,551, 6,366,568] | -51.23% |
+| `exports_dbg10` | task-clock (ms) | 0.588 ± 0.043 [0.570; 0.54, 0.67] | 0.509 ± 0.047 [0.485; 0.48, 0.63] | -13.44% |
+| `exports_dbg10` | cycles | 1,257,086.7 ± 82,469.8 [1,289,922; 1,152,552, 1,391,702] | 1,032,322.2 ± 51,686.7 [1,001,983; 985,313, 1,095,753] | -17.88% |
+| `exports_dbg10` | instructions | 1,832,022.9 ± 96.8 [1,831,990; 1,831,978, 1,832,295] | 1,364,236.0 ± 37.8 [1,364,214.5; 1,364,213, 1,364,312] | -25.53% |
+
+### Paired pinned timing
+
+Paired pinned timing used `taskset -c 2 perf stat --no-inherit -x,
+-e task-clock:u,cycles:u,instructions:u` with 60 alternating
+baseline/candidate pairs per workload; odd pairs reverse the order. The paired
+difference is baseline minus candidate, so positive values are reductions.
+Paired SD, SE, and t are computed from the 60 differences.
+
+| Workload | Counter | Before mean ± SD | After mean ± SD | Paired difference | Paired SD | SE | t | Change |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `scan_real5` | task-clock (ms) | 1.700 ± 0.051 | 1.219 ± 0.038 | 0.4812 | 0.0631 | 0.0081 | 59.08 | 28.30% |
+| `scan_real5` | cycles | 6,722,049.7 ± 161,730.0 | 4,155,928.5 ± 71,874.2 | 2,566,121.2 | 173,269.0 | 22,368.9 | 114.72 | 38.17% |
+| `scan_real5` | instructions | 17,513,190.3 ± 487,773.3 | 9,933,392.7 ± 215,000.7 | 7,579,797.7 | 520,164.5 | 67,152.9 | 112.87 | 43.28% |
+| `scan_dbg_precise5` | task-clock (ms) | 1.146 ± 0.010 | 0.732 ± 0.007 | 0.4147 | 0.0114 | 0.0015 | 281.28 | 36.18% |
+| `scan_dbg_precise5` | cycles | 4,753,989.0 ± 16,791.9 | 2,548,246.8 ± 12,804.2 | 2,205,742.2 | 20,742.4 | 2,677.8 | 823.70 | 46.40% |
+| `scan_dbg_precise5` | instructions | 13,053,413.3 ± 1,203.2 | 6,366,578.3 ± 132.7 | 6,686,835.0 | 1,214.4 | 156.8 | 42,652.54 | 51.23% |
+| `exports_dbg10` | task-clock (ms) | 0.482 ± 0.036 | 0.453 ± 0.035 | 0.0287 | 0.0505 | 0.0065 | 4.39 | 5.95% |
+| `exports_dbg10` | cycles | 1,156,952.6 ± 4,696.3 | 1,014,405.3 ± 184,344.5 | 142,547.3 | 183,544.7 | 23,695.5 | 6.02 | 12.32% |
+| `exports_dbg10` | instructions | 1,831,995.9 ± 50.4 | 1,364,227.8 ± 29.2 | 467,768.1 | 59.9 | 7.7 | 60,443.71 | 25.53% |
+
+The paired instruction and cycle reductions are resolved by the perf counter
+instrument; the paired task-clock reduction on `exports_dbg10` is smaller
+(t = 4.39, 5.95%) because most export wall time remains spawn/exec/wait and
+export I/O overhead. The paired task-clock samples include scheduler and
+syscall time and are not a pure instruction-to-wall conversion.
+
+### End-to-end timing
+
+End-to-end samples used `os.posix_spawn` plus `os.wait4`, Python
+`time.monotonic_ns` wall time, and `ru_utime + ru_stime` CPU time, with 50
+alternating baseline/candidate samples per workload. Direct-mode
+`scan_real5` includes the child `true` execution; debug export workloads
+launch no child but include spawn/exec/wait overhead.
+
+| Workload | Counter | Before mean ± SD (s) | After mean ± SD (s) | Change |
+|---|---|---:|---:|---:|
+| `scan_real5` | wall | 0.002587 ± 0.000311 | 0.002075 ± 0.000101 | -19.81% |
+| `scan_real5` | CPU | 0.002501 ± 0.000166 | 0.002026 ± 0.000100 | -19.00% |
+| `scan_dbg_precise5` | wall | 0.001186 ± 0.000082 | 0.000782 ± 0.000054 | -34.10% |
+| `scan_dbg_precise5` | CPU | 0.001128 ± 0.000080 | 0.000722 ± 0.000047 | -35.98% |
+| `exports_dbg10` | wall | 0.000511 ± 0.000033 | 0.000490 ± 0.000052 | -4.06% |
+| `exports_dbg10` | CPU | 0.000458 ± 0.000030 | 0.000432 ± 0.000041 | -5.66% |
+
+### Export parity, tests, and differential comparison
+
+Baseline and candidate binaries were compared on deterministic workloads:
+five exports for `--debug-mode --runs 10 --style none 'sleep 0.001'`, five
+exports for `--debug-mode -P n 1 5 --runs 1 --style none 'sleep
+0.12345678901234567'`, five exports for the 12-decimal parameter scan
+`--debug-mode -P d 0.123456789012 0.123456789013 -D 0.000000000001 --runs 1
+--style none 'sleep {d}'`, five exports for `--debug-mode --runs 1 --style
+none 'sleep -0.0'`, negative-zero CSV, and debug one- and two-command console
+reports for `--debug-mode --runs 50 --style full 'sleep 0.001'` and
+`... 'sleep 0.001' 'sleep 0.002'`. All 29 non-JSON files matched byte for
+byte; all 4 JSON files matched after normalizing only the top-level
+`start_time` value. The 12-decimal parameter scan retained exit status 0 and
+its documented `diverge` compatibility exception in the differential report.
+
+New exact tests were added in `test/test_export.f90` and
+`test/cli_tests.sh`. They pin JSON and CSV round-trip notation and exact
+Markdown, AsciiDoc, and org-mode output for negative zero, smallest subnormal,
+maximum double, powers of ten, `9.6` and `9.999999999999998` exponent-crossing
+rounding, `2^-645` nonmonotone power-of-two precision 15, `0.5` precision 1,
+`9.6` precision 2, `9.999999999999998` precision 16, maximum double precision
+17, and the 12-decimal parameter scan across all five formats. Existing tests
+were not weakened. Because observable output is required to remain identical,
+the new tests also pass against the baseline binary's pinned expected bytes;
+the recorded old/new comparison is the byte-equality evidence.
+
+Two full differential runs to temporary reports used the recorded provenance
+flags:
+
+```sh
+python3 test/differential_hyperfine.py \
+  --reference /tmp/hf-ref-impl/target/release/hyperfine \
+  --candidate ./bin/hyperfart \
+  --report /tmp/hf-f1-diff-run1.json \
+  --reference-commit c5161524980522320c7d3425e714cc0965a869a5 \
+  --reference-build-command "cargo +1.99.1 build --release --locked" \
+  --reference-toolchain "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
+```
+
+The second run used `/tmp/hf-f1-diff-run2.json`. Run 1 exited 0 in 66.68 s
+with sha256 `1676c168dbac7eec5515cf41bbe00a7ac366045777d00e3cf3ac712c60d7ef13`;
+run 2 exited 0 in 66.62 s with sha256
+`830249275b613a773a637c48f0b3ba999e1cd65a7ca52694f75c054ee06238bf`. Both
+recorded 318 probes: 231 `match`, 83 `diverge`, 4 `unavailable`, 0
+`nondeterministic`. Per-probe statuses, candidate `effects`, and candidate
+`effect_numeric_formats` had 0 differences from
+`bench/differential-linux-x86_64.json`; `param_scan_decimal_12_places` stayed
+`diverge`. The committed report remained byte-identical at 926,692 bytes,
+sha256 `8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`;
+probe definitions were unchanged (sha256
+`992eabaf67adb34502eabbf02592032191b53ae8768b7236b26cd68b9c49aaa6`); the
+temporary reports were removed after comparison.
+
+### Local gates and limits
+
+Baseline gates on the starting tree (`690ab7310cea04aaf52dffe240bbde198d5d5b1b`)
+exited 0: `make clean && make build` in 3.95 s and `make test` in 66.03 s,
+both with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, and
+`bin/hyperfart` was 406,576 bytes, sha256
+`faf3f3a1c1752d4172e452faa75f544e92c5758374e3b683b53a94d3ac41a0d9`.
+Candidate gates before the documentation update exited 0: `make clean && make
+build` in 3.87 s and `make test` in 64.61 s, zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`, `bin/hyperfart` 406,576 bytes, sha256
+`d1dc765e29ce77cab23ecba05e4cfe2309eb857c74fa7d77bcb868689dff80c3`;
+`verify_documentation.py` reported 7 files, 59 links, 45 anchors; 27 help
+options, 30 documented options, 3 documented exceptions; and 318 probes (231
+match, 83 diverge, 4 unavailable, 0 nondeterministic); `test_probe_definitions.py`
+passed. The final-tree `make clean && make build && make test` after the
+documentation update exited 0 in 68.64 s (build 3.89 s, test 64.74 s) with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, the same `bin/hyperfart` size
+and sha256, `passed: leak audit (11 cases)` with no skip line, and the same
+verification counts: 7 files, 59 links, 45 anchors; 27 help options, 30
+documented options, 3 documented exceptions; 318 probes (231 match, 83
+diverge, 4 unavailable, 0 nondeterministic); `test_probe_definitions.py`
+passed.
+
+Instrument limits: perf `--no-inherit` reports parent user-space counters only,
+excludes child CPU, and quantizes task-clock to 0.01 ms; perf call graphs are
+unavailable on this host under `perf_event_paranoid = 2`. Callgrind measures
+parent instructions after VEX IR on the debug build, cannot see child
+execution, distorts syscalls and wall time, and spawn-path totals vary with the
+randomized `HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET` length; five alternating
+runs are reported. End-to-end wall time includes spawn/exec/wait and child
+execution, and direct-mode CPU includes child CPU. The paired pinned task-clock
+includes scheduler and syscall time and does not convert instruction reductions
+directly into wall time. The temporary measurement driver was removed after
+producing the committed artifact.
