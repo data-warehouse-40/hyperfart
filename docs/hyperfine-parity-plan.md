@@ -3946,8 +3946,9 @@ Green-phase evidence on the final tree:
 ## Correction record: two-command ordering check hardening
 
 This correction runs on branch `fix/debug-notation-probe-stability` from
-`9a130ee4c1479429874885d04311d79a27f9a940`. The changing commit is recorded
-after CI verification. The changed files are `test/cli_tests.sh` and
+`9a130ee4c1479429874885d04311d79a27f9a940`. The new commit is
+`953d73071f6952228845b31703dee79d33a6dcf1`. The changed files are
+`test/cli_tests.sh` and
 `docs/hyperfine-parity-plan.md`. No production source, `Makefile`, CI workflow,
 `bench/`, or `STATE.md` changed.
 
@@ -3995,3 +3996,10 @@ Local gates:
 Pre-commit baseline on this host: `bin/hyperfart` sha256
 `7314416df51e4c56a8df46bbc45a11af98a5e09172524ea2bf5cce8d61803c14`; the old
 pair took 0.77 s and the new pair took 5.51 s, a 4.74 s increase.
+
+CI evidence at commit `953d73071f6952228845b31703dee79d33a6dcf1`: push run
+`50713450385` and pull_request run `50713455732` both completed with success on
+`ubuntu-latest` and `macos-26`. Job durations were 90 s for `ubuntu-latest` and
+197 s for `macos-26` in run `50713450385`, and 97 s for `ubuntu-latest` and
+173 s for `macos-26` in run `50713455732`. The `macos-26` job in run
+`50713450385` was 6 s longer than the 186 s pre-correction maximum.
