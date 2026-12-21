@@ -368,3 +368,185 @@ stayed unchanged. The falsifier for the optimization is a measured reduction
 within sample variance or any output byte difference or probe status change;
 the instruction reductions on both measured export workloads exceed sample
 variance, and no output byte or probe status changed.
+
+### Spawn-path C-string conversion optimization
+
+The increment 4 change replaces the scalar byte loop in `to_c_string`
+(`src/posix.f90:264-275`) with one call to libc `memcpy` through a local
+`bind(c)` interface in the same module. The subroutine still allocates
+`len(text) + 1` bytes, copies every byte of `text` through `len(text)` rather
+than `len_trim(text)`, and writes `c_null_char` at `buffer(n + 1)`. Callers,
+environment mutation and ordering, randomized offset generation, prepared
+command buffers, and export behavior are unchanged.
+
+Measurements ran on the Linux x86_64 host `Linux 7.3.8-378.current x86_64`
+with glibc 2.44, AMD Ryzen 9 9950X3D 16-Core Processor, 32 logical CPUs,
+`MemTotal` 195,455,324 kB, and `perf_event_paranoid = 2`. Tools were GNU
+Fortran and GCC 15.2.1 20260604, GNU Make 4.4.1, Python 3.14.11, valgrind
+3.28.1, and perf 7.3.9. Host load was about 0.2 to 0.5 during the perf runs
+and 0.22 to 0.56 during the tool-overhead runs. The baseline binary at
+`66a6f4a1100bc2a3bc7c9d1540ad59bd37b5bec0` was 394,184 bytes, sha256
+`6a62f4dfae4a8c61490fed9128f04a2fea7b5d4d3e4340e07a0f394f5e97e7db`. The
+candidate `bin/hyperfart` was 394,184 bytes, sha256
+`a9dcebca910a9bb664264504c83e84f4cc8f38abcb77a856b4db757254c950c1`, built by
+`make clean && make build` in 3.69 s with zero compiler warning lines. The
+debug attribution build used the same command as the increment 3 profile;
+its hashes were `e19ab90e3c202297ddb3be11b9fab1989b3cb641aa314e2ae4fdd4e1911afb39`
+(before) and `5512cfbe2b7ba56a1c8476aa59e8023a9d909e8b04cf8153bb0119f68e037b74`
+(after), path-dependent through DWARF. The machine-readable record is
+`bench/performance-profile-increment4-linux-x86_64.json`.
+
+Callgrind parent instruction (`Ir`) totals from five repeated runs per
+workload on the `-g -Os` debug build, plus `to_c_string` self attribution
+from the same runs:
+
+| Workload | Before Ir mean ± SD [min, max] | After Ir mean ± SD [min, max] | Total change | `to_c_string` self before | `to_c_string` self after |
+|---|---:|---:|---:|---:|---:|
+| `direct50` (`--warmup 0 --runs 50 --style none true`) | 3,741,253 ± 128,669 [3,565,328, 3,880,797] | 3,092,548 ± 51,196 [3,011,261, 3,149,780] | -17.34% | 667,193 ± 59,617 | 18,992 ± 0 |
+| `shell1` (`-S --warmup 0 --runs 1 --style none true`) | 2,726,654 ± 108,785 [2,586,615, 2,865,008] | 1,975,180 ± 50,020 [1,913,027, 2,035,784] | -27.56% | 705,912 ± 51,610 | 14,566 ± 0 |
+
+Single-run source-line attribution on `direct50` shows the mechanism. Before
+the change, run 1 recorded 3,565,328 Ir with `to_c_string` self 584,352 Ir
+(16.39%): the `do i = 1, n` line cost 378,606 Ir, the
+`buffer(i) = text(i:i)` assignment cost 188,694 Ir, allocation cost 11,368
+Ir, and the remaining lines cost 5,684 Ir. After the change, run 1 recorded
+3,084,950 Ir with `to_c_string` self 18,992 Ir (0.62%): the call line cost
+1,534 Ir and libc `__memcpy_avx_unaligned_erms` cost 13,852 Ir over 306 calls
+from the 406 allocations in that run. The totals vary with the randomized
+`HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET` length; repeated runs are reported
+instead of a single run.
+
+Perf parent-only counters from 10 consecutive samples per workload with
+`LC_ALL=C perf stat --no-inherit -x, -e task-clock:u,cycles:u,instructions:u --
+<binary> <workload>`. Task-clock:
+
+| Workload | Before mean ± SD (ms) | Before median [min, max] (ms) | After mean ± SD (ms) | After median [min, max] (ms) |
+|---|---:|---:|---:|---:|
+| `version` | 0.409 ± 0.056 | 0.385 [0.360, 0.500] | 0.416 ± 0.084 | 0.405 [0.310, 0.530] |
+| `help` | 0.415 ± 0.062 | 0.385 [0.360, 0.520] | 0.425 ± 0.054 | 0.420 [0.350, 0.520] |
+| `direct50` | 2.222 ± 0.061 | 2.200 [2.150, 2.350] | 2.041 ± 0.261 | 2.105 [1.690, 2.320] |
+| `shell1` | 1.516 ± 0.051 | 1.500 [1.450, 1.600] | 1.471 ± 0.227 | 1.575 [1.190, 1.730] |
+| `shell20` | 1.980 ± 0.044 | 1.980 [1.910, 2.050] | 2.072 ± 0.278 | 2.080 [1.550, 2.610] |
+| `report1` | 0.493 ± 0.054 | 0.475 [0.440, 0.600] | 0.563 ± 0.141 | 0.510 [0.430, 0.860] |
+| `report2` | 0.618 ± 0.066 | 0.585 [0.560, 0.720] | 0.589 ± 0.089 | 0.540 [0.520, 0.770] |
+
+Instructions:
+
+| Workload | Before mean ± SD | Before median [min, max] | After mean ± SD | After median [min, max] | Change |
+|---|---:|---:|---:|---:|---:|
+| `version` | 379,674 ± 9.1 | 379,672 [379,669, 379,700] | 379,945 ± 8.5 | 379,942 [379,941, 379,969] | +0.07% |
+| `help` | 598,636 ± 1.5 | 598,636 [598,634, 598,638] | 598,911 ± 1.5 | 598,911 [598,908, 598,913] | +0.05% |
+| `direct50` | 3,606,338 ± 93,256.5 | 3,633,332 [3,462,520, 3,744,770] | 2,955,122 ± 59,029.2 | 2,941,363 [2,888,984, 3,054,424] | -18.06% |
+| `shell1` | 2,589,120 ± 152,561.7 | 2,567,274 [2,287,433, 2,794,091] | 1,936,160 ± 56,914.5 | 1,919,854 [1,867,196, 2,029,099] | -25.22% |
+| `shell20` | 3,810,395 ± 167,511.0 | 3,860,440 [3,433,297, 3,984,567] | 2,912,907 ± 58,227.1 | 2,926,857 [2,800,347, 2,984,837] | -23.58% |
+| `report1` | 1,774,195 ± 283.5 | 1,774,102 [1,774,100, 1,775,001] | 1,770,976 ± 8.7 | 1,770,974 [1,770,972, 1,771,001] | -0.18% |
+| `report2` | 3,139,965 ± 61.9 | 3,139,945 [3,139,943, 3,140,141] | 3,132,327 ± 30.1 | 3,132,313 [3,132,311, 3,132,385] | -0.24% |
+
+The `version` and `help` instruction counts rise by 274 and 275 Ir (0.07%
+and 0.05%). Those paths do not call `to_c_string`; the added reference to
+`memcpy` adds one dynamic relocation at startup. The report workloads fall
+0.18% and 0.24% because their iteration environment values use the changed
+conversion. All changes outside the two spawn-path workloads are below 0.3%.
+
+The 10-sample task-clock spread is 3% to 5% of the mean, and the after
+samples include outliers. A second measurement ran 60 pairs per workload with
+`taskset -c 2` and alternating before/after order:
+
+| Workload | Counter | Before mean ± SD [min, max] | After mean ± SD [min, max] | Paired difference (before - after) |
+|---|---|---:|---:|---:|
+| `direct50` | task-clock (ms) | 2.0737 ± 0.0346 [2.0200, 2.3000] | 2.0553 ± 0.0208 [2.0300, 2.1300] | 0.0183 ms (0.88%), paired SD 0.0310 ms, SE 0.0040 ms, t=4.58 |
+| `direct50` | cycles | 2,877,345 ± 50,683 [2,776,106, 3,130,536] | 2,765,707 ± 39,524 [2,654,189, 2,876,938] | 111,638 (3.88%), paired SD 63,976, SE 8,259, t=13.52 |
+| `direct50` | instructions | 3,605,741 ± 123,485 [3,350,998, 3,832,846] | 2,974,767 ± 69,982 [2,783,421, 3,122,648] | 630,974 (17.50%), paired SD 149,057, SE 19,243, t=32.79 |
+| `shell1` | task-clock (ms) | 1.5838 ± 0.0153 [1.5600, 1.6200] | 1.5592 ± 0.0195 [1.5300, 1.6200] | 0.0246 ms (1.56%), paired SD 0.0239 ms, SE 0.0031 ms, t=7.83 |
+| `shell1` | cycles | 1,999,026 ± 29,780 [1,943,213, 2,069,725] | 1,882,498 ± 26,376 [1,815,788, 1,935,966] | 116,528 (5.83%), paired SD 40,799, SE 5,267, t=22.12 |
+| `shell1` | instructions | 2,593,225 ± 97,728 [2,386,820, 2,858,742] | 1,930,695 ± 68,811 [1,753,395, 2,049,955] | 662,530 (25.55%), paired SD 125,669, SE 16,224, t=40.84 |
+
+The instruction reductions match the hypothesis (roughly 16-18% on `direct50`
+and 22-25% on `shell1`). The hypothesis that task-clock would fall by a
+similar order is not supported: the paired task-clock reduction is 0.88% on
+`direct50` and 1.56% on `shell1`, and the `direct50` paired mean difference is
+below the unpaired sample standard deviation. Paired t values show the small
+task-clock difference is resolvable at 60 pairs, and cycles fall 3.88% and
+5.83%. The task-clock instrument includes scheduling and syscall time and has
+sample noise comparable to the 1-2% difference; the contribution of each
+component is not separated by this measurement. The change was kept because
+the compiler emits one `memcpy` call, the instruction and cycle reductions
+exceed sample variance, and no correctness or parity check changed.
+
+Tool-overhead script runs completed in 22.004 s (baseline) and 22.035 s
+(candidate), with reference provenance checks passing. Candidate external
+wait4 means with sample standard deviations:
+
+| Workload | Before wall (s) | Before CPU (s) | Before direct residual (s) | After wall (s) | After CPU (s) | After direct residual (s) |
+|---|---:|---:|---:|---:|---:|---:|
+| `direct_true_r20` | 0.005934 ± 0.004525 | 0.004546 ± 0.000134 | 0.001325 ± 0.000071 | 0.005595 ± 0.003236 | 0.004606 ± 0.000121 | 0.001355 ± 0.000053 |
+| `direct_sleep005_r10` | 0.505712 ± 0.000187 | 0.005097 ± 0.000194 | 0.001393 ± 0.000093 | 0.506873 ± 0.003113 | 0.005268 ± 0.000396 | 0.001518 ± 0.000200 |
+| `shell_true_r20` | 0.037231 ± 0.000587 | 0.037234 ± 0.000610 | not computed | 0.037585 ± 0.000727 | 0.037601 ± 0.000711 | not computed |
+
+The direct residuals change by +2.3% and +9.0% with sample standard deviations
+of 0.000053 s to 0.000200 s; the changes are within sample noise. Reference
+residuals were 0.001472 ± 0.000061 s and 0.001510 ± 0.000064 s on
+`direct_true_r20`, and 0.001505 ± 0.000135 s and 0.001568 ± 0.000145 s on
+`direct_sleep005_r10`. Shell-mode external CPU remains non-separable in this
+protocol because it includes the shell process and child time; shell-mode
+tool-only CPU is still a methodology item.
+
+Child environment parity used a Python harness that ran both binaries from the
+same working directory with a minimal environment (`PATH`, `HOME`, `TMPDIR`,
+`LANG=C`, `LC_ALL=C`, `TZ=UTC`, `TERM=dumb`), plus an inherited variable with
+internal and trailing spaces. Four scenarios covered direct mode and shell
+mode with `--env` values containing spaces, equals signs, empty values, and
+trailing spaces, and a parent `HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET`
+sentinel. The child appended `env` bytes for three launches (`warmup-0`, `0`,
+`1`). Each launch asserted the randomized offset value is all `X` and shorter
+than 4096 bytes, replaced only that value with a fixed marker, and compared
+every other byte and ordering. All 12 normalized launches matched between
+baseline and candidate. `test/test_iteration.py` produced identical passing
+output on both binaries, and 15 diagnostics cases produced identical exit
+status, stdout, and stderr. Baseline and candidate exports were byte-identical
+for CSV, Markdown, AsciiDoc, and org-mode on the deterministic five-format,
+parameter-scan, negative-zero (`sleep -0.0`), and subnormal (`sleep 5e-324`)
+workloads; JSON matched after removing `start_time`; debug console reports for
+one and two commands matched byte for byte. The deterministic `to_c_string`
+unit tests in `test/test_posix.f90` verify empty, plain, internal-space, tab
+and punctuation, high-byte (`char(128)`, `char(200)`, `char(255)`), trailing
+space, and 4,600-character inputs for exact length `len(text) + 1`, exact
+bytes, and `c_null_char` only at the final element, and the child sees the
+exact long environment value.
+
+Leak audit and scaling checks: `make test` passed the 11-case leak audit with
+0 bytes in 0 blocks for definitely lost, indirectly lost, and possibly lost
+and 3/3 open/inherited descriptors in every case. Representative
+still-reachable counts were identical between baseline and candidate:
+`--runs 1 true` 45 blocks (2,376 B); `--runs 50 true` 45 blocks (10,413 B);
+`--warmup 50 --runs 1 true` 47 blocks (2,418 B); `-P n 1 50 --runs 1 true`
+1,425 blocks (115,049 B); five exports 60 blocks (2,963 B with equal-length
+temporary directory names); `-S --runs 1 'sleep 0.05'` 46 blocks (2,434 B);
+and debug 50-run report 47 blocks (10,517 B). The temporary report from a
+full differential run recorded 307 probes (220 match, 83 diverge, 4
+unavailable, 0 nondeterministic), identical per-probe statuses,
+`effect_numeric_formats`, and `repeat_consistent` values to
+`bench/differential-linux-x86_64.json`, whose sha256
+`bcd5d668635e3885eeed135c55973407cfbab9155c2262f112ee28d6e1b75a65` stayed
+unchanged. `make test` completed in 52.46 s and `verify_documentation.py`
+reported the same 307-probe summary.
+
+Remaining follow-ups after this change (not implemented here):
+
+- Lazy failure-phrase formatting in `benchmark_when`/`warmup_when` and fast
+  `set_iteration` decimal formatting remain in `src/main.f90`. After the
+  change, the single-run `direct50` attribution records `set_iteration`
+  inclusive 15.77% (486,640 Ir) and `benchmark_when` inclusive 7.04%
+  (217,131 Ir); the debug report workloads are dominated by the same paths.
+- `median` and `count_outliers` remain in statistics assembly: after the
+  change, `direct50` run 1 records `median` inclusive 8.61% (265,583 Ir) and
+  `count_outliers` inclusive 6.10% (188,185 Ir).
+- The `format_shortest_decimal` write/read precision loop remains 94.44% of
+  `scan_real5` after the increment 3 change and stays a separate
+  parity-sensitive redesign.
+- Report formatting, startup (`--version` is loader-dominated plus the 274 Ir
+  relocation cost), permission-denied counters, macOS reference parity, and
+  Windows `cmd.exe` handling stay lower-priority or platform items.
+- Shell-mode tool-only CPU separation remains a methodology item; the
+  environment and C-string path reduction is measured in parent instructions
+  but shell-mode tool-only CPU is not separable in the tool-overhead script.

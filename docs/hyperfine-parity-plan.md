@@ -4329,3 +4329,126 @@ The orchestrator's increment 4 candidate (spawn-path and statistics) and
 increment 5 candidate (shell-mode tool-only CPU separation methodology) match
 items 2/3 and 6 above; items 1, 4, and 5 remain bounded proposals without
 implementation in this increment. `STATE.md` was not edited.
+
+## Increment record: bulk C-string conversion in the spawn environment path
+
+This increment runs on branch `perf/bulk-c-string` from `main` at
+`66a6f4a1100bc2a3bc7c9d1540ad59bd37b5bec0`. The changed files are
+`src/posix.f90`, `test/test_posix.f90`, `docs/measurement.md`,
+`docs/hyperfine-parity-plan.md`, and the new
+`bench/performance-profile-increment4-linux-x86_64.json`. Existing `bench/`
+artifacts and scripts are unchanged, `STATE.md` is unchanged, and
+`.github/workflows/ci.yml`, `Makefile`, and other `src/` files are unchanged.
+
+The production change is confined to `to_c_string` in `src/posix.f90`. The
+scalar `do i = 1, n` loop and per-byte assignment are replaced by one call to
+libc `memcpy` through a local `bind(c)` interface. The subroutine keeps the
+same signature, allocates `len(text) + 1` bytes, copies `len(text)` bytes
+including trailing spaces, high bytes, and empty inputs, and writes
+`c_null_char` at `buffer(n + 1)`. Callers, environment mutation and ordering,
+randomized offset generation, prepared command buffers, and export behavior
+are unchanged.
+
+Baseline and candidate evidence on the host and toolchain recorded in
+`docs/measurement.md` and
+`bench/performance-profile-increment4-linux-x86_64.json`:
+
+- Binaries: baseline at `66a6f4a` is 394,184 bytes, sha256
+  `6a62f4dfae4a8c61490fed9128f04a2fea7b5d4d3e4340e07a0f394f5e97e7db`;
+  candidate is 394,184 bytes, sha256
+  `a9dcebca910a9bb664264504c83e84f4cc8f38abcb77a856b4db757254c950c1`, built
+  by `make clean && make build` in 3.69 s with zero warning lines. Debug
+  `-g -Os` hashes are `e19ab90e...` before and `5512cfbe...` after,
+  path-dependent through DWARF.
+- Callgrind, five repeated runs per workload: `direct50` totals fell from
+  3,741,253 ± 128,669 to 3,092,548 ± 51,196 Ir (-17.34%) and `shell1` from
+  2,726,654 ± 108,785 to 1,975,180 ± 50,020 Ir (-27.56%). `to_c_string` self
+  fell from 667,193 ± 59,617 to 18,992 ± 0 Ir on `direct50` and from 705,912
+  ± 51,610 to 14,566 ± 0 Ir on `shell1`. Run 1 source-line evidence on
+  `direct50` shows the loop and assignment cost 378,606 + 188,694 = 567,300
+  Ir before; after, the call line costs 1,534 Ir and libc `memcpy` costs
+  13,852 Ir over 306 calls.
+- Perf `--no-inherit`, 10 samples per workload: instructions fell from
+  3,606,338 ± 93,256 to 2,955,122 ± 59,029 on `direct50` (-18.06%), from
+  2,589,120 ± 152,562 to 1,936,160 ± 56,915 on `shell1` (-25.22%), and from
+  3,810,395 ± 167,511 to 2,912,907 ± 58,227 on `shell20` (-23.58%).
+  `version` and `help` instructions rose by 274 and 275 Ir (0.07% and 0.05%)
+  from the added `memcpy` startup relocation; `report1` and `report2` fell
+  0.18% and 0.24% from iteration environment conversion. Full mean, sample
+  standard deviation, median, minimum, and maximum rows are in
+  `docs/measurement.md`.
+- Task-clock hypothesis result: the 10-sample task-clock means fell 8.1% on
+  `direct50` and 3.0% on `shell1` with large after-sample spread. A pinned
+  60-pair alternating run gave paired task-clock reductions of 0.0183 ms
+  (0.88%, t=4.58) on `direct50` and 0.0246 ms (1.56%, t=7.83) on `shell1`,
+  while cycles fell 3.88% and 5.83% (t=13.52 and 22.12) and instructions fell
+  17.50% and 25.55% (t=32.79 and 40.84). The similar-order task-clock
+  hypothesis is not supported; the `direct50` paired task-clock difference is
+  below the unpaired sample standard deviation. The change was kept because
+  the compiler emits one `memcpy` call, instruction and cycle reductions
+  exceed sample variance, and no parity or leak check changed.
+- Tool-overhead script: 22.004 s before and 22.035 s after, candidate
+  `direct_true_r20` residual 0.001325 ± 0.000071 s to 0.001355 ± 0.000053 s,
+  `direct_sleep005_r10` residual 0.001393 ± 0.000093 s to 0.001518 ±
+  0.000200 s (within sample noise), and `shell_true_r20` external CPU
+  0.037234 ± 0.000610 s to 0.037601 ± 0.000711 s; shell-mode tool-only CPU is
+  not separable in this protocol.
+- Parity: child environment bytes and ordering matched between baseline and
+  candidate for 12 launches across direct and shell modes after normalizing
+  only `HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET` to a fixed marker and
+  asserting all `X` and length below 4096; iterations `warmup-0`, `0`, `1`
+  matched. Values with spaces, equals signs, empty values, trailing spaces,
+  and inherited variables matched. `test/test_iteration.py` output matched
+  between binaries, 15 diagnostic cases matched exit/stdout/stderr, five-format
+  and parameter-scan exports matched (JSON after removing `start_time`),
+  negative-zero and subnormal exports matched, and debug console reports
+  matched byte for byte. The new `test_posix` tests verify `to_c_string`
+  length, bytes, and final null for empty, plain, internal-space, tab and
+  punctuation, high-byte, trailing-space, and 4,600-character inputs, plus
+  child observation of an exact long environment value.
+- Leak audit and differential: `make test` passed the 11-case leak audit with
+  zero lost bytes/blocks and 3/3 descriptors; representative still-reachable
+  counts matched baseline (`--runs 1` 45 blocks/2,376 B, `--runs 50` 45/10,413,
+  `--warmup 50` 47/2,418, `-P n 1 50` 1,425/115,049, exports 60/2,963, shell
+  46/2,434, report 47/10,517). A temporary differential report recorded 307
+  probes (220 match, 83 diverge, 4 unavailable, 0 nondeterministic) with
+  identical statuses, `effect_numeric_formats`, and `repeat_consistent` values
+  to `bench/differential-linux-x86_64.json`, whose sha256
+  `bcd5d668635e3885eeed135c55973407cfbab9155c2262f112ee28d6e1b75a65` stayed
+  unchanged.
+- Local gates: `make clean && make build` exited 0 in 3.69 s with zero lines
+  matching `Warning:|Error:|:[0-9]+:[0-9]+:`; `make test` exited 0 in 52.46 s
+  with the 11-case leak audit passing and `verify_documentation.py` reporting
+  307 probes (220 match, 83 diverge, 4 unavailable, 0 nondeterministic).
+
+CI impact: no new CI gate or timing-sensitive assertion was added. Recent
+post-merge runs are 104-110 s on `ubuntu-latest` and 189-192 s on `macos-26`;
+the change is expected to stay within noise and far below the 1,440 s 80%
+threshold and 1,620 s margin for the 30-minute timeout.
+
+Ranked follow-up bottlenecks (proposals, not implemented in this increment):
+
+1. **Lazy failure-phrase formatting and fast `set_iteration` decimal
+   formatting in `src/main.f90`.** After the change, `direct50` run 1 records
+   `set_iteration` inclusive 15.77% (486,640 Ir) and `benchmark_when`
+   inclusive 7.04% (217,131 Ir); debug report workloads keep the same paths
+   and measured shares (about 26-28% and 11-12% before this change, with
+   minimal change from the `to_c_string` edit). Any change must preserve
+   exact failure diagnostics and iteration values.
+2. **Statistics workspace reuse and absent-metric handling.** After the
+   change, `direct50` run 1 records `median` inclusive 8.61% (265,583 Ir) and
+   `count_outliers` inclusive 6.10% (188,185 Ir); exact median and outlier
+   parity tests are required.
+3. **Remaining export numeric formatting loop.** `format_shortest_decimal`
+   remains 94.44% of `scan_real5` after the increment 3 change; it is a
+   parity-sensitive redesign and stays deferred unless budget allows.
+4. **Report formatting, startup, and platform items.** Report rendering,
+   `--version` startup (loader-dominated plus the 274 Ir relocation cost),
+   permission-denied counter collection, macOS reference parity, and Windows
+   `cmd.exe` handling remain lower priority or platform exceptions.
+5. **Shell-mode tool-only CPU separation.** The environment/C-string path is
+   reduced in parent instructions, but shell calibration and shell-mode
+   tool-only CPU remain a measurement methodology item because child and shell
+   CPU are outside the existing tool-overhead record.
+
+`STATE.md` was not edited in this increment.

@@ -1,0 +1,4915 @@
+{
+ "schema_version": 1,
+ "kind": "performance-profile-increment4-linux-x86_64",
+ "host": {
+  "system": "Linux",
+  "kernel": "7.3.8-378.current",
+  "architecture": "x86_64",
+  "cpu": "AMD Ryzen 9 9950X3D 16-Core Processor",
+  "logical_cpus": 32,
+  "mem_total_kb": 195455324,
+  "glibc": "2.44",
+  "perf_event_paranoid": 2,
+  "loadavg_during_perf": "0.2 to 0.5",
+  "loadavg_tool_overhead": "0.22 to 0.56"
+ },
+ "toolchain": {
+  "gfortran": "GNU Fortran 15.2.1 20260604",
+  "gcc": "gcc 15.2.1 20260604",
+  "make": "GNU Make 4.4.1",
+  "python": "3.14.11",
+  "valgrind": "3.28.1",
+  "perf": "7.3.9"
+ },
+ "binaries": {
+  "baseline": {
+   "commit": "66a6f4a1100bc2a3bc7c9d1540ad59bd37b5bec0",
+   "path": "/tmp/hf-inc4-base/bin/hyperfart",
+   "size_bytes": 394184,
+   "sha256": "6a62f4dfae4a8c61490fed9128f04a2fea7b5d4d3e4340e07a0f394f5e97e7db",
+   "debug_build_sha256": "e19ab90e3c202297ddb3be11b9fab1989b3cb641aa314e2ae4fdd4e1911afb39"
+  },
+  "candidate": {
+   "branch": "perf/bulk-c-string",
+   "base_commit": "66a6f4a1100bc2a3bc7c9d1540ad59bd37b5bec0",
+   "path": "./bin/hyperfart",
+   "size_bytes": 394184,
+   "sha256": "a9dcebca910a9bb664264504c83e84f4cc8f38abcb77a856b4db757254c950c1",
+   "debug_build_sha256": "5512cfbe2b7ba56a1c8476aa59e8023a9d909e8b04cf8153bb0119f68e037b74"
+  }
+ },
+ "build_command": "make clean && make build",
+ "debug_build_command": "make BUILD_DIR=/tmp/hf-inc4-dbg/build BIN_DIR=/tmp/hf-inc4-dbg/bin MOD_DIR=/tmp/hf-inc4-dbg/build/mod TEST_BUILD_DIR=/tmp/hf-inc4-dbg/build-test TEST_MOD_DIR=/tmp/hf-inc4-dbg/build-test/mod FFLAGS='-std=f2023 -Wall -Wextra -I src -g -Os' CFLAGS='-g -Os' PRODUCTION_LDFLAGS= build",
+ "instruments": {
+  "perf_stat": "LC_ALL=C perf stat --no-inherit -x, -e task-clock:u,cycles:u,instructions:u -- <binary> <workload>",
+  "callgrind": "valgrind --tool=callgrind --callgrind-out-file=<out> <debug-binary> <workload>",
+  "tool_overhead": "python3 bench/tool-overhead-linux-x86_64.py --candidate ./bin/hyperfart --reference /tmp/hf-ref-impl/target/release/hyperfine --output <json>",
+  "limits": [
+   "perf stat --no-inherit reports parent-only user-space counters; child exec and child CPU are excluded.",
+   "Callgrind reports parent instructions after VEX IR; it does not trace child exec or measure CPU/wall time; totals vary with randomized offset length.",
+   "task-clock:u includes scheduling/syscall effects and has 1-5 percent sample noise on these workloads; paired pinned runs are reported separately.",
+   "tool-overhead residuals include CSV export work, spawn/exec accounting, and timer granularity; shell-mode tool-only CPU is not separable.",
+   "Memcheck measures memory errors and reachability, not timing."
+  ]
+ },
+ "workloads": {
+  "version": [
+   "--version"
+  ],
+  "help": [
+   "--help"
+  ],
+  "direct50": [
+   "--warmup",
+   "0",
+   "--runs",
+   "50",
+   "--style",
+   "none",
+   "true"
+  ],
+  "shell1": [
+   "-S",
+   "--warmup",
+   "0",
+   "--runs",
+   "1",
+   "--style",
+   "none",
+   "true"
+  ],
+  "shell20": [
+   "-S",
+   "--warmup",
+   "0",
+   "--runs",
+   "20",
+   "--style",
+   "none",
+   "true"
+  ],
+  "report1": [
+   "--debug-mode",
+   "--runs",
+   "50",
+   "--style",
+   "full",
+   "sleep 0.001"
+  ],
+  "report2": [
+   "--debug-mode",
+   "--runs",
+   "50",
+   "--style",
+   "full",
+   "sleep 0.001",
+   "sleep 0.002"
+  ],
+  "callgrind_direct50": [
+   "--warmup",
+   "0",
+   "--runs",
+   "50",
+   "--style",
+   "none",
+   "true"
+  ],
+  "callgrind_shell1": [
+   "-S",
+   "--warmup",
+   "0",
+   "--runs",
+   "1",
+   "--style",
+   "none",
+   "true"
+  ]
+ },
+ "callgrind": {
+  "tool": "valgrind callgrind 3.28.1",
+  "events": [
+   "Ir"
+  ],
+  "build": "debug build (-std=f2023 -Wall -Wextra -I src -g -Os, CFLAGS -g -Os, PRODUCTION_LDFLAGS=)",
+  "note": "Five repeated runs per workload; totals vary with randomized HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET length.",
+  "workloads": {
+   "direct50": {
+    "args": [
+     "--warmup",
+     "0",
+     "--runs",
+     "50",
+     "--style",
+     "none",
+     "true"
+    ],
+    "before": {
+     "totals": [
+      3565328,
+      3835917,
+      3762812,
+      3880797,
+      3661411
+     ],
+     "total_summary": {
+      "n": 5,
+      "mean": 3741253,
+      "stdev": 128669.09293027599,
+      "median": 3762812,
+      "min": 3565328,
+      "max": 3880797
+     }
+    },
+    "after": {
+     "totals": [
+      3084950,
+      3149780,
+      3112986,
+      3103763,
+      3011261
+     ],
+     "total_summary": {
+      "n": 5,
+      "mean": 3092548,
+      "stdev": 51196.425329313766,
+      "median": 3103763,
+      "min": 3011261,
+      "max": 3149780
+     }
+    }
+   },
+   "shell1": {
+    "args": [
+     "-S",
+     "--warmup",
+     "0",
+     "--runs",
+     "1",
+     "--style",
+     "none",
+     "true"
+    ],
+    "before": {
+     "totals": [
+      2716391,
+      2667792,
+      2797464,
+      2865008,
+      2586615
+     ],
+     "total_summary": {
+      "n": 5,
+      "mean": 2726654,
+      "stdev": 108785.19103030523,
+      "median": 2716391,
+      "min": 2586615,
+      "max": 2865008
+     }
+    },
+    "after": {
+     "totals": [
+      1950976,
+      1913027,
+      2015937,
+      1960174,
+      2035784
+     ],
+     "total_summary": {
+      "n": 5,
+      "mean": 1975179.6,
+      "stdev": 50019.96332765549,
+      "median": 1960174,
+      "min": 1913027,
+      "max": 2035784
+     }
+    }
+   }
+  },
+  "single_run_attribution": {
+   "direct50_before_run1": {
+    "total_ir": 3565328,
+    "to_c_string_self_ir": 584352,
+    "to_c_string_self_pct": 16.39,
+    "lines": {
+     "do loop src/posix.f90:272": 378606,
+     "buffer(i)=text(i:i) src/posix.f90:273": 188694,
+     "allocate line": 11368,
+     "null terminator line": 812,
+     "subroutine/end lines": 4872
+    }
+   },
+   "direct50_after_run1": {
+    "total_ir": 3084950,
+    "to_c_string_self_ir": 18992,
+    "to_c_string_self_pct": 0.62,
+    "memcpy_calls": 306,
+    "call_line_ir": 1534,
+    "libc_memcpy_ir": 13852,
+    "allocate_calls": 406
+   },
+   "note": "Line attribution from callgrind_annotate --auto=yes on the -g -Os debug build; after run replaces the scalar loop and per-byte assignment with one memcpy call."
+  }
+ },
+ "perf_stat": {
+  "samples_per_workload": 10,
+  "before": {
+   "workloads": {
+    "version": {
+     "args": [
+      "--version"
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.00040899999999999997,
+       "stdev": 5.606543795720617e-05,
+       "median": 0.00038500000000000003,
+       "min": 0.00035999999999999997,
+       "max": 0.0005
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 502150.4,
+       "stdev": 53760.81725817295,
+       "median": 499168.0,
+       "min": 445561.0,
+       "max": 604458.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 379674.5,
+       "stdev": 9.070709882791853,
+       "median": 379672.0,
+       "min": 379669.0,
+       "max": 379700.0
+      }
+     },
+     "samples": [
+      {
+       "task_clock_s": 0.00049,
+       "cycles": 557769.0,
+       "instructions": 379671.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00045,
+       "cycles": 604458.0,
+       "instructions": 379670.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005,
+       "cycles": 539124.0,
+       "instructions": 379672.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00035999999999999997,
+       "cycles": 446225.0,
+       "instructions": 379672.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00039,
+       "cycles": 519622.0,
+       "instructions": 379674.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00035999999999999997,
+       "cycles": 445561.0,
+       "instructions": 379669.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00035999999999999997,
+       "cycles": 501796.0,
+       "instructions": 379700.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00038,
+       "cycles": 457441.0,
+       "instructions": 379673.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00035999999999999997,
+       "cycles": 496540.0,
+       "instructions": 379672.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00044,
+       "cycles": 452968.0,
+       "instructions": 379672.0,
+       "exit": 0
+      }
+     ]
+    },
+    "help": {
+     "args": [
+      "--help"
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.000415,
+       "stdev": 6.186903731090197e-05,
+       "median": 0.00038500000000000003,
+       "min": 0.00035999999999999997,
+       "max": 0.0005200000000000001
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 584968.6,
+       "stdev": 20761.943235962604,
+       "median": 577129.0,
+       "min": 560806.0,
+       "max": 615029.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 598635.8,
+       "stdev": 1.4757295747452437,
+       "median": 598635.5,
+       "min": 598634.0,
+       "max": 598638.0
+      }
+     },
+     "samples": [
+      {
+       "task_clock_s": 0.00038,
+       "cycles": 568512.0,
+       "instructions": 598638.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00037,
+       "cycles": 605346.0,
+       "instructions": 598634.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005200000000000001,
+       "cycles": 608222.0,
+       "instructions": 598637.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00039,
+       "cycles": 568947.0,
+       "instructions": 598638.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00037,
+       "cycles": 584103.0,
+       "instructions": 598635.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00047999999999999996,
+       "cycles": 570155.0,
+       "instructions": 598635.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00035999999999999997,
+       "cycles": 565743.0,
+       "instructions": 598634.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00041999999999999996,
+       "cycles": 615029.0,
+       "instructions": 598636.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00035999999999999997,
+       "cycles": 602823.0,
+       "instructions": 598636.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005,
+       "cycles": 560806.0,
+       "instructions": 598635.0,
+       "exit": 0
+      }
+     ]
+    },
+    "direct50": {
+     "args": [
+      "--warmup",
+      "0",
+      "--runs",
+      "50",
+      "--style",
+      "none",
+      "true"
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.002222,
+       "stdev": 6.0699624747146834e-05,
+       "median": 0.0022,
+       "min": 0.00215,
+       "max": 0.00235
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 2359462.0,
+       "stdev": 59473.37785373665,
+       "median": 2362607.0,
+       "min": 2266593.0,
+       "max": 2441082.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 3606337.9,
+       "stdev": 93256.46395880556,
+       "median": 3633331.5,
+       "min": 3462520.0,
+       "max": 3744770.0
+      }
+     },
+     "samples": [
+      {
+       "task_clock_s": 0.00225,
+       "cycles": 2361385.0,
+       "instructions": 3462520.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00217,
+       "cycles": 2358837.0,
+       "instructions": 3690332.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00228,
+       "cycles": 2441082.0,
+       "instructions": 3544973.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00221,
+       "cycles": 2392962.0,
+       "instructions": 3651521.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00225,
+       "cycles": 2439802.0,
+       "instructions": 3636638.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00219,
+       "cycles": 2293246.0,
+       "instructions": 3482840.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00219,
+       "cycles": 2363829.0,
+       "instructions": 3630025.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00215,
+       "cycles": 2266593.0,
+       "instructions": 3744770.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00218,
+       "cycles": 2295552.0,
+       "instructions": 3543526.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00235,
+       "cycles": 2381332.0,
+       "instructions": 3676234.0,
+       "exit": 0
+      }
+     ]
+    },
+    "shell1": {
+     "args": [
+      "-S",
+      "--warmup",
+      "0",
+      "--runs",
+      "1",
+      "--style",
+      "none",
+      "true"
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.001516,
+       "stdev": 5.059644256269411e-05,
+       "median": 0.0015,
+       "min": 0.00145,
+       "max": 0.0016
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 1698379.1,
+       "stdev": 46452.117539222876,
+       "median": 1679624.0,
+       "min": 1656334.0,
+       "max": 1785438.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 2589119.6,
+       "stdev": 152561.6885796256,
+       "median": 2567274.5,
+       "min": 2287433.0,
+       "max": 2794091.0
+      }
+     },
+     "samples": [
+      {
+       "task_clock_s": 0.00155,
+       "cycles": 1785438.0,
+       "instructions": 2769924.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00149,
+       "cycles": 1695805.0,
+       "instructions": 2725537.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0015300000000000001,
+       "cycles": 1672570.0,
+       "instructions": 2287433.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00149,
+       "cycles": 1658755.0,
+       "instructions": 2535625.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00159,
+       "cycles": 1764361.0,
+       "instructions": 2794091.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0016,
+       "cycles": 1732740.0,
+       "instructions": 2490546.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00151,
+       "cycles": 1664088.0,
+       "instructions": 2598924.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00145,
+       "cycles": 1656334.0,
+       "instructions": 2508755.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00148,
+       "cycles": 1667022.0,
+       "instructions": 2535352.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00147,
+       "cycles": 1686678.0,
+       "instructions": 2645009.0,
+       "exit": 0
+      }
+     ]
+    },
+    "shell20": {
+     "args": [
+      "-S",
+      "--warmup",
+      "0",
+      "--runs",
+      "20",
+      "--style",
+      "none",
+      "true"
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.00198,
+       "stdev": 4.371625682867997e-05,
+       "median": 0.00198,
+       "min": 0.00191,
+       "max": 0.0020499999999999997
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 2321525.3,
+       "stdev": 78272.49369996533,
+       "median": 2344563.0,
+       "min": 2189981.0,
+       "max": 2414563.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 3810395.3,
+       "stdev": 167511.04714817402,
+       "median": 3860440.5,
+       "min": 3433297.0,
+       "max": 3984567.0
+      }
+     },
+     "samples": [
+      {
+       "task_clock_s": 0.00196,
+       "cycles": 2381685.0,
+       "instructions": 3984567.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00198,
+       "cycles": 2388496.0,
+       "instructions": 3657886.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00204,
+       "cycles": 2347235.0,
+       "instructions": 3942078.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00191,
+       "cycles": 2357874.0,
+       "instructions": 3798468.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00198,
+       "cycles": 2414563.0,
+       "instructions": 3954088.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0020099999999999996,
+       "cycles": 2341466.0,
+       "instructions": 3887578.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00198,
+       "cycles": 2341891.0,
+       "instructions": 3846810.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0020499999999999997,
+       "cycles": 2221441.0,
+       "instructions": 3725110.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0019399999999999999,
+       "cycles": 2189981.0,
+       "instructions": 3433297.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00195,
+       "cycles": 2230621.0,
+       "instructions": 3874071.0,
+       "exit": 0
+      }
+     ]
+    },
+    "report1": {
+     "args": [
+      "--debug-mode",
+      "--runs",
+      "50",
+      "--style",
+      "full",
+      "sleep 0.001"
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.000493,
+       "stdev": 5.375872022286244e-05,
+       "median": 0.00047499999999999994,
+       "min": 0.00044,
+       "max": 0.0006
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 1090518.6,
+       "stdev": 29648.014642917773,
+       "median": 1074413.0,
+       "min": 1061064.0,
+       "max": 1137103.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 1774194.8,
+       "stdev": 283.4939936655527,
+       "median": 1774101.5,
+       "min": 1774100.0,
+       "max": 1775001.0
+      }
+     },
+     "samples": [
+      {
+       "task_clock_s": 0.00047,
+       "cycles": 1135134.0,
+       "instructions": 1775001.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00047999999999999996,
+       "cycles": 1111932.0,
+       "instructions": 1774103.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00044,
+       "cycles": 1077036.0,
+       "instructions": 1774137.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00046,
+       "cycles": 1070774.0,
+       "instructions": 1774100.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00047999999999999996,
+       "cycles": 1108126.0,
+       "instructions": 1774100.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00046,
+       "cycles": 1066691.0,
+       "instructions": 1774101.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00058,
+       "cycles": 1065536.0,
+       "instructions": 1774102.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0006,
+       "cycles": 1061064.0,
+       "instructions": 1774101.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005,
+       "cycles": 1137103.0,
+       "instructions": 1774102.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00046,
+       "cycles": 1071790.0,
+       "instructions": 1774101.0,
+       "exit": 0
+      }
+     ]
+    },
+    "report2": {
+     "args": [
+      "--debug-mode",
+      "--runs",
+      "50",
+      "--style",
+      "full",
+      "sleep 0.001",
+      "sleep 0.002"
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.000618,
+       "stdev": 6.59629525651415e-05,
+       "median": 0.000585,
+       "min": 0.0005600000000000001,
+       "max": 0.0007199999999999999
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 1526924.7,
+       "stdev": 22847.065253064295,
+       "median": 1520382.0,
+       "min": 1500139.0,
+       "max": 1554714.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 3139964.9,
+       "stdev": 61.8878017059905,
+       "median": 3139945.0,
+       "min": 3139943.0,
+       "max": 3140141.0
+      }
+     },
+     "samples": [
+      {
+       "task_clock_s": 0.0005600000000000001,
+       "cycles": 1519401.0,
+       "instructions": 3139948.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00058,
+       "cycles": 1548711.0,
+       "instructions": 3140141.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0007099999999999999,
+       "cycles": 1500139.0,
+       "instructions": 3139945.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00062,
+       "cycles": 1550952.0,
+       "instructions": 3139945.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00057,
+       "cycles": 1512028.0,
+       "instructions": 3139945.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0007199999999999999,
+       "cycles": 1504035.0,
+       "instructions": 3139946.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0007,
+       "cycles": 1503314.0,
+       "instructions": 3139946.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005899999999999999,
+       "cycles": 1554714.0,
+       "instructions": 3139945.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005600000000000001,
+       "cycles": 1521363.0,
+       "instructions": 3139945.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00057,
+       "cycles": 1554590.0,
+       "instructions": 3139943.0,
+       "exit": 0
+      }
+     ]
+    }
+   }
+  },
+  "after": {
+   "workloads": {
+    "version": {
+     "args": [
+      "--version"
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.00041600000000000003,
+       "stdev": 8.382521498133283e-05,
+       "median": 0.000405,
+       "min": 0.00031,
+       "max": 0.00053
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 512699.3,
+       "stdev": 77464.79095269312,
+       "median": 482498.5,
+       "min": 436938.0,
+       "max": 640371.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 379945.1,
+       "stdev": 8.504247304860215,
+       "median": 379942.5,
+       "min": 379941.0,
+       "max": 379969.0
+      }
+     },
+     "samples": [
+      {
+       "task_clock_s": 0.00043,
+       "cycles": 640371.0,
+       "instructions": 379942.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00053,
+       "cycles": 581234.0,
+       "instructions": 379941.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00038,
+       "cycles": 458570.0,
+       "instructions": 379943.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005,
+       "cycles": 586411.0,
+       "instructions": 379943.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00035,
+       "cycles": 436938.0,
+       "instructions": 379942.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00034,
+       "cycles": 446317.0,
+       "instructions": 379944.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00051,
+       "cycles": 583094.0,
+       "instructions": 379941.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00047999999999999996,
+       "cycles": 506427.0,
+       "instructions": 379941.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00031,
+       "cycles": 441024.0,
+       "instructions": 379969.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00033,
+       "cycles": 446607.0,
+       "instructions": 379945.0,
+       "exit": 0
+      }
+     ]
+    },
+    "help": {
+     "args": [
+      "--help"
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.000425,
+       "stdev": 5.4416092391048366e-05,
+       "median": 0.00041999999999999996,
+       "min": 0.00035,
+       "max": 0.0005200000000000001
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 595454.5,
+       "stdev": 39876.08956156838,
+       "median": 581588.0,
+       "min": 556612.0,
+       "max": 656522.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 598911.0,
+       "stdev": 1.4907119849998598,
+       "median": 598911.0,
+       "min": 598908.0,
+       "max": 598913.0
+      }
+     },
+     "samples": [
+      {
+       "task_clock_s": 0.00041999999999999996,
+       "cycles": 653036.0,
+       "instructions": 598911.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00047,
+       "cycles": 592674.0,
+       "instructions": 598912.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00047999999999999996,
+       "cycles": 556612.0,
+       "instructions": 598913.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00041999999999999996,
+       "cycles": 636484.0,
+       "instructions": 598908.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00045,
+       "cycles": 557434.0,
+       "instructions": 598912.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00039,
+       "cycles": 656522.0,
+       "instructions": 598911.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005200000000000001,
+       "cycles": 602489.0,
+       "instructions": 598912.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00037,
+       "cycles": 561295.0,
+       "instructions": 598911.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00035,
+       "cycles": 567497.0,
+       "instructions": 598911.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00038,
+       "cycles": 570502.0,
+       "instructions": 598909.0,
+       "exit": 0
+      }
+     ]
+    },
+    "direct50": {
+     "args": [
+      "--warmup",
+      "0",
+      "--runs",
+      "50",
+      "--style",
+      "none",
+      "true"
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.002041,
+       "stdev": 0.00026100021285644786,
+       "median": 0.002105,
+       "min": 0.0016899999999999999,
+       "max": 0.00232
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 2123989.8,
+       "stdev": 248396.99610896176,
+       "median": 2176700.0,
+       "min": 1777616.0,
+       "max": 2388418.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 2955122.4,
+       "stdev": 59029.202088081416,
+       "median": 2941363.0,
+       "min": 2888984.0,
+       "max": 3054424.0
+      }
+     },
+     "samples": [
+      {
+       "task_clock_s": 0.00196,
+       "cycles": 2035765.0,
+       "instructions": 2939418.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0018700000000000001,
+       "cycles": 2052874.0,
+       "instructions": 2894128.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0023,
+       "cycles": 2388418.0,
+       "instructions": 2888984.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0016899999999999999,
+       "cycles": 1777616.0,
+       "instructions": 2942674.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00232,
+       "cycles": 2373254.0,
+       "instructions": 2940052.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00175,
+       "cycles": 1822025.0,
+       "instructions": 2905703.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00227,
+       "cycles": 2310487.0,
+       "instructions": 3054424.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00175,
+       "cycles": 1833609.0,
+       "instructions": 2984784.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00225,
+       "cycles": 2300526.0,
+       "instructions": 3052154.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00225,
+       "cycles": 2345324.0,
+       "instructions": 2948903.0,
+       "exit": 0
+      }
+     ]
+    },
+    "shell1": {
+     "args": [
+      "-S",
+      "--warmup",
+      "0",
+      "--runs",
+      "1",
+      "--style",
+      "none",
+      "true"
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.001471,
+       "stdev": 0.000227373896674374,
+       "median": 0.001575,
+       "min": 0.0011899999999999999,
+       "max": 0.00173
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 1576292.9,
+       "stdev": 210436.0660123798,
+       "median": 1693735.5,
+       "min": 1292446.0,
+       "max": 1788240.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 1936159.9,
+       "stdev": 56914.50772371956,
+       "median": 1919854.0,
+       "min": 1867196.0,
+       "max": 2029099.0
+      }
+     },
+     "samples": [
+      {
+       "task_clock_s": 0.0012,
+       "cycles": 1325453.0,
+       "instructions": 2029099.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00156,
+       "cycles": 1756211.0,
+       "instructions": 2028832.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00161,
+       "cycles": 1704865.0,
+       "instructions": 1940596.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00172,
+       "cycles": 1769190.0,
+       "instructions": 1915005.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00127,
+       "cycles": 1366506.0,
+       "instructions": 1924703.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0012,
+       "cycles": 1357199.0,
+       "instructions": 1910709.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00173,
+       "cycles": 1682606.0,
+       "instructions": 1869974.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0011899999999999999,
+       "cycles": 1292446.0,
+       "instructions": 1965489.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00159,
+       "cycles": 1788240.0,
+       "instructions": 1909996.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00164,
+       "cycles": 1720213.0,
+       "instructions": 1867196.0,
+       "exit": 0
+      }
+     ]
+    },
+    "shell20": {
+     "args": [
+      "-S",
+      "--warmup",
+      "0",
+      "--runs",
+      "20",
+      "--style",
+      "none",
+      "true"
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.002072,
+       "stdev": 0.0002778008879275466,
+       "median": 0.0020800000000000003,
+       "min": 0.00155,
+       "max": 0.00261
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 2383706.7,
+       "stdev": 346840.8829029531,
+       "median": 2426333.5,
+       "min": 1825993.0,
+       "max": 3110668.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 2911907.1,
+       "stdev": 58227.087660583995,
+       "median": 2926857.0,
+       "min": 2800347.0,
+       "max": 2984837.0
+      }
+     },
+     "samples": [
+      {
+       "task_clock_s": 0.00261,
+       "cycles": 3110668.0,
+       "instructions": 2937786.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00214,
+       "cycles": 2471167.0,
+       "instructions": 2937016.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0020299999999999997,
+       "cycles": 2368779.0,
+       "instructions": 2984837.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00212,
+       "cycles": 2328066.0,
+       "instructions": 2877615.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0020800000000000003,
+       "cycles": 2428799.0,
+       "instructions": 2903264.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0020800000000000003,
+       "cycles": 2434616.0,
+       "instructions": 2916698.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00204,
+       "cycles": 2423868.0,
+       "instructions": 2841979.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00228,
+       "cycles": 2517534.0,
+       "instructions": 2978536.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0017900000000000001,
+       "cycles": 1927577.0,
+       "instructions": 2800347.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00155,
+       "cycles": 1825993.0,
+       "instructions": 2940993.0,
+       "exit": 0
+      }
+     ]
+    },
+    "report1": {
+     "args": [
+      "--debug-mode",
+      "--runs",
+      "50",
+      "--style",
+      "full",
+      "sleep 0.001"
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.000563,
+       "stdev": 0.00014071642090072897,
+       "median": 0.00051,
+       "min": 0.00043,
+       "max": 0.00086
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 1195685.7,
+       "stdev": 210384.66811060903,
+       "median": 1072871.0,
+       "min": 1036768.0,
+       "max": 1667388.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 1770976.5,
+       "stdev": 8.682677518420737,
+       "median": 1770974.0,
+       "min": 1770972.0,
+       "max": 1771001.0
+      }
+     },
+     "samples": [
+      {
+       "task_clock_s": 0.00074,
+       "cycles": 1303327.0,
+       "instructions": 1770976.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00055,
+       "cycles": 1274550.0,
+       "instructions": 1770973.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00047,
+       "cycles": 1091984.0,
+       "instructions": 1770972.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005899999999999999,
+       "cycles": 1385906.0,
+       "instructions": 1770973.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00045,
+       "cycles": 1053758.0,
+       "instructions": 1770974.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00043,
+       "cycles": 1049994.0,
+       "instructions": 1770973.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00047,
+       "cycles": 1050158.0,
+       "instructions": 1771001.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0006,
+       "cycles": 1036768.0,
+       "instructions": 1770974.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00086,
+       "cycles": 1667388.0,
+       "instructions": 1770974.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00047,
+       "cycles": 1043024.0,
+       "instructions": 1770975.0,
+       "exit": 0
+      }
+     ]
+    },
+    "report2": {
+     "args": [
+      "--debug-mode",
+      "--runs",
+      "50",
+      "--style",
+      "full",
+      "sleep 0.001",
+      "sleep 0.002"
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.000589,
+       "stdev": 8.924996109554087e-05,
+       "median": 0.00054,
+       "min": 0.0005200000000000001,
+       "max": 0.0007700000000000001
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 1583216.5,
+       "stdev": 153534.08546222633,
+       "median": 1505761.0,
+       "min": 1485695.0,
+       "max": 1917519.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 3132327.0,
+       "stdev": 30.08506458545687,
+       "median": 3132313.0,
+       "min": 3132311.0,
+       "max": 3132385.0
+      }
+     },
+     "samples": [
+      {
+       "task_clock_s": 0.00068,
+       "cycles": 1514618.0,
+       "instructions": 3132311.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00054,
+       "cycles": 1505488.0,
+       "instructions": 3132385.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00054,
+       "cycles": 1573138.0,
+       "instructions": 3132313.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00053,
+       "cycles": 1505557.0,
+       "instructions": 3132313.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0007700000000000001,
+       "cycles": 1917519.0,
+       "instructions": 3132313.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00054,
+       "cycles": 1502933.0,
+       "instructions": 3132311.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005200000000000001,
+       "cycles": 1503133.0,
+       "instructions": 3132316.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00053,
+       "cycles": 1485695.0,
+       "instructions": 3132311.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00069,
+       "cycles": 1818119.0,
+       "instructions": 3132314.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00055,
+       "cycles": 1505965.0,
+       "instructions": 3132383.0,
+       "exit": 0
+      }
+     ]
+    }
+   }
+  },
+  "pinned_paired_60": {
+   "command": "taskset -c 2 perf stat --no-inherit -x, -e task-clock:u,cycles:u,instructions:u -- <binary> <workload>",
+   "order": "Alternating before/after within each pair; 60 pairs per workload.",
+   "workloads": {
+    "direct50": {
+     "args": [
+      "--warmup",
+      "0",
+      "--runs",
+      "50",
+      "--style",
+      "none",
+      "true"
+     ],
+     "summary": {
+      "before": {
+       "task_clock_s": {
+        "n": 60,
+        "mean": 0.002073666666666667,
+        "stdev": 3.459042027991627e-05,
+        "median": 0.00207,
+        "min": 0.00202,
+        "max": 0.0023
+       },
+       "cycles": {
+        "n": 60,
+        "mean": 2877344.7,
+        "stdev": 50683.41353007922,
+        "median": 2879215.0,
+        "min": 2776106.0,
+        "max": 3130536.0
+       },
+       "instructions": {
+        "n": 60,
+        "mean": 3605741.3333333335,
+        "stdev": 123484.70166602834,
+        "median": 3596877.5,
+        "min": 3350998.0,
+        "max": 3832846.0
+       }
+      },
+      "after": {
+       "task_clock_s": {
+        "n": 60,
+        "mean": 0.0020553333333333335,
+        "stdev": 2.0786784154366613e-05,
+        "median": 0.0020499999999999997,
+        "min": 0.0020299999999999997,
+        "max": 0.00213
+       },
+       "cycles": {
+        "n": 60,
+        "mean": 2765706.95,
+        "stdev": 39524.33094682398,
+        "median": 2764070.5,
+        "min": 2654189.0,
+        "max": 2876938.0
+       },
+       "instructions": {
+        "n": 60,
+        "mean": 2974767.05,
+        "stdev": 69982.03757779443,
+        "median": 2982891.0,
+        "min": 2783421.0,
+        "max": 3122648.0
+       }
+      }
+     },
+     "samples": {
+      "before": [
+       {
+        "task_clock_s": 0.0023,
+        "cycles": 3130536.0,
+        "instructions": 3723353.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2879973.0,
+        "instructions": 3535909.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0021000000000000003,
+        "cycles": 2917090.0,
+        "instructions": 3654304.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2882960.0,
+        "instructions": 3488952.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2851228.0,
+        "instructions": 3547071.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2880641.0,
+        "instructions": 3719157.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020499999999999997,
+        "cycles": 2850710.0,
+        "instructions": 3663869.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2874896.0,
+        "instructions": 3537345.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2878363.0,
+        "instructions": 3747667.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00207,
+        "cycles": 2897768.0,
+        "instructions": 3703229.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00207,
+        "cycles": 2855742.0,
+        "instructions": 3418460.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00211,
+        "cycles": 2907715.0,
+        "instructions": 3549408.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2844182.0,
+        "instructions": 3574124.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00207,
+        "cycles": 2882323.0,
+        "instructions": 3573150.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020800000000000003,
+        "cycles": 2885018.0,
+        "instructions": 3647317.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020800000000000003,
+        "cycles": 2929210.0,
+        "instructions": 3826192.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00209,
+        "cycles": 2851043.0,
+        "instructions": 3559104.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00211,
+        "cycles": 2849564.0,
+        "instructions": 3602382.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00207,
+        "cycles": 2857960.0,
+        "instructions": 3551011.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00207,
+        "cycles": 2892315.0,
+        "instructions": 3776505.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2838633.0,
+        "instructions": 3465108.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020800000000000003,
+        "cycles": 2920095.0,
+        "instructions": 3729345.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00209,
+        "cycles": 2876142.0,
+        "instructions": 3392465.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00207,
+        "cycles": 2893254.0,
+        "instructions": 3496394.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2819862.0,
+        "instructions": 3415144.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2815792.0,
+        "instructions": 3422599.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020800000000000003,
+        "cycles": 2942664.0,
+        "instructions": 3750057.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0021000000000000003,
+        "cycles": 2892809.0,
+        "instructions": 3733919.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00207,
+        "cycles": 2939125.0,
+        "instructions": 3808651.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2898237.0,
+        "instructions": 3788194.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00207,
+        "cycles": 2902785.0,
+        "instructions": 3597917.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2895899.0,
+        "instructions": 3611521.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020800000000000003,
+        "cycles": 2928215.0,
+        "instructions": 3731644.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020499999999999997,
+        "cycles": 2806706.0,
+        "instructions": 3432746.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00207,
+        "cycles": 2878372.0,
+        "instructions": 3646220.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2820548.0,
+        "instructions": 3436380.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020499999999999997,
+        "cycles": 2875685.0,
+        "instructions": 3591124.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020499999999999997,
+        "cycles": 2847218.0,
+        "instructions": 3647587.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020800000000000003,
+        "cycles": 2882327.0,
+        "instructions": 3714060.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2880830.0,
+        "instructions": 3664838.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00207,
+        "cycles": 2834314.0,
+        "instructions": 3553084.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00202,
+        "cycles": 2776106.0,
+        "instructions": 3498975.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2852380.0,
+        "instructions": 3547781.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00207,
+        "cycles": 2886828.0,
+        "instructions": 3767974.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2819755.0,
+        "instructions": 3480527.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0021000000000000003,
+        "cycles": 2894843.0,
+        "instructions": 3686779.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020800000000000003,
+        "cycles": 2905311.0,
+        "instructions": 3765970.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2878457.0,
+        "instructions": 3595838.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020499999999999997,
+        "cycles": 2846621.0,
+        "instructions": 3591117.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00207,
+        "cycles": 2911676.0,
+        "instructions": 3689035.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020499999999999997,
+        "cycles": 2831080.0,
+        "instructions": 3583540.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00207,
+        "cycles": 2794846.0,
+        "instructions": 3492023.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00212,
+        "cycles": 2919492.0,
+        "instructions": 3691652.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2876280.0,
+        "instructions": 3517547.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00204,
+        "cycles": 2801648.0,
+        "instructions": 3400886.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00209,
+        "cycles": 2913154.0,
+        "instructions": 3832846.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00209,
+        "cycles": 2942040.0,
+        "instructions": 3720127.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00207,
+        "cycles": 2904888.0,
+        "instructions": 3633915.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020800000000000003,
+        "cycles": 2868172.0,
+        "instructions": 3350998.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2828356.0,
+        "instructions": 3469444.0,
+        "exit": 0
+       }
+      ],
+      "after": [
+       {
+        "task_clock_s": 0.00213,
+        "cycles": 2785776.0,
+        "instructions": 2838287.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00204,
+        "cycles": 2654189.0,
+        "instructions": 2783421.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2805152.0,
+        "instructions": 3041259.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020499999999999997,
+        "cycles": 2819761.0,
+        "instructions": 3023887.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2783550.0,
+        "instructions": 3026951.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00204,
+        "cycles": 2744541.0,
+        "instructions": 2899011.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020299999999999997,
+        "cycles": 2697817.0,
+        "instructions": 2985846.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2719758.0,
+        "instructions": 2955438.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020499999999999997,
+        "cycles": 2789769.0,
+        "instructions": 3122648.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020499999999999997,
+        "cycles": 2803849.0,
+        "instructions": 3073468.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020299999999999997,
+        "cycles": 2752565.0,
+        "instructions": 2874317.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00204,
+        "cycles": 2785188.0,
+        "instructions": 2985097.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00207,
+        "cycles": 2754111.0,
+        "instructions": 2880900.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020800000000000003,
+        "cycles": 2807128.0,
+        "instructions": 3115662.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2806099.0,
+        "instructions": 2987321.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00209,
+        "cycles": 2763227.0,
+        "instructions": 2897328.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00213,
+        "cycles": 2780812.0,
+        "instructions": 2946821.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2740456.0,
+        "instructions": 2908252.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00204,
+        "cycles": 2738585.0,
+        "instructions": 2959486.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00207,
+        "cycles": 2734172.0,
+        "instructions": 2917056.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00204,
+        "cycles": 2761551.0,
+        "instructions": 3045239.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00204,
+        "cycles": 2688456.0,
+        "instructions": 2917292.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2821743.0,
+        "instructions": 2985273.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020499999999999997,
+        "cycles": 2792835.0,
+        "instructions": 3001056.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00204,
+        "cycles": 2749844.0,
+        "instructions": 2954733.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00204,
+        "cycles": 2710693.0,
+        "instructions": 2912853.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020299999999999997,
+        "cycles": 2747215.0,
+        "instructions": 2926110.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020499999999999997,
+        "cycles": 2763720.0,
+        "instructions": 2994921.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00204,
+        "cycles": 2744682.0,
+        "instructions": 2926320.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020499999999999997,
+        "cycles": 2689694.0,
+        "instructions": 2914069.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00204,
+        "cycles": 2742696.0,
+        "instructions": 2982483.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2795144.0,
+        "instructions": 3081378.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00204,
+        "cycles": 2758996.0,
+        "instructions": 3034100.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020499999999999997,
+        "cycles": 2737259.0,
+        "instructions": 2992044.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2734255.0,
+        "instructions": 2945201.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020499999999999997,
+        "cycles": 2802397.0,
+        "instructions": 3009311.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020800000000000003,
+        "cycles": 2775813.0,
+        "instructions": 2983299.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00209,
+        "cycles": 2809177.0,
+        "instructions": 2957946.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020499999999999997,
+        "cycles": 2763711.0,
+        "instructions": 2956538.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00204,
+        "cycles": 2745967.0,
+        "instructions": 2961899.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020499999999999997,
+        "cycles": 2764421.0,
+        "instructions": 3029879.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00204,
+        "cycles": 2782970.0,
+        "instructions": 3041472.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00207,
+        "cycles": 2778574.0,
+        "instructions": 3053642.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00204,
+        "cycles": 2771814.0,
+        "instructions": 2990995.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020499999999999997,
+        "cycles": 2811453.0,
+        "instructions": 3046634.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0021000000000000003,
+        "cycles": 2777549.0,
+        "instructions": 2893479.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00204,
+        "cycles": 2760296.0,
+        "instructions": 2897868.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020299999999999997,
+        "cycles": 2717974.0,
+        "instructions": 2936457.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2732256.0,
+        "instructions": 2943131.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00207,
+        "cycles": 2762833.0,
+        "instructions": 2991872.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2781912.0,
+        "instructions": 3017129.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00207,
+        "cycles": 2725144.0,
+        "instructions": 2885948.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2799655.0,
+        "instructions": 2984150.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020499999999999997,
+        "cycles": 2787107.0,
+        "instructions": 2971755.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2876938.0,
+        "instructions": 3111080.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020499999999999997,
+        "cycles": 2768182.0,
+        "instructions": 2956695.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00204,
+        "cycles": 2833498.0,
+        "instructions": 3110736.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020499999999999997,
+        "cycles": 2778020.0,
+        "instructions": 2986749.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0020299999999999997,
+        "cycles": 2713732.0,
+        "instructions": 2893963.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00206,
+        "cycles": 2815736.0,
+        "instructions": 3037868.0,
+        "exit": 0
+       }
+      ]
+     }
+    },
+    "shell1": {
+     "args": [
+      "-S",
+      "--warmup",
+      "0",
+      "--runs",
+      "1",
+      "--style",
+      "none",
+      "true"
+     ],
+     "summary": {
+      "before": {
+       "task_clock_s": {
+        "n": 60,
+        "mean": 0.0015838333333333334,
+        "stdev": 1.5303889686874505e-05,
+        "median": 0.00158,
+        "min": 0.00156,
+        "max": 0.0016200000000000001
+       },
+       "cycles": {
+        "n": 60,
+        "mean": 1999026.05,
+        "stdev": 29779.95366948679,
+        "median": 1998440.5,
+        "min": 1943213.0,
+        "max": 2069725.0
+       },
+       "instructions": {
+        "n": 60,
+        "mean": 2593225.183333333,
+        "stdev": 97727.61417908098,
+        "median": 2597172.0,
+        "min": 2386820.0,
+        "max": 2858742.0
+       }
+      },
+      "after": {
+       "task_clock_s": {
+        "n": 60,
+        "mean": 0.0015591666666666666,
+        "stdev": 1.951024647497115e-05,
+        "median": 0.00155,
+        "min": 0.0015300000000000001,
+        "max": 0.0016200000000000001
+       },
+       "cycles": {
+        "n": 60,
+        "mean": 1882498.4833333334,
+        "stdev": 26375.95348135428,
+        "median": 1879323.0,
+        "min": 1815788.0,
+        "max": 1935966.0
+       },
+       "instructions": {
+        "n": 60,
+        "mean": 1930695.0333333334,
+        "stdev": 68810.72162860754,
+        "median": 1932981.5,
+        "min": 1753395.0,
+        "max": 2049955.0
+       }
+      }
+     },
+     "samples": {
+      "before": [
+       {
+        "task_clock_s": 0.00157,
+        "cycles": 1995206.0,
+        "instructions": 2615549.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0016200000000000001,
+        "cycles": 1989353.0,
+        "instructions": 2616763.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00157,
+        "cycles": 2013040.0,
+        "instructions": 2669258.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0016,
+        "cycles": 2010254.0,
+        "instructions": 2580014.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00161,
+        "cycles": 1981376.0,
+        "instructions": 2653968.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00157,
+        "cycles": 1979573.0,
+        "instructions": 2553676.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00157,
+        "cycles": 1969919.0,
+        "instructions": 2558197.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00159,
+        "cycles": 1950353.0,
+        "instructions": 2474475.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 1975436.0,
+        "instructions": 2474093.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00159,
+        "cycles": 2033700.0,
+        "instructions": 2682913.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0016,
+        "cycles": 1978186.0,
+        "instructions": 2568470.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00156,
+        "cycles": 1985269.0,
+        "instructions": 2529486.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00159,
+        "cycles": 1998833.0,
+        "instructions": 2557645.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 2005681.0,
+        "instructions": 2561527.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00157,
+        "cycles": 2022735.0,
+        "instructions": 2629176.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 2006968.0,
+        "instructions": 2605330.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 1961874.0,
+        "instructions": 2604700.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0016200000000000001,
+        "cycles": 2049375.0,
+        "instructions": 2706724.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00159,
+        "cycles": 1994306.0,
+        "instructions": 2539879.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 1965015.0,
+        "instructions": 2461405.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0016,
+        "cycles": 2061503.0,
+        "instructions": 2858742.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00157,
+        "cycles": 2022246.0,
+        "instructions": 2556748.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00159,
+        "cycles": 2069725.0,
+        "instructions": 2801476.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 1996783.0,
+        "instructions": 2642569.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 2026136.0,
+        "instructions": 2653945.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00161,
+        "cycles": 2005250.0,
+        "instructions": 2623629.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 2005077.0,
+        "instructions": 2565905.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 1965397.0,
+        "instructions": 2427980.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00159,
+        "cycles": 2054084.0,
+        "instructions": 2779678.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0016,
+        "cycles": 2036846.0,
+        "instructions": 2639069.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00159,
+        "cycles": 2009819.0,
+        "instructions": 2658520.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00157,
+        "cycles": 1949555.0,
+        "instructions": 2472352.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00161,
+        "cycles": 2034564.0,
+        "instructions": 2728153.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 1978135.0,
+        "instructions": 2515657.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 2003242.0,
+        "instructions": 2523262.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00157,
+        "cycles": 1946730.0,
+        "instructions": 2427109.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00156,
+        "cycles": 1958626.0,
+        "instructions": 2412132.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00156,
+        "cycles": 1943213.0,
+        "instructions": 2386820.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0016,
+        "cycles": 1986601.0,
+        "instructions": 2546444.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 2009650.0,
+        "instructions": 2697805.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00156,
+        "cycles": 1953599.0,
+        "instructions": 2517445.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0016,
+        "cycles": 1951795.0,
+        "instructions": 2437069.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00157,
+        "cycles": 2034879.0,
+        "instructions": 2624764.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00156,
+        "cycles": 2001098.0,
+        "instructions": 2619855.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 2036764.0,
+        "instructions": 2698832.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 2021914.0,
+        "instructions": 2660892.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 1982758.0,
+        "instructions": 2551894.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00157,
+        "cycles": 1984534.0,
+        "instructions": 2599727.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 2017745.0,
+        "instructions": 2769501.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00157,
+        "cycles": 2019329.0,
+        "instructions": 2553673.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00159,
+        "cycles": 2027963.0,
+        "instructions": 2648684.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0016,
+        "cycles": 1998048.0,
+        "instructions": 2617275.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00157,
+        "cycles": 1985685.0,
+        "instructions": 2594617.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0016,
+        "cycles": 1986122.0,
+        "instructions": 2528252.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00157,
+        "cycles": 1982391.0,
+        "instructions": 2536567.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0016,
+        "cycles": 2012990.0,
+        "instructions": 2693419.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00161,
+        "cycles": 1996759.0,
+        "instructions": 2530767.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 2021666.0,
+        "instructions": 2631616.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00159,
+        "cycles": 2020502.0,
+        "instructions": 2685648.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00157,
+        "cycles": 1975388.0,
+        "instructions": 2531771.0,
+        "exit": 0
+       }
+      ],
+      "after": [
+       {
+        "task_clock_s": 0.00156,
+        "cycles": 1878364.0,
+        "instructions": 1901108.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00156,
+        "cycles": 1902862.0,
+        "instructions": 2007016.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00155,
+        "cycles": 1877757.0,
+        "instructions": 1969546.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00155,
+        "cycles": 1856923.0,
+        "instructions": 1882599.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00156,
+        "cycles": 1923632.0,
+        "instructions": 2049955.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00155,
+        "cycles": 1911136.0,
+        "instructions": 2020810.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 1871944.0,
+        "instructions": 1837270.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00159,
+        "cycles": 1889177.0,
+        "instructions": 2017600.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00161,
+        "cycles": 1884046.0,
+        "instructions": 1892665.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00156,
+        "cycles": 1883605.0,
+        "instructions": 1890829.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00155,
+        "cycles": 1856016.0,
+        "instructions": 1793488.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0015400000000000001,
+        "cycles": 1853257.0,
+        "instructions": 1842045.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00155,
+        "cycles": 1865058.0,
+        "instructions": 1903330.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00155,
+        "cycles": 1904889.0,
+        "instructions": 2011281.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00156,
+        "cycles": 1904116.0,
+        "instructions": 1985197.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0016,
+        "cycles": 1892504.0,
+        "instructions": 1930059.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00157,
+        "cycles": 1919293.0,
+        "instructions": 2001680.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00155,
+        "cycles": 1912987.0,
+        "instructions": 1984805.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00159,
+        "cycles": 1921152.0,
+        "instructions": 2044006.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0015300000000000001,
+        "cycles": 1844166.0,
+        "instructions": 1854695.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00155,
+        "cycles": 1858050.0,
+        "instructions": 1855094.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00155,
+        "cycles": 1910244.0,
+        "instructions": 1935661.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00156,
+        "cycles": 1898098.0,
+        "instructions": 2038109.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0015300000000000001,
+        "cycles": 1856344.0,
+        "instructions": 1854514.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0015400000000000001,
+        "cycles": 1859311.0,
+        "instructions": 1907631.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00155,
+        "cycles": 1849017.0,
+        "instructions": 1896243.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 1815788.0,
+        "instructions": 1826469.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00157,
+        "cycles": 1875575.0,
+        "instructions": 1905044.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0015400000000000001,
+        "cycles": 1865197.0,
+        "instructions": 1851023.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0015300000000000001,
+        "cycles": 1866832.0,
+        "instructions": 1953129.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00156,
+        "cycles": 1935966.0,
+        "instructions": 1974984.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00156,
+        "cycles": 1875696.0,
+        "instructions": 1949997.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 1855008.0,
+        "instructions": 1924725.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0016200000000000001,
+        "cycles": 1913300.0,
+        "instructions": 1981832.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 1847951.0,
+        "instructions": 1868226.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00155,
+        "cycles": 1917227.0,
+        "instructions": 1962788.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 1865011.0,
+        "instructions": 2015691.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0015400000000000001,
+        "cycles": 1852205.0,
+        "instructions": 1930302.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00155,
+        "cycles": 1882899.0,
+        "instructions": 1936146.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00156,
+        "cycles": 1922782.0,
+        "instructions": 2024912.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00156,
+        "cycles": 1908376.0,
+        "instructions": 1905811.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00157,
+        "cycles": 1862933.0,
+        "instructions": 1942498.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00155,
+        "cycles": 1894736.0,
+        "instructions": 1919303.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0015400000000000001,
+        "cycles": 1885520.0,
+        "instructions": 1938566.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00157,
+        "cycles": 1868813.0,
+        "instructions": 1875186.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00155,
+        "cycles": 1896206.0,
+        "instructions": 1976303.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00155,
+        "cycles": 1873817.0,
+        "instructions": 1895359.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00155,
+        "cycles": 1894862.0,
+        "instructions": 1969824.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0015400000000000001,
+        "cycles": 1844366.0,
+        "instructions": 1830061.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0015400000000000001,
+        "cycles": 1873720.0,
+        "instructions": 1977286.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 1934468.0,
+        "instructions": 2035126.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 1906574.0,
+        "instructions": 1945824.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00155,
+        "cycles": 1893582.0,
+        "instructions": 1909203.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00155,
+        "cycles": 1920170.0,
+        "instructions": 1995344.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00158,
+        "cycles": 1884974.0,
+        "instructions": 1970801.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00155,
+        "cycles": 1872895.0,
+        "instructions": 1920203.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00157,
+        "cycles": 1880282.0,
+        "instructions": 1901725.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0015300000000000001,
+        "cycles": 1851451.0,
+        "instructions": 1785969.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.0015300000000000001,
+        "cycles": 1851738.0,
+        "instructions": 1753395.0,
+        "exit": 0
+       },
+       {
+        "task_clock_s": 0.00157,
+        "cycles": 1875041.0,
+        "instructions": 1981411.0,
+        "exit": 0
+       }
+      ]
+     }
+    }
+   }
+  }
+ },
+ "tool_overhead": {
+  "before": {
+   "run": {
+    "start_utc": "2026-12-21T03:34:17Z",
+    "end_utc": "2026-12-21T03:34:39Z",
+    "duration_seconds": 22.003975342027843,
+    "script": "bench/tool-overhead-linux-x86_64.py",
+    "argv": [
+     "/usr/bin/python3",
+     "bench/tool-overhead-linux-x86_64.py",
+     "--candidate",
+     "./bin/hyperfart",
+     "--reference",
+     "/tmp/hf-ref-impl/target/release/hyperfine",
+     "--output",
+     "/tmp/hf-inc4-tool-before.json"
+    ],
+    "parameters": {
+     "candidate": "./bin/hyperfart",
+     "reference": "/tmp/hf-ref-impl/target/release/hyperfine",
+     "output": "/tmp/hf-inc4-tool-before.json",
+     "samples": 10,
+     "timeout_seconds": 30.0,
+     "max_total_seconds": 300.0,
+     "metrics_list": "time_wall_clock,time_cpu,time_user,time_system,memory_peak_resident",
+     "warmup": 0,
+     "reference_pin": "c5161524980522320c7d3425e714cc0965a869a5",
+     "reference_build_command": "cargo +1.99.1 build --release --locked",
+     "reference_toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)",
+     "expected_reference_sha256": "81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf",
+     "expected_reference_size": 1390536
+    }
+   },
+   "candidate": {
+    "size_bytes": 394184,
+    "sha256": "6a62f4dfae4a8c61490fed9128f04a2fea7b5d4d3e4340e07a0f394f5e97e7db"
+   },
+   "reference": {
+    "size_bytes": 1390536,
+    "sha256": "81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf",
+    "version_output": "hyperfine 2.0.0"
+   },
+   "loadavg_before": "0.22 0.22 0.60 2/2963 3939",
+   "loadavg_after": "0.22 0.22 0.60 1/2962 4839",
+   "workloads": {
+    "direct_true_r20": {
+     "candidate": {
+      "external_wait4": {
+       "wall_seconds": {
+        "n": 10,
+        "mean": 0.0059344682,
+        "median": 0.0045494335,
+        "stdev": 0.004525333027661275,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.004349473,
+        "max": 0.018808221,
+        "unit": "seconds"
+       },
+       "user_seconds": {
+        "n": 10,
+        "mean": 0.0034908,
+        "median": 0.003399,
+        "stdev": 0.0006811519327988108,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.002611,
+        "max": 0.004661,
+        "unit": "seconds"
+       },
+       "system_seconds": {
+        "n": 10,
+        "mean": 0.0010553,
+        "median": 0.0011510000000000001,
+        "stdev": 0.0006407643092432661,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0,
+        "max": 0.0018009999999999999,
+        "unit": "seconds"
+       },
+       "cpu_total_seconds": {
+        "n": 10,
+        "mean": 0.0045461,
+        "median": 0.00456,
+        "stdev": 0.0001337978990036009,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.004378,
+        "max": 0.004751,
+        "unit": "seconds"
+       },
+       "peak_rss_bytes": {
+        "n": 10,
+        "mean": 26038272.0,
+        "median": 26038272.0,
+        "stdev": 0.0,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 26038272,
+        "max": 26038272,
+        "unit": "bytes"
+       }
+      },
+      "direct_cpu_residuals": {
+       "reported_child_user_seconds_total": {
+        "n": 10,
+        "mean": 0.0029274999999999995,
+        "median": 0.0029435,
+        "stdev": 0.00026020643514119464,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0024500000000000004,
+        "max": 0.0033569999999999993,
+        "unit": "seconds"
+       },
+       "reported_child_system_seconds_total": {
+        "n": 10,
+        "mean": 0.0002938,
+        "median": 0.00028,
+        "stdev": 0.00019236354470983667,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0,
+        "max": 0.000649,
+        "unit": "seconds"
+       },
+       "reported_child_cpu_seconds_total": {
+        "n": 10,
+        "mean": 0.0032213,
+        "median": 0.003194,
+        "stdev": 0.00013533337438423028,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.003071999999999999,
+        "max": 0.003526,
+        "unit": "seconds"
+       },
+       "residual_user_seconds": {
+        "n": 10,
+        "mean": 0.0005633000000000003,
+        "median": 0.0003140000000000007,
+        "stdev": 0.0006305472138459488,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 7.000000000000062e-06,
+        "max": 0.0014860000000000003,
+        "unit": "seconds"
+       },
+       "residual_system_seconds": {
+        "n": 10,
+        "mean": 0.0007615,
+        "median": 0.0009365,
+        "stdev": 0.0006137126091801167,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0,
+        "max": 0.001372,
+        "unit": "seconds"
+       },
+       "residual_cpu_seconds": {
+        "n": 10,
+        "mean": 0.0013248000000000005,
+        "median": 0.0013135000000000004,
+        "stdev": 7.140308116601155e-05,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.001225,
+        "max": 0.0014860000000000003,
+        "unit": "seconds"
+       }
+      },
+      "shell_mode_reported_adjusted_cpu": null
+     },
+     "reference": {
+      "external_wait4": {
+       "wall_seconds": {
+        "n": 10,
+        "mean": 0.004750667599999999,
+        "median": 0.004791522499999999,
+        "stdev": 0.00018870768625881562,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.004433344,
+        "max": 0.004994092,
+        "unit": "seconds"
+       },
+       "user_seconds": {
+        "n": 10,
+        "mean": 0.0041122,
+        "median": 0.004395,
+        "stdev": 0.0006665422883975346,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0027979999999999997,
+        "max": 0.0048839999999999995,
+        "unit": "seconds"
+       },
+       "system_seconds": {
+        "n": 10,
+        "mean": 0.0007621,
+        "median": 0.0005204999999999999,
+        "stdev": 0.000607777819419052,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.000154,
+        "max": 0.001795,
+        "unit": "seconds"
+       },
+       "cpu_total_seconds": {
+        "n": 10,
+        "mean": 0.0048743,
+        "median": 0.004921,
+        "stdev": 0.000172892419986791,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0045899999999999995,
+        "max": 0.005106,
+        "unit": "seconds"
+       },
+       "peak_rss_bytes": {
+        "n": 10,
+        "mean": 26038272.0,
+        "median": 26038272.0,
+        "stdev": 0.0,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 26038272,
+        "max": 26038272,
+        "unit": "bytes"
+       }
+      },
+      "direct_cpu_residuals": {
+       "reported_child_user_seconds_total": {
+        "n": 10,
+        "mean": 0.0029985999999999997,
+        "median": 0.0030145,
+        "stdev": 0.00019039152642208972,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.002626,
+        "max": 0.0033089999999999994,
+        "unit": "seconds"
+       },
+       "reported_child_system_seconds_total": {
+        "n": 10,
+        "mean": 0.00040349999999999994,
+        "median": 0.00037799999999999997,
+        "stdev": 0.0001567873648537336,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.000154,
+        "max": 0.000686,
+        "unit": "seconds"
+       },
+       "reported_child_cpu_seconds_total": {
+        "n": 10,
+        "mean": 0.0034020999999999995,
+        "median": 0.0033935,
+        "stdev": 0.00015828697566972057,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0031599999999999996,
+        "max": 0.0036810000000000002,
+        "unit": "seconds"
+       },
+       "residual_user_seconds": {
+        "n": 10,
+        "mean": 0.0011136,
+        "median": 0.0014295000000000004,
+        "stdev": 0.0006238928326777498,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 7.99999999999976e-06,
+        "max": 0.001575,
+        "unit": "seconds"
+       },
+       "residual_system_seconds": {
+        "n": 10,
+        "mean": 0.0003586,
+        "median": 1.0000000000000243e-06,
+        "stdev": 0.0006015849806044769,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": -5.421010862427522e-20,
+        "max": 0.001422,
+        "unit": "seconds"
+       },
+       "residual_cpu_seconds": {
+        "n": 10,
+        "mean": 0.0014721999999999997,
+        "median": 0.0014505,
+        "stdev": 6.12151034377046e-05,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0013969999999999998,
+        "max": 0.0015749999999999991,
+        "unit": "seconds"
+       }
+      },
+      "shell_mode_reported_adjusted_cpu": null
+     }
+    },
+    "direct_sleep005_r10": {
+     "candidate": {
+      "external_wait4": {
+       "wall_seconds": {
+        "n": 10,
+        "mean": 0.5057119508000001,
+        "median": 0.505772635,
+        "stdev": 0.00018696258027851175,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.505445401,
+        "max": 0.505902339,
+        "unit": "seconds"
+       },
+       "user_seconds": {
+        "n": 10,
+        "mean": 0.0033888,
+        "median": 0.003806,
+        "stdev": 0.0008880701673979496,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.002103,
+        "max": 0.004337,
+        "unit": "seconds"
+       },
+       "system_seconds": {
+        "n": 10,
+        "mean": 0.0017085,
+        "median": 0.0011795,
+        "stdev": 0.0010085493707961614,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.000614,
+        "max": 0.0032029999999999997,
+        "unit": "seconds"
+       },
+       "cpu_total_seconds": {
+        "n": 10,
+        "mean": 0.0050973,
+        "median": 0.0051624999999999996,
+        "stdev": 0.00019409908695188538,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.004821,
+        "max": 0.005322,
+        "unit": "seconds"
+       },
+       "peak_rss_bytes": {
+        "n": 10,
+        "mean": 26038272.0,
+        "median": 26038272.0,
+        "stdev": 0.0,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 26038272,
+        "max": 26038272,
+        "unit": "bytes"
+       }
+      },
+      "direct_cpu_residuals": {
+       "reported_child_user_seconds_total": {
+        "n": 10,
+        "mean": 0.0025554999999999996,
+        "median": 0.0024999999999999996,
+        "stdev": 0.0002919616603444895,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0021,
+        "max": 0.0029639999999999996,
+        "unit": "seconds"
+       },
+       "reported_child_system_seconds_total": {
+        "n": 10,
+        "mean": 0.0011493,
+        "median": 0.0010949999999999998,
+        "stdev": 0.00037733069787065503,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.000614,
+        "max": 0.001665,
+        "unit": "seconds"
+       },
+       "reported_child_cpu_seconds_total": {
+        "n": 10,
+        "mean": 0.0037048,
+        "median": 0.003770999999999999,
+        "stdev": 0.0002105526062531641,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0033940000000000003,
+        "max": 0.003979,
+        "unit": "seconds"
+       },
+       "residual_user_seconds": {
+        "n": 10,
+        "mean": 0.0008333,
+        "median": 0.0012980000000000001,
+        "stdev": 0.0007178659809927385,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 1.9999999999998318e-06,
+        "max": 0.0015180000000000003,
+        "unit": "seconds"
+       },
+       "residual_system_seconds": {
+        "n": 10,
+        "mean": 0.0005591999999999999,
+        "median": 1.0000000000000785e-06,
+        "stdev": 0.0007239355097121719,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0,
+        "max": 0.0015379999999999997,
+        "unit": "seconds"
+       },
+       "residual_cpu_seconds": {
+        "n": 10,
+        "mean": 0.0013925,
+        "median": 0.001391,
+        "stdev": 9.258659610212369e-05,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0012550000000000005,
+        "max": 0.0015410000000000007,
+        "unit": "seconds"
+       }
+      },
+      "shell_mode_reported_adjusted_cpu": null
+     },
+     "reference": {
+      "external_wait4": {
+       "wall_seconds": {
+        "n": 10,
+        "mean": 0.5061459918,
+        "median": 0.506072673,
+        "stdev": 0.00025773127852510226,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.505897211,
+        "max": 0.506614739,
+        "unit": "seconds"
+       },
+       "user_seconds": {
+        "n": 10,
+        "mean": 0.0037287999999999996,
+        "median": 0.003777,
+        "stdev": 0.0006047239590645195,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.00278,
+        "max": 0.004591,
+        "unit": "seconds"
+       },
+       "system_seconds": {
+        "n": 10,
+        "mean": 0.0018272,
+        "median": 0.001838,
+        "stdev": 0.0005724036648690812,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.000878,
+        "max": 0.0026509999999999997,
+        "unit": "seconds"
+       },
+       "cpu_total_seconds": {
+        "n": 10,
+        "mean": 0.005556,
+        "median": 0.0054845,
+        "stdev": 0.00023540744819709218,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.005327,
+        "max": 0.00597,
+        "unit": "seconds"
+       },
+       "peak_rss_bytes": {
+        "n": 10,
+        "mean": 26038272.0,
+        "median": 26038272.0,
+        "stdev": 0.0,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 26038272,
+        "max": 26038272,
+        "unit": "bytes"
+       }
+      },
+      "direct_cpu_residuals": {
+       "reported_child_user_seconds_total": {
+        "n": 10,
+        "mean": 0.0030015999999999997,
+        "median": 0.0030299999999999997,
+        "stdev": 0.0005552493333829607,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0019319999999999997,
+        "max": 0.00383,
+        "unit": "seconds"
+       },
+       "reported_child_system_seconds_total": {
+        "n": 10,
+        "mean": 0.0010493,
+        "median": 0.0010395,
+        "stdev": 0.0005914077461635264,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0,
+        "max": 0.0020369999999999997,
+        "unit": "seconds"
+       },
+       "reported_child_cpu_seconds_total": {
+        "n": 10,
+        "mean": 0.0040509,
+        "median": 0.0040095,
+        "stdev": 0.00016624242672809013,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.00383,
+        "max": 0.0043159999999999995,
+        "unit": "seconds"
+       },
+       "residual_user_seconds": {
+        "n": 10,
+        "mean": 0.0007271999999999999,
+        "median": 0.0006824999999999997,
+        "stdev": 0.0007616127333202588,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 2.9999999999999645e-06,
+        "max": 0.0015780000000000004,
+        "unit": "seconds"
+       },
+       "residual_system_seconds": {
+        "n": 10,
+        "mean": 0.0007779,
+        "median": 0.000725,
+        "stdev": 0.0008234190846032709,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 1.0000000000001327e-06,
+        "max": 0.0018299999999999998,
+        "unit": "seconds"
+       },
+       "residual_cpu_seconds": {
+        "n": 10,
+        "mean": 0.0015050999999999999,
+        "median": 0.0014879999999999997,
+        "stdev": 0.0001353895203559795,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.001353,
+        "max": 0.0018329999999999996,
+        "unit": "seconds"
+       }
+      },
+      "shell_mode_reported_adjusted_cpu": null
+     }
+    },
+    "shell_true_r20": {
+     "candidate": {
+      "external_wait4": {
+       "wall_seconds": {
+        "n": 10,
+        "mean": 0.037230779400000004,
+        "median": 0.037123284000000006,
+        "stdev": 0.000587212690060462,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.036472626,
+        "max": 0.03815608,
+        "unit": "seconds"
+       },
+       "user_seconds": {
+        "n": 10,
+        "mean": 0.027832599999999996,
+        "median": 0.0286265,
+        "stdev": 0.0022000613223776794,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.023516,
+        "max": 0.030414,
+        "unit": "seconds"
+       },
+       "system_seconds": {
+        "n": 10,
+        "mean": 0.009401799999999998,
+        "median": 0.008442999999999999,
+        "stdev": 0.002425211963245,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.006653999999999999,
+        "max": 0.01329,
+        "unit": "seconds"
+       },
+       "cpu_total_seconds": {
+        "n": 10,
+        "mean": 0.0372344,
+        "median": 0.037155999999999995,
+        "stdev": 0.0006097553607800424,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.036475,
+        "max": 0.038179,
+        "unit": "seconds"
+       },
+       "peak_rss_bytes": {
+        "n": 10,
+        "mean": 26038272.0,
+        "median": 26038272.0,
+        "stdev": 0.0,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 26038272,
+        "max": 26038272,
+        "unit": "bytes"
+       }
+      },
+      "direct_cpu_residuals": null,
+      "shell_mode_reported_adjusted_cpu": {
+       "reported_adjusted_time_user_mean": {
+        "n": 10,
+        "mean": 9.140019999999999e-05,
+        "median": 9.391000000000003e-05,
+        "stdev": 2.6912877969890605e-05,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 4.6081999999999956e-05,
+        "max": 0.00013363999999999997,
+        "unit": "tool CSV unit"
+       },
+       "reported_adjusted_time_system_mean": {
+        "n": 10,
+        "mean": 9.4816e-05,
+        "median": 9.865799999999999e-05,
+        "stdev": 2.468857315079635e-05,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 5.3447999999999994e-05,
+        "max": 0.00013237400000000002,
+        "unit": "tool CSV unit"
+       },
+       "reported_adjusted_time_cpu_mean": {
+        "n": 10,
+        "mean": 0.00018621619999999997,
+        "median": 0.000177035,
+        "stdev": 2.680155919096249e-05,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.00015443000000000005,
+        "max": 0.00023562799999999996,
+        "unit": "tool CSV unit"
+       }
+      }
+     },
+     "reference": {
+      "external_wait4": {
+       "wall_seconds": {
+        "n": 10,
+        "mean": 0.0383476172,
+        "median": 0.038608733000000006,
+        "stdev": 0.0007182054870084647,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.037109674,
+        "max": 0.039442455,
+        "unit": "seconds"
+       },
+       "user_seconds": {
+        "n": 10,
+        "mean": 0.028815199999999996,
+        "median": 0.0292135,
+        "stdev": 0.0021827571657068137,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.024857999999999998,
+        "max": 0.032077999999999995,
+        "unit": "seconds"
+       },
+       "system_seconds": {
+        "n": 10,
+        "mean": 0.009881,
+        "median": 0.0094805,
+        "stdev": 0.002108840650425937,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.007142,
+        "max": 0.014131,
+        "unit": "seconds"
+       },
+       "cpu_total_seconds": {
+        "n": 10,
+        "mean": 0.0386962,
+        "median": 0.038951,
+        "stdev": 0.0007527500396693607,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.037391999999999995,
+        "max": 0.039805,
+        "unit": "seconds"
+       },
+       "peak_rss_bytes": {
+        "n": 10,
+        "mean": 26038272.0,
+        "median": 26038272.0,
+        "stdev": 0.0,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 26038272,
+        "max": 26038272,
+        "unit": "bytes"
+       }
+      },
+      "direct_cpu_residuals": null,
+      "shell_mode_reported_adjusted_cpu": {
+       "reported_adjusted_time_user_mean": {
+        "n": 10,
+        "mean": 9.487899999999998e-05,
+        "median": 0.0001029275,
+        "stdev": 3.0142087776986448e-05,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 5.452400000000004e-05,
+        "max": 0.00014039000000000003,
+        "unit": "tool CSV unit"
+       },
+       "reported_adjusted_time_system_mean": {
+        "n": 10,
+        "mean": 9.8529e-05,
+        "median": 0.00010340499999999999,
+        "stdev": 3.103400606861232e-05,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 5.5685e-05,
+        "max": 0.000151734,
+        "unit": "tool CSV unit"
+       },
+       "reported_adjusted_time_cpu_mean": {
+        "n": 10,
+        "mean": 0.000193408,
+        "median": 0.00019730099999999993,
+        "stdev": 2.566363324498953e-05,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.00014404000000000006,
+        "max": 0.00022282799999999992,
+        "unit": "tool CSV unit"
+       }
+      }
+     }
+    }
+   }
+  },
+  "after": {
+   "run": {
+    "start_utc": "2026-12-21T03:37:09Z",
+    "end_utc": "2026-12-21T03:37:31Z",
+    "duration_seconds": 22.035237223026343,
+    "script": "bench/tool-overhead-linux-x86_64.py",
+    "argv": [
+     "/usr/bin/python3",
+     "bench/tool-overhead-linux-x86_64.py",
+     "--candidate",
+     "./bin/hyperfart",
+     "--reference",
+     "/tmp/hf-ref-impl/target/release/hyperfine",
+     "--output",
+     "/tmp/hf-inc4-tool-after.json"
+    ],
+    "parameters": {
+     "candidate": "./bin/hyperfart",
+     "reference": "/tmp/hf-ref-impl/target/release/hyperfine",
+     "output": "/tmp/hf-inc4-tool-after.json",
+     "samples": 10,
+     "timeout_seconds": 30.0,
+     "max_total_seconds": 300.0,
+     "metrics_list": "time_wall_clock,time_cpu,time_user,time_system,memory_peak_resident",
+     "warmup": 0,
+     "reference_pin": "c5161524980522320c7d3425e714cc0965a869a5",
+     "reference_build_command": "cargo +1.99.1 build --release --locked",
+     "reference_toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)",
+     "expected_reference_sha256": "81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf",
+     "expected_reference_size": 1390536
+    }
+   },
+   "candidate": {
+    "size_bytes": 394184,
+    "sha256": "a9dcebca910a9bb664264504c83e84f4cc8f38abcb77a856b4db757254c950c1"
+   },
+   "reference": {
+    "size_bytes": 1390536,
+    "sha256": "81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf",
+    "version_output": "hyperfine 2.0.0"
+   },
+   "loadavg_before": "0.49 0.31 0.56 1/2960 22398",
+   "loadavg_after": "0.49 0.31 0.56 1/2960 23298",
+   "workloads": {
+    "direct_true_r20": {
+     "candidate": {
+      "external_wait4": {
+       "wall_seconds": {
+        "n": 10,
+        "mean": 0.0055951648,
+        "median": 0.0045635485,
+        "stdev": 0.0032360182583601373,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.004445794,
+        "max": 0.014798176,
+        "unit": "seconds"
+       },
+       "user_seconds": {
+        "n": 10,
+        "mean": 0.0036456999999999995,
+        "median": 0.0035475,
+        "stdev": 0.0006359054873869928,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0028139999999999997,
+        "max": 0.00477,
+        "unit": "seconds"
+       },
+       "system_seconds": {
+        "n": 10,
+        "mean": 0.0009599,
+        "median": 0.001,
+        "stdev": 0.0005802354790178821,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.000145,
+        "max": 0.001722,
+        "unit": "seconds"
+       },
+       "cpu_total_seconds": {
+        "n": 10,
+        "mean": 0.0046056,
+        "median": 0.004567,
+        "stdev": 0.00012130787278655913,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0045060000000000005,
+        "max": 0.004915,
+        "unit": "seconds"
+       },
+       "peak_rss_bytes": {
+        "n": 10,
+        "mean": 26148864.0,
+        "median": 26148864.0,
+        "stdev": 0.0,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 26148864,
+        "max": 26148864,
+        "unit": "bytes"
+       }
+      },
+      "direct_cpu_residuals": {
+       "reported_child_user_seconds_total": {
+        "n": 10,
+        "mean": 0.0029654,
+        "median": 0.0028469999999999997,
+        "stdev": 0.000217925165544913,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.002797,
+        "max": 0.0034819999999999994,
+        "unit": "seconds"
+       },
+       "reported_child_system_seconds_total": {
+        "n": 10,
+        "mean": 0.0002854,
+        "median": 0.00030849999999999996,
+        "stdev": 9.334309472764084e-05,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.000145,
+        "max": 0.00040899999999999997,
+        "unit": "seconds"
+       },
+       "reported_child_cpu_seconds_total": {
+        "n": 10,
+        "mean": 0.0032507999999999994,
+        "median": 0.0031839999999999993,
+        "stdev": 0.00015452709219493602,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0031459999999999995,
+        "max": 0.003627,
+        "unit": "seconds"
+       },
+       "residual_user_seconds": {
+        "n": 10,
+        "mean": 0.0006803,
+        "median": 0.0007009999999999998,
+        "stdev": 0.0005424084254507854,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 7.99999999999976e-06,
+        "max": 0.0013600000000000005,
+        "unit": "seconds"
+       },
+       "residual_system_seconds": {
+        "n": 10,
+        "mean": 0.0006745,
+        "median": 0.0006915,
+        "stdev": 0.0005449204325199944,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0,
+        "max": 0.001359,
+        "unit": "seconds"
+       },
+       "residual_cpu_seconds": {
+        "n": 10,
+        "mean": 0.0013548000000000002,
+        "median": 0.0013615000000000003,
+        "stdev": 5.250777720173135e-05,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0012850000000000001,
+        "max": 0.0014339999999999995,
+        "unit": "seconds"
+       }
+      },
+      "shell_mode_reported_adjusted_cpu": null
+     },
+     "reference": {
+      "external_wait4": {
+       "wall_seconds": {
+        "n": 10,
+        "mean": 0.0047415688,
+        "median": 0.004760448,
+        "stdev": 0.00012402203562611146,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.004538904,
+        "max": 0.004945782,
+        "unit": "seconds"
+       },
+       "user_seconds": {
+        "n": 10,
+        "mean": 0.0042685,
+        "median": 0.0044655,
+        "stdev": 0.0004019290291139027,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.003453,
+        "max": 0.0045449999999999996,
+        "unit": "seconds"
+       },
+       "system_seconds": {
+        "n": 10,
+        "mean": 0.0006006,
+        "median": 0.0004974999999999999,
+        "stdev": 0.00036153321654678797,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.000193,
+        "max": 0.001395,
+        "unit": "seconds"
+       },
+       "cpu_total_seconds": {
+        "n": 10,
+        "mean": 0.0048690999999999995,
+        "median": 0.0048675,
+        "stdev": 0.00011884766159528205,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.00468,
+        "max": 0.005084,
+        "unit": "seconds"
+       },
+       "peak_rss_bytes": {
+        "n": 10,
+        "mean": 26148864.0,
+        "median": 26148864.0,
+        "stdev": 0.0,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 26148864,
+        "max": 26148864,
+        "unit": "bytes"
+       }
+      },
+      "direct_cpu_residuals": {
+       "reported_child_user_seconds_total": {
+        "n": 10,
+        "mean": 0.0029327999999999997,
+        "median": 0.0029384999999999997,
+        "stdev": 6.01383589917635e-05,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.00286,
+        "max": 0.0030299999999999993,
+        "unit": "seconds"
+       },
+       "reported_child_system_seconds_total": {
+        "n": 10,
+        "mean": 0.00042640000000000006,
+        "median": 0.00045650000000000004,
+        "stdev": 0.00010614790519731313,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.00019300000000000003,
+        "max": 0.0005369999999999999,
+        "unit": "seconds"
+       },
+       "reported_child_cpu_seconds_total": {
+        "n": 10,
+        "mean": 0.0033591999999999997,
+        "median": 0.0033794999999999997,
+        "stdev": 9.734566131974142e-05,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0031949999999999995,
+        "max": 0.0035219999999999995,
+        "unit": "seconds"
+       },
+       "residual_user_seconds": {
+        "n": 10,
+        "mean": 0.0013357,
+        "median": 0.0015004999999999997,
+        "stdev": 0.00038338551818705336,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0005240000000000002,
+        "max": 0.0016539999999999997,
+        "unit": "seconds"
+       },
+       "residual_system_seconds": {
+        "n": 10,
+        "mean": 0.00017419999999999995,
+        "median": 9.9999999999997e-07,
+        "stdev": 0.0003732683872080368,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": -5.421010862427522e-20,
+        "max": 0.001027,
+        "unit": "seconds"
+       },
+       "residual_cpu_seconds": {
+        "n": 10,
+        "mean": 0.0015099000000000002,
+        "median": 0.0015075000000000004,
+        "stdev": 6.444713595912018e-05,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0014280000000000009,
+        "max": 0.0016560000000000004,
+        "unit": "seconds"
+       }
+      },
+      "shell_mode_reported_adjusted_cpu": null
+     }
+    },
+    "direct_sleep005_r10": {
+     "candidate": {
+      "external_wait4": {
+       "wall_seconds": {
+        "n": 10,
+        "mean": 0.5068733314,
+        "median": 0.505764158,
+        "stdev": 0.0031127158958338627,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.505389063,
+        "max": 0.515647049,
+        "unit": "seconds"
+       },
+       "user_seconds": {
+        "n": 10,
+        "mean": 0.0039892,
+        "median": 0.0043159999999999995,
+        "stdev": 0.0008709334456011359,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.002296,
+        "max": 0.005053,
+        "unit": "seconds"
+       },
+       "system_seconds": {
+        "n": 10,
+        "mean": 0.0012791,
+        "median": 0.0010724999999999999,
+        "stdev": 0.000812483907532943,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.000361,
+        "max": 0.003061,
+        "unit": "seconds"
+       },
+       "cpu_total_seconds": {
+        "n": 10,
+        "mean": 0.0052683,
+        "median": 0.005155999999999999,
+        "stdev": 0.00039600225869165063,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.004772,
+        "max": 0.00596,
+        "unit": "seconds"
+       },
+       "peak_rss_bytes": {
+        "n": 10,
+        "mean": 26148864.0,
+        "median": 26148864.0,
+        "stdev": 0.0,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 26148864,
+        "max": 26148864,
+        "unit": "bytes"
+       }
+      },
+      "direct_cpu_residuals": {
+       "reported_child_user_seconds_total": {
+        "n": 10,
+        "mean": 0.0030301999999999994,
+        "median": 0.0031319999999999994,
+        "stdev": 0.0003353465206154505,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.002294,
+        "max": 0.003403999999999999,
+        "unit": "seconds"
+       },
+       "reported_child_system_seconds_total": {
+        "n": 10,
+        "mean": 0.0007206,
+        "median": 0.0006445,
+        "stdev": 0.00040738139378228847,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.000332,
+        "max": 0.0015019999999999999,
+        "unit": "seconds"
+       },
+       "reported_child_cpu_seconds_total": {
+        "n": 10,
+        "mean": 0.0037508,
+        "median": 0.0037210000000000003,
+        "stdev": 0.0002494397277455575,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.003463,
+        "max": 0.004206,
+        "unit": "seconds"
+       },
+       "residual_user_seconds": {
+        "n": 10,
+        "mean": 0.0009590000000000001,
+        "median": 0.0012925000000000002,
+        "stdev": 0.0007819694509520318,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 1.9999999999998318e-06,
+        "max": 0.0018230000000000004,
+        "unit": "seconds"
+       },
+       "residual_system_seconds": {
+        "n": 10,
+        "mean": 0.0005585,
+        "median": 3.35e-05,
+        "stdev": 0.0007104576381147265,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": -1.0842021724855044e-19,
+        "max": 0.001559,
+        "unit": "seconds"
+       },
+       "residual_cpu_seconds": {
+        "n": 10,
+        "mean": 0.0015175000000000002,
+        "median": 0.0014935000000000003,
+        "stdev": 0.00020041969852176584,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0012700000000000007,
+        "max": 0.001823,
+        "unit": "seconds"
+       }
+      },
+      "shell_mode_reported_adjusted_cpu": null
+     },
+     "reference": {
+      "external_wait4": {
+       "wall_seconds": {
+        "n": 10,
+        "mean": 0.5060966204999999,
+        "median": 0.5060544075,
+        "stdev": 0.0004540301823362351,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.505248935,
+        "max": 0.506656492,
+        "unit": "seconds"
+       },
+       "user_seconds": {
+        "n": 10,
+        "mean": 0.0037188,
+        "median": 0.0032505,
+        "stdev": 0.0010433639825104181,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.002121,
+        "max": 0.005164,
+        "unit": "seconds"
+       },
+       "system_seconds": {
+        "n": 10,
+        "mean": 0.0018149,
+        "median": 0.001813,
+        "stdev": 0.0012772823972098818,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0,
+        "max": 0.003908,
+        "unit": "seconds"
+       },
+       "cpu_total_seconds": {
+        "n": 10,
+        "mean": 0.0055337,
+        "median": 0.005502,
+        "stdev": 0.0004272966832957582,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.004706,
+        "max": 0.006075,
+        "unit": "seconds"
+       },
+       "peak_rss_bytes": {
+        "n": 10,
+        "mean": 26148864.0,
+        "median": 26148864.0,
+        "stdev": 0.0,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 26148864,
+        "max": 26148864,
+        "unit": "bytes"
+       }
+      },
+      "direct_cpu_residuals": {
+       "reported_child_user_seconds_total": {
+        "n": 10,
+        "mean": 0.0031203,
+        "median": 0.0032474999999999995,
+        "stdev": 0.0006989708386859448,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0018350000000000003,
+        "max": 0.004111999999999999,
+        "unit": "seconds"
+       },
+       "reported_child_system_seconds_total": {
+        "n": 10,
+        "mean": 0.0008453,
+        "median": 0.0006724999999999999,
+        "stdev": 0.0007565039546052177,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0,
+        "max": 0.002375,
+        "unit": "seconds"
+       },
+       "reported_child_cpu_seconds_total": {
+        "n": 10,
+        "mean": 0.0039656,
+        "median": 0.003993999999999999,
+        "stdev": 0.0003570167129607987,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.003294,
+        "max": 0.004494,
+        "unit": "seconds"
+       },
+       "residual_user_seconds": {
+        "n": 10,
+        "mean": 0.0005985000000000001,
+        "median": 5.100000000000048e-05,
+        "stdev": 0.0007536891858643646,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 1.9999999999998318e-06,
+        "max": 0.00167,
+        "unit": "seconds"
+       },
+       "residual_system_seconds": {
+        "n": 10,
+        "mean": 0.0009695999999999999,
+        "median": 0.001543,
+        "stdev": 0.0008380374162954248,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0,
+        "max": 0.0018310000000000002,
+        "unit": "seconds"
+       },
+       "residual_cpu_seconds": {
+        "n": 10,
+        "mean": 0.0015681,
+        "median": 0.0015680000000000002,
+        "stdev": 0.00014482591081862558,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.0013349999999999998,
+        "max": 0.0018340000000000006,
+        "unit": "seconds"
+       }
+      },
+      "shell_mode_reported_adjusted_cpu": null
+     }
+    },
+    "shell_true_r20": {
+     "candidate": {
+      "external_wait4": {
+       "wall_seconds": {
+        "n": 10,
+        "mean": 0.037585046500000004,
+        "median": 0.0376213995,
+        "stdev": 0.0007269769825895069,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.036295739,
+        "max": 0.03893413,
+        "unit": "seconds"
+       },
+       "user_seconds": {
+        "n": 10,
+        "mean": 0.027957299999999997,
+        "median": 0.028326999999999998,
+        "stdev": 0.0017100335961611987,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.025089999999999998,
+        "max": 0.030264,
+        "unit": "seconds"
+       },
+       "system_seconds": {
+        "n": 10,
+        "mean": 0.0096439,
+        "median": 0.009203,
+        "stdev": 0.0018656197927528295,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.007429,
+        "max": 0.01286,
+        "unit": "seconds"
+       },
+       "cpu_total_seconds": {
+        "n": 10,
+        "mean": 0.037601199999999994,
+        "median": 0.037656499999999996,
+        "stdev": 0.00071085360268092,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.03637,
+        "max": 0.038977,
+        "unit": "seconds"
+       },
+       "peak_rss_bytes": {
+        "n": 10,
+        "mean": 26148864.0,
+        "median": 26148864.0,
+        "stdev": 0.0,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 26148864,
+        "max": 26148864,
+        "unit": "bytes"
+       }
+      },
+      "direct_cpu_residuals": null,
+      "shell_mode_reported_adjusted_cpu": {
+       "reported_adjusted_time_user_mean": {
+        "n": 10,
+        "mean": 0.00011538259999999999,
+        "median": 0.00011002050000000001,
+        "stdev": 3.2806026438919905e-05,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 6.8962e-05,
+        "max": 0.00018294400000000004,
+        "unit": "tool CSV unit"
+       },
+       "reported_adjusted_time_system_mean": {
+        "n": 10,
+        "mean": 7.990639999999999e-05,
+        "median": 8.8296e-05,
+        "stdev": 3.554980584163263e-05,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 3.526799999999999e-05,
+        "max": 0.000130124,
+        "unit": "tool CSV unit"
+       },
+       "reported_adjusted_time_cpu_mean": {
+        "n": 10,
+        "mean": 0.00019528900000000002,
+        "median": 0.000194942,
+        "stdev": 3.784281868759546e-05,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.00015097600000000004,
+        "max": 0.0002704820000000001,
+        "unit": "tool CSV unit"
+       }
+      }
+     },
+     "reference": {
+      "external_wait4": {
+       "wall_seconds": {
+        "n": 10,
+        "mean": 0.038331523699999995,
+        "median": 0.038193907,
+        "stdev": 0.0007743380688058731,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.037335775,
+        "max": 0.039935636,
+        "unit": "seconds"
+       },
+       "user_seconds": {
+        "n": 10,
+        "mean": 0.0295215,
+        "median": 0.028607,
+        "stdev": 0.0030482414329139574,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.02532,
+        "max": 0.034931,
+        "unit": "seconds"
+       },
+       "system_seconds": {
+        "n": 10,
+        "mean": 0.0091758,
+        "median": 0.0100675,
+        "stdev": 0.0024195568372925007,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.005326,
+        "max": 0.012367,
+        "unit": "seconds"
+       },
+       "cpu_total_seconds": {
+        "n": 10,
+        "mean": 0.038697300000000004,
+        "median": 0.038566500000000004,
+        "stdev": 0.000759899123422166,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.037687,
+        "max": 0.040256999999999994,
+        "unit": "seconds"
+       },
+       "peak_rss_bytes": {
+        "n": 10,
+        "mean": 26148864.0,
+        "median": 26148864.0,
+        "stdev": 0.0,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 26148864,
+        "max": 26148864,
+        "unit": "bytes"
+       }
+      },
+      "direct_cpu_residuals": null,
+      "shell_mode_reported_adjusted_cpu": {
+       "reported_adjusted_time_user_mean": {
+        "n": 10,
+        "mean": 9.470959999999999e-05,
+        "median": 8.933049999999997e-05,
+        "stdev": 3.45560181032994e-05,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 3.3877999999999915e-05,
+        "max": 0.00017040199999999995,
+        "unit": "tool CSV unit"
+       },
+       "reported_adjusted_time_system_mean": {
+        "n": 10,
+        "mean": 9.175739999999998e-05,
+        "median": 0.00010192199999999999,
+        "stdev": 4.231952738971559e-05,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 2.3494999999999998e-05,
+        "max": 0.00014039199999999998,
+        "unit": "tool CSV unit"
+       },
+       "reported_adjusted_time_cpu_mean": {
+        "n": 10,
+        "mean": 0.000186467,
+        "median": 0.00019368000000000006,
+        "stdev": 3.1788570556097676e-05,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": 0.00011100999999999997,
+        "max": 0.00022200799999999994,
+        "unit": "tool CSV unit"
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "parity": {
+  "child_environment": {
+   "method": "Child command appended `env` bytes per launch (3 launches: warmup-0, 0, 1) in direct and shell modes with minimal env, --env values containing spaces, equals signs, empty values, and trailing spaces, and an inherited variable with trailing spaces; HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET normalized to a fixed marker after asserting all-X and length below 4096.",
+   "scenarios": [
+    "direct_env",
+    "shell_env",
+    "direct_offset_sentinel",
+    "shell_inherited"
+   ],
+   "result": "Normalized environment bytes and ordering identical between baseline and candidate for all 12 launches; iterations warmup-0, 0, 1 matched."
+  },
+  "iteration": "test/test_iteration.py outputs identical between baseline and candidate (exit 0).",
+  "diagnostics": "15 CLI/diagnostic cases with exit, stdout, and stderr identical.",
+  "exports": "JSON equal after removing start_time; CSV, Markdown, AsciiDoc, org-mode byte-identical for five-format, parameter-scan, negative-zero, and subnormal workloads; debug console reports byte-identical.",
+  "leak_audit": {
+   "script": "test/leak_audit.sh ./bin/hyperfart",
+   "result": "passed: leak audit (11 cases)",
+   "representative_still_reachable": {
+    "runs1": {
+     "before": [
+      2376,
+      45
+     ],
+     "after": [
+      2376,
+      45
+     ],
+     "lost_before": [
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ]
+     ],
+     "lost_after": [
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ]
+     ]
+    },
+    "runs50": {
+     "before": [
+      10413,
+      45
+     ],
+     "after": [
+      10413,
+      45
+     ],
+     "lost_before": [
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ]
+     ],
+     "lost_after": [
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ]
+     ]
+    },
+    "warmup50": {
+     "before": [
+      2418,
+      47
+     ],
+     "after": [
+      2418,
+      47
+     ],
+     "lost_before": [
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ]
+     ],
+     "lost_after": [
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ]
+     ]
+    },
+    "scan50": {
+     "before": [
+      115049,
+      1425
+     ],
+     "after": [
+      115049,
+      1425
+     ],
+     "lost_before": [
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ]
+     ],
+     "lost_after": [
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ]
+     ]
+    },
+    "exports": {
+     "before": [
+      2963,
+      60
+     ],
+     "after": [
+      2963,
+      60
+     ],
+     "lost_before": [
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ]
+     ],
+     "lost_after": [
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ]
+     ]
+    },
+    "shell": {
+     "before": [
+      2434,
+      46
+     ],
+     "after": [
+      2434,
+      46
+     ],
+     "lost_before": [
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ]
+     ],
+     "lost_after": [
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ]
+     ]
+    },
+    "report1": {
+     "before": [
+      10517,
+      47
+     ],
+     "after": [
+      10517,
+      47
+     ],
+     "lost_before": [
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ]
+     ],
+     "lost_after": [
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       0
+      ]
+     ]
+    }
+   },
+   "note": "Exports comparison used equal-length temporary directory names; differing path lengths change stored path bytes while block count stays 60."
+  },
+  "differential": {
+   "temporary_report": "/tmp/hf-inc4-differential.json (removed after comparison)",
+   "summary": {
+    "total_probes": 307,
+    "match": 220,
+    "diverge": 83,
+    "unavailable": 4,
+    "nondeterministic": 0
+   },
+   "status_differences_vs_committed": 0,
+   "effect_numeric_formats_differences": 0,
+   "repeat_consistent_differences": 0,
+   "committed_report_sha256": "bcd5d668635e3885eeed135c55973407cfbab9155c2262f112ee28d6e1b75a65"
+  }
+ },
+ "hypothesis_and_result": {
+  "change": "src/posix.f90 to_c_string replaces the scalar byte loop with one c_memcpy call to libc memcpy and preserves len(text)+1 allocation, every input byte, and the trailing c_null_char.",
+  "hypothesis": "Remove the loop and per-byte assignment to reduce parent instructions by roughly 16-18 percent on direct50 and 22-25 percent on shell1, with task-clock reductions above sample standard deviation.",
+  "result": "Callgrind 5-run totals fell 17.34 percent on direct50 and 27.56 percent on shell1 with to_c_string self falling from 667,193 to 18,992 Ir on direct50 and 705,912 to 14,566 Ir on shell1. Perf 10-sample instructions fell 18.06 percent on direct50 and 25.22 percent on shell1; 60-pair pinned paired instructions fell 17.50 percent and 25.55 percent, cycles 3.88 percent and 5.83 percent, task-clock 0.88 percent and 1.56 percent. The similar-order task-clock hypothesis was not supported; paired task-clock means differ with t=4.58 and 7.83, but the differences are below unpaired sample standard deviations on direct50.",
+  "falsifier": "Any child environment byte or ordering difference, diagnostic, exit status, export byte, differential status change, leak, or a parent instruction/cycle reduction within sample variance; none occurred and instruction/cycle reductions exceed variance."
+ }
+}

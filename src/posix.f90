@@ -142,6 +142,13 @@ module posix_mod
       integer(c_int) :: rc
     end function c_access
 
+    function c_memcpy(dest, src, count) bind(c, name="memcpy") result(res)
+      import :: c_ptr, c_size_t
+      type(c_ptr), value :: dest, src
+      integer(c_size_t), value :: count
+      type(c_ptr) :: res
+    end function c_memcpy
+
     function c_time(tloc) bind(c, name="time") result(t)
       import :: c_ptr, c_long
       type(c_ptr), value :: tloc
@@ -262,15 +269,16 @@ contains
   end function current_errno
 
   subroutine to_c_string(text, buffer)
-    character(len=*), intent(in) :: text
-    character(kind=c_char), allocatable, intent(out) :: buffer(:)
-    integer :: i, n
+    character(len=*), intent(in), target :: text
+    character(kind=c_char), allocatable, intent(out), target :: buffer(:)
+    type(c_ptr) :: copied
+    integer :: n
 
     n = len(text)
     allocate(buffer(n + 1))
-    do i = 1, n
-       buffer(i) = text(i:i)
-    end do
+    if (n > 0) then
+       copied = c_memcpy(c_loc(buffer(1)), c_loc(text), int(n, c_size_t))
+    end if
     buffer(n + 1) = c_null_char
   end subroutine to_c_string
 
