@@ -1,5 +1,87 @@
+module main_helpers_mod
+  use, intrinsic :: iso_fortran_env, only: real64, int64
+  use cli_mod, only: command_t
+  use statistics_mod, only: mean, sample_stddev, median, minimum_value, maximum_value, &
+                            mean_ci95, cohens_d
+  use outliers_mod, only: count_outliers
+  use metrics_mod, only: metric_count
+  use report_mod, only: command_result_t
+  implicit none
+  private
+  public :: assemble_command_result
+contains
+
+  subroutine assemble_command_result(command, results, cmd_index, primary_metric, &
+                                     selected_count, run_metric_samples, &
+                                     run_counter_samples, run_metric_present, &
+                                     run_exit_codes)
+    type(command_t), intent(in) :: command
+    type(command_result_t), intent(inout) :: results(:)
+    integer, intent(in) :: cmd_index, primary_metric, selected_count
+    real(real64), allocatable, intent(inout) :: run_metric_samples(:,:)
+    integer(int64), allocatable, intent(inout) :: run_counter_samples(:,:)
+    logical, allocatable, intent(inout) :: run_metric_present(:,:)
+    integer, allocatable, intent(inout) :: run_exit_codes(:)
+    integer :: env_index, metric_index
+
+    results(cmd_index)%command_text = command%text
+    if (allocated(command%base_name)) then
+       if (command%base_name /= command%text) then
+          results(cmd_index)%name = command%base_name
+       end if
+    end if
+    results(cmd_index)%display_text = command%display_text
+    results(cmd_index)%parameters = command%parameters
+    allocate(results(cmd_index)%counter_samples(selected_count, 5))
+    results(cmd_index)%counter_samples = run_counter_samples(1:selected_count, :)
+    allocate(results(cmd_index)%metric_present(selected_count, metric_count))
+    results(cmd_index)%metric_present = run_metric_present(1:selected_count, :)
+    if (size(command%env) > 0) then
+       allocate(results(cmd_index)%environment(size(command%env)))
+       do env_index = 1, size(command%env)
+          results(cmd_index)%environment(env_index)%name = &
+               command%env(env_index)%name
+          results(cmd_index)%environment(env_index)%value = &
+               command%env(env_index)%value
+       end do
+    end if
+    do metric_index = 1, metric_count
+       allocate(results(cmd_index)%metrics(metric_index)%samples(selected_count))
+       results(cmd_index)%metrics(metric_index)%samples = &
+            run_metric_samples(1:selected_count, metric_index)
+       results(cmd_index)%metrics(metric_index)%mean = &
+            mean(results(cmd_index)%metrics(metric_index)%samples)
+       results(cmd_index)%metrics(metric_index)%stddev = &
+            sample_stddev(results(cmd_index)%metrics(metric_index)%samples)
+       results(cmd_index)%metrics(metric_index)%median = &
+            median(results(cmd_index)%metrics(metric_index)%samples)
+       results(cmd_index)%metrics(metric_index)%minimum = &
+            minimum_value(results(cmd_index)%metrics(metric_index)%samples)
+       results(cmd_index)%metrics(metric_index)%maximum = &
+            maximum_value(results(cmd_index)%metrics(metric_index)%samples)
+       results(cmd_index)%metrics(metric_index)%outliers = &
+            count_outliers(results(cmd_index)%metrics(metric_index)%samples)
+    end do
+    deallocate(run_metric_samples)
+    deallocate(run_counter_samples)
+    deallocate(run_metric_present)
+    call move_alloc(run_exit_codes, results(cmd_index)%exit_codes)
+
+    call mean_ci95(results(cmd_index)%metrics(primary_metric)%samples, &
+                   results(cmd_index)%ci_lower, results(cmd_index)%ci_upper, &
+                   results(cmd_index)%ci_valid)
+    if (cmd_index > 1) then
+       call cohens_d(results(cmd_index)%metrics(primary_metric)%samples, &
+                     results(1)%metrics(primary_metric)%samples, &
+                     results(cmd_index)%effect_size, results(cmd_index)%effect_valid)
+    end if
+  end subroutine assemble_command_result
+
+end module main_helpers_mod
+
 program hyperfart
   use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit, error_unit
+  use main_helpers_mod, only: assemble_command_result
   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_is_nan
   use tokenizer_mod, only: string_t
   use cli_mod, only: cli_options_t, command_t, parse_cli, parse_float_value, &
@@ -47,8 +129,6 @@ program hyperfart
   type(prepared_command_t) :: prepared_conclude
   type(prepared_command_t) :: prepared_cleanup
   type(string_t), allocatable :: raw_args(:)
-  type(string_t), allocatable :: shell_command_argv(:)
-  type(string_t), allocatable :: prepare_argv(:)
   type(string_t), allocatable :: lifecycle_argv(:)
   type(string_t), allocatable :: default_shell_argv(:)
   type(command_result_t), allocatable :: results(:)
@@ -56,45 +136,32 @@ program hyperfart
   real(real64), allocatable :: run_metric_samples(:,:)
   integer(int64), allocatable :: run_counter_samples(:,:)
   logical, allocatable :: run_metric_present(:,:)
-  integer(int64) :: run_counters(5)
-  logical :: run_counter_present(5), run_present(metric_count)
-  logical :: check_ok, collect_counters
-  character(len=:), allocatable :: check_message
-  integer :: counter_index
+  logical :: collect_counters
   integer, allocatable :: run_exit_codes(:)
   character(len=:), allocatable :: message
   character(len=:), allocatable :: shell_operator
   character(len=:), allocatable :: saved_iteration
-  real(real64) :: t_start, t_end, shell_startup
+  real(real64) :: shell_startup
   real(real64) :: shell_startup_user, shell_startup_system
-  real(real64) :: run_wall, run_user, run_system, run_cpu, run_rss
   real(real64) :: initial_wall, initial_user, initial_system, initial_rss
-  real(real64) :: prep_wall, conclusion_wall, prep_overhead, conclusion_overhead
-  real(real64) :: executor_overhead, min_time_ratio, mock_shell_time
-  real(real64) :: step_wall
+  real(real64) :: prep_overhead, conclusion_overhead
+  real(real64) :: executor_overhead, mock_shell_time
   integer(int64) :: start_epoch
-  integer(int64) :: runs_in_min_time, selected_count_i64
   integer(int64) :: initial_counters(5)
-  logical :: initial_counter_present(5), initial_present(metric_count)
+  logical :: initial_counter_present(5)
   integer :: initial_stored_code, selected_count
-  logical :: initial_accepted_failure, mock_ok
+  logical :: mock_ok
   character(len=:), allocatable :: mock_reason
-  logical :: clock_ok, has_prepare, has_setup, has_conclude, has_cleanup
-  logical :: child_valid, accepted_failure
+  logical :: has_prepare, has_setup, has_conclude, has_cleanup
   logical :: iteration_present
-  integer :: argc, i, cmd_index, run_index, status, spawn_status, metric_index
-  integer :: env_index
-  integer :: child_exit_code, stored_code, ignored_failures, primary_metric
-  logical :: child_signaled
-  integer :: style_option, report_status, width_value
+  integer :: argc, i, cmd_index, status
+  integer :: ignored_failures, primary_metric
+  integer :: style_option, width_value
   logical :: style_enabled, color_enabled, warning_color_enabled, compact_report
   logical :: stdout_tty, width_ok, any_inherit_output, term_present, no_color_present
   logical :: clicolor_present, clicolor_force_present
-  logical :: wall_selected, warn_fast, warn_ignored, warn_outlier, initial_outlier
   character(len=:), allocatable :: style_raw, term_value, no_color_value
   character(len=:), allocatable :: clicolor_value, clicolor_force_value
-  character(len=:), allocatable :: report_text, report_message
-  real(real64) :: min_wall
 
   argc = command_argument_count()
   allocate(raw_args(argc))
@@ -254,436 +321,41 @@ program hyperfart
 
   primary_metric = opts%metric_selection(1)%metric
   do cmd_index = 1, size(opts%commands)
-     call apply_command_environment(opts%commands(cmd_index)%env, saved_env)
-     call get_process_environment('HYPERFINE_ITERATION', saved_iteration, iteration_present)
-     if (.not. opts%debug_mode) then
-        if (opts%shell_mode) then
-           call build_shell_command(opts%shell_argv, opts%commands(cmd_index)%text, &
-                                    shell_command_argv)
-           call prepare_child(shell_command_argv, prepared, spawn_status, message, &
-                              opts%commands(cmd_index)%output_policy, &
-                              command_output_path(opts%commands(cmd_index)))
-        else
-           call prepare_child(opts%commands(cmd_index)%argv, prepared, spawn_status, &
-                              message, opts%commands(cmd_index)%output_policy, &
-                              command_output_path(opts%commands(cmd_index)))
-        end if
-        if (spawn_status /= 0) then
-           call exit_with_error("Failed to run command '" // &
-                opts%commands(cmd_index)%text // "': " // message, 1)
-        end if
-     end if
+     call prepare_command_run(opts, cmd_index, default_shell_argv, saved_env, &
+          saved_iteration, iteration_present, prepared, prepared_prepare, prepared_setup, &
+          prepared_conclude, prepared_cleanup, has_prepare, has_setup, &
+          has_conclude, has_cleanup)
 
-     has_prepare = opts%commands(cmd_index)%has_prepare
-     if (has_prepare .and. .not. opts%debug_mode) then
-        if (opts%shell_mode) then
-           call build_shell_command(opts%shell_argv, opts%commands(cmd_index)%prepare_text, &
-                                    prepare_argv)
-        else
-           call build_shell_command(default_shell_argv, &
-                                    opts%commands(cmd_index)%prepare_text, prepare_argv)
-        end if
-        call prepare_child(prepare_argv, prepared_prepare, spawn_status, message, &
-                           opts%commands(cmd_index)%output_policy, &
-                           command_output_path(opts%commands(cmd_index)))
-        if (spawn_status /= 0) then
-           call exit_with_error('The preparation command failed: Failed to run command ''' // &
-                opts%commands(cmd_index)%prepare_text // ''': ' // message // &
-                " Append ' || true' to the command if this failure can be ignored.", 1)
-        end if
-     end if
+     call run_warmup_phase(opts, cmd_index, has_prepare, has_conclude, &
+          prepared, prepared_prepare, prepared_conclude)
 
-     has_setup = opts%commands(cmd_index)%has_setup
-     has_conclude = opts%commands(cmd_index)%has_conclude
-     has_cleanup = opts%commands(cmd_index)%has_cleanup
-     if (.not. opts%debug_mode) then
-        if (has_setup) then
-           call prepare_lifecycle_command('setup', opts%commands(cmd_index)%setup_text, &
-                                          prepared_setup)
-        end if
-        if (has_conclude) then
-           call prepare_lifecycle_command('conclusion', opts%commands(cmd_index)%conclude_text, &
-                                          prepared_conclude)
-        end if
-        if (has_cleanup) then
-           call prepare_lifecycle_command('cleanup', opts%commands(cmd_index)%cleanup_text, &
-                                          prepared_cleanup)
-        end if
-     end if
+     call measure_initial_run(opts, cmd_index, has_prepare, has_conclude, &
+          prepared, prepared_prepare, prepared_conclude, shell_startup, &
+          shell_startup_user, shell_startup_system, executor_overhead, &
+          collect_counters, prep_overhead, conclusion_overhead, initial_wall, &
+          initial_user, initial_system, initial_rss, initial_counters, &
+          initial_counter_present, initial_stored_code, ignored_failures)
 
-     if (has_setup) then
-        if (opts%debug_mode) then
-           call run_mock_command(opts%commands(cmd_index)%setup_text, step_wall)
-        else
-           call run_lifecycle_command('setup', opts%commands(cmd_index)%setup_text, &
-                                      prepared_setup, 'a non-benchmark run')
-        end if
-     end if
+     call collect_run_samples(opts, cmd_index, has_prepare, has_conclude, &
+          prepared, prepared_prepare, prepared_conclude, executor_overhead, &
+          prep_overhead, conclusion_overhead, collect_counters, shell_startup, &
+          shell_startup_user, shell_startup_system, initial_wall, initial_user, &
+          initial_system, initial_rss, initial_counters, initial_counter_present, &
+          initial_stored_code, saved_iteration, iteration_present, &
+          ignored_failures, selected_count, run_metric_samples, &
+          run_counter_samples, run_metric_present, run_exit_codes)
 
-     do run_index = 1, opts%warmup
-        call set_iteration(run_index - 1, .true.)
-        if (has_prepare) then
-           if (opts%debug_mode) then
-              call run_mock_command(opts%commands(cmd_index)%prepare_text, step_wall)
-           else
-              call run_preparation_timed(prepared_prepare, &
-                   opts%commands(cmd_index)%prepare_text, warmup_when(run_index - 1), &
-                   step_wall)
-           end if
-        end if
-        if (opts%debug_mode) then
-           call run_mock_command(opts%commands(cmd_index)%text, step_wall)
-        else
-           call run_prepared_command(prepared, spawn_status, message, child_exit_code, &
-                                     child_valid, child_signaled=child_signaled)
-           call handle_child_result(opts%commands(cmd_index)%text, spawn_status, message, &
-                                    child_valid, child_exit_code, child_signaled, &
-                                    warmup_when(run_index - 1), accepted_failure, &
-                                    stored_code)
-        end if
-        if (has_conclude) then
-           if (opts%debug_mode) then
-              call run_mock_command(opts%commands(cmd_index)%conclude_text, step_wall)
-           else
-              call run_lifecycle_command('conclusion', &
-                   opts%commands(cmd_index)%conclude_text, prepared_conclude, &
-                   warmup_when(run_index - 1))
-           end if
-        end if
-     end do
+     call assemble_command_result(opts%commands(cmd_index), results, cmd_index, &
+          primary_metric, selected_count, run_metric_samples, &
+          run_counter_samples, run_metric_present, run_exit_codes)
 
-     ! Initial recorded run at iteration 0 with preparation and conclusion
-     ! overheads measured around it.
-     call set_iteration(0, .false.)
-     if (has_prepare) then
-        if (opts%debug_mode) then
-           call run_mock_command(opts%commands(cmd_index)%prepare_text, prep_wall)
-        else
-           call run_preparation_timed(prepared_prepare, &
-                opts%commands(cmd_index)%prepare_text, benchmark_when(0), prep_wall)
-        end if
-        if (opts%shell_mode) prep_wall = clamp_adjusted_time(prep_wall, shell_startup)
-        prep_overhead = prep_wall + executor_overhead
-     else
-        prep_overhead = 0.0_real64
-     end if
+     call render_command_report(opts, cmd_index, results, style_enabled, &
+          color_enabled, compact_report, warning_color_enabled, primary_metric, &
+          ignored_failures)
 
-     initial_counters = 0_int64
-     initial_counter_present = .false.
-     if (opts%debug_mode) then
-        call run_mock_command(opts%commands(cmd_index)%text, initial_wall)
-        initial_user = 0.0_real64
-        initial_system = 0.0_real64
-        initial_rss = 0.0_real64
-        spawn_status = 0
-        message = ''
-        child_valid = .true.
-        child_exit_code = 0
-        child_signaled = .false.
-     else
-        t_start = monotonic_seconds(clock_ok)
-        if (.not. clock_ok) then
-           call exit_with_error('clock_gettime(CLOCK_MONOTONIC) failed', 1)
-        end if
-        call run_prepared_command(prepared, spawn_status, message, child_exit_code, &
-                                  child_valid, initial_user, initial_system, initial_rss, &
-                                  child_signaled, collect_counters=collect_counters, &
-                                  counter_values=initial_counters, &
-                                  counter_present=initial_counter_present)
-        t_end = monotonic_seconds(clock_ok)
-        if (.not. clock_ok) then
-           call exit_with_error('clock_gettime(CLOCK_MONOTONIC) failed', 1)
-        end if
-        initial_wall = t_end - t_start
-        if (opts%shell_mode) then
-           initial_wall = clamp_adjusted_time(initial_wall, shell_startup)
-           initial_user = clamp_adjusted_time(initial_user, shell_startup_user)
-           initial_system = clamp_adjusted_time(initial_system, shell_startup_system)
-        end if
-     end if
-     call handle_child_result(opts%commands(cmd_index)%text, spawn_status, message, &
-                              child_valid, child_exit_code, child_signaled, &
-                              benchmark_when(0), initial_accepted_failure, &
-                              initial_stored_code)
-     ignored_failures = 0
-     if (initial_accepted_failure) ignored_failures = 1
-     initial_present = .false.
-     initial_present(1:metric_memory_peak_resident) = .true.
-     initial_present(metric_cpu_cycles:metric_branch_misses) = &
-          initial_counter_present(1:5)
-     call check_metric_availability(opts%metric_selection, initial_present, &
-          opts%commands(cmd_index)%text, opts%skip_unavailable_metrics, &
-          check_ok, check_message)
-     if (.not. check_ok) call exit_with_error(check_message, 1)
-
-     if (has_conclude) then
-        if (opts%debug_mode) then
-           call run_mock_command(opts%commands(cmd_index)%conclude_text, conclusion_wall)
-        else
-           call run_lifecycle_command('conclusion', &
-                opts%commands(cmd_index)%conclude_text, prepared_conclude, &
-                benchmark_when(0), wall_out=conclusion_wall)
-        end if
-        if (opts%shell_mode) &
-             conclusion_wall = clamp_adjusted_time(conclusion_wall, shell_startup)
-        conclusion_overhead = conclusion_wall + executor_overhead
-     else
-        conclusion_overhead = 0.0_real64
-     end if
-
-     min_time_ratio = opts%min_benchmarking_time / &
-          (initial_wall + executor_overhead + prep_overhead + conclusion_overhead)
-     runs_in_min_time = ratio_to_count(min_time_ratio)
-     selected_count_i64 = max(runs_in_min_time, opts%min_runs)
-     if (opts%max_runs_set) selected_count_i64 = min(selected_count_i64, opts%max_runs)
-     selected_count = int(selected_count_i64)
-
-     allocate(run_metric_samples(max(selected_count, 1), metric_count))
-     allocate(run_counter_samples(max(selected_count, 1), 5))
-     allocate(run_metric_present(max(selected_count, 1), metric_count))
-     allocate(run_exit_codes(max(selected_count, 1)))
-     run_metric_samples = 0.0_real64
-     run_counter_samples = 0_int64
-     run_metric_present = .false.
-     run_exit_codes = 0
-
-     run_exit_codes(1) = initial_stored_code
-     run_cpu = initial_user + initial_system
-     run_metric_samples(1, metric_wall_clock) = initial_wall
-     run_metric_samples(1, metric_cpu) = run_cpu
-     run_metric_samples(1, metric_user) = initial_user
-     run_metric_samples(1, metric_system) = initial_system
-     run_metric_samples(1, metric_memory_peak_resident) = initial_rss
-     run_counter_samples(1, 1:5) = initial_counters
-     do counter_index = 1, 5
-        if (initial_counter_present(counter_index)) then
-           run_metric_samples(1, metric_cpu_cycles + counter_index - 1) = &
-                real(initial_counters(counter_index), real64)
-        else
-           run_metric_samples(1, metric_cpu_cycles + counter_index - 1) = 0.0_real64
-        end if
-     end do
-     run_metric_present(1, 1:metric_memory_peak_resident) = .true.
-     run_metric_present(1, metric_cpu_cycles:metric_branch_misses) = &
-          initial_counter_present(1:5)
-
-     do run_index = 2, selected_count
-        call set_iteration(run_index - 1, .false.)
-        if (has_prepare) then
-           if (opts%debug_mode) then
-              call run_mock_command(opts%commands(cmd_index)%prepare_text, step_wall)
-           else
-              call run_preparation_timed(prepared_prepare, &
-                   opts%commands(cmd_index)%prepare_text, &
-                   benchmark_when(run_index - 1), step_wall)
-           end if
-        end if
-        run_counters = 0_int64
-        run_counter_present = .false.
-        if (opts%debug_mode) then
-           call run_mock_command(opts%commands(cmd_index)%text, run_wall)
-           run_user = 0.0_real64
-           run_system = 0.0_real64
-           run_rss = 0.0_real64
-           spawn_status = 0
-           message = ''
-           child_valid = .true.
-           child_exit_code = 0
-           child_signaled = .false.
-        else
-           t_start = monotonic_seconds(clock_ok)
-           if (.not. clock_ok) then
-              call exit_with_error('clock_gettime(CLOCK_MONOTONIC) failed', 1)
-           end if
-           call run_prepared_command(prepared, spawn_status, message, child_exit_code, &
-                                     child_valid, run_user, run_system, run_rss, &
-                                     child_signaled, collect_counters=collect_counters, &
-                                     counter_values=run_counters, &
-                                     counter_present=run_counter_present)
-           t_end = monotonic_seconds(clock_ok)
-           if (.not. clock_ok) then
-              call exit_with_error('clock_gettime(CLOCK_MONOTONIC) failed', 1)
-           end if
-           run_wall = t_end - t_start
-           if (opts%shell_mode) then
-              run_wall = clamp_adjusted_time(run_wall, shell_startup)
-              run_user = clamp_adjusted_time(run_user, shell_startup_user)
-              run_system = clamp_adjusted_time(run_system, shell_startup_system)
-           end if
-        end if
-        call handle_child_result(opts%commands(cmd_index)%text, spawn_status, message, &
-                                 child_valid, child_exit_code, child_signaled, &
-                                 benchmark_when(run_index - 1), accepted_failure, &
-                                 stored_code)
-        if (accepted_failure) ignored_failures = ignored_failures + 1
-        run_exit_codes(run_index) = stored_code
-        run_cpu = run_user + run_system
-        run_metric_samples(run_index, metric_wall_clock) = run_wall
-        run_metric_samples(run_index, metric_cpu) = run_cpu
-        run_metric_samples(run_index, metric_user) = run_user
-        run_metric_samples(run_index, metric_system) = run_system
-        run_metric_samples(run_index, metric_memory_peak_resident) = run_rss
-        run_counter_samples(run_index, 1:5) = run_counters
-        do counter_index = 1, 5
-           if (run_counter_present(counter_index)) then
-              run_metric_samples(run_index, metric_cpu_cycles + counter_index - 1) = &
-                   real(run_counters(counter_index), real64)
-           else
-              run_metric_samples(run_index, metric_cpu_cycles + counter_index - 1) = &
-                   0.0_real64
-           end if
-        end do
-        run_metric_present(run_index, 1:metric_memory_peak_resident) = .true.
-        run_metric_present(run_index, metric_cpu_cycles:metric_branch_misses) = &
-             run_counter_present(1:5)
-        run_present = run_metric_present(run_index, :)
-        call check_metric_availability(opts%metric_selection, run_present, &
-             opts%commands(cmd_index)%text, opts%skip_unavailable_metrics, &
-             check_ok, check_message)
-        if (.not. check_ok) call exit_with_error(check_message, 1)
-        if (has_conclude) then
-           if (opts%debug_mode) then
-              call run_mock_command(opts%commands(cmd_index)%conclude_text, step_wall)
-           else
-              call run_lifecycle_command('conclusion', &
-                   opts%commands(cmd_index)%conclude_text, prepared_conclude, &
-                   benchmark_when(run_index - 1))
-           end if
-        end if
-     end do
-     call restore_iteration(saved_iteration, iteration_present)
-
-     results(cmd_index)%command_text = opts%commands(cmd_index)%text
-     if (allocated(opts%commands(cmd_index)%base_name)) then
-        if (opts%commands(cmd_index)%base_name /= &
-            opts%commands(cmd_index)%text) then
-           results(cmd_index)%name = opts%commands(cmd_index)%base_name
-        end if
-     end if
-     results(cmd_index)%display_text = opts%commands(cmd_index)%display_text
-     results(cmd_index)%parameters = opts%commands(cmd_index)%parameters
-     allocate(results(cmd_index)%counter_samples(selected_count, 5))
-     results(cmd_index)%counter_samples = run_counter_samples(1:selected_count, :)
-     allocate(results(cmd_index)%metric_present(selected_count, metric_count))
-     results(cmd_index)%metric_present = run_metric_present(1:selected_count, :)
-     if (size(opts%commands(cmd_index)%env) > 0) then
-        allocate(results(cmd_index)%environment(size(opts%commands(cmd_index)%env)))
-        do env_index = 1, size(opts%commands(cmd_index)%env)
-           results(cmd_index)%environment(env_index)%name = &
-                opts%commands(cmd_index)%env(env_index)%name
-           results(cmd_index)%environment(env_index)%value = &
-                opts%commands(cmd_index)%env(env_index)%value
-        end do
-     end if
-     do metric_index = 1, metric_count
-        allocate(results(cmd_index)%metrics(metric_index)%samples(selected_count))
-        results(cmd_index)%metrics(metric_index)%samples = &
-             run_metric_samples(1:selected_count, metric_index)
-        results(cmd_index)%metrics(metric_index)%mean = &
-             mean(results(cmd_index)%metrics(metric_index)%samples)
-        results(cmd_index)%metrics(metric_index)%stddev = &
-             sample_stddev(results(cmd_index)%metrics(metric_index)%samples)
-        results(cmd_index)%metrics(metric_index)%median = &
-             median(results(cmd_index)%metrics(metric_index)%samples)
-        results(cmd_index)%metrics(metric_index)%minimum = &
-             minimum_value(results(cmd_index)%metrics(metric_index)%samples)
-        results(cmd_index)%metrics(metric_index)%maximum = &
-             maximum_value(results(cmd_index)%metrics(metric_index)%samples)
-        results(cmd_index)%metrics(metric_index)%outliers = &
-             count_outliers(results(cmd_index)%metrics(metric_index)%samples)
-     end do
-     deallocate(run_metric_samples)
-     deallocate(run_counter_samples)
-     deallocate(run_metric_present)
-     call move_alloc(run_exit_codes, results(cmd_index)%exit_codes)
-
-     call mean_ci95(results(cmd_index)%metrics(primary_metric)%samples, &
-                    results(cmd_index)%ci_lower, results(cmd_index)%ci_upper, &
-                    results(cmd_index)%ci_valid)
-     if (cmd_index > 1) then
-        call cohens_d(results(cmd_index)%metrics(primary_metric)%samples, &
-                      results(1)%metrics(primary_metric)%samples, &
-                      results(cmd_index)%effect_size, results(cmd_index)%effect_valid)
-     end if
-     if (style_enabled) then
-        if (cmd_index > 1) then
-           call render_report(results(cmd_index), report_text, &
-                selection=opts%metric_selection, index=cmd_index, &
-                reference=results(1), skip_unavailable=opts%skip_unavailable_metrics, &
-                color_enabled=color_enabled, compact=compact_report, &
-                include_separator=.false., status=report_status, &
-                message=report_message)
-        else
-           call render_report(results(cmd_index), report_text, &
-                selection=opts%metric_selection, index=cmd_index, &
-                skip_unavailable=opts%skip_unavailable_metrics, &
-                color_enabled=color_enabled, compact=compact_report, &
-                include_separator=.false., status=report_status, &
-                message=report_message)
-        end if
-        if (report_status /= 0) call exit_with_error(report_message, 1)
-        call write_report_text(output_unit, report_text)
-        flush(output_unit)
-     end if
-
-     min_wall = huge(1.0_real64)
-     do run_index = 1, size(results(cmd_index)%metrics(metric_wall_clock)%samples)
-        min_wall = min(min_wall, &
-             results(cmd_index)%metrics(metric_wall_clock)%samples(run_index))
-     end do
-     wall_selected = .false.
-     do metric_index = 1, size(opts%metric_selection)
-        if (opts%metric_selection(metric_index)%metric == metric_wall_clock) &
-             wall_selected = .true.
-     end do
-     warn_fast = should_warn_fast_shell(wall_selected, opts%shell_mode, &
-          opts%debug_mode, min_wall)
-     warn_ignored = should_warn_ignored_failure(ignored_failures)
-     initial_outlier = is_initial_outlier( &
-          results(cmd_index)%metrics(primary_metric)%samples)
-     warn_outlier = initial_outlier
-     if (warn_fast .or. warn_ignored .or. warn_outlier) then
-        write(error_unit, '(A)') ' '
-        if (warn_fast) then
-           write(error_unit, '(A)') format_warning_line( &
-                warning_fast_shell_message(), warning_color_enabled)
-        end if
-        if (warn_ignored) then
-           write(error_unit, '(A)') format_warning_line( &
-                warning_ignored_failure_message(), warning_color_enabled)
-        end if
-        if (warn_outlier) then
-           write(error_unit, '(A)') format_warning_line( &
-                warning_initial_outlier_message(opts%metric_selection(1), &
-                     results(cmd_index)%metrics(primary_metric)%samples(1), &
-                     opts%warmup > 0, opts%commands(cmd_index)%has_prepare), &
-                warning_color_enabled)
-        end if
-        flush(error_unit)
-     end if
-
-     if (style_enabled) then
-        write(output_unit, '(A)') ' '
-        flush(output_unit)
-     end if
-
-     if (has_cleanup) then
-        if (opts%debug_mode) then
-           call run_mock_command(opts%commands(cmd_index)%cleanup_text, step_wall)
-        else
-           call run_lifecycle_command('cleanup', opts%commands(cmd_index)%cleanup_text, &
-                                      prepared_cleanup, 'a non-benchmark run')
-        end if
-     end if
-     if (.not. opts%debug_mode) then
-        call release_command(prepared)
-        if (has_prepare) call release_command(prepared_prepare)
-        if (has_setup) call release_command(prepared_setup)
-        if (has_conclude) call release_command(prepared_conclude)
-        if (has_cleanup) call release_command(prepared_cleanup)
-     end if
-     call restore_command_environment(saved_env)
-     call write_export_set(cmd_index, .false.)
+     call finish_command_cycle(opts, cmd_index, has_prepare, has_setup, &
+          has_conclude, has_cleanup, prepared, prepared_prepare, prepared_setup, &
+          prepared_conclude, prepared_cleanup, saved_env, style_enabled)
   end do
 
   call write_export_set(size(opts%commands), .true.)
@@ -691,6 +363,514 @@ program hyperfart
   call terminate_process(0)
 
 contains
+
+  subroutine prepare_command_run(cmd_opts, cmd_idx, default_shell_argv_in, &
+       saved_env_out, saved_iteration_out, iteration_present_out, prepared_main, &
+       prepared_prepare_cmd, prepared_setup_cmd, prepared_conclude_cmd, &
+       prepared_cleanup_cmd, has_prepare_out, has_setup_out, has_conclude_out, &
+       has_cleanup_out)
+    type(cli_options_t), intent(in) :: cmd_opts
+    integer, intent(in) :: cmd_idx
+    type(string_t), intent(in) :: default_shell_argv_in(:)
+    type(saved_env_t), allocatable, intent(out) :: saved_env_out(:)
+    character(len=:), allocatable, intent(out) :: saved_iteration_out
+    logical, intent(out) :: iteration_present_out
+    type(prepared_command_t), intent(inout) :: prepared_main, prepared_prepare_cmd, &
+         prepared_setup_cmd, prepared_conclude_cmd, prepared_cleanup_cmd
+    logical, intent(out) :: has_prepare_out, has_setup_out, has_conclude_out, &
+         has_cleanup_out
+    type(string_t), allocatable :: shell_command_argv(:), prepare_argv(:)
+    integer :: spawn_status
+    character(len=:), allocatable :: message
+    real(real64) :: step_wall
+
+    call apply_command_environment(cmd_opts%commands(cmd_idx)%env, saved_env_out)
+    call get_process_environment('HYPERFINE_ITERATION', saved_iteration_out, &
+                                 iteration_present_out)
+    if (.not. cmd_opts%debug_mode) then
+       if (cmd_opts%shell_mode) then
+          call build_shell_command(cmd_opts%shell_argv, &
+               cmd_opts%commands(cmd_idx)%text, shell_command_argv)
+          call prepare_child(shell_command_argv, prepared_main, spawn_status, message, &
+                             cmd_opts%commands(cmd_idx)%output_policy, &
+                             command_output_path(cmd_opts%commands(cmd_idx)))
+       else
+          call prepare_child(cmd_opts%commands(cmd_idx)%argv, prepared_main, &
+                             spawn_status, message, &
+                             cmd_opts%commands(cmd_idx)%output_policy, &
+                             command_output_path(cmd_opts%commands(cmd_idx)))
+       end if
+       if (spawn_status /= 0) then
+          call exit_with_error("Failed to run command '" // &
+               cmd_opts%commands(cmd_idx)%text // "': " // message, 1)
+       end if
+    end if
+
+    has_prepare_out = cmd_opts%commands(cmd_idx)%has_prepare
+    if (has_prepare_out .and. .not. cmd_opts%debug_mode) then
+       if (cmd_opts%shell_mode) then
+          call build_shell_command(cmd_opts%shell_argv, &
+               cmd_opts%commands(cmd_idx)%prepare_text, prepare_argv)
+       else
+          call build_shell_command(default_shell_argv_in, &
+               cmd_opts%commands(cmd_idx)%prepare_text, prepare_argv)
+       end if
+       call prepare_child(prepare_argv, prepared_prepare_cmd, spawn_status, message, &
+                          cmd_opts%commands(cmd_idx)%output_policy, &
+                          command_output_path(cmd_opts%commands(cmd_idx)))
+       if (spawn_status /= 0) then
+          call exit_with_error('The preparation command failed: Failed to run command ''' // &
+               cmd_opts%commands(cmd_idx)%prepare_text // ''': ' // message // &
+               " Append ' || true' to the command if this failure can be ignored.", 1)
+       end if
+    end if
+
+    has_setup_out = cmd_opts%commands(cmd_idx)%has_setup
+    has_conclude_out = cmd_opts%commands(cmd_idx)%has_conclude
+    has_cleanup_out = cmd_opts%commands(cmd_idx)%has_cleanup
+    if (.not. cmd_opts%debug_mode) then
+       if (has_setup_out) then
+          call prepare_lifecycle_command('setup', cmd_opts%commands(cmd_idx)%setup_text, &
+                                         prepared_setup_cmd)
+       end if
+       if (has_conclude_out) then
+          call prepare_lifecycle_command('conclusion', &
+               cmd_opts%commands(cmd_idx)%conclude_text, prepared_conclude_cmd)
+       end if
+       if (has_cleanup_out) then
+          call prepare_lifecycle_command('cleanup', &
+               cmd_opts%commands(cmd_idx)%cleanup_text, prepared_cleanup_cmd)
+       end if
+    end if
+
+    if (has_setup_out) then
+       if (cmd_opts%debug_mode) then
+          call run_mock_command(cmd_opts%commands(cmd_idx)%setup_text, step_wall)
+       else
+          call run_lifecycle_command('setup', cmd_opts%commands(cmd_idx)%setup_text, &
+                                     prepared_setup_cmd, 'a non-benchmark run')
+       end if
+    end if
+  end subroutine prepare_command_run
+
+  subroutine run_warmup_phase(cmd_opts, cmd_idx, has_prepare_in, has_conclude_in, &
+       prepared_main, prepared_prepare_cmd, prepared_conclude_cmd)
+    type(cli_options_t), intent(in) :: cmd_opts
+    integer, intent(in) :: cmd_idx
+    logical, intent(in) :: has_prepare_in, has_conclude_in
+    type(prepared_command_t), intent(in) :: prepared_main, prepared_prepare_cmd, &
+         prepared_conclude_cmd
+    integer :: run_index, spawn_status, child_exit_code, stored_code
+    logical :: child_valid, child_signaled, accepted_failure
+    character(len=:), allocatable :: message
+    real(real64) :: step_wall
+
+    do run_index = 1, cmd_opts%warmup
+       call set_iteration(run_index - 1, .true.)
+       if (has_prepare_in) then
+          if (cmd_opts%debug_mode) then
+             call run_mock_command(cmd_opts%commands(cmd_idx)%prepare_text, step_wall)
+          else
+             call run_preparation_timed(prepared_prepare_cmd, &
+                  cmd_opts%commands(cmd_idx)%prepare_text, warmup_when(run_index - 1), &
+                  step_wall)
+          end if
+       end if
+       if (cmd_opts%debug_mode) then
+          call run_mock_command(cmd_opts%commands(cmd_idx)%text, step_wall)
+       else
+          call run_prepared_command(prepared_main, spawn_status, message, &
+                                    child_exit_code, child_valid, &
+                                    child_signaled=child_signaled)
+          call handle_child_result(cmd_opts%commands(cmd_idx)%text, spawn_status, &
+                                   message, child_valid, child_exit_code, &
+                                   child_signaled, warmup_when(run_index - 1), &
+                                   accepted_failure, stored_code)
+       end if
+       if (has_conclude_in) then
+          if (cmd_opts%debug_mode) then
+             call run_mock_command(cmd_opts%commands(cmd_idx)%conclude_text, step_wall)
+          else
+             call run_lifecycle_command('conclusion', &
+                  cmd_opts%commands(cmd_idx)%conclude_text, prepared_conclude_cmd, &
+                  warmup_when(run_index - 1))
+          end if
+       end if
+    end do
+  end subroutine run_warmup_phase
+
+  subroutine measure_initial_run(cmd_opts, cmd_idx, has_prepare_in, has_conclude_in, &
+       prepared_main, prepared_prepare_cmd, prepared_conclude_cmd, shell_startup, &
+       shell_startup_user, shell_startup_system, executor_overhead, collect_counters_in, &
+       prep_overhead_out, conclusion_overhead_out, initial_wall_out, initial_user_out, &
+       initial_system_out, initial_rss_out, initial_counters_out, &
+       initial_counter_present_out, initial_stored_code_out, ignored_failures_out)
+    type(cli_options_t), intent(in) :: cmd_opts
+    integer, intent(in) :: cmd_idx
+    logical, intent(in) :: has_prepare_in, has_conclude_in
+    type(prepared_command_t), intent(in) :: prepared_main, prepared_prepare_cmd, &
+         prepared_conclude_cmd
+    real(real64), intent(in) :: shell_startup, shell_startup_user, shell_startup_system, &
+         executor_overhead
+    logical, intent(in) :: collect_counters_in
+    real(real64), intent(out) :: prep_overhead_out, conclusion_overhead_out, &
+         initial_wall_out, initial_user_out, initial_system_out, initial_rss_out
+    integer(int64), intent(out) :: initial_counters_out(5)
+    logical, intent(out) :: initial_counter_present_out(5)
+    integer, intent(out) :: initial_stored_code_out, ignored_failures_out
+    real(real64) :: prep_wall, conclusion_wall, t_start, t_end
+    integer :: spawn_status, child_exit_code
+    logical :: clock_ok, child_valid, child_signaled, initial_accepted_failure, check_ok
+    character(len=:), allocatable :: message, check_message
+    logical :: initial_present(metric_count)
+
+    call set_iteration(0, .false.)
+    if (has_prepare_in) then
+       if (cmd_opts%debug_mode) then
+          call run_mock_command(cmd_opts%commands(cmd_idx)%prepare_text, prep_wall)
+       else
+          call run_preparation_timed(prepared_prepare_cmd, &
+               cmd_opts%commands(cmd_idx)%prepare_text, benchmark_when(0), prep_wall)
+       end if
+       if (cmd_opts%shell_mode) prep_wall = clamp_adjusted_time(prep_wall, shell_startup)
+       prep_overhead_out = prep_wall + executor_overhead
+    else
+       prep_overhead_out = 0.0_real64
+    end if
+
+    initial_counters_out = 0_int64
+    initial_counter_present_out = .false.
+    if (cmd_opts%debug_mode) then
+       call run_mock_command(cmd_opts%commands(cmd_idx)%text, initial_wall_out)
+       initial_user_out = 0.0_real64
+       initial_system_out = 0.0_real64
+       initial_rss_out = 0.0_real64
+       spawn_status = 0
+       message = ''
+       child_valid = .true.
+       child_exit_code = 0
+       child_signaled = .false.
+    else
+       t_start = monotonic_seconds(clock_ok)
+       if (.not. clock_ok) then
+          call exit_with_error('clock_gettime(CLOCK_MONOTONIC) failed', 1)
+       end if
+       call run_prepared_command(prepared_main, spawn_status, message, &
+                                 child_exit_code, child_valid, initial_user_out, &
+                                 initial_system_out, initial_rss_out, child_signaled, &
+                                 collect_counters=collect_counters_in, &
+                                 counter_values=initial_counters_out, &
+                                 counter_present=initial_counter_present_out)
+       t_end = monotonic_seconds(clock_ok)
+       if (.not. clock_ok) then
+          call exit_with_error('clock_gettime(CLOCK_MONOTONIC) failed', 1)
+       end if
+       initial_wall_out = t_end - t_start
+       if (cmd_opts%shell_mode) then
+          initial_wall_out = clamp_adjusted_time(initial_wall_out, shell_startup)
+          initial_user_out = clamp_adjusted_time(initial_user_out, shell_startup_user)
+          initial_system_out = clamp_adjusted_time(initial_system_out, shell_startup_system)
+       end if
+    end if
+    call handle_child_result(cmd_opts%commands(cmd_idx)%text, spawn_status, message, &
+                             child_valid, child_exit_code, child_signaled, &
+                             benchmark_when(0), initial_accepted_failure, &
+                             initial_stored_code_out)
+    ignored_failures_out = 0
+    if (initial_accepted_failure) ignored_failures_out = 1
+    initial_present = .false.
+    initial_present(1:metric_memory_peak_resident) = .true.
+    initial_present(metric_cpu_cycles:metric_branch_misses) = &
+         initial_counter_present_out(1:5)
+    call check_metric_availability(cmd_opts%metric_selection, initial_present, &
+         cmd_opts%commands(cmd_idx)%text, cmd_opts%skip_unavailable_metrics, &
+         check_ok, check_message)
+    if (.not. check_ok) call exit_with_error(check_message, 1)
+
+    if (has_conclude_in) then
+       if (cmd_opts%debug_mode) then
+          call run_mock_command(cmd_opts%commands(cmd_idx)%conclude_text, &
+                                conclusion_wall)
+       else
+          call run_lifecycle_command('conclusion', &
+               cmd_opts%commands(cmd_idx)%conclude_text, prepared_conclude_cmd, &
+               benchmark_when(0), wall_out=conclusion_wall)
+       end if
+       if (cmd_opts%shell_mode) &
+            conclusion_wall = clamp_adjusted_time(conclusion_wall, shell_startup)
+       conclusion_overhead_out = conclusion_wall + executor_overhead
+    else
+       conclusion_overhead_out = 0.0_real64
+    end if
+  end subroutine measure_initial_run
+
+  subroutine collect_run_samples(cmd_opts, cmd_idx, has_prepare_in, has_conclude_in, &
+       prepared_main, prepared_prepare_cmd, prepared_conclude_cmd, executor_overhead, &
+       prep_overhead, conclusion_overhead, collect_counters_in, shell_startup, &
+       shell_startup_user, shell_startup_system, initial_wall, initial_user, &
+       initial_system, initial_rss, initial_counters, initial_counter_present, &
+       initial_stored_code, saved_iteration, iteration_present, ignored_failures_io, &
+       selected_count_out, run_metric_samples_out, run_counter_samples_out, &
+       run_metric_present_out, run_exit_codes_out)
+    type(cli_options_t), intent(in) :: cmd_opts
+    integer, intent(in) :: cmd_idx
+    logical, intent(in) :: has_prepare_in, has_conclude_in
+    type(prepared_command_t), intent(in) :: prepared_main, prepared_prepare_cmd, &
+         prepared_conclude_cmd
+    real(real64), intent(in) :: executor_overhead, prep_overhead, conclusion_overhead, &
+         shell_startup, shell_startup_user, shell_startup_system, initial_wall, &
+         initial_user, initial_system, initial_rss
+    logical, intent(in) :: collect_counters_in
+    integer(int64), intent(in) :: initial_counters(5)
+    logical, intent(in) :: initial_counter_present(5)
+    integer, intent(in) :: initial_stored_code
+    character(len=*), intent(in) :: saved_iteration
+    logical, intent(in) :: iteration_present
+    integer, intent(inout) :: ignored_failures_io
+    integer, intent(out) :: selected_count_out
+    real(real64), allocatable, intent(inout) :: run_metric_samples_out(:,:)
+    integer(int64), allocatable, intent(inout) :: run_counter_samples_out(:,:)
+    logical, allocatable, intent(inout) :: run_metric_present_out(:,:)
+    integer, allocatable, intent(inout) :: run_exit_codes_out(:)
+    integer(int64) :: run_counters(5), runs_in_min_time, selected_count_i64
+    logical :: run_counter_present(5), run_present(metric_count), clock_ok, check_ok
+    character(len=:), allocatable :: check_message, message
+    real(real64) :: min_time_ratio, t_start, t_end, step_wall
+    real(real64) :: run_wall, run_user, run_system, run_cpu, run_rss
+    integer :: counter_index, run_index, spawn_status, child_exit_code, stored_code
+    logical :: child_valid, child_signaled, accepted_failure
+
+    min_time_ratio = cmd_opts%min_benchmarking_time / &
+         (initial_wall + executor_overhead + prep_overhead + conclusion_overhead)
+    runs_in_min_time = ratio_to_count(min_time_ratio)
+    selected_count_i64 = max(runs_in_min_time, cmd_opts%min_runs)
+    if (cmd_opts%max_runs_set) selected_count_i64 = min(selected_count_i64, cmd_opts%max_runs)
+    selected_count_out = int(selected_count_i64)
+
+    allocate(run_metric_samples_out(max(selected_count_out, 1), metric_count))
+    allocate(run_counter_samples_out(max(selected_count_out, 1), 5))
+    allocate(run_metric_present_out(max(selected_count_out, 1), metric_count))
+    allocate(run_exit_codes_out(max(selected_count_out, 1)))
+    run_metric_samples_out = 0.0_real64
+    run_counter_samples_out = 0_int64
+    run_metric_present_out = .false.
+    run_exit_codes_out = 0
+
+    run_exit_codes_out(1) = initial_stored_code
+    run_cpu = initial_user + initial_system
+    run_metric_samples_out(1, metric_wall_clock) = initial_wall
+    run_metric_samples_out(1, metric_cpu) = run_cpu
+    run_metric_samples_out(1, metric_user) = initial_user
+    run_metric_samples_out(1, metric_system) = initial_system
+    run_metric_samples_out(1, metric_memory_peak_resident) = initial_rss
+    run_counter_samples_out(1, 1:5) = initial_counters
+    do counter_index = 1, 5
+       if (initial_counter_present(counter_index)) then
+          run_metric_samples_out(1, metric_cpu_cycles + counter_index - 1) = &
+               real(initial_counters(counter_index), real64)
+       else
+          run_metric_samples_out(1, metric_cpu_cycles + counter_index - 1) = 0.0_real64
+       end if
+    end do
+    run_metric_present_out(1, 1:metric_memory_peak_resident) = .true.
+    run_metric_present_out(1, metric_cpu_cycles:metric_branch_misses) = &
+         initial_counter_present(1:5)
+
+    do run_index = 2, selected_count_out
+       call set_iteration(run_index - 1, .false.)
+       if (has_prepare_in) then
+          if (cmd_opts%debug_mode) then
+             call run_mock_command(cmd_opts%commands(cmd_idx)%prepare_text, step_wall)
+          else
+             call run_preparation_timed(prepared_prepare_cmd, &
+                  cmd_opts%commands(cmd_idx)%prepare_text, &
+                  benchmark_when(run_index - 1), step_wall)
+          end if
+       end if
+       run_counters = 0_int64
+       run_counter_present = .false.
+       if (cmd_opts%debug_mode) then
+          call run_mock_command(cmd_opts%commands(cmd_idx)%text, run_wall)
+          run_user = 0.0_real64
+          run_system = 0.0_real64
+          run_rss = 0.0_real64
+          spawn_status = 0
+          message = ''
+          child_valid = .true.
+          child_exit_code = 0
+          child_signaled = .false.
+       else
+          t_start = monotonic_seconds(clock_ok)
+          if (.not. clock_ok) then
+             call exit_with_error('clock_gettime(CLOCK_MONOTONIC) failed', 1)
+          end if
+          call run_prepared_command(prepared_main, spawn_status, message, &
+                                    child_exit_code, child_valid, run_user, run_system, &
+                                    run_rss, child_signaled, &
+                                    collect_counters=collect_counters_in, &
+                                    counter_values=run_counters, &
+                                    counter_present=run_counter_present)
+          t_end = monotonic_seconds(clock_ok)
+          if (.not. clock_ok) then
+             call exit_with_error('clock_gettime(CLOCK_MONOTONIC) failed', 1)
+          end if
+          run_wall = t_end - t_start
+          if (cmd_opts%shell_mode) then
+             run_wall = clamp_adjusted_time(run_wall, shell_startup)
+             run_user = clamp_adjusted_time(run_user, shell_startup_user)
+             run_system = clamp_adjusted_time(run_system, shell_startup_system)
+          end if
+       end if
+       call handle_child_result(cmd_opts%commands(cmd_idx)%text, spawn_status, message, &
+                                child_valid, child_exit_code, child_signaled, &
+                                benchmark_when(run_index - 1), accepted_failure, &
+                                stored_code)
+       if (accepted_failure) ignored_failures_io = ignored_failures_io + 1
+       run_exit_codes_out(run_index) = stored_code
+       run_cpu = run_user + run_system
+       run_metric_samples_out(run_index, metric_wall_clock) = run_wall
+       run_metric_samples_out(run_index, metric_cpu) = run_cpu
+       run_metric_samples_out(run_index, metric_user) = run_user
+       run_metric_samples_out(run_index, metric_system) = run_system
+       run_metric_samples_out(run_index, metric_memory_peak_resident) = run_rss
+       run_counter_samples_out(run_index, 1:5) = run_counters
+       do counter_index = 1, 5
+          if (run_counter_present(counter_index)) then
+             run_metric_samples_out(run_index, metric_cpu_cycles + counter_index - 1) = &
+                  real(run_counters(counter_index), real64)
+          else
+             run_metric_samples_out(run_index, metric_cpu_cycles + counter_index - 1) = &
+                  0.0_real64
+          end if
+       end do
+       run_metric_present_out(run_index, 1:metric_memory_peak_resident) = .true.
+       run_metric_present_out(run_index, metric_cpu_cycles:metric_branch_misses) = &
+            run_counter_present(1:5)
+       run_present = run_metric_present_out(run_index, :)
+       call check_metric_availability(cmd_opts%metric_selection, run_present, &
+            cmd_opts%commands(cmd_idx)%text, cmd_opts%skip_unavailable_metrics, &
+            check_ok, check_message)
+       if (.not. check_ok) call exit_with_error(check_message, 1)
+       if (has_conclude_in) then
+          if (cmd_opts%debug_mode) then
+             call run_mock_command(cmd_opts%commands(cmd_idx)%conclude_text, step_wall)
+          else
+             call run_lifecycle_command('conclusion', &
+                  cmd_opts%commands(cmd_idx)%conclude_text, prepared_conclude_cmd, &
+                  benchmark_when(run_index - 1))
+          end if
+       end if
+    end do
+    call restore_iteration(saved_iteration, iteration_present)
+  end subroutine collect_run_samples
+
+  subroutine render_command_report(cmd_opts, cmd_idx, results, style_enabled_in, &
+       color_enabled_in, compact_report_in, warning_color_enabled_in, &
+       primary_metric_in, ignored_failures_in)
+    type(cli_options_t), intent(in) :: cmd_opts
+    integer, intent(in) :: cmd_idx, primary_metric_in, ignored_failures_in
+    type(command_result_t), intent(in) :: results(:)
+    logical, intent(in) :: style_enabled_in, color_enabled_in, compact_report_in, &
+         warning_color_enabled_in
+    character(len=:), allocatable :: report_text, report_message
+    integer :: report_status, metric_index, run_index
+    real(real64) :: min_wall
+    logical :: wall_selected, warn_fast, warn_ignored, warn_outlier, initial_outlier
+
+    if (style_enabled_in) then
+       if (cmd_idx > 1) then
+          call render_report(results(cmd_idx), report_text, &
+               selection=cmd_opts%metric_selection, index=cmd_idx, &
+               reference=results(1), skip_unavailable=cmd_opts%skip_unavailable_metrics, &
+               color_enabled=color_enabled_in, compact=compact_report_in, &
+               include_separator=.false., status=report_status, &
+               message=report_message)
+       else
+          call render_report(results(cmd_idx), report_text, &
+               selection=cmd_opts%metric_selection, index=cmd_idx, &
+               skip_unavailable=cmd_opts%skip_unavailable_metrics, &
+               color_enabled=color_enabled_in, compact=compact_report_in, &
+               include_separator=.false., status=report_status, &
+               message=report_message)
+       end if
+       if (report_status /= 0) call exit_with_error(report_message, 1)
+       call write_report_text(output_unit, report_text)
+       flush(output_unit)
+    end if
+
+    min_wall = huge(1.0_real64)
+    do run_index = 1, size(results(cmd_idx)%metrics(metric_wall_clock)%samples)
+       min_wall = min(min_wall, &
+            results(cmd_idx)%metrics(metric_wall_clock)%samples(run_index))
+    end do
+    wall_selected = .false.
+    do metric_index = 1, size(cmd_opts%metric_selection)
+       if (cmd_opts%metric_selection(metric_index)%metric == metric_wall_clock) &
+            wall_selected = .true.
+    end do
+    warn_fast = should_warn_fast_shell(wall_selected, cmd_opts%shell_mode, &
+         cmd_opts%debug_mode, min_wall)
+    warn_ignored = should_warn_ignored_failure(ignored_failures_in)
+    initial_outlier = is_initial_outlier( &
+         results(cmd_idx)%metrics(primary_metric_in)%samples)
+    warn_outlier = initial_outlier
+    if (warn_fast .or. warn_ignored .or. warn_outlier) then
+       write(error_unit, '(A)') ' '
+       if (warn_fast) then
+          write(error_unit, '(A)') format_warning_line( &
+               warning_fast_shell_message(), warning_color_enabled_in)
+       end if
+       if (warn_ignored) then
+          write(error_unit, '(A)') format_warning_line( &
+               warning_ignored_failure_message(), warning_color_enabled_in)
+       end if
+       if (warn_outlier) then
+          write(error_unit, '(A)') format_warning_line( &
+               warning_initial_outlier_message(cmd_opts%metric_selection(1), &
+                    results(cmd_idx)%metrics(primary_metric_in)%samples(1), &
+                    cmd_opts%warmup > 0, cmd_opts%commands(cmd_idx)%has_prepare), &
+               warning_color_enabled_in)
+       end if
+       flush(error_unit)
+    end if
+  end subroutine render_command_report
+
+  subroutine finish_command_cycle(cmd_opts, cmd_idx, has_prepare_in, has_setup_in, &
+       has_conclude_in, has_cleanup_in, prepared_main, prepared_prepare_cmd, &
+       prepared_setup_cmd, prepared_conclude_cmd, prepared_cleanup_cmd, saved_env_in, &
+       style_enabled_in)
+    type(cli_options_t), intent(in) :: cmd_opts
+    integer, intent(in) :: cmd_idx
+    logical, intent(in) :: has_prepare_in, has_setup_in, has_conclude_in, &
+         has_cleanup_in, style_enabled_in
+    type(prepared_command_t), intent(inout) :: prepared_main, prepared_prepare_cmd, &
+         prepared_setup_cmd, prepared_conclude_cmd, prepared_cleanup_cmd
+    type(saved_env_t), intent(in) :: saved_env_in(:)
+    real(real64) :: step_wall
+
+    if (style_enabled_in) then
+       write(output_unit, '(A)') ' '
+       flush(output_unit)
+    end if
+
+    if (has_cleanup_in) then
+       if (cmd_opts%debug_mode) then
+          call run_mock_command(cmd_opts%commands(cmd_idx)%cleanup_text, step_wall)
+       else
+          call run_lifecycle_command('cleanup', cmd_opts%commands(cmd_idx)%cleanup_text, &
+                                     prepared_cleanup_cmd, 'a non-benchmark run')
+       end if
+    end if
+    if (.not. cmd_opts%debug_mode) then
+       call release_command(prepared_main)
+       if (has_prepare_in) call release_command(prepared_prepare_cmd)
+       if (has_setup_in) call release_command(prepared_setup_cmd)
+       if (has_conclude_in) call release_command(prepared_conclude_cmd)
+       if (has_cleanup_in) call release_command(prepared_cleanup_cmd)
+    end if
+    call restore_command_environment(saved_env_in)
+    call write_export_set(cmd_idx, .false.)
+  end subroutine finish_command_cycle
 
   subroutine write_export_set(upto, to_stdout)
     integer, intent(in) :: upto

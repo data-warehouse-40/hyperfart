@@ -1567,9 +1567,144 @@ extracted helpers rather than to a single helper boundary or argument mode. The
 decomposition tradeoff under `-Os`; no speed or memory claim is made, and the
 old binary size and hash are baseline measurements rather than pass criteria.
 
-Remaining code-overhaul candidate:
+The phase 2d code-overhaul increment decomposes the per-command benchmark loop
+in `src/main.f90`. At baseline `f252436682574ccdb99d2c3045ae339d611497c6`,
+`src/main.f90` has 1,236 lines: the program declaration block is lines 1-97,
+the executable body is lines 99-691, the per-command loop is lines 256-687
+(432 lines), and `contains` is at line 693 with existing internal helpers at
+lines 695-1234. The head file has 1,416 lines: a file-local module
+`main_helpers_mod` occupies lines 1-80 with module procedure
+`assemble_command_result` at lines 14-78; program declarations are lines
+82-164; the executable body is lines 166-363; the per-command loop is lines
+323-359 (37 lines); `contains` is at line 365; and the six new internal
+helpers occupy lines 367-873 before the existing helpers at lines 875-1414.
+Existing helpers keep their names, signatures, and behavior.
 
-1. Decompose the benchmark loop in `src/main.f90`.
+New helper signatures and line ranges:
+
+```
+prepare_command_run(cmd_opts, cmd_idx, default_shell_argv_in, saved_env_out, &
+     saved_iteration_out, iteration_present_out, prepared_main, &
+     prepared_prepare_cmd, prepared_setup_cmd, prepared_conclude_cmd, &
+     prepared_cleanup_cmd, has_prepare_out, has_setup_out, has_conclude_out, &
+     has_cleanup_out)                                                 ! src/main.f90:367-454
+run_warmup_phase(cmd_opts, cmd_idx, has_prepare_in, has_conclude_in, &
+     prepared_main, prepared_prepare_cmd, prepared_conclude_cmd)     ! src/main.f90:456-500
+measure_initial_run(cmd_opts, cmd_idx, has_prepare_in, has_conclude_in, &
+     prepared_main, prepared_prepare_cmd, prepared_conclude_cmd, shell_startup, &
+     shell_startup_user, shell_startup_system, executor_overhead, &
+     collect_counters_in, prep_overhead_out, conclusion_overhead_out, &
+     initial_wall_out, initial_user_out, initial_system_out, initial_rss_out, &
+     initial_counters_out, initial_counter_present_out, &
+     initial_stored_code_out, ignored_failures_out)                   ! src/main.f90:502-605
+collect_run_samples(cmd_opts, cmd_idx, has_prepare_in, has_conclude_in, &
+     prepared_main, prepared_prepare_cmd, prepared_conclude_cmd, &
+     executor_overhead, prep_overhead, conclusion_overhead, collect_counters_in, &
+     shell_startup, shell_startup_user, shell_startup_system, initial_wall, &
+     initial_user, initial_system, initial_rss, initial_counters, &
+     initial_counter_present, initial_stored_code, saved_iteration, &
+     iteration_present, ignored_failures_io, selected_count_out, &
+     run_metric_samples_out, run_counter_samples_out, &
+     run_metric_present_out, run_exit_codes_out)                     ! src/main.f90:607-765
+assemble_command_result(command, results, cmd_index, primary_metric, &
+     selected_count, run_metric_samples, run_counter_samples, &
+     run_metric_present, run_exit_codes)                              ! src/main.f90:14-78
+render_command_report(cmd_opts, cmd_idx, results, style_enabled_in, &
+     color_enabled_in, compact_report_in, warning_color_enabled_in, &
+     primary_metric_in, ignored_failures_in)                         ! src/main.f90:767-836
+finish_command_cycle(cmd_opts, cmd_idx, has_prepare_in, has_setup_in, &
+     has_conclude_in, has_cleanup_in, prepared_main, prepared_prepare_cmd, &
+     prepared_setup_cmd, prepared_conclude_cmd, prepared_cleanup_cmd, &
+     saved_env_in, style_enabled_in)                                 ! src/main.f90:838-873
+```
+
+`assemble_command_result` is a module procedure in the file-local module
+`main_helpers_mod`; it takes all data through explicit dummy arguments and
+calls only imported module procedures and intrinsic `move_alloc`. The other
+six helpers are internal procedures with explicit dummy arguments; none
+references a program variable directly. They call existing program-internal
+helpers as follows: `prepare_command_run` calls
+`apply_command_environment`, `build_shell_command`, `prepare_child`,
+`command_output_path`, `exit_with_error`, `prepare_lifecycle_command`,
+`run_mock_command`, and `run_lifecycle_command`; `run_warmup_phase` calls
+`set_iteration`, `run_mock_command`, `run_preparation_timed`,
+`handle_child_result`, `warmup_when`, and `run_lifecycle_command`;
+`measure_initial_run` calls `set_iteration`, `run_mock_command`,
+`run_preparation_timed`, `handle_child_result`, `benchmark_when`,
+`run_lifecycle_command`, and `exit_with_error`; `collect_run_samples` calls
+`ratio_to_count`, `set_iteration`, `run_mock_command`,
+`run_preparation_timed`, `handle_child_result`, `benchmark_when`,
+`run_lifecycle_command`, `exit_with_error`, and `restore_iteration`;
+`render_command_report` calls `exit_with_error`; and `finish_command_cycle`
+calls `run_mock_command`, `run_lifecycle_command`,
+`restore_command_environment`, and `write_export_set`. The loop retains the
+original operation order across the seven helpers: environment application
+and `HYPERFINE_ITERATION` save, command/prepare/lifecycle preparation and
+setup; warmups; initial recorded run with preparation and conclusion overhead
+timing and availability check; run-count selection, sample allocation and
+recorded loop with `restore_iteration`; result assembly and statistics;
+report rendering and warning emission; then separator output, cleanup,
+command release, environment restoration, and export writes.
+
+Measured in temporary clean builds outside the repository on Linux
+`7.3.8-378.current` x86_64 with GNU Fortran (Solus) 15.2.1 20260604, gcc
+(Solus) 15.2.1 20260604, GNU Make 4.4.1, Fortran flags
+`-std=f2023 -Wall -Wextra -I src -Os`, C flags `-Wall -Wextra`, and link flag
+`-Wl,-s`, the baseline rebuild matches the recorded 394,184-byte stripped
+binary with sha256
+`0ec45918dd0a4d0ef54a4394193a5804f072a15ee445bbf4a2d82828b1603c8d`; the head
+produces a 394,184-byte stripped binary with sha256
+`bc8ade926ccaf4bd702833738c3a7ddecf525fd16cd2f64a5ed2674da8e82f73`, a file
+size delta of 0 bytes. Section measurements (`size -A`) are `.text` 303,172
+to 302,886 (-286), `.rodata` 32,900 to 33,284 (+384), and `.eh_frame` 19,340
+to 19,428 (+88); total section bytes rise from 385,074 to 385,260 (+186,
++0.048%). In `build/main.o`, `nm --print-size --size-sort --radix=d` shows
+`MAIN__` falling from 26,881 to 20,896 bytes; new separately emitted symbols
+are `prepare_command_run.31.constprop.0` at 3,651 bytes and
+`__main_helpers_mod_MOD_assemble_command_result` at 3,719 bytes;
+`run_warmup_phase`, `measure_initial_run`, `collect_run_samples`,
+`render_command_report`, and `finish_command_cycle` are inlined into `MAIN__`
+and do not appear as separate local symbols. Existing emitted helpers keep
+their object sizes (`handle_child_result` 1,065, `run_preparation_timed` 367,
+`write_export_set` 1,329, `prepare_lifecycle_command` 926,
+`fail_intermediate` 1,764, `build_shell_command` 944);
+`apply_command_environment` is inlined in the head object. Total local text
+symbol bytes are 41,477 on the baseline and 41,191 on the head.
+
+A bounded counterfactual inlining `finish_command_cycle` back into the loop
+produced a 394,184-byte stripped binary with sha256
+`0117ceab4507ca5fb7ad8aadc190a61c3fa95569c6e09df4f740824872ad6591`, `.text`
+302,870, `.rodata` 33,284, `.eh_frame` 19,428, total section bytes 385,244,
+and `MAIN__` 20,880 bytes. The chosen named-helper layout keeps a 16-byte
+section increase over that merged counterfactual while keeping the stripped
+file size equal to both baseline and counterfactual. The decomposition is
+retained as a layout tradeoff; no speed or memory claim is made.
+
+The gate `make clean && make build && make test` exited 0 in 52.15 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`; all ten unit binaries,
+`test/cli_tests.sh`, `test/test_iteration.py`, `test/test_streams.py`, and
+`test/verify_documentation.py` passed, and no test file changed. The
+differential report was regenerated only by
+`test/differential_hyperfine.py` with the recorded provenance flags
+`--reference-commit c5161524980522320c7d3425e714cc0965a869a5`,
+`--reference-build-command "cargo +1.99.1 build --release --locked"`, and
+`--reference-toolchain "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1
+(5f94df478 2026-08-27)"`; the reference binary was verified as 1,390,536
+bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, and
+version `hyperfine 2.0.0`. Attempt 1 produced a report with 0
+nondeterministic probes (generated 2026-12-21T00:44:35Z, sha256
+`2048af02562028c47405c1b9a6e88f94277665e567158dc8913e7baf78c6c846`), copied
+byte-identically to `bench/differential-linux-x86_64.json`. It records the
+head candidate size 394,184 bytes and sha256
+`bc8ade926ccaf4bd702833738c3a7ddecf525fd16cd2f64a5ed2674da8e82f73`, keeps the
+reference metadata unchanged, and preserves 307 probes with 220 match, 83
+diverge, 4 unavailable, 0 nondeterministic, and 0 per-probe status differences
+from the pre-change report sha256
+`e83b208318179cf2ac93d28e8d7f469b067ee70cedabc86b832cf6ec05f3dec1`.
+
+No code-overhaul candidates remain; the main-loop decomposition is recorded
+above.
 
 ## Documentation and project-statement increment
 
@@ -1888,9 +2023,10 @@ Remaining goal phases, in proposed order:
    `bench/tool-overhead-linux-x86_64.json`, produced by
    `bench/tool-overhead-linux-x86_64.py`. Shell-mode tool-only CPU separation
    remains tracked.
-3. **Code-overhaul candidate.** Complete the remaining item in the
-   [Code overhaul](#code-overhaul) list: main-loop decomposition in
-   `src/main.f90`.
+3. **Code-overhaul candidate (completed).** The remaining item in the
+   [Code overhaul](#code-overhaul) list, main-loop decomposition in
+   `src/main.f90`, is recorded in the phase 2d record under [Code
+   overhaul](#code-overhaul).
 4. **Verification and CI cleanup (completed).** Routine `make test` runs
    `test/verify_documentation.py` on both CI platforms to check documentation
    links and anchors, the option list against `--help`, and differential
@@ -2863,9 +2999,9 @@ Remaining tracked candidates and limits: shell-mode tool-only CPU separation
 and the instrument limits documented in [Tool-specific peak RSS and tool-only
 CPU methodology](#tool-specific-peak-rss-and-tool-only-cpu-methodology), while
 tool-specific peak-RSS measurement and direct-mode CPU residual methodology
-are recorded there; the remaining code-overhaul candidate (main-loop
-decomposition in `src/main.f90`) listed under [Code overhaul](#code-overhaul);
-scheduled or manual differential report and measurement refreshes, while
+are recorded there; the code-overhaul candidates under [Code
+overhaul](#code-overhaul) are completed; scheduled or manual differential
+report and measurement refreshes, while
 routine verification and CI cleanup are completed in
 [Verification and CI cleanup](#verification-and-ci-cleanup); macOS reference
 parity, which remains unprobed because no macOS reference build was run; and
