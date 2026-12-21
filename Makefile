@@ -61,6 +61,7 @@ test: build $(TEST_BINS)
 	sh test/cli_tests.sh ./$(BIN_DIR)/hyperfart
 	python3 test/test_iteration.py ./$(BIN_DIR)/hyperfart
 	python3 test/test_streams.py ./$(BIN_DIR)/hyperfart
+	python3 test/verify_documentation.py ./$(BIN_DIR)/hyperfart
 
 clean:
 	rm -rf $(BUILD_DIR) $(TEST_BUILD_DIR) $(BIN_DIR)
