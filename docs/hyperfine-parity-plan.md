@@ -4003,3 +4003,145 @@ CI evidence at commit `953d73071f6952228845b31703dee79d33a6dcf1`: push run
 197 s for `macos-26` in run `50713450385`, and 97 s for `ubuntu-latest` and
 173 s for `macos-26` in run `50713455732`. The `macos-26` job in run
 `50713450385` was 6 s longer than the 186 s pre-correction maximum.
+
+## Increment record: memory-leak and resource-release audit
+
+This increment runs on branch `fix/leak-resource-audit` from `main` at
+`601c6d40ababef0b814a014e68a5698af589e6c0`. The changed files are
+`src/main.f90`, `test/test_spawn_actions.c`, `test/test_posix.f90`,
+`test/test_export.f90`, new `test/leak_audit.sh`, `Makefile`,
+`docs/measurement.md`, `docs/hyperfine-parity-plan.md`, and new
+`bench/leak-audit-linux-x86_64.json`. Existing `bench/` files and scripts are
+byte-identical, `STATE.md` is unchanged, and `.github/workflows/ci.yml` is
+unchanged.
+
+The production change is in `src/main.f90`:
+
+- `style_raw` is removed. `resolve_output_style` receives `opts%style` when it
+  is allocated and `''` otherwise, so the deferred-length copy at the old
+  `main.f90:208-210` is not allocated.
+- `shell_operator` is deallocated after each command's shell-syntax check, so
+  the deferred-length result of `first_unquoted_operator` at the old
+  `main.f90:235` is released before the loop advances or the program exits.
+
+Test and gate changes:
+
+- `test/leak_audit.sh` runs 11 representative executable paths under Valgrind
+  Memcheck with `--leak-check=full --show-leak-kinds=all --track-fds=yes
+  --error-exitcode=99`. It requires 0 bytes in 0 blocks for definitely lost,
+  indirectly lost, and possibly lost, `FILE DESCRIPTORS: N open (N inherited)`
+  with no listed new descriptor, the expected exit code, and
+  `ERROR SUMMARY: 0 errors`.
+- `Makefile` runs `sh test/leak_audit.sh` from `make test` only when
+  `command -v valgrind` succeeds; otherwise it prints
+  `skip: leak audit (valgrind not installed)` and continues with the
+  platform-neutral tests.
+- `test/test_spawn_actions.c` adds 100 create/destroy cycles for null, file,
+  and pipe child I/O policies, 50 input/output open-failure cycles, a spawned
+  `cat` file-policy run, a spawned `true` pipe drain and
+  `after_spawn` failure path, with a full descriptor snapshot comparison for
+  each section. The child commands are resolved through `PATH` (`cat` and
+  `true`), so the test runs on Linux and macOS.
+- `test/test_posix.f90` adds 25 prepare/run/release cycles with a descriptor
+  snapshot comparison.
+- `test/test_export.f90` adds 50 JSON export and creation cycles, 20 CSV write
+  cycles, 50 missing-directory open-error cycles, and a `/dev/full` write-error
+  check guarded by device presence, each with a descriptor count comparison.
+
+Red evidence on the baseline head `601c6d4`:
+
+- `sh test/leak_audit.sh ./bin/hyperfart` exited 1 with 8 failing cases of 11:
+  `direct`, `exports`, `counters`, `shell`, `lifecycle`, `scan`,
+  `export-error`, and `debug-error`. Each failure reported `exit 99` from
+  Valgrind and the detected losses; for example `direct` reported
+  `definitely lost: 2 bytes in 2 blocks`, `exports` reported 2 bytes in 2
+  blocks, `export-error` and `debug-error` reported 1 byte in 1 block, and
+  every case reported `FILE DESCRIPTORS: 3 open (3 inherited)`.
+- Debug-build attribution on the baseline head put the definite losses at
+  `main.f90:210` (`style_raw = ''`) and `main.f90:235`
+  (`shell_operator = first_unquoted_operator(...)`). `--style full` reported
+  5 bytes in 2 blocks (4 bytes at `main.f90:208` plus 1 byte at
+  `main.f90:235`). No baseline matrix case reported indirect or possible
+  losses, and no case listed a new descriptor.
+- The new platform-neutral child I/O, export-release, and posix-cycle tests
+  passed on the baseline head; no descriptor or allocation-release defect was
+  found in those release paths.
+
+Green evidence on the fixed tree:
+
+- `sh test/leak_audit.sh ./bin/hyperfart` exited 0 in 3.857 s with 11 passing
+  cases and `passed: leak audit (11 cases)`.
+- The 47-case audit matrix in `bench/leak-audit-linux-x86_64.json` reports
+  0 bytes in 0 blocks for definitely lost, indirectly lost, and possibly lost
+  in every case, and `FILE DESCRIPTORS: 3 open (3 inherited) at exit` with no
+  listed new descriptor in every case. The matrix includes version and help,
+  CLI parse and validation errors, direct mode, `--metrics all` and
+  `--metrics cpu_cycles`, all five exports, stdout export targets, intermediate
+  export rewriting, export creation and write errors, parameter scans, shell
+  mode and shell errors, input/output files, lifecycle success and each
+  lifecycle failure, warmup and prepare/conclude overhead, report warnings,
+  debug mode, shell-syntax and assignment guard errors, and missing shell
+  calibration.
+- Debug-build attribution for every still-reachable record in the JSON file
+  resolves to a hyperfart source line under `src/` (`cli.f90`, `export.f90`,
+  `main.f90`, `metrics.f90`, `posix.f90`, `tokenizer.f90`). No reported block
+  resolves to gfortran runtime startup, libc, or the dynamic loader, so the
+  runtime-baseline non-finding is 0 bytes in 0 blocks.
+- The remaining still-reachable blocks are process-lifetime state owned by the
+  `hyperfart` program (`opts`, `raw_args`, stored `results`, prepared command
+  buffers, and error-message buffers on the active exit path), retained
+  because `terminate_process` at `src/posix.f90:688-691` calls C `exit` to
+  preserve exit codes and avoid Fortran `STOP` stderr output. The state is
+  owned by the `hyperfart` main program and CLI parse state (`src/main.f90`,
+  `src/cli.f90`); no external owner action is assigned. Production
+  scaling measurements show bounded state: `--runs 1 true` leaves 45 blocks
+  (2,376 B), `--runs 50 true` leaves 45 blocks (10,413 B) with byte growth from
+  per-run samples, `--warmup 50 --runs 1 true` leaves 47 blocks (2,418 B), and
+  `-P n 1 50 --runs 1 true` leaves 1,425 blocks (115,049 B) from per-command
+  results. The pre-fix production values were 47 blocks (2,378 B) for
+  `--runs 1 true`, 47 blocks (10,415 B) for `--runs 50 true`, 49 blocks
+  (2,420 B) for `--warmup 50 --runs 1 true`, and 1,427 blocks (115,051 B) for
+  `-P n 1 50 --runs 1 true`, each including the 2 definitely lost blocks.
+- Behavior comparison used a baseline build from `601c6d4` (sha256
+  `7314416df51e4c56a8df46bbc45a11af98a5e09172524ea2bf5cce8d61803c14`) and the
+  fixed binary. Stdout, stderr, exit status, and normalized export bytes
+  matched for `--version`, `--help`, invalid option, invalid runs, invalid
+  min-time, invalid debug input, export creation error, shell-syntax guard,
+  assignment guard, missing shell, shell counter error, and debug-mode
+  JSON/CSV/Markdown/AsciiDoc/org-mode single and multi-command exports (JSON
+  `start_time` normalized). A non-debug lifecycle failure differed only in its
+  measured wall-time and memory values between separate runs; stderr and exit
+  status matched. Falsifier: a byte difference in any deterministic stdout,
+  stderr, exit status, or export file comparison.
+
+Local gates:
+
+- `make clean && make build` exited 0 in 3.68 s. `bin/hyperfart` is 394,184
+  bytes, sha256
+  `c07911ef80898f84f217caae880505cd5b62f7463c094e1d9ba49b508c02d436`,
+  stripped `-Os`.
+- `make test` exited 0 on the code/test head `63d75e5` in 39.95 s (50.75 s on
+  the preceding head `a1ca9de`) with zero lines matching
+  `Warning:|Error:|:[0-9]+:[0-9]+:`. `test/verify_documentation.py` reported
+  307 probes (220 match, 83 diverge, 4 unavailable, 0 nondeterministic). The
+  11-case Valgrind gate added 3.857 s on this host. On ubuntu-latest,
+  `.github/workflows/ci.yml` installs valgrind with the compiler and python
+  packages, so `make test` runs the 11-case gate there. On macos-26, valgrind
+  is absent, so `make test` prints
+  `skip: leak audit (valgrind not installed)` and still runs the
+  platform-neutral tests.
+- CI evidence at commit `63d75e5c653a022c4b8fcafc6e4c39ee55ee55eb`: push run
+  `50716361933` and pull_request run `50716366607` both completed with success.
+  Job durations were 98 s for ubuntu-latest and 122 s for macos-26 in run
+  `50716361933`, and 89 s for ubuntu-latest and 190 s for macos-26 in run
+  `50716366607`. At docs-only head
+  `3f43799ff18c8a46bfc8bdf22baec4b96423e219`, push run `50716853458` and
+  pull_request run `50716859724` both completed with success; job durations
+  were 99 s for ubuntu-latest and 163 s for macos-26 in run `50716853458`, and
+  97 s for ubuntu-latest and 147 s for macos-26 in run `50716859724`.
+- CI evidence at commit `a4a26667f85973c01502e787f8cc57afd89a7f03`: push run
+  `50717706660` and pull_request run `50717712482` both completed with success.
+  Ubuntu job durations were 83 s (push) and 85 s (pull_request); macOS job
+  durations were 156 s (push) and 149 s (pull_request). The Ubuntu logs contain
+  `passed: leak audit (11 cases)` and no `skip: leak audit` line; the macOS logs
+  contain `skip: leak audit (valgrind not installed)`.

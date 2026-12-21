@@ -19,7 +19,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y gfortran python3
+          sudo apt-get install -y gfortran python3 valgrind
       - name: Install compiler on macOS
         if: runner.os == 'macOS'
         run: |

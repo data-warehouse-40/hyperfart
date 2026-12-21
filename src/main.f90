@@ -160,7 +160,7 @@ program hyperfart
   logical :: style_enabled, color_enabled, warning_color_enabled, compact_report
   logical :: stdout_tty, width_ok, any_inherit_output, term_present, no_color_present
   logical :: clicolor_present, clicolor_force_present
-  character(len=:), allocatable :: style_raw, term_value, no_color_value
+  character(len=:), allocatable :: term_value, no_color_value
   character(len=:), allocatable :: clicolor_value, clicolor_force_value
 
   argc = command_argument_count()
@@ -205,13 +205,14 @@ program hyperfart
   call get_process_environment('CLICOLOR_FORCE', clicolor_force_value, &
                                clicolor_force_present)
   if (allocated(opts%style)) then
-     style_raw = opts%style
+     style_option = resolve_output_style(opts%style, opts%style_given, stdout_tty, &
+          any_inherit_output, term_present, term_value, no_color_present, &
+          no_color_value)
   else
-     style_raw = ''
+     style_option = resolve_output_style('', opts%style_given, stdout_tty, &
+          any_inherit_output, term_present, term_value, no_color_present, &
+          no_color_value)
   end if
-  style_option = resolve_output_style(style_raw, opts%style_given, stdout_tty, &
-       any_inherit_output, term_present, term_value, no_color_present, &
-       no_color_value)
   style_enabled = style_option /= output_style_none
   color_enabled = style_option == output_style_full .or. &
        style_option == output_style_color
@@ -242,6 +243,7 @@ program hyperfart
                 "  -N / --shell=none     Run directly, passing '" // shell_operator // &
                 "' as a literal argument.", 1)
         end if
+        deallocate(shell_operator)
      end do
   end if
 

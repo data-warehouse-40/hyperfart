@@ -1,4 +1,5 @@
 program test_export
+  use, intrinsic :: iso_c_binding, only: c_int
   use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit, error_unit
   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_negative_zero, ieee_signbit
   use report_mod, only: command_result_t, render_report, print_results, &
@@ -13,8 +14,18 @@ program test_export
                          format_change_value, format_factor_value
   use export_mod, only: json_escape, csv_field, format_number, format_display_number, &
                         format_utc, markdown_command, format_markdown, format_json, &
-                        format_csv, format_asciidoc, format_orgmode, write_json_export
+                        format_csv, format_asciidoc, format_orgmode, write_json_export, &
+                        write_csv_export, create_export_file
+  use posix_mod, only: path_exists
   implicit none
+
+  interface
+    function c_fcntl_getfd(fd, command) bind(c, name="fcntl") result(rc)
+      import :: c_int
+      integer(c_int), value :: fd, command
+      integer(c_int) :: rc
+    end function c_fcntl_getfd
+  end interface
 
   integer :: failures
 
@@ -48,6 +59,7 @@ program test_export
   call test_asciidoc_orgmode_tables()
   call test_markup_unavailable()
   call test_number_notation()
+  call test_export_release_cycles()
 
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, ' export assertion(s)'
@@ -1577,6 +1589,83 @@ contains
     call check_eq(format_display_number(smallest_subnormal), &
                   '0.' // repeat('0', 323) // '5', 'csv smallest subnormal')
   end subroutine test_number_notation
+
+  subroutine test_export_release_cycles()
+    type(command_result_t), allocatable :: results(:)
+    character(len=:), allocatable :: path, missing_path, text, message
+    integer :: fd_before, status, i
+    logical :: cycles_ok, csv_ok, open_errors_ok, messages_ok, ok
+
+    allocate(results(1))
+    results(1)%command_text = 'true'
+    call set_metrics(results(1), [0.1_real64], 0.1_real64, 0.0_real64, &
+         0.1_real64, 0.1_real64, 0.1_real64)
+    path = temp_export_path()
+    missing_path = path // '.missing/out.json'
+
+    fd_before = count_open_fds()
+    cycles_ok = .true.
+    do i = 1, 50
+       call write_json_export(results, 0_int64, path, status, message)
+       if (status /= 0) cycles_ok = .false.
+       call read_text_file(path, text, ok)
+       if (.not. ok) cycles_ok = .false.
+       if (len(text) == 0) cycles_ok = .false.
+       call remove_file(path)
+       call create_export_file(path, status, message)
+       if (status /= 0) cycles_ok = .false.
+       call remove_file(path)
+    end do
+    call check_true(cycles_ok, 'export release: repeated json and create cycles succeed')
+    call check_int(count_open_fds(), fd_before, &
+         'export release: descriptors unchanged after write cycles')
+
+    csv_ok = .true.
+    do i = 1, 20
+       call write_csv_export(results, path, status, message)
+       if (status /= 0) csv_ok = .false.
+       call remove_file(path)
+    end do
+    call check_true(csv_ok, 'export release: repeated csv write cycles succeed')
+    call check_int(count_open_fds(), fd_before, &
+         'export release: descriptors unchanged after csv cycles')
+
+    open_errors_ok = .true.
+    messages_ok = .true.
+    do i = 1, 50
+       call write_json_export(results, 0_int64, missing_path, status, message)
+       if (status /= 1) open_errors_ok = .false.
+       if (index(message, 'Could not create export file') == 0) messages_ok = .false.
+       call create_export_file(missing_path, status, message)
+       if (status /= 1) open_errors_ok = .false.
+       if (index(message, 'Could not create export file') == 0) messages_ok = .false.
+    end do
+    call check_true(open_errors_ok, 'export release: repeated open errors return status 1')
+    call check_true(messages_ok, 'export release: repeated open errors keep diagnostic')
+    call check_int(count_open_fds(), fd_before, &
+         'export release: descriptors unchanged after open errors')
+
+    if (path_exists('/dev/full')) then
+       call write_csv_export(results, '/dev/full', status, message)
+       call check_int(status, 1, 'export release: /dev/full write error status')
+       call check_true(index(message, 'Failed to export results') > 0, &
+            'export release: /dev/full write error diagnostic')
+       call check_int(count_open_fds(), fd_before, &
+            'export release: descriptors unchanged after write error')
+    else
+       write(output_unit, '(A)') 'skip: export release /dev/full write error (device absent)'
+    end if
+    deallocate(results)
+  end subroutine test_export_release_cycles
+
+  function count_open_fds() result(count)
+    integer :: count, fd
+
+    count = 0
+    do fd = 0, 1023
+       if (c_fcntl_getfd(int(fd, c_int), 1_c_int) /= -1_c_int) count = count + 1
+    end do
+  end function count_open_fds
 
   pure function summary_keys_sorted(json_text) result(sorted)
     character(len=*), intent(in) :: json_text

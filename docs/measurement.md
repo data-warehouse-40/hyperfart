@@ -118,3 +118,78 @@ selection, or bounded `--min-runs`/`--max-runs` selections. Warnings change
 neither output data nor exit status. Help, version, usage errors, and guard
 failures print no benchmark warnings. `--style none` suppresses the console
 report but keeps warnings on stderr.
+
+## Leak and descriptor audit
+
+The Linux x86_64 memory and descriptor audit runs Valgrind Memcheck 3.28.1 with
+`--leak-check=full --show-leak-kinds=all --track-fds=yes --error-exitcode=99`.
+Acceptance runs use the stripped `-Os` production binary. Source attribution
+uses a debug build with the same sources and `-g -Os` and without `-Wl,-s`; the
+exact build command is in `bench/leak-audit-linux-x86_64.json`.
+
+Instrument limits:
+
+- Memcheck covers heap allocations. It does not report stack arrays, static
+  storage, or register usage.
+- Valgrind reachability classification depends on pointers present at exit and
+  can change with optimization and stripping. Source-line attribution requires
+  the debug build.
+- `--track-fds=yes` reports descriptors open at exit. It does not detect
+  descriptors opened and closed between checks, descriptors in children after
+  `exec`, or memory-mapped kernel objects.
+- Child process allocations after `exec` are outside the hyperfart process.
+  `--trace-children=yes` was not used.
+- Memcheck does not measure performance; its overhead makes timing invalid.
+
+The audit records 47 cases in `bench/leak-audit-linux-x86_64.json`. Each case
+uses the production binary for the leak summary and descriptor count and the
+debug build for attribution. Every audited case reports 0 bytes in 0 blocks for
+definitely lost, indirectly lost, and possibly lost, and
+`FILE DESCRIPTORS: 3 open (3 inherited) at exit` with no newly opened descriptor
+listed.
+
+Runtime-baseline non-finding: no audited case has a reported block whose first
+non-allocator frame is in gfortran runtime startup, libc, or the dynamic loader.
+The attributed runtime-baseline total is 0 bytes in 0 blocks. Still-reachable
+blocks point into hyperfart source under `src/` (`cli.f90`, `export.f90`,
+`main.f90`, `metrics.f90`, `posix.f90`, `tokenizer.f90`) and are listed per case
+in the JSON file.
+
+Still-reachable blocks are process-lifetime state owned by the `hyperfart`
+program: parsed CLI options, raw argument copies, stored command results,
+prepared command buffers, and error-message buffers on the active exit path.
+`terminate_process` at `src/posix.f90:688-691` calls C `exit` to preserve exit
+codes and avoid Fortran `STOP` stderr output, so these allocations remain
+reachable at process exit. The state is owned by the `hyperfart` main program
+and CLI parse state (`src/main.f90`, `src/cli.f90`); no external owner action is
+assigned. Measured scaling shows the state is bounded by input
+size and does not grow per iteration: `--runs 1 true` leaves 45 blocks
+(2,376 B); `--runs 50 true` leaves 45 blocks (10,413 B), with the byte growth
+from stored per-run samples; `--warmup 50 --runs 1 true` leaves 47 blocks
+(2,418 B); and `-P n 1 50 --runs 1 true` leaves 1,425 blocks (115,049 B) from
+per-command result storage. Falsifier: a fixed-run and fixed-command loop that
+increases the still-reachable block count.
+
+Before the fix, `--runs 1 true` left 2 bytes in 2 blocks definitely lost at
+`src/main.f90:210` (`style_raw = ''`) and `src/main.f90:235`
+(`shell_operator = first_unquoted_operator(...)`). Both were deferred-length
+allocatable locals that were no longer reachable when C `exit` terminated the
+process. `src/main.f90` now passes `opts%style` or `''` directly to
+`resolve_output_style` and deallocates `shell_operator` after each command
+check.
+
+`test/leak_audit.sh` runs 11 representative cases when `command -v valgrind`
+succeeds and is invoked from `make test`. The script checks 0 bytes in 0 blocks
+for definitely lost, indirectly lost, and possibly lost, no new descriptor,
+the expected exit code, and `ERROR SUMMARY: 0 errors`. On ubuntu-latest,
+`.github/workflows/ci.yml` installs valgrind with the compiler and python
+packages, so `make test` runs the 11-case gate on Linux CI. On macos-26,
+valgrind is absent; `make test` prints
+`skip: leak audit (valgrind not installed)` and still runs the platform-neutral
+tests. CI runs `50717706660` (push) and `50717712482` (pull_request) at commit
+`a4a26667f85973c01502e787f8cc57afd89a7f03` passed on both platforms. Ubuntu
+installed valgrind 1:3.26.0-0ubuntu1, printed
+`passed: leak audit (11 cases)`, and contained no `skip: leak audit` line;
+macOS printed `skip: leak audit (valgrind not installed)`. Ubuntu job durations
+were 83 s (push) and 85 s (pull_request); macOS job durations were 156 s (push)
+and 149 s (pull_request).
