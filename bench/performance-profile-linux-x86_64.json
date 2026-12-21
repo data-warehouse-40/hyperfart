@@ -1,0 +1,5352 @@
+{
+ "schema": 1,
+ "kind": "hyperfart-performance-profile-linux-x86_64",
+ "host": {
+  "uname": "Linux 7.3.8-378.current x86_64",
+  "kernel_release": "7.3.8-378.current",
+  "glibc": "2.44",
+  "cpu": "AMD Ryzen 9 9950X3D 16-Core Processor",
+  "logical_cpus": 32,
+  "mem_total_kb": 195455324,
+  "perf_event_paranoid": 2,
+  "loadavg_range": "1.0 to 1.8 during profiling runs"
+ },
+ "toolchain": {
+  "gfortran": "GNU Fortran (Solus) 15.2.1 20260604",
+  "gcc": "gcc (Solus) 15.2.1 20260604",
+  "make": "GNU Make 4.4.1",
+  "python": "Python 3.14.11",
+  "strip": "GNU strip 2.47.0",
+  "valgrind": "valgrind-3.28.1",
+  "perf": "perf version 7.3.9"
+ },
+ "binaries": {
+  "baseline_production": {
+   "path": "bin/hyperfart",
+   "size_bytes": 394184,
+   "sha256": "c07911ef80898f84f217caae880505cd5b62f7463c094e1d9ba49b508c02d436",
+   "source_commit": "f94f49da9cddbbccb388aaa29f189004bd3b1738",
+   "build_command": "make clean && make build",
+   "build_seconds": 3.74
+  },
+  "after_production": {
+   "path": "bin/hyperfart",
+   "size_bytes": 394184,
+   "sha256": "6a62f4dfae4a8c61490fed9128f04a2fea7b5d4d3e4340e07a0f394f5e97e7db",
+   "build_command": "make clean && make build",
+   "build_seconds": 3.82
+  },
+  "baseline_debug": {
+   "size_bytes": 674264,
+   "sha256": "f3809379e8a6c1bf6e8d110124d82cf6a3aa25d7618c588b652c2596f64b90f8"
+  },
+  "after_debug": {
+   "size_bytes": 674296,
+   "sha256": "d8170ca3c1e1502316d8968db77123fb877385ba155d46a2d080f7690a0665bc"
+  }
+ },
+ "debug_build_command": "make BUILD_DIR=/tmp/hf-prof-build/build BIN_DIR=/tmp/hf-prof-build/bin MOD_DIR=/tmp/hf-prof-build/build/mod TEST_BUILD_DIR=/tmp/hf-prof-build/build-test TEST_MOD_DIR=/tmp/hf-prof-build/build-test/mod FFLAGS='-std=f2023 -Wall -Wextra -I src -g -Os' CFLAGS='-g -Os' PRODUCTION_LDFLAGS= build",
+ "instruments": {
+  "perf_stat": "perf stat --no-inherit -e task-clock:u,cycles:u,instructions:u. User-space parent counters only; child counters excluded by --no-inherit. Call graphs unavailable because perf record -g fails under perf_event_paranoid 2; cache-misses reported not counted. Wall time is not isolated from child and wait time.",
+  "callgrind": "valgrind --tool=callgrind on the debug build; parent instructions after VEX IR; no child exec tracing; syscall and wall distortion; use for attribution and relative instruction reductions, confirmed by perf stat and repeated runs. Stripped binary gives totals only without function attribution."
+ },
+ "callgrind": {
+  "tool": "valgrind callgrind 3.28.1",
+  "events": [
+   "Ir"
+  ],
+  "build": "debug build (-std=f2023 -Wall -Wextra -I src -g -Os, CFLAGS -g -Os, PRODUCTION_LDFLAGS=)",
+  "note": "Counts parent instructions after VEX IR. Child exec allocations and child instructions are outside callgrind. Values are single runs; spawn-path totals vary with randomized environment offset length, and real-scan totals vary with measured timing values and precision iterations.",
+  "workloads": {
+   "version": {
+    "args": "--version",
+    "inclusive_profile": false,
+    "before": {
+     "total_ir": 402045,
+     "top_functions": [
+      {
+       "ir": 97103,
+       "pct": 24.15,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:do_lookup_x"
+      },
+      {
+       "ir": 30399,
+       "pct": 7.56,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/strcmp-sse2.S:strcmp"
+      },
+      {
+       "ir": 25964,
+       "pct": 6.46,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:_dl_lookup_symbol_x"
+      },
+      {
+       "ir": 25416,
+       "pct": 6.32,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_relocate_object_no_relro"
+      },
+      {
+       "ir": 22056,
+       "pct": 5.49,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.c:__GI___tunables_init"
+      },
+      {
+       "ir": 17716,
+       "pct": 4.41,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:check_match"
+      },
+      {
+       "ir": 13898,
+       "pct": 3.46,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-version.c:_dl_check_map_versions"
+      },
+      {
+       "ir": 9996,
+       "pct": 2.49,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/getenv.c:getenv"
+      },
+      {
+       "ir": 5860,
+       "pct": 1.46,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:_int_malloc"
+      },
+      {
+       "ir": 4098,
+       "pct": 1.02,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-runtime.c:_dl_fixup"
+      },
+      {
+       "ir": 3694,
+       "pct": 0.92,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-cacheinfo.h:intel_check_word.constprop.0"
+      },
+      {
+       "ir": 3588,
+       "pct": 0.89,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_map_new_object"
+      }
+     ]
+    },
+    "after": {
+     "total_ir": 402045,
+     "top_functions": [
+      {
+       "ir": 97103,
+       "pct": 24.15,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:do_lookup_x"
+      },
+      {
+       "ir": 30399,
+       "pct": 7.56,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/strcmp-sse2.S:strcmp"
+      },
+      {
+       "ir": 25964,
+       "pct": 6.46,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:_dl_lookup_symbol_x"
+      },
+      {
+       "ir": 25416,
+       "pct": 6.32,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_relocate_object_no_relro"
+      },
+      {
+       "ir": 22056,
+       "pct": 5.49,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.c:__GI___tunables_init"
+      },
+      {
+       "ir": 17716,
+       "pct": 4.41,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:check_match"
+      },
+      {
+       "ir": 13898,
+       "pct": 3.46,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-version.c:_dl_check_map_versions"
+      },
+      {
+       "ir": 9996,
+       "pct": 2.49,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/getenv.c:getenv"
+      },
+      {
+       "ir": 5860,
+       "pct": 1.46,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:_int_malloc"
+      },
+      {
+       "ir": 4098,
+       "pct": 1.02,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-runtime.c:_dl_fixup"
+      },
+      {
+       "ir": 3694,
+       "pct": 0.92,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/x86/dl-cacheinfo.h:intel_check_word.constprop.0"
+      },
+      {
+       "ir": 3588,
+       "pct": 0.89,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-load.c:_dl_map_new_object"
+      }
+     ]
+    }
+   },
+   "help": {
+    "args": "--help",
+    "inclusive_profile": false,
+    "before": {
+     "total_ir": 1015823,
+     "top_functions": [
+      {
+       "ir": 472680,
+       "pct": 46.53,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S:__memcpy_avx_unaligned_erms"
+      },
+      {
+       "ir": 97699,
+       "pct": 9.62,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:do_lookup_x"
+      },
+      {
+       "ir": 64769,
+       "pct": 6.38,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:_int_malloc"
+      },
+      {
+       "ir": 30628,
+       "pct": 3.02,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/strcmp-sse2.S:strcmp"
+      },
+      {
+       "ir": 26144,
+       "pct": 2.57,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:_dl_lookup_symbol_x"
+      },
+      {
+       "ir": 25416,
+       "pct": 2.5,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_relocate_object_no_relro"
+      },
+      {
+       "ir": 22056,
+       "pct": 2.17,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.c:__GI___tunables_init"
+      },
+      {
+       "ir": 20129,
+       "pct": 1.98,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:_int_free_merge_chunk"
+      },
+      {
+       "ir": 17844,
+       "pct": 1.76,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:check_match"
+      },
+      {
+       "ir": 14200,
+       "pct": 1.4,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/cli.f90:__cli_mod_MOD_usage_text"
+      },
+      {
+       "ir": 13898,
+       "pct": 1.37,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-version.c:_dl_check_map_versions"
+      },
+      {
+       "ir": 9996,
+       "pct": 0.98,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/getenv.c:getenv"
+      }
+     ]
+    },
+    "after": {
+     "total_ir": 1015823,
+     "top_functions": [
+      {
+       "ir": 472680,
+       "pct": 46.53,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S:__memcpy_avx_unaligned_erms"
+      },
+      {
+       "ir": 97699,
+       "pct": 9.62,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:do_lookup_x"
+      },
+      {
+       "ir": 64769,
+       "pct": 6.38,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:_int_malloc"
+      },
+      {
+       "ir": 30628,
+       "pct": 3.02,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/../multiarch/strcmp-sse2.S:strcmp"
+      },
+      {
+       "ir": 26144,
+       "pct": 2.57,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:_dl_lookup_symbol_x"
+      },
+      {
+       "ir": 25416,
+       "pct": 2.5,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-reloc.c:_dl_relocate_object_no_relro"
+      },
+      {
+       "ir": 22056,
+       "pct": 2.17,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-tunables.c:__GI___tunables_init"
+      },
+      {
+       "ir": 20129,
+       "pct": 1.98,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/malloc/malloc.c:_int_free_merge_chunk"
+      },
+      {
+       "ir": 17844,
+       "pct": 1.76,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-lookup.c:check_match"
+      },
+      {
+       "ir": 14200,
+       "pct": 1.4,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/cli.f90:__cli_mod_MOD_usage_text"
+      },
+      {
+       "ir": 13898,
+       "pct": 1.37,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/dl-version.c:_dl_check_map_versions"
+      },
+      {
+       "ir": 9996,
+       "pct": 0.98,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/getenv.c:getenv"
+      }
+     ]
+    }
+   },
+   "direct50": {
+    "args": "--warmup 0 --runs 50 --style none true",
+    "inclusive_profile": true,
+    "before": {
+     "total_ir": 3810134,
+     "top_functions": [
+      {
+       "ir": 2276004,
+       "pct": 59.74,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_run_prepared_command"
+      },
+      {
+       "ir": 1435146,
+       "pct": 37.67,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_set_process_environment"
+      },
+      {
+       "ir": 742646,
+       "pct": 19.49,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:setenv"
+      },
+      {
+       "ir": 737596,
+       "pct": 19.36,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:__add_to_environ"
+      },
+      {
+       "ir": 714555,
+       "pct": 18.75,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_to_c_string"
+      },
+      {
+       "ir": 492049,
+       "pct": 12.91,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:set_iteration.21.isra.0"
+      },
+      {
+       "ir": 491498,
+       "pct": 12.9,
+       "function": "???:0x00000000051cf5d0"
+      },
+      {
+       "ir": 457806,
+       "pct": 12.02,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcmp-avx2.S:__strncmp_avx2"
+      },
+      {
+       "ir": 327091,
+       "pct": 8.58,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:_dl_start"
+      },
+      {
+       "ir": 326481,
+       "pct": 8.57,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_start"
+      },
+      {
+       "ir": 300618,
+       "pct": 7.89,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:__main_helpers_mod_MOD_assemble_command_result"
+      },
+      {
+       "ir": 289612,
+       "pct": 7.6,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:dl_main"
+      }
+     ]
+    },
+    "after": {
+     "total_ir": 3908794,
+     "top_functions": [
+      {
+       "ir": 2376927,
+       "pct": 60.81,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_run_prepared_command"
+      },
+      {
+       "ir": 1501831,
+       "pct": 38.42,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_set_process_environment"
+      },
+      {
+       "ir": 764138,
+       "pct": 19.55,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_to_c_string"
+      },
+      {
+       "ir": 759721,
+       "pct": 19.44,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:setenv"
+      },
+      {
+       "ir": 754671,
+       "pct": 19.31,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:__add_to_environ"
+      },
+      {
+       "ir": 489810,
+       "pct": 12.53,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:set_iteration.21.isra.0"
+      },
+      {
+       "ir": 483744,
+       "pct": 12.38,
+       "function": "???:0x00000000051cf5d0"
+      },
+      {
+       "ir": 450052,
+       "pct": 11.51,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcmp-avx2.S:__strncmp_avx2"
+      },
+      {
+       "ir": 327091,
+       "pct": 8.37,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:_dl_start"
+      },
+      {
+       "ir": 326481,
+       "pct": 8.35,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_start"
+      },
+      {
+       "ir": 301705,
+       "pct": 7.72,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:__main_helpers_mod_MOD_assemble_command_result"
+      },
+      {
+       "ir": 289612,
+       "pct": 7.41,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:dl_main"
+      }
+     ]
+    }
+   },
+   "shell1": {
+    "args": "-S --warmup 0 --runs 1 --style none true",
+    "inclusive_profile": true,
+    "before": {
+     "total_ir": 2784837,
+     "top_functions": [
+      {
+       "ir": 2301209,
+       "pct": 82.63,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_run_prepared_command"
+      },
+      {
+       "ir": 2292984,
+       "pct": 82.34,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:calibrate_shell.5.constprop.0"
+      },
+      {
+       "ir": 1212420,
+       "pct": 43.54,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_set_process_environment"
+      },
+      {
+       "ir": 750484,
+       "pct": 26.95,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_to_c_string"
+      },
+      {
+       "ir": 490969,
+       "pct": 17.63,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:setenv"
+      },
+      {
+       "ir": 488118,
+       "pct": 17.53,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:__add_to_environ"
+      },
+      {
+       "ir": 342582,
+       "pct": 12.3,
+       "function": "???:0x00000000051cf5d0"
+      },
+      {
+       "ir": 327105,
+       "pct": 11.75,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:_dl_start"
+      },
+      {
+       "ir": 326495,
+       "pct": 11.72,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_start"
+      },
+      {
+       "ir": 319433,
+       "pct": 11.47,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcmp-avx2.S:__strncmp_avx2"
+      },
+      {
+       "ir": 289626,
+       "pct": 10.4,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:dl_main"
+      },
+      {
+       "ir": 250070,
+       "pct": 8.98,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_unset_process_environment"
+      }
+     ]
+    },
+    "after": {
+     "total_ir": 2680960,
+     "top_functions": [
+      {
+       "ir": 2196754,
+       "pct": 81.94,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_run_prepared_command"
+      },
+      {
+       "ir": 2173076,
+       "pct": 81.06,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:calibrate_shell.5.constprop.0"
+      },
+      {
+       "ir": 1152710,
+       "pct": 43.0,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_set_process_environment"
+      },
+      {
+       "ir": 698939,
+       "pct": 26.07,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_to_c_string"
+      },
+      {
+       "ir": 482984,
+       "pct": 18.02,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:setenv"
+      },
+      {
+       "ir": 480133,
+       "pct": 17.91,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:__add_to_environ"
+      },
+      {
+       "ir": 342538,
+       "pct": 12.78,
+       "function": "???:0x00000000051cf5d0"
+      },
+      {
+       "ir": 327105,
+       "pct": 12.2,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:_dl_start"
+      },
+      {
+       "ir": 326495,
+       "pct": 12.18,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_start"
+      },
+      {
+       "ir": 319389,
+       "pct": 11.91,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcmp-avx2.S:__strncmp_avx2"
+      },
+      {
+       "ir": 289626,
+       "pct": 10.8,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:dl_main"
+      },
+      {
+       "ir": 250026,
+       "pct": 9.33,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_unset_process_environment"
+      }
+     ]
+    }
+   },
+   "shell20": {
+    "args": "-S --warmup 0 --runs 20 --style none true",
+    "inclusive_profile": true,
+    "before": {
+     "total_ir": 3908702,
+     "top_functions": [
+      {
+       "ir": 3015170,
+       "pct": 77.14,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_run_prepared_command"
+      },
+      {
+       "ir": 2148282,
+       "pct": 54.96,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:calibrate_shell.5.constprop.0"
+      },
+      {
+       "ir": 1689875,
+       "pct": 43.23,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_set_process_environment"
+      },
+      {
+       "ir": 947688,
+       "pct": 24.25,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_to_c_string"
+      },
+      {
+       "ir": 779769,
+       "pct": 19.95,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:setenv"
+      },
+      {
+       "ir": 774999,
+       "pct": 19.83,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:__add_to_environ"
+      },
+      {
+       "ir": 529618,
+       "pct": 13.55,
+       "function": "???:0x00000000051cf5d0"
+      },
+      {
+       "ir": 493828,
+       "pct": 12.63,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcmp-avx2.S:__strncmp_avx2"
+      },
+      {
+       "ir": 344052,
+       "pct": 8.8,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_unset_process_environment"
+      },
+      {
+       "ir": 327091,
+       "pct": 8.37,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:_dl_start"
+      },
+      {
+       "ir": 326481,
+       "pct": 8.35,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_start"
+      },
+      {
+       "ir": 316657,
+       "pct": 8.1,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:unsetenv"
+      }
+     ]
+    },
+    "after": {
+     "total_ir": 4009375,
+     "top_functions": [
+      {
+       "ir": 3118164,
+       "pct": 77.77,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_run_prepared_command"
+      },
+      {
+       "ir": 2220063,
+       "pct": 55.37,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:calibrate_shell.5.constprop.0"
+      },
+      {
+       "ir": 1754855,
+       "pct": 43.77,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_set_process_environment"
+      },
+      {
+       "ir": 994732,
+       "pct": 24.81,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_to_c_string"
+      },
+      {
+       "ir": 797576,
+       "pct": 19.89,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:setenv"
+      },
+      {
+       "ir": 792806,
+       "pct": 19.77,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:__add_to_environ"
+      },
+      {
+       "ir": 529333,
+       "pct": 13.2,
+       "function": "???:0x00000000051cf5d0"
+      },
+      {
+       "ir": 493543,
+       "pct": 12.31,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/string/../sysdeps/x86_64/multiarch/strcmp-avx2.S:__strncmp_avx2"
+      },
+      {
+       "ir": 343686,
+       "pct": 8.57,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_unset_process_environment"
+      },
+      {
+       "ir": 327091,
+       "pct": 8.16,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:_dl_start"
+      },
+      {
+       "ir": 326481,
+       "pct": 8.14,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_start"
+      },
+      {
+       "ir": 316291,
+       "pct": 7.89,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:unsetenv"
+      }
+     ]
+    }
+   },
+   "exports_dbg10": {
+    "args": "--debug-mode --runs 10 --style none --export-json <tmp>/e.json --export-csv <tmp>/e.csv --export-markdown <tmp>/e.md --export-asciidoc <tmp>/e.adoc --export-orgmode <tmp>/e.org 'sleep 0.001'",
+    "inclusive_profile": true,
+    "before": {
+     "total_ir": 2418824,
+     "top_functions": [
+      {
+       "ir": 1689418,
+       "pct": 69.84,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:write_export_set.25.isra.0"
+      },
+      {
+       "ir": 1398930,
+       "pct": 57.84,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_shortest_decimal.constprop.0"
+      },
+      {
+       "ir": 970882,
+       "pct": 40.14,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_write_json_export"
+      },
+      {
+       "ir": 788744,
+       "pct": 32.61,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_number"
+      },
+      {
+       "ir": 649054,
+       "pct": 26.83,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_append_json_result_end"
+      },
+      {
+       "ir": 635501,
+       "pct": 26.27,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_write_csv_export"
+      },
+      {
+       "ir": 632315,
+       "pct": 26.14,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_csv"
+      },
+      {
+       "ir": 620827,
+       "pct": 25.67,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_display_number"
+      },
+      {
+       "ir": 512090,
+       "pct": 21.17,
+       "function": "???:_gfortran_st_write"
+      },
+      {
+       "ir": 423728,
+       "pct": 17.52,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/metrics.f90:__metrics_mod_MOD_integer_to_text_default"
+      },
+      {
+       "ir": 410333,
+       "pct": 16.96,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/metrics.f90:__metrics_mod_MOD_integer_to_text_int64"
+      },
+      {
+       "ir": 356300,
+       "pct": 14.73,
+       "function": "???:0x0000000000729140"
+      }
+     ]
+    },
+    "after": {
+     "total_ir": 2053634,
+     "top_functions": [
+      {
+       "ir": 1324126,
+       "pct": 64.48,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:write_export_set.25.isra.0"
+      },
+      {
+       "ir": 1035505,
+       "pct": 50.42,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_shortest_decimal.constprop.0"
+      },
+      {
+       "ir": 776388,
+       "pct": 37.81,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_write_json_export"
+      },
+      {
+       "ir": 594259,
+       "pct": 28.94,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_number"
+      },
+      {
+       "ir": 498193,
+       "pct": 24.26,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_append_json_result_end"
+      },
+      {
+       "ir": 466070,
+       "pct": 22.69,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_write_csv_export"
+      },
+      {
+       "ir": 463134,
+       "pct": 22.55,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_csv"
+      },
+      {
+       "ir": 451887,
+       "pct": 22.0,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_display_number"
+      },
+      {
+       "ir": 327105,
+       "pct": 15.93,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:_dl_start"
+      },
+      {
+       "ir": 326495,
+       "pct": 15.9,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_start"
+      },
+      {
+       "ir": 317292,
+       "pct": 15.45,
+       "function": "???:_gfortran_st_write"
+      },
+      {
+       "ir": 311780,
+       "pct": 15.18,
+       "function": "???:0x0000000000729140"
+      }
+     ]
+    }
+   },
+   "report_dbg50_1cmd": {
+    "args": "--debug-mode --runs 50 --style full 'sleep 0.001'",
+    "inclusive_profile": true,
+    "before": {
+     "total_ir": 1910667,
+     "top_functions": [
+      {
+       "ir": 504312,
+       "pct": 26.39,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:set_iteration.21.isra.0"
+      },
+      {
+       "ir": 327105,
+       "pct": 17.12,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:_dl_start"
+      },
+      {
+       "ir": 326495,
+       "pct": 17.09,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_start"
+      },
+      {
+       "ir": 300535,
+       "pct": 15.73,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_set_process_environment"
+      },
+      {
+       "ir": 289626,
+       "pct": 15.16,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:dl_main"
+      },
+      {
+       "ir": 279985,
+       "pct": 14.65,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:__main_helpers_mod_MOD_assemble_command_result"
+      },
+      {
+       "ir": 279714,
+       "pct": 14.64,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:setenv"
+      },
+      {
+       "ir": 277414,
+       "pct": 14.52,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:__add_to_environ"
+      },
+      {
+       "ir": 271029,
+       "pct": 14.19,
+       "function": "???:_gfortran_st_write"
+      },
+      {
+       "ir": 243815,
+       "pct": 12.76,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/statistics.f90:__statistics_mod_MOD_median"
+      },
+      {
+       "ir": 225872,
+       "pct": 11.82,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:run_mock_command.15"
+      },
+      {
+       "ir": 222372,
+       "pct": 11.64,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:parse_mock_sleep.16"
+      }
+     ]
+    },
+    "after": {
+     "total_ir": 1910667,
+     "top_functions": [
+      {
+       "ir": 504312,
+       "pct": 26.39,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:set_iteration.21.isra.0"
+      },
+      {
+       "ir": 327105,
+       "pct": 17.12,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:_dl_start"
+      },
+      {
+       "ir": 326495,
+       "pct": 17.09,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/../sysdeps/unix/sysv/linux/dl-sysdep.c:_dl_sysdep_start"
+      },
+      {
+       "ir": 300535,
+       "pct": 15.73,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_set_process_environment"
+      },
+      {
+       "ir": 289626,
+       "pct": 15.16,
+       "function": "/home/build/YPKG/root/glibc/build/glibc-mirror.git/elf/rtld.c:dl_main"
+      },
+      {
+       "ir": 279985,
+       "pct": 14.65,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:__main_helpers_mod_MOD_assemble_command_result"
+      },
+      {
+       "ir": 279714,
+       "pct": 14.64,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:setenv"
+      },
+      {
+       "ir": 277414,
+       "pct": 14.52,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:__add_to_environ"
+      },
+      {
+       "ir": 271029,
+       "pct": 14.19,
+       "function": "???:_gfortran_st_write"
+      },
+      {
+       "ir": 243815,
+       "pct": 12.76,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/statistics.f90:__statistics_mod_MOD_median"
+      },
+      {
+       "ir": 225872,
+       "pct": 11.82,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:run_mock_command.15"
+      },
+      {
+       "ir": 222372,
+       "pct": 11.64,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:parse_mock_sleep.16"
+      }
+     ]
+    }
+   },
+   "report_dbg50_2cmd": {
+    "args": "--debug-mode --runs 50 --style full 'sleep 0.001' 'sleep 0.002'",
+    "inclusive_profile": true,
+    "before": {
+     "total_ir": 3388682,
+     "top_functions": [
+      {
+       "ir": 949358,
+       "pct": 28.02,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:set_iteration.21.isra.0"
+      },
+      {
+       "ir": 561774,
+       "pct": 16.58,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:__main_helpers_mod_MOD_assemble_command_result"
+      },
+      {
+       "ir": 552273,
+       "pct": 16.3,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_set_process_environment"
+      },
+      {
+       "ir": 540900,
+       "pct": 15.96,
+       "function": "???:_gfortran_st_write"
+      },
+      {
+       "ir": 511712,
+       "pct": 15.1,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:setenv"
+      },
+      {
+       "ir": 507112,
+       "pct": 14.96,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:__add_to_environ"
+      },
+      {
+       "ir": 487311,
+       "pct": 14.38,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/statistics.f90:__statistics_mod_MOD_median"
+      },
+      {
+       "ir": 445465,
+       "pct": 13.15,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:run_mock_command.15"
+      },
+      {
+       "ir": 438465,
+       "pct": 12.94,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:parse_mock_sleep.16"
+      },
+      {
+       "ir": 422384,
+       "pct": 12.46,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/metrics.f90:__metrics_mod_MOD_integer_to_text_default"
+      },
+      {
+       "ir": 417413,
+       "pct": 12.32,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:benchmark_when.7.constprop.0"
+      },
+      {
+       "ir": 413078,
+       "pct": 12.19,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/report.f90:__report_mod_MOD_render_report"
+      }
+     ]
+    },
+    "after": {
+     "total_ir": 3388682,
+     "top_functions": [
+      {
+       "ir": 949358,
+       "pct": 28.02,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:set_iteration.21.isra.0"
+      },
+      {
+       "ir": 561774,
+       "pct": 16.58,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:__main_helpers_mod_MOD_assemble_command_result"
+      },
+      {
+       "ir": 552273,
+       "pct": 16.3,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/posix.f90:__posix_mod_MOD_set_process_environment"
+      },
+      {
+       "ir": 540900,
+       "pct": 15.96,
+       "function": "???:_gfortran_st_write"
+      },
+      {
+       "ir": 511712,
+       "pct": 15.1,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:setenv"
+      },
+      {
+       "ir": 507112,
+       "pct": 14.96,
+       "function": "/home/build/YPKG/root/glibc/build-avx2/glibc-mirror.git/stdlib/setenv.c:__add_to_environ"
+      },
+      {
+       "ir": 487311,
+       "pct": 14.38,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/statistics.f90:__statistics_mod_MOD_median"
+      },
+      {
+       "ir": 445465,
+       "pct": 13.15,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:run_mock_command.15"
+      },
+      {
+       "ir": 438465,
+       "pct": 12.94,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:parse_mock_sleep.16"
+      },
+      {
+       "ir": 422384,
+       "pct": 12.46,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/metrics.f90:__metrics_mod_MOD_integer_to_text_default"
+      },
+      {
+       "ir": 417413,
+       "pct": 12.32,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:benchmark_when.7.constprop.0"
+      },
+      {
+       "ir": 413078,
+       "pct": 12.19,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/report.f90:__report_mod_MOD_render_report"
+      }
+     ]
+    }
+   },
+   "scan_real5": {
+    "args": "-P n 1 5 --runs 1 --style none --export-csv <tmp>/scan.csv true",
+    "inclusive_profile": true,
+    "before": {
+     "total_ir": 24837810,
+     "top_functions": [
+      {
+       "ir": 23938322,
+       "pct": 96.38,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:write_export_set.25.isra.0"
+      },
+      {
+       "ir": 23937391,
+       "pct": 96.37,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_write_csv_export"
+      },
+      {
+       "ir": 23918719,
+       "pct": 96.3,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_csv"
+      },
+      {
+       "ir": 23827924,
+       "pct": 95.93,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_display_number"
+      },
+      {
+       "ir": 23813284,
+       "pct": 95.88,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_shortest_decimal.constprop.0"
+      },
+      {
+       "ir": 6916956,
+       "pct": 27.85,
+       "function": "???:_gfortran_st_write"
+      },
+      {
+       "ir": 5677502,
+       "pct": 22.86,
+       "function": "???:0x0000000000729140"
+      },
+      {
+       "ir": 5617619,
+       "pct": 22.62,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/metrics.f90:__metrics_mod_MOD_integer_to_text_default"
+      },
+      {
+       "ir": 5467285,
+       "pct": 22.01,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/metrics.f90:__metrics_mod_MOD_integer_to_text_int64"
+      },
+      {
+       "ir": 4989642,
+       "pct": 20.09,
+       "function": "???:_gfortran_transfer_real_write"
+      },
+      {
+       "ir": 4534463,
+       "pct": 18.26,
+       "function": "???:_gfortran_transfer_real"
+      },
+      {
+       "ir": 4479862,
+       "pct": 18.04,
+       "function": "???:0x000000000073a480"
+      }
+     ]
+    },
+    "after": {
+     "total_ir": 19659444,
+     "top_functions": [
+      {
+       "ir": 18692044,
+       "pct": 95.08,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:write_export_set.25.isra.0"
+      },
+      {
+       "ir": 18691113,
+       "pct": 95.07,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_write_csv_export"
+      },
+      {
+       "ir": 18672268,
+       "pct": 94.98,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_csv"
+      },
+      {
+       "ir": 18580212,
+       "pct": 94.51,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_display_number"
+      },
+      {
+       "ir": 18565572,
+       "pct": 94.44,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_shortest_decimal.constprop.0"
+      },
+      {
+       "ir": 5165030,
+       "pct": 26.27,
+       "function": "???:_gfortran_transfer_real_write"
+      },
+      {
+       "ir": 5054202,
+       "pct": 25.71,
+       "function": "???:0x0000000000729140"
+      },
+      {
+       "ir": 4780941,
+       "pct": 24.32,
+       "function": "???:_gfortran_transfer_real"
+      },
+      {
+       "ir": 4666125,
+       "pct": 23.73,
+       "function": "???:0x000000000071c900"
+      },
+      {
+       "ir": 4636582,
+       "pct": 23.58,
+       "function": "???:0x000000000073a480"
+      },
+      {
+       "ir": 4411366,
+       "pct": 22.44,
+       "function": "???:0x0000000000736760"
+      },
+      {
+       "ir": 4271629,
+       "pct": 21.73,
+       "function": "???:0x000000000071b640"
+      }
+     ]
+    }
+   },
+   "scan_real10": {
+    "args": "-P n 1 10 --runs 1 --style none --export-csv <tmp>/scan.csv true",
+    "inclusive_profile": true,
+    "before": {
+     "total_ir": 89013499,
+     "top_functions": [
+      {
+       "ir": 87697089,
+       "pct": 98.52,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:write_export_set.25.isra.0"
+      },
+      {
+       "ir": 87695323,
+       "pct": 98.52,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_write_csv_export"
+      },
+      {
+       "ir": 87653254,
+       "pct": 98.47,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_csv"
+      },
+      {
+       "ir": 87379996,
+       "pct": 98.16,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_display_number"
+      },
+      {
+       "ir": 87326316,
+       "pct": 98.1,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_shortest_decimal.constprop.0"
+      },
+      {
+       "ir": 25501858,
+       "pct": 28.65,
+       "function": "???:_gfortran_st_write"
+      },
+      {
+       "ir": 20734973,
+       "pct": 23.29,
+       "function": "???:0x0000000000729140"
+      },
+      {
+       "ir": 20663796,
+       "pct": 23.21,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/metrics.f90:__metrics_mod_MOD_integer_to_text_default"
+      },
+      {
+       "ir": 20051688,
+       "pct": 22.53,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/metrics.f90:__metrics_mod_MOD_integer_to_text_int64"
+      },
+      {
+       "ir": 18228250,
+       "pct": 20.48,
+       "function": "???:_gfortran_transfer_real_write"
+      },
+      {
+       "ir": 16631662,
+       "pct": 18.68,
+       "function": "???:_gfortran_transfer_real"
+      },
+      {
+       "ir": 16364322,
+       "pct": 18.38,
+       "function": "???:0x000000000073a480"
+      }
+     ]
+    },
+    "after": {
+     "total_ir": 66727536,
+     "top_functions": [
+      {
+       "ir": 65388242,
+       "pct": 97.99,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:write_export_set.25.isra.0"
+      },
+      {
+       "ir": 65386476,
+       "pct": 97.99,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_write_csv_export"
+      },
+      {
+       "ir": 65344948,
+       "pct": 97.93,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_csv"
+      },
+      {
+       "ir": 65071384,
+       "pct": 97.52,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_display_number"
+      },
+      {
+       "ir": 65017704,
+       "pct": 97.44,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_shortest_decimal.constprop.0"
+      },
+      {
+       "ir": 18264338,
+       "pct": 27.37,
+       "function": "???:_gfortran_transfer_real_write"
+      },
+      {
+       "ir": 17864157,
+       "pct": 26.77,
+       "function": "???:0x0000000000729140"
+      },
+      {
+       "ir": 16709357,
+       "pct": 25.04,
+       "function": "???:_gfortran_transfer_real"
+      },
+      {
+       "ir": 16396102,
+       "pct": 24.57,
+       "function": "???:0x000000000073a480"
+      },
+      {
+       "ir": 16303445,
+       "pct": 24.43,
+       "function": "???:0x000000000071c900"
+      },
+      {
+       "ir": 15599890,
+       "pct": 23.38,
+       "function": "???:0x0000000000736760"
+      },
+      {
+       "ir": 14908773,
+       "pct": 22.34,
+       "function": "???:0x000000000071b640"
+      }
+     ]
+    }
+   },
+   "scan_dbg_precise5": {
+    "args": "--debug-mode -P n 1 5 --runs 1 --style none --export-csv <tmp>/scan.csv 'sleep 0.12345678901234567'",
+    "inclusive_profile": true,
+    "before": {
+     "total_ir": 18219497,
+     "top_functions": [
+      {
+       "ir": 17448010,
+       "pct": 95.77,
+       "function": "/tmp/hf-base-src/src/main.f90:write_export_set.25.isra.0"
+      },
+      {
+       "ir": 17447079,
+       "pct": 95.76,
+       "function": "/tmp/hf-base-src/src/export.f90:__export_mod_MOD_write_csv_export"
+      },
+      {
+       "ir": 17428953,
+       "pct": 95.66,
+       "function": "/tmp/hf-base-src/src/export.f90:__export_mod_MOD_format_csv"
+      },
+      {
+       "ir": 17335108,
+       "pct": 95.15,
+       "function": "/tmp/hf-base-src/src/export.f90:__export_mod_MOD_format_display_number"
+      },
+      {
+       "ir": 17320288,
+       "pct": 95.06,
+       "function": "/tmp/hf-base-src/src/export.f90:__export_mod_MOD_format_shortest_decimal.constprop.0"
+      },
+      {
+       "ir": 4994647,
+       "pct": 27.41,
+       "function": "???:_gfortran_st_write"
+      },
+      {
+       "ir": 4045238,
+       "pct": 22.2,
+       "function": "/tmp/hf-base-src/src/metrics.f90:__metrics_mod_MOD_integer_to_text_default"
+      },
+      {
+       "ir": 3944080,
+       "pct": 21.65,
+       "function": "/tmp/hf-base-src/src/metrics.f90:__metrics_mod_MOD_integer_to_text_int64"
+      },
+      {
+       "ir": 3933382,
+       "pct": 21.59,
+       "function": "???:0x0000000000729140"
+      },
+      {
+       "ir": 3667063,
+       "pct": 20.13,
+       "function": "???:_gfortran_transfer_real"
+      },
+      {
+       "ir": 3587113,
+       "pct": 19.69,
+       "function": "???:0x000000000071c900"
+      },
+      {
+       "ir": 3434482,
+       "pct": 18.85,
+       "function": "???:_gfortran_transfer_real_write"
+      }
+     ]
+    },
+    "after": {
+     "total_ir": 13810780,
+     "top_functions": [
+      {
+       "ir": 13038912,
+       "pct": 94.41,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/main.f90:write_export_set.25.isra.0"
+      },
+      {
+       "ir": 13037981,
+       "pct": 94.4,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_write_csv_export"
+      },
+      {
+       "ir": 13019843,
+       "pct": 94.27,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_csv"
+      },
+      {
+       "ir": 12925986,
+       "pct": 93.59,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_display_number"
+      },
+      {
+       "ir": 12911166,
+       "pct": 93.49,
+       "function": "/home/hakim/Projects/ai/vibe/hyperfart/src/export.f90:__export_mod_MOD_format_shortest_decimal.constprop.0"
+      },
+      {
+       "ir": 3667063,
+       "pct": 26.55,
+       "function": "???:_gfortran_transfer_real"
+      },
+      {
+       "ir": 3587113,
+       "pct": 25.97,
+       "function": "???:0x000000000071c900"
+      },
+      {
+       "ir": 3434482,
+       "pct": 24.87,
+       "function": "???:_gfortran_transfer_real_write"
+      },
+      {
+       "ir": 3359362,
+       "pct": 24.32,
+       "function": "???:0x0000000000729140"
+      },
+      {
+       "ir": 3312413,
+       "pct": 23.98,
+       "function": "???:0x000000000071b640"
+      },
+      {
+       "ir": 3068302,
+       "pct": 22.22,
+       "function": "???:0x000000000073a480"
+      },
+      {
+       "ir": 2912242,
+       "pct": 21.09,
+       "function": "???:0x0000000000736760"
+      }
+     ]
+    }
+   }
+  }
+ },
+ "perf_stat": {
+  "tool": "perf 7.3.9",
+  "command": "LC_ALL=C perf stat --no-inherit -x, -e task-clock:u,cycles:u,instructions:u -- <binary> <workload>",
+  "note": "Parent-only user-space CPU counters with --no-inherit. Wall time is not recorded here. Samples are consecutive runs.",
+  "samples_per_workload": 10,
+  "workloads": {
+   "version": {
+    "before": {
+     "args": [
+      "./bin/hyperfart",
+      "--version"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.00044,
+       "cycles": 557322.0,
+       "instructions": 379670.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00032,
+       "cycles": 449957.0,
+       "instructions": 379669.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00043,
+       "cycles": 437432.0,
+       "instructions": 379670.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00029,
+       "cycles": 413524.0,
+       "instructions": 379669.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00035,
+       "cycles": 444792.0,
+       "instructions": 379672.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005200000000000001,
+       "cycles": 638279.0,
+       "instructions": 379671.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00037,
+       "cycles": 461810.0,
+       "instructions": 379671.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00043,
+       "cycles": 441097.0,
+       "instructions": 379671.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00039000000000000005,
+       "cycles": 433311.0,
+       "instructions": 379673.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00041,
+       "cycles": 673975.0,
+       "instructions": 379670.0,
+       "exit": 0
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.000395,
+       "stdev": 6.637435917246626e-05,
+       "median": 0.0004,
+       "min": 0.00029,
+       "max": 0.0005200000000000001
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 495149.9,
+       "stdev": 93547.07667675494,
+       "median": 447374.5,
+       "min": 413524.0,
+       "max": 673975.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 379670.6,
+       "stdev": 1.2649110640673518,
+       "median": 379670.5,
+       "min": 379669.0,
+       "max": 379673.0
+      }
+     }
+    },
+    "after": {
+     "args": [
+      "./bin/hyperfart",
+      "--version"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.00051,
+       "cycles": 658597.0,
+       "instructions": 379671.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00042,
+       "cycles": 530582.0,
+       "instructions": 379673.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00042,
+       "cycles": 476474.0,
+       "instructions": 379669.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0004,
+       "cycles": 440993.0,
+       "instructions": 379674.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00032,
+       "cycles": 437508.0,
+       "instructions": 379670.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00033,
+       "cycles": 440385.0,
+       "instructions": 379670.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00031,
+       "cycles": 441186.0,
+       "instructions": 379671.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005,
+       "cycles": 596165.0,
+       "instructions": 379670.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00034,
+       "cycles": 437281.0,
+       "instructions": 379669.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0003,
+       "cycles": 437322.0,
+       "instructions": 379672.0,
+       "exit": 0
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.00038500000000000003,
+       "stdev": 7.720823214600314e-05,
+       "median": 0.00037,
+       "min": 0.0003,
+       "max": 0.00051
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 489649.3,
+       "stdev": 79638.34413431482,
+       "median": 441089.5,
+       "min": 437281.0,
+       "max": 658597.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 379670.9,
+       "stdev": 1.66332999331662,
+       "median": 379670.5,
+       "min": 379669.0,
+       "max": 379674.0
+      }
+     }
+    }
+   },
+   "help": {
+    "before": {
+     "args": [
+      "./bin/hyperfart",
+      "--help"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.00046,
+       "cycles": 561077.0,
+       "instructions": 598634.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00042,
+       "cycles": 711748.0,
+       "instructions": 598637.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00035999999999999997,
+       "cycles": 565525.0,
+       "instructions": 598636.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00044,
+       "cycles": 558141.0,
+       "instructions": 598635.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00046,
+       "cycles": 789553.0,
+       "instructions": 598637.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00035999999999999997,
+       "cycles": 570756.0,
+       "instructions": 598636.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00044,
+       "cycles": 556353.0,
+       "instructions": 598636.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00044,
+       "cycles": 568437.0,
+       "instructions": 598636.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00035,
+       "cycles": 571053.0,
+       "instructions": 598635.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00043,
+       "cycles": 546488.0,
+       "instructions": 598636.0,
+       "exit": 0
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.00041600000000000003,
+       "stdev": 4.273952113286563e-05,
+       "median": 0.000435,
+       "min": 0.00035,
+       "max": 0.00046
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 599913.1,
+       "stdev": 81874.93124604407,
+       "median": 566981.0,
+       "min": 546488.0,
+       "max": 789553.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 598635.8,
+       "stdev": 0.9189365834726815,
+       "median": 598636.0,
+       "min": 598634.0,
+       "max": 598637.0
+      }
+     }
+    },
+    "after": {
+     "args": [
+      "./bin/hyperfart",
+      "--help"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.00037,
+       "cycles": 563799.0,
+       "instructions": 598635.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00034,
+       "cycles": 564166.0,
+       "instructions": 598635.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00035,
+       "cycles": 565259.0,
+       "instructions": 598635.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00046,
+       "cycles": 749968.0,
+       "instructions": 598635.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00035999999999999997,
+       "cycles": 564639.0,
+       "instructions": 598634.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00033,
+       "cycles": 566959.0,
+       "instructions": 598636.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00035,
+       "cycles": 568992.0,
+       "instructions": 598636.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00035999999999999997,
+       "cycles": 562418.0,
+       "instructions": 598636.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005600000000000001,
+       "cycles": 761784.0,
+       "instructions": 598637.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00035999999999999997,
+       "cycles": 560423.0,
+       "instructions": 598636.0,
+       "exit": 0
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.000384,
+       "stdev": 7.136759301905408e-05,
+       "median": 0.00035999999999999997,
+       "min": 0.00033,
+       "max": 0.0005600000000000001
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 602840.7,
+       "stdev": 80738.01436477533,
+       "median": 564949.0,
+       "min": 560423.0,
+       "max": 761784.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 598635.5,
+       "stdev": 0.8498365855987975,
+       "median": 598635.5,
+       "min": 598634.0,
+       "max": 598637.0
+      }
+     }
+    }
+   },
+   "direct50": {
+    "before": {
+     "args": [
+      "./bin/hyperfart",
+      "--warmup",
+      "0",
+      "--runs",
+      "50",
+      "--style",
+      "none",
+      "true"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.00237,
+       "cycles": 2476510.0,
+       "instructions": 3552982.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00193,
+       "cycles": 2127928.0,
+       "instructions": 3643428.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0018000000000000002,
+       "cycles": 1992692.0,
+       "instructions": 3527529.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0025299999999999997,
+       "cycles": 2478771.0,
+       "instructions": 3637070.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00231,
+       "cycles": 2505240.0,
+       "instructions": 3570552.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0018700000000000001,
+       "cycles": 2000600.0,
+       "instructions": 3358006.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00223,
+       "cycles": 2408456.0,
+       "instructions": 3630370.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0024900000000000005,
+       "cycles": 2740643.0,
+       "instructions": 3537142.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00234,
+       "cycles": 2526712.0,
+       "instructions": 3565529.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00235,
+       "cycles": 2519176.0,
+       "instructions": 3591164.0,
+       "exit": 0
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.002222,
+       "stdev": 0.00026118533224087786,
+       "median": 0.002325,
+       "min": 0.0018000000000000002,
+       "max": 0.0025299999999999997
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 2377672.8,
+       "stdev": 250324.3267122785,
+       "median": 2477640.5,
+       "min": 1992692.0,
+       "max": 2740643.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 3561377.2,
+       "stdev": 82579.10550334954,
+       "median": 3568040.5,
+       "min": 3358006.0,
+       "max": 3643428.0
+      }
+     }
+    },
+    "after": {
+     "args": [
+      "./bin/hyperfart",
+      "--warmup",
+      "0",
+      "--runs",
+      "50",
+      "--style",
+      "none",
+      "true"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.00192,
+       "cycles": 2073645.0,
+       "instructions": 3601669.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00256,
+       "cycles": 2553403.0,
+       "instructions": 3649330.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00236,
+       "cycles": 2454775.0,
+       "instructions": 3557103.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0019,
+       "cycles": 2048506.0,
+       "instructions": 3547007.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0022400000000000002,
+       "cycles": 2297829.0,
+       "instructions": 3419733.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00242,
+       "cycles": 2520612.0,
+       "instructions": 3777794.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00232,
+       "cycles": 2377132.0,
+       "instructions": 3341637.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00188,
+       "cycles": 2050934.0,
+       "instructions": 3551664.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00184,
+       "cycles": 2090244.0,
+       "instructions": 3768126.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00182,
+       "cycles": 2059829.0,
+       "instructions": 3550853.0,
+       "exit": 0
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.002126,
+       "stdev": 0.00028080044317787124,
+       "median": 0.0020800000000000003,
+       "min": 0.00182,
+       "max": 0.00256
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 2252690.9,
+       "stdev": 210451.885239807,
+       "median": 2194036.5,
+       "min": 2048506.0,
+       "max": 2553403.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 3576491.6,
+       "stdev": 135578.8750704835,
+       "median": 3554383.5,
+       "min": 3341637.0,
+       "max": 3777794.0
+      }
+     }
+    }
+   },
+   "shell1": {
+    "before": {
+     "args": [
+      "./bin/hyperfart",
+      "-S",
+      "--warmup",
+      "0",
+      "--runs",
+      "1",
+      "--style",
+      "none",
+      "true"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.00134,
+       "cycles": 1477855.0,
+       "instructions": 2689395.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00157,
+       "cycles": 1779289.0,
+       "instructions": 2459170.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00159,
+       "cycles": 1802832.0,
+       "instructions": 2716955.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00165,
+       "cycles": 1729952.0,
+       "instructions": 2424359.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00118,
+       "cycles": 1400650.0,
+       "instructions": 2613244.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00175,
+       "cycles": 1821940.0,
+       "instructions": 2567967.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00125,
+       "cycles": 1488147.0,
+       "instructions": 2756965.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00118,
+       "cycles": 1450405.0,
+       "instructions": 2617976.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0017800000000000001,
+       "cycles": 1958711.0,
+       "instructions": 2803540.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00172,
+       "cycles": 1947284.0,
+       "instructions": 2733283.0,
+       "exit": 0
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.001501,
+       "stdev": 0.00023983559183555535,
+       "median": 0.00158,
+       "min": 0.00118,
+       "max": 0.0017800000000000001
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 1685706.5,
+       "stdev": 212080.5794352965,
+       "median": 1754620.5,
+       "min": 1400650.0,
+       "max": 1958711.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 2638285.4,
+       "stdev": 126073.44570809156,
+       "median": 2653685.5,
+       "min": 2424359.0,
+       "max": 2803540.0
+      }
+     }
+    },
+    "after": {
+     "args": [
+      "./bin/hyperfart",
+      "-S",
+      "--warmup",
+      "0",
+      "--runs",
+      "1",
+      "--style",
+      "none",
+      "true"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.00121,
+       "cycles": 1477323.0,
+       "instructions": 2600073.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00143,
+       "cycles": 1715558.0,
+       "instructions": 2711654.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0016200000000000001,
+       "cycles": 1855491.0,
+       "instructions": 2764258.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00164,
+       "cycles": 1931043.0,
+       "instructions": 2632709.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0016200000000000001,
+       "cycles": 1895595.0,
+       "instructions": 2556795.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00174,
+       "cycles": 1960310.0,
+       "instructions": 2538885.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00157,
+       "cycles": 1818392.0,
+       "instructions": 2514103.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00159,
+       "cycles": 1874912.0,
+       "instructions": 2672598.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0018700000000000001,
+       "cycles": 2209060.0,
+       "instructions": 2449830.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0016,
+       "cycles": 1859800.0,
+       "instructions": 2574856.0,
+       "exit": 0
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.0015890000000000001,
+       "stdev": 0.0001750206337042071,
+       "median": 0.00161,
+       "min": 0.00121,
+       "max": 0.0018700000000000001
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 1859748.4,
+       "stdev": 184841.55398923575,
+       "median": 1867356.0,
+       "min": 1477323.0,
+       "max": 2209060.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 2601576.1,
+       "stdev": 95409.10652838356,
+       "median": 2587464.5,
+       "min": 2449830.0,
+       "max": 2764258.0
+      }
+     }
+    }
+   },
+   "shell20": {
+    "before": {
+     "args": [
+      "./bin/hyperfart",
+      "-S",
+      "--warmup",
+      "0",
+      "--runs",
+      "20",
+      "--style",
+      "none",
+      "true"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.00166,
+       "cycles": 2045287.0,
+       "instructions": 3743143.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00216,
+       "cycles": 2502088.0,
+       "instructions": 3837758.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00157,
+       "cycles": 2014200.0,
+       "instructions": 3715205.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00216,
+       "cycles": 2558187.0,
+       "instructions": 4117908.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00168,
+       "cycles": 2137631.0,
+       "instructions": 3535250.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0017,
+       "cycles": 2216786.0,
+       "instructions": 3916118.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0017,
+       "cycles": 2188374.0,
+       "instructions": 3762889.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00157,
+       "cycles": 2002396.0,
+       "instructions": 3676080.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00214,
+       "cycles": 2399611.0,
+       "instructions": 3796390.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0016200000000000001,
+       "cycles": 2085527.0,
+       "instructions": 3949506.0,
+       "exit": 0
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.001796,
+       "stdev": 0.00025096259128049784,
+       "median": 0.00169,
+       "min": 0.00157,
+       "max": 0.00216
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 2215008.7,
+       "stdev": 203323.22762430925,
+       "median": 2163002.5,
+       "min": 2002396.0,
+       "max": 2558187.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 3805024.7,
+       "stdev": 161704.81291610753,
+       "median": 3779639.5,
+       "min": 3535250.0,
+       "max": 4117908.0
+      }
+     }
+    },
+    "after": {
+     "args": [
+      "./bin/hyperfart",
+      "-S",
+      "--warmup",
+      "0",
+      "--runs",
+      "20",
+      "--style",
+      "none",
+      "true"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.00207,
+       "cycles": 2566749.0,
+       "instructions": 4011348.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00213,
+       "cycles": 2649337.0,
+       "instructions": 3654865.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00214,
+       "cycles": 2560163.0,
+       "instructions": 4013467.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0021000000000000003,
+       "cycles": 2476722.0,
+       "instructions": 3976630.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00206,
+       "cycles": 2401127.0,
+       "instructions": 3569594.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00229,
+       "cycles": 2773126.0,
+       "instructions": 3979825.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0020099999999999996,
+       "cycles": 2386463.0,
+       "instructions": 3649585.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00226,
+       "cycles": 2554941.0,
+       "instructions": 3864539.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00206,
+       "cycles": 2486248.0,
+       "instructions": 3700326.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00223,
+       "cycles": 2532029.0,
+       "instructions": 3572500.0,
+       "exit": 0
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.002135,
+       "stdev": 9.489760563657841e-05,
+       "median": 0.002115,
+       "min": 0.0020099999999999996,
+       "max": 0.00229
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 2538690.5,
+       "stdev": 114234.9881800668,
+       "median": 2543485.0,
+       "min": 2386463.0,
+       "max": 2773126.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 3799267.9,
+       "stdev": 187497.6056430529,
+       "median": 3782432.5,
+       "min": 3569594.0,
+       "max": 4013467.0
+      }
+     }
+    }
+   },
+   "exports_dbg10": {
+    "before": {
+     "args": [
+      "./bin/hyperfart",
+      "--debug-mode",
+      "--runs",
+      "10",
+      "--style",
+      "none",
+      "--export-json",
+      "<tmp>/e.json",
+      "--export-csv",
+      "<tmp>/e.csv",
+      "--export-markdown",
+      "<tmp>/e.md",
+      "--export-asciidoc",
+      "<tmp>/e.adoc",
+      "--export-orgmode",
+      "<tmp>/e.org",
+      "sleep 0.001"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.00054,
+       "cycles": 1368270.0,
+       "instructions": 2249796.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00051,
+       "cycles": 1339468.0,
+       "instructions": 2249824.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00079,
+       "cycles": 1728399.0,
+       "instructions": 2249798.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00057,
+       "cycles": 1470268.0,
+       "instructions": 2249794.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005300000000000001,
+       "cycles": 1310599.0,
+       "instructions": 2249868.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00049,
+       "cycles": 1305706.0,
+       "instructions": 2249793.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00061,
+       "cycles": 1448030.0,
+       "instructions": 2249821.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0007,
+       "cycles": 1416092.0,
+       "instructions": 2249974.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005300000000000001,
+       "cycles": 1303566.0,
+       "instructions": 2249796.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00073,
+       "cycles": 1412963.0,
+       "instructions": 2249797.0,
+       "exit": 0
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.0006000000000000001,
+       "stdev": 0.00010413666234542205,
+       "median": 0.0005549999999999999,
+       "min": 0.00049,
+       "max": 0.00079
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 1410336.1,
+       "stdev": 127062.25405196725,
+       "median": 1390616.5,
+       "min": 1303566.0,
+       "max": 1728399.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 2249826.1,
+       "stdev": 56.994054270794095,
+       "median": 2249797.5,
+       "min": 2249793.0,
+       "max": 2249974.0
+      }
+     }
+    },
+    "after": {
+     "args": [
+      "./bin/hyperfart",
+      "--debug-mode",
+      "--runs",
+      "10",
+      "--style",
+      "none",
+      "--export-json",
+      "<tmp>/e.json",
+      "--export-csv",
+      "<tmp>/e.csv",
+      "--export-markdown",
+      "<tmp>/e.md",
+      "--export-asciidoc",
+      "<tmp>/e.adoc",
+      "--export-orgmode",
+      "<tmp>/e.org",
+      "sleep 0.001"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.00066,
+       "cycles": 1389015.0,
+       "instructions": 1933394.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00063,
+       "cycles": 1446107.0,
+       "instructions": 1933465.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00054,
+       "cycles": 1249099.0,
+       "instructions": 1933561.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00049,
+       "cycles": 1198274.0,
+       "instructions": 1933392.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00068,
+       "cycles": 1424951.0,
+       "instructions": 1933391.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00061,
+       "cycles": 1245689.0,
+       "instructions": 1933393.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005,
+       "cycles": 1203962.0,
+       "instructions": 1933392.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00076,
+       "cycles": 1373739.0,
+       "instructions": 1933394.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00074,
+       "cycles": 1333239.0,
+       "instructions": 1933391.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005,
+       "cycles": 1193625.0,
+       "instructions": 1933393.0,
+       "exit": 0
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.000611,
+       "stdev": 0.00010038260141412289,
+       "median": 0.00062,
+       "min": 0.00049,
+       "max": 0.00076
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 1305770.0,
+       "stdev": 98613.01130288144,
+       "median": 1291169.0,
+       "min": 1193625.0,
+       "max": 1446107.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 1933416.6,
+       "stdev": 55.62813037383954,
+       "median": 1933393.0,
+       "min": 1933391.0,
+       "max": 1933561.0
+      }
+     }
+    }
+   },
+   "scan_real5": {
+    "before": {
+     "args": [
+      "./bin/hyperfart",
+      "-P",
+      "n",
+      "1",
+      "5",
+      "--runs",
+      "1",
+      "--style",
+      "none",
+      "--export-csv",
+      "<tmp>/scan.csv",
+      "true"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.00217,
+       "cycles": 8507189.0,
+       "instructions": 23108450.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00202,
+       "cycles": 8135774.0,
+       "instructions": 21784361.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00199,
+       "cycles": 8548261.0,
+       "instructions": 23355673.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00197,
+       "cycles": 8509701.0,
+       "instructions": 23404835.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00214,
+       "cycles": 8863085.0,
+       "instructions": 23130699.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0019399999999999999,
+       "cycles": 8317689.0,
+       "instructions": 22723442.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00237,
+       "cycles": 8534978.0,
+       "instructions": 22410891.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00204,
+       "cycles": 8524314.0,
+       "instructions": 22962746.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00214,
+       "cycles": 8812265.0,
+       "instructions": 23255611.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00204,
+       "cycles": 8375247.0,
+       "instructions": 22370517.0,
+       "exit": 0
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.002082,
+       "stdev": 0.0001273490391710035,
+       "median": 0.00204,
+       "min": 0.0019399999999999999,
+       "max": 0.00237
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 8512850.3,
+       "stdev": 214330.8922821336,
+       "median": 8517007.5,
+       "min": 8135774.0,
+       "max": 8863085.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 22850722.5,
+       "stdev": 522885.81522636896,
+       "median": 23035598.0,
+       "min": 21784361.0,
+       "max": 23404835.0
+      }
+     }
+    },
+    "after": {
+     "args": [
+      "./bin/hyperfart",
+      "-P",
+      "n",
+      "1",
+      "5",
+      "--runs",
+      "1",
+      "--style",
+      "none",
+      "--export-csv",
+      "<tmp>/scan.csv",
+      "true"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.00164,
+       "cycles": 6481256.0,
+       "instructions": 17474531.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00166,
+       "cycles": 6634340.0,
+       "instructions": 18040850.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00166,
+       "cycles": 6646528.0,
+       "instructions": 17777228.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00157,
+       "cycles": 6301832.0,
+       "instructions": 17041443.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00189,
+       "cycles": 6749479.0,
+       "instructions": 17104659.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00175,
+       "cycles": 6905183.0,
+       "instructions": 18069802.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00168,
+       "cycles": 6765902.0,
+       "instructions": 17995219.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00175,
+       "cycles": 6685143.0,
+       "instructions": 17573720.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00186,
+       "cycles": 6680352.0,
+       "instructions": 17763795.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0017900000000000001,
+       "cycles": 6775396.0,
+       "instructions": 17599385.0,
+       "exit": 0
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.001725,
+       "stdev": 0.00010146154170149618,
+       "median": 0.001715,
+       "min": 0.00157,
+       "max": 0.00189
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 6662541.1,
+       "stdev": 168228.72391641221,
+       "median": 6682747.5,
+       "min": 6301832.0,
+       "max": 6905183.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 17644063.2,
+       "stdev": 362685.3127632518,
+       "median": 17681590.0,
+       "min": 17041443.0,
+       "max": 18069802.0
+      }
+     }
+    }
+   },
+   "scan_dbg5": {
+    "before": {
+     "args": [
+      "./bin/hyperfart",
+      "--debug-mode",
+      "-P",
+      "n",
+      "1",
+      "5",
+      "--runs",
+      "1",
+      "--style",
+      "none",
+      "--export-csv",
+      "<tmp>/scandbg.csv",
+      "sleep 0.001"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.0005300000000000001,
+       "cycles": 1144980.0,
+       "instructions": 1733013.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00051,
+       "cycles": 1107166.0,
+       "instructions": 1733003.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00058,
+       "cycles": 1081616.0,
+       "instructions": 1733002.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00058,
+       "cycles": 1047769.0,
+       "instructions": 1733002.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00057,
+       "cycles": 1060640.0,
+       "instructions": 1733001.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00055,
+       "cycles": 1146638.0,
+       "instructions": 1733002.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00055,
+       "cycles": 1099227.0,
+       "instructions": 1733004.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005300000000000001,
+       "cycles": 1055376.0,
+       "instructions": 1733002.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00055,
+       "cycles": 1059786.0,
+       "instructions": 1733002.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0006500000000000001,
+       "cycles": 1232357.0,
+       "instructions": 1733004.0,
+       "exit": 0
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.0005600000000000001,
+       "stdev": 3.8873012632302e-05,
+       "median": 0.00055,
+       "min": 0.00051,
+       "max": 0.0006500000000000001
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 1103555.5,
+       "stdev": 57605.88103127049,
+       "median": 1090421.5,
+       "min": 1047769.0,
+       "max": 1232357.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 1733003.5,
+       "stdev": 3.4721111093332766,
+       "median": 1733002.0,
+       "min": 1733001.0,
+       "max": 1733013.0
+      }
+     }
+    },
+    "after": {
+     "args": [
+      "./bin/hyperfart",
+      "--debug-mode",
+      "-P",
+      "n",
+      "1",
+      "5",
+      "--runs",
+      "1",
+      "--style",
+      "none",
+      "--export-csv",
+      "<tmp>/scandbg.csv",
+      "sleep 0.001"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.0006,
+       "cycles": 1244896.0,
+       "instructions": 1507766.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00049,
+       "cycles": 975726.0,
+       "instructions": 1507766.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00066,
+       "cycles": 1167329.0,
+       "instructions": 1507767.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005,
+       "cycles": 998681.0,
+       "instructions": 1507765.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00057,
+       "cycles": 1182121.0,
+       "instructions": 1507765.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00067,
+       "cycles": 1157642.0,
+       "instructions": 1507765.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005600000000000001,
+       "cycles": 1206358.0,
+       "instructions": 1507795.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00054,
+       "cycles": 1169001.0,
+       "instructions": 1507769.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00057,
+       "cycles": 979530.0,
+       "instructions": 1507766.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00058,
+       "cycles": 1201316.0,
+       "instructions": 1507768.0,
+       "exit": 0
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.000574,
+       "stdev": 5.89161362540952e-05,
+       "median": 0.00057,
+       "min": 0.00049,
+       "max": 0.00067
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 1128260.0,
+       "stdev": 102289.84397289889,
+       "median": 1168165.0,
+       "min": 975726.0,
+       "max": 1244896.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 1507769.2,
+       "stdev": 9.162726425881958,
+       "median": 1507766.0,
+       "min": 1507765.0,
+       "max": 1507795.0
+      }
+     }
+    }
+   },
+   "report_dbg50_1cmd": {
+    "before": {
+     "args": [
+      "./bin/hyperfart",
+      "--debug-mode",
+      "--runs",
+      "50",
+      "--style",
+      "full",
+      "sleep 0.001"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.00044,
+       "cycles": 1043960.0,
+       "instructions": 1774101.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00044,
+       "cycles": 1045250.0,
+       "instructions": 1774100.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00043,
+       "cycles": 1014277.0,
+       "instructions": 1774200.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00046,
+       "cycles": 1071574.0,
+       "instructions": 1774105.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00055,
+       "cycles": 1245464.0,
+       "instructions": 1774101.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00049,
+       "cycles": 1070903.0,
+       "instructions": 1774102.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00048,
+       "cycles": 1040295.0,
+       "instructions": 1774101.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00044,
+       "cycles": 1040851.0,
+       "instructions": 1774101.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005300000000000001,
+       "cycles": 1214908.0,
+       "instructions": 1774104.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005200000000000001,
+       "cycles": 1175926.0,
+       "instructions": 1774102.0,
+       "exit": 0
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.000478,
+       "stdev": 4.3153472887152706e-05,
+       "median": 0.00047000000000000004,
+       "min": 0.00043,
+       "max": 0.00055
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 1096340.8,
+       "stdev": 83132.37417890952,
+       "median": 1058076.5,
+       "min": 1014277.0,
+       "max": 1245464.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 1774111.7,
+       "stdev": 31.062839535367658,
+       "median": 1774101.5,
+       "min": 1774100.0,
+       "max": 1774200.0
+      }
+     }
+    },
+    "after": {
+     "args": [
+      "./bin/hyperfart",
+      "--debug-mode",
+      "--runs",
+      "50",
+      "--style",
+      "full",
+      "sleep 0.001"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.00049,
+       "cycles": 1088974.0,
+       "instructions": 1774102.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00045000000000000004,
+       "cycles": 1103859.0,
+       "instructions": 1774100.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005300000000000001,
+       "cycles": 1210693.0,
+       "instructions": 1774101.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00046,
+       "cycles": 1046314.0,
+       "instructions": 1774099.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00066,
+       "cycles": 1200095.0,
+       "instructions": 1774103.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00049,
+       "cycles": 1055183.0,
+       "instructions": 1774138.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00055,
+       "cycles": 1243981.0,
+       "instructions": 1774100.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00068,
+       "cycles": 1183247.0,
+       "instructions": 1774100.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00054,
+       "cycles": 1236168.0,
+       "instructions": 1774100.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005200000000000001,
+       "cycles": 1220795.0,
+       "instructions": 1774101.0,
+       "exit": 0
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.000537,
+       "stdev": 7.746683878351505e-05,
+       "median": 0.0005250000000000001,
+       "min": 0.00045000000000000004,
+       "max": 0.00068
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 1158930.9,
+       "stdev": 77002.45435258685,
+       "median": 1191671.0,
+       "min": 1046314.0,
+       "max": 1243981.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 1774104.4,
+       "stdev": 11.862171433220443,
+       "median": 1774100.5,
+       "min": 1774099.0,
+       "max": 1774138.0
+      }
+     }
+    }
+   },
+   "report_dbg50_2cmd": {
+    "before": {
+     "args": [
+      "./bin/hyperfart",
+      "--debug-mode",
+      "--runs",
+      "50",
+      "--style",
+      "full",
+      "sleep 0.001",
+      "sleep 0.002"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.0005300000000000001,
+       "cycles": 1504759.0,
+       "instructions": 3139945.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0006,
+       "cycles": 1524779.0,
+       "instructions": 3141710.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00061,
+       "cycles": 1588161.0,
+       "instructions": 3139946.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00059,
+       "cycles": 1506043.0,
+       "instructions": 3139946.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005300000000000001,
+       "cycles": 1523803.0,
+       "instructions": 3139947.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00054,
+       "cycles": 1505001.0,
+       "instructions": 3139946.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00055,
+       "cycles": 1602912.0,
+       "instructions": 3139947.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0007,
+       "cycles": 1600036.0,
+       "instructions": 3139948.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005200000000000001,
+       "cycles": 1493734.0,
+       "instructions": 3139944.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005300000000000001,
+       "cycles": 1492395.0,
+       "instructions": 3139944.0,
+       "exit": 0
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.00057,
+       "stdev": 5.617433182117569e-05,
+       "median": 0.000545,
+       "min": 0.0005200000000000001,
+       "max": 0.0007
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 1534162.3,
+       "stdev": 44797.90658563808,
+       "median": 1514923.0,
+       "min": 1492395.0,
+       "max": 1602912.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 3140122.3,
+       "stdev": 557.8623984062339,
+       "median": 3139946.0,
+       "min": 3139944.0,
+       "max": 3141710.0
+      }
+     }
+    },
+    "after": {
+     "args": [
+      "./bin/hyperfart",
+      "--debug-mode",
+      "--runs",
+      "50",
+      "--style",
+      "full",
+      "sleep 0.001",
+      "sleep 0.002"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.00071,
+       "cycles": 1531382.0,
+       "instructions": 3139945.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0007,
+       "cycles": 1794041.0,
+       "instructions": 3139947.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00058,
+       "cycles": 1528092.0,
+       "instructions": 3139947.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00066,
+       "cycles": 1759108.0,
+       "instructions": 3140017.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00058,
+       "cycles": 1552766.0,
+       "instructions": 3139946.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00055,
+       "cycles": 1513625.0,
+       "instructions": 3139946.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00054,
+       "cycles": 1526986.0,
+       "instructions": 3140142.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0005600000000000001,
+       "cycles": 1501926.0,
+       "instructions": 3139947.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.00064,
+       "cycles": 1740796.0,
+       "instructions": 3139945.0,
+       "exit": 0
+      },
+      {
+       "task_clock_s": 0.0006500000000000001,
+       "cycles": 1764946.0,
+       "instructions": 3139946.0,
+       "exit": 0
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.000617,
+       "stdev": 6.272515001532036e-05,
+       "median": 0.0006100000000000001,
+       "min": 0.00054,
+       "max": 0.00071
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 1621366.8,
+       "stdev": 124700.97384258428,
+       "median": 1542074.0,
+       "min": 1501926.0,
+       "max": 1794041.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 3139972.8,
+       "stdev": 63.49068173099629,
+       "median": 3139946.5,
+       "min": 3139945.0,
+       "max": 3140142.0
+      }
+     }
+    }
+   },
+   "scan_dbg10_cmds": {
+    "before": {
+     "args": [
+      "./bin/hyperfart",
+      "--debug-mode",
+      "-P",
+      "n",
+      "1",
+      "10",
+      "--runs",
+      "1",
+      "--style",
+      "none",
+      "--export-csv",
+      "<tmp>/p.csv",
+      "true"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.0005200000000000001,
+       "cycles": 632423.0,
+       "instructions": 544398.0,
+       "exit": 1
+      },
+      {
+       "task_clock_s": 0.00039000000000000005,
+       "cycles": 594350.0,
+       "instructions": 544399.0,
+       "exit": 1
+      },
+      {
+       "task_clock_s": 0.00042,
+       "cycles": 591776.0,
+       "instructions": 544398.0,
+       "exit": 1
+      },
+      {
+       "task_clock_s": 0.00037,
+       "cycles": 579363.0,
+       "instructions": 544402.0,
+       "exit": 1
+      },
+      {
+       "task_clock_s": 0.00044,
+       "cycles": 577984.0,
+       "instructions": 544399.0,
+       "exit": 1
+      },
+      {
+       "task_clock_s": 0.0005200000000000001,
+       "cycles": 584283.0,
+       "instructions": 544400.0,
+       "exit": 1
+      },
+      {
+       "task_clock_s": 0.00038,
+       "cycles": 568403.0,
+       "instructions": 544397.0,
+       "exit": 1
+      },
+      {
+       "task_clock_s": 0.0004,
+       "cycles": 577202.0,
+       "instructions": 544477.0,
+       "exit": 1
+      },
+      {
+       "task_clock_s": 0.00043,
+       "cycles": 585902.0,
+       "instructions": 544399.0,
+       "exit": 1
+      },
+      {
+       "task_clock_s": 0.00038,
+       "cycles": 572582.0,
+       "instructions": 544398.0,
+       "exit": 1
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.00042500000000000003,
+       "stdev": 5.502524673073061e-05,
+       "median": 0.00041,
+       "min": 0.00037,
+       "max": 0.0005200000000000001
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 586426.8,
+       "stdev": 18057.696658827288,
+       "median": 581823.0,
+       "min": 568403.0,
+       "max": 632423.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 544406.7,
+       "stdev": 24.738858322709863,
+       "median": 544399.0,
+       "min": 544397.0,
+       "max": 544477.0
+      }
+     }
+    },
+    "after": {
+     "args": [
+      "./bin/hyperfart",
+      "--debug-mode",
+      "-P",
+      "n",
+      "1",
+      "10",
+      "--runs",
+      "1",
+      "--style",
+      "none",
+      "--export-csv",
+      "<tmp>/p.csv",
+      "true"
+     ],
+     "samples": [
+      {
+       "task_clock_s": 0.0004,
+       "cycles": 600232.0,
+       "instructions": 544401.0,
+       "exit": 1
+      },
+      {
+       "task_clock_s": 0.00038,
+       "cycles": 578215.0,
+       "instructions": 544398.0,
+       "exit": 1
+      },
+      {
+       "task_clock_s": 0.00039000000000000005,
+       "cycles": 581406.0,
+       "instructions": 544398.0,
+       "exit": 1
+      },
+      {
+       "task_clock_s": 0.00047,
+       "cycles": 824598.0,
+       "instructions": 544417.0,
+       "exit": 1
+      },
+      {
+       "task_clock_s": 0.00039000000000000005,
+       "cycles": 593124.0,
+       "instructions": 544399.0,
+       "exit": 1
+      },
+      {
+       "task_clock_s": 0.00048,
+       "cycles": 751199.0,
+       "instructions": 544398.0,
+       "exit": 1
+      },
+      {
+       "task_clock_s": 0.0004,
+       "cycles": 569194.0,
+       "instructions": 544398.0,
+       "exit": 1
+      },
+      {
+       "task_clock_s": 0.00037,
+       "cycles": 567135.0,
+       "instructions": 544397.0,
+       "exit": 1
+      },
+      {
+       "task_clock_s": 0.00046,
+       "cycles": 722495.0,
+       "instructions": 544398.0,
+       "exit": 1
+      },
+      {
+       "task_clock_s": 0.00038,
+       "cycles": 567439.0,
+       "instructions": 544400.0,
+       "exit": 1
+      }
+     ],
+     "summary": {
+      "task_clock_s": {
+       "n": 10,
+       "mean": 0.00041200000000000004,
+       "stdev": 4.1311822359545774e-05,
+       "median": 0.00039500000000000006,
+       "min": 0.00037,
+       "max": 0.00048
+      },
+      "cycles": {
+       "n": 10,
+       "mean": 635503.7,
+       "stdev": 94081.6961393424,
+       "median": 587265.0,
+       "min": 567135.0,
+       "max": 824598.0
+      },
+      "instructions": {
+       "n": 10,
+       "mean": 544400.4,
+       "stdev": 5.94792213951879,
+       "median": 544398.0,
+       "min": 544397.0,
+       "max": 544417.0
+      }
+     }
+    }
+   }
+  }
+ },
+ "end_to_end": {
+  "method": "os.posix_spawn plus os.wait4, Python time.monotonic_ns wall, rusage ru_utime + ru_stime CPU; alternating baseline/after order; external measurements include Python spawn/exec/wait overhead and, for scan_real5, child true CPU and wall time.",
+  "samples_per_tool": 50,
+  "workloads": {
+   "scan_real5": {
+    "baseline": [
+     {
+      "wall_s": 0.009028788,
+      "cpu_s": 0.0033489999999999995,
+      "user_s": 0.0007109999999999999,
+      "system_s": 0.0026379999999999997
+     },
+     {
+      "wall_s": 0.003291202,
+      "cpu_s": 0.003243,
+      "user_s": 0.003243,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.003004712,
+      "cpu_s": 0.0029609999999999997,
+      "user_s": 0.0029609999999999997,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002931003,
+      "cpu_s": 0.0028879999999999995,
+      "user_s": 0.0027029999999999997,
+      "system_s": 0.000185
+     },
+     {
+      "wall_s": 0.002819784,
+      "cpu_s": 0.002774,
+      "user_s": 0.0026,
+      "system_s": 0.000174
+     },
+     {
+      "wall_s": 0.002744494,
+      "cpu_s": 0.002705,
+      "user_s": 0.002705,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002748185,
+      "cpu_s": 0.002711,
+      "user_s": 0.002548,
+      "system_s": 0.000163
+     },
+     {
+      "wall_s": 0.002774624,
+      "cpu_s": 0.0027329999999999998,
+      "user_s": 0.00258,
+      "system_s": 0.000153
+     },
+     {
+      "wall_s": 0.002806445,
+      "cpu_s": 0.00276,
+      "user_s": 0.00276,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002868143,
+      "cpu_s": 0.0028179999999999998,
+      "user_s": 0.000712,
+      "system_s": 0.002106
+     },
+     {
+      "wall_s": 0.003395611,
+      "cpu_s": 0.0033,
+      "user_s": 0.002245,
+      "system_s": 0.001055
+     },
+     {
+      "wall_s": 0.002854304,
+      "cpu_s": 0.002799,
+      "user_s": 0.002799,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002792944,
+      "cpu_s": 0.0027199999999999998,
+      "user_s": 0.0027199999999999998,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002751434,
+      "cpu_s": 0.0026839999999999998,
+      "user_s": 0.002532,
+      "system_s": 0.00015199999999999998
+     },
+     {
+      "wall_s": 0.002867844,
+      "cpu_s": 0.002807,
+      "user_s": 0.002807,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002797124,
+      "cpu_s": 0.0027519999999999997,
+      "user_s": 0.0027519999999999997,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002968033,
+      "cpu_s": 0.0029349999999999997,
+      "user_s": 0.0022329999999999997,
+      "system_s": 0.0007019999999999999
+     },
+     {
+      "wall_s": 0.002828744,
+      "cpu_s": 0.002789,
+      "user_s": 0.002789,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002746474,
+      "cpu_s": 0.002699,
+      "user_s": 0.000488,
+      "system_s": 0.002211
+     },
+     {
+      "wall_s": 0.002793844,
+      "cpu_s": 0.00275,
+      "user_s": 0.002593,
+      "system_s": 0.000157
+     },
+     {
+      "wall_s": 0.002942463,
+      "cpu_s": 0.002898,
+      "user_s": 0.002734,
+      "system_s": 0.000164
+     },
+     {
+      "wall_s": 0.002732275,
+      "cpu_s": 0.002688,
+      "user_s": 0.0025369999999999998,
+      "system_s": 0.00015099999999999998
+     },
+     {
+      "wall_s": 0.003149072,
+      "cpu_s": 0.003107,
+      "user_s": 0.003107,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002886614,
+      "cpu_s": 0.002828,
+      "user_s": 0.002678,
+      "system_s": 0.00015
+     },
+     {
+      "wall_s": 0.002785914,
+      "cpu_s": 0.0027389999999999997,
+      "user_s": 0.002547,
+      "system_s": 0.000192
+     },
+     {
+      "wall_s": 0.002750014,
+      "cpu_s": 0.0026999999999999997,
+      "user_s": 0.0026999999999999997,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.003085423,
+      "cpu_s": 0.003035,
+      "user_s": 0.003035,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002768274,
+      "cpu_s": 0.0027249999999999996,
+      "user_s": 0.0025789999999999997,
+      "system_s": 0.000146
+     },
+     {
+      "wall_s": 0.002870254,
+      "cpu_s": 0.002822,
+      "user_s": 0.002822,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002812494,
+      "cpu_s": 0.002753,
+      "user_s": 0.0017779999999999998,
+      "system_s": 0.000975
+     },
+     {
+      "wall_s": 0.002749674,
+      "cpu_s": 0.002712,
+      "user_s": 0.002712,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002719154,
+      "cpu_s": 0.00268,
+      "user_s": 0.00268,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002722415,
+      "cpu_s": 0.0026839999999999998,
+      "user_s": 0.0026839999999999998,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002608135,
+      "cpu_s": 0.002568,
+      "user_s": 0.002568,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002850764,
+      "cpu_s": 0.002797,
+      "user_s": 0.002797,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002674045,
+      "cpu_s": 0.002624,
+      "user_s": 0.002476,
+      "system_s": 0.000148
+     },
+     {
+      "wall_s": 0.002695284,
+      "cpu_s": 0.002651,
+      "user_s": 0.0025,
+      "system_s": 0.00015099999999999998
+     },
+     {
+      "wall_s": 0.002697605,
+      "cpu_s": 0.002632,
+      "user_s": 0.002446,
+      "system_s": 0.000186
+     },
+     {
+      "wall_s": 0.002837634,
+      "cpu_s": 0.0027879999999999997,
+      "user_s": 0.0016339999999999998,
+      "system_s": 0.0011539999999999999
+     },
+     {
+      "wall_s": 0.002756674,
+      "cpu_s": 0.002708,
+      "user_s": 0.002708,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002943693,
+      "cpu_s": 0.002888,
+      "user_s": 0.001834,
+      "system_s": 0.001054
+     },
+     {
+      "wall_s": 0.002696904,
+      "cpu_s": 0.0026550000000000002,
+      "user_s": 0.00046499999999999997,
+      "system_s": 0.00219
+     },
+     {
+      "wall_s": 0.002849744,
+      "cpu_s": 0.002812,
+      "user_s": 0.002812,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002761435,
+      "cpu_s": 0.002717,
+      "user_s": 0.002558,
+      "system_s": 0.000159
+     },
+     {
+      "wall_s": 0.002773114,
+      "cpu_s": 0.0027329999999999998,
+      "user_s": 0.0027329999999999998,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002724525,
+      "cpu_s": 0.002681,
+      "user_s": 0.001934,
+      "system_s": 0.0007469999999999999
+     },
+     {
+      "wall_s": 0.002795394,
+      "cpu_s": 0.0027519999999999997,
+      "user_s": 0.0027519999999999997,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.003024812,
+      "cpu_s": 0.002966,
+      "user_s": 0.002966,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002834314,
+      "cpu_s": 0.002738,
+      "user_s": 0.001597,
+      "system_s": 0.0011409999999999999
+     },
+     {
+      "wall_s": 0.002823064,
+      "cpu_s": 0.002778,
+      "user_s": 0.001632,
+      "system_s": 0.0011459999999999999
+     }
+    ],
+    "after": [
+     {
+      "wall_s": 0.003140142,
+      "cpu_s": 0.0030399999999999997,
+      "user_s": 0.0007289999999999999,
+      "system_s": 0.0023109999999999997
+     },
+     {
+      "wall_s": 0.002613395,
+      "cpu_s": 0.0025599999999999998,
+      "user_s": 0.0025599999999999998,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002687555,
+      "cpu_s": 0.0026179999999999997,
+      "user_s": 0.0026179999999999997,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002653305,
+      "cpu_s": 0.0026049999999999997,
+      "user_s": 0.0026049999999999997,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002452176,
+      "cpu_s": 0.002408,
+      "user_s": 0.002257,
+      "system_s": 0.00015099999999999998
+     },
+     {
+      "wall_s": 0.002518996,
+      "cpu_s": 0.002466,
+      "user_s": 0.000861,
+      "system_s": 0.0016049999999999999
+     },
+     {
+      "wall_s": 0.002460446,
+      "cpu_s": 0.00242,
+      "user_s": 0.0005589999999999999,
+      "system_s": 0.001861
+     },
+     {
+      "wall_s": 0.002319046,
+      "cpu_s": 0.002277,
+      "user_s": 0.002277,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002499095,
+      "cpu_s": 0.0024539999999999996,
+      "user_s": 0.0006399999999999999,
+      "system_s": 0.0018139999999999999
+     },
+     {
+      "wall_s": 0.002422837,
+      "cpu_s": 0.0023799999999999997,
+      "user_s": 0.0023799999999999997,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002652094,
+      "cpu_s": 0.002571,
+      "user_s": 0.002571,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002482426,
+      "cpu_s": 0.002427,
+      "user_s": 0.002427,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002762825,
+      "cpu_s": 0.0027259999999999997,
+      "user_s": 0.0021,
+      "system_s": 0.0006259999999999999
+     },
+     {
+      "wall_s": 0.002914243,
+      "cpu_s": 0.002855,
+      "user_s": 0.0007949999999999999,
+      "system_s": 0.0020599999999999998
+     },
+     {
+      "wall_s": 0.002426266,
+      "cpu_s": 0.002382,
+      "user_s": 0.002382,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002667445,
+      "cpu_s": 0.0026039999999999995,
+      "user_s": 0.002008,
+      "system_s": 0.000596
+     },
+     {
+      "wall_s": 0.002354417,
+      "cpu_s": 0.002314,
+      "user_s": 0.002314,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002626626,
+      "cpu_s": 0.002578,
+      "user_s": 0.001697,
+      "system_s": 0.000881
+     },
+     {
+      "wall_s": 0.002380736,
+      "cpu_s": 0.002339,
+      "user_s": 0.00074,
+      "system_s": 0.001599
+     },
+     {
+      "wall_s": 0.002421127,
+      "cpu_s": 0.0023799999999999997,
+      "user_s": 0.002058,
+      "system_s": 0.00032199999999999997
+     },
+     {
+      "wall_s": 0.002491626,
+      "cpu_s": 0.002446,
+      "user_s": 0.002274,
+      "system_s": 0.00017199999999999998
+     },
+     {
+      "wall_s": 0.002577395,
+      "cpu_s": 0.002508,
+      "user_s": 0.002508,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002772724,
+      "cpu_s": 0.002728,
+      "user_s": 0.002565,
+      "system_s": 0.000163
+     },
+     {
+      "wall_s": 0.002367806,
+      "cpu_s": 0.002313,
+      "user_s": 0.001535,
+      "system_s": 0.0007779999999999999
+     },
+     {
+      "wall_s": 0.002398426,
+      "cpu_s": 0.002355,
+      "user_s": 0.002191,
+      "system_s": 0.000164
+     },
+     {
+      "wall_s": 0.002350457,
+      "cpu_s": 0.0023099999999999996,
+      "user_s": 0.0015329999999999999,
+      "system_s": 0.0007769999999999999
+     },
+     {
+      "wall_s": 0.002438246,
+      "cpu_s": 0.0023899999999999998,
+      "user_s": 0.0023899999999999998,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002331737,
+      "cpu_s": 0.002287,
+      "user_s": 0.0021319999999999998,
+      "system_s": 0.000155
+     },
+     {
+      "wall_s": 0.002429186,
+      "cpu_s": 0.002363,
+      "user_s": 0.002208,
+      "system_s": 0.000155
+     },
+     {
+      "wall_s": 0.002366416,
+      "cpu_s": 0.002323,
+      "user_s": 0.002323,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002287317,
+      "cpu_s": 0.0022489999999999997,
+      "user_s": 0.002097,
+      "system_s": 0.00015199999999999998
+     },
+     {
+      "wall_s": 0.002405047,
+      "cpu_s": 0.002341,
+      "user_s": 0.000441,
+      "system_s": 0.0019
+     },
+     {
+      "wall_s": 0.002258377,
+      "cpu_s": 0.002214,
+      "user_s": 0.002214,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002398706,
+      "cpu_s": 0.0023569999999999997,
+      "user_s": 0.0023569999999999997,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002537136,
+      "cpu_s": 0.002484,
+      "user_s": 0.002231,
+      "system_s": 0.00025299999999999997
+     },
+     {
+      "wall_s": 0.002384436,
+      "cpu_s": 0.002341,
+      "user_s": 0.00218,
+      "system_s": 0.00016099999999999998
+     },
+     {
+      "wall_s": 0.002386237,
+      "cpu_s": 0.0023439999999999997,
+      "user_s": 0.0012799999999999999,
+      "system_s": 0.001064
+     },
+     {
+      "wall_s": 0.002338546,
+      "cpu_s": 0.002297,
+      "user_s": 0.002137,
+      "system_s": 0.00015999999999999999
+     },
+     {
+      "wall_s": 0.00351782,
+      "cpu_s": 0.00275,
+      "user_s": 0.002584,
+      "system_s": 0.000166
+     },
+     {
+      "wall_s": 0.002529656,
+      "cpu_s": 0.00247,
+      "user_s": 0.00247,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002602336,
+      "cpu_s": 0.002561,
+      "user_s": 0.0015199999999999999,
+      "system_s": 0.001041
+     },
+     {
+      "wall_s": 0.002400336,
+      "cpu_s": 0.00236,
+      "user_s": 0.002206,
+      "system_s": 0.000154
+     },
+     {
+      "wall_s": 0.002460036,
+      "cpu_s": 0.002415,
+      "user_s": 0.002415,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002426566,
+      "cpu_s": 0.002382,
+      "user_s": 0.001584,
+      "system_s": 0.000798
+     },
+     {
+      "wall_s": 0.002438566,
+      "cpu_s": 0.002386,
+      "user_s": 0.001415,
+      "system_s": 0.000971
+     },
+     {
+      "wall_s": 0.002441406,
+      "cpu_s": 0.0023819999999999996,
+      "user_s": 0.0022129999999999997,
+      "system_s": 0.000169
+     },
+     {
+      "wall_s": 0.002448836,
+      "cpu_s": 0.0024059999999999997,
+      "user_s": 0.002257,
+      "system_s": 0.000149
+     },
+     {
+      "wall_s": 0.002403666,
+      "cpu_s": 0.002361,
+      "user_s": 0.002361,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.002386957,
+      "cpu_s": 0.002307,
+      "user_s": 0.002149,
+      "system_s": 0.000158
+     },
+     {
+      "wall_s": 0.002786074,
+      "cpu_s": 0.002718,
+      "user_s": 0.002718,
+      "system_s": 0.0
+     }
+    ]
+   },
+   "exports_dbg10": {
+    "baseline": [
+     {
+      "wall_s": 0.000557927,
+      "cpu_s": 0.000498,
+      "user_s": 0.000498,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000534397,
+      "cpu_s": 0.00047599999999999997,
+      "user_s": 0.00047599999999999997,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000758055,
+      "cpu_s": 0.000685,
+      "user_s": 0.000685,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000541387,
+      "cpu_s": 0.00048699999999999997,
+      "user_s": 0.00048699999999999997,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000542487,
+      "cpu_s": 0.000473,
+      "user_s": 0.000473,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000532007,
+      "cpu_s": 0.000477,
+      "user_s": 0.000477,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000693126,
+      "cpu_s": 0.000632,
+      "user_s": 0.000632,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000536727,
+      "cpu_s": 0.000479,
+      "user_s": 0.0,
+      "system_s": 0.000479
+     },
+     {
+      "wall_s": 0.000535337,
+      "cpu_s": 0.000481,
+      "user_s": 0.000481,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000604636,
+      "cpu_s": 0.000532,
+      "user_s": 0.0,
+      "system_s": 0.000532
+     },
+     {
+      "wall_s": 0.000578827,
+      "cpu_s": 0.0005239999999999999,
+      "user_s": 0.0005239999999999999,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000552037,
+      "cpu_s": 0.000479,
+      "user_s": 0.000479,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000531957,
+      "cpu_s": 0.000479,
+      "user_s": 0.000479,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000552587,
+      "cpu_s": 0.000498,
+      "user_s": 0.000498,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000538467,
+      "cpu_s": 0.000479,
+      "user_s": 0.000479,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000539757,
+      "cpu_s": 0.00047999999999999996,
+      "user_s": 0.00047999999999999996,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000532977,
+      "cpu_s": 0.000475,
+      "user_s": 0.000475,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000531987,
+      "cpu_s": 0.000477,
+      "user_s": 0.000477,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000541047,
+      "cpu_s": 0.00047999999999999996,
+      "user_s": 0.00047999999999999996,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000537497,
+      "cpu_s": 0.000479,
+      "user_s": 0.000479,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000534597,
+      "cpu_s": 0.00047799999999999996,
+      "user_s": 0.0,
+      "system_s": 0.00047799999999999996
+     },
+     {
+      "wall_s": 0.000537307,
+      "cpu_s": 0.000477,
+      "user_s": 0.0,
+      "system_s": 0.000477
+     },
+     {
+      "wall_s": 0.000567417,
+      "cpu_s": 0.000477,
+      "user_s": 0.000477,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000538087,
+      "cpu_s": 0.00047799999999999996,
+      "user_s": 0.00047799999999999996,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000525967,
+      "cpu_s": 0.00047,
+      "user_s": 0.00047,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000533027,
+      "cpu_s": 0.000473,
+      "user_s": 0.0,
+      "system_s": 0.000473
+     },
+     {
+      "wall_s": 0.000529687,
+      "cpu_s": 0.000472,
+      "user_s": 0.000472,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000533417,
+      "cpu_s": 0.00047599999999999997,
+      "user_s": 0.0,
+      "system_s": 0.00047599999999999997
+     },
+     {
+      "wall_s": 0.000531127,
+      "cpu_s": 0.000475,
+      "user_s": 0.000475,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000532507,
+      "cpu_s": 0.000474,
+      "user_s": 0.0,
+      "system_s": 0.000474
+     },
+     {
+      "wall_s": 0.000515447,
+      "cpu_s": 0.000461,
+      "user_s": 0.000461,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000530187,
+      "cpu_s": 0.00047099999999999996,
+      "user_s": 0.00047099999999999996,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000525627,
+      "cpu_s": 0.00046899999999999996,
+      "user_s": 0.0,
+      "system_s": 0.00046899999999999996
+     },
+     {
+      "wall_s": 0.000534967,
+      "cpu_s": 0.000475,
+      "user_s": 0.000475,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000542917,
+      "cpu_s": 0.000475,
+      "user_s": 0.000475,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000525227,
+      "cpu_s": 0.00047,
+      "user_s": 0.00047,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000618667,
+      "cpu_s": 0.000561,
+      "user_s": 0.000561,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000533347,
+      "cpu_s": 0.000481,
+      "user_s": 0.000481,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000529587,
+      "cpu_s": 0.000474,
+      "user_s": 0.000474,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000595957,
+      "cpu_s": 0.0005279999999999999,
+      "user_s": 0.0,
+      "system_s": 0.0005279999999999999
+     },
+     {
+      "wall_s": 0.000526927,
+      "cpu_s": 0.000472,
+      "user_s": 0.000472,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000533647,
+      "cpu_s": 0.000472,
+      "user_s": 0.000472,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000526417,
+      "cpu_s": 0.00047099999999999996,
+      "user_s": 0.00047099999999999996,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000535647,
+      "cpu_s": 0.00047799999999999996,
+      "user_s": 0.0,
+      "system_s": 0.00047799999999999996
+     },
+     {
+      "wall_s": 0.000528137,
+      "cpu_s": 0.000473,
+      "user_s": 0.000473,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000554437,
+      "cpu_s": 0.000484,
+      "user_s": 0.000484,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000538457,
+      "cpu_s": 0.000479,
+      "user_s": 0.000479,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000568897,
+      "cpu_s": 0.00047999999999999996,
+      "user_s": 0.00047999999999999996,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000541587,
+      "cpu_s": 0.000481,
+      "user_s": 0.000481,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000511727,
+      "cpu_s": 0.00045799999999999997,
+      "user_s": 0.00045799999999999997,
+      "system_s": 0.0
+     }
+    ],
+    "after": [
+     {
+      "wall_s": 0.000530657,
+      "cpu_s": 0.00047,
+      "user_s": 0.00047,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000512227,
+      "cpu_s": 0.000455,
+      "user_s": 0.000455,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000569807,
+      "cpu_s": 0.000491,
+      "user_s": 0.000491,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000518127,
+      "cpu_s": 0.000457,
+      "user_s": 0.000457,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000509097,
+      "cpu_s": 0.00045599999999999997,
+      "user_s": 0.00045599999999999997,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000542617,
+      "cpu_s": 0.00047999999999999996,
+      "user_s": 0.00047999999999999996,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000549907,
+      "cpu_s": 0.000496,
+      "user_s": 0.000496,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000519907,
+      "cpu_s": 0.000461,
+      "user_s": 0.000461,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000549367,
+      "cpu_s": 0.00049,
+      "user_s": 0.00049,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000511297,
+      "cpu_s": 0.000457,
+      "user_s": 0.000457,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000539757,
+      "cpu_s": 0.000477,
+      "user_s": 0.0,
+      "system_s": 0.000477
+     },
+     {
+      "wall_s": 0.000520977,
+      "cpu_s": 0.00046499999999999997,
+      "user_s": 0.00046499999999999997,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000563586,
+      "cpu_s": 0.00046699999999999997,
+      "user_s": 0.00046699999999999997,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000510037,
+      "cpu_s": 0.000445,
+      "user_s": 0.0,
+      "system_s": 0.000445
+     },
+     {
+      "wall_s": 0.000517957,
+      "cpu_s": 0.00046199999999999995,
+      "user_s": 0.00046199999999999995,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000508427,
+      "cpu_s": 0.00045,
+      "user_s": 0.00045,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000506287,
+      "cpu_s": 0.00045099999999999996,
+      "user_s": 0.00045099999999999996,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000510057,
+      "cpu_s": 0.000453,
+      "user_s": 0.0,
+      "system_s": 0.000453
+     },
+     {
+      "wall_s": 0.000509797,
+      "cpu_s": 0.000454,
+      "user_s": 0.000454,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000510447,
+      "cpu_s": 0.000453,
+      "user_s": 0.0,
+      "system_s": 0.000453
+     },
+     {
+      "wall_s": 0.000508657,
+      "cpu_s": 0.000455,
+      "user_s": 0.000455,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000513007,
+      "cpu_s": 0.000452,
+      "user_s": 0.000452,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000524747,
+      "cpu_s": 0.000454,
+      "user_s": 0.000454,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000514377,
+      "cpu_s": 0.00045599999999999997,
+      "user_s": 0.00045599999999999997,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000517597,
+      "cpu_s": 0.00045599999999999997,
+      "user_s": 0.00045599999999999997,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000533577,
+      "cpu_s": 0.000452,
+      "user_s": 0.000452,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000510147,
+      "cpu_s": 0.00045,
+      "user_s": 0.0,
+      "system_s": 0.00045
+     },
+     {
+      "wall_s": 0.000508627,
+      "cpu_s": 0.00045099999999999996,
+      "user_s": 0.00045099999999999996,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000506917,
+      "cpu_s": 0.00044899999999999996,
+      "user_s": 0.0,
+      "system_s": 0.00044899999999999996
+     },
+     {
+      "wall_s": 0.000507307,
+      "cpu_s": 0.00044899999999999996,
+      "user_s": 0.00044899999999999996,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000503658,
+      "cpu_s": 0.00044699999999999997,
+      "user_s": 0.00044699999999999997,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000496547,
+      "cpu_s": 0.000443,
+      "user_s": 0.000443,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000504687,
+      "cpu_s": 0.00045,
+      "user_s": 0.00045,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000507277,
+      "cpu_s": 0.00044899999999999996,
+      "user_s": 0.0,
+      "system_s": 0.00044899999999999996
+     },
+     {
+      "wall_s": 0.000516247,
+      "cpu_s": 0.00044899999999999996,
+      "user_s": 0.00044899999999999996,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000500207,
+      "cpu_s": 0.000441,
+      "user_s": 0.000441,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000541127,
+      "cpu_s": 0.000488,
+      "user_s": 0.000488,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000504588,
+      "cpu_s": 0.000445,
+      "user_s": 0.000445,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000510857,
+      "cpu_s": 0.000457,
+      "user_s": 0.000457,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000701676,
+      "cpu_s": 0.000602,
+      "user_s": 0.0,
+      "system_s": 0.000602
+     },
+     {
+      "wall_s": 0.000513207,
+      "cpu_s": 0.000454,
+      "user_s": 0.000454,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000500507,
+      "cpu_s": 0.000445,
+      "user_s": 0.000445,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000505977,
+      "cpu_s": 0.00045099999999999996,
+      "user_s": 0.0,
+      "system_s": 0.00045099999999999996
+     },
+     {
+      "wall_s": 0.000508147,
+      "cpu_s": 0.00045,
+      "user_s": 0.00045,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000514757,
+      "cpu_s": 0.000455,
+      "user_s": 0.0,
+      "system_s": 0.000455
+     },
+     {
+      "wall_s": 0.000507047,
+      "cpu_s": 0.000452,
+      "user_s": 0.000452,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000517207,
+      "cpu_s": 0.000459,
+      "user_s": 0.000459,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000512987,
+      "cpu_s": 0.000448,
+      "user_s": 0.000448,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000504337,
+      "cpu_s": 0.00045,
+      "user_s": 0.00045,
+      "system_s": 0.0
+     },
+     {
+      "wall_s": 0.000507907,
+      "cpu_s": 0.00045,
+      "user_s": 0.00045,
+      "system_s": 0.0
+     }
+    ]
+   }
+  }
+ },
+ "tool_overhead_before": {
+  "run": {
+   "start_utc": "2026-12-21T03:12:26Z",
+   "duration_seconds": 22.01594632596243
+  },
+  "host_loadavg": "1.08 1.36 1.41 2/2987 522",
+  "candidate_sha256": "c07911ef80898f84f217caae880505cd5b62f7463c094e1d9ba49b508c02d436",
+  "workloads": {
+   "direct_true_r20": {
+    "candidate": {
+     "wall_seconds": {
+      "n": 10,
+      "mean": 0.0052350697,
+      "stdev": 0.002904206764270526,
+      "median": 0.0043192565,
+      "min": 0.004079367,
+      "max": 0.013486368
+     },
+     "cpu_total_seconds": {
+      "n": 10,
+      "mean": 0.0043786,
+      "stdev": 0.000255788628015833,
+      "median": 0.0043205,
+      "min": 0.004077,
+      "max": 0.004932
+     },
+     "residual_cpu_seconds": {
+      "n": 10,
+      "mean": 0.0011829,
+      "stdev": 7.506064215019756e-05,
+      "median": 0.0011595000000000002,
+      "min": 0.0011259999999999998,
+      "max": 0.0013770000000000002
+     }
+    },
+    "reference": {
+     "wall_seconds": {
+      "n": 10,
+      "mean": 0.0043713273,
+      "stdev": 0.00019339384366511431,
+      "median": 0.0043576615,
+      "min": 0.004065187,
+      "max": 0.004820105
+     },
+     "cpu_total_seconds": {
+      "n": 10,
+      "mean": 0.0044288999999999995,
+      "stdev": 0.00020984515455184773,
+      "median": 0.004403,
+      "min": 0.004117,
+      "max": 0.004925
+     },
+     "residual_cpu_seconds": {
+      "n": 10,
+      "mean": 0.0012626999999999998,
+      "stdev": 0.00013058675277377872,
+      "median": 0.0012259999999999997,
+      "min": 0.0011869999999999997,
+      "max": 0.001627
+     }
+    }
+   },
+   "direct_sleep005_r10": {
+    "candidate": {
+     "wall_seconds": {
+      "n": 10,
+      "mean": 0.5065339753,
+      "stdev": 0.0008431534239091774,
+      "median": 0.506327221,
+      "min": 0.505730703,
+      "max": 0.508536094
+     },
+     "cpu_total_seconds": {
+      "n": 10,
+      "mean": 0.0058496,
+      "stdev": 0.0007874778585952612,
+      "median": 0.005629499999999999,
+      "min": 0.005093,
+      "max": 0.007747
+     },
+     "residual_cpu_seconds": {
+      "n": 10,
+      "mean": 0.0015997999999999997,
+      "stdev": 0.00034833055820266193,
+      "median": 0.0014739999999999996,
+      "min": 0.0013249999999999998,
+      "max": 0.002407000000000001
+     }
+    },
+    "reference": {
+     "wall_seconds": {
+      "n": 10,
+      "mean": 0.5062059782999999,
+      "stdev": 0.0006316881914052862,
+      "median": 0.505969472,
+      "min": 0.505411814,
+      "max": 0.507119598
+     },
+     "cpu_total_seconds": {
+      "n": 10,
+      "mean": 0.0056015,
+      "stdev": 0.0006069853100913288,
+      "median": 0.0054234999999999995,
+      "min": 0.00486,
+      "max": 0.006482
+     },
+     "residual_cpu_seconds": {
+      "n": 10,
+      "mean": 0.0015723999999999998,
+      "stdev": 0.00029661767385717985,
+      "median": 0.001496,
+      "min": 0.001222,
+      "max": 0.001959
+     }
+    }
+   },
+   "shell_true_r20": {
+    "candidate": {
+     "wall_seconds": {
+      "n": 10,
+      "mean": 0.0377627896,
+      "stdev": 0.00100280243483696,
+      "median": 0.037458227499999996,
+      "min": 0.036936854,
+      "max": 0.039727905
+     },
+     "cpu_total_seconds": {
+      "n": 10,
+      "mean": 0.0377329,
+      "stdev": 0.0009998269239112222,
+      "median": 0.03747249999999999,
+      "min": 0.036913,
+      "max": 0.039688999999999995
+     },
+     "residual_cpu_seconds": null
+    },
+    "reference": {
+     "wall_seconds": {
+      "n": 10,
+      "mean": 0.0384298713,
+      "stdev": 0.0010696956785549428,
+      "median": 0.038202395,
+      "min": 0.037383442,
+      "max": 0.040994511
+     },
+     "cpu_total_seconds": {
+      "n": 10,
+      "mean": 0.0386394,
+      "stdev": 0.0011303416592635478,
+      "median": 0.038481999999999995,
+      "min": 0.037473,
+      "max": 0.0413
+     },
+     "residual_cpu_seconds": null
+    }
+   }
+  }
+ },
+ "tool_overhead_after": {
+  "run": {
+   "start_utc": "2026-12-21T03:14:08Z",
+   "duration_seconds": 22.002607825910673
+  },
+  "host_loadavg": "1.41 1.36 1.40 4/2983 9543",
+  "candidate_sha256": "6a62f4dfae4a8c61490fed9128f04a2fea7b5d4d3e4340e07a0f394f5e97e7db",
+  "workloads": {
+   "direct_true_r20": {
+    "candidate": {
+     "wall_seconds": {
+      "n": 10,
+      "mean": 0.0051979255000000005,
+      "stdev": 0.002676847447115989,
+      "median": 0.004333285,
+      "min": 0.004060046,
+      "max": 0.012784794
+     },
+     "cpu_total_seconds": {
+      "n": 10,
+      "mean": 0.004409499999999999,
+      "stdev": 0.0002920472754728439,
+      "median": 0.004325,
+      "min": 0.0040669999999999994,
+      "max": 0.004863
+     },
+     "residual_cpu_seconds": {
+      "n": 10,
+      "mean": 0.0012354,
+      "stdev": 0.00014144115384144765,
+      "median": 0.0012455,
+      "min": 0.0010930000000000002,
+      "max": 0.0015260000000000004
+     }
+    },
+    "reference": {
+     "wall_seconds": {
+      "n": 10,
+      "mean": 0.0044075908,
+      "stdev": 0.0002817981855610698,
+      "median": 0.0043297645,
+      "min": 0.004194756,
+      "max": 0.005169659
+     },
+     "cpu_total_seconds": {
+      "n": 10,
+      "mean": 0.0044442,
+      "stdev": 0.0002897147255874684,
+      "median": 0.004343,
+      "min": 0.00424,
+      "max": 0.005227999999999999
+     },
+     "residual_cpu_seconds": {
+      "n": 10,
+      "mean": 0.0012506,
+      "stdev": 0.00014488324801561952,
+      "median": 0.0012015000000000003,
+      "min": 0.001163,
+      "max": 0.0016499999999999996
+     }
+    }
+   },
+   "direct_sleep005_r10": {
+    "candidate": {
+     "wall_seconds": {
+      "n": 10,
+      "mean": 0.5059813475,
+      "stdev": 0.0003670830843995533,
+      "median": 0.5060186405,
+      "min": 0.505200358,
+      "max": 0.506466849
+     },
+     "cpu_total_seconds": {
+      "n": 10,
+      "mean": 0.0053492999999999995,
+      "stdev": 0.0003402891091083842,
+      "median": 0.0053945,
+      "min": 0.004591,
+      "max": 0.005733
+     },
+     "residual_cpu_seconds": {
+      "n": 10,
+      "mean": 0.0014218999999999998,
+      "stdev": 0.00020080916867071133,
+      "median": 0.0013380000000000002,
+      "min": 0.0011649999999999998,
+      "max": 0.0016879999999999994
+     }
+    },
+    "reference": {
+     "wall_seconds": {
+      "n": 10,
+      "mean": 0.5061286185,
+      "stdev": 0.00036233006630763365,
+      "median": 0.5062311195,
+      "min": 0.50571154,
+      "max": 0.506662643
+     },
+     "cpu_total_seconds": {
+      "n": 10,
+      "mean": 0.005525199999999999,
+      "stdev": 0.000327792888540581,
+      "median": 0.0055555,
+      "min": 0.005117999999999999,
+      "max": 0.006024
+     },
+     "residual_cpu_seconds": {
+      "n": 10,
+      "mean": 0.0015177999999999997,
+      "stdev": 0.00015665659542096806,
+      "median": 0.0014979999999999998,
+      "min": 0.0011970000000000001,
+      "max": 0.0017909999999999992
+     }
+    }
+   },
+   "shell_true_r20": {
+    "candidate": {
+     "wall_seconds": {
+      "n": 10,
+      "mean": 0.0375477457,
+      "stdev": 0.001089307644337555,
+      "median": 0.0373719425,
+      "min": 0.036289328,
+      "max": 0.040384174
+     },
+     "cpu_total_seconds": {
+      "n": 10,
+      "mean": 0.0374873,
+      "stdev": 0.0010872994118967944,
+      "median": 0.0373665,
+      "min": 0.036234999999999996,
+      "max": 0.040327
+     },
+     "residual_cpu_seconds": null
+    },
+    "reference": {
+     "wall_seconds": {
+      "n": 10,
+      "mean": 0.038026957,
+      "stdev": 0.0007240136400050294,
+      "median": 0.038078347,
+      "min": 0.036986684,
+      "max": 0.039149221
+     },
+     "cpu_total_seconds": {
+      "n": 10,
+      "mean": 0.0381293,
+      "stdev": 0.0007791582423787005,
+      "median": 0.038176999999999996,
+      "min": 0.037043,
+      "max": 0.039300999999999996
+     },
+     "residual_cpu_seconds": null
+    }
+   }
+  }
+ },
+ "export_parity": {
+  "method": "Baseline and after binaries run with deterministic --debug-mode values; five export formats for --runs 10 sleep 0.001 and for parameter scan -P n 1 5 with sleep 0.12345678901234567; console reports for 50 runs one and two commands; negative-zero CSV.",
+  "json_timestamp_normalization": "Only the top-level start_time value in JSON exports differed between runs.",
+  "byte_comparison": "All non-JSON files byte-identical; JSON files identical after normalizing only the start_time value.",
+  "differential_report": {
+   "committed_sha256": "bcd5d668635e3885eeed135c55973407cfbab9155c2262f112ee28d6e1b75a65",
+   "temporary_run_summary": {
+    "total_probes": 307,
+    "match": 220,
+    "diverge": 83,
+    "unavailable": 4,
+    "nondeterministic": 0
+   },
+   "status_differences": 0,
+   "effect_numeric_formats_differences": 0
+  }
+ },
+ "limits": [
+  "perf stat --no-inherit reports parent user-space counters; child CPU and child exec allocations are excluded.",
+  "perf call graphs are unavailable because perf_event_paranoid is 2.",
+  "callgrind counts parent instructions after VEX IR; child exec and instructions are not traced; syscall timing and wall time are distorted.",
+  "Memcheck measures memory errors, not performance; its overhead invalidates timing.",
+  "Tool-overhead residuals include tool CPU, CSV export work, spawn/exec accounting, and timer granularity; shell-mode tool-only CPU is not separable.",
+  "End-to-end wall and CPU measurements include Python spawn/exec/wait overhead and, in direct mode, child time.",
+  "Spawn-path callgrind totals vary with randomized HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET length; real parameter-scan totals vary with measured timing values and the number of precision iterations.",
+  "A single run is an anecdote; the profile table reports single-run callgrind values and multi-sample perf and end-to-end summaries."
+ ]
+}

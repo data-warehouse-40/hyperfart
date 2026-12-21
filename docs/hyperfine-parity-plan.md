@@ -4145,3 +4145,175 @@ Local gates:
   durations were 156 s (push) and 149 s (pull_request). The Ubuntu logs contain
   `passed: leak audit (11 cases)` and no `skip: leak audit` line; the macOS logs
   contain `skip: leak audit (valgrind not installed)`.
+
+## Increment record: performance profiling and export numeric-formatting optimization
+
+This increment runs on branch `perf/export-numeric-formatting` from `main` at
+`f94f49da9cddbbccb388aaa29f189004bd3b1738`. The changed files are
+`src/export.f90`, `docs/measurement.md`, `docs/hyperfine-parity-plan.md`, and
+the new `bench/performance-profile-linux-x86_64.json`. No existing `bench/`
+artifact or script changed, `STATE.md` is unchanged, and
+`.github/workflows/ci.yml`, `Makefile`, tests, and other `src/` files are
+unchanged.
+
+The production change is limited to `format_shortest_decimal` in
+`src/export.f90`:
+
+- The per-iteration `fmt = '(ES40.' // integer_to_text(p - 1) // 'E3)'`
+  construction and dynamic format write are replaced by a local parameter table
+  `precision_formats(17)` containing the literal `(ES40.0E3)` through
+  `(ES40.16E3)` descriptors. The `p = 1..17` loop, read-back `same_real` check,
+  empty-result fallback, and all conversion logic after the loop are unchanged.
+  `integer_to_text` remains used for exponent formatting and other export
+  diagnostics.
+
+Profile record on this host and toolchain:
+
+- Host: `Linux 7.3.8-378.current x86_64`, glibc 2.44, AMD Ryzen 9 9950X3D
+  16-Core Processor, 32 logical CPUs, `MemTotal` 195,455,324 kB,
+  `perf_event_paranoid = 2`; load 1.0 to 1.8 during the runs.
+- Toolchain: GNU Fortran and GCC 15.2.1 20260604, GNU Make 4.4.1, Python
+  3.14.11, GNU strip 2.47.0, valgrind 3.28.1, perf 7.3.9.
+- Baseline production binary at `f94f49d`: 394,184 bytes, sha256
+  `c07911ef80898f84f217caae880505cd5b62f7463c094e1d9ba49b508c02d436`, built
+  by `make clean && make build` in 3.74 s.
+- Debug attribution build command and full profile tables are in
+  `docs/measurement.md` and `bench/performance-profile-linux-x86_64.json`.
+- Instruments: `perf stat --no-inherit` parent-only user-space counters;
+  perf call graphs unavailable under `perf_event_paranoid = 2`; callgrind
+  3.28.1 parent instructions on the `-g -Os` no-strip debug build; tool
+  overhead from `bench/tool-overhead-linux-x86_64.py`; end-to-end
+  `os.posix_spawn`/`os.wait4` repeats. Child exec and child CPU are outside
+  callgrind and outside `perf stat --no-inherit`; callgrind distorts syscalls
+  and wall time; Memcheck is not a timing instrument; tool-overhead residuals
+  include CSV export, spawn/exec accounting, and timer granularity; shell-mode
+  tool-only CPU remains non-separable in that protocol. Spawn-path callgrind
+  totals vary with randomized environment offset length; real parameter-scan
+  totals vary with measured timing values and precision iterations.
+
+Baseline profile summary (details and per-workload shares in
+`docs/measurement.md`):
+
+- Startup: `--version` 402,045 Ir, with dynamic loader self attribution
+  277,069 (68.9%), `do_lookup_x` 97,103 (24.15%), `MAIN__` inclusive 44,347
+  (11.03%), and `parse_cli` inclusive 12,828 (3.19%). `--help` 1,015,823 Ir,
+  with libc `memcpy` 472,680 (46.53%) and `usage_text` inclusive 603,259
+  (59.39%).
+- Direct spawn: `--warmup 0 --runs 50 --style none true` 3,810,134 Ir with
+  `run_prepared_command` 59.74%, `set_process_environment` 37.67%, libc `setenv`
+  19.49%, `to_c_string` 18.75%, `set_iteration` 12.91%, `median` 6.98%, and
+  `benchmark_when` 5.69%. Perf parent-only 2.222 ± 0.261 ms and 3,561,377 ±
+  82,579 instructions over 10 samples.
+- Shell calibration: `-S --warmup 0 --runs 1 --style none true` 2,784,837 Ir
+  with `calibrate_shell` 82.34% and `set_process_environment` 43.54%;
+  `--runs 20` 3,908,702 Ir with `calibrate_shell` 54.96%. Child shell CPU is
+  outside parent instructions and shell-mode tool-only CPU is not separable in
+  the existing tool-overhead record.
+- Statistics and report: debug 50 runs one command 1,910,667 Ir with
+  `set_iteration` 26.39%, `median` 12.76%, `count_outliers` 9.11%,
+  `render_report` 9.67%, `_gfortran_st_write` 14.19%; two commands 3,388,682 Ir
+  with `set_iteration` 28.02%, `assemble_command_result` 16.58%, `median`
+  14.38%, `render_report` 12.19%, `count_outliers` 10.27%.
+- Exports: debug 10 runs five formats 2,418,824 Ir with
+  `format_shortest_decimal` 57.84%, `integer_to_text_default` 17.52%,
+  `_gfortran_transfer_real` 11.82%; real scan `-P n 1 5 --runs 1 --style none
+  --export-csv ... true` 24,837,810 Ir with `format_shortest_decimal` 95.88%,
+  `_gfortran_st_write` 27.85%, and `integer_to_text_default` 22.62%
+  (5,617,619 Ir). Deterministic debug precise scan 18,219,497 Ir with
+  `format_shortest_decimal` 95.06% and `integer_to_text_default` 4,045,238 Ir
+  (22.20%).
+
+Before/after optimization evidence (same host, debug build, and workloads):
+
+- Callgrind `Ir`: `scan_real5` 24,837,810 to 19,659,444 (-20.8%);
+  deterministic `scan_dbg_precise5` 18,219,497 to 13,810,780 (-24.2%); debug 10
+  runs five exports 2,418,824 to 2,053,634 (-15.1%).
+- Perf `--no-inherit` 10 samples: `scan_real5` instructions 22,850,722 ±
+  522,886 to 17,644,063 ± 362,685 (-22.8%), task-clock 2.082 ± 0.127 ms to
+  1.725 ± 0.101 ms (-17.2%), cycles 8.513 ± 0.214 M to 6.663 ± 0.168 M
+  (-21.7%); exports 10 runs instructions 2,249,826 ± 57 to 1,933,417 ± 56
+  (-14.1%), task-clock 0.600 ± 0.104 ms to 0.611 ± 0.100 ms (+1.8%, within
+  noise); deterministic `scan_dbg5` instructions 1,733,000 ± 3 to 1,507,770 ± 9
+  (-13.0%). `direct50` instructions 3,561,377 ± 82,579 to 3,576,492 ± 135,579
+  (+0.4%, within noise); `shell1` 2,638,285 ± 126,073 to 2,601,576 ± 95,409
+  (-1.4%, within noise); `shell20` 3,805,025 ± 161,705 to 3,799,268 ± 187,498
+  (-0.2%); `--version` 379,671 and `--help` 598,636 unchanged; debug report
+  instructions 1,774,104 and 3,139,973 unchanged.
+- End-to-end 50 samples alternating baseline and after: `scan_real5` wall
+  0.002963 ± 0.000888 s to 0.002516 ± 0.000222 s and CPU 0.002801 ± 0.000164 s
+  to 0.002451 ± 0.000167 s (-12.5%); exports 10 runs wall 0.000549 ± 0.000042 s
+  to 0.000521 ± 0.000031 s and CPU 0.000489 ± 0.000040 s to 0.000460 ±
+  0.000024 s (-5.9%). Direct-mode wall and CPU include child and spawn time;
+  exports debug mode launches no child but still includes spawn/exec/wait
+  overhead.
+- Export byte parity: baseline and after outputs are byte-identical for CSV,
+  Markdown, AsciiDoc, and org-mode and identical in JSON after normalizing only
+  the `start_time` value for the deterministic five-export workload and
+  deterministic debug parameter scan; console report bytes and negative-zero
+  CSV match. The falsifier was a reduction within sample variance, any output
+  byte difference, or any differential probe status change; instruction
+  reductions on both export workloads exceed variance and no byte or status
+  changed.
+
+Local gates:
+
+- `make clean && make build` exited 0 in 3.82 s with zero lines matching
+  `Warning:|Error:|:[0-9]+:[0-9]+:`. `bin/hyperfart` is 394,184 bytes, sha256
+  `6a62f4dfae4a8c61490fed9128f04a2fea7b5d4d3e4340e07a0f394f5e97e7db`,
+  stripped `-Os`.
+- `make test` exited 0 in 54.45 s with zero lines matching
+  `Warning:|Error:|:[0-9]+:[0-9]+:`. `test/verify_documentation.py` reported
+  307 probes (220 match, 83 diverge, 4 unavailable, 0 nondeterministic); the
+  11-case leak audit passed; `test/test_probe_definitions.py` passed.
+- A full differential run to `/tmp/hf-prof/differential-after.json` exited 0
+  with 307 probes (220 match, 83 diverge, 4 unavailable, 0 nondeterministic),
+  identical per-probe statuses and `effect_numeric_formats`, and
+  `repeat_consistent` values to `bench/differential-linux-x86_64.json`.
+  `bench/differential-linux-x86_64.json` stayed unchanged at sha256
+  `bcd5d668635e3885eeed135c55973407cfbab9155c2262f112ee28d6e1b75a65`.
+  The temporary run's timing-dependent stdout unit/factor differences on 8
+  probes are the known normalization scope and not status changes.
+
+Ranked follow-up bottlenecks (proposals, not implemented in this increment):
+
+1. **Remaining export numeric formatting loop.** After the change,
+   `format_shortest_decimal` remains 94.44% of `scan_real5` parent instructions
+   (18,565,572 of 19,659,444) and 50.42% of the five-export workload, with
+   `_gfortran_transfer_real` 24.32%, `_gfortran_st_write` 20.60%, and
+   `_gfortran_st_read` 6.48% on `scan_real5`. Replacing or reducing the
+   repeated formatted write/read-back loop is parity-sensitive and needs a
+   separate increment with exact round-trip and notation tests.
+2. **Spawn-path environment and C-string handling in `src/posix.f90` and
+   `src/main.f90`.** Bulk `to_c_string` conversion (18.75% self in `direct50`,
+   26.95% in `shell1`), the `set_process_environment`/`setenv` path (37.67%
+   inclusive and 19.49% libc `setenv` in `direct50`; 43.54% and 17.63% in
+   `shell1`), lazy failure-phrase formatting (`benchmark_when` 5.69%), and
+   fast decimal iteration formatting (`set_iteration` 12.91% to 28.02%) are
+   the measured parent costs. Any change must preserve child environment
+   contents, diagnostics, and iteration values.
+3. **Statistics in `src/main.f90` and `src/statistics.f90`.** `median`
+   allocates and sorts a copy for every metric (6.98% self in `direct50`,
+   12.76% in one-command debug report, 14.38% inclusive in two-command debug
+   report), `count_outliers` calls `median` twice more per metric (9.11% and
+   10.27%), and debug mode processes all 10 metrics even when counter metrics
+   are absent. Expected gain is smaller and concentrated in debug and
+   multi-metric runs.
+4. **Report formatting in `src/report.f90`.** Two-command debug
+   `render_report` is 12.19% inclusive with `_gfortran_st_write` 15.96% and
+   `integer_to_text_default` 12.46%; lower priority than spawn and export
+   paths.
+5. **Startup.** `--version` is 402,045 Ir with 277,069 Ir (68.9%) in dynamic
+   loader self attribution and `parse_cli` 12,828 Ir (3.19%); hyperfart source
+   has little measured headroom, and changing linking or startup runtime is
+   outside this increment.
+6. **Shell calibration and shell-mode tool-only CPU separation.** Fifty shell
+   spawns dominate shell-mode wall time; one recorded run costs 2,784,837 Ir
+   with 82.34% in `calibrate_shell`, driven by the same environment/C-string
+   path. Child shell CPU remains outside parent instructions and outside the
+   existing shell-mode tool-only CPU record; define and implement a separation
+   methodology in a later increment before attributing shell calibration gains.
+
+The orchestrator's increment 4 candidate (spawn-path and statistics) and
+increment 5 candidate (shell-mode tool-only CPU separation methodology) match
+items 2/3 and 6 above; items 1, 4, and 5 remain bounded proposals without
+implementation in this increment. `STATE.md` was not edited.
