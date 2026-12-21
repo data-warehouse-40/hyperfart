@@ -5494,6 +5494,12 @@ was not edited.
 Post-merge baseline CI recheck on 2026-12-21: push run `50792690605` for
 `e8100e84ee9bda066a3afbee5690b09539db2b4e` succeeded with
 `test (ubuntu-latest)` 121 s and `test (macos-26)` 168 s; push run
-`50792679415` for `43c1b8055934412a33e2a78c62c1eeafed8933bb` had
-`test (ubuntu-latest)` completed successfully in 123 s and `test (macos-26)`
-still queued (CI pending), reported in the implementer report at handoff.
+`50792679415` for `43c1b8055934412a33e2a78c62c1eeafed8933bb` completed as
+`failure` on attempt 1 with `test (ubuntu-latest)` successful in 123 s and
+job `test (macos-26)` (job id `156746607595`) cancelled with zero steps after
+remaining queued from `2026-12-21T11:40:49Z` to `11:55:51Z`.
+`gh run rerun 50792679415 --failed` created attempt 2 with only the macOS job
+requeued (job id `156755960543`, status queued, no runner, zero steps); after
+bounded polling from `2026-12-21T11:57:46Z` to `12:07:35Z` the rerun remained
+queued with conclusion unset, so the merge commit's final green result is
+pending.
