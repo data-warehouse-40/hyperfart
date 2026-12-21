@@ -143,7 +143,7 @@ contains
 
   subroutine test_rows_and_clears()
     character(len=:), allocatable :: template80, template60, template48, spinner
-    character(len=:), allocatable :: template47, template20
+    character(len=:), allocatable :: template47, template40, template20
     character(len=1) :: esc, cr
 
     esc = char(27)
@@ -153,6 +153,7 @@ contains
     template60 = progress_default_line(spinner, 'Initial run', '00:00:00', 0.0_real64, 60)
     template48 = progress_default_line(spinner, 'Initial run', '00:00:00', 0.0_real64, 48)
     template47 = progress_default_line(spinner, 'Initial run', '00:00:00', 0.0_real64, 47)
+    template40 = progress_default_line(spinner, 'Initial run', '00:00:00', 0.0_real64, 40)
     template20 = progress_default_line(spinner, 'Initial run', '00:00:00', 0.0_real64, 20)
     call check_int(progress_row_count('Benchmark 1: sleep 0.25', template80, 80), 2, &
          'row count width 80')
@@ -162,6 +163,8 @@ contains
          'row count width 48')
     call check_int(progress_row_count('Benchmark 1: sleep 0.25', template47, 47), 3, &
          'row count width 47 wraps template to two rows')
+    call check_int(progress_row_count('Benchmark 1: sleep 0.25', template40, 40), 3, &
+         'row count width 40 wraps terminal-resize template to two rows')
     call check_int(progress_row_count('Benchmark 1: sleep 0.25', template20, 20), 5, &
          'row count width 20 wraps header and template')
     call check_int(progress_row_count('', template47, 47), 2, &

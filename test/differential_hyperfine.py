@@ -187,6 +187,7 @@ def argv_cmd(log, *args):
 class Probe:
     def __init__(self, ident, area, description, args, *, focus=None, files=None,
                  stdin=None, env=None, pty_width=None, stderr_pty_width=None,
+                 stderr_resize_width=None, stderr_resize_trigger=None,
                  progress=False, timeout=20.0, normalize_numbers=True,
                  platforms=None, unavailable=None, notes=""):
         self.id = ident
@@ -199,6 +200,8 @@ class Probe:
         self.env = dict(env or {})
         self.pty_width = pty_width
         self.stderr_pty_width = stderr_pty_width
+        self.stderr_resize_width = stderr_resize_width
+        self.stderr_resize_trigger = stderr_resize_trigger
         self.progress = progress
         self.timeout = timeout
         self.normalize_numbers = normalize_numbers
@@ -460,6 +463,10 @@ def define_probes():
               focus=("exit", "stderr")))
     add(Probe("exit_missing_command_after_dd", a, "no command after --",
               ["-r", "1", "--"], focus=("exit", "stderr")))
+    add(Probe("diagnostics_error_prefix_full", a,
+              "full-style Error: prefix color on an invalid metric",
+              ["--style", "full", "--metrics", "bogus", "true"],
+              focus=("exit", "stderr"), normalize_numbers=False))
 
     # ---------------- Child streams ----------------
     a = "streams"
@@ -1200,6 +1207,12 @@ def define_probes():
               ["--style", "nocolor", "-r", "2", "-w", "0",
                'sh -c "sleep 0.25; exit 1"'],
               focus=("exit", "stderr"), stderr_pty_width=80, progress=True))
+    add(Probe("progress_resize_stderr_tty_w80_to_w40",
+              a, "mid-run terminal resize from 80 to 40 columns on a stderr PTY",
+              ["--style", "nocolor", "-r", "1", "-w", "0", "sleep 0.25"],
+              focus=("exit", "stderr"), stderr_pty_width=80,
+              stderr_resize_width=40, stderr_resize_trigger="Initial run:",
+              progress=True))
 
     return probes
 
@@ -1549,9 +1562,28 @@ def parse_progress_frame(data, width, issues):
     }
 
 
-def normalize_progress_stream(text, width=80):
+def infer_progress_frame_width(data, widths):
+    if not data:
+        return None
+    lines = data.split("\n")
+    template_line = lines[-1]
+    if " ETA " not in template_line:
+        return None
+    bar_count = template_line.count("█") + template_line.count("░")
+    matches = []
+    for candidate in widths:
+        effective = candidate if candidate > 0 else PROGRESS_EFFECTIVE_WIDTH
+        if bar_count == max(0, effective - 48):
+            matches.append(candidate)
+    if len(matches) == 1:
+        return matches[0]
+    return None
+
+
+def normalize_progress_stream(text, width=80, widths=None):
     issues = []
     entries = split_progress_entries(text)
+    kept_widths = set()
     for index, (clear, data) in enumerate(entries):
         if not clear:
             continue
@@ -1563,8 +1595,19 @@ def normalize_progress_stream(text, width=80):
             previous_rows = 0
         else:
             previous_data = entries[index - 1][1]
-            previous_rows = progress_frame_rows(previous_data, width) if previous_data else 0
-        if rows != previous_rows:
+            if not previous_data:
+                previous_rows = 0
+            elif widths is None:
+                previous_rows = progress_frame_rows(previous_data, width)
+            else:
+                previous_width = infer_progress_frame_width(previous_data, widths)
+                if previous_width is None:
+                    issues.append(
+                        "cannot infer progress frame width at entry %d" % (index - 1))
+                    previous_rows = None
+                else:
+                    previous_rows = progress_frame_rows(previous_data, previous_width)
+        if previous_rows is not None and rows != previous_rows:
             issues.append(
                 "progress clear row mismatch at entry %d: clear %d previous %d"
                 % (index, rows, previous_rows))
@@ -1586,10 +1629,18 @@ def normalize_progress_stream(text, width=80):
             normalized = parsed["normalized"]
             if previous_kept_normalized is not None and normalized == previous_kept_normalized:
                 continue
+            if widths is None:
+                frame_width = width
+            else:
+                frame_width = infer_progress_frame_width(data, widths)
+                if frame_width is None:
+                    issues.append("cannot infer progress frame width for kept frame")
+                    frame_width = widths[0]
+                kept_widths.add(frame_width)
             if previous_kept_rows is not None:
                 output.append(progress_clear_sequence(previous_kept_rows))
             output.append(normalized)
-            previous_kept_rows = progress_frame_rows(data, width)
+            previous_kept_rows = progress_frame_rows(data, frame_width)
             previous_kept_normalized = normalized
         else:
             if clear and previous_kept_rows is not None:
@@ -1597,6 +1648,11 @@ def normalize_progress_stream(text, width=80):
             output.append(data)
             previous_kept_rows = None
             previous_kept_normalized = None
+    if widths is not None:
+        for candidate in widths:
+            if candidate not in kept_widths:
+                issues.append(
+                    "progress resize probe missing kept frame at width %d" % candidate)
     return "".join(output), issues
 
 
@@ -1750,6 +1806,50 @@ def self_check_progress_normalization():
             raise SystemExit(
                 "differential_hyperfine: progress normalization not idempotent: %r -> %r "
                 "(issues %r)" % (first, second, second_issues))
+
+    # Resize validation uses each previous frame's own width for its clear rows.
+    wide_resize_frame = _progress_fixture_frame(
+        header, _progress_fixture_line("00:00:00", initial=True, bar=empty_bar))
+    narrow_resize_frame = _progress_fixture_frame(
+        header, _progress_fixture_line("00:00:00", initial=True, bar=""))
+    narrow_resize_estimate = _progress_fixture_frame(
+        header, _progress_fixture_line("Current estimate: 250.5 ms", bar=""))
+    resize_raw = (
+        wide_resize_frame + progress_clear_sequence(2) + narrow_resize_frame +
+        progress_clear_sequence(3) + narrow_resize_estimate +
+        progress_clear_sequence(3))
+    resize_norm, resize_issues = normalize_progress_stream(
+        resize_raw, widths=(80, 40))
+    if resize_issues:
+        raise SystemExit(
+            "differential_hyperfine: progress resize self-check issues: "
+            + repr(resize_issues))
+    if resize_norm.count("░") != 32:
+        raise SystemExit(
+            "differential_hyperfine: progress resize self-check lost wide bar: "
+            + repr(resize_norm))
+    if (progress_clear_sequence(2) not in resize_norm or
+            progress_clear_sequence(3) not in resize_norm):
+        raise SystemExit(
+            "differential_hyperfine: progress resize self-check lost width clears: "
+            + repr(resize_norm))
+    resize_second, resize_second_issues = normalize_progress_stream(
+        resize_norm, widths=(80, 40))
+    if resize_second != resize_norm or resize_second_issues:
+        raise SystemExit(
+            "differential_hyperfine: progress resize normalization not idempotent: "
+            + repr((resize_norm, resize_second, resize_second_issues)))
+    _wide_only_norm, wide_only_issues = normalize_progress_stream(
+        wide_resize_frame + progress_clear_sequence(2), widths=(80, 40))
+    if not any("missing kept frame" in issue for issue in wide_only_issues):
+        raise SystemExit(
+            "differential_hyperfine: progress resize self-check accepted missing width")
+    _wide_wrong_clear, wrong_clear_issues = normalize_progress_stream(
+        wide_resize_frame + progress_clear_sequence(3) + narrow_resize_frame,
+        widths=(80, 40))
+    if not any("clear row mismatch" in issue for issue in wrong_clear_issues):
+        raise SystemExit(
+            "differential_hyperfine: progress resize self-check accepted wrong clear")
 
 
 def normalize_json_text(text):
@@ -2055,6 +2155,7 @@ def run_pty_streams(binary, probe, tmp, ctx_env):
     master_fds = []
     read_fds = {}
     slave_map = {}
+    resize_fd = None
     if probe.pty_width:
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ,
@@ -2069,6 +2170,8 @@ def run_pty_streams(binary, probe, tmp, ctx_env):
         master_fds.append(master)
         read_fds[master] = "stderr"
         slave_map["stderr"] = slave
+        if probe.stderr_resize_width is not None:
+            resize_fd = slave
     args = [binary] + probe.args
     started = time.monotonic()
     proc = subprocess.Popen(
@@ -2076,7 +2179,9 @@ def run_pty_streams(binary, probe, tmp, ctx_env):
         stdout=slave_map.get("stdout") if probe.pty_width else subprocess.PIPE,
         stderr=slave_map.get("stderr") if probe.stderr_pty_width else subprocess.PIPE,
         start_new_session=True)
-    for slave in slave_map.values():
+    for name, slave in slave_map.items():
+        if name == "stderr" and resize_fd is not None:
+            continue
         os.close(slave)
     buffers = {"stdout": bytearray(), "stderr": bytearray()}
     if not probe.pty_width:
@@ -2085,6 +2190,9 @@ def run_pty_streams(binary, probe, tmp, ctx_env):
         read_fds[proc.stderr.fileno()] = "stderr"
     closed = set()
     timed_out = False
+    resized = False
+    resize_trigger = (probe.stderr_resize_trigger.encode("utf-8")
+                      if probe.stderr_resize_trigger is not None else None)
     deadline = started + probe.timeout
     try:
         while True:
@@ -2104,6 +2212,14 @@ def run_pty_streams(binary, probe, tmp, ctx_env):
                     closed.add(fd)
                     continue
                 buffers[read_fds[fd]].extend(data)
+                if (resize_fd is not None and not resized and
+                        read_fds[fd] == "stderr" and
+                        resize_trigger is not None and
+                        resize_trigger in buffers["stderr"]):
+                    fcntl.ioctl(resize_fd, termios.TIOCSWINSZ,
+                                struct.pack("HHHH", 24, probe.stderr_resize_width,
+                                            0, 0))
+                    resized = True
             if proc.poll() is not None and all(
                     not select.select([fd], [], [], 0)[0]
                     for fd in read_fds if fd not in closed):
@@ -2127,6 +2243,11 @@ def run_pty_streams(binary, probe, tmp, ctx_env):
         for master in master_fds:
             try:
                 os.close(master)
+            except OSError:
+                pass
+        if resize_fd is not None:
+            try:
+                os.close(resize_fd)
             except OSError:
                 pass
         try:
@@ -2164,8 +2285,12 @@ def observe(binary, probe, root_tmp, ctx_base):
         stdout = normalize_text(
             stdout_raw, ctx, normalize_numbers=probe.normalize_numbers)
         if probe.progress:
+            progress_widths = None
+            if probe.stderr_resize_width is not None:
+                progress_widths = (probe.stderr_pty_width or 80,
+                                   probe.stderr_resize_width)
             raw_normalized, progress_issues = normalize_progress_stream(
-                stderr_raw, probe.stderr_pty_width or 80)
+                stderr_raw, probe.stderr_pty_width or 80, widths=progress_widths)
             if progress_issues:
                 raise SystemExit(
                     "differential_hyperfine: progress normalization validation "
@@ -2493,11 +2618,12 @@ def main():
                 "effect_numeric_formats; scientific tokens below 1e-3 are ignored "
                 "because near-zero measurements switch representation. Progress "
                 "probes use normalize_progress_stream, which validates raw clear "
-                "sequences against frame row counts, canonicalizes clears from the "
-                "previous kept frame, replaces spinner glyphs and elapsed/ETA/estimate "
-                "values with width-preserving placeholders while preserving ANSI, "
-                "unit text, spacing, and bar fill, and drops transient or duplicate "
-                "frames."),
+                "sequences against each previous frame's row count at its terminal "
+                "width (including per-frame width inference for a mid-run resize "
+                "probe), canonicalizes clears from the previous kept frame, replaces "
+                "spinner glyphs and elapsed/ETA/estimate values with width-preserving "
+                "placeholders while preserving ANSI, unit text, spacing, and bar fill, "
+                "and drops transient or duplicate frames."),
             "stability_scope": (
                 "Repeat consistency and status compare the fields listed in each "
                 "probe's focus; variation in other recorded fields is retained "

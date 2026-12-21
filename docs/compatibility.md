@@ -15,14 +15,15 @@ hyperfart's side are named where they exist.
 
 ## Report summary and normalization
 
-The committed report records 316 probes on Linux x86_64 with
+The committed report records 318 probes on Linux x86_64 with
 `perf_event_paranoid = 2`, where all five hardware counters were available in
-direct mode: 229 match, 83 diverge, 4 unavailable, and 0 nondeterministic. Two
+direct mode: 231 match, 83 diverge, 4 unavailable, and 0 nondeterministic. Two
 full runs produced identical per-probe statuses and summary counts. The report
 pins reference commit `c5161524980522320c7d3425e714cc0965a869a5`, reports
-`hyperfine 2.0.0`, and records the reference binary size and sha256. The nine
-progress probes use a dedicated progress stream normalization rule; the other
-307 probes retain the existing per-field normalization.
+`hyperfine 2.0.0`, and records the reference binary size and sha256. The ten
+progress probes use a dedicated progress stream normalization rule, including
+per-frame width inference for the mid-run resize probe; the other 308 probes
+retain the existing per-field normalization.
 
 `test/differential_hyperfine.py` normalizes timings, memory values, timestamps,
 randomized offset values, temporary paths, executable paths, horizontal
@@ -109,16 +110,17 @@ retained-only, 1 standard-output JSON export, and 1 parameter-scan exception.
 The 4 unavailable probes are `platform_macos_reference_unprobed`,
 `metrics_cache_references_darwin_unavailable`,
 `metrics_permission_denied_unprobed`, and
-`platform_windows_reference_unprobed`. The nine progress probes
+`platform_windows_reference_unprobed`. The ten progress probes
 `progress_full_stderr_tty_w80`, `progress_full_stderr_tty_w60`,
 `progress_nocolor_stderr_tty_w80`, `progress_auto_both_tty_w80`,
 `progress_basic_stderr_tty_hidden`,
 `progress_warmup_prepare_stderr_tty_w80`, `progress_shell_stderr_tty_w80`,
-`progress_two_commands_stderr_tty_w80`, and
-`progress_failure_stderr_tty_w80` all match after normalizing timing-dependent
-spinner, elapsed, ETA, and estimate values, transient tick frames, and
-canonical clear prefixes. Live mid-run terminal resize and Windows spinner or
-console behavior are not probed; these limits are listed under
+`progress_two_commands_stderr_tty_w80`,
+`progress_failure_stderr_tty_w80`, and
+`progress_resize_stderr_tty_w80_to_w40` all match after normalizing
+timing-dependent spinner, elapsed, ETA, and estimate values, transient tick
+frames, and canonical clear prefixes. Windows spinner and console behavior is
+not probed; these limits are listed under
 [Windows and platform limits](#windows-and-platform-limits).
 
 ## CLI and parsing
@@ -269,7 +271,17 @@ validation statuses; `test/cli_tests.sh` checks exit 1 and exit 2 cases end to
 end.
 
 Diagnostic wording uses `Error:` for post-clap validation and runtime failures
-and `error:` with the reference clap block for parse errors. Child failures
+and `error:` with the reference clap block for parse errors. When the effective
+style enables output colors, the post-clap `Error:` prefix is red
+(`\x1b[31mError:\x1b[0m`): explicit `full` and `color` always enable it,
+`basic` and `nocolor` disable it, and `none` follows `CLICOLOR`,
+`CLICOLOR_FORCE`, `NO_COLOR`, and stdout TTY state. The reference's pre-style
+`EmptyRunsRange` and `UnknownOutputPolicy` errors remain plain, and exit-2
+`error:` clap blocks are uncolored. Evidence:
+`diagnostics_error_prefix_full` matches, with both binaries exiting 1 and
+writing `\x1b[31mError:\x1b[0m Unknown metric 'bogus'.`; `test/cli_tests.sh`
+pins the prefix bytes for validation, runtime, style, and pre-style error
+cases. Child failures
 name the substituted command, exit status or signal cause, phase (`the first
 benchmark run`, `the first warmup run`, `warmup iteration 1`, `benchmark
 iteration 1`), and the reference ignore-failure and show-output hints.
@@ -702,22 +714,31 @@ exact retained-line syntax, labels, CI and Cohen's d placement, and
   phase messages, terminal-width wrapping, and clear sequences follow the
   reference. Progress clears before reports, warnings, exports, and error
   lines on success and failure, and the SIGALRM timer and signal handler are
-  disarmed and restored when progress finishes or aborts. Evidence:
+  disarmed and restored when progress finishes or aborts. The terminal width is
+  queried for each draw; a mid-run resize changes subsequent frames and each
+  clear uses the row count of the previous frame at the width at which it was
+  drawn. Evidence:
   `progress_full_stderr_tty_w80`, `progress_full_stderr_tty_w60`,
   `progress_nocolor_stderr_tty_w80`, `progress_auto_both_tty_w80`,
   `progress_basic_stderr_tty_hidden`,
   `progress_warmup_prepare_stderr_tty_w80`, `progress_shell_stderr_tty_w80`,
-  `progress_two_commands_stderr_tty_w80`, and
-  `progress_failure_stderr_tty_w80` match the reference under the progress
-  stream normalization rule; ten reference and ten candidate repetitions per
-  probe produced zero variants. Tests: `test/test_progress.f90`,
-  `test/cli_tests.sh` PTY progress block, and the nine probes. Exceptions:
-  live ETA, elapsed, and estimate numeric values and spinner tick timing or
-  frame count depend on scheduling and are normalized in probes; live mid-run
-  resize is not probed; Windows spinner and console behavior are a platform
-  exception. Progress display width counts each UTF-8 scalar value as one
-  column: ASCII and single-column Unicode (braille, bar glyphs, `µ`) match the
-  reference, while East Asian wide characters (reference width 2) and
+  `progress_two_commands_stderr_tty_w80`,
+  `progress_failure_stderr_tty_w80`, and
+  `progress_resize_stderr_tty_w80_to_w40` match the reference under the
+  progress stream normalization rule; ten reference and ten candidate
+  repetitions per probe produced zero variants for the resize probe. The
+  resize reproducer attaches stderr to an 80-column PTY, starts `--style
+  nocolor -r 1 -w 0 'sleep 0.25'`, changes `TIOCSWINSZ` to 40 columns after
+  the wide initial frame, and observes the wide 32-cell-bar frame cleared with
+  two rows (`\x1b[1A` plus two clears) followed by width-40 frames cleared
+  with three rows (`\x1b[2A` plus three clears) and exit 0 in both binaries.
+  Tests: `test/test_progress.f90`, `test/cli_tests.sh` PTY progress and resize
+  blocks, and the ten probes. Exceptions: live ETA, elapsed, and estimate
+  numeric values and spinner tick timing or frame count depend on scheduling
+  and are normalized in probes; Windows spinner and console behavior are a
+  platform exception. Progress display width counts each UTF-8 scalar value as
+  one column: ASCII and single-column Unicode (braille, bar glyphs, `µ`) match
+  the reference, while East Asian wide characters (reference width 2) and
   combining marks (reference width 0) can produce different wrapped-row clear
   sequences from the reference on narrow terminals. A 40-column stderr PTY
   with `--style nocolor -r 1 -w 0 -n <26 CJK characters> 'sleep 0.25'`
@@ -725,9 +746,7 @@ exact retained-line syntax, labels, CI and Cohen's d placement, and
   three-row clears (`\x1b[2A` plus three clears) in hyperfart. This bounded
   compatibility exception has owner implementation and revisit condition
   Unicode display-column width support; `test/test_progress.f90` pins the
-  scalar-width behavior and the three-row count. The full-style `Error:`
-  prefix color difference observed in the increment 8 audit remains a tracked
-  follow-up (owner: implementation; unprobed; separate follow-up).
+  scalar-width behavior and the three-row count.
 - Automatic report units match. Hyperfart selects report units from the metric
   mean (using the first command's mean for compared rows when present and
   nonzero) for time `ns`/`µs`/`ms`/`s`/`min`/`h`, memory
@@ -954,13 +973,13 @@ with cache and branch counters rejected pre-run) is source-derived and
 compile/test-covered on macOS CI; macOS reference behavior is not measured.
 Permission-denied counter collection is not probed; the measured Linux x86_64
 host has `perf_event_paranoid = 2`, where all five counters were available in
-direct mode. Interactive progress follows the reference on Unix TTYs;
-Windows spinner and console behavior remain a platform exception, and live
-mid-run terminal resize is not probed. Progress display width counts each UTF-8
-scalar value as one column, so East Asian wide and combining characters can
-wrap differently from the reference as recorded under explicit compatibility
-exceptions. The timing-dependent spinner tick timing or frame count and live
-ETA, elapsed, and estimate values are normalized in the progress probes. The
-full-style `Error:` prefix color difference observed in the increment 8 audit
-is a tracked follow-up with owner implementation and no probe. See
-`docs/hyperfine-parity-plan.md` for the platform and instrument limits.
+direct mode. Interactive progress follows the reference on Unix TTYs,
+including a live mid-run resize from 80 to 40 columns (`progress_resize_stderr_tty_w80_to_w40` matches); Windows spinner and console behavior remain
+a platform exception. Progress display width counts each UTF-8 scalar value as
+one column, so East Asian wide and combining characters can wrap differently
+from the reference as recorded under explicit compatibility exceptions. The
+timing-dependent spinner tick timing or frame count and live ETA, elapsed, and
+estimate values are normalized in the progress probes. Post-clap `Error:`
+prefix color matches the reference style rules (`diagnostics_error_prefix_full`
+matches). See `docs/hyperfine-parity-plan.md` for the platform and instrument
+limits.

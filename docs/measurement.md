@@ -447,7 +447,7 @@ byte comparisons, and instrument limits.
   decimal precision iterations. Multi-sample perf and end-to-end summaries are
   reported below.
 
-### Baseline profile on the current tree
+### Historical baseline profile on the current tree
 
 Callgrind parent instruction (`Ir`) totals and selected inclusive shares from
 single runs of the debug build on the baseline tree:
@@ -1551,7 +1551,7 @@ verifies with `gh run view` and `gh run view --log` that the merge commit and
 ledger commit each received a green push run on `ubuntu-latest` and
 `macos-26`, with Ubuntu `passed: leak audit (11 cases)` and no skip line, macOS
 `skip: leak audit (valgrind not installed)`, the PTY progress marker, and the
-316-probe consistency line; a merge is not complete until both runs pass.
+318-probe consistency line; a merge is not complete until both runs pass.
 Workflow code cannot enforce this rule: repository code cannot force GitHub to
 create a push run if the platform suppresses it, and the merge-commit run
 starts before the ledger commit exists; no temporary-branch workaround is
@@ -1566,7 +1566,7 @@ refresh remains a manual pre-merge Linux x86_64 procedure owned by the
 architect/maintainer. Reasons: the pinned reference build requires network
 access to clone hyperfine at `c5161524980522320c7d3425e714cc0965a869a5` and
 Rust `1.99.1` (`cargo +1.99.1 build --release --locked`; hyperfine 2.0 requires
-Rust >= 1.97), the 316-probe run has shared-host timing and nondeterminism and
+Rust >= 1.97), the 318-probe run has shared-host timing and nondeterminism and
 multi-minute cost, and a new workflow cannot be exercised before merge here.
 Trigger: any CLI, report, export, parameter, probe, or reference-pin change.
 Reproducer: the clone, pin checkout, build, and two bounded
@@ -1642,3 +1642,156 @@ and visibility`, and `ok: differential report consistency: 316 probes (229
 match, 83 diverge, 4 unavailable, 0 nondeterministic)`. Documentation-commit CI
 results and the final merge and ledger evidence are reported in the implementer
 report and orchestrator ledger.
+
+## Increment record: diagnostic Error prefix color and mid-run resize parity
+
+This increment ran on branch `increment-2-progress-parity` from `main` at
+`e8100e84ee9bda066a3afbee5690b09539db2b4e`. Changed files: `src/cli.f90`,
+`src/main.f90`, `test/differential_hyperfine.py`, `test/cli_tests.sh`,
+`test/test_progress.f90`, `bench/differential-linux-x86_64.json`,
+`docs/FINDINGS.md`, `docs/compatibility.md`, `docs/output.md`,
+`docs/usage.md`, `docs/measurement.md`, and `docs/hyperfine-parity-plan.md`.
+`Makefile`, `.github/workflows/ci.yml`, `STATE.md`, `README.md`, and all other
+`test/` and `bench/` files are byte-identical. The candidate before this
+increment was 406,568 bytes with sha256
+`b0d05f2d032ed8351f894e8f9023d70c0fd5e8c17a8d14ced1f350e3e64299f5` (rebuilt from
+`e8100e84ee9bda066a3afbee5690b09539db2b4e` in a temporary archive copy).
+
+Reference provenance: `/tmp/hf-ref-impl/target/release/hyperfine` was
+verified before use, not rebuilt: size 1,390,536 bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+`--version` `hyperfine 2.0.0`, and checkout commit
+`c5161524980522320c7d3425e714cc0965a869a5`, matching the recorded values.
+
+F8 measured comparison. With stderr captured to a pipe and no color
+environment overrides, `--style full --metrics bogus true` (post-parse
+validation failure, exit 1) produced:
+
+- reference: `b"\x1b[31mError:\x1b[0m Unknown metric 'bogus'. Expected one of: time_wall_clock, time_cpu, time_user, time_system, memory_peak_resident, cpu_cycles, instructions, cache_references, cache_misses, branch_misses\n"`
+- candidate before: `b"Error: Unknown metric 'bogus'. Expected one of: time_wall_clock, time_cpu, time_user, time_system, memory_peak_resident, cpu_cycles, instructions, cache_references, cache_misses, branch_misses\n"`
+- candidate after: byte-identical to the reference.
+
+`--style full -r 1 false` likewise produced the same
+`\x1b[31mError:\x1b[0m Command 'false' terminated ...` bytes and exit 1 on both
+binaries after the change. Direct comparison of 21 style and error-point cases
+(validation, runtime failure, `full`/`color`/`basic`/`nocolor`/`none`/auto,
+`CLICOLOR_FORCE`, `NO_COLOR`, and the reference's pre-style `EmptyRunsRange`
+and `UnknownOutputPolicy` errors) produced identical stdout, stderr, and exit
+status. The source change adds `diagnostic_color_ready` to `cli_options_t`,
+sets it after output-policy validation so pre-style errors stay plain, resolves
+diagnostic color from the existing `warning_colors_enabled` rule before
+returning a post-clap validation error, and wraps the `Error:` prefix in
+`src/main.f90` when enabled. The removed behavior is reproducible from the
+temporary `e8100e84` build: its regression check failed the full validation and
+runtime prefix cases with plain `Error:` bytes, while the new binary passes all
+11 cases in `test/cli_tests.sh`.
+
+F6 measured comparison. The new differential probe
+`progress_resize_stderr_tty_w80_to_w40` attaches stderr to an 80-column PTY,
+runs `--style nocolor -r 1 -w 0 'sleep 0.25'`, changes `TIOCSWINSZ` to 40
+columns after the wide `Initial run:` frame arrives, and compares exit status
+and normalized stderr. The progress normalizer infers each frame's drawn width
+from its bar cell count (32 cells at 80 columns, 0 at 40 columns), validates
+each raw clear against the previous frame's row count at that frame's width,
+and requires kept frames at both widths. Both binaries exited 0 and produced
+the same normalized stream:
+
+1. `Benchmark 1: sleep 0.25` with `Initial run: <elapsed>`, a 32-cell `░` bar,
+   and ETA placeholder, cleared with the two-row sequence `\x1b[1A` plus two
+   clears.
+2. `Benchmark 1: sleep 0.25` with `Initial run: <elapsed>` and no bar at width
+   40, cleared with the three-row sequence `\x1b[2A` plus three clears.
+3. `Benchmark 1: sleep 0.25` with `Current estimate: <est> ms` and no bar,
+   cleared with the three-row sequence.
+
+Ten reference and ten candidate repetitions were consistent. The candidate
+already queries width for each draw and uses the previous frame's row count for
+the next clear, so no `src/` change was needed for F6. A local standalone run
+of the PTY progress block in `test/cli_tests.sh` took 10.63 s before adding the
+resize case and 10.87 s after it (single run on this host; delta +0.24 s), and
+the resize case adds one 0.25 s workload invocation plus one Python check. CI
+duration change is expected to be about 0.3 s per platform; the recorded jobs
+were about 127 s Ubuntu and 207 s macOS, far below the 1,440 s 80% threshold
+and 1,620 s margin for the 30-minute timeout. `test/test_progress.f90` adds the
+width-40 row-count assertion (3 rows for the header plus 48-column template)
+without changing the pinned F7 display-width exception.
+
+Differential refresh. After the probe and behavior changes, the full suite was
+run twice to temporary reports with the recorded provenance flags:
+
+```sh
+python3 test/differential_hyperfine.py \
+  --reference /tmp/hf-ref-impl/target/release/hyperfine \
+  --candidate ./bin/hyperfart \
+  --report /tmp/differential-run1.json \
+  --reference-commit c5161524980522320c7d3425e714cc0965a869a5 \
+  --reference-build-command "cargo +1.99.1 build --release --locked" \
+  --reference-toolchain "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
+python3 test/differential_hyperfine.py \
+  --reference /tmp/hf-ref-impl/target/release/hyperfine \
+  --candidate ./bin/hyperfart \
+  --report /tmp/differential-run2.json \
+  --reference-commit c5161524980522320c7d3425e714cc0965a869a5 \
+  --reference-build-command "cargo +1.99.1 build --release --locked" \
+  --reference-toolchain "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
+```
+
+Run 1 exited 0 in 66.75 s and run 2 exited 0 in 68.05 s. Both recorded 318
+probes: 231 `match`, 83 `diverge`, 4 `unavailable`, 0 `nondeterministic`. The
+per-probe statuses are identical between runs, with zero focused-field
+differences. Compared with the previous committed 316-probe report (sha256
+`8e1f6900641a4aef48346bfd24fdbc89d496f39a04e413e9ab93801be3a5b0c9`), all 316
+existing statuses are unchanged, the nine existing progress probes still match,
+and the two added probes `diagnostics_error_prefix_full` and
+`progress_resize_stderr_tty_w80_to_w40` both match. The refreshed
+`bench/differential-linux-x86_64.json` is 926,692 bytes with sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`; its
+candidate metadata records 406,576 bytes and sha256
+`faf3f3a1c1752d4172e452faa75f544e92c5758374e3b683b53a94d3ac41a0d9`. The 83
+divergences remain the documented groups: 37 identity substitution, 23 JSON
+file-effect metadata identity, 21 retained console stdout lines, 1
+standard-output JSON export, and 1 twelve-decimal parameter-scan exception.
+The three recorded historical baseline hashes remain unchanged:
+`bench/baseline-current-tree-linux-x86_64.json`
+`c732130d0e9507cc2f7a51617cfe19093699b63b2eb679cd76d6f308e279c9fd`,
+`bench/baseline-linux-x86_64.json`
+`8db997a913024e259ce36449db3dbea718de9460e225666f1a950fb8505838e2`, and
+`bench/verification-baseline-linux-x86_64.json`
+`ad5b7c94892c2a564331af69f05cd24fb4e076d9cb15f28e69070c45c8da38a6`.
+
+Local gates: `make clean && make build && make test` exited 0 in 70.27 s on
+Linux x86_64 (`Linux 7.3.8-378.current x86_64 GNU/Linux`) with GNU Fortran and
+gcc 15.2.1 20260604, GNU Make 4.4.1, and Python 3.14.11; the combined log had
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`. The resulting
+`bin/hyperfart` is 406,576 bytes with sha256
+`faf3f3a1c1752d4172e452faa75f544e92c5758374e3b683b53a94d3ac41a0d9`; `ldd`
+reports the same libraries as the baseline (libgfortran, libm, libgcc_s, libc,
+and the dynamic loader) with no new dependency. The gate passed all unit tests,
+`passed: progress rendering helpers`, the 11-case leak audit,
+`ok: pty progress rendering, phases, widths, and visibility`, the diagnostic
+prefix and resize checks, `python3 test/verify_documentation.py` with 7 files,
+58 links, 44 anchors; 27 help options, 30 documented options, 3 documented
+exceptions; and `differential report consistency: 318 probes (231 match, 83
+diverge, 4 unavailable, 0 nondeterministic)`, plus
+`python3 test/test_probe_definitions.py`. A repeat `make clean && make build
+&& make test` after this documentation update exited 0 in 67.81 s with zero
+warning/error lines, the same binary size and sha256, and the same verification
+lines.
+
+Instrument and timing limits: the resize probe's trigger is the arrival of the
+wide `Initial run:` frame in the parent read loop; the 0.25 s workload leaves
+multiple 80 ms ticks for a width-40 frame, and 50 repeated local prototype runs
+per binary plus 10 differential-harness repeats per binary were consistent on
+this host. The pre-increment 80ms tick schedule and live ETA, elapsed, and
+estimate values remain normalized, so frame count and timing are not compared.
+The differential cross-binary comparison remains in the manual Linux harness;
+CI exercises the candidate-side resize normalization and clear-width check
+only.
+
+Post-merge baseline CI status rechecked on 2026-12-21: push run `50792690605`
+for `e8100e84ee9bda066a3afbee5690b09539db2b4e` succeeded with
+`test (ubuntu-latest)` 121 s and `test (macos-26)` 168 s. Push run
+`50792679415` for `43c1b8055934412a33e2a78c62c1eeafed8933bb` had
+`test (ubuntu-latest)` completed successfully in 123 s while `test
+(macos-26)` remained queued (CI pending); the recheck result is reported in
+the implementer report.
