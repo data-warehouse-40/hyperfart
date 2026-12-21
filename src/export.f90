@@ -1,6 +1,6 @@
 module export_mod
   use, intrinsic :: iso_c_binding
-  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_signbit
   use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit
   use report_mod, only: command_result_t, env_pair_t, result_metric_present, &
                         result_metric_complete, result_metric_run_count, &
@@ -314,14 +314,22 @@ contains
     logical :: negative
 
     if (is_zero(value)) then
-       if (json_style) then
-          text = '0.0'
+       if (ieee_signbit(value)) then
+          if (json_style) then
+             text = '-0.0'
+          else
+             text = '-0'
+          end if
        else
-          text = '0'
+          if (json_style) then
+             text = '0.0'
+          else
+             text = '0'
+          end if
        end if
        return
     end if
-    negative = value < 0.0_real64
+    negative = ieee_signbit(value)
     magnitude = abs(value)
     if (.not. ieee_is_finite(magnitude)) then
        write(buffer, '(G0)') value
