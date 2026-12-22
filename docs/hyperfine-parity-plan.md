@@ -835,7 +835,7 @@ metadata identity exception). Remaining divergences:
   or macOS reference binary is present. F3 remains open.
 - Windows behavior is outside the target and was not probed
   (`platform_windows_reference_unprobed`). Architect decision recorded
-  2026-12-21: Windows support remains out of scope this cycle, and F5 remains
+  2026-12-21: Windows support is out of scope, and F5 remains
   an open platform exception with its owner, reproducer, and trigger in
   `docs/FINDINGS.md`.
 - Permission-denied hardware counters were not probed
@@ -1522,8 +1522,8 @@ final merge and ledger runs green on the corrected tree.
 
 ### Differential report refresh decision
 
-Decision: do not add a scheduled or `workflow_dispatch` differential-refresh
-workflow in this cycle. Routine CI continues to verify consistency of the
+Decision: no scheduled or `workflow_dispatch` differential-refresh workflow is
+added. Routine CI continues to verify consistency of the
 committed report through `test/verify_documentation.py`; refreshing the report
 remains a manual pre-merge Linux x86_64 procedure owned by the
 architect/maintainer. The scheduled/manual refresh item is removed from the
@@ -1542,7 +1542,7 @@ Reasons:
   multi-minute cost; each probe runs twice, and two full runs are required
   before replacing the committed report.
 - A new workflow cannot be exercised before merge here, and the refresh path
-  does not justify an untested workflow file in this cycle.
+  does not justify an untested workflow file.
 
 Trigger: any CLI, report, export, parameter, probe, or reference-pin change.
 
@@ -4746,7 +4746,7 @@ Ranked follow-up bottlenecks (proposals, not implemented in this increment):
    parity tests are required.
 3. **Remaining export numeric formatting loop.** `format_shortest_decimal`
    remains 94.44% of `scan_real5` after the increment 3 change; it is a
-   parity-sensitive redesign and stays deferred unless budget allows.
+   parity-sensitive redesign and remains deferred.
 4. **Report formatting, startup, and platform items.** Report rendering,
    `--version` startup (loader-dominated plus the 274 Ir relocation cost),
    permission-denied counter collection, macOS reference parity, and Windows
@@ -5304,7 +5304,7 @@ validation. The post-merge merge/ledger push-run verification process rule,
 platform limits, PR #28 through #35 run evidence, and the motivating
 `e7b2ea1f` ledger macOS incident are recorded under CI verification and refresh
 policy. The differential-refresh decision (no scheduled or `workflow_dispatch`
-workflow in this cycle; manual Linux x86_64 pre-merge procedure) is recorded
+workflow; manual Linux x86_64 pre-merge procedure) is recorded
 in the same section with owner, trigger, and reproducer commands.
 
 Flaky shell-export test: ledger push run `50738161830` on `macos-26` failed
@@ -5402,8 +5402,8 @@ F5, F7, and F10 remain open.
    commands under CI verification and refresh policy. Trigger: every merge and
    ledger commit; report refresh on CLI, report, export, parameter, probe, or
    reference-pin changes. Limits: repository code cannot force GitHub to create
-   push runs, the merge run cannot verify the later ledger run, and refresh is
-   manual in this cycle.
+   push runs, the merge run cannot verify the later ledger run, and refresh
+   remains manual.
 
 `STATE.md` was not edited in this increment. Earlier ranked follow-up lists
 in increment records are historical; current status for every deferral and
@@ -5659,7 +5659,7 @@ x86-64 ELF; no macOS host or macOS reference binary is present (F3 open);
 `/proc/sys/kernel/perf_event_paranoid` is `2`, a direct `--metrics all --runs 1`
 run exited 0 with all five counter CSV columns, no restricted account was
 used, and no permission-denied result is claimed (F4 open); the architect
-decision keeps Windows support out of scope this cycle and F5 remains an open
+decision keeps Windows support out of scope and F5 remains an open
 platform exception with owner, reproducer, and trigger. No Windows parity is
 claimed.
 

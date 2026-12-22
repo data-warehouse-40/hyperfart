@@ -1810,7 +1810,7 @@ waited in the queue from run creation at 2026-12-21 23:52:16 until
 2026-12-22 00:02:21 and then completed success in 148 s.
 
 Decision accepted by the architect on 2026-12-21: no scheduled or
-`workflow_dispatch` differential-refresh workflow is added in this cycle.
+`workflow_dispatch` differential-refresh workflow is added.
 Routine CI verifies consistency of the committed report; refresh remains a
 manual pre-merge Linux x86_64 procedure owned by the architect/maintainer with
 two full runs and the provenance flags. Reasons: the pinned reference build requires network
@@ -2087,7 +2087,7 @@ executables; a bounded `find /tmp -maxdepth 4 -type f -name hyperfine` found
   access is available on this host; no permission-denied result is claimed,
   and F4 remains open as an unprobed environment exception with owner,
   reproducer, and trigger.
-- F5 Windows: the architect decision recorded for this cycle keeps Windows
+- F5 Windows: the architect decision recorded on 2026-12-21 keeps Windows
   support out of scope; F5 remains an open platform exception with owner,
   implementation for Windows support and environment for probing, reproducer,
   and trigger. No Windows parity is claimed.

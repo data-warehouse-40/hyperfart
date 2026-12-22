@@ -1006,7 +1006,7 @@ and `/tmp/hf-ref-audit` reference binaries are Linux x86-64 ELF and no macOS
 host or macOS reference binary is present; `/proc/sys/kernel/perf_event_paranoid`
 is `2`, a direct `--metrics all` run exited 0 with all five counter CSV
 columns, and no restricted account was used, so no permission-denied result is
-claimed; the architect decision recorded for this cycle keeps Windows support
+claimed; the architect decision recorded on 2026-12-21 keeps Windows support
 out of scope while F5 remains open. See `docs/FINDINGS.md` F3 through F5 and
 `docs/measurement.md`. Interactive progress follows the reference on Unix TTYs,
 including a live mid-run resize from 80 to 40 columns (`progress_resize_stderr_tty_w80_to_w40` matches); Windows spinner and console behavior remain
