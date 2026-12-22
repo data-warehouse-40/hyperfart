@@ -959,8 +959,8 @@ exact retained-line syntax, labels, CI and Cohen's d placement, and
   26-character CJK header plus the 48-column template at width 40. Rationale:
   the renderer uses scalar counting so ASCII and single-column glyph behavior
   matches the reference; full Unicode display width is deferred. Decision
-  recorded 2026-12-21 (path (b)): retain the exception and the pinned test; do
-  not implement Unicode display-column width in this increment. The reference
+  recorded 2026-12-21 (path (b)): retain the exception and the pinned test;
+  Unicode display-column width is deferred. The reference
   clear-row computation uses hyperfine `src/output/progress_bar.rs` with
   `Cargo.lock` pinning `indicatif 0.17.4`, `console 0.15.11`, and
   `unicode-width 0.2.2` (indicatif also pins a direct `unicode-width 0.1.14`

@@ -821,7 +821,7 @@ metadata identity exception). Remaining divergences:
 ## Not probed and instrument limits
 
 - macOS behavior was not probed against a built reference. No macOS host or
-  built macOS reference was reachable from this session; probes
+  built macOS reference was reachable on this host; probes
   `platform_macos_reference_unprobed` and
   `metrics_cache_references_darwin_unavailable` are marked unavailable. The
   macOS counter path (`cpu_cycles` and `instructions` from `waitid(WNOWAIT)`
@@ -1279,11 +1279,13 @@ Decisions settled in increment 5:
    pre-existing large debug exponent Fortran runtime error remain tracked
    limits outside this increment. Interactive progress rendering was
    implemented in increment 8 with its own timing normalization and the
-   display-width exception recorded below; live mid-run resize, Windows
-   spinner and console behavior, and the display-width exception remain the
-   progress limits. `--style` parsing, selection, colors, report table, and
-   compact layout follow the reference, and the `--style` help text uses the
-   reference description of interactive elements.
+   display-width exception recorded below. The live mid-run resize probe
+   `progress_resize_stderr_tty_w80_to_w40` matches, and
+   `diagnostics_error_prefix_full` matches the post-clap `Error:` color.
+   Windows spinner and console behavior and the display-width exception
+   remain the progress limits. `--style` parsing, selection, colors, report
+   table, and compact layout follow the reference, and the `--style` help
+   text uses the reference description of interactive elements.
 
 ## Explicit compatibility exceptions
 
@@ -1432,7 +1434,7 @@ provenance flags below). The repository and platform limits stay recorded:
 workflow code cannot force GitHub to create push runs, the merge-commit run
 cannot verify the later ledger run, and refresh remains manual.
 
-Evidence, PR #28 through #38 (push runs on `main`):
+Evidence, PR #28 through #41 (push runs on `main`):
 
 | PR | Merge commit | Merge run | Conclusion | Ledger commit | Ledger run | Conclusion |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1444,30 +1446,63 @@ Evidence, PR #28 through #38 (push runs on `main`):
 | #33 | `a1b4e02f` | 50729930648 | success | `8f4fb1d9` | 50729939422 | success |
 | #34 | `1a39e4fc` | 50732352488 | success | `4fad8986` | 50732360403 | success |
 | #35 | `ce3418fa` | 50738154323 | success | `e7b2ea1f` | 50738161830 | failure (`macos-26`) |
-| #37 | `43c1b805` | 50792679415 | success (attempt 3) | `e8100e84` | 50792690605 | success |
-| #38 | `bb620798` | 50889901585 | success (attempt 2; attempt 1 `failure`) | `17570dce` | 50889914758 | success |
+| #37 | `43c1b805` | 50792679415 | success (attempt 3; attempts 1 and 2 `failure` with cancelled macOS jobs) | `e8100e84` | 50792690605 | success |
+| #38 | `bb620798` | 50889901585 | success (attempt 2; attempt 1 `failure` with cancelled macOS job) | `17570dce` | 50889914758 | success |
+| #39 | `a4c7a4ef` | 50907266763 | success (attempt 3; attempts 1 and 2 `failure` with cancelled macOS jobs) | `690ab731` | 50907282116 | success (attempt 2; attempt 1 `failure` with cancelled macOS job) |
+| #40 | `1fae1c6f` | 50922466547 | success | `bdb974ed` | 50922479521 | success |
+| #41 | `1de1796f` | 50929371287 | success | `c4c9f03c` | 50929383092 | success |
 
-PR #37 and PR #38 push-run evidence checked on 2026-12-21: PR #37 merge run
-`50792679415` for `43c1b8055934412a33e2a78c62c1eeafed8933bb` completed
-`success` at attempt 3 with `test (ubuntu-latest)` 123 s (runner
-`GitHub Actions 1000000474`) and `test (macos-26)` 197 s from
-`2026-12-21T20:23:49Z` to `20:27:06Z` (runner `GitHub Actions 1000000501`);
-PR #37 ledger run `50792690605` for `e8100e84ee9bda066a3afbee5690b09539db2b4e`
-completed `success` at attempt 1 with Ubuntu 121 s (runner `1000000476`) and
-macOS 168 s (runner `1000000477`). PR #38 merge run `50889901585` for
-`bb6207980dd09070e7a55aa1688901ce23c2aa20` completed attempt 1 as `failure`
-(Ubuntu success 128 s; macOS cancelled with zero steps from
-`20:17:47Z` to `20:32:49Z`), and attempt 2 as `success` with Ubuntu 128 s
-(job from attempt 1, runner `1000000495`) and macOS 216 s from `20:35:14Z` to
-`20:38:50Z` (runner `1000000503`); PR #38 ledger run `50889914758` for
-`17570dce8b434ce00218f97a7d1a6dda9b86efe6` completed `success` at attempt 1
-with Ubuntu 130 s (runner `1000000498`) and macOS 184 s (runner `1000000497`).
-All jobs report runner group `GitHub Actions`. Logs show Ubuntu
-`passed: leak audit (11 cases)` with no `skip: leak audit` line, macOS
-`skip: leak audit (valgrind not installed)`, `ok: pty progress rendering,
-phases, widths, and visibility`, and `ok: differential report consistency`:
-316 probes for the PR #37 merge and ledger runs and 318 probes for the PR #38
-merge and ledger runs.
+PR #37 through PR #41 push-run evidence checked with `gh api` jobs and
+`gh run view --log`: all successful merge and ledger jobs report runner group
+`GitHub Actions`; Ubuntu logs show `passed: leak audit (11 cases)` with no
+`skip: leak audit` line, macOS logs show `skip: leak audit (valgrind not
+installed)`, and both platforms log `ok: pty progress rendering, phases,
+widths, and visibility` and `ok: differential report consistency` (316 probes
+for PR #37; 318 probes for PR #38 through PR #41).
+
+- PR #37 merge run `50792679415` for
+  `43c1b8055934412a33e2a78c62c1eeafed8933bb`: attempts 1 and 2 completed
+  `failure` with `test (macos-26)` cancelled with zero steps (attempt 1
+  `11:40:49Z` to `11:55:51Z`, attempt 2 `11:57:46Z` to `12:12:48Z`); attempt 3
+  completed `success` with `test (ubuntu-latest)` 123 s (job from attempt 1,
+  runner `GitHub Actions 1000000474`) and `test (macos-26)` 197 s
+  (`20:23:49Z` to `20:27:06Z`, runner `GitHub Actions 1000000501`). Ledger run
+  `50792690605` for `e8100e84ee9bda066a3afbee5690b09539db2b4e` attempt 1
+  success: Ubuntu 121 s (runner `1000000476`), macOS 168 s (runner
+  `1000000477`).
+- PR #38 merge run `50889901585` for
+  `bb6207980dd09070e7a55aa1688901ce23c2aa20`: attempt 1 `failure` (Ubuntu
+  success 128 s; macOS cancelled with zero steps `20:17:47Z` to `20:32:49Z`),
+  attempt 2 `success` with Ubuntu 128 s (job from attempt 1, runner
+  `1000000495`) and macOS 216 s (`20:35:14Z` to `20:38:50Z`, runner
+  `1000000503`). Ledger run `50889914758` for
+  `17570dce8b434ce00218f97a7d1a6dda9b86efe6` attempt 1 success: Ubuntu 130 s
+  (runner `1000000498`), macOS 184 s (runner `1000000497`).
+- PR #39 merge run `50907266763` for
+  `a4c7a4ef9018a48c734d45f4d92a486419110a7c`: attempts 1 and 2 `failure` with
+  `test (macos-26)` cancelled with zero steps (`21:49:06Z` to `22:04:08Z` and
+  `22:04:21Z` to `22:19:22Z`); attempt 3 `success` with Ubuntu 122 s (job from
+  attempt 1, runner `1000000511`) and macOS 216 s (`22:29:35Z` to
+  `22:33:11Z`, runner `1000000527`). Ledger run `50907282116` for
+  `690ab7310cea04aaf52dffe240bbde198d5d5b1b`: attempt 1 `failure` (Ubuntu
+  success 118 s; macOS cancelled with zero steps `21:49:11Z` to `22:04:13Z`),
+  attempt 2 `success` with Ubuntu 118 s (runner `1000000513`) and macOS 205 s
+  (`22:14:26Z` to `22:17:51Z`, runner `1000000524`).
+- PR #40 merge run `50922466547` for
+  `1fae1c6f3c682c3aff10bfacf7e5b79500c1354f` attempt 1 success: Ubuntu 106 s
+  (runner `1000000540`), macOS 190 s (runner `1000000544`). Ledger run
+  `50922479521` for `bdb974eddda4a5b39acdb2a2b8adc5f95513fb88` attempt 1
+  success: Ubuntu 131 s (runner `1000000543`), macOS 203 s (runner
+  `1000000542`).
+- PR #41 merge run `50929371287` for
+  `1de1796fcca5b60c621e294a6ea8c48e3819c75e` attempt 1 success: Ubuntu 111 s
+  (`23:52:19Z` to `23:54:10Z`, runner `1000000556`), macOS 165 s (`23:52:15Z`
+  to `23:55:00Z`, runner `1000000555`). Ledger run `50929383092` for
+  `c4c9f03c94e1cebdd3489ee4344f97a069034d50` attempt 1 success: Ubuntu 109 s
+  (`23:52:24Z` to `23:54:13Z`, runner `1000000558`), macOS 148 s
+  (`2026-12-22T00:02:21Z` to `00:04:49Z`, runner `1000000560`); the macOS job
+  waited in the queue from run creation at `2026-12-21T23:52:16Z` until
+  `2026-12-22T00:02:21Z`.
 
 Motivating incident: ledger commit
 `e7b2ea1f6ee5c013e826a9434dd375cb89692eba` (run `50738161830`) failed on
@@ -1957,10 +1992,13 @@ This section is a historical record for commit
 `bench/baseline-linux-x86_64.json` (sha256
 `8db997a913024e259ce36449db3dbea718de9460e225666f1a950fb8505838e2`) is a
 historical artifact; its numbers, hashes, and host conditions do not describe
-the current tree. Current-tree measurements are recorded in
-[Current-tree baseline](measurement.md#current-tree-baseline) and
-`bench/baseline-current-tree-linux-x86_64.json`. Open deferrals and exceptions
-are tracked in [the findings register](FINDINGS.md).
+the current tree. Final-tree measurements are recorded in
+[Final-tree baseline](measurement.md#final-tree-baseline) and
+`bench/baseline-final-tree-linux-x86_64.json`; the earlier increment 1
+measurements are in
+[Historical current-tree baseline](measurement.md#historical-current-tree-baseline)
+and `bench/baseline-current-tree-linux-x86_64.json`. Open deferrals and
+exceptions are tracked in [the findings register](FINDINGS.md).
 
 The measurement-baseline increment ran on branch
 `measurement-baseline-linux-x86_64` from `main` at
@@ -2247,16 +2285,19 @@ tool-ranking evidence.
    invocations. The derived child CPU retains the accounting limits recorded
    in the artifact.
 
-Remaining goal phases, in proposed order:
+Recorded plan items, in order:
 
 1. **Measurement baselines (completed).** The historical Linux x86_64 measured
    baseline is recorded in [Measurement baseline](#measurement-baseline) and
    `bench/baseline-linux-x86_64.json`, produced by
-   `bench/baseline-linux-x86_64.py`. Current-tree measurements are recorded in
-   [Current-tree baseline](measurement.md#current-tree-baseline) and
-   `bench/baseline-current-tree-linux-x86_64.json`, produced by the same
-   script. Results are measurements under the stated conditions; unmeasured
-   size, speed, or memory claims stay goals or hypotheses.
+   `bench/baseline-linux-x86_64.py`. Final-tree measurements are recorded in
+   [Final-tree baseline](measurement.md#final-tree-baseline) and
+   `bench/baseline-final-tree-linux-x86_64.json`, produced by the same script;
+   the earlier increment 1 measurements are in
+   [Historical current-tree baseline](measurement.md#historical-current-tree-baseline)
+   and `bench/baseline-current-tree-linux-x86_64.json`. Results are
+   measurements under the stated conditions; unmeasured size, speed, or memory
+   claims stay hypotheses.
 2. **Tool-specific peak RSS and CPU methodology (completed).**
    The two-instrument measurement and its evidence are recorded in
    [Tool-specific peak RSS and tool-only CPU
@@ -3248,12 +3289,13 @@ methodology](measurement.md#shell-mode-tool-only-cpu-separation-methodology),
 while tool-specific peak-RSS measurement, direct-mode CPU residual
 methodology, and shell-mode parent/child separation are recorded there; the
 code-overhaul candidates under [Code overhaul](#code-overhaul) are completed;
-scheduled or manual differential report and measurement refreshes remain
-tracked, while routine verification and CI cleanup are completed in
-[Verification and CI cleanup](#verification-and-ci-cleanup); macOS reference
-parity, which remains unprobed because no macOS reference build was run; and
-permission-denied counter probing, which remains unprobed because changing
-`perf_event_paranoid` or using a restricted account was outside the rules.
+the manual differential report refresh policy is recorded under CI
+verification and refresh policy, while routine verification and CI cleanup are
+completed in [Verification and CI cleanup](#verification-and-ci-cleanup);
+macOS reference parity, which remains unprobed because no macOS reference
+build was run; and permission-denied counter probing, which remains unprobed
+because changing `perf_event_paranoid` or using a restricted account was
+outside the rules.
 
 
 ## Pre-overhaul verification baseline
@@ -3263,9 +3305,12 @@ This section is a historical record for commit
 `bench/verification-baseline-linux-x86_64.json` (sha256
 `ad5b7c94892c2a564331af69f05cd24fb4e076d9cb15f28e69070c45c8da38a6`) is a
 historical artifact; its numbers, hashes, and host conditions do not describe
-the current tree. Current-tree measurements are recorded in
-[Current-tree baseline](measurement.md#current-tree-baseline) and
-`bench/baseline-current-tree-linux-x86_64.json`.
+the current tree. Final-tree measurements are recorded in
+[Final-tree baseline](measurement.md#final-tree-baseline) and
+`bench/baseline-final-tree-linux-x86_64.json`; the earlier increment 1
+measurements are in
+[Historical current-tree baseline](measurement.md#historical-current-tree-baseline)
+and `bench/baseline-current-tree-linux-x86_64.json`.
 
 The pre-overhaul verification increment ran on branch
 `verification/pre-overhaul-baseline` from `main` at
@@ -3959,8 +4004,7 @@ timeouts (25 s to 90 s) and event counts without measured-duration bounds.
 Remaining verification and CI limits: no macOS host is available locally, so
 macOS behavior is observed only through CI. The bounded retry does not change
 the 5 ms production threshold and cannot pass when every attempt measures above
-the threshold; a reliable failure after 10 attempts remains a STOP-and-surface
-condition. Hardware counter collection remains unavailable on hosts that deny
+the threshold; a reliable failure after 10 attempts remains a test failure. Hardware counter collection remains unavailable on hosts that deny
 counter access, and the permission-denied path remains covered by deterministic
 pure tests and skip-unavailable integration paths. The differential report
 remains Linux x86_64 only and was not refreshed by this increment; macOS
@@ -4100,11 +4144,11 @@ remaining outside this increment:
   table, and compact layout follow the reference. Interactive progress
   rendering was implemented in increment 8 and matches the nine progress
   probes under the documented timing and transient-frame normalization;
-  remaining progress limits are the display-width exception, live mid-run
-  resize (unprobed), Windows spinner and console behavior (platform exception),
-  and the full-style `Error:` prefix color divergence (owner implementation,
-  unprobed, separate follow-up). The `--style` help text uses the reference
-  description of interactive elements.
+  remaining progress limits are the display-width exception and Windows
+  spinner and console behavior (platform exception). The live mid-run resize
+  probe `progress_resize_stderr_tty_w80_to_w40` matches, and
+  `diagnostics_error_prefix_full` matches the post-clap `Error:` color. The
+  `--style` help text uses the reference description of interactive elements.
 - The differential report's remaining 83 divergences are accounted for by 37
   identity-substitution probes, 23 probes whose `out.json` effect differs only
   by metadata identity (seven debug probes have no other difference), 21 probes
@@ -4192,7 +4236,8 @@ Green-phase evidence on the final tree:
   `Mean Wall Time [ns]`; `sleep 1.7976931348623157e308` exit 0 with the
   307-character `Wall Time` value and unit `h` on stdout and empty stderr.
 - The differential refresh ran once (exit 0, 44.072 s) with the pinned
-  reference command from the charter. The report records 307 probes (220
+  reference command recorded under CI verification and refresh policy. The
+  report records 307 probes (220
   match, 83 diverge, 4 unavailable, 0 nondeterministic), reference metadata
   unchanged (1,390,536 bytes, sha256
   `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
@@ -4585,7 +4630,7 @@ Ranked follow-up bottlenecks (proposals, not implemented in this increment):
    existing shell-mode tool-only CPU record; define and implement a separation
    methodology in a later increment before attributing shell calibration gains.
 
-The orchestrator's increment 4 candidate (spawn-path and statistics) and
+The later increment 4 candidate (spawn-path and statistics) and
 increment 5 candidate (shell-mode tool-only CPU separation methodology) match
 items 2/3 and 6 above; items 1, 4, and 5 remain bounded proposals without
 implementation in this increment. `STATE.md` was not edited.
@@ -4828,7 +4873,7 @@ CI impact: no new CI gate or timing-sensitive assertion was added. Current
 post-merge runs are Ubuntu 93-99 s and macOS 186-190 s; the change is expected
 to stay within noise and far below the 1,440 s 80% threshold and 1,620 s
 margin for the 30-minute timeout. New-head CI run ids, conclusions, and job
-durations are reported in the implementer report and orchestrator ledger.
+durations are recorded under CI verification and refresh policy in this plan.
 
 Ranked follow-up bottlenecks (proposals, not implemented in this increment):
 
@@ -4976,7 +5021,7 @@ CI impact: no new CI gate or timing-sensitive assertion was added. Current
 post-merge runs are Ubuntu 102-119 s and macOS 181-189 s; the change is expected
 to stay within noise and far below the 1,440 s 80% threshold and 1,620 s
 margin for the 30-minute timeout. New-head CI run ids, conclusions, and job
-durations are reported in the implementer report and orchestrator ledger.
+durations are recorded under CI verification and refresh policy in this plan.
 
 Ranked follow-up bottlenecks (proposals, not implemented in this increment):
 
@@ -5087,7 +5132,7 @@ Hypothesis outcomes:
   exceed the paired sample standard deviation, and have `|t| > 2`; the
   falsifier (within paired variance or opposite sign) is not met. The
   pre-audit expectation was about 28-30% lower task-clock and 57-61% lower
-  instructions; the pre-charter audit measured 30.39% and 27.87% lower
+  instructions; the pre-implementation audit measured 30.39% and 27.87% lower
   task-clock and 61.41% and 57.35% lower instructions. The measured task-clock
   means differ from the audit means by 0.018 ms on each binary for
   `shell_true_r20` (0.27 and 0.15 audit sample standard deviations), and the
@@ -5154,8 +5199,8 @@ CI impact: no new CI gate or timing-sensitive test was added. The change adds
 two documentation files and a benchmark script and artifact only; CI duration
 change is limited to documentation verification cost and stays far below the
 1,440 s 80% threshold and 1,620 s margin for the 30-minute timeout. New-head CI
-run ids, conclusions, and job durations are reported in the implementer report
-and orchestrator ledger.
+run ids, conclusions, and job durations are recorded under CI verification and
+refresh policy in this plan.
 
 Ranked follow-up bottlenecks (proposals, not implemented in this increment):
 
@@ -5207,12 +5252,13 @@ pthread linkage. The 11-case leak audit passed unchanged; the PTY progress
 valgrind smoke showed 0/0/0 lost bytes and 2,672/51 still-reachable bytes and
 blocks, a 0/0 delta against non-progress and baseline smoke runs.
 
-Tracked exceptions and follow-ups for this increment: live ETA, elapsed, and
+Tracked exceptions and follow-ups at increment 8: live ETA, elapsed, and
 estimate values and spinner tick timing or frame count are timing-dependent and
 normalized in probes; Windows spinner and console behavior remain a platform
-exception; live mid-run resize is not probed; the full-style `Error:` prefix
-color difference observed in the increment 8 audit is a tracked follow-up with
-owner implementation, no probe, and a separate follow-up. The PR #34 Low
+exception. Live mid-run resize and the full-style `Error:` prefix color
+difference recorded in the increment 8 audit were later closed as F6 and F8
+with the `progress_resize_stderr_tty_w80_to_w40` and
+`diagnostics_error_prefix_full` probes. The PR #34 Low
 documentation corrections are folded into the measurement and compatibility
 text: task-clock is parent-only CPU time (user and kernel), includes scheduling
 and syscall time; JSON `msec` resolution is 1 ns (six decimals) with perf text
@@ -5230,29 +5276,12 @@ Ranked follow-up bottlenecks (proposals, not implemented in this increment):
    startup headroom, macOS reference parity, permission-denied hardware-counter
    probing, and Windows `cmd.exe` handling remain lower-priority or platform
    exceptions.
-4. **Progress follow-ups.** Windows spinner and console behavior, a live
-   mid-run resize probe, and the full-style `Error:` prefix color divergence
-   observed during the increment 8 audit remain tracked; the last has owner
-   implementation, no probe, and a separate follow-up.
+4. **Progress follow-ups at increment 8.** Windows spinner and console behavior
+   remain a platform exception; the live mid-run resize probe and full-style
+   `Error:` prefix color divergence were later closed as F6 and F8.
 
-Pending ledger items for the next `STATE.md` update (this increment does not
-edit `STATE.md`): all entries still missing from `STATE.md` (`Decisions: None`,
-`Open findings: None`, merged table through #34): process-lifetime
-still-reachable allocation non-finding; closed two-command ordering finding;
-task-clock non-proportionality note; `memcpy` binding portability note;
-optional reference `effect_numeric_formats` normalization note; resolved
-blind-gate finding; increment 6 closure; shell-report test stderr policy note;
-increment 7 closure with derived-child accounting limit; PR #34 Low
-documentation corrections folded into increment 8 docs with the shell-cpu
-script and artifact old string left historical. Increment 8 outcome: new
-binary size/hash, 316-probe differential totals and report hash, normalization
-design and timing exceptions, platform limits, and remaining progress
-follow-ups (Windows spinner/console, live resize probe, full/color `Error:`
-prefix divergence). Explicit deferrals recorded above: `format_shortest_decimal`
-precision-loop redesign, report formatting/startup headroom, macOS reference
-parity, permission-denied hardware-counter probing, and Windows `cmd.exe`
-handling. Progress implementation is removed from the ranked follow-ups.
-
+The increment 8 decisions, measurement results, and progress follow-ups are
+recorded in `docs/measurement.md`, in this plan, and in the findings register.
 `STATE.md` was not edited in this increment.
 
 ## Increment record: CI policy, test hardening, and cycle verification
@@ -5327,9 +5356,11 @@ unavailable, 0 nondeterministic)`, the repaired shell-export test, and
 exceptions, and the 316-probe consistency line. The differential report and
 all `bench/` artifacts are byte-identical.
 
-Current deferrals and exceptions (each names owner, reproducer, and trigger;
-item numbers match F1 through F9 in the register, and items 6 and 8 are closed
-by the increment record below):
+Deferrals and exceptions recorded at increment 9 (historical; item numbers
+match F1 through F9 in the register, and items 6 and 8 were closed by the
+increment record below). Current status is tracked in
+[the findings register](FINDINGS.md): F1, F2, F9, and F11 are closed; F3, F4,
+F5, F7, and F10 remain open.
 
 1. **`format_shortest_decimal` precision-loop redesign.** Owner:
    implementation. Reproducer: the callgrind/perf export workload
@@ -5374,12 +5405,10 @@ by the increment record below):
    push runs, the merge run cannot verify the later ledger run, and refresh is
    manual in this cycle.
 
-Pending `STATE.md` entries are listed in the implementer report for the ledger
-commit; `STATE.md` was not edited in this increment. Earlier ranked follow-up
-lists in increment records are historical; this list is the current deferrals
-and exceptions. Each current deferral and exception is tracked with owner,
-reproducer or pointer, trigger, status, and closure criterion in
-[the findings register](FINDINGS.md).
+`STATE.md` was not edited in this increment. Earlier ranked follow-up lists
+in increment records are historical; current status for every deferral and
+exception is tracked with owner, reproducer or pointer, trigger, status, and
+closure criterion in [the findings register](FINDINGS.md).
 
 New-head CI results at implementation commit
 `a372f4d4b0d796fd1dd047cc29365a31b1f834ad`: push run `50739282727` and
@@ -5391,8 +5420,8 @@ pull-request run `50739292825` both succeeded. Push run jobs:
 measurements` on both platforms, `ok: pty progress rendering, phases, widths,
 and visibility`, and `ok: differential report consistency: 316 probes (229
 match, 83 diverge, 4 unavailable, 0 nondeterministic)`. Documentation-commit CI
-results and the final merge and ledger evidence are reported in the implementer
-report and orchestrator ledger.
+results and the final merge and ledger evidence are recorded under CI
+verification and refresh policy.
 
 ## Increment record: reference confirmation, differential re-run, and current-tree baseline
 
@@ -5460,7 +5489,7 @@ at capture was `5.53 4.59 2.58 6/3368 96311`, readable `scaling_cur_freq`
 5,262,266 kHz, and measurement-process `VmRSS`/`VmHWM` 24,500 KiB. Candidate
 and reference size, sha256, version, build flags, per-metric mean, median,
 stdev, min, max, CSV observation, and instrument limits are recorded in
-[Current-tree baseline](measurement.md#current-tree-baseline). Every external
+[Historical current-tree baseline](measurement.md#historical-current-tree-baseline). Every external
 `peak_rss_bytes` row is the 25,395,200-byte Linux inherited-parent floor with
 `stdev = 0`, so the instrument does not resolve tool-specific peak RSS; `wait4`
 CPU also includes reaped children and cannot separate tool-only CPU, wall time
@@ -5484,8 +5513,8 @@ nondeterministic). After the update it reports 7 files, 58 links, 44 anchors;
 316-probe counts.
 
 CI: the change is documentation and one new `bench/` artifact only; no CI job
-or differential CI gate was added. New-head CI results are reported in the
-implementer report.
+or differential CI gate was added. New-head CI results are recorded under CI
+verification and refresh policy.
 
 ## Increment record: progress diagnostic color and mid-run resize parity
 
@@ -5579,8 +5608,10 @@ remaining queued from `2026-12-21T11:40:49Z` to `11:55:51Z`.
 requeued (job id `156755960543`, status queued, no runner, zero steps); after
 bounded polling from `2026-12-21T11:57:46Z` to `12:07:35Z` the rerun remained
 queued with conclusion unset, so the merge commit's final green result was
-pending at that check. A later check on 2026-12-21 recorded attempt 3
-`success`; see the increment record below.
+pending at that check. Attempt 2 later recorded `failure` with the macOS job
+cancelled with zero steps from `2026-12-21T11:57:46Z` to `12:12:48Z`, and
+attempt 3 recorded `success`; see the CI evidence table above and the
+increment record below.
 
 ## Increment record: findings decisions, platform scope, and CI policy
 
@@ -5651,8 +5682,8 @@ with cancelled macOS job (Ubuntu 128 s, macOS 216 s), and PR #38 ledger run
 130 s, macOS 184 s). Logs show Ubuntu `passed: leak audit (11 cases)` with no
 skip line, macOS `skip: leak audit (valgrind not installed)`, the PTY progress
 marker, and 316-probe consistency for PR #37 and 318-probe consistency for PR
-#38. F10 remains open because `STATE.md` is orchestrator-owned and out of
-scope.
+#38. F10 remains open because `STATE.md` still records `Decisions: None` and
+`Open findings: None` and is not edited by the documentation updates.
 
 Documentation and gates: before the update,
 `python3 test/verify_documentation.py ./bin/hyperfart` reported 7 files, 58
@@ -5805,8 +5836,9 @@ peak-instruction path and adds only fast local tests; local gates stay far
 below the 30-minute timeout.
 
 F1 is closed in `docs/FINDINGS.md` with this recorded evidence. F2 through F5
-and F7 remain open; F6, F8, F9, and F11 remain closed; F10 remains open
-because `STATE.md` is orchestrator-owned and unchanged.
+and F7 remained open at the end of this increment; F2 and F9 were closed by
+later increments; F6, F8, and F11 are closed; and F10 remains open because
+`STATE.md` still records `Decisions: None` and `Open findings: None`.
 
 ## Increment record: report startup help-text formatting
 
@@ -5935,5 +5967,37 @@ local tests; local gates stay far below the 30-minute timeout.
 
 F2 is closed in `docs/FINDINGS.md` with this recorded optimization, residual
 attribution, and measurement artifact. F3, F4, F5, F7, and F10 remain open;
-F1, F6, F8, F9, and F11 remain closed. After this increment the remaining
-work is the final verification, documentation, and register review increment.
+F1, F6, F8, F9, and F11 remain closed. The final-tree verification and
+baseline are recorded in `docs/measurement.md` under Final-tree verification
+and baseline.
+
+## Current findings and pending ledger entries
+
+The current findings register is [docs/FINDINGS.md](FINDINGS.md). F3 (macOS
+reference parity), F4 (permission-denied hardware-counter collection), F5
+(Windows `cmd.exe` handling and progress spinner/console behavior), F7
+(progress display-width exception), and F10 (`STATE.md` Decisions and
+Open-findings ledger reconciliation) are open. F1, F2, F6, F8, F9, and F11 are
+closed with recorded evidence.
+
+`STATE.md` merged increments table records PR #37 through PR #41 through merge
+`1de1796fcca5b60c621e294a6ea8c48e3819c75e` and ledger commit
+`c4c9f03c94e1cebdd3489ee4344f97a069034d50`. It still records `Decisions: None`
+and `Open findings: None`. The pending ledger entries are the settled decisions
+and explicit compatibility exceptions recorded in this plan, the open findings
+F3, F4, F5, F7, and F10, and the closed findings F1, F2, F6, F8, F9, and F11
+with their recorded evidence. `STATE.md` is not edited by this documentation
+update, and F10 tracks this gap.
+
+Final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json` (sha256
+`3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`) records the
+final-tree run on commit `c4c9f03c94e1cebdd3489ee4344f97a069034d50`; the
+measurements and instrument limits are in
+[Final-tree baseline](measurement.md#final-tree-baseline). The final-tree
+binary is 390,192 bytes, sha256
+`66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba`. The
+differential report remains `bench/differential-linux-x86_64.json` (318 probes:
+231 match, 83 diverge, 4 unavailable, 0 nondeterministic; sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`), and probe
+definitions are unchanged at sha256
+`992eabaf67adb34502eabbf02592032191b53ae8768b7236b26cd68b9c49aaa6`.

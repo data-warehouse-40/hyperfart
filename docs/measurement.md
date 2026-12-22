@@ -119,24 +119,216 @@ neither output data nor exit status. Help, version, usage errors, and guard
 failures print no benchmark warnings. `--style none` suppresses the console
 report but keeps warnings on stderr.
 
-## Current-tree baseline
+## Final-tree baseline
 
-This section records the current-tree baseline run on branch
-`increment-1-reference-baseline` from `main` at
+This section records the final-tree baseline run on branch
+`increment-6-final-verification` from `main` at
+`c4c9f03c94e1cebdd3489ee4344f97a069034d50`. The artifact is
+`bench/baseline-final-tree-linux-x86_64.json` (sha256
+`3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`,
+173,643 bytes), produced by `bench/baseline-linux-x86_64.py`. The numbers in
+this section are the final-tree measurements for that commit.
+`bench/baseline-current-tree-linux-x86_64.json` (sha256
+`c732130d0e9507cc2f7a51617cfe19093699b63b2eb679cd76d6f308e279c9fd`),
+`bench/baseline-linux-x86_64.json` (sha256
+`8db997a913024e259ce36449db3dbea718de9460e225666f1a950fb8505838e2`), and
+`bench/verification-baseline-linux-x86_64.json` (sha256
+`ad5b7c94892c2a564331af69f05cd24fb4e076d9cb15f28e69070c45c8da38a6`) are
+historical records for earlier commits; their numbers, hashes, and host
+conditions do not describe the current tree. Their measurement details are in
+[the historical current-tree baseline](#historical-current-tree-baseline),
+[the historical measurement baseline](hyperfine-parity-plan.md#measurement-baseline),
+and [the historical pre-overhaul verification baseline](hyperfine-parity-plan.md#pre-overhaul-verification-baseline).
+Open deferrals and exceptions are tracked in
+[the findings register](FINDINGS.md).
+
+### Host, build, and binaries
+
+The run started at `2026-12-21T23:54:13Z` and ended at `2026-12-21T23:54:39Z`
+with `duration_seconds` 25.80096472997684; the shell wrapper measured 25.84 s.
+The script exited 0 and recorded `failures: []`, `aborted: false`,
+`temporary_directory_removed: true`, and `exit_status: 0`.
+
+- Host: Solus 4.9 Serenity with `Linux 7.3.8-378.current x86_64 GNU/Linux`
+  (`Linux-7.3.8-378.current-x86_64-with-glibc2.44`), glibc 2.44, AMD Ryzen 9
+  9950X3D 16-Core Processor, 32 logical CPUs, `MemTotal` 195,455,324 kB
+  (200,146,251,776 bytes), and `perf_event_paranoid` 2.
+- Host capture load average: `1.51 1.44 1.63 2/3022 44798`; readable
+  `scaling_cur_freq` 624,194 kHz (624.194 MHz); measurement-process
+  `VmRSS` and `VmHWM` 24,492 KiB (25,079,808 bytes). Per-block load averages
+  (1/5/15-minute values) were `direct_true_r20` `1.51 1.44 1.63` to
+  `1.51 1.44 1.63`, `direct_sleep005_r10` `1.51 1.44 1.63` to
+  `1.44 1.43 1.62`, `shell_true_r20` `1.44 1.43 1.62` to `1.44 1.43 1.62`,
+  and the CSV observation `1.44 1.43 1.62` to `1.40 1.42 1.62`. The host is
+  shared.
+- Toolchain: GNU Fortran (Solus) 15.2.1 20260604, gcc (Solus) 15.2.1
+  20260604, GNU Make 4.4.1, GNU strip (GNU Binutils) 2.47.0, file-5.48, and
+  CPython 3.14.11. Resolved tools: `true` `/usr/bin/true`, `sleep`
+  `/usr/bin/sleep`, and `sh` `/usr/bin/sh`.
+- Gate: `make clean && make build && make test` exited 0 at commit
+  `c4c9f03c94e1cebdd3489ee4344f97a069034d50` on branch
+  `increment-6-final-verification` in 68.88 s with no source changes and zero
+  lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`. The gate passed
+  `passed: leak audit (11 cases)`, `ok: pty progress rendering, phases,
+  widths, and visibility`, the documentation verification lines (7 files, 59
+  links, 45 anchors; 27 help options, 30 documented options, 3 documented
+  exceptions; 318 probes with 231 match, 83 diverge, 4 unavailable, 0
+  nondeterministic), and `test/test_probe_definitions.py`.
+- Makefile flags: `FFLAGS = -std=f2023 -Wall -Wextra -I src -Os`,
+  `TEST_FFLAGS = $(FFLAGS) -fcheck=all` (expanded
+  `-std=f2023 -Wall -Wextra -I src -Os -fcheck=all`), C compilation
+  `$(CC) $(CFLAGS) -Wall -Wextra -c $< -o $@`, and link
+  `$(FC) $(FFLAGS) $(APP_OBJS) $(PLATFORM_LDFLAGS) $(PRODUCTION_LDFLAGS) -o $@`.
+  The Makefile sha256 is
+  `7f5ca5fc75b333bc4b5d0782ff1f323cc825c09ef34c5cf4ac55a7ce56d44d8d`; the
+  Makefile has no production `strip` recipe.
+
+| Binary | Path | State | Size (bytes) | sha256 | Version |
+| --- | --- | --- | ---: | --- | --- |
+| hyperfart | `bin/hyperfart` | `stripped` | 390,192 | `66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba` | `hyperfart 0.1.0` |
+| hyperfart re-stripped copy | temporary copy, removed after measurement | `stripped` | 390,192 | `9182ab0a9262fb8cddb1eac5bcf4df5ae17487010a90f42f0eb2ed72280b7cb6` | `hyperfart 0.1.0` |
+| hyperfine reference | `/tmp/hf-ref-impl/target/release/hyperfine` | `stripped` | 1,390,536 | `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf` | `hyperfine 2.0.0` |
+
+The reference binary was reused from the existing clean checkout at commit
+`c5161524980522320c7d3425e714cc0965a869a5`, matching the pin. The artifact
+records `source_commit_matches_pin`, `version_matches_expected`,
+`size_matches_expected`, and `sha256_matches_expected` all true, build command
+`cargo +1.99.1 build --release --locked`, toolchain `rustc 1.99.1
+(58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)`, and
+`[profile.release]` lines `lto = true`, `strip = true`, `codegen-units = 1`.
+The production `bin/hyperfart` is already stripped by `-Wl,-s`; the script
+copy and `strip --strip-all` produced the re-stripped copy at
+`/tmp/hyperfart-baseline-jv1vbdt_/hyperfart.stripped` with matching `--version`
+output, and the script recorded `removed_after_measurement: true`.
+
+### Procedure and commands
+
+The exact baseline command was:
+
+```sh
+python3 bench/baseline-linux-x86_64.py \
+  --output bench/baseline-final-tree-linux-x86_64.json \
+  --build-gate-result "make clean && make build && make test exited 0 at commit c4c9f03c94e1cebdd3489ee4344f97a069034d50 (branch increment-6-final-verification) in 68.88 s with no source changes and zero warning/error lines"
+```
+
+The script used default sampling: 15 timed invocations and 2 discarded warmup
+invocations per workload and tool, 30 s per-invocation timeout, 300 s global
+budget, and alternating candidate-first on even sample indexes and
+reference-first on odd sample indexes. Workloads:
+
+- `direct_true_r20`: `--warmup 0 --runs 20 true`.
+- `direct_sleep005_r10`: `--warmup 2 --runs 10 "sleep 0.05"`, where
+  `"sleep 0.05"` is one positional argument.
+- `shell_true_r20`: `-S --warmup 0 --runs 20 true`.
+
+### Measured external tool-process results
+
+Values are from the final-tree artifact; seconds are rounded to six decimal
+places for display and raw floats are in the JSON. `n = 15` for every row.
+`peak_rss_bytes` is in bytes with `stdev = 0` for every row. These values are
+measurements for these binaries under the recorded host, load, and commands;
+they are not a size, speed, or memory superiority claim.
+
+| Workload | Tool | Metric | n | Mean | Median | Stdev | Min | Max |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `direct_true_r20` | candidate | `wall_seconds` | 15 | 0.004102 | 0.004071 | 0.000283 | 0.003755 | 0.004715 |
+| `direct_true_r20` | candidate | `user_seconds` | 15 | 0.003470 | 0.003560 | 0.000428 | 0.002512 | 0.003997 |
+| `direct_true_r20` | candidate | `system_seconds` | 15 | 0.000626 | 0.000317 | 0.000616 | 0.000142 | 0.002182 |
+| `direct_true_r20` | candidate | `peak_rss_bytes` | 15 | 25489408 | 25489408 | 0 | 25489408 | 25489408 |
+| `direct_true_r20` | reference | `wall_seconds` | 15 | 0.004480 | 0.004338 | 0.000425 | 0.004059 | 0.005630 |
+| `direct_true_r20` | reference | `user_seconds` | 15 | 0.003695 | 0.003883 | 0.000579 | 0.002628 | 0.004554 |
+| `direct_true_r20` | reference | `system_seconds` | 15 | 0.000870 | 0.000537 | 0.000647 | 0.000169 | 0.002203 |
+| `direct_true_r20` | reference | `peak_rss_bytes` | 15 | 25489408 | 25489408 | 0 | 25489408 | 25489408 |
+| `direct_sleep005_r10` | candidate | `wall_seconds` | 15 | 0.607978 | 0.606882 | 0.002705 | 0.606490 | 0.614975 |
+| `direct_sleep005_r10` | candidate | `user_seconds` | 15 | 0.004164 | 0.004425 | 0.000732 | 0.002800 | 0.004950 |
+| `direct_sleep005_r10` | candidate | `system_seconds` | 15 | 0.001996 | 0.001592 | 0.000903 | 0.000945 | 0.003465 |
+| `direct_sleep005_r10` | candidate | `peak_rss_bytes` | 15 | 25489408 | 25489408 | 0 | 25489408 | 25489408 |
+| `direct_sleep005_r10` | reference | `wall_seconds` | 15 | 0.607708 | 0.607448 | 0.001208 | 0.606919 | 0.611923 |
+| `direct_sleep005_r10` | reference | `user_seconds` | 15 | 0.004907 | 0.005353 | 0.001089 | 0.003091 | 0.006377 |
+| `direct_sleep005_r10` | reference | `system_seconds` | 15 | 0.001841 | 0.001972 | 0.000983 | 0.000416 | 0.003178 |
+| `direct_sleep005_r10` | reference | `peak_rss_bytes` | 15 | 25489408 | 25489408 | 0 | 25489408 | 25489408 |
+| `shell_true_r20` | candidate | `wall_seconds` | 15 | 0.038088 | 0.037789 | 0.001168 | 0.036966 | 0.040885 |
+| `shell_true_r20` | candidate | `user_seconds` | 15 | 0.028905 | 0.029235 | 0.002091 | 0.024700 | 0.032090 |
+| `shell_true_r20` | candidate | `system_seconds` | 15 | 0.009020 | 0.009212 | 0.002384 | 0.005633 | 0.012856 |
+| `shell_true_r20` | candidate | `peak_rss_bytes` | 15 | 25489408 | 25489408 | 0 | 25489408 | 25489408 |
+| `shell_true_r20` | reference | `wall_seconds` | 15 | 0.038813 | 0.038536 | 0.001064 | 0.037721 | 0.041071 |
+| `shell_true_r20` | reference | `user_seconds` | 15 | 0.029476 | 0.030238 | 0.001965 | 0.024642 | 0.032544 |
+| `shell_true_r20` | reference | `system_seconds` | 15 | 0.009544 | 0.008725 | 0.002226 | 0.007440 | 0.014596 |
+| `shell_true_r20` | reference | `peak_rss_bytes` | 15 | 25489408 | 25489408 | 0 | 25489408 | 25489408 |
+
+Wall-time sample standard deviations range from 0.000283 s on `direct_true_r20`
+to 0.002705 s on `direct_sleep005_r10`; median and mean differences stay within
+the recorded spreads. The `true` workloads approach process and scheduler
+resolution, so dispersion is reported rather than treating a single run as a
+claim.
+
+### Reported CSV observation for `direct_sleep005_r10`
+
+The script ran 3 interleaved invocations per tool with `--warmup 2 --runs 10
+--export-csv <temp-file> "sleep 0.05"`, parsed the single CSV row, and
+recorded the reported values. Export-file work is included in the external
+process measurement of these invocations and is not merged into the 15-sample
+table. `time_wall_clock_unit` is `s` and `memory_peak_resident_unit` is `B`.
+
+| Tool | Invocation | Wall mean (s) | Wall stdev (s) | Memory mean (B) | Memory stdev (B) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| candidate | 0 | 0.050926 | 0.001230 | 4350771.2 | 65073.6 |
+| reference | 0 | 0.050565 | 0.000031 | 4370432.0 | 3344.4 |
+| reference | 1 | 0.050495 | 0.000031 | 4371251.2 | 1727.0 |
+| candidate | 1 | 0.050483 | 0.000061 | 4370022.4 | 5935.7 |
+| candidate | 2 | 0.050491 | 0.000048 | 4370022.4 | 2325.1 |
+| reference | 2 | 0.050492 | 0.000026 | 4367564.8 | 10759.3 |
+
+Candidate reported wall means ranged 0.050483 s to 0.050926 s and reported
+memory means 4,350,771.2 B to 4,370,022.4 B; reference wall means ranged
+0.050492 s to 0.050565 s and memory means 4,367,564.8 B to 4,371,251.2 B.
+
+### Instrument limits
+
+- Peak RSS is the Linux inherited-parent floor: `wait4` `ru_maxrss` for the
+  spawned tool includes pages inherited from the Python measurement process
+  before `exec`. Every external `peak_rss_bytes` row in this run recorded the
+  same 25,489,408-byte floor (24,892 KiB) with `stdev = 0`, so this instrument
+  does not resolve tool-specific peak RSS on these workloads. It is the tool
+  process's `ru_maxrss`, not a separate measurement of descendant peak RSS.
+- `wait4` CPU totals include CPU used by benchmark children that the tool
+  reaped, so this measurement cannot separate tool-only CPU from child CPU,
+  especially in shell mode.
+- Wall time includes Python spawn and wait overhead and tool startup;
+  differences near that overhead cannot be resolved by this instrument.
+- The measurement reads no hardware counters or instruction counts.
+- The host is shared; load average and readable CPU frequency are recorded,
+  and no CPU governor, frequency, `perf_event_paranoid`, or cache state is
+  changed.
+- Page cache is warm after the discarded warmup invocations; `drop_caches` is
+  not used because it requires privilege and would change the system state.
+- The measurement covers Linux x86_64 only. No macOS host or macOS reference
+  binary is available, and no macOS result is claimed. Windows and
+  hardware-counter measurements are out of scope.
+- Small workloads such as `true` approach process and scheduler resolution;
+  dispersion is reported rather than treating a single run as a claim. These
+  values are measurements for the recorded binaries and conditions and make
+  no size, speed, or memory superiority claim.
+
+## Historical current-tree baseline
+
+This section records the historical increment 1 current-tree baseline run on
+branch `increment-1-reference-baseline` from `main` at
 `abe5cf705d24a31f4f69b982bf427ff619e20bd9`. The artifact is
 `bench/baseline-current-tree-linux-x86_64.json` (sha256
 `c732130d0e9507cc2f7a51617cfe19093699b63b2eb679cd76d6f308e279c9fd`,
 173,493 bytes), produced by `bench/baseline-linux-x86_64.py`. The numbers in
-this section are the current-tree measurements for that commit.
+this section are measurements for that earlier commit and do not describe the
+current tree; current measurements are in [Final-tree baseline](#final-tree-baseline).
 `bench/baseline-linux-x86_64.json` (commit
 `2206017a4f89d94176189f797722103f24da23b7`, sha256
 `8db997a913024e259ce36449db3dbea718de9460e225666f1a950fb8505838e2`) and
 `bench/verification-baseline-linux-x86_64.json` (commit
 `3d5e1991b01002fecb9577c897b7e48cb4f4702f`, sha256
 `ad5b7c94892c2a564331af69f05cd24fb4e076d9cb15f28e69070c45c8da38a6`) are
-historical records for those older commits; their numbers, hashes, and host
-conditions do not describe the current tree. Their measurement details are in
-[the historical measurement baseline](hyperfine-parity-plan.md#measurement-baseline)
+historical records for those older commits as well; their numbers, hashes, and
+host conditions do not describe the current tree. Their measurement details are
+in [the historical measurement baseline](hyperfine-parity-plan.md#measurement-baseline)
 and [the historical pre-overhaul verification baseline](hyperfine-parity-plan.md#pre-overhaul-verification-baseline).
 Open deferrals and exceptions are tracked in
 [the findings register](FINDINGS.md).
@@ -1347,7 +1539,7 @@ Hypothesis outcomes under the artifact criteria:
   negative, exceed the paired sample standard deviation, and have `|t| > 2`;
   the falsifier (difference within paired variance or opposite sign) is not
   met. The pre-audit expectation was about 28-30% lower task-clock and 57-61%
-  lower instructions; the pre-charter audit measured 30.39% and 27.87% lower
+  lower instructions; the pre-implementation audit measured 30.39% and 27.87% lower
   task-clock and 61.41% and 57.35% lower instructions. The measured task-clock
   means differ from the audit means by 0.018 ms on each binary for
   `shell_true_r20` (0.27 and 0.15 audit sample standard deviations) and the
@@ -1518,13 +1710,14 @@ output noted as 0.01 ms. The historical
 `bench/shell-cpu-separation-linux-x86_64.*` files remain byte-identical and
 retain their old wording; the next ledger update records that note.
 
-Limits and tracked findings: live ETA, elapsed, and estimate numeric values and
-spinner tick timing or frame count depend on scheduling and are normalized in
-probes; live mid-run terminal resize is not probed; Windows spinner and console
-behavior remain a platform exception. The full-style `Error:` prefix color
-difference observed in the increment 8 audit remains a tracked follow-up with
-owner implementation, no probe, and a separate follow-up. No general speed,
-memory, or parity superiority claim is made.
+Limits and tracked findings at increment 8: live ETA, elapsed, and estimate
+numeric values and spinner tick timing or frame count depend on scheduling and
+are normalized in probes; Windows spinner and console behavior remain a
+platform exception. Live mid-run terminal resize and the full-style `Error:`
+prefix color difference recorded in the increment 8 audit were later closed as
+F6 and F8 with the `progress_resize_stderr_tty_w80_to_w40` and
+`diagnostics_error_prefix_full` probes. No general speed, memory, or parity
+superiority claim is made.
 
 CI impact: no new CI gate or timing-sensitive assertion was added. The new PTY
 progress block takes 10.62 s standalone. Push run `50736523037` for
@@ -1537,18 +1730,18 @@ logged `skip: leak audit (valgrind not installed)`; both logs contained
 `ok: pty progress rendering, phases, widths, and visibility` and
 `ok: differential report consistency: 316 probes (229 match, 83 diverge, 4
 unavailable, 0 nondeterministic)`. Durations are far below the 1,440 s 80%
-threshold and 1,620 s margin for the 30-minute timeout. Follow-up head CI run
-ids, conclusions, and job durations are reported in the implementer report and
-orchestrator ledger.
+threshold and 1,620 s margin for the 30-minute timeout. Later main CI evidence
+for PR #37 through PR #41 is recorded under CI verification and refresh policy
+below.
 
 ## CI verification and refresh policy
 
 The workflow keeps unfiltered `on: push:` and `on: pull_request:` triggers with
 no branch or path filters and no cancelling concurrency; its comment warns that
 filters, `paths-ignore`, or `cancel-in-progress` concurrency can suppress the
-merge-commit or ledger-commit push runs. After every merge, the architect
-verifies with `gh run view` and `gh run view --log` that the merge commit and
-ledger commit each received a green push run on `ubuntu-latest` and
+merge-commit or ledger-commit push runs. After every merge, post-merge
+verification checks with `gh run view` and `gh run view --log` that the merge
+commit and ledger commit each received a green push run on `ubuntu-latest` and
 `macos-26`, with Ubuntu `passed: leak audit (11 cases)` and no skip line, macOS
 `skip: leak audit (valgrind not installed)`, the PTY progress marker, and the
 active report consistency line (318 probes at this writing; PR #37 runs before
@@ -1557,7 +1750,7 @@ both runs pass. Workflow code cannot enforce this rule: repository code cannot
 force GitHub to create a push run if the platform suppresses it, and the
 merge-commit run starts before the ledger commit exists; no temporary-branch
 workaround is allowed. Fallback: record a platform incident and do not accept;
-a maintainer may rerun only if a run exists. The full PR #28 through #38
+a maintainer may rerun only if a run exists. The full PR #28 through PR #41
 evidence, the `e7b2ea1f` ledger macOS failure, and the architect acceptance
 recorded on 2026-12-21 are recorded in `docs/hyperfine-parity-plan.md` under
 CI verification and refresh policy. The accepted process rules are unfiltered
@@ -1568,6 +1761,53 @@ differential refresh with two full runs and provenance flags. The limits stay
 recorded: workflow code cannot force GitHub to create push runs, the
 merge-commit run cannot verify the later ledger run, and refresh remains
 manual.
+
+### Recorded main CI evidence for PR #37 through PR #41
+
+All successful merge and ledger jobs report runner group `GitHub Actions`;
+Ubuntu logs show `passed: leak audit (11 cases)` with no `skip: leak audit`
+line, macOS logs show `skip: leak audit (valgrind not installed)`, and both
+platforms log `ok: pty progress rendering, phases, widths, and visibility` and
+`ok: differential report consistency` (316 probes for PR #37; 318 probes for
+PR #38 through PR #41).
+
+| PR / commit | Run | Attempt | Job | Conclusion | Duration | Observed UTC | Runner |
+| --- | ---: | ---: | --- | --- | ---: | --- | --- |
+| #37 merge `43c1b8055934412a33e2a78c62c1eeafed8933bb` | 50792679415 | 3 | `test (ubuntu-latest)` | success | 123 s | 2026-12-21 11:40:57–11:43:00 | `GitHub Actions 1000000474` |
+| #37 merge `43c1b8055934412a33e2a78c62c1eeafed8933bb` | 50792679415 | 3 | `test (macos-26)` | success | 197 s | 2026-12-21 20:23:49–20:27:06 | `GitHub Actions 1000000501` |
+| #37 ledger `e8100e84ee9bda066a3afbee5690b09539db2b4e` | 50792690605 | 1 | `test (ubuntu-latest)` | success | 121 s | 2026-12-21 11:41:11–11:43:12 | `GitHub Actions 1000000476` |
+| #37 ledger `e8100e84ee9bda066a3afbee5690b09539db2b4e` | 50792690605 | 1 | `test (macos-26)` | success | 168 s | 2026-12-21 11:40:57–11:43:45 | `GitHub Actions 1000000477` |
+| #38 merge `bb6207980dd09070e7a55aa1688901ce23c2aa20` | 50889901585 | 2 | `test (ubuntu-latest)` | success | 128 s | 2026-12-21 20:17:55–20:20:03 | `GitHub Actions 1000000495` (job from attempt 1) |
+| #38 merge `bb6207980dd09070e7a55aa1688901ce23c2aa20` | 50889901585 | 2 | `test (macos-26)` | success | 216 s | 2026-12-21 20:35:14–20:38:50 | `GitHub Actions 1000000503` |
+| #38 ledger `17570dce8b434ce00218f97a7d1a6dda9b86efe6` | 50889914758 | 1 | `test (ubuntu-latest)` | success | 130 s | 2026-12-21 20:17:58–20:20:08 | `GitHub Actions 1000000498` |
+| #38 ledger `17570dce8b434ce00218f97a7d1a6dda9b86efe6` | 50889914758 | 1 | `test (macos-26)` | success | 184 s | 2026-12-21 20:17:54–20:20:58 | `GitHub Actions 1000000497` |
+| #39 merge `a4c7a4ef9018a48c734d45f4d92a486419110a7c` | 50907266763 | 3 | `test (ubuntu-latest)` | success | 122 s | 2026-12-21 21:49:13–21:51:15 | `GitHub Actions 1000000511` (job from attempt 1) |
+| #39 merge `a4c7a4ef9018a48c734d45f4d92a486419110a7c` | 50907266763 | 3 | `test (macos-26)` | success | 216 s | 2026-12-21 22:29:35–22:33:11 | `GitHub Actions 1000000527` |
+| #39 ledger `690ab7310cea04aaf52dffe240bbde198d5d5b1b` | 50907282116 | 2 | `test (ubuntu-latest)` | success | 118 s | 2026-12-21 21:49:18–21:51:16 | `GitHub Actions 1000000513` (job from attempt 1) |
+| #39 ledger `690ab7310cea04aaf52dffe240bbde198d5d5b1b` | 50907282116 | 2 | `test (macos-26)` | success | 205 s | 2026-12-21 22:14:26–22:17:51 | `GitHub Actions 1000000524` |
+| #40 merge `1fae1c6f3c682c3aff10bfacf7e5b79500c1354f` | 50922466547 | 1 | `test (ubuntu-latest)` | success | 106 s | 2026-12-21 23:12:16–23:14:02 | `GitHub Actions 1000000540` |
+| #40 merge `1fae1c6f3c682c3aff10bfacf7e5b79500c1354f` | 50922466547 | 1 | `test (macos-26)` | success | 190 s | 2026-12-21 23:17:13–23:20:23 | `GitHub Actions 1000000544` |
+| #40 ledger `bdb974eddda4a5b39acdb2a2b8adc5f95513fb88` | 50922479521 | 1 | `test (ubuntu-latest)` | success | 131 s | 2026-12-21 23:12:22–23:14:33 | `GitHub Actions 1000000543` |
+| #40 ledger `bdb974eddda4a5b39acdb2a2b8adc5f95513fb88` | 50922479521 | 1 | `test (macos-26)` | success | 203 s | 2026-12-21 23:12:17–23:15:40 | `GitHub Actions 1000000542` |
+| #41 merge `1de1796fcca5b60c621e294a6ea8c48e3819c75e` | 50929371287 | 1 | `test (ubuntu-latest)` | success | 111 s | 2026-12-21 23:52:19–23:54:10 | `GitHub Actions 1000000556` |
+| #41 merge `1de1796fcca5b60c621e294a6ea8c48e3819c75e` | 50929371287 | 1 | `test (macos-26)` | success | 165 s | 2026-12-21 23:52:15–23:55:00 | `GitHub Actions 1000000555` |
+| #41 ledger `c4c9f03c94e1cebdd3489ee4344f97a069034d50` | 50929383092 | 1 | `test (ubuntu-latest)` | success | 109 s | 2026-12-21 23:52:24–23:54:13 | `GitHub Actions 1000000558` |
+| #41 ledger `c4c9f03c94e1cebdd3489ee4344f97a069034d50` | 50929383092 | 1 | `test (macos-26)` | success | 148 s | 2026-12-22 00:02:21–00:04:49 | `GitHub Actions 1000000560` |
+
+Cancelled prior attempts (all `test (macos-26)`, conclusion `cancelled`, zero
+steps, no runner, run conclusion `failure`):
+
+- PR #37 merge run `50792679415` attempts 1 and 2: 2026-12-21 11:40:49–11:55:51
+  (902 s) and 11:57:46–12:12:48 (902 s).
+- PR #38 merge run `50889901585` attempt 1: 2026-12-21 20:17:47–20:32:49
+  (902 s).
+- PR #39 merge run `50907266763` attempts 1 and 2: 2026-12-21
+  21:49:06–22:04:08 (902 s) and 22:04:21–22:19:22 (901 s); ledger run
+  `50907282116` attempt 1: 2026-12-21 21:49:11–22:04:13 (902 s).
+
+PR #41 ledger run `50929383092` did not cancel: the `test (macos-26)` job
+waited in the queue from run creation at 2026-12-21 23:52:16 until
+2026-12-22 00:02:21 and then completed success in 148 s.
 
 Decision accepted by the architect on 2026-12-21: no scheduled or
 `workflow_dispatch` differential-refresh workflow is added in this cycle.
@@ -1650,8 +1890,8 @@ pull-request run `50739292825` both succeeded. Push run jobs:
 measurements` on both platforms, `ok: pty progress rendering, phases, widths,
 and visibility`, and `ok: differential report consistency: 316 probes (229
 match, 83 diverge, 4 unavailable, 0 nondeterministic)`. Documentation-commit CI
-results and the final merge and ledger evidence are reported in the implementer
-report and orchestrator ledger.
+results and the final merge and ledger evidence are recorded under CI
+verification and refresh policy.
 
 ## Increment record: diagnostic Error prefix color and mid-run resize parity
 
@@ -1953,8 +2193,9 @@ results are `success` on both job names, runner group `GitHub Actions`:
 | #38 ledger `17570dce8b434ce00218f97a7d1a6dda9b86efe6` | 50889914758 | 1 | success | `test (macos-26)` | 184 s (20:17:54Z to 20:20:58Z) | `GitHub Actions 1000000497` |
 
 PR #37 merge run attempt 1 had `failure` with Ubuntu success 123 s and macOS
-cancelled with zero steps, and attempt 2 was queued at the prior check; the
-current check observed attempt 3 `success`. PR #38 merge run attempt 1 was
+cancelled with zero steps; attempt 2 was queued at the increment 3 check and
+later recorded `failure` with the macOS job cancelled with zero steps from
+`11:57:46Z` to `12:12:48Z`; attempt 3 recorded `success`. PR #38 merge run attempt 1 was
 `failure` with Ubuntu success 128 s and macOS cancelled with zero steps from
 `20:17:47Z` to `20:32:49Z`; attempt 2 was already `success` when checked in
 this increment, so no new `gh run rerun --failed` was issued. Logs for all four
@@ -1993,10 +2234,10 @@ in 68.49 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, the same
 skip line, and `ok: pty progress rendering, phases, widths, and visibility`
 appeared in the gate log.
 
-F9 is closed in `docs/FINDINGS.md`; F10 remains open because `STATE.md` is
-orchestrator-owned, out of scope, and byte-identical. F3, F4, and F5 remain
-open with owner, reproducer, and trigger; F7 remains open with the path (b)
-decision recorded.
+F9 is closed in `docs/FINDINGS.md`; F10 remains open because `STATE.md` still
+records `Decisions: None` and `Open findings: None` and is not edited by the
+documentation updates. F3, F4, and F5 remain open with owner, reproducer, and
+trigger; F7 remains open with the path (b) decision recorded.
 
 ## Format-shortest-decimal precision-loop redesign
 
@@ -2536,3 +2777,50 @@ to 422,526 Ir and is now 77.69% loader inclusive. Report rendering remains
 12-19% of the two debug report workloads and is left unchanged as a bounded
 follow-up. The change is bounded to the two parameter declarations in
 `src/cli.f90:usage_text`.
+
+## Final-tree verification and baseline
+
+This verification ran on branch `increment-6-final-verification` from `main`
+at `c4c9f03c94e1cebdd3489ee4344f97a069034d50` (PR #41 merge
+`1de1796fcca5b60c621e294a6ea8c48e3819c75e` and ledger commit
+`c4c9f03c94e1cebdd3489ee4344f97a069034d50`). Changed files are `README.md`,
+`docs/FINDINGS.md`, `docs/compatibility.md`,
+`docs/hyperfine-parity-plan.md`, `docs/measurement.md`, and the new
+`bench/baseline-final-tree-linux-x86_64.json`. `STATE.md`, `.github/`, `src/`,
+`test/`, `Makefile`, probe definitions, and all existing `bench/` artifacts are
+unchanged by hash.
+
+Gates on the final tree before the documentation update:
+`make clean && make build && make test` exited 0 in 68.88 s with zero lines
+matching `Warning:|Error:|:[0-9]+:[0-9]+:`; `bin/hyperfart` is 390,192 bytes
+with sha256 `66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba`.
+The log recorded `passed: leak audit (11 cases)`, `ok: pty progress rendering,
+phases, widths, and visibility`,
+`ok: markdown links and anchors: 7 files, 59 links, 45 anchors`,
+`ok: option list matches --help: 27 help options, 30 documented options, 3
+documented exceptions`, `ok: differential report consistency: 318 probes (231
+match, 83 diverge, 4 unavailable, 0 nondeterministic)`, and
+`python3 test/test_probe_definitions.py` with
+`ok: automatic-unit report probes use stable sleep workloads`. After the
+documentation update `verify_documentation.py` reports 7 files, 73 links, 56
+anchors; the same 27 help options, 30 documented options, and 3 documented
+exceptions; and the same 318-probe consistency line. A repeat
+`make clean && make build && make test` after the documentation update exited
+0 in 67.64 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, the
+same 390,192-byte binary and sha256, and the same verification lines.
+
+Final-tree baseline: `bench/baseline-linux-x86_64.py` exited 0 in 25.84 s
+(wrapper) and wrote `bench/baseline-final-tree-linux-x86_64.json` (173,643
+bytes, sha256 `3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`).
+The artifact records `failures: []`, `aborted: false`,
+`temporary_directory_removed: true`, `exit_status: 0`, all four reference
+provenance checks true, default sampling, host load, CPU frequency, memory,
+toolchain, build flags, per-metric summaries, CSV observation, and instrument
+limits; the numbers are in [Final-tree baseline](#final-tree-baseline).
+
+CI evidence for PR #37 through PR #41 is recorded under
+[CI verification and refresh policy](#ci-verification-and-refresh-policy).
+Expected CI time change is approximately 0 s because the change is
+documentation and one new `bench/` artifact only. `STATE.md` was not edited;
+F10 remains open with the current pending ledger entries recorded in
+`docs/hyperfine-parity-plan.md`.
