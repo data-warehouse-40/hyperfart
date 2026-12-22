@@ -959,8 +959,8 @@ exact retained-line syntax, labels, CI and Cohen's d placement, and
   26-character CJK header plus the 48-column template at width 40. Rationale:
   the renderer uses scalar counting so ASCII and single-column glyph behavior
   matches the reference; full Unicode display width is deferred. Decision
-  recorded 2026-12-21 (path (b)): retain the exception and the pinned test; do
-  not implement Unicode display-column width in this increment. The reference
+  recorded 2026-12-21 (path (b)): retain the exception and the pinned test;
+  Unicode display-column width is deferred. The reference
   clear-row computation uses hyperfine `src/output/progress_bar.rs` with
   `Cargo.lock` pinning `indicatif 0.17.4`, `console 0.15.11`, and
   `unicode-width 0.2.2` (indicatif also pins a direct `unicode-width 0.1.14`
@@ -1006,7 +1006,7 @@ and `/tmp/hf-ref-audit` reference binaries are Linux x86-64 ELF and no macOS
 host or macOS reference binary is present; `/proc/sys/kernel/perf_event_paranoid`
 is `2`, a direct `--metrics all` run exited 0 with all five counter CSV
 columns, and no restricted account was used, so no permission-denied result is
-claimed; the architect decision recorded for this cycle keeps Windows support
+claimed; the architect decision recorded on 2026-12-21 keeps Windows support
 out of scope while F5 remains open. See `docs/FINDINGS.md` F3 through F5 and
 `docs/measurement.md`. Interactive progress follows the reference on Unix TTYs,
 including a live mid-run resize from 80 to 40 columns (`progress_resize_stderr_tty_w80_to_w40` matches); Windows spinner and console behavior remain
