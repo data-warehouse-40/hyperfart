@@ -22,6 +22,10 @@ module plot_json_mod
   type :: plot_result_t
     character(len=:), allocatable :: command
     real(real64), allocatable :: values(:)
+    logical :: has_parameter = .false.
+    character(len=:), allocatable :: parameter_name
+    real(real64) :: parameter_value = 0.0_real64
+    logical :: parameter_valid = .false.
   end type plot_result_t
 
   type :: plot_document_t
@@ -100,22 +104,29 @@ contains
     ok = .true.
   end subroutine read_text_file
 
-  subroutine parse_export_json(text, requested_metric, doc, ok, errmsg)
+  subroutine parse_export_json(text, requested_metric, doc, ok, errmsg, &
+                               require_parameters)
     character(len=*), intent(in) :: text
     character(len=*), intent(in) :: requested_metric
     type(plot_document_t), intent(out) :: doc
     logical, intent(out) :: ok
     character(len=:), allocatable, intent(out) :: errmsg
+    logical, intent(in), optional :: require_parameters
     type(json_parser_t) :: parser
     type(json_tree_t) :: tree
     integer :: root, idx, metadata_idx, results_idx, version_idx
     integer :: result_idx, command_idx, measurements_idx, metric_idx
     integer :: value_idx, child, measurement_idx, mcount, rcount
-    character(len=:), allocatable :: version_key, metric_name
-    logical :: version_found
+    integer :: parameters_idx, parameter_idx, parameter_count
+    integer :: parameter_value_idx
+    character(len=:), allocatable :: version_key, metric_name, parameter_name
+    real(real64) :: parameter_number
+    logical :: version_found, require_params, parameter_ok
 
     ok = .false.
     errmsg = ''
+    require_params = .false.
+    if (present(require_parameters)) require_params = require_parameters
     call parse_json_text(text, parser)
     if (parser%failed) then
        errmsg = parser%err
@@ -214,6 +225,9 @@ contains
     end if
 
     allocate(doc%results(rcount))
+    do idx = 1, rcount
+       doc%results(idx)%parameter_name = ''
+    end do
     child = tree%nodes(results_idx)%first_child
     result_idx = 0
     do while (child /= 0)
@@ -292,11 +306,136 @@ contains
           end if
           doc%results(result_idx)%values(measurement_idx) = tree%nodes(idx)%nval
        end do
+
+       if (require_params) then
+          parameters_idx = object_member(tree, child, 'parameters')
+          if (parameters_idx == 0) then
+             errmsg = 'result ' // int_to_text(result_idx) // &
+                      " missing required field 'parameters'"
+             return
+          end if
+          if (tree%nodes(parameters_idx)%kind /= kind_object) then
+             errmsg = 'result ' // int_to_text(result_idx) // &
+                      " field 'parameters' must be an object"
+             return
+          end if
+          parameter_count = count_children(tree, parameters_idx)
+          if (parameter_count /= 1) then
+             errmsg = 'result ' // int_to_text(result_idx) // &
+                      " field 'parameters' must contain exactly one parameter"
+             return
+          end if
+          parameter_idx = tree%nodes(parameters_idx)%first_child
+          parameter_name = tree%nodes(parameter_idx)%key
+          if (tree%nodes(parameter_idx)%kind /= kind_object) then
+             errmsg = 'result ' // int_to_text(result_idx) // &
+                      " parameter '" // parameter_name // "' must be an object"
+             return
+          end if
+          parameter_value_idx = object_member(tree, parameter_idx, 'value')
+          if (parameter_value_idx == 0) then
+             errmsg = 'result ' // int_to_text(result_idx) // &
+                      " parameter '" // parameter_name // &
+                      "' missing field 'value'"
+             return
+          end if
+          parameter_ok = .false.
+          select case (tree%nodes(parameter_value_idx)%kind)
+          case (kind_number)
+             parameter_number = tree%nodes(parameter_value_idx)%nval
+             parameter_ok = ieee_is_finite(parameter_number)
+          case (kind_string)
+             call parse_parameter_string( &
+                  tree%nodes(parameter_value_idx)%sval, parameter_number, &
+                  parameter_ok)
+          case default
+             errmsg = 'result ' // int_to_text(result_idx) // &
+                      " parameter '" // parameter_name // &
+                      "' value must be a number or numeric string"
+             return
+          end select
+          if (.not. parameter_ok) then
+             errmsg = 'result ' // int_to_text(result_idx) // &
+                      " parameter '" // parameter_name // &
+                      "' value is not a finite decimal number"
+             return
+          end if
+          doc%results(result_idx)%has_parameter = .true.
+          doc%results(result_idx)%parameter_name = parameter_name
+          doc%results(result_idx)%parameter_value = parameter_number
+          doc%results(result_idx)%parameter_valid = .true.
+       end if
+
        child = tree%nodes(child)%next_sibling
     end do
 
     ok = .true.
   end subroutine parse_export_json
+
+  subroutine parse_parameter_string(token, value, ok)
+    character(len=*), intent(in) :: token
+    real(real64), intent(out) :: value
+    logical, intent(out) :: ok
+    integer :: pos, n, digits, ios
+    character(len=1) :: ch
+
+    ok = .false.
+    value = 0.0_real64
+    n = len(token)
+    if (n == 0) return
+    pos = 1
+    if (token(pos:pos) == '+' .or. token(pos:pos) == '-') then
+       pos = pos + 1
+       if (pos > n) return
+    end if
+    digits = 0
+    do while (pos <= n)
+       ch = token(pos:pos)
+       if (ch < '0' .or. ch > '9') exit
+       digits = digits + 1
+       pos = pos + 1
+    end do
+    if (digits == 0) return
+    if (pos <= n) then
+       if (token(pos:pos) == '.') then
+          pos = pos + 1
+          digits = 0
+          do while (pos <= n)
+             ch = token(pos:pos)
+             if (ch < '0' .or. ch > '9') exit
+             digits = digits + 1
+             pos = pos + 1
+          end do
+          if (digits == 0) return
+       end if
+    end if
+    if (pos <= n) then
+       if (token(pos:pos) == 'e' .or. token(pos:pos) == 'E') then
+          pos = pos + 1
+          if (pos <= n) then
+             if (token(pos:pos) == '+' .or. token(pos:pos) == '-') then
+                pos = pos + 1
+             end if
+          end if
+          digits = 0
+          do while (pos <= n)
+             ch = token(pos:pos)
+             if (ch < '0' .or. ch > '9') exit
+             digits = digits + 1
+             pos = pos + 1
+          end do
+          if (digits == 0) return
+       end if
+    end if
+    if (pos <= n) return
+    read(token, *, iostat=ios) value
+    if (ios /= 0) return
+    if (.not. ieee_is_finite(value)) then
+       call ieee_set_flag(ieee_overflow, .false.)
+       return
+    end if
+    ok = .true.
+  end subroutine parse_parameter_string
 
   subroutine parse_json_text(text, parser)
     character(len=*), intent(in) :: text

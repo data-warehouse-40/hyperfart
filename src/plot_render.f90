@@ -1,7 +1,10 @@
 module plot_render_mod
   use, intrinsic :: iso_fortran_env, only: real64, int64
   use plot_stats_mod, only: whisker_t, comparison_data_t, &
-                            comparison_bar_width, comparison_svg_y
+                            comparison_bar_width, comparison_svg_y, &
+                            parametrized_data_t, &
+                            parametrized_terminal_column, &
+                            parametrized_svg_x, parametrized_svg_y
   implicit none
   private
 
@@ -13,7 +16,9 @@ module plot_render_mod
             progression_plot_width, command_whisker_t, &
             render_terminal_whisker, render_svg_whisker, &
             whisker_plot_width, render_terminal_comparison, &
-            render_svg_comparison
+            render_svg_comparison, render_terminal_parametrized, &
+            render_svg_parametrized, parametrized_plot_width, &
+            parametrized_cap_half_width
 
   ! Bounded bin count accepted by the CLI and the renderer.
   integer, parameter :: histogram_bin_count_min = 1
@@ -32,6 +37,8 @@ module plot_render_mod
   integer, parameter :: comparison_header_height = 78
   integer, parameter :: comparison_file_line_height = 14
   integer, parameter :: comparison_panel_footer = 24
+  integer, parameter :: parametrized_plot_width = 32
+  integer, parameter :: parametrized_cap_half_width = 5
 
   type :: histogram_t
     integer :: bin_count = 0
@@ -880,6 +887,160 @@ contains
     end do
     svg = svg // '</g>' // nl
   end subroutine append_svg_comparison_panel
+
+  function render_terminal_parametrized(data) result(text)
+    type(parametrized_data_t), intent(in) :: data
+    character(len=:), allocatable :: text, plot
+    character(len=1), parameter :: nl = achar(10)
+    integer :: f, p, count, column, low_col, high_col, mean_col
+    real(real64) :: low_value, high_value
+
+    text = 'Parametrized (parameter: ' // data%parameter_name // &
+           ', metric: ' // data%metric // '):'
+    do f = 1, data%file_count
+       text = text // nl // '  File: ' // data%files(f)%path
+       count = 0
+       if (allocated(data%files(f)%points)) then
+          count = size(data%files(f)%points)
+       end if
+       do p = 1, count
+          text = text // nl // '    Command ' // int_to_text(p) // ': ' // &
+                 data%files(f)%points(p)%command
+          text = text // nl // '      parameter=' // &
+                 format_hist_number(data%files(f)%points(p)%parameter) // &
+                 ' mean=' // &
+                 format_hist_number(data%files(f)%points(p)%mean) // &
+                 ' stddev=' // &
+                 format_hist_number(data%files(f)%points(p)%stddev)
+          plot = repeat('.', parametrized_plot_width)
+          low_value = data%files(f)%points(p)%mean - &
+                      data%files(f)%points(p)%stddev
+          high_value = data%files(f)%points(p)%mean + &
+                       data%files(f)%points(p)%stddev
+          low_col = parametrized_terminal_column(low_value, data%y_min, &
+                                                 data%y_max)
+          high_col = parametrized_terminal_column(high_value, data%y_min, &
+                                                  data%y_max)
+          mean_col = parametrized_terminal_column( &
+               data%files(f)%points(p)%mean, data%y_min, data%y_max)
+          do column = min(low_col, high_col), max(low_col, high_col)
+             plot(column + 1:column + 1) = '-'
+          end do
+          plot(mean_col + 1:mean_col + 1) = '*'
+          text = text // nl // '      plot [' // plot // ']'
+       end do
+    end do
+  end function render_terminal_parametrized
+
+  function render_svg_parametrized(data) result(svg)
+    type(parametrized_data_t), intent(in) :: data
+    character(len=:), allocatable :: svg
+    character(len=1), parameter :: nl = achar(10)
+    integer :: total_height, f
+
+    total_height = svg_top + max(1, data%file_count) * svg_panel_height + 20
+    svg = '<?xml version="1.0" encoding="UTF-8"?>' // nl // &
+          '<svg xmlns="http://www.w3.org/2000/svg" width="' // &
+          int_to_text(svg_width) // '" height="' // &
+          int_to_text(total_height) // '" viewBox="0 0 ' // &
+          int_to_text(svg_width) // ' ' // int_to_text(total_height) // &
+          '">' // nl // &
+          '<title>hyperfart-plot parametrized: ' // &
+          xml_escape(data%parameter_name) // ' vs ' // &
+          xml_escape(data%metric) // '</title>' // nl // &
+          '<rect x="0" y="0" width="' // int_to_text(svg_width) // &
+          '" height="' // int_to_text(total_height) // &
+          '" fill="#ffffff"/>' // nl
+    do f = 1, data%file_count
+       call append_svg_parametrized_panel(svg, f, data)
+    end do
+    svg = svg // '</svg>' // nl
+  end function render_svg_parametrized
+
+  subroutine append_svg_parametrized_panel(svg, file_index, data)
+    character(len=:), allocatable, intent(inout) :: svg
+    integer, intent(in) :: file_index
+    type(parametrized_data_t), intent(in) :: data
+    character(len=1), parameter :: nl = achar(10)
+    character(len=:), allocatable :: text, subtitle
+    integer :: top, baseline, plot_left, plot_right, plot_width
+    integer :: count, p, x, y_low, y_high, y_mean, cap_left, cap_right
+    integer :: label_y
+    real(real64) :: point_value, mean_value, stddev_value
+
+    top = svg_top + (file_index - 1) * svg_panel_height
+    baseline = top + svg_axis_offset
+    plot_left = svg_margin
+    plot_right = svg_width - svg_margin
+    plot_width = plot_right - plot_left
+    count = 0
+    if (allocated(data%files(file_index)%points)) then
+       count = size(data%files(file_index)%points)
+    end if
+
+    svg = svg // '<g>' // nl
+    svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
+          int_to_text(top + 24) // '" font-size="14" fill="#000000">' // &
+          'File: ' // xml_escape(data%files(file_index)%path) // &
+          '</text>' // nl
+    svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
+          int_to_text(top + 44) // '" font-size="12" fill="#000000">' // &
+          'Parameter: ' // xml_escape(data%parameter_name) // &
+          ' Metric: ' // xml_escape(data%metric) // '</text>' // nl
+    subtitle = 'points=' // int_to_text(count) // &
+               ' x_min=' // format_hist_number(data%x_min) // &
+               ' x_max=' // format_hist_number(data%x_max) // &
+               ' y_min=' // format_hist_number(data%y_min) // &
+               ' y_max=' // format_hist_number(data%y_max)
+    svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
+          int_to_text(top + 60) // '" font-size="10" fill="#000000">' // &
+          xml_escape(subtitle) // '</text>' // nl
+    svg = svg // '<line x1="' // int_to_text(plot_left) // '" y1="' // &
+          int_to_text(baseline) // '" x2="' // int_to_text(plot_right) // &
+          '" y2="' // int_to_text(baseline) // &
+          '" stroke="#333333" stroke-width="1"/>' // nl
+
+    do p = 1, count
+       point_value = data%files(file_index)%points(p)%parameter
+       mean_value = data%files(file_index)%points(p)%mean
+       stddev_value = data%files(file_index)%points(p)%stddev
+       x = parametrized_svg_x(point_value, data%x_min, data%x_max, &
+                              plot_left, plot_width)
+       y_low = parametrized_svg_y(mean_value - stddev_value, data%y_min, &
+                                  data%y_max, baseline)
+       y_high = parametrized_svg_y(mean_value + stddev_value, data%y_min, &
+                                   data%y_max, baseline)
+       y_mean = parametrized_svg_y(mean_value, data%y_min, data%y_max, &
+                                   baseline)
+       cap_left = x - parametrized_cap_half_width
+       if (cap_left < plot_left) cap_left = plot_left
+       cap_right = x + parametrized_cap_half_width
+       if (cap_right > plot_right) cap_right = plot_right
+       svg = svg // '<line x1="' // int_to_text(x) // '" y1="' // &
+             int_to_text(y_low) // '" x2="' // int_to_text(x) // &
+             '" y2="' // int_to_text(y_high) // &
+             '" stroke="#333333" stroke-width="1"/>' // nl
+       svg = svg // '<line x1="' // int_to_text(cap_left) // '" y1="' // &
+             int_to_text(y_low) // '" x2="' // int_to_text(cap_right) // &
+             '" y2="' // int_to_text(y_low) // &
+             '" stroke="#333333" stroke-width="1"/>' // nl
+       svg = svg // '<line x1="' // int_to_text(cap_left) // '" y1="' // &
+             int_to_text(y_high) // '" x2="' // int_to_text(cap_right) // &
+             '" y2="' // int_to_text(y_high) // &
+             '" stroke="#333333" stroke-width="1"/>' // nl
+       svg = svg // '<circle cx="' // int_to_text(x) // '" cy="' // &
+             int_to_text(y_mean) // '" r="3" fill="#4c72b0"/>' // nl
+       label_y = top + 78 + (p - 1) * 12
+       text = 'parameter=' // format_hist_number(point_value) // &
+              ' mean=' // format_hist_number(mean_value) // &
+              ' stddev=' // format_hist_number(stddev_value) // &
+              ' command=' // data%files(file_index)%points(p)%command
+       svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
+             int_to_text(label_y) // '" font-size="10" fill="#000000">' // &
+             xml_escape(text) // '</text>' // nl
+    end do
+    svg = svg // '</g>' // nl
+  end subroutine append_svg_parametrized_panel
 
   pure function format_comparison_number(value) result(text)
     real(real64), intent(in) :: value

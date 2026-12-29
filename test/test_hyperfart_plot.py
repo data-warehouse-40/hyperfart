@@ -1223,11 +1223,272 @@ def _format_comparison_float(value: float) -> str:
     return "%sE%s%03d" % (mantissa, sign, abs(int(exponent)))
 
 
+def _format_chart_float(value: float) -> str:
+    text = "% .6E" % value
+    mantissa, exponent = text.strip().split("E")
+    sign = "+" if int(exponent) >= 0 else "-"
+    return "%sE%s%03d" % (mantissa, sign, abs(int(exponent)))
+
+
+def split_parametrized_output(text: str) -> tuple[str, str]:
+    marker = "\nParametrized (parameter: "
+    assert marker in text, text
+    file_part, param_part = text.split(marker, 1)
+    param_text = "Parametrized (parameter: " + param_part
+    assert all(ord(char) < 128 for char in param_text), param_text
+    return file_part, param_text
+
+
+def param_terminal_column(value: float, y_min: float, y_max: float) -> int:
+    if not y_max > y_min:
+        return 0
+    return max(0, min(31, math.floor((value - y_min) / (y_max - y_min) * 31)))
+
+
+def expected_parametrized_text(
+    parameter_name: str,
+    metric: str,
+    files: list[dict],
+) -> str:
+    all_points = [point for item in files for point in item["points"]]
+    y_min = min(mean - stddev for _, _, mean, stddev in all_points)
+    y_max = max(mean + stddev for _, _, mean, stddev in all_points)
+    lines = [
+        "Parametrized (parameter: %s, metric: %s):" % (parameter_name, metric)
+    ]
+    for item in files:
+        lines.append("  File: %s" % item["path"])
+        for index, (command, parameter, mean, stddev) in enumerate(
+            item["points"], start=1
+        ):
+            lines.append("    Command %d: %s" % (index, command))
+            lines.append(
+                "      parameter=%s mean=%s stddev=%s"
+                % (
+                    _format_chart_float(parameter),
+                    _format_chart_float(mean),
+                    _format_chart_float(stddev),
+                )
+            )
+            chars = ["."] * 32
+            low_col = param_terminal_column(mean - stddev, y_min, y_max)
+            high_col = param_terminal_column(mean + stddev, y_min, y_max)
+            mean_col = param_terminal_column(mean, y_min, y_max)
+            for column in range(min(low_col, high_col), max(low_col, high_col) + 1):
+                chars[column] = "-"
+            chars[mean_col] = "*"
+            lines.append("      plot [%s]" % "".join(chars))
+    return "\n".join(lines) + "\n"
+
+
+def check_parametrized_svg_file(
+    svg_path: Path,
+    parameter_name: str,
+    metric: str,
+    files: list[dict],
+    label: str,
+) -> str:
+    data = svg_path.read_bytes()
+    assert data.endswith(b"\n"), label
+    text = data.decode("utf-8")
+    assert text.startswith('<?xml version="1.0" encoding="UTF-8"?>'), label
+    assert text.count("http") == 1, label
+    for forbidden in (
+        "<script",
+        "xlink",
+        "<image",
+        "@import",
+        "url(",
+        "font-family",
+        "<foreignObject",
+    ):
+        assert forbidden not in text, (label, forbidden)
+    root = ET.fromstring(text)
+    namespace = "{http://www.w3.org/2000/svg}"
+    total_height = 50 + len(files) * 220 + 20
+    assert root.tag == namespace + "svg", root.tag
+    assert root.attrib["width"] == "800", root.attrib
+    assert root.attrib["height"] == str(total_height), root.attrib
+    assert root.attrib["viewBox"] == "0 0 800 %d" % total_height, root.attrib
+    titles = root.findall(namespace + "title")
+    assert len(titles) == 1, label
+    title_text = titles[0].text or ""
+    assert parameter_name in title_text and metric in title_text, (
+        label,
+        title_text,
+    )
+    background = root.find(namespace + "rect")
+    assert background is not None, label
+    assert background.attrib.get("fill") == "#ffffff", background.attrib
+    groups = root.findall(namespace + "g")
+    assert len(groups) == len(files), (label, len(groups), len(files))
+    all_points = [point for item in files for point in item["points"]]
+    x_min = min(point[1] for point in all_points)
+    x_max = max(point[1] for point in all_points)
+    y_min = min(point[2] - point[3] for point in all_points)
+    y_max = max(point[2] + point[3] for point in all_points)
+
+    def mapped_x(value: float) -> int:
+        if not x_max > x_min:
+            return 400
+        offset = math.floor((value - x_min) / (x_max - x_min) * 720)
+        return 40 + max(0, min(720, offset))
+
+    def mapped_y(value: float, baseline: int) -> int:
+        if not y_max > y_min:
+            return baseline - 50
+        offset = math.floor((value - y_min) / (y_max - y_min) * 100)
+        return baseline - max(0, min(100, offset))
+
+    for file_index, item in enumerate(files):
+        top = 50 + file_index * 220
+        baseline = top + 170
+        panel = groups[file_index]
+        panel_texts = [
+            element.text or "" for element in panel.iter(namespace + "text")
+        ]
+        assert "File: %s" % item["path"] in panel_texts, (
+            label,
+            panel_texts,
+        )
+        assert "Parameter: %s Metric: %s" % (parameter_name, metric) in (
+            panel_texts
+        ), (label, panel_texts)
+        subtitle = (
+            "points=%d x_min=%s x_max=%s y_min=%s y_max=%s"
+            % (
+                len(item["points"]),
+                _format_chart_float(x_min),
+                _format_chart_float(x_max),
+                _format_chart_float(y_min),
+                _format_chart_float(y_max),
+            )
+        )
+        assert subtitle in panel_texts, (label, subtitle, panel_texts)
+        lines = panel.findall(namespace + "line")
+        assert len(lines) == 1 + 3 * len(item["points"]), (
+            label,
+            len(lines),
+        )
+        axis = lines[0].attrib
+        assert axis == {
+            "x1": "40",
+            "y1": str(baseline),
+            "x2": "760",
+            "y2": str(baseline),
+            "stroke": "#333333",
+            "stroke-width": "1",
+        }, (label, axis)
+        circles = panel.findall(namespace + "circle")
+        assert len(circles) == len(item["points"]), (label, len(circles))
+        for point_index, (command, parameter, mean, stddev) in enumerate(
+            item["points"]
+        ):
+            x = mapped_x(parameter)
+            y_low = mapped_y(mean - stddev, baseline)
+            y_high = mapped_y(mean + stddev, baseline)
+            y_mean = mapped_y(mean, baseline)
+            cap_left = max(40, x - 5)
+            cap_right = min(760, x + 5)
+            assert 40 <= x <= 760, (label, x)
+            base_line = 1 + 3 * point_index
+            expected_lines = (
+                {
+                    "x1": str(x),
+                    "y1": str(y_low),
+                    "x2": str(x),
+                    "y2": str(y_high),
+                    "stroke": "#333333",
+                    "stroke-width": "1",
+                },
+                {
+                    "x1": str(cap_left),
+                    "y1": str(y_low),
+                    "x2": str(cap_right),
+                    "y2": str(y_low),
+                    "stroke": "#333333",
+                    "stroke-width": "1",
+                },
+                {
+                    "x1": str(cap_left),
+                    "y1": str(y_high),
+                    "x2": str(cap_right),
+                    "y2": str(y_high),
+                    "stroke": "#333333",
+                    "stroke-width": "1",
+                },
+            )
+            for offset, expected_attrs in enumerate(expected_lines):
+                actual = lines[base_line + offset].attrib
+                assert actual == expected_attrs, (
+                    label,
+                    point_index + 1,
+                    offset,
+                    actual,
+                    expected_attrs,
+                )
+                assert 40 <= int(actual["x1"]) <= 760, (label, actual)
+                assert 40 <= int(actual["x2"]) <= 760, (label, actual)
+            circle = circles[point_index].attrib
+            assert circle == {
+                "cx": str(x),
+                "cy": str(y_mean),
+                "r": "3",
+                "fill": "#4c72b0",
+            }, (label, point_index + 1, circle)
+            expected_label = (
+                "parameter=%s mean=%s stddev=%s command=%s"
+                % (
+                    _format_chart_float(parameter),
+                    _format_chart_float(mean),
+                    _format_chart_float(stddev),
+                    command,
+                )
+            )
+            assert expected_label in panel_texts, (
+                label,
+                expected_label,
+                panel_texts,
+            )
+    return text
+
+
 def assert_close(actual: float, expected: float, label: str) -> None:
     tolerance = max(1.0e-12, 1.0e-9 * abs(expected))
     assert abs(actual - expected) <= tolerance, (
         "%s: actual %.17g expected %.17g" % (label, actual, expected)
     )
+
+
+def make_param_result(
+    command: str,
+    samples: list[float],
+    parameter_name: str,
+    parameter_value,
+    metric: str = "time_wall_clock",
+) -> dict:
+    return {
+        "command": command,
+        "parameters": {parameter_name: {"value": parameter_value}},
+        "measurements": [
+            {metric: {"value": value, "unit": "second"}}
+            for value in samples
+        ],
+    }
+
+
+def make_param_document(
+    results: list[dict],
+    metric: str = "time_wall_clock",
+    version_key: str = "hyperfine_version",
+    version_value: str = "2.0.0",
+) -> dict:
+    return {
+        "schema_version": 2,
+        "metadata": {version_key: version_value},
+        "primary_metric": metric,
+        "results": results,
+    }
 
 
 def check_section(
@@ -1424,7 +1685,8 @@ def main() -> int:
         assert (
             "Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] "
             "[--progression] [--moving-average-width N] [--no-moving-average] "
-            "[--whisker] [--comparison] [--svg FILE] [--help] [--version] FILE..."
+            "[--whisker] [--comparison] [--parametrized] [--svg FILE] "
+            "[--help] [--version] FILE..."
         ) in help_run.stdout
         for option in (
             "--metric",
@@ -1435,6 +1697,7 @@ def main() -> int:
             "--no-moving-average",
             "--whisker",
             "--comparison",
+            "--parametrized",
             "--svg",
         ):
             assert option in help_run.stdout, option
@@ -2870,6 +3133,772 @@ def main() -> int:
                 assert not target.exists(), (label, target)
         assert not (root / "-").exists()
         print("ok: comparison validation and option errors exit as documented")
+
+        param_a_points = [
+            ("a-one", 1.0, 10.0, 1.0),
+            ("a-two", 2.0, 20.0, 2.0),
+        ]
+        param_b_points = [
+            ("b-one", 2.0, 30.0, 3.0),
+            ("b-two", 4.0, 40.0, 4.0),
+        ]
+        assert_close(expected_summary([9.0, 10.0, 11.0])["stddev"], 1.0,
+                     "parametrized fixture stddev 1")
+        assert_close(expected_summary([18.0, 20.0, 22.0])["stddev"], 2.0,
+                     "parametrized fixture stddev 2")
+        assert_close(expected_summary([27.0, 30.0, 33.0])["stddev"], 3.0,
+                     "parametrized fixture stddev 3")
+        assert_close(expected_summary([36.0, 40.0, 44.0])["stddev"], 4.0,
+                     "parametrized fixture stddev 4")
+        param_a_doc = make_param_document([
+            make_param_result("a-one", [9.0, 10.0, 11.0], "p", "1"),
+            make_param_result("a-two", [18.0, 20.0, 22.0], "p", "2"),
+        ])
+        param_b_doc = make_param_document([
+            make_param_result("b-one", [27.0, 30.0, 33.0], "p", 2),
+            make_param_result("b-two", [36.0, 40.0, 44.0], "p", 4),
+        ])
+        (root / "pa.json").write_text(
+            json.dumps(param_a_doc, indent=2), encoding="utf-8"
+        )
+        (root / "pb.json").write_text(
+            json.dumps(param_b_doc, indent=2), encoding="utf-8"
+        )
+        param_files = [
+            {"path": "pa.json", "points": param_a_points},
+            {"path": "pb.json", "points": param_b_points},
+        ]
+
+        param_one_run = run_plot(
+            binary, ["--parametrized", "pa.json"], cwd=root
+        )
+        assert param_one_run.returncode == 0, param_one_run.stderr
+        assert param_one_run.stderr == "", param_one_run.stderr
+        one_file_part, one_param_text = split_parametrized_output(
+            param_one_run.stdout
+        )
+        one_sections = parse_output(one_file_part)
+        assert len(one_sections) == 1, len(one_sections)
+        assert one_param_text == expected_parametrized_text(
+            "p",
+            "time_wall_clock",
+            [{"path": "pa.json", "points": param_a_points}],
+        )
+        assert "      plot [--*--" in one_param_text
+
+        param_two_run = run_plot(
+            binary, ["--parametrized", "pa.json", "pb.json"], cwd=root
+        )
+        assert param_two_run.returncode == 0, param_two_run.stderr
+        assert param_two_run.stderr == "", param_two_run.stderr
+        two_file_part, two_param_text = split_parametrized_output(
+            param_two_run.stdout
+        )
+        two_sections = parse_output(two_file_part)
+        assert len(two_sections) == 2, len(two_sections)
+        assert two_sections[0]["file"] == "pa.json", two_sections[0]
+        assert two_sections[1]["file"] == "pb.json", two_sections[1]
+        for section, commands, expected_points in (
+            (two_sections[0], ["a-one", "a-two"], param_a_points),
+            (two_sections[1], ["b-one", "b-two"], param_b_points),
+        ):
+            assert len(section["commands"]) == len(commands)
+            for index, (command_text, point) in enumerate(
+                zip(commands, expected_points)
+            ):
+                command = section["commands"][index]
+                assert command["command"] == command_text
+                fields = command["fields"]
+                assert parse_int(fields, "Count") == 3
+                assert_close(
+                    parse_real(fields, "Mean"),
+                    point[2],
+                    "parametrized summary mean %s" % command_text,
+                )
+                assert_close(
+                    parse_real(fields, "StdDev"),
+                    point[3],
+                    "parametrized summary stddev %s" % command_text,
+                )
+        assert two_param_text == expected_parametrized_text(
+            "p", "time_wall_clock", param_files
+        )
+        for plot_text in (
+            "      plot [*-..............................]",
+            "      plot [.......--*--....................]",
+            "      plot [...............---*---..........]",
+            "      plot [.......................----*----]",
+        ):
+            assert plot_text in two_param_text, plot_text
+        assert one_param_text != two_param_text
+        param_two_repeat = run_plot(
+            binary, ["--parametrized", "pa.json", "pb.json"], cwd=root
+        )
+        assert param_two_repeat.returncode == 0, param_two_repeat.stderr
+        assert param_two_repeat.stdout == param_two_run.stdout
+        print("ok: deterministic ASCII parametrized terminal output and shared plots")
+
+        grammar_doc = make_param_document([
+            make_param_result("g-one", [2.0, 2.0, 2.0], "p", "+2"),
+            make_param_result("g-two", [1.0, 1.0, 1.0], "p", -0.5),
+        ])
+        (root / "grammar.json").write_text(
+            json.dumps(grammar_doc), encoding="utf-8"
+        )
+        grammar_svg = root / "grammar.svg"
+        grammar_run = run_plot(
+            binary,
+            ["--parametrized", "--svg", str(grammar_svg), "grammar.json"],
+            cwd=root,
+        )
+        assert grammar_run.returncode == 0, grammar_run.stderr
+        grammar_text = check_parametrized_svg_file(
+            grammar_svg,
+            "p",
+            "time_wall_clock",
+            [
+                {
+                    "path": "grammar.json",
+                    "points": [
+                        ("g-one", 2.0, 2.0, 0.0),
+                        ("g-two", -0.5, 1.0, 0.0),
+                    ],
+                }
+            ],
+            "parametrized grammar svg",
+        )
+        grammar_root = ET.fromstring(grammar_text)
+        grammar_ns = "{http://www.w3.org/2000/svg}"
+        grammar_circles = grammar_root.findall(".//" + grammar_ns + "circle")
+        assert [circle.attrib["cx"] for circle in grammar_circles] == [
+            "760",
+            "40",
+        ], [circle.attrib for circle in grammar_circles]
+
+        dup_doc = make_param_document([
+            make_param_result("d-one", [9.0, 10.0, 11.0], "p", "1"),
+            make_param_result("d-two", [18.0, 20.0, 22.0], "p", "1"),
+        ])
+        (root / "dup.json").write_text(json.dumps(dup_doc), encoding="utf-8")
+        dup_run = run_plot(
+            binary, ["--parametrized", "dup.json"], cwd=root
+        )
+        assert dup_run.returncode == 0, dup_run.stderr
+        _, dup_param_text = split_parametrized_output(dup_run.stdout)
+        assert dup_param_text == expected_parametrized_text(
+            "p",
+            "time_wall_clock",
+            [
+                {
+                    "path": "dup.json",
+                    "points": [
+                        ("d-one", 1.0, 10.0, 1.0),
+                        ("d-two", 1.0, 20.0, 2.0),
+                    ],
+                }
+            ],
+        )
+        dup_svg = root / "dup.svg"
+        dup_svg_run = run_plot(
+            binary,
+            ["--parametrized", "--svg", str(dup_svg), "dup.json"],
+            cwd=root,
+        )
+        assert dup_svg_run.returncode == 0, dup_svg_run.stderr
+        dup_svg_text = check_parametrized_svg_file(
+            dup_svg,
+            "p",
+            "time_wall_clock",
+            [
+                {
+                    "path": "dup.json",
+                    "points": [
+                        ("d-one", 1.0, 10.0, 1.0),
+                        ("d-two", 1.0, 20.0, 2.0),
+                    ],
+                }
+            ],
+            "duplicate parameter svg",
+        )
+        dup_root = ET.fromstring(dup_svg_text)
+        dup_circles = dup_root.findall(
+            ".//{http://www.w3.org/2000/svg}circle"
+        )
+        assert [circle.attrib["cx"] for circle in dup_circles] == [
+            "400",
+            "400",
+        ], [circle.attrib for circle in dup_circles]
+
+        one_sample_doc = make_param_document([
+            make_param_result("only", [7.0], "p", "5")
+        ])
+        (root / "one-sample.json").write_text(
+            json.dumps(one_sample_doc), encoding="utf-8"
+        )
+        one_sample_run = run_plot(
+            binary, ["--parametrized", "one-sample.json"], cwd=root
+        )
+        assert one_sample_run.returncode == 0, one_sample_run.stderr
+        _, one_sample_param = split_parametrized_output(one_sample_run.stdout)
+        assert one_sample_param == expected_parametrized_text(
+            "p",
+            "time_wall_clock",
+            [
+                {
+                    "path": "one-sample.json",
+                    "points": [("only", 5.0, 7.0, 0.0)],
+                }
+            ],
+        )
+        assert "      plot [*...............................]" in one_sample_param
+        one_sample_svg = root / "one-sample.svg"
+        one_sample_svg_run = run_plot(
+            binary,
+            ["--parametrized", "--svg", str(one_sample_svg),
+             "one-sample.json"],
+            cwd=root,
+        )
+        assert one_sample_svg_run.returncode == 0, one_sample_svg_run.stderr
+        one_sample_text = check_parametrized_svg_file(
+            one_sample_svg,
+            "p",
+            "time_wall_clock",
+            [
+                {
+                    "path": "one-sample.json",
+                    "points": [("only", 5.0, 7.0, 0.0)],
+                }
+            ],
+            "one sample parametrized svg",
+        )
+        assert 'width="800" height="290" viewBox="0 0 800 290"' in one_sample_text
+        assert (
+            '<line x1="400" y1="170" x2="400" y2="170" '
+            'stroke="#333333" stroke-width="1"/>'
+        ) in one_sample_text
+        assert one_sample_text.count(
+            '<line x1="395" y1="170" x2="405" y2="170" '
+            'stroke="#333333" stroke-width="1"/>'
+        ) == 2
+        assert (
+            '<circle cx="400" cy="170" r="3" fill="#4c72b0"/>'
+        ) in one_sample_text
+
+        combo1_doc = make_param_document([
+            make_param_result("echo one", [1.0, 2.0, 3.0], "p", "1"),
+            make_param_result("echo two", [10.0, 20.0, 30.0], "p", "2"),
+        ])
+        combo2_doc = make_param_document([
+            make_param_result("echo one", [2.0, 4.0, 6.0], "p", "3"),
+            make_param_result("echo two", [20.0, 40.0, 60.0], "p", "4"),
+        ])
+        (root / "combo1.json").write_text(
+            json.dumps(combo1_doc), encoding="utf-8"
+        )
+        (root / "combo2.json").write_text(
+            json.dumps(combo2_doc), encoding="utf-8"
+        )
+        combo_run = run_plot(
+            binary,
+            ["--comparison", "--parametrized", "combo1.json", "combo2.json"],
+            cwd=root,
+        )
+        assert combo_run.returncode == 0, combo_run.stderr
+        assert combo_run.stderr == "", combo_run.stderr
+        combo_prefix, combo_param_text = split_parametrized_output(
+            combo_run.stdout
+        )
+        combo_file_part, combo_comp_text, combo_comp_section = (
+            split_comparison_output(combo_prefix)
+        )
+        assert combo_param_text == expected_parametrized_text(
+            "p",
+            "time_wall_clock",
+            [
+                {
+                    "path": "combo1.json",
+                    "points": [
+                        ("echo one", 1.0, 2.0, 1.0),
+                        ("echo two", 2.0, 20.0, 10.0),
+                    ],
+                },
+                {
+                    "path": "combo2.json",
+                    "points": [
+                        ("echo one", 3.0, 4.0, 2.0),
+                        ("echo two", 4.0, 40.0, 20.0),
+                    ],
+                },
+            ],
+        )
+        check_comparison_section(
+            combo_comp_section,
+            "time_wall_clock",
+            ["echo one", "echo two"],
+            ["combo1.json", "combo2.json"],
+            [[2.0, 4.0], [20.0, 40.0]],
+            "parametrized comparison section",
+        )
+        assert len(parse_output(combo_file_part)) == 2
+        assert combo_run.stdout.index("\nComparison (metric: ") < (
+            combo_run.stdout.index("\nParametrized (parameter: ")
+        )
+        assert combo_run.stdout.count("\n\nComparison (metric: ") == 1
+        assert combo_run.stdout.count("\n\nParametrized (parameter: ") == 1
+
+        param_svg = root / "parametrized.svg"
+        param_svg_run = run_plot(
+            binary,
+            ["--parametrized", "--svg", str(param_svg),
+             "pa.json", "pb.json"],
+            cwd=root,
+        )
+        assert param_svg_run.returncode == 0, param_svg_run.stderr
+        assert param_svg_run.stderr == "", param_svg_run.stderr
+        assert param_svg_run.stdout == param_two_run.stdout
+        param_svg_text = check_parametrized_svg_file(
+            param_svg, "p", "time_wall_clock", param_files,
+            "two-file parametrized svg",
+        )
+        param_root = ET.fromstring(param_svg_text)
+        param_ns = "{http://www.w3.org/2000/svg}"
+        param_groups = param_root.findall(param_ns + "g")
+        assert len(param_groups) == 2, len(param_groups)
+        assert param_root.find(param_ns + "title").text == (
+            "hyperfart-plot parametrized: p vs time_wall_clock"
+        )
+        panel1_lines = param_groups[0].findall(param_ns + "line")
+        panel2_lines = param_groups[1].findall(param_ns + "line")
+        assert [
+            (line.attrib["x1"], line.attrib["y1"],
+             line.attrib["x2"], line.attrib["y2"])
+            for line in panel1_lines[1:]
+        ] == [
+            ("40", "220", "40", "215"),
+            ("40", "220", "45", "220"),
+            ("40", "215", "45", "215"),
+            ("280", "195", "280", "183"),
+            ("275", "195", "285", "195"),
+            ("275", "183", "285", "183"),
+        ]
+        assert [
+            (line.attrib["x1"], line.attrib["y1"],
+             line.attrib["x2"], line.attrib["y2"])
+            for line in panel2_lines[1:]
+        ] == [
+            ("280", "389", "280", "372"),
+            ("275", "389", "285", "389"),
+            ("275", "372", "285", "372"),
+            ("760", "363", "760", "340"),
+            ("755", "363", "760", "363"),
+            ("755", "340", "760", "340"),
+        ]
+        panel1_circles = param_groups[0].findall(param_ns + "circle")
+        panel2_circles = param_groups[1].findall(param_ns + "circle")
+        assert [
+            (circle.attrib["cx"], circle.attrib["cy"])
+            for circle in panel1_circles
+        ] == [("40", "218"), ("280", "189")]
+        assert [
+            (circle.attrib["cx"], circle.attrib["cy"])
+            for circle in panel2_circles
+        ] == [("280", "380"), ("760", "352")]
+        assert panel1_circles[1].attrib["cx"] == "280"
+        assert panel1_circles[1].attrib["cx"] != "760"
+        assert panel2_circles[0].attrib["cx"] == "280"
+        assert panel2_circles[0].attrib["cx"] != "40"
+        assert panel1_circles[1].attrib["cy"] == "189"
+        assert panel1_circles[1].attrib["cy"] != "136"
+
+        param_svg_repeat = root / "parametrized-repeat.svg"
+        param_svg_repeat_run = run_plot(
+            binary,
+            ["--parametrized", "--svg", str(param_svg_repeat),
+             "pa.json", "pb.json"],
+            cwd=root,
+        )
+        assert param_svg_repeat_run.returncode == 0, (
+            param_svg_repeat_run.stderr
+        )
+        assert param_svg_repeat_run.stdout == param_svg_run.stdout
+        assert param_svg_repeat.read_bytes() == param_svg.read_bytes()
+
+        env_param_svg = root / "parametrized-env.svg"
+        env_param_svg_run = subprocess.run(
+            [
+                "env",
+                "-i",
+                "PATH=/nonexistent",
+                str(binary),
+                "--parametrized",
+                "--svg",
+                str(env_param_svg),
+                "pa.json",
+                "pb.json",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            cwd=root,
+        )
+        assert env_param_svg_run.returncode == 0, env_param_svg_run.stderr
+        assert env_param_svg_run.stdout == param_svg_run.stdout
+        assert env_param_svg_run.stderr == "", env_param_svg_run.stderr
+        assert env_param_svg.read_bytes() == param_svg.read_bytes()
+        for locale_env in (
+            {"PATH": "/nonexistent", "LC_ALL": "C"},
+            {"PATH": "/nonexistent", "LC_ALL": "C.UTF-8", "COLUMNS": "40"},
+        ):
+            locale_run = subprocess.run(
+                [
+                    str(binary),
+                    "--parametrized",
+                    "pa.json",
+                    "pb.json",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                env=locale_env,
+                cwd=root,
+            )
+            assert locale_run.returncode == 0, locale_run.stderr
+            assert locale_run.stdout == param_two_run.stdout
+            assert locale_run.stderr == "", locale_run.stderr
+        print("ok: deterministic self-contained SVG parametrized and shared scale")
+
+        special_param_metric = "metric&<m>"
+        special_param_name = "p&<\"'\u0001"
+        special_param_command = "esc & <x> \"q\" 's'\u0001"
+        special_param_doc = make_param_document(
+            [
+                make_param_result(
+                    special_param_command,
+                    [1.0, 2.0],
+                    special_param_name,
+                    "1",
+                    metric=special_param_metric,
+                )
+            ],
+            metric=special_param_metric,
+        )
+        special_param_file = "escape&param.json"
+        (root / special_param_file).write_text(
+            json.dumps(special_param_doc), encoding="utf-8"
+        )
+        special_param_svg = root / "special-parametrized.svg"
+        special_param_run = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--svg",
+                str(special_param_svg),
+                special_param_file,
+            ],
+            cwd=root,
+        )
+        assert special_param_run.returncode == 0, special_param_run.stderr
+        assert special_param_run.stderr == "", special_param_run.stderr
+        assert "Parametrized (parameter: " in special_param_run.stdout
+        special_param_data = special_param_svg.read_bytes()
+        special_param_root = assert_xml_without_control_bytes(
+            special_param_data, "special parametrized svg"
+        )
+        special_param_raw = special_param_data.decode("utf-8")
+        for escaped in ("&amp;", "&lt;", "&gt;", "&quot;", "&apos;"):
+            assert escaped in special_param_raw, escaped
+        assert "escape&amp;param.json" in special_param_raw
+        assert b"\xef\xbf\xbd" in special_param_data
+        special_param_joined = "\n".join(
+            element.text or ""
+            for element in special_param_root.iter(
+                "{http://www.w3.org/2000/svg}text"
+            )
+        )
+        assert "\ufffd" in special_param_joined
+        assert special_param_metric in special_param_joined
+        assert "p&<\"'\ufffd" in special_param_joined
+        assert "esc & <x> \"q\" 's'\ufffd" in special_param_joined
+
+        multi_param_doc = make_param_document([
+            make_param_result("multi", [1.0, 2.0], "p", "1")
+        ])
+        multi_param_doc["results"][0]["parameters"]["q"] = {
+            "value": "2"
+        }
+        (root / "multi-param.json").write_text(
+            json.dumps(multi_param_doc), encoding="utf-8"
+        )
+        multi_param_run = run_plot(
+            binary, ["multi-param.json"], cwd=root
+        )
+        assert multi_param_run.returncode == 0, multi_param_run.stderr
+        assert multi_param_run.stderr == "", multi_param_run.stderr
+        assert "Parametrized" not in multi_param_run.stdout
+        multi_param_sections = parse_output(multi_param_run.stdout)
+        assert len(multi_param_sections) == 1
+        check_section(
+            multi_param_sections[0],
+            "multi-param.json",
+            "hyperfine 2.0.0",
+            "time_wall_clock",
+            ["multi"],
+            {"multi": [1.0, 2.0]},
+            "multi parameter default summary",
+        )
+        multi_param_fail = run_plot(
+            binary, ["--parametrized", "multi-param.json"], cwd=root
+        )
+        assert multi_param_fail.returncode == 1, multi_param_fail.returncode
+        assert multi_param_fail.stdout == "", multi_param_fail.stdout
+        assert "Error:" in multi_param_fail.stderr
+        assert "exactly one parameter" in multi_param_fail.stderr
+
+        param_mem_doc = make_param_document(
+            [
+                {
+                    "command": "mem",
+                    "parameters": {"p": {"value": "3"}},
+                    "measurements": [
+                        {
+                            "memory_peak_resident": {"value": 2048.0},
+                            "time_wall_clock": {
+                                "value": value,
+                                "unit": "second",
+                            },
+                        }
+                        for value in (9.0, 10.0, 11.0)
+                    ],
+                }
+            ],
+            metric="memory_peak_resident",
+        )
+        (root / "param-mem.json").write_text(
+            json.dumps(param_mem_doc), encoding="utf-8"
+        )
+        explicit_param_metric_run = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--metric",
+                "time_wall_clock",
+                "pa.json",
+                "param-mem.json",
+            ],
+            cwd=root,
+        )
+        assert explicit_param_metric_run.returncode == 0, (
+            explicit_param_metric_run.stderr
+        )
+        assert (
+            "Parametrized (parameter: p, metric: time_wall_clock):"
+            in explicit_param_metric_run.stdout
+        )
+        assert "param-mem.json" in explicit_param_metric_run.stdout
+
+        raw_param_ok = {"time_wall_clock": {"value": 1.0}}
+        error_docs = {
+            "err-missing.json": make_param_document(
+                [{"command": "a", "measurements": [raw_param_ok]}]
+            ),
+            "err-array.json": make_param_document([
+                {
+                    "command": "a",
+                    "parameters": [],
+                    "measurements": [raw_param_ok],
+                }
+            ]),
+            "err-zero.json": make_param_document([
+                {
+                    "command": "a",
+                    "parameters": {},
+                    "measurements": [raw_param_ok],
+                }
+            ]),
+            "err-multi.json": make_param_document([
+                {
+                    "command": "a",
+                    "parameters": {
+                        "p": {"value": "1"},
+                        "q": {"value": "2"},
+                    },
+                    "measurements": [raw_param_ok],
+                }
+            ]),
+            "err-missing-value.json": make_param_document([
+                {
+                    "command": "a",
+                    "parameters": {"p": {}},
+                    "measurements": [raw_param_ok],
+                }
+            ]),
+            "err-bad-value-object.json": make_param_document([
+                {
+                    "command": "a",
+                    "parameters": {"p": 2},
+                    "measurements": [raw_param_ok],
+                }
+            ]),
+            "err-nonnumeric.json": make_param_document([
+                {
+                    "command": "a",
+                    "parameters": {"p": {"value": "fast"}},
+                    "measurements": [raw_param_ok],
+                }
+            ]),
+            "err-whitespace.json": make_param_document([
+                {
+                    "command": "a",
+                    "parameters": {"p": {"value": " 1"}},
+                    "measurements": [raw_param_ok],
+                }
+            ]),
+            "err-nan.json": make_param_document([
+                {
+                    "command": "a",
+                    "parameters": {"p": {"value": "NaN"}},
+                    "measurements": [raw_param_ok],
+                }
+            ]),
+            "err-inf.json": make_param_document([
+                {
+                    "command": "a",
+                    "parameters": {"p": {"value": "Inf"}},
+                    "measurements": [raw_param_ok],
+                }
+            ]),
+            "err-overflow.json": make_param_document([
+                {
+                    "command": "a",
+                    "parameters": {"p": {"value": "1e999"}},
+                    "measurements": [raw_param_ok],
+                }
+            ]),
+            "err-mismatch-within.json": make_param_document([
+                make_param_result("a", [9.0, 10.0, 11.0], "p", "1"),
+                make_param_result("b", [18.0, 20.0, 22.0], "q", "2"),
+            ]),
+            "err-mismatch-file.json": make_param_document([
+                make_param_result("c", [9.0, 10.0, 11.0], "q", "1")
+            ]),
+            "err-metric.json": make_param_document(
+                [
+                    {
+                        "command": "mem",
+                        "parameters": {"p": {"value": "1"}},
+                        "measurements": [
+                            {
+                                "memory_peak_resident": {
+                                    "value": value
+                                }
+                            }
+                            for value in (1024.0, 2048.0, 3072.0)
+                        ],
+                    }
+                ],
+                metric="memory_peak_resident",
+            ),
+        }
+        for name, document in error_docs.items():
+            (root / name).write_text(
+                json.dumps(document), encoding="utf-8"
+            )
+        error_param_cases = [
+            ("err-missing.json", "missing-parameters", ["err-missing.json"],
+             "missing required field 'parameters'"),
+            ("err-array.json", "non-object-parameters", ["err-array.json"],
+             "must be an object"),
+            ("err-zero.json", "zero-parameters", ["err-zero.json"],
+             "exactly one parameter"),
+            ("err-multi.json", "multiple-parameters", ["err-multi.json"],
+             "exactly one parameter"),
+            ("err-missing-value.json", "missing-value",
+             ["err-missing-value.json"], "missing field 'value'"),
+            ("err-bad-value-object.json", "bad-value-object",
+             ["err-bad-value-object.json"], "must be an object"),
+            ("err-nonnumeric.json", "nonnumeric-string",
+             ["err-nonnumeric.json"], "finite decimal number"),
+            ("err-whitespace.json", "whitespace-string",
+             ["err-whitespace.json"], "finite decimal number"),
+            ("err-nan.json", "nan-string", ["err-nan.json"],
+             "finite decimal number"),
+            ("err-inf.json", "inf-string", ["err-inf.json"],
+             "finite decimal number"),
+            ("err-overflow.json", "overflow-string",
+             ["err-overflow.json"], "finite decimal number"),
+            ("err-mismatch-within.json", "parameter-name-mismatch-result",
+             ["err-mismatch-within.json"], "parameter name"),
+            ("err-mismatch-file.json", "parameter-name-mismatch-file",
+             ["pa.json", "err-mismatch-file.json"], "parameter name"),
+            ("err-metric.json", "parametrized-metric-mismatch",
+             ["pa.json", "err-metric.json"], "different metrics"),
+        ]
+        for index, (_, label, args, expected) in enumerate(error_param_cases):
+            failed = run_plot(
+                binary, ["--parametrized", *args], cwd=root
+            )
+            assert failed.returncode == 1, (label, failed.returncode)
+            assert failed.stdout == "", (label, failed.stdout)
+            assert "Error:" in failed.stderr, (label, failed.stderr)
+            assert expected in failed.stderr, (label, expected, failed.stderr)
+            target = root / ("param-error-%d.svg" % index)
+            failed_svg = run_plot(
+                binary,
+                ["--parametrized", "--svg", str(target), *args],
+                cwd=root,
+            )
+            assert failed_svg.returncode == 1, (label, failed_svg.returncode)
+            assert failed_svg.stdout == "", (label, failed_svg.stdout)
+            assert "Error:" in failed_svg.stderr, (label, failed_svg.stderr)
+            assert expected in failed_svg.stderr, (
+                label,
+                expected,
+                failed_svg.stderr,
+            )
+            assert not target.exists(), (label, target)
+
+        param_option_failures = (
+            (["--parametrized", "--parametrized", "pa.json"],
+             "parametrized duplicate", None),
+            (["--parametrized"], "parametrized zero files", None),
+            (["--parametrized", "--svg", str(root / "param-zero.svg")],
+             "parametrized svg zero files", root / "param-zero.svg"),
+            (["--parametrized", "--histogram", "--svg",
+              str(root / "param-hist.svg"), "pa.json"],
+             "parametrized histogram svg", root / "param-hist.svg"),
+            (["--parametrized", "--progression", "--svg",
+              str(root / "param-prog.svg"), "pa.json"],
+             "parametrized progression svg", root / "param-prog.svg"),
+            (["--parametrized", "--whisker", "--svg",
+              str(root / "param-whisk.svg"), "pa.json"],
+             "parametrized whisker svg", root / "param-whisk.svg"),
+            (["--parametrized", "--comparison", "--svg",
+              str(root / "param-comp.svg"), "pa.json", "pa.json"],
+             "parametrized comparison svg", root / "param-comp.svg"),
+            (["--parametrized", "--bins", "3", "pa.json"],
+             "parametrized bins", None),
+            (["--parametrized", "--svg", str(root / "param-bins.svg"),
+              "--bins", "3", "pa.json"],
+             "parametrized svg bins", root / "param-bins.svg"),
+            (["--parametrized", "--svg", "-", "pa.json"],
+             "parametrized svg dash", None),
+            (["--parametrized", "--svg=-", "pa.json"],
+             "parametrized svg equals dash", None),
+            (["--parametrized", "--moving-average-width", "3", "pa.json"],
+             "parametrized width requires progression", None),
+            (["--parametrized", "--no-moving-average", "pa.json"],
+             "parametrized no-moving-average requires progression", None),
+        )
+        for args, label, target in param_option_failures:
+            failed = run_plot(binary, args, cwd=root)
+            assert failed.returncode == 2, (label, failed.returncode)
+            assert failed.stdout == "", (label, failed.stdout)
+            assert "error:" in failed.stderr, (label, failed.stderr)
+            assert "Usage:" in failed.stderr, (label, failed.stderr)
+            if target is not None:
+                assert not target.exists(), (label, target)
+        assert not (root / "-").exists()
+        print("ok: parametrized validation and option errors exit as documented")
 
     print("passed: hyperfart-plot cli tests")
     return 0

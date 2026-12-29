@@ -564,13 +564,13 @@ files produced by hyperfine 2.0.0 or hyperfart schema version 2, computes
 summary statistics and two-sided Welch t-tests against the first command in each
 file, and prints a deterministic terminal summary. It can also print
 deterministic ASCII terminal histograms, progression charts, box-and-whisker
-charts, and cross-file comparison charts, and write a self-contained SVG
-histogram, progression, whisker, or comparison chart. It uses only the Fortran
-runtime and libc; it does not invoke Python, gnuplot, shells, or other external
-commands.
+charts, cross-file comparison charts, and parametrized errorbar charts, and write
+a self-contained SVG histogram, progression, whisker, comparison, or
+parametrized errorbar chart. It uses only the Fortran runtime and libc; it does
+not invoke Python, gnuplot, shells, or other external commands.
 
 ```text
-hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--moving-average-width N] [--no-moving-average] [--whisker] [--comparison] [--svg FILE] [--help] [--version] FILE...
+hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--moving-average-width N] [--no-moving-average] [--whisker] [--comparison] [--parametrized] [--svg FILE] [--help] [--version] FILE...
 ```
 
 - `--metric NAME`, `--metric=NAME`: select `NAME` from every measurement in
@@ -594,6 +594,17 @@ hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--movin
   selected metric name and must contain the same number of commands with
   identical command strings in the same order; a mismatch exits 1 with an
   `Error:` diagnostic, empty stdout, and no SVG file written.
+- `--parametrized`: print one deterministic ASCII-only parametrized errorbar
+  section after all per-file sections and after the comparison section when
+  `--comparison` is also set. Each result supplies one numeric parameter value,
+  the selected metric mean, and its standard deviation, plotted as a terminal
+  errorbar row. Works with one or more input files; repeating the option exits
+  2. Every result in every input file must have a `parameters` object with
+  exactly one numeric parameter value and every result must use the same
+  parameter name; all input files must resolve to the same selected metric
+  name. A missing or malformed parameter, parameter-name mismatch, or metric
+  mismatch exits 1 with an `Error:` diagnostic, empty stdout, and no SVG file
+  written. See [Parametrized data validation](#parametrized-data-validation).
 - `--moving-average-width N`, `--moving-average-width=N`: moving-average window
   width, an integer from 1 to 10000 inclusive. Duplicate, empty, non-integer, or
   out-of-range values exit 2. Requires `--progression`; using it without
@@ -607,29 +618,33 @@ hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--movin
 - `--bins N`, `--bins=N`: histogram bin count, an integer from 1 to 100
   inclusive, default 10. Duplicate, empty, non-integer, or out-of-range values
   exit 2. `--bins` requires `--histogram` or a histogram `--svg` output
-  (`--svg` without `--progression`, without `--whisker`, and without
-  `--comparison`); it exits 2 with progression-only, whisker-only,
-  comparison-only, progression SVG, whisker SVG, or comparison SVG output.
+  (`--svg` without `--progression`, without `--whisker`, without `--comparison`,
+  and without `--parametrized`); it exits 2 with progression-only, whisker-only,
+  comparison-only, parametrized-only, progression SVG, whisker SVG, comparison
+  SVG, or parametrized SVG output.
 - `--svg FILE`, `--svg=FILE`: write a deterministic self-contained SVG chart to
   `FILE`. With `--comparison`, the file is a comparison chart; with
+  `--parametrized`, the file is a parametrized errorbar chart; with
   `--progression`, the file is a progression chart; with `--whisker`, the file
-  is a whisker chart; with none of `--comparison`, `--progression`, and
-  `--whisker`, with or without `--histogram`, the file is the existing
-  histogram chart. Combining `--svg` with two or more of `--histogram`,
-  `--progression`, `--whisker`, and `--comparison` exits 2. Histogram,
-  progression, and whisker SVG output requires exactly one input file; zero or
-  multiple input files exit 2. Comparison SVG output accepts one or more input
-  files; zero input files exit 2. The terminal summary is still printed on
-  stdout; with `--comparison`, the terminal comparison section is also printed;
-  with `--progression` the terminal progression chart or with `--whisker` the
+  is a whisker chart; with none of `--comparison`, `--parametrized`,
+  `--progression`, and `--whisker`, with or without `--histogram`, the file is
+  the existing histogram chart. Combining `--svg` with two or more of
+  `--histogram`, `--progression`, `--whisker`, `--comparison`, and
+  `--parametrized` exits 2. Histogram, progression, and whisker SVG output
+  requires exactly one input file; zero or multiple input files exit 2.
+  Comparison and parametrized SVG output accept one or more input files; zero
+  input files exit 2. The terminal summary is still printed on stdout; with
+  `--comparison`, the terminal comparison section is also printed; with
+  `--parametrized`, the terminal parametrized section is also printed; with
+  `--progression` the terminal progression chart or with `--whisker` the
   terminal whisker chart is also printed. `FILE` is written only after every
-  input file validates, comparison validation completes when requested, and
-  analysis finishes; if `FILE` cannot be opened, written, or closed, the
-  program exits 1 with an `Error:` diagnostic and prints no stdout summary.
-  `--svg -` and `--svg=-` exit 2 with an `error:` diagnostic and usage on
-  stderr, print no stdout, and create no file named `-`. Redirecting SVG output
-  to stdout is unsupported; a literal file named `-` requires an explicit path
-  such as `./-`.
+  input file validates, comparison and parametrized validation completes when
+  requested, and analysis finishes; if `FILE` cannot be opened, written, or
+  closed, the program exits 1 with an `Error:` diagnostic and prints no stdout
+  summary. `--svg -` and `--svg=-` exit 2 with an `error:` diagnostic and usage
+  on stderr, print no stdout, and create no file named `-`. Redirecting SVG
+  output to stdout is unsupported; a literal file named `-` requires an explicit
+  path such as `./-`.
 - `--help`: print usage and exit 0.
 - `--version`: print `hyperfart-plot 0.1.0` and exit 0.
 - `FILE...`: one or more input paths, processed in argument order. Each file
@@ -639,18 +654,22 @@ Option interactions: without `--svg`, each command prints summary fields first,
 then its histogram when `--histogram` is set, then its progression chart when
 `--progression` is set, then its whisker chart when `--whisker` is set; after
 all per-file sections, `--comparison` prints one blank line and the comparison
-section. With `--svg`, the chart type is histogram when no selector is set,
-progression when only `--progression` is set, whisker when only `--whisker` is
-set, and comparison when only `--comparison` is set; two or more of
-`--histogram`, `--progression`, `--whisker`, and `--comparison` with `--svg`
-exit 2. With `--comparison --svg FILE`, the per-file terminal summaries and the
-terminal comparison section are still printed. With `--progression --svg FILE`
-or `--whisker --svg FILE`, the terminal summary and that terminal chart are
-still printed. `--moving-average-width` and `--no-moving-average` require
+section, then `--parametrized` prints one blank line and the parametrized
+section in that order when both are set. With `--svg`, the chart type is
+histogram when no selector is set, progression when only `--progression` is
+set, whisker when only `--whisker` is set, comparison when only `--comparison`
+is set, and parametrized when only `--parametrized` is set; two or more of
+`--histogram`, `--progression`, `--whisker`, `--comparison`, and `--parametrized`
+with `--svg` exit 2. With `--comparison --svg FILE`, the per-file terminal
+summaries and the terminal comparison section are still printed; with
+`--parametrized --svg FILE`, the per-file terminal summaries and the terminal
+parametrized section are still printed. With `--progression --svg FILE` or
+`--whisker --svg FILE`, the terminal summary and that terminal chart are still
+printed. `--moving-average-width` and `--no-moving-average` require
 `--progression`; `--no-moving-average` suppresses the curve even when
 `--moving-average-width` is also given. `--bins` is accepted with `--histogram`,
-or with `--svg` when none of `--progression`, `--whisker`, and `--comparison`
-is set.
+or with `--svg` when none of `--progression`, `--whisker`, `--comparison`, and
+`--parametrized` is set.
 
 ### Supported JSON scope
 
@@ -660,7 +679,9 @@ booleans, and null. Strings decode `\"`, `\\`, `\/`, `\b`, `\f`, `\n`, `\r`,
 non-ASCII bytes are preserved unchanged. Numbers follow the JSON grammar with
 optional sign, fraction, and exponent, and must decode to a finite binary64
 value. Unknown fields are parsed and ignored, including extra metrics, counters,
-nested metadata, parameters, environment, and summary objects.
+nested metadata, environment, and summary objects. The `parameters` member is
+parsed and ignored in every mode except `--parametrized`, which requires and
+validates it as described below.
 
 The required fields are `schema_version` equal to numeric 2, `metadata` with
 `hyperfine_version` or `hyperfart_version` as a non-empty string,
@@ -668,6 +689,22 @@ The required fields are `schema_version` equal to numeric 2, `metadata` with
 result needs a string `command` and a non-empty `measurements` array. Each
 measurement must contain the selected metric as an object with a numeric
 `value` field.
+
+The optional `parameters` member is ignored in all modes except when
+`--parametrized` is given. In `--parametrized` mode each result must contain a
+`parameters` member that is a JSON object with exactly one member; that
+member's value must be a JSON object with a `value` member that is either a JSON
+number or a JSON string containing a finite decimal number. Accepted strings
+match optional sign, one or more digits, optional fraction with digits, and
+optional exponent with `e` or `E`, with no surrounding whitespace; examples
+accepted are `"1"`, `"0.2"`, `"-3.5"`, `"1e-3"`, and `"+2"`, and JSON numbers
+such as `2` and `-0.5`. Missing or non-object `parameters`, zero or multiple
+parameter members, a missing or non-object parameter value object, a missing
+`value`, a non-number or non-string `value`, an empty or non-numeric string,
+whitespace, `NaN`, `Inf`, and overflowing non-finite numbers are rejected with
+exit 1. Hyperfart JSON exports without a `parameters` member are rejected in
+`--parametrized` mode; exports produced without scan or list parameters omit
+`parameters`.
 
 The reader rejects malformed syntax, trailing data, leading zeros and invalid
 number tokens, overflowing non-finite numbers, unescaped control characters,
@@ -737,8 +774,9 @@ label per bin. Text is escaped for `&`, `<`, `>`, `"`, and `'` in XML text and
 attributes. The document contains no `<script>`, external links, external
 images, CSS imports, embedded or referenced fonts, runtime-generated IDs, or
 network references, and ends with a newline. Identical input and options produce
-byte-identical SVG bytes. `--svg FILE` without `--progression`, with or without
-`--histogram`, writes this histogram chart for one input file.
+byte-identical SVG bytes. `--svg FILE` without `--progression`, `--whisker`,
+`--comparison`, or `--parametrized`, with or without `--histogram`, writes this
+histogram chart for one input file.
 
 ### Moving-average semantics
 
@@ -995,39 +1033,161 @@ links, external images, CSS imports, embedded or referenced fonts,
 runtime-generated IDs, timestamps, or random values, and ends with a newline.
 Identical input and options produce byte-identical SVG bytes.
 
+### Parametrized data validation
+
+`--parametrized` accepts one or more input files. All input files must resolve to
+the same selected metric name: the explicit `--metric` value when given, or
+identical `primary_metric` values across files when `--metric` is absent. Every
+result in every input file must have a `parameters` member with exactly one
+parameter member and a finite numeric value in the accepted grammar described
+under [Supported JSON scope](#supported-json-scope), and every result must use
+the same parameter name. A metric mismatch or parameter-name mismatch exits 1
+with an `Error:` diagnostic on stderr, empty stdout, and no SVG file written.
+Each result becomes one point: its parameter value, the selected metric mean,
+and the selected metric standard deviation matching the summary `Mean` and
+`StdDev` (`0.0` for one sample). Duplicate parameter values within a file are
+allowed, and command strings may differ across results and files. All parameter,
+metric, and document validation completes before any SVG file is written and
+before any stdout output. Hyperfart JSON exports without a `parameters` member
+are rejected in this mode.
+
+### Terminal parametrized output
+
+`--parametrized` prints one blank line after the last per-file section, or after
+the comparison section when `--comparison` is also set, then a parametrized
+section. For two files `a.json` and `b.json` whose points are `p=1 mean=10
+stddev=1`, `p=2 mean=20 stddev=2`, `p=2 mean=30 stddev=3`, and `p=4 mean=40
+stddev=4` (samples `[9,10,11]`, `[18,20,22]`, `[27,30,33]`, and `[36,40,44]`
+with parameter name `p` and metric `time_wall_clock`), the section is exactly:
+
+```text
+Parametrized (parameter: p, metric: time_wall_clock):
+  File: a.json
+    Command 1: a-one
+      parameter=1.000000E+000 mean=1.000000E+001 stddev=1.000000E+000
+      plot [*-..............................]
+    Command 2: a-two
+      parameter=2.000000E+000 mean=2.000000E+001 stddev=2.000000E+000
+      plot [.......--*--....................]
+  File: b.json
+    Command 1: b-one
+      parameter=2.000000E+000 mean=3.000000E+001 stddev=3.000000E+000
+      plot [...............---*---..........]
+    Command 2: b-two
+      parameter=4.000000E+000 mean=4.000000E+001 stddev=4.000000E+000
+      plot [.......................----*----]
+```
+
+The header names the parameter name and shared metric. For each input file in
+argument order a `File:` line names the path as given, then for each result in
+file order a `Command N:` line, a data line with the parameter value, mean, and
+standard deviation in ASCII scientific notation, and a 32-column plot. The
+terminal plot uses one shared vertical scale across all results and files:
+`y_min` is the minimum of `mean - stddev` and `y_max` is the maximum of `mean +
+stddev`. A value `v` maps to column
+`min(31, max(0, floor((v - y_min) / (y_max - y_min) * 31)))`, or column 0 when
+`y_max <= y_min`. For each result the plot draws `-` from the column of `mean -
+stddev` through the column of `mean + stddev`, then `*` at the column of `mean`
+(the `*` wins on collision); other columns are `.`. Output markers, numbers, and
+labels are ASCII and deterministic across repeated runs, locale, host, and
+terminal width. Paths and command text are printed verbatim, so lines
+containing long paths or raw non-ASCII command or path bytes are not capped at
+80 columns.
+
+### SVG parametrized output
+
+`--parametrized --svg FILE` writes one self-contained SVG document for one or
+more input files. The document contains an XML declaration, `<svg>` with
+`xmlns`, explicit `width`, `height`, and `viewBox`, a `<title>` naming the
+parameter and metric as `hyperfart-plot parametrized: <parameter> vs <metric>`,
+a background rectangle, and one stacked `<g>` panel per input file in argument
+order. Each panel contains the file path text `File: <path>`, the text
+`Parameter: <parameter> Metric: <metric>`, a subtitle `points=N x_min=...
+x_max=... y_min=... y_max=...`, an axis baseline `<line>`, and for each result
+one vertical errorbar `<line>` from `mean - stddev` to `mean + stddev`, two
+horizontal cap `<line>` elements at the errorbar ends, one `<circle>` at
+`(parameter, mean)` with radius 3, and one text label
+`parameter=... mean=... stddev=... command=...`.
+
+All panels share one horizontal scale across all files: `x_min` and `x_max` are
+the minimum and maximum parameter values across all results. With `plot_left =
+40`, `plot_right = 760`, and `plot_width = 720`, a parameter `p` maps to
+`x = 40 + clamp(floor((p - x_min) / (x_max - x_min) * 720), 0, 720)` when `x_max
+> x_min`, and to the horizontal midpoint `400` when `x_max <= x_min`. All panels
+share one vertical scale across all files: `y_min` is the minimum of `mean -
+stddev` and `y_max` is the maximum of `mean + stddev` across all results. A
+value `v` maps to `offset = clamp(floor((v - y_min) / (y_max - y_min) * 100), 0,
+100)` and `y = baseline - offset` when `y_max > y_min`, and to the vertical
+midpoint `baseline - 50` when `y_max <= y_min`. Errorbar endpoints use `y(mean -
+stddev)` as `y1` and `y(mean + stddev)` as `y2`; the two caps have y coordinates
+`y(mean - stddev)` and `y(mean + stddev)`. Cap half-width is 5, clamped to
+`[40, 760]`, so caps span `[max(40, x - 5), min(760, x + 5)]`. All plot geometry
+stays within x 40 to 760.
+
+Panel height is 220 units with the first panel top at 50, the axis baseline at
+`top + 170`, plot height 100, and total height `50 + F * 220 + 20` for `F` input
+files. Panel text coordinates are `top + 24` for the file path (font 14),
+`top + 44` for the parameter and metric label (font 12), `top + 60` for the
+subtitle (font 10), and `top + 78 + (p - 1) * 12` for result label `p` (font
+10). For the two-file fixture above the SVG height is 510, the panel baselines
+are 220 and 440, `x_min=1`, `x_max=4`, `y_min=9`, and `y_max=44`. The point
+coordinates are `(40, 218)`, `(280, 189)`, `(280, 380)`, and `(760, 352)` with
+errorbars `(40, 220)-(40, 215)`, `(280, 195)-(280, 183)`,
+`(280, 389)-(280, 372)`, and `(760, 363)-(760, 340)`. A per-file scale would
+place `p=2` at x=760 in the first file and at x=40 in the second file, and would
+place the first file's second mean at y=136 instead of 189; the shared scale
+places both `p=2` points at x=280. For a one-sample result `p=5 mean=7
+stddev=0`, `x_max <= x_min` and `y_max <= y_min` map to the midpoints, giving a
+zero-height errorbar `(400, 170)-(400, 170)`, caps from x=395 to x=405 at
+y=170, and circle `(400, 170)` with SVG height 290.
+
+Palette and stroke values are fixed constants (`#ffffff` background, `#4c72b0`
+points, `#333333` error bars and axes, `#000000` text). Path, command, metric,
+parameter name, and label text use the same XML escaper as the other SVG
+charts, including U+FFFD replacement of disallowed C0 control bytes. The
+document contains no `<script>`, external links, external images, CSS imports,
+embedded or referenced fonts, runtime-generated IDs, timestamps, or random
+values, and ends with a newline. Identical input and options produce
+byte-identical SVG bytes.
+
 ### XML escaping and control characters
 
-SVG text in histogram, progression, whisker, and comparison output escapes `&`,
-`<`, `>`, `"`, and `'` as `&amp;`, `&lt;`, `&gt;`, `&quot;`, and `&apos;`.
-ASCII control bytes `0x00`-`0x08`, `0x0B`, `0x0C`, and `0x0E`-`0x1F` are
-replaced with U+FFFD encoded as UTF-8 bytes `EF BF BD`; tab (`0x09`), line feed
-(`0x0A`), and carriage return (`0x0D`) are preserved. This filtering applies to
-every SVG text field that uses the escaper, including histogram, progression,
-whisker, and comparison command, metric, path, and subtitle text. Raw non-ASCII
-bytes are preserved without UTF-8 validation; that remains a known limit.
+SVG text in histogram, progression, whisker, comparison, and parametrized output
+escapes `&`, `<`, `>`, `"`, and `'` as `&amp;`, `&lt;`, `&gt;`, `&quot;`, and
+`&apos;`. ASCII control bytes `0x00`-`0x08`, `0x0B`, `0x0C`, and `0x0E`-`0x1F`
+are replaced with U+FFFD encoded as UTF-8 bytes `EF BF BD`; tab (`0x09`), line
+feed (`0x0A`), and carriage return (`0x0D`) are preserved. This filtering applies
+to every SVG text field that uses the escaper, including histogram,
+progression, whisker, comparison, and parametrized command, metric, path,
+parameter name, and subtitle and label text. Raw non-ASCII bytes are preserved
+without UTF-8 validation; that remains a known limit.
 
 ### Exit status and deferred work
 
 Exit status is 0 on success; 1 on file read errors, malformed JSON, unsupported
 schema, missing metrics, non-numeric values, other document errors, comparison
-metric or command-list mismatches, or SVG file open, write, or close errors; and
-2 on missing input files, unknown, duplicate, or incomplete options, invalid
-`--bins` values, invalid `--moving-average-width` values,
-`--moving-average-width` or `--no-moving-average` without `--progression`,
-`--bins` without an allowed histogram chart, combining `--svg` with two or more
-of `--histogram`, `--progression`, `--whisker`, and `--comparison`, `--svg -`
+metric or command-list mismatches, parametrized parameter, parameter-name, and
+metric validation errors, or SVG file open, write, or close errors; and 2 on
+missing input files, unknown, duplicate, or incomplete options, invalid `--bins`
+values, invalid `--moving-average-width` values, `--moving-average-width` or
+`--no-moving-average` without `--progression`, `--bins` without an allowed
+histogram chart, combining `--svg` with two or more of `--histogram`,
+`--progression`, `--whisker`, `--comparison`, and `--parametrized`, `--svg -`
 or `--svg=-`, or `--svg` with zero or multiple input files for histogram,
-progression, or whisker output, or zero input files for comparison SVG output.
-Exit status 1 prints an `Error:` diagnostic on stderr and no stdout output;
-exit status 2 prints a lowercase `error:` diagnostic and usage on stderr.
-Processing validates all input files, comparison constraints when requested,
-and writes any requested SVG file before printing, so a later file error, a
-comparison mismatch, or an SVG write error produces no partial summary.
+progression, or whisker output, or zero input files for comparison or
+parametrized SVG output. Exit status 1 prints an `Error:` diagnostic on stderr
+and no stdout output; exit status 2 prints a lowercase `error:` diagnostic and
+usage on stderr. Processing validates all input files, comparison and
+parametrized constraints when requested, and writes any requested SVG file
+before printing, so a later file error, a comparison or parametrized mismatch,
+or an SVG write error produces no partial summary.
 
 Terminal histograms, terminal progression charts, terminal whisker charts,
-terminal comparison charts, the self-contained SVG histogram, the
-self-contained SVG progression chart, the self-contained SVG whisker chart, and
-the self-contained SVG comparison chart are implemented in this slice.
-Parametrized plots, HTML output, any gnuplot-over-CSV fallback decision, and F7
-Unicode width parity remain follow-up work; no gnuplot fallback is introduced
-here.
+terminal comparison charts, terminal parametrized errorbar charts, the
+self-contained SVG histogram, the self-contained SVG progression chart, the
+self-contained SVG whisker chart, the self-contained SVG comparison chart, and
+the self-contained SVG parametrized errorbar chart are implemented in this
+slice. HTML output, any gnuplot-over-CSV fallback decision, and F7 Unicode width
+parity remain follow-up work; no gnuplot fallback is introduced here. The
+reference plotting script options `--log-x`, `--log-y`, `--titles`, and the
+deprecated `--parameter-name` are not implemented.

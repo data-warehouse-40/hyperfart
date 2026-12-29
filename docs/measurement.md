@@ -5703,3 +5703,110 @@ command and path bytes remain preserved without UTF-8 validation, the plot
 binary remains Fortran/libc-only, the reference `--benchmark-names`, `--title`,
 and `-o` script options are not implemented, and `docs/FINDINGS.md` is
 unchanged.
+
+## Increment 15 record: parametrized errorbar chart
+
+This increment runs on branch `increment-15-plot-parametrized` from `main` at
+`72dc6c2295314d542b4f253060c2a76b530db227`. Changed files:
+`src/plot_json.f90` (optional trailing `require_parameters` argument on
+`parse_export_json`, parameter presence, name, value, and validity fields on
+`plot_result_t`, and strict finite-decimal parameter extraction when required),
+`src/plot_stats.f90` (parametrized data types and terminal and SVG scale mapping
+helpers), `src/plot_render.f90` (deterministic ASCII terminal parametrized
+renderer and self-contained SVG parametrized renderer with shared scales,
+cap half-width, and XML escaping), `src/hyperfart_plot.f90`
+(`--parametrized` option, selector and `--bins` and input-file count
+interactions, parameter and metric validation before SVG write or stdout, and
+`--comparison` then `--parametrized` output ordering), `test/test_plot.f90`
+(parameter extraction accepted grammar and rejection matrix, default parser
+ignoring malformed and multiple parameters, terminal layout and plot markers
+including collision and zero-stddev cases, SVG structure, shared-scale
+coordinates, one-sample geometry, XML escaping and control replacement, and
+determinism), `test/test_hyperfart_plot.py` (parametrized CLI one and two files,
+JSON number and numeric-string parameter values, duplicate values, one-sample
+zero stddev, combined comparison and parametrized order, parametrized SVG with
+repeat bytes and shared scale, `env -i` and locale determinism, control-byte
+XML validity, validation error matrix, and option-error matrix), `README.md`,
+`docs/usage.md`, `docs/measurement.md`, and `docs/hyperfine-parity-plan.md`.
+No new source file was added and `Makefile`, all non-plot `src/` files,
+`bench/` artifacts, `doc/` files, `.github/`, `STATE.md`, `docs/FINDINGS.md`,
+`docs/output.md`, `docs/compatibility.md`, and non-plot test files are
+unchanged. `bin/hyperfart` remains 394,320 bytes sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`;
+bench/scoreboard-linux-x86_64.json remains sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`;
+bench/accuracy-linux-x86_64.json remains sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`;
+bench/differential-linux-x86_64.json remains sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`; and
+bench/performance-profile-debug-report-linux-x86_64.json remains sha256
+`6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`.
+
+`bin/hyperfart-plot` is 208,600 bytes sha256
+`bdafaaf055dd6c64138dbee66a5fd698312fee688da5c0e94941001a0ce0bb40`. The
+optional `parameters` extraction is active only with `--parametrized`; without
+it the reader ignores absent, malformed-shape, zero-member, and multi-member
+`parameters` exactly as before. With `--parametrized` each result requires a
+`parameters` object with one member whose value object has a finite decimal
+`value` string or JSON number; the terminal section and shared-scale SVG chart
+use each result's parameter value, selected metric mean, and selected metric
+sample standard deviation (`0.0` for one sample). Fixture files `a.json` and
+`b.json` carry points `p=1 mean=10 stddev=1` (samples `[9,10,11]`), `p=2
+mean=20 stddev=2` (`[18,20,22]`), `p=2 mean=30 stddev=3` (`[27,30,33]`), and
+`p=4 mean=40 stddev=4` (`[36,40,44]`). Shared bounds are `x_min=1`, `x_max=4`,
+`y_min=9`, and `y_max=44`; terminal plots are `*-`, `--*--`, `---*---`, and
+`----*----` at columns 0-1, 7-11, 15-21, and 23-31. SVG height is 510 with
+baselines 220 and 440; point coordinates are `(40, 218)`, `(280, 189)`,
+`(280, 380)`, and `(760, 352)`, with errorbars `(40, 220)-(40, 215)`,
+`(280, 195)-(280, 183)`, `(280, 389)-(280, 372)`, and `(760, 363)-(760, 340)`.
+A per-file x scale would place `p=2` at x=760 in the first file and x=40 in the
+second file, and a per-file y scale would place the first file's second mean at
+y=136 rather than 189. One sample with `p=5`, `mean=7`, and `stddev=0` gives
+SVG height 290 with midpoint x=400, y=170, a zero-height errorbar
+`(400, 170)-(400, 170)`, caps from x=395 to 405 at y=170, and circle
+`(400, 170)`.
+
+Baseline preservation: the pre-change binary rebuilt from base `72dc6c22` has
+sha256 `e82d4f0a361f6c75d2f3c1e7255b704c555d52ded839a8c3a8bfd2a37e9df837`
+(matching Baseline). On `/tmp/inc15/preserve/p1.json`, `p2.json`,
+`malformed.json` (array `parameters`), and `multi.json` (two parameter
+members), default summary, `--histogram`, `--progression`, and `--whisker`
+outputs from the pre-change and new binaries were byte-identical for every
+file; `--comparison p1.json p2.json`, histogram `--svg` on `p1.json`,
+progression `--svg` on `p1.json`, whisker `--svg` on `p1.json`, and comparison
+`--svg p1.json p2.json` were byte-identical for both stdout and SVG files
+(`cmp` exited 0 for every pair). Deterministic repeat evidence: two
+`--parametrized a.json b.json` runs produced byte-identical stdout sha256
+`40e18382d4ea48e7766029768bfc8c909cf3b9bcccc8f1e4d4b06a81ea261162` (2,166
+bytes); two `--parametrized --svg` runs produced byte-identical SVG files sha256
+`99b64a3be24fe029e571fa8728886f9dd3e5e6df4472d1efb30d59c6561f7ae6` (2,724
+bytes) and identical stdout; `env -i PATH=/nonexistent`, `LC_ALL=C`, and
+`LC_ALL=C.UTF-8 COLUMNS=40` runs produced identical stdout. `--parametrized
+--svg -` and `--parametrized --svg=-` exited 2 with empty stdout and created no
+`-` file. `test/test_hyperfart_plot.py` covers 14 parameter and metric
+validation cases in both terminal and SVG forms; each exits 1 with `Error:`,
+empty stdout, and no SVG file. Its 13 parametrized option-misuse cases exit 2
+with lowercase `error:`, usage on stderr, empty stdout, and no output file.
+Existing histogram, progression, and whisker SVG tests still reject zero and
+multiple input files with exit 2.
+
+Local gates: `make clean && make build && make test` exited 0 in 71.43 s with
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: leak audit (11
+cases)`, the PTY progress markers, the 318-probe differential marker (231
+match, 83 diverge, 4 unavailable, 0 nondeterministic), `passed: install target
+checks`, `passed: plot json, statistics, welch, and render tests`, and
+`passed: hyperfart-plot cli tests`. The Fortran plot unit test took 0.00 s and
+the Python CLI test took 0.14 s. `sh test/test_install.sh ./bin/hyperfart`
+exited 0 in 0.03 s; `python3 test/verify_documentation.py ./bin/hyperfart`
+exited 0 in 0.04 s with 7 files, 94 links, 74 anchors, 27 help options, 30
+documented options, and 3 documented exceptions; `python3
+test/test_probe_definitions.py` exited 0 in 0.03 s; `git diff --check` exited
+0. Expected CI time change is about +1-2 s from compiling the extended plot
+reader, plot modules, and tests, with no workflow or job file changes; recent
+CI runs were 104-153 s and post-merge PR #56 runs were 149 s and 150 s.
+Deferred work remains HTML output, any gnuplot-over-CSV fallback decision, and
+F7 Unicode width parity; raw non-ASCII command and path bytes remain preserved
+without UTF-8 validation, the plot binary remains Fortran/libc-only, hyperfart
+JSON exports without `parameters` are rejected in `--parametrized` mode, the
+reference `--log-x`, `--log-y`, `--titles`, and deprecated `--parameter-name`
+script options are not implemented, and `docs/FINDINGS.md` is unchanged.

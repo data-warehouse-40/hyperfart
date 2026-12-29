@@ -7281,3 +7281,89 @@ with 7 files, 92 links, 72 anchors, 27 help options, 30 documented options, and
 2 s after the two-line prerequisite fix. Expected CI time change is about +1-2
 s from compiling the extended plot modules and tests and the prerequisite fix,
 with no workflow or job file changes.
+
+## Increment 15 record: parametrized errorbar chart
+
+This increment runs on branch `increment-15-plot-parametrized` from `main` at
+`72dc6c2295314d542b4f253060c2a76b530db227`. Changed files:
+`src/plot_json.f90` (optional trailing `require_parameters` argument on
+`parse_export_json`, parameter presence, name, value, and validity fields on
+`plot_result_t`, and strict finite-decimal parameter extraction when required),
+`src/plot_stats.f90` (parametrized data types and shared terminal and SVG scale
+mapping helpers), `src/plot_render.f90` (deterministic ASCII terminal
+parametrized renderer and self-contained SVG parametrized renderer with shared
+scales, cap half-width, and XML escaping), `src/hyperfart_plot.f90`
+(`--parametrized` option, selector and `--bins` and input-file count
+interactions, parameter and metric validation before SVG write or stdout, and
+`--comparison` then `--parametrized` output ordering), `test/test_plot.f90`,
+`test/test_hyperfart_plot.py`, `README.md`, `docs/usage.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No new source file
+was added and `Makefile`, all non-plot `src/` files, `bench/` artifacts,
+`doc/` files, `.github/`, `STATE.md`, `docs/FINDINGS.md`, `docs/output.md`,
+`docs/compatibility.md`, and non-plot test files are unchanged. `bin/hyperfart`
+remains 394,320 bytes sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`;
+bench/scoreboard-linux-x86_64.json remains sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`;
+bench/accuracy-linux-x86_64.json remains sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`;
+bench/differential-linux-x86_64.json remains sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`; and
+bench/performance-profile-debug-report-linux-x86_64.json remains sha256
+`6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`.
+
+`bin/hyperfart-plot` is 208,600 bytes sha256
+`bdafaaf055dd6c64138dbee66a5fd698312fee688da5c0e94941001a0ce0bb40`. It adds
+the `--parametrized` option, deterministic ASCII terminal parametrized errorbar
+rows with one shared vertical scale, and a self-contained SVG parametrized
+errorbar chart with one shared parameter and value scale across one or more
+input files, modeled on hyperfine 2.0.0 `scripts/plot_parametrized.py`. The
+optional `parameters` JSON extraction is active only when `--parametrized` is
+given; every other mode ignores `parameters` exactly as before. The terminal
+plot uses columns `min(31, max(0, floor((v - y_min) / (y_max - y_min) * 31)))`
+with `-` over the standard-deviation span and `*` at the mean overriding on
+collision. The SVG chart uses panel height 220, top 50, plot area x 40 to 760,
+baseline `top + 170`, shared x and y mappings, cap half-width 5 clamped to
+`[40, 760]`, and fixed palette `#ffffff`, `#4c72b0`, `#333333`, and `#000000`.
+On the `a.json` and `b.json` fixture (`p=1 mean=10 stddev=1`, `p=2 mean=20
+stddev=2`, `p=2 mean=30 stddev=3`, `p=4 mean=40 stddev=4`), shared bounds are
+`x_min=1`, `x_max=4`, `y_min=9`, and `y_max=44`; SVG height is 510 with
+baselines 220 and 440, point coordinates `(40, 218)`, `(280, 189)`, `(280,
+380)`, and `(760, 352)`, and errorbars `(40, 220)-(40, 215)`,
+`(280, 195)-(280, 183)`, `(280, 389)-(280, 372)`, and `(760, 363)-(760, 340)`.
+A per-file scale would place `p=2` at x=760 in the first file and x=40 in the
+second file, and the first file's second mean at y=136 instead of 189. A
+one-sample result `p=5 mean=7 stddev=0` gives height 290, midpoint x=400, y=170,
+a zero-height errorbar `(400, 170)-(400, 170)`, caps from x=395 to 405 at
+y=170, and circle `(400, 170)`. Default summary, histogram, progression,
+whisker, comparison, histogram SVG, progression SVG, whisker SVG, and comparison
+SVG outputs remain byte-identical to the pre-change binary on the same fixtures;
+files with malformed or multiple `parameters` still summarize identically
+without `--parametrized`. Repeated parametrized terminal and SVG runs and
+`env -i PATH=/nonexistent` and locale runs produce byte-identical output. All 14
+parameter and metric validation cases exit 1 with `Error:`, empty stdout, and no
+SVG file, and all 13 parametrized option-misuse cases exit 2 with lowercase
+`error:`, usage, empty stdout, and no output file. The plot binary remains
+Fortran/libc-only, and SVG output reuses `xml_escape` with C0 replacement and
+contains no scripts, external links, images, CSS imports, or fonts.
+
+Local gates: `make clean && make build && make test` exited 0 in 71.43 s with
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: leak audit (11
+cases)`, the PTY progress markers, the 318-probe differential marker (231
+match, 83 diverge, 4 unavailable, 0 nondeterministic), `passed: install target
+checks`, `passed: plot json, statistics, welch, and render tests`, and
+`passed: hyperfart-plot cli tests`. The Fortran plot unit test took 0.00 s and
+the Python CLI test took 0.14 s. `test/test_install.sh ./bin/hyperfart` exited 0
+in 0.03 s; `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in
+0.04 s with 7 files, 94 links, 74 anchors, 27 help options, 30 documented
+options, and 3 documented exceptions; `python3 test/test_probe_definitions.py`
+exited 0 in 0.03 s; `git diff --check` exited 0. Expected CI time change is
+about +1-2 s from compiling the extended plot reader, plot modules, and tests,
+with no workflow or job file changes; recent CI runs were 104-153 s and
+post-merge PR #56 runs were 149 s and 150 s. Deferred work remains HTML output,
+any gnuplot-over-CSV fallback decision, and F7 Unicode width parity; raw
+non-ASCII command and path bytes remain preserved without UTF-8 validation, the
+plot binary remains Fortran/libc-only, hyperfart JSON exports without
+`parameters` are rejected in `--parametrized` mode, the reference `--log-x`,
+`--log-y`, `--titles`, and deprecated `--parameter-name` script options are not
+implemented, and `docs/FINDINGS.md` is unchanged.
