@@ -223,11 +223,12 @@ contains
     end do
   end function histogram_max_count
 
-  function render_terminal_histogram(command_index, hist, log_count) &
+  function render_terminal_histogram(command_index, hist, log_count, label) &
        result(text)
     integer, intent(in) :: command_index
     type(histogram_t), intent(in) :: hist
     logical, intent(in), optional :: log_count
+    character(len=*), intent(in), optional :: label
     character(len=:), allocatable :: text
     character(len=1), parameter :: nl = achar(10)
     integer :: i, max_count, bar
@@ -236,9 +237,15 @@ contains
 
     log_scale = .false.
     if (present(log_count)) log_scale = log_count
-    text = '  Histogram for Command ' // int_to_text(command_index) // &
-           ' (bins=' // int_to_text(hist%bin_count) // ', samples=' // &
-           int_to_text(hist%sample_count) // '):'
+    if (present(label)) then
+       text = '  Histogram for Command ' // int_to_text(command_index) // &
+              ': ' // label // ' (bins=' // int_to_text(hist%bin_count) // &
+              ', samples=' // int_to_text(hist%sample_count) // '):'
+    else
+       text = '  Histogram for Command ' // int_to_text(command_index) // &
+              ' (bins=' // int_to_text(hist%bin_count) // ', samples=' // &
+              int_to_text(hist%sample_count) // '):'
+    end if
     max_count = histogram_max_count(hist)
     do i = 1, hist%bin_count
        if (log_scale) then
@@ -625,16 +632,23 @@ contains
     text = text // current
   end function format_whisker_fliers
 
-  function render_terminal_whisker(command_index, whisk) result(text)
+  function render_terminal_whisker(command_index, whisk, label) result(text)
     integer, intent(in) :: command_index
     type(whisker_t), intent(in) :: whisk
+    character(len=*), intent(in), optional :: label
     character(len=:), allocatable :: text
     character(len=1), parameter :: nl = achar(10)
     character(len=whisker_plot_width) :: plot
     integer :: i, column, low_col, high_col, q1_col, q3_col, med_col
 
-    text = '  Whisker for Command ' // int_to_text(command_index) // &
-           ' (samples=' // int_to_text(whisk%sample_count) // '):'
+    if (present(label)) then
+       text = '  Whisker for Command ' // int_to_text(command_index) // &
+              ': ' // label // ' (samples=' // &
+              int_to_text(whisk%sample_count) // '):'
+    else
+       text = '  Whisker for Command ' // int_to_text(command_index) // &
+              ' (samples=' // int_to_text(whisk%sample_count) // '):'
+    end if
     text = text // nl // '    min=' // format_hist_number(whisk%minimum) // &
            ' q1=' // format_hist_number(whisk%q1) // &
            ' median=' // format_hist_number(whisk%median)

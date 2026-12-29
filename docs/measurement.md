@@ -154,14 +154,13 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
 
 The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`) plus
-`bin/hyperfart-plot` (233,240 bytes, sha256
-`ccd33426d259bb03243e8c1f916e3196878fca53cfb8e4b7247e1615e027bed2`), totaling
-631,656 bytes, 45.43% of the 1,390,536-byte reference binary size; the plot
-binary is 233,240 bytes, 16,384 bytes above the 216,856-byte Phase 2 increment 3
-baseline and unchanged in size from the 233,240-byte Phase 2 increment 10
-baseline, with an updated sha256 from the Phase 2 increment 11
-`--log-y`/`--log-time` parametrized logarithmic metric axis change, and
-`bin/hyperfart` remains
+`bin/hyperfart-plot` (245,528 bytes, sha256
+`fe100fc8eecd63fe8b3d8f294c1ae9b0ed7693bc7cb947c8ed17026368901e1a`), totaling
+643,944 bytes, 46.31% of the 1,390,536-byte reference binary size; the plot
+binary is 245,528 bytes, 28,672 bytes above the 216,856-byte Phase 2 increment 3
+baseline and 12,288 bytes above the 233,240-byte Phase 2 increment 11 baseline,
+with an updated size and sha256 from the Phase 2 increment 12 `--labels`
+comma-separated histogram and whisker label change, and `bin/hyperfart` remains
 28.65% of the reference
 (-71.35%). This supersedes the earlier 611,176-byte shipped-set measurement in
 historical increment records and the Phase 2 claims record; those records
@@ -11429,3 +11428,218 @@ with either alias, any rejected non-positive y value without either alias, any
 change to `bin/hyperfart` or any `bench/*.json` hash, or any help, usage,
 compatibility, current-hash, or artifact drift would refute the behavior and
 documentation claims; no such mismatch was observed.
+
+
+## Phase 2 increment 12 record: hyperfart-plot --labels comma-separated histogram and whisker labels
+
+This increment ran on branch `phase-2-increment-12-plot-labels` from `main` at
+`fd57866d0aa13af75c6e3a668a26a2146fd44d76` and changed `src/plot_render.f90`,
+`src/hyperfart_plot.f90`, `test/test_plot.f90`, `test/test_hyperfart_plot.py`,
+`README.md`, `docs/usage.md`, `docs/compatibility.md`, `docs/measurement.md`,
+and `docs/hyperfine-parity-plan.md`. No other `src/**`, other `test/**`,
+`Makefile`, `.github/**`, `doc/**`, `bench/**`, `STATE.md`, or
+`docs/FINDINGS.md` change occurred. The merged local branch
+`phase-2-increment-11-plot-log-y` was deleted as housekeeping before creating the
+increment branch; no remote branch or remote-tracking ref was changed and no
+merge to `main` occurred. Pinned `/tmp/hf-ref-impl/scripts/plot_histogram.py`
+and `plot_whisker.py` at `c5161524980522320c7d3425e714cc0965a869a5` register
+`--labels` as a string option (`plot_histogram.py:26-28`,
+`plot_whisker.py:31-33`), split it on commas when non-empty and otherwise fall
+back to `[b.get("name", b["command"]) for b in results]`
+(`plot_histogram.py:77-80`, `plot_whisker.py:40-43`), preserve whitespace and
+empty elements through Python `str.split(",")`, do not validate label count,
+accept duplicate `--labels` with the last value and `--labels=...` through
+argparse, reorder labels with values under `--sort-by median`
+(`plot_whisker.py:49-53`), use labels for the whisker legend and x ticks
+(`plot_whisker.py:65,68`) and histogram legend (`plot_histogram.py:101-107`),
+and have no terminal output; the other four plot scripts do not accept
+`--labels`. The implementation matches the opt-in comma-separated histogram and
+whisker label role and absent-option result `name`/`command` fallback, and
+records hyperfart's deterministic terminal panel-header label, single-input-file
+scope, label reordering under median sort, XML escaping, and stricter validation
+as the match/extension decision in `docs/compatibility.md`.
+
+Implementation: `src/plot_render.f90` extends `render_terminal_histogram` with
+optional `label` after `log_count` and `render_terminal_whisker` with optional
+`label`, printing `  Histogram for Command N: <label> (bins=..., samples=...):`
+and `  Whisker for Command N: <label> (samples=...):` when present with raw label
+text and preserving the exact default headers, bin/stat lines, plots, and line
+counts when absent. SVG/HTML panel labels keep using `Command N:
+<xml_escape(item%command)>`. `src/hyperfart_plot.f90` parses `--labels TEXT` and
+`--labels=TEXT` into a deferred-length array in input result order, splits on
+commas preserving whitespace, rejects missing values with
+`error: option '--labels' requires a value`, empty values with
+`error: option '--labels' requires a non-empty value`, duplicate option
+occurrences with `error: option '--labels' specified more than once`, empty
+elements with `error: option '--labels' requires non-empty comma-separated
+labels`, duplicate identical labels with `error: option '--labels' contains
+duplicate label 'LABEL'`, count mismatches with `error: option '--labels' count
+does not match input result count`, multiple input files with `error: option
+'--labels' requires exactly one input file`, and non-histogram/non-whisker use
+with `error: option '--labels' requires '--histogram' or '--whisker' output`, all
+exit 2 with usage on stderr and empty stdout. Chart eligibility and single-file
+scope validate before inputs are read, count validates after the single input
+parses and before stdout or chart writes, and `--labels` labels only histogram
+and whisker panels: `write_histogram_output` and `write_whisker_output` set
+`items%command` to the label (for sorted whisker panels, the label of
+`order(idx)`) while summary headings, comparison, parametrized, progression,
+metrics, ranges, bins, counts, titles, and default bytes remain unchanged.
+`write_file_analysis` passes the label for `idx` to terminal histogram panels
+and the label for `idx` or `order(idx)` to terminal whisker panels. Help and
+usage add `[--labels TEXT]` and `  --labels TEXT  comma-separated histogram and
+whisker labels (one per result)`.
+
+Baseline and pre-change evidence: before edits `main` was clean at
+`fd57866d0aa13af75c6e3a668a26a2146fd44d76`; `bin/hyperfart` was 398,416 bytes
+sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` was 233,240 bytes sha256
+`ccd33426d259bb03243e8c1f916e3196878fca53cfb8e4b7247e1615e027bed2`; the shipped
+set was 631,656 bytes, 45.43% of the 1,390,536-byte reference; canonical
+artifacts were scoreboard `264ac8d...`, accuracy `b696c5b...`, differential
+`a257e75...`, and current-tree baseline `80be620...`; `STATE.md` was 609 bytes
+sha256 `78a8505d20e04c3403da58bb4140fdd59001947191fceb6f69dfd3c9d4fe071f` and
+`docs/FINDINGS.md` was 82,002 bytes sha256
+`f941f1fc934cdb1b8ae060c6ef279c2c05e2303615604df17e5b8e3f166d9ca4`. The saved
+pre-change binary `/tmp/hf-plot-inc12/hyperfart-plot-pre` exited 2 with empty
+stdout on `--histogram --labels A,B named.json`, reporting
+`error: unknown option '--labels'` with the old usage line. Compiling updated
+`test/test_plot.f90` against the pre-change `plot_render_mod` built from `HEAD`
+exited 1 with the first errors `Error: Keyword argument 'label' at (1) is not
+in the procedure` on the added `label=` calls starting at line 2074. Running
+updated `test/test_hyperfart_plot.py` against the pre-change binary exited 1 at
+the updated `--help` synopsis assertion in `main`.
+
+Default-byte invariance and labels behavior: direct `cmp` against the saved
+pre-change binary on the two-result named fixture `named.json` (`raw-one` named
+`alpha task` with values 1, 3 and `raw-two` named `beta task` with values 2, 4)
+confirmed identical default bytes for terminal `--histogram` 2,059 bytes sha256
+`0b04ee64d82aed353b80178c361ebe33951a8e0358502c2d4ada9312c2f9ce0e`, terminal
+`--whisker` 1,341 bytes sha256
+`b397f5b254d8c78949633a405566b8066866c5e131c2471d37e37c21a90c2fc9`, terminal
+`--histogram --whisker` 2,619 bytes sha256
+`d9991638013908c069d8be63ccba60991bd5aa2fe9f2ca6ea4550ccb1e5f146d`, SVG
+histogram 3,908 bytes sha256
+`f1f97c6e6feca35f55aa3f16d8bb368675a7f17c2f663127ff1c835d8a2ed6ae`, HTML
+histogram 4,020 bytes sha256
+`a7d0a091e3df56670b4d83eb686aafbd4fa09963e07ee59e98361e3a96d48280`, SVG
+whisker 2,132 bytes sha256
+`eec829a0108ec2aa67375fa33e2d584716bd4c59ae07f37b8212cf7b107bbb3a`, and
+HTML whisker 2,242 bytes sha256
+`d194fafe54f5466fb10de34ba94149ed34a1ee77c9560553af9e74f9f98bed27`. Existing
+pinned default hashes for all five chart types in `test/test_hyperfart_plot.py`
+were not altered and still pass. With `--labels A,B`, terminal `--histogram`
+output was 2,065 bytes sha256
+`e78451f5ed0862ff633d6e12ec59e47dcd1f151ec8dc33d0ed2329a4db316a85` with
+headers `  Histogram for Command 1: A (bins=10, samples=2):` and
+`  Histogram for Command 2: B (bins=10, samples=2):` while summary headings kept
+`Command 1: alpha task` and `Command 2: beta task`; terminal `--whisker` output
+was 1,347 bytes sha256
+`c2edcc53b47569a22ef405a99d6122a8e6f128b0dae27dbf45f6632157a11ca9` with
+headers `  Whisker for Command 1: A (samples=2):` and
+`  Whisker for Command 2: B (samples=2):`; SVG histogram output was 3,891 bytes
+sha256 `06b21dc91264b121bdee62a4838c691074157eee5241f7d28f2b08a402103c94` and
+HTML histogram 4,003 bytes sha256
+`09a2f21eedc7d521cccd70b6cb3de65f776f1597dfc120c11c3735162cba92d7`; SVG
+whisker output was 2,115 bytes sha256
+`e76aec0ee8061a2c9d6d9a87e3681d09cadf6dc9287937712a15cd11dfd2b46c` and HTML
+whisker 2,225 bytes sha256
+`915b3bf12da8909e7a8521b735f8c837c8ccefa69a06d5f5f039b134f09b4110`.
+`--labels=A,B` produced byte-identical terminal, SVG, and HTML output to the
+separate form in every case, and repeated runs were byte-identical. Whitespace
+was preserved: `--labels "A, B"` was accepted and produced labels `A` and ` B`,
+and `--labels "A, A"` was accepted because `A` and ` A` differ after comma
+splitting. XML-special labels were printed raw in terminal headers and escaped
+with U+FFFD control-byte filtering in SVG and HTML
+(`Command 1: A &amp; &lt;B&gt;` for label `A & <B>`); HTML inline SVG matched
+the corresponding `--svg` bytes after XML declaration removal. Under
+`--whisker --sort-by median --labels SLOW,FAST` on an input-ordered
+slow-then-fast fixture, terminal panels printed Command 2 with label `FAST`
+before Command 1 with label `SLOW` while summary headings stayed in input order,
+and SVG/HTML sorted panels used `Command 1: FAST` and `Command 2: SLOW`.
+Combining `--labels` with `--log-count`, `--title`, `--bins`, `--min`, and
+`--max` left bars, titles, ranges, and counts equal to the unlabeled option
+output after replacing only the panel headers; combining with progression,
+comparison, or parametrized output left those sections identical after
+replacing only histogram/whisker panel headers. Without `--labels`, named-result
+display names stayed in summary headings, default histogram and whisker
+headers, and SVG/HTML panel labels. Validation exited 2 with empty stdout, a
+lowercase `error:` diagnostic, the usage line, and no chart file for missing,
+empty, and `--labels=` values, empty elements `A,,B`, `A,`, and `,A`, duplicate
+option occurrences, duplicate label strings `A,A`, count mismatches both small
+and large with terminal, SVG, and HTML targets, multiple input files, and
+`--labels` alone or with progression, comparison, or parametrized terminal,
+SVG, or HTML output.
+
+Tests and gates: `make clean && make build && make test` exited 0 in 74.78 s with zero lines
+matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact, including
+`passed: leak audit (11 cases)`, `ok: pty progress rendering, phases, widths,
+and visibility`, `passed: install target checks`, `passed: hyperfart-plot cli
+tests`, `passed: runtime dependency gate (2 binaries, 25 product source files,
+dependencies: ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1,
+libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, `passed: python
+standard-library import gate (20 files, 213 imports: 206 stdlib, 7 local)`, and
+`ok: differential report consistency: 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic)`. `./bin/test_plot` exited 0 in 0.00 s with
+1,432 `ok:` lines and `passed: plot json, statistics, welch, and render tests`;
+`python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in 0.43 s
+with 76 `ok:` lines and `passed: hyperfart-plot cli tests`. `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.05 s with 7 files,
+164 links, 140 anchors; 27 help options, 30 documented options, 3 documented
+exceptions; 27 long options, 17 short options, 8 man sections, 3 completions;
+and 318 probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic).
+`python3 test/test_probe_definitions.py` exited 0 in 0.03 s; `python3
+test/test_python_imports.py` exited 0 in 0.16 s with 20 files, 213 imports: 206
+stdlib, 7 local; `python3 test/test_python_imports.py bench` exited 0 in 0.07 s
+with 8 files, 124 imports: 117 stdlib, 7 local; `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot` exited
+0 in 0.02 s; `sh test/test_install.sh ./bin/hyperfart` exited 0 in 0.03 s; and
+`git diff --check` exited 0 in 0.00 s.
+
+After-state size, hashes, and compatibility: `bin/hyperfart` remains 398,416
+bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` is 245,528 bytes sha256
+`fe100fc8eecd63fe8b3d8f294c1ae9b0ed7693bc7cb947c8ed17026368901e1a`, 28,672
+bytes above the 216,856-byte Phase 2 increment 3 baseline and 12,288 bytes above
+the 233,240-byte Phase 2 increment 11 baseline. The whole shipped set is 643,944
+bytes, 46.31% of the 1,390,536-byte reference (643,944 / 1,390,536 =
+46.3090491724...%). `docs/compatibility.md` adds `--labels` current behavior
+and match/extension entries to the `plot_histogram.py` and `plot_whisker.py`
+rows, removes `--labels` from both rows' divergence lists, records 22
+match/extension items and 13 deliberate documented divergences in `Matrix
+decisions`, removes `--labels` from the divergence list, notes phase 2
+increment 12 covers `--labels`, updates the shared result `name` paragraph and
+current plot hash, and keeps the 9 accepted non-goals and `plot_utils.py` row
+unchanged. `docs/usage.md`, `README.md`, and the current-tree record document
+the option, comma splitting with preserved whitespace, validation, terminal and
+SVG/HTML label formats, XML escaping, median-sort reordering, option
+combinations, examples, unchanged default bytes and result `name` fallback, and
+current plot hash; `doc/hyperfart.1` and `doc/completions/*` stay unchanged.
+
+Artifact no-refresh determination: all 24 `bench/*.json` hashes are unchanged,
+including scoreboard `264ac8d...`, accuracy `b696c5b...`, differential
+`a257e75...`, current-tree baseline `80be620...`, and the four repeat
+artifacts; `STATE.md` 609 bytes sha256 `78a8505d...` and `docs/FINDINGS.md`
+82,002 bytes sha256 `f941f1fc...` are unchanged, with F3 deferred, F4 and F10
+open, and F21 closed. The literal grep command `grep -R -n -E
+"hyperfart-plot|ccd33426|fe100fc8|233240|233,240|245528|245,528"
+bench/*.json` returned no matches (exit 1), so no measurement artifact refresh
+was required or performed. This increment changes plot source, tests, and docs
+only with no workflow, Makefile, gate, job, or dependency change; expected CI
+duration change is about 0-5 s from added Fortran and Python tests, within the
+observed 106-147 s host variance for the single `test (ubuntu-latest)` job,
+which remains far below the 1,800 s timeout and the 1,440 s 80% threshold; the
+observed PR CI job duration is recorded in the PR report. Falsifiers: any
+default terminal, SVG, or HTML byte change when `--labels` is absent, any change
+to result `name` display fallback without `--labels`, any change to summary
+headings, comparison, parametrized, progression, metrics, ranges, titles, or
+non-histogram/non-whisker charts under `--labels`, any label not matching
+comma-split input order or not following its command under `--sort-by median`,
+any raw or escaped panel label inconsistent with the terminal raw and SVG/HTML
+XML-escaped formats, any HTML inline SVG difference from `--svg`, any accepted
+missing, empty, `--labels=`, empty-element, duplicate-option, duplicate-label,
+count-mismatch, multi-file, or chart-less `--labels` invocation, any rejected
+valid whitespace-preserving label list, any change to `bin/hyperfart` or any
+`bench/*.json` hash, or any help, usage, compatibility, current-hash, or
+artifact drift would refute the behavior and documentation claims; no such
+mismatch was observed.

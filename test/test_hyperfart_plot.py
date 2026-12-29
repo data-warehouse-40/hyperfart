@@ -20,6 +20,9 @@ COMMAND_RE = re.compile(r"^Command (\d+): (.*)$")
 HIST_HEADER_RE = re.compile(
     r"^  Histogram for Command (\d+) \(bins=(\d+), samples=(\d+)\):$"
 )
+HIST_LABELED_HEADER_RE = re.compile(
+    r"^  Histogram for Command (\d+): (.*) \(bins=(\d+), samples=(\d+)\):$"
+)
 HIST_BIN_RE = re.compile(r"^    bin (\d+) (\[[^\]]*[\)\]]) count=(-?\d+) \|(#*)$")
 PROG_HEADER_RE = re.compile(r"^  Progression for Command (\d+):$")
 PROG_META_RE = re.compile(
@@ -32,6 +35,9 @@ PROG_ROW_RE = re.compile(
 )
 WHISK_HEADER_RE = re.compile(
     r"^  Whisker for Command (\d+) \(samples=(\d+)\):$"
+)
+WHISK_LABELED_HEADER_RE = re.compile(
+    r"^  Whisker for Command (\d+): (.*) \(samples=(\d+)\):$"
 )
 WHISK_FIRST_RE = re.compile(r"^    min=(\S+) q1=(\S+) median=(\S+)$")
 WHISK_SECOND_RE = re.compile(r"^    q3=(\S+) max=(\S+)$")
@@ -1170,13 +1176,24 @@ def parse_output(text: str) -> list[dict]:
             assert command is not None, line
             chart = "histogram"
             match = HIST_HEADER_RE.match(line)
-            assert match is not None, line
+            label = None
+            if match is None:
+                match = HIST_LABELED_HEADER_RE.match(line)
+                assert match is not None, line
+                label = match.group(2)
+                bins = int(match.group(3))
+                samples = int(match.group(4))
+            else:
+                bins = int(match.group(2))
+                samples = int(match.group(3))
             assert int(match.group(1)) == command["index"], line
             command["histogram"] = {
-                "bins": int(match.group(2)),
-                "samples": int(match.group(3)),
+                "bins": bins,
+                "samples": samples,
                 "rows": [],
             }
+            if label is not None:
+                command["histogram"]["label"] = label
         elif line.startswith("    bin "):
             assert command is not None, line
             assert "histogram" in command, line
@@ -1207,10 +1224,16 @@ def parse_output(text: str) -> list[dict]:
             }
         elif line.startswith("  Whisker for Command "):
             assert current is not None, line
-            assert all(ord(char) < 128 for char in line), line
             chart = "whisker"
             match = WHISK_HEADER_RE.match(line)
-            assert match is not None, line
+            label = None
+            if match is None:
+                match = WHISK_LABELED_HEADER_RE.match(line)
+                assert match is not None, line
+                label = match.group(2)
+                whisker_samples = int(match.group(3))
+            else:
+                whisker_samples = int(match.group(2))
             whisker_index = int(match.group(1))
             matching = [
                 item for item in current["commands"]
@@ -1220,10 +1243,12 @@ def parse_output(text: str) -> list[dict]:
             command = matching[0]
             assert "whisker" not in command, line
             command["whisker"] = {
-                "samples": int(match.group(2)),
+                "samples": whisker_samples,
                 "fliers": [],
                 "plot": None,
             }
+            if label is not None:
+                command["whisker"]["label"] = label
         elif chart == "whisker" and line.startswith("      "):
             assert command is not None and "whisker" in command, line
             assert all(ord(char) < 128 for char in line), line
@@ -2231,7 +2256,8 @@ def main() -> int:
             "[-w N] "
             "[--moving-average-width N] [--no-moving-average] "
             "[--whisker] [--sort-by median] [--comparison] [--parametrized] "
-            "[--log-x] [--log-y|--log-time] [--percentiles] "
+            "[--log-x] [--log-y|--log-time] [--labels TEXT] "
+            "[--percentiles] "
             "[--title TEXT] [--svg FILE] [--html FILE] [--help] "
             "[--version] FILE..."
         ) in help_run.stdout
@@ -2256,6 +2282,7 @@ def main() -> int:
             "--log-x",
             "--log-y",
             "--log-time",
+            "--labels TEXT",
             "--percentiles",
             "--title TEXT",
             "--svg",
@@ -2307,6 +2334,10 @@ def main() -> int:
         assert (
             "  --log-y, --log-time  use a logarithmic metric y axis "
             "(requires --parametrized)" in help_run.stdout
+        )
+        assert (
+            "  --labels TEXT  comma-separated histogram and whisker labels "
+            "(one per result)" in help_run.stdout
         )
         assert help_run.stderr == "", help_run.stderr
 
@@ -6060,6 +6091,998 @@ def main() -> int:
         print(
             "ok: result name drives terminal headings, chart labels, and "
             "comparison matching"
+        )
+
+        labels_hist_run = run_plot(
+            binary,
+            ["--histogram", "--labels", "A,B", "named.json"],
+            cwd=root,
+        )
+        assert labels_hist_run.returncode == 0, labels_hist_run.stderr
+        assert labels_hist_run.stderr == "", labels_hist_run.stderr
+        assert (
+            "  Histogram for Command 1: A (bins=10, samples=2):\n"
+            in labels_hist_run.stdout
+        )
+        assert (
+            "  Histogram for Command 2: B (bins=10, samples=2):\n"
+            in labels_hist_run.stdout
+        )
+        assert "Command 1: alpha task\n" in labels_hist_run.stdout
+        assert "Command 2: beta task\n" in labels_hist_run.stdout
+        labels_hist_sections = parse_output(labels_hist_run.stdout)
+        assert (
+            labels_hist_sections[0]["commands"][0]["histogram"]["label"]
+            == "A"
+        )
+        assert (
+            labels_hist_sections[0]["commands"][1]["histogram"]["label"]
+            == "B"
+        )
+        labels_hist_eq_run = run_plot(
+            binary,
+            ["--labels=A,B", "--histogram", "named.json"],
+            cwd=root,
+        )
+        assert labels_hist_eq_run.returncode == 0, labels_hist_eq_run.stderr
+        assert labels_hist_eq_run.stdout == labels_hist_run.stdout
+        labels_hist_repeat = run_plot(
+            binary,
+            ["--histogram", "--labels", "A,B", "named.json"],
+            cwd=root,
+        )
+        assert labels_hist_repeat.returncode == 0, labels_hist_repeat.stderr
+        assert labels_hist_repeat.stdout == labels_hist_run.stdout
+
+        labels_whisk_run = run_plot(
+            binary,
+            ["--whisker", "--labels", "A,B", "named.json"],
+            cwd=root,
+        )
+        assert labels_whisk_run.returncode == 0, labels_whisk_run.stderr
+        assert labels_whisk_run.stderr == "", labels_whisk_run.stderr
+        assert (
+            "  Whisker for Command 1: A (samples=2):\n"
+            in labels_whisk_run.stdout
+        )
+        assert (
+            "  Whisker for Command 2: B (samples=2):\n"
+            in labels_whisk_run.stdout
+        )
+        assert "Command 1: alpha task\n" in labels_whisk_run.stdout
+        assert "Command 2: beta task\n" in labels_whisk_run.stdout
+        labels_whisk_sections = parse_output(labels_whisk_run.stdout)
+        assert (
+            labels_whisk_sections[0]["commands"][0]["whisker"]["label"] == "A"
+        )
+        assert (
+            labels_whisk_sections[0]["commands"][1]["whisker"]["label"] == "B"
+        )
+
+        labels_space_run = run_plot(
+            binary,
+            ["--histogram", "--labels", "A, B", "named.json"],
+            cwd=root,
+        )
+        assert labels_space_run.returncode == 0, labels_space_run.stderr
+        assert "  Histogram for Command 1: A (bins=10, samples=2):\n" in (
+            labels_space_run.stdout
+        )
+        assert "  Histogram for Command 2:  B (bins=10, samples=2):\n" in (
+            labels_space_run.stdout
+        )
+        labels_distinct_space_run = run_plot(
+            binary,
+            ["--histogram", "--labels", "A, A", "named.json"],
+            cwd=root,
+        )
+        assert labels_distinct_space_run.returncode == 0, (
+            labels_distinct_space_run.stderr
+        )
+        assert "  Histogram for Command 1: A (bins=10, samples=2):\n" in (
+            labels_distinct_space_run.stdout
+        )
+        assert "  Histogram for Command 2:  A (bins=10, samples=2):\n" in (
+            labels_distinct_space_run.stdout
+        )
+
+        labels_hist_svg = root / "labels-hist.svg"
+        labels_hist_svg_run = run_plot(
+            binary,
+            [
+                "--labels",
+                "A,B",
+                "--svg",
+                str(labels_hist_svg),
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_hist_svg_run.returncode == 0, (
+            labels_hist_svg_run.stderr
+        )
+        check_svg(
+            labels_hist_svg,
+            "time_wall_clock",
+            named_commands,
+            named_values,
+            10,
+            "labels histogram svg",
+            display_commands=["A", "B"],
+        )
+        labels_hist_svg_bytes = labels_hist_svg.read_bytes()
+        labels_hist_svg_run2 = run_plot(
+            binary,
+            [
+                "--labels=A,B",
+                "--svg",
+                str(labels_hist_svg),
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_hist_svg_run2.returncode == 0, (
+            labels_hist_svg_run2.stderr
+        )
+        assert labels_hist_svg.read_bytes() == labels_hist_svg_bytes
+        labels_hist_html = root / "labels-hist.html"
+        labels_hist_html_run = run_plot(
+            binary,
+            [
+                "--labels",
+                "A,B",
+                "--html",
+                str(labels_hist_html),
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_hist_html_run.returncode == 0, (
+            labels_hist_html_run.stderr
+        )
+        check_html_file(
+            labels_hist_html,
+            labels_hist_svg,
+            "hyperfart-plot histogram: time_wall_clock",
+            "labels histogram html",
+        )
+        labels_hist_html_bytes = labels_hist_html.read_bytes()
+        labels_hist_html_run2 = run_plot(
+            binary,
+            [
+                "--labels=A,B",
+                "--html",
+                str(labels_hist_html),
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_hist_html_run2.returncode == 0, (
+            labels_hist_html_run2.stderr
+        )
+        assert labels_hist_html.read_bytes() == labels_hist_html_bytes
+
+        labels_special_svg = root / "labels-special-hist.svg"
+        labels_special_run = run_plot(
+            binary,
+            [
+                "--labels",
+                "A & <B>,C",
+                "--svg",
+                str(labels_special_svg),
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_special_run.returncode == 0, (
+            labels_special_run.stderr
+        )
+        labels_special_text = labels_special_svg.read_text(encoding="utf-8")
+        assert (
+            "Command 1: A &amp; &lt;B&gt;</text>" in labels_special_text
+        )
+        assert "A & <B>" not in labels_special_text
+        labels_special_html = root / "labels-special-hist.html"
+        labels_special_html_run = run_plot(
+            binary,
+            [
+                "--labels",
+                "A & <B>,C",
+                "--html",
+                str(labels_special_html),
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_special_html_run.returncode == 0, (
+            labels_special_html_run.stderr
+        )
+        check_html_file(
+            labels_special_html,
+            labels_special_svg,
+            "hyperfart-plot histogram: time_wall_clock",
+            "labels special histogram html",
+        )
+        labels_special_terminal = run_plot(
+            binary,
+            ["--histogram", "--labels", "A & <B>,C", "named.json"],
+            cwd=root,
+        )
+        assert labels_special_terminal.returncode == 0, (
+            labels_special_terminal.stderr
+        )
+        assert (
+            "  Histogram for Command 1: A & <B> (bins=10, samples=2):\n"
+            in labels_special_terminal.stdout
+        )
+
+        labels_whisk_svg = root / "labels-whisk.svg"
+        labels_whisk_svg_run = run_plot(
+            binary,
+            [
+                "--whisker",
+                "--labels=A,B",
+                "--svg",
+                str(labels_whisk_svg),
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_whisk_svg_run.returncode == 0, (
+            labels_whisk_svg_run.stderr
+        )
+        check_whisker_svg(
+            labels_whisk_svg,
+            "time_wall_clock",
+            named_commands,
+            named_values,
+            "labels whisker svg",
+            display_commands=["A", "B"],
+        )
+        labels_whisk_svg_bytes = labels_whisk_svg.read_bytes()
+        labels_whisk_svg_run2 = run_plot(
+            binary,
+            [
+                "--whisker",
+                "--labels",
+                "A,B",
+                "--svg",
+                str(labels_whisk_svg),
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_whisk_svg_run2.returncode == 0, (
+            labels_whisk_svg_run2.stderr
+        )
+        assert labels_whisk_svg.read_bytes() == labels_whisk_svg_bytes
+        labels_whisk_html = root / "labels-whisk.html"
+        labels_whisk_html_run = run_plot(
+            binary,
+            [
+                "--whisker",
+                "--labels",
+                "A,B",
+                "--html",
+                str(labels_whisk_html),
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_whisk_html_run.returncode == 0, (
+            labels_whisk_html_run.stderr
+        )
+        check_html_file(
+            labels_whisk_html,
+            labels_whisk_svg,
+            "hyperfart-plot whisker: time_wall_clock",
+            "labels whisker html",
+        )
+        labels_whisk_html_bytes = labels_whisk_html.read_bytes()
+        labels_whisk_html_run2 = run_plot(
+            binary,
+            [
+                "--whisker",
+                "--labels=A,B",
+                "--html",
+                str(labels_whisk_html),
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_whisk_html_run2.returncode == 0, (
+            labels_whisk_html_run2.stderr
+        )
+        assert labels_whisk_html.read_bytes() == labels_whisk_html_bytes
+        labels_whisk_special_svg = root / "labels-special-whisk.svg"
+        labels_whisk_special_run = run_plot(
+            binary,
+            [
+                "--whisker",
+                "--labels",
+                "A & <B>,C",
+                "--svg",
+                str(labels_whisk_special_svg),
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_whisk_special_run.returncode == 0, (
+            labels_whisk_special_run.stderr
+        )
+        assert (
+            "Command 1: A &amp; &lt;B&gt;</text>"
+            in labels_whisk_special_svg.read_text(encoding="utf-8")
+        )
+
+        labels_sort_values = {
+            "slow-raw": [10.0, 20.0, 30.0],
+            "fast-raw": [1.0, 2.0, 3.0],
+        }
+        labels_sort_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "slow-raw",
+                    "name": "slow name",
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in labels_sort_values["slow-raw"]
+                    ],
+                },
+                {
+                    "command": "fast-raw",
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in labels_sort_values["fast-raw"]
+                    ],
+                },
+            ],
+        }
+        (root / "labels-sort.json").write_text(
+            json.dumps(labels_sort_doc), encoding="utf-8"
+        )
+        labels_sort_terminal = run_plot(
+            binary,
+            [
+                "--whisker",
+                "--sort-by",
+                "median",
+                "--labels",
+                "SLOW,FAST",
+                "labels-sort.json",
+            ],
+            cwd=root,
+        )
+        assert labels_sort_terminal.returncode == 0, (
+            labels_sort_terminal.stderr
+        )
+        assert (
+            "  Whisker for Command 2: FAST (samples=3):\n"
+            in labels_sort_terminal.stdout
+        )
+        assert (
+            "  Whisker for Command 1: SLOW (samples=3):\n"
+            in labels_sort_terminal.stdout
+        )
+        assert labels_sort_terminal.stdout.index(
+            "  Whisker for Command 2: FAST (samples=3):\n"
+        ) < labels_sort_terminal.stdout.index(
+            "  Whisker for Command 1: SLOW (samples=3):\n"
+        )
+        assert "Command 1: slow name\n" in labels_sort_terminal.stdout
+        assert "Command 2: fast-raw\n" in labels_sort_terminal.stdout
+        labels_sort_svg = root / "labels-sort-whisker.svg"
+        labels_sort_svg_run = run_plot(
+            binary,
+            [
+                "--whisker",
+                "--sort-by",
+                "median",
+                "--labels",
+                "SLOW,FAST",
+                "--svg",
+                str(labels_sort_svg),
+                "labels-sort.json",
+            ],
+            cwd=root,
+        )
+        assert labels_sort_svg_run.returncode == 0, (
+            labels_sort_svg_run.stderr
+        )
+        check_whisker_svg(
+            labels_sort_svg,
+            "time_wall_clock",
+            ["fast-raw", "slow-raw"],
+            labels_sort_values,
+            "labels sorted whisker svg",
+            display_commands=["FAST", "SLOW"],
+        )
+        labels_sort_html = root / "labels-sort-whisker.html"
+        labels_sort_html_run = run_plot(
+            binary,
+            [
+                "--whisker",
+                "--sort-by",
+                "median",
+                "--labels",
+                "SLOW,FAST",
+                "--html",
+                str(labels_sort_html),
+                "labels-sort.json",
+            ],
+            cwd=root,
+        )
+        assert labels_sort_html_run.returncode == 0, (
+            labels_sort_html_run.stderr
+        )
+        check_html_file(
+            labels_sort_html,
+            labels_sort_svg,
+            "hyperfart-plot whisker: time_wall_clock",
+            "labels sorted whisker html",
+        )
+
+        def replace_label_headers(text: str, labels: list[str]) -> str:
+            normalized = text
+            for index, label in enumerate(labels, start=1):
+                normalized = normalized.replace(
+                    "  Histogram for Command %d: %s (bins=" % (index, label),
+                    "  Histogram for Command %d (bins=" % index,
+                )
+                normalized = normalized.replace(
+                    "  Whisker for Command %d: %s (samples=" % (index, label),
+                    "  Whisker for Command %d (samples=" % index,
+                )
+            return normalized
+
+        labels_log_plain = run_plot(
+            binary,
+            ["--histogram", "--log-count", "named.json"],
+            cwd=root,
+        )
+        labels_log_labeled = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--log-count",
+                "--labels",
+                "A,B",
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_log_labeled.returncode == 0, labels_log_labeled.stderr
+        assert replace_label_headers(
+            labels_log_labeled.stdout, ["A", "B"]
+        ) == labels_log_plain.stdout
+        labels_log_sections = parse_output(labels_log_labeled.stdout)
+        labels_log_plain_sections = parse_output(labels_log_plain.stdout)
+        for index in range(2):
+            assert labels_log_sections[0]["commands"][index]["histogram"][
+                "rows"
+            ] == labels_log_plain_sections[0]["commands"][index][
+                "histogram"
+            ]["rows"]
+
+        labels_title_plain_svg = root / "labels-title-plain.svg"
+        labels_title_svg = root / "labels-title.svg"
+        labels_title_plain_run = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--title",
+                "Label Title",
+                "--svg",
+                str(labels_title_plain_svg),
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_title_plain_run.returncode == 0, (
+            labels_title_plain_run.stderr
+        )
+        labels_title_run = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--title",
+                "Label Title",
+                "--labels",
+                "A,B",
+                "--svg",
+                str(labels_title_svg),
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_title_run.returncode == 0, labels_title_run.stderr
+        labels_title_text = labels_title_svg.read_text(encoding="utf-8")
+        labels_title_plain_text = labels_title_plain_svg.read_text(
+            encoding="utf-8"
+        )
+        assert "<title>Label Title</title>" in labels_title_text
+        assert (
+            labels_title_text.replace(
+                "Command 1: A</text>", "Command 1: alpha task</text>"
+            ).replace(
+                "Command 2: B</text>", "Command 2: beta task</text>"
+            )
+            == labels_title_plain_text
+        )
+
+        labels_bounds_plain_run = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--bins",
+                "3",
+                "--min",
+                "0",
+                "--max",
+                "5",
+                "named.json",
+            ],
+            cwd=root,
+        )
+        labels_bounds_run = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--bins",
+                "3",
+                "--min",
+                "0",
+                "--max",
+                "5",
+                "--labels",
+                "A,B",
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_bounds_run.returncode == 0, labels_bounds_run.stderr
+        assert replace_label_headers(
+            labels_bounds_run.stdout, ["A", "B"]
+        ) == labels_bounds_plain_run.stdout
+        labels_bounds_svg_plain = root / "labels-bounds-plain.svg"
+        labels_bounds_svg = root / "labels-bounds.svg"
+        labels_bounds_svg_plain_run = run_plot(
+            binary,
+            [
+                "--bins",
+                "3",
+                "--min",
+                "0",
+                "--max",
+                "5",
+                "--svg",
+                str(labels_bounds_svg_plain),
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_bounds_svg_plain_run.returncode == 0, (
+            labels_bounds_svg_plain_run.stderr
+        )
+        labels_bounds_svg_run = run_plot(
+            binary,
+            [
+                "--bins",
+                "3",
+                "--min",
+                "0",
+                "--max",
+                "5",
+                "--labels",
+                "A,B",
+                "--svg",
+                str(labels_bounds_svg),
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_bounds_svg_run.returncode == 0, (
+            labels_bounds_svg_run.stderr
+        )
+        assert labels_bounds_svg.read_text(encoding="utf-8").replace(
+            "Command 1: A</text>", "Command 1: alpha task</text>"
+        ).replace(
+            "Command 2: B</text>", "Command 2: beta task</text>"
+        ) == labels_bounds_svg_plain.read_text(encoding="utf-8")
+
+        labels_prog_plain = run_plot(
+            binary,
+            ["--histogram", "--progression", "named.json"],
+            cwd=root,
+        )
+        labels_prog_labeled = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--progression",
+                "--labels",
+                "A,B",
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_prog_labeled.returncode == 0, labels_prog_labeled.stderr
+        assert replace_label_headers(
+            labels_prog_labeled.stdout, ["A", "B"]
+        ) == labels_prog_plain.stdout
+        labels_wprog_plain = run_plot(
+            binary,
+            ["--whisker", "--progression", "named.json"],
+            cwd=root,
+        )
+        labels_wprog_labeled = run_plot(
+            binary,
+            [
+                "--whisker",
+                "--progression",
+                "--labels",
+                "A,B",
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_wprog_labeled.returncode == 0, (
+            labels_wprog_labeled.stderr
+        )
+        assert replace_label_headers(
+            labels_wprog_labeled.stdout, ["A", "B"]
+        ) == labels_wprog_plain.stdout
+
+        labels_comp_plain = run_plot(
+            binary,
+            ["--histogram", "--comparison", "named.json"],
+            cwd=root,
+        )
+        labels_comp_labeled = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--comparison",
+                "--labels",
+                "A,B",
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_comp_plain.returncode == 0, labels_comp_plain.stderr
+        assert labels_comp_labeled.returncode == 0, (
+            labels_comp_labeled.stderr
+        )
+        assert replace_label_headers(
+            labels_comp_labeled.stdout, ["A", "B"]
+        ) == labels_comp_plain.stdout
+        labels_wcomp_plain = run_plot(
+            binary,
+            ["--whisker", "--comparison", "named.json"],
+            cwd=root,
+        )
+        labels_wcomp_labeled = run_plot(
+            binary,
+            [
+                "--whisker",
+                "--comparison",
+                "--labels",
+                "A,B",
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_wcomp_plain.returncode == 0, labels_wcomp_plain.stderr
+        assert labels_wcomp_labeled.returncode == 0, (
+            labels_wcomp_labeled.stderr
+        )
+        assert replace_label_headers(
+            labels_wcomp_labeled.stdout, ["A", "B"]
+        ) == labels_wcomp_plain.stdout
+
+        labels_param_doc = make_param_document([
+            make_param_result("param-raw", [1.0, 2.0, 3.0], "p", "1")
+        ])
+        (root / "labels-param.json").write_text(
+            json.dumps(labels_param_doc), encoding="utf-8"
+        )
+        labels_param_plain = run_plot(
+            binary,
+            ["--histogram", "--parametrized", "labels-param.json"],
+            cwd=root,
+        )
+        labels_param_labeled = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--parametrized",
+                "--labels",
+                "P",
+                "labels-param.json",
+            ],
+            cwd=root,
+        )
+        assert labels_param_plain.returncode == 0, labels_param_plain.stderr
+        assert labels_param_labeled.returncode == 0, (
+            labels_param_labeled.stderr
+        )
+        assert replace_label_headers(
+            labels_param_labeled.stdout, ["P"]
+        ) == labels_param_plain.stdout
+        labels_wparam_plain = run_plot(
+            binary,
+            ["--whisker", "--parametrized", "labels-param.json"],
+            cwd=root,
+        )
+        labels_wparam_labeled = run_plot(
+            binary,
+            [
+                "--whisker",
+                "--parametrized",
+                "--labels",
+                "P",
+                "labels-param.json",
+            ],
+            cwd=root,
+        )
+        assert labels_wparam_plain.returncode == 0, labels_wparam_plain.stderr
+        assert labels_wparam_labeled.returncode == 0, (
+            labels_wparam_labeled.stderr
+        )
+        assert replace_label_headers(
+            labels_wparam_labeled.stdout, ["P"]
+        ) == labels_wparam_plain.stdout
+
+        labels_default_hist = run_plot(
+            binary, ["--histogram", "named.json"], cwd=root
+        )
+        assert labels_default_hist.returncode == 0, labels_default_hist.stderr
+        assert (
+            "  Histogram for Command 1 (bins=10, samples=2):\n"
+            in labels_default_hist.stdout
+        )
+        assert (
+            "  Histogram for Command 2 (bins=10, samples=2):\n"
+            in labels_default_hist.stdout
+        )
+        assert "Command 1: alpha task\n" in labels_default_hist.stdout
+        labels_default_whisk_svg = root / "labels-default-whisker.svg"
+        labels_default_whisk_run = run_plot(
+            binary,
+            [
+                "--whisker",
+                "--svg",
+                str(labels_default_whisk_svg),
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert labels_default_whisk_run.returncode == 0, (
+            labels_default_whisk_run.stderr
+        )
+        check_whisker_svg(
+            labels_default_whisk_svg,
+            "time_wall_clock",
+            named_commands,
+            named_values,
+            "labels absent default whisker svg",
+            display_commands=named_display,
+        )
+        assert (
+            "Command 1: alpha task</text>"
+            in labels_default_whisk_svg.read_text(encoding="utf-8")
+        )
+        print(
+            "ok: --labels labels histogram and whisker panels in terminal, "
+            "SVG, and HTML with preserved whitespace, escaping, median sort "
+            "reordering, and option combinations"
+        )
+
+        labels_error_cases = (
+            (
+                ["--histogram", "named.json", "--labels"],
+                "labels missing value",
+                "error: option '--labels' requires a value",
+                None,
+            ),
+            (
+                ["--histogram", "--labels", "", "named.json"],
+                "labels empty value",
+                "error: option '--labels' requires a non-empty value",
+                None,
+            ),
+            (
+                ["--histogram", "--labels=", "named.json"],
+                "labels equals empty value",
+                "error: option '--labels' requires a non-empty value",
+                None,
+            ),
+            (
+                ["--histogram", "--labels", "A,,B", "named.json"],
+                "labels empty middle element",
+                "error: option '--labels' requires non-empty comma-separated "
+                "labels",
+                None,
+            ),
+            (
+                ["--histogram", "--labels", "A,", "named.json"],
+                "labels trailing comma",
+                "error: option '--labels' requires non-empty comma-separated "
+                "labels",
+                None,
+            ),
+            (
+                ["--histogram", "--labels", ",A", "named.json"],
+                "labels leading comma",
+                "error: option '--labels' requires non-empty comma-separated "
+                "labels",
+                None,
+            ),
+            (
+                ["--histogram", "--labels", "A,B", "--labels", "A,B",
+                 "named.json"],
+                "labels duplicate option",
+                "error: option '--labels' specified more than once",
+                None,
+            ),
+            (
+                ["--histogram", "--labels", "A,B", "--labels=A,B",
+                 "named.json"],
+                "labels duplicate mixed option",
+                "error: option '--labels' specified more than once",
+                None,
+            ),
+            (
+                ["--histogram", "--labels", "A,A", "named.json"],
+                "labels duplicate string",
+                "error: option '--labels' contains duplicate label 'A'",
+                None,
+            ),
+            (
+                ["--histogram", "--labels", "A", "named.json"],
+                "labels count too small",
+                "error: option '--labels' count does not match input result "
+                "count",
+                None,
+            ),
+            (
+                ["--histogram", "--labels", "A,B,C", "named.json"],
+                "labels count too large",
+                "error: option '--labels' count does not match input result "
+                "count",
+                None,
+            ),
+            (
+                ["--histogram", "--svg", "labels-mismatch.svg", "--labels",
+                 "A", "named.json"],
+                "labels count mismatch svg",
+                "error: option '--labels' count does not match input result "
+                "count",
+                root / "labels-mismatch.svg",
+            ),
+            (
+                ["--histogram", "--html", "labels-mismatch.html", "--labels",
+                 "A,B,C", "named.json"],
+                "labels count mismatch html",
+                "error: option '--labels' count does not match input result "
+                "count",
+                root / "labels-mismatch.html",
+            ),
+            (
+                ["--histogram", "--labels", "A,B", "named.json",
+                 "named.json"],
+                "labels multiple files",
+                "error: option '--labels' requires exactly one input file",
+                None,
+            ),
+            (
+                ["--whisker", "--svg", "labels-multi.svg", "--labels", "A,B",
+                 "named.json", "named.json"],
+                "labels multiple files svg",
+                "error: option '--labels' requires exactly one input file",
+                root / "labels-multi.svg",
+            ),
+            (
+                ["--labels", "A,B", "named.json"],
+                "labels alone",
+                "error: option '--labels' requires '--histogram' or "
+                "'--whisker' output",
+                None,
+            ),
+            (
+                ["--progression", "--labels", "A,B", "named.json"],
+                "labels with progression",
+                "error: option '--labels' requires '--histogram' or "
+                "'--whisker' output",
+                None,
+            ),
+            (
+                ["--comparison", "--labels", "A,B", "named.json",
+                 "named-other.json"],
+                "labels with comparison",
+                "error: option '--labels' requires '--histogram' or "
+                "'--whisker' output",
+                None,
+            ),
+            (
+                ["--parametrized", "--labels", "P", "labels-param.json"],
+                "labels with parametrized",
+                "error: option '--labels' requires '--histogram' or "
+                "'--whisker' output",
+                None,
+            ),
+            (
+                ["--progression", "--svg", "labels-bad-prog.svg", "--labels",
+                 "A,B", "named.json"],
+                "labels with progression svg",
+                "error: option '--labels' requires '--histogram' or "
+                "'--whisker' output",
+                root / "labels-bad-prog.svg",
+            ),
+            (
+                ["--progression", "--html", "labels-bad-prog.html",
+                 "--labels", "A,B", "named.json"],
+                "labels with progression html",
+                "error: option '--labels' requires '--histogram' or "
+                "'--whisker' output",
+                root / "labels-bad-prog.html",
+            ),
+            (
+                ["--comparison", "--svg", "labels-bad-comp.svg", "--labels",
+                 "A,B", "named.json", "named-other.json"],
+                "labels with comparison svg",
+                "error: option '--labels' requires '--histogram' or "
+                "'--whisker' output",
+                root / "labels-bad-comp.svg",
+            ),
+            (
+                ["--comparison", "--html", "labels-bad-comp.html", "--labels",
+                 "A,B", "named.json", "named-other.json"],
+                "labels with comparison html",
+                "error: option '--labels' requires '--histogram' or "
+                "'--whisker' output",
+                root / "labels-bad-comp.html",
+            ),
+            (
+                ["--parametrized", "--svg", "labels-bad-param.svg",
+                 "--labels", "P", "labels-param.json"],
+                "labels with parametrized svg",
+                "error: option '--labels' requires '--histogram' or "
+                "'--whisker' output",
+                root / "labels-bad-param.svg",
+            ),
+            (
+                ["--parametrized", "--html", "labels-bad-param.html",
+                 "--labels", "P", "labels-param.json"],
+                "labels with parametrized html",
+                "error: option '--labels' requires '--histogram' or "
+                "'--whisker' output",
+                root / "labels-bad-param.html",
+            ),
+            (
+                ["--histogram", "--labels"],
+                "labels missing value without file",
+                "error: option '--labels' requires a value",
+                None,
+            ),
+        )
+        for args, label, message, target in labels_error_cases:
+            failed = run_plot(binary, args, cwd=root)
+            assert failed.returncode == 2, (label, failed.returncode)
+            assert failed.stdout == "", (label, failed.stdout)
+            assert message in failed.stderr, (label, failed.stderr)
+            assert "Usage: hyperfart-plot " in failed.stderr, (
+                label,
+                failed.stderr,
+            )
+            if target is not None:
+                assert not target.exists(), (label, target)
+        print(
+            "ok: --labels validation exits 2 with empty stdout, usage, and "
+            "no chart files"
         )
 
         bad_name_doc = {
