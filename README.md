@@ -40,7 +40,7 @@ built with `make clean && make build` and flags `-std=f2023 -Wall -Wextra -I src
 `cargo +1.99.1 build --release --locked`. `bin/hyperfart` is 992,120 bytes
 smaller (28.65% of the reference binary size, -71.35%). The whole shipped
 binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (225,048 bytes, sha256
-`21a0ad9dcb23001082e6217264c85b5ac60cb53ecdacdc68292d65b4381af7a3`), is
+`8fec8a7592c7355e306f18216c023ae67b7e05e45a2b9f5bc85ef4f4c60a5bc9`), is
 623,464 bytes, 44.84% of the reference binary size; this second comparison sums
 two candidate binaries against the reference binary alone.
 
@@ -248,6 +248,7 @@ runtime tools:
 ./bin/hyperfart-plot --histogram --bins 20 results.json
 ./bin/hyperfart-plot --progression results.json
 ./bin/hyperfart-plot --progression --moving-average-width 5 results.json
+./bin/hyperfart-plot --progression -w 5 results.json
 ./bin/hyperfart-plot --whisker results.json
 ./bin/hyperfart-plot --whisker --sort-by median results.json
 ./bin/hyperfart-plot --comparison results-a.json results-b.json
@@ -275,7 +276,8 @@ and HTML chart labels, and comparison matching; when `name` is absent the
 display name is `command`, and a non-string `name` exits 1 with an `Error:`
 diagnostic. It prints deterministic ASCII histograms with `--histogram`,
 deterministic ASCII
-progression charts with `--progression`, deterministic ASCII box-and-whisker
+progression charts with `--progression` (accepting `-w N`, `-wN`, and `-w=N` as
+aliases for `--moving-average-width N`), deterministic ASCII box-and-whisker
 charts with `--whisker` (optionally median-ordered across panels with
 `--sort-by median`), a deterministic ASCII comparison of each command's
 selected metric mean across input files with `--comparison`, and a

@@ -196,7 +196,7 @@ program hyperfart_plot
            call fail_cli("option '--percentiles' specified more than once")
         end if
         percentiles_requested = .true.
-     else if (arg == '--moving-average-width') then
+     else if (arg == '--moving-average-width' .or. arg == '-w') then
         if (moving_average_width_set) then
            call fail_cli( &
                 "option '--moving-average-width' specified more than once")
@@ -221,6 +221,23 @@ program hyperfart_plot
                                                  moving_average_width)
         else
            call parse_moving_average_width_value('', moving_average_width)
+        end if
+        moving_average_width_set = .true.
+     else if (len(arg) >= 3 .and. arg(1:2) == '-w') then
+        if (moving_average_width_set) then
+           call fail_cli( &
+                "option '--moving-average-width' specified more than once")
+        end if
+        if (arg(3:3) == '=') then
+           if (len(arg) > 3) then
+              call parse_moving_average_width_value(arg(4:), &
+                                                    moving_average_width)
+           else
+              call parse_moving_average_width_value('', moving_average_width)
+           end if
+        else
+           call parse_moving_average_width_value(arg(3:), &
+                                                 moving_average_width)
         end if
         moving_average_width_set = .true.
      else if (arg == '--no-moving-average') then
@@ -1041,7 +1058,8 @@ contains
     write(output_unit, '(A)') &
          'Usage: hyperfart-plot [--metric NAME] ' // &
          '[--time-unit second|millisecond] [--bins N] [--histogram] ' // &
-         '[--progression] [--moving-average-width N] [--no-moving-average] ' // &
+         '[--progression] [-w N] [--moving-average-width N] ' // &
+         '[--no-moving-average] ' // &
          '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
          '[--percentiles] [--svg FILE] [--html FILE] [--help] [--version] ' // &
          'FILE...'
@@ -1070,6 +1088,8 @@ contains
          '  --bins N       histogram bin count, 1..100 (default: 10)'
     write(output_unit, '(A)') &
          '  --progression  print a deterministic ASCII progression chart per command'
+    write(output_unit, '(A)') &
+         '  -w N           moving-average window width, 1..10000 (default: samples/5)'
     write(output_unit, '(A)') &
          '  --moving-average-width N  moving-average window width, 1..10000 (default: samples/5)'
     write(output_unit, '(A)') &
@@ -1102,7 +1122,8 @@ contains
     write(error_unit, '(A)') &
          'Usage: hyperfart-plot [--metric NAME] ' // &
          '[--time-unit second|millisecond] [--bins N] [--histogram] ' // &
-         '[--progression] [--moving-average-width N] [--no-moving-average] ' // &
+         '[--progression] [-w N] [--moving-average-width N] ' // &
+         '[--no-moving-average] ' // &
          '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
          '[--percentiles] [--svg FILE] [--html FILE] [--help] [--version] ' // &
          'FILE...'
