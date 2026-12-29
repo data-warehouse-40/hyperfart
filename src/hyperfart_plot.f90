@@ -18,7 +18,8 @@ program hyperfart_plot
                              render_terminal_comparison, &
                              render_svg_comparison, &
                              render_terminal_parametrized, &
-                             render_svg_parametrized
+                             render_svg_parametrized, &
+                             render_html_document
   implicit none
 
   interface
@@ -48,12 +49,14 @@ program hyperfart_plot
   integer :: argc, i, nfiles, file_index, cmd_index, rcount
   character(len=:), allocatable :: arg, metric, errmsg, text
   logical :: arg_ok, metric_set, ok, d_valid
-  logical :: histogram_requested, bins_set, svg_set
+  logical :: histogram_requested, bins_set, svg_set, html_set
   logical :: progression_requested, moving_average_width_set, no_moving_average
   logical :: whisker_requested, comparison_requested, parametrized_requested
+  logical :: chart_output_set
   integer :: svg_selector_count
   integer :: bins_count, moving_average_width
-  character(len=:), allocatable :: svg_path
+  character(len=:), allocatable :: svg_path, html_path, chart_option
+  character(len=:), allocatable :: chart_path
   type(path_arg_t), allocatable :: files(:)
   type(file_analysis_t), allocatable :: analyses(:)
   type(comparison_data_t) :: comparison
@@ -77,6 +80,8 @@ program hyperfart_plot
   no_moving_average = .false.
   svg_set = .false.
   svg_path = ''
+  html_set = .false.
+  html_path = ''
 
   i = 1
   do while (i <= argc)
@@ -208,6 +213,34 @@ program hyperfart_plot
            call fail_cli("option '--svg' does not accept '-' as a file path")
         end if
         svg_set = .true.
+     else if (arg == '--html') then
+        if (html_set) call fail_cli("option '--html' specified more than once")
+        if (i == argc) call fail_cli("option '--html' requires a value")
+        i = i + 1
+        call get_argument(i, arg, arg_ok)
+        if (.not. arg_ok) call fail_cli('could not read command-line argument')
+        if (len(arg) == 0) then
+           call fail_cli("option '--html' requires a non-empty value")
+        end if
+        if (arg == '-') then
+           call fail_cli("option '--html' does not accept '-' as a file path")
+        end if
+        html_path = arg
+        html_set = .true.
+     else if (len(arg) >= 7 .and. arg(1:7) == '--html=') then
+        if (html_set) call fail_cli("option '--html' specified more than once")
+        if (len(arg) > 7) then
+           html_path = arg(8:)
+        else
+           html_path = ''
+        end if
+        if (len(html_path) == 0) then
+           call fail_cli("option '--html' requires a non-empty value")
+        end if
+        if (html_path == '-') then
+           call fail_cli("option '--html' does not accept '-' as a file path")
+        end if
+        html_set = .true.
      else if (len(arg) > 0 .and. arg(1:1) == '-') then
         call fail_cli("unknown option '" // arg // "'")
      else
@@ -217,6 +250,17 @@ program hyperfart_plot
      i = i + 1
   end do
 
+  if (svg_set .and. html_set) then
+     call fail_cli("options '--svg' and '--html' cannot be combined")
+  end if
+  chart_output_set = svg_set .or. html_set
+  if (svg_set) then
+     chart_option = '--svg'
+  else if (html_set) then
+     chart_option = '--html'
+  else
+     chart_option = ''
+  end if
   if (moving_average_width_set .and. .not. progression_requested) then
      call fail_cli( &
           "option '--moving-average-width' requires '--progression'")
@@ -230,32 +274,41 @@ program hyperfart_plot
   if (whisker_requested) svg_selector_count = svg_selector_count + 1
   if (comparison_requested) svg_selector_count = svg_selector_count + 1
   if (parametrized_requested) svg_selector_count = svg_selector_count + 1
-  if (svg_set .and. svg_selector_count >= 2) then
+  if (chart_output_set .and. svg_selector_count >= 2) then
      call fail_cli( &
           "options '--histogram', '--progression', '--whisker', " // &
           "'--comparison', and '--parametrized' cannot be combined " // &
-          "with '--svg'")
+          "with '" // chart_option // "'")
   end if
   if (bins_set .and. .not. (histogram_requested .or. &
-      (svg_set .and. .not. progression_requested .and. &
+      (chart_output_set .and. .not. progression_requested .and. &
        .not. whisker_requested .and. .not. comparison_requested .and. &
        .not. parametrized_requested))) then
+     if (chart_output_set) then
+        call fail_cli( &
+             "option '--bins' requires '--histogram' or a histogram '" // &
+             chart_option // "'")
+     end if
      call fail_cli( &
-          "option '--bins' requires '--histogram' or a histogram '--svg'")
+          "option '--bins' requires '--histogram' or a histogram " // &
+          "'--svg' or '--html' output")
   end if
   if (nfiles == 0) then
-     if (svg_set) then
+     if (chart_output_set) then
         if (comparison_requested .or. parametrized_requested) then
            call fail_cli( &
-                "option '--svg' requires at least one input file")
+                "option '" // chart_option // &
+                "' requires at least one input file")
         end if
-        call fail_cli("option '--svg' requires exactly one input file")
+        call fail_cli("option '" // chart_option // &
+             "' requires exactly one input file")
      end if
      call fail_cli('no input files')
   end if
-  if (svg_set .and. .not. comparison_requested .and. &
+  if (chart_output_set .and. .not. comparison_requested .and. &
       .not. parametrized_requested .and. nfiles /= 1) then
-     call fail_cli("option '--svg' requires exactly one input file")
+     call fail_cli("option '" // chart_option // &
+          "' requires exactly one input file")
   end if
 
   allocate(analyses(nfiles))
@@ -327,17 +380,23 @@ program hyperfart_plot
      call build_parametrized(analyses, parametrized)
   end if
 
-  if (svg_set) then
-     if (comparison_requested) then
-        call write_svg_comparison_output(comparison, svg_path)
-     else if (parametrized_requested) then
-        call write_svg_parametrized_output(parametrized, svg_path)
-     else if (progression_requested) then
-        call write_svg_progression_output(analyses(1), svg_path)
-     else if (whisker_requested) then
-        call write_svg_whisker_output(analyses(1), svg_path)
+  if (chart_output_set) then
+     if (html_set) then
+        chart_path = html_path
      else
-        call write_svg_output(analyses(1), bins_count, svg_path)
+        chart_path = svg_path
+     end if
+     if (comparison_requested) then
+        call write_comparison_output(comparison, chart_path, html_set)
+     else if (parametrized_requested) then
+        call write_parametrized_output(parametrized, chart_path, html_set)
+     else if (progression_requested) then
+        call write_progression_output(analyses(1), chart_path, html_set)
+     else if (whisker_requested) then
+        call write_whisker_output(analyses(1), chart_path, html_set)
+     else
+        call write_histogram_output(analyses(1), bins_count, chart_path, &
+                                    html_set)
      end if
   end if
 
@@ -436,8 +495,8 @@ contains
     end if
   end subroutine fill_progression
 
-  subroutine write_svg_file(path, svg)
-    character(len=*), intent(in) :: path, svg
+  subroutine write_chart_file(path, content, kind)
+    character(len=*), intent(in) :: path, content, kind
     integer :: unit, ios
 
     open(newunit=unit, file=path, access='stream', form='unformatted', &
@@ -445,16 +504,43 @@ contains
     if (ios /= 0) then
        call fail_runtime("Error: could not open file '" // path // "' for writing")
     end if
-    write(unit, iostat=ios) svg
+    write(unit, iostat=ios) content
     if (ios /= 0) then
        close(unit)
-       call fail_runtime("Error: could not write SVG file '" // path // "'")
+       call fail_runtime("Error: could not write " // kind // &
+            " file '" // path // "'")
     end if
     close(unit, iostat=ios)
     if (ios /= 0) then
-       call fail_runtime("Error: could not close SVG file '" // path // "'")
+       call fail_runtime("Error: could not close " // kind // &
+            " file '" // path // "'")
     end if
+  end subroutine write_chart_file
+
+  subroutine write_svg_file(path, svg)
+    character(len=*), intent(in) :: path, svg
+
+    call write_chart_file(path, svg, 'SVG')
   end subroutine write_svg_file
+
+  subroutine write_html_file(path, html)
+    character(len=*), intent(in) :: path, html
+
+    call write_chart_file(path, html, 'HTML')
+  end subroutine write_html_file
+
+  subroutine write_chart_output(path, svg, title, html_mode)
+    character(len=*), intent(in) :: path, svg, title
+    logical, intent(in) :: html_mode
+    character(len=:), allocatable :: html
+
+    if (html_mode) then
+       html = render_html_document(title, svg)
+       call write_html_file(path, html)
+    else
+       call write_svg_file(path, svg)
+    end if
+  end subroutine write_chart_output
 
   subroutine build_comparison(analyses, data)
     type(file_analysis_t), intent(in) :: analyses(:)
@@ -490,18 +576,21 @@ contains
     end do
   end subroutine build_comparison
 
-  subroutine write_svg_comparison_output(data, path)
+  subroutine write_comparison_output(data, path, html_mode)
     type(comparison_data_t), intent(in) :: data
     character(len=*), intent(in) :: path
+    logical, intent(in) :: html_mode
     character(len=:), allocatable :: svg
 
     svg = render_svg_comparison(data)
-    call write_svg_file(path, svg)
-  end subroutine write_svg_comparison_output
+    call write_chart_output(path, svg, &
+         'hyperfart-plot comparison: ' // data%metric, html_mode)
+  end subroutine write_comparison_output
 
-  subroutine write_svg_progression_output(analysis, path)
+  subroutine write_progression_output(analysis, path, html_mode)
     type(file_analysis_t), intent(in) :: analysis
     character(len=*), intent(in) :: path
+    logical, intent(in) :: html_mode
     type(command_progression_t), allocatable :: items(:)
     character(len=:), allocatable :: svg
     integer :: idx
@@ -512,12 +601,14 @@ contains
        call fill_progression(analysis%doc%results(idx)%values, items(idx)%prog)
     end do
     svg = render_svg_progression(analysis%doc%metric, items)
-    call write_svg_file(path, svg)
-  end subroutine write_svg_progression_output
+    call write_chart_output(path, svg, &
+         'hyperfart-plot progression: ' // analysis%doc%metric, html_mode)
+  end subroutine write_progression_output
 
-  subroutine write_svg_whisker_output(analysis, path)
+  subroutine write_whisker_output(analysis, path, html_mode)
     type(file_analysis_t), intent(in) :: analysis
     character(len=*), intent(in) :: path
+    logical, intent(in) :: html_mode
     type(command_whisker_t), allocatable :: items(:)
     character(len=:), allocatable :: svg
     integer :: idx
@@ -528,13 +619,15 @@ contains
        call compute_whisker(analysis%doc%results(idx)%values, items(idx)%whisk)
     end do
     svg = render_svg_whisker(analysis%doc%metric, items)
-    call write_svg_file(path, svg)
-  end subroutine write_svg_whisker_output
+    call write_chart_output(path, svg, &
+         'hyperfart-plot whisker: ' // analysis%doc%metric, html_mode)
+  end subroutine write_whisker_output
 
-  subroutine write_svg_output(analysis, n_bins, path)
+  subroutine write_histogram_output(analysis, n_bins, path, html_mode)
     type(file_analysis_t), intent(in) :: analysis
     integer, intent(in) :: n_bins
     character(len=*), intent(in) :: path
+    logical, intent(in) :: html_mode
     type(command_histogram_t), allocatable :: items(:)
     character(len=:), allocatable :: svg
     integer :: idx
@@ -546,17 +639,21 @@ contains
                               items(idx)%hist)
     end do
     svg = render_svg_histogram(analysis%doc%metric, items)
-    call write_svg_file(path, svg)
-  end subroutine write_svg_output
+    call write_chart_output(path, svg, &
+         'hyperfart-plot histogram: ' // analysis%doc%metric, html_mode)
+  end subroutine write_histogram_output
 
-  subroutine write_svg_parametrized_output(data, path)
+  subroutine write_parametrized_output(data, path, html_mode)
     type(parametrized_data_t), intent(in) :: data
     character(len=*), intent(in) :: path
+    logical, intent(in) :: html_mode
     character(len=:), allocatable :: svg
 
     svg = render_svg_parametrized(data)
-    call write_svg_file(path, svg)
-  end subroutine write_svg_parametrized_output
+    call write_chart_output(path, svg, &
+         'hyperfart-plot parametrized: ' // data%parameter_name // &
+         ' vs ' // data%metric, html_mode)
+  end subroutine write_parametrized_output
 
   subroutine validate_parametrized(analyses)
     type(file_analysis_t), intent(in) :: analyses(:)
@@ -772,7 +869,7 @@ contains
          'Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] ' // &
          '[--progression] [--moving-average-width N] [--no-moving-average] ' // &
          '[--whisker] [--comparison] [--parametrized] [--svg FILE] ' // &
-         '[--help] [--version] FILE...'
+         '[--html FILE] [--help] [--version] FILE...'
     write(output_unit, '(A)') ''
     write(output_unit, '(A)') &
          'Read hyperfine 2.0 or hyperfart schema-version-2 JSON exports and print'
@@ -785,7 +882,7 @@ contains
     write(output_unit, '(A)') &
          'histograms, progression charts, box-and-whisker charts, comparison'
     write(output_unit, '(A)') &
-         'charts, parametrized errorbar charts, and a self-contained SVG chart.'
+         'charts, parametrized errorbar charts, and a self-contained SVG or HTML chart.'
     write(output_unit, '(A)') ''
     write(output_unit, '(A)') 'Options:'
     write(output_unit, '(A)') &
@@ -809,6 +906,8 @@ contains
     write(output_unit, '(A)') &
          '  --svg FILE     write a self-contained SVG chart to FILE'
     write(output_unit, '(A)') &
+         '  --html FILE    write a self-contained HTML chart to FILE'
+    write(output_unit, '(A)') &
          '  --help         print this help and exit 0'
     write(output_unit, '(A)') &
          '  --version      print hyperfart-plot 0.1.0 and exit 0'
@@ -823,7 +922,7 @@ contains
          'Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] ' // &
          '[--progression] [--moving-average-width N] [--no-moving-average] ' // &
          '[--whisker] [--comparison] [--parametrized] [--svg FILE] ' // &
-         '[--help] [--version] FILE...'
+         '[--html FILE] [--help] [--version] FILE...'
     flush(error_unit)
     flush(output_unit)
     call exit_with_code(2)

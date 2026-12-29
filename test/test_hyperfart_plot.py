@@ -616,6 +616,56 @@ def check_svg(
     return text
 
 
+def check_html_file(
+    html_path: Path,
+    svg_path: Path,
+    expected_title: str,
+    label: str,
+) -> str:
+    data = html_path.read_bytes()
+    assert data.endswith(b"\n"), label
+    text = data.decode("utf-8")
+    assert text.startswith("<!DOCTYPE html>\n"), label
+    assert text.count("<!DOCTYPE html>") == 1, label
+    assert "<?xml" not in text, label
+    head = (
+        "<!DOCTYPE html>\n"
+        '<html lang="en">\n'
+        "<head>\n"
+        '<meta charset="utf-8">\n'
+        "<title>" + expected_title + "</title>\n"
+        "</head>\n"
+        "<body>\n"
+    )
+    assert text.startswith(head), (label, text[:200])
+    svg_data = svg_path.read_bytes()
+    assert svg_data.endswith(b"\n"), label
+    declaration = b'<?xml version="1.0" encoding="UTF-8"?>\n'
+    assert svg_data.startswith(declaration), label
+    expected_svg = svg_data[len(declaration):]
+    assert expected_svg.startswith(b"<svg "), label
+    assert data == head.encode("utf-8") + expected_svg + b"</body>\n</html>\n", label
+    inline_text = expected_svg.decode("utf-8")
+    root = ET.fromstring(inline_text)
+    assert root.tag == "{http://www.w3.org/2000/svg}svg", label
+    assert text.count("http") == 1, label
+    assert 'xmlns="http://www.w3.org/2000/svg"' in text, label
+    for forbidden in (
+        "<script",
+        "<link",
+        "<img",
+        "<iframe",
+        "<image",
+        "xlink",
+        "@import",
+        "url(",
+        "font-family",
+        "<foreignObject",
+    ):
+        assert forbidden not in text, (label, forbidden)
+    return inline_text
+
+
 def assert_xml_without_control_bytes(data: bytes, label: str) -> ET.Element:
     assert data.endswith(b"\n"), label
     assert b"\x01" not in data, label
@@ -1686,7 +1736,7 @@ def main() -> int:
             "Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] "
             "[--progression] [--moving-average-width N] [--no-moving-average] "
             "[--whisker] [--comparison] [--parametrized] [--svg FILE] "
-            "[--help] [--version] FILE..."
+            "[--html FILE] [--help] [--version] FILE..."
         ) in help_run.stdout
         for option in (
             "--metric",
@@ -1699,6 +1749,7 @@ def main() -> int:
             "--comparison",
             "--parametrized",
             "--svg",
+            "--html",
         ):
             assert option in help_run.stdout, option
         assert help_run.stderr == "", help_run.stderr
@@ -3899,6 +3950,248 @@ def main() -> int:
                 assert not target.exists(), (label, target)
         assert not (root / "-").exists()
         print("ok: parametrized validation and option errors exit as documented")
+
+        html_chart_cases = (
+            (
+                "histogram",
+                ["--html"],
+                ["--svg"],
+                [str(hyperfine_path)],
+                "hyperfart-plot histogram: time_wall_clock",
+                "html histogram",
+            ),
+            (
+                "progression",
+                ["--progression", "--html"],
+                ["--progression", "--svg"],
+                [str(hyperfine_path)],
+                "hyperfart-plot progression: time_wall_clock",
+                "html progression",
+            ),
+            (
+                "whisker",
+                ["--whisker", "--html"],
+                ["--whisker", "--svg"],
+                [str(whisker_path)],
+                "hyperfart-plot whisker: time_wall_clock",
+                "html whisker",
+            ),
+            (
+                "comparison",
+                ["--comparison", "--html"],
+                ["--comparison", "--svg"],
+                ["c1.json", "c2.json"],
+                "hyperfart-plot comparison: time_wall_clock",
+                "html comparison",
+            ),
+            (
+                "parametrized",
+                ["--parametrized", "--html"],
+                ["--parametrized", "--svg"],
+                ["pa.json", "pb.json"],
+                "hyperfart-plot parametrized: p vs time_wall_clock",
+                "html parametrized",
+            ),
+        )
+        for name, html_prefix, svg_prefix, inputs, expected_title, label in (
+            html_chart_cases
+        ):
+            svg_path = root / ("html-%s.svg" % name)
+            html_path = root / ("html-%s.html" % name)
+            svg_run = run_plot(
+                binary, [*svg_prefix, str(svg_path), *inputs], cwd=root
+            )
+            assert svg_run.returncode == 0, (label, svg_run.stderr)
+            assert svg_run.stderr == "", (label, svg_run.stderr)
+            html_run = run_plot(
+                binary, [*html_prefix, str(html_path), *inputs], cwd=root
+            )
+            assert html_run.returncode == 0, (label, html_run.stderr)
+            assert html_run.stderr == "", (label, html_run.stderr)
+            assert html_run.stdout == svg_run.stdout, label
+            assert html_path.is_file(), label
+            check_html_file(html_path, svg_path, expected_title, label)
+            html_repeat = root / ("html-%s-repeat.html" % name)
+            repeat_run = run_plot(
+                binary, [*html_prefix, str(html_repeat), *inputs], cwd=root
+            )
+            assert repeat_run.returncode == 0, (label, repeat_run.stderr)
+            assert repeat_run.stdout == html_run.stdout, label
+            assert html_repeat.read_bytes() == html_path.read_bytes(), label
+            env_html = root / ("html-%s-env.html" % name)
+            env_run = subprocess.run(
+                [
+                    "env",
+                    "-i",
+                    "PATH=/nonexistent",
+                    str(binary),
+                    *html_prefix,
+                    str(env_html),
+                    *inputs,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                cwd=root,
+            )
+            assert env_run.returncode == 0, (label, env_run.stderr)
+            assert env_run.stderr == "", (label, env_run.stderr)
+            assert env_run.stdout == html_run.stdout, label
+            assert env_html.read_bytes() == html_path.read_bytes(), label
+
+        html_bins_svg = root / "html-bins.svg"
+        html_bins_path = root / "html-bins.html"
+        html_bins_svg_run = run_plot(
+            binary,
+            ["--bins=3", "--svg=" + str(html_bins_svg), str(hyperfine_path)],
+            cwd=root,
+        )
+        assert html_bins_svg_run.returncode == 0, html_bins_svg_run.stderr
+        html_bins_run = run_plot(
+            binary,
+            ["--bins=3", "--html=" + str(html_bins_path), str(hyperfine_path)],
+            cwd=root,
+        )
+        assert html_bins_run.returncode == 0, html_bins_run.stderr
+        assert html_bins_run.stderr == "", html_bins_run.stderr
+        assert html_bins_run.stdout == html_bins_svg_run.stdout, (
+            html_bins_run.stdout,
+            html_bins_svg_run.stdout,
+        )
+        check_html_file(
+            html_bins_path,
+            html_bins_svg,
+            "hyperfart-plot histogram: time_wall_clock",
+            "html bins=3",
+        )
+
+        special_html_svg = root / "special-metric.svg"
+        special_html_path = root / "special-metric.html"
+        special_svg_run = run_plot(
+            binary,
+            ["--svg", str(special_html_svg), special_param_file],
+            cwd=root,
+        )
+        assert special_svg_run.returncode == 0, special_svg_run.stderr
+        special_html_run = run_plot(
+            binary,
+            ["--html", str(special_html_path), special_param_file],
+            cwd=root,
+        )
+        assert special_html_run.returncode == 0, special_html_run.stderr
+        assert special_html_run.stdout == special_svg_run.stdout
+        check_html_file(
+            special_html_path,
+            special_html_svg,
+            "hyperfart-plot histogram: metric&amp;&lt;m&gt;",
+            "special metric html title",
+        )
+        print("ok: self-contained deterministic HTML charts")
+
+        html_error_cases = (
+            (["--html", str(root / "dup1.html"), "--html",
+              str(root / "dup2.html"), str(hyperfine_path)],
+             "html duplicate", root / "dup1.html"),
+            (["--html"], "html missing value", None),
+            (["--html=", str(hyperfine_path)], "html empty value", None),
+            (["--html", "-", str(hyperfine_path)], "html dash", None),
+            (["--html=-", str(hyperfine_path)], "html equals dash", None),
+            (["--svg", str(root / "both-svg.svg"), "--html",
+              str(root / "both.html"), str(hyperfine_path)],
+             "html svg combined", root / "both.html"),
+            (["--html", str(root / "sel1.html"), "--histogram",
+              "--progression", str(hyperfine_path)],
+             "html histogram progression conflict", root / "sel1.html"),
+            (["--html", str(root / "sel2.html"), "--progression",
+              "--whisker", str(hyperfine_path)],
+             "html progression whisker conflict", root / "sel2.html"),
+            (["--bins", "3", "--progression", "--html",
+              str(root / "bins-prog.html"), str(hyperfine_path)],
+             "html progression bins", root / "bins-prog.html"),
+            (["--bins", "3", "--whisker", "--html",
+              str(root / "bins-whisk.html"), str(whisker_path)],
+             "html whisker bins", root / "bins-whisk.html"),
+            (["--bins", "3", "--comparison", "--html",
+              str(root / "bins-comp.html"), "c1.json", "c2.json"],
+             "html comparison bins", root / "bins-comp.html"),
+            (["--bins", "3", "--parametrized", "--html",
+              str(root / "bins-param.html"), "pa.json", "pb.json"],
+             "html parametrized bins", root / "bins-param.html"),
+            (["--html", str(root / "zero-hist.html")],
+             "html histogram zero files", root / "zero-hist.html"),
+            (["--histogram", "--html", str(root / "zero-hist2.html")],
+             "html explicit histogram zero files", root / "zero-hist2.html"),
+            (["--histogram", "--html", str(root / "multi-hist.html"),
+              str(hyperfine_path), str(hyperfart_path)],
+             "html histogram multiple files", root / "multi-hist.html"),
+            (["--progression", "--html", str(root / "zero-prog.html")],
+             "html progression zero files", root / "zero-prog.html"),
+            (["--progression", "--html", str(root / "multi-prog.html"),
+              str(hyperfine_path), str(hyperfart_path)],
+             "html progression multiple files", root / "multi-prog.html"),
+            (["--whisker", "--html", str(root / "zero-whisk.html")],
+             "html whisker zero files", root / "zero-whisk.html"),
+            (["--whisker", "--html", str(root / "multi-whisk.html"),
+              str(hyperfine_path), str(hyperfart_path)],
+             "html whisker multiple files", root / "multi-whisk.html"),
+            (["--comparison", "--html", str(root / "zero-comp.html")],
+             "html comparison zero files", root / "zero-comp.html"),
+            (["--parametrized", "--html", str(root / "zero-param.html")],
+             "html parametrized zero files", root / "zero-param.html"),
+        )
+        for args, label, target in html_error_cases:
+            failed = run_plot(binary, args, cwd=root)
+            assert failed.returncode == 2, (label, failed.returncode)
+            assert failed.stdout == "", (label, failed.stdout)
+            assert "error:" in failed.stderr, (label, failed.stderr)
+            assert "Usage:" in failed.stderr, (label, failed.stderr)
+            if target is not None:
+                assert not target.exists(), (label, target)
+        assert not (root / "-").exists()
+        assert not (root / "both-svg.svg").exists()
+        print("ok: HTML option and input errors exit 2")
+
+        unwritable_html = root / "missing-dir" / "out.html"
+        unwritable_html_run = run_plot(
+            binary, ["--html", str(unwritable_html), str(hyperfine_path)],
+            cwd=root,
+        )
+        assert unwritable_html_run.returncode == 1, (
+            unwritable_html_run.returncode
+        )
+        assert unwritable_html_run.stdout == "", unwritable_html_run.stdout
+        assert "Error:" in unwritable_html_run.stderr, (
+            unwritable_html_run.stderr
+        )
+        assert not unwritable_html.exists()
+        invalid_html = root / "invalid-input.html"
+        invalid_html_run = run_plot(
+            binary,
+            ["--html", str(invalid_html), str(root / "missing.json")],
+            cwd=root,
+        )
+        assert invalid_html_run.returncode == 1, invalid_html_run.returncode
+        assert invalid_html_run.stdout == "", invalid_html_run.stdout
+        assert "Error:" in invalid_html_run.stderr, invalid_html_run.stderr
+        assert not invalid_html.exists()
+        invalid_param_html = root / "invalid-param.html"
+        invalid_param_html_run = run_plot(
+            binary,
+            ["--parametrized", "--html", str(invalid_param_html),
+             "pa.json", "err-metric.json"],
+            cwd=root,
+        )
+        assert invalid_param_html_run.returncode == 1, (
+            invalid_param_html_run.returncode
+        )
+        assert invalid_param_html_run.stdout == "", (
+            invalid_param_html_run.stdout
+        )
+        assert "Error:" in invalid_param_html_run.stderr, (
+            invalid_param_html_run.stderr
+        )
+        assert not invalid_param_html.exists()
+        print("ok: HTML write and input errors exit 1 without partial output")
 
     print("passed: hyperfart-plot cli tests")
     return 0

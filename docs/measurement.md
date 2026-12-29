@@ -6138,3 +6138,106 @@ diverge, 4 unavailable, 0 nondeterministic);
 automatic-unit report probes use stable sleep workloads`; `git diff --check`
 exited 0. Expected CI time change is about 0 s because the change is
 documentation only; post-merge PR #58 runs were 149 s and 116 s.
+
+## Increment 18 record: hyperfart-plot self-contained HTML output
+
+This increment runs on branch `increment-18-plot-html` from `main` at
+`9e80637ef8ad3bdceefbcca5dca49158858c72a1`. Changed files:
+`src/plot_render.f90` (deterministic HTML document wrapper that removes only
+the leading SVG XML declaration and newline, embeds the inline SVG, and escapes
+the title with `xml_escape`), `src/hyperfart_plot.f90` (`--html FILE` and
+`--html=FILE` parsing, duplicate, missing, empty, and dash rejection, combined
+`--svg` and `--html` rejection, shared selector, `--bins`, and input-count rules,
+HTML file writes through the existing write-error pattern, and shared chart
+output routing with matching terminal stdout), `test/test_plot.f90` (HTML unit
+checks for doctype, exact fixed structure, ending newline, XML declaration
+removal, unchanged SVG embedding, title escaping including C0 replacement,
+declaration-free input, and determinism), `test/test_hyperfart_plot.py`
+(cli HTML checks for all five chart types with inline SVG ElementTree parsing,
+byte equality to `--svg` after declaration removal, terminal stdout equality,
+repeat and `env -i PATH=/nonexistent` determinism, forbidden-element checks,
+`--html=` equals form, `--bins` acceptance, escaping title check, and the
+HTML error matrix), `README.md`, `docs/usage.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No new source file was added and `Makefile`,
+all non-plot `src/` files, `bench/` artifacts, `doc/` files, `.github/`,
+`STATE.md`, `docs/FINDINGS.md`, `docs/output.md`, `docs/compatibility.md`, and
+non-plot test files are unchanged.
+
+`bin/hyperfart-plot` is 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`.
+`bin/hyperfart` remains 394,320 bytes sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`;
+`bench/scoreboard-linux-x86_64.json` remains sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`;
+`bench/accuracy-linux-x86_64.json` remains sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`;
+`bench/differential-linux-x86_64.json` remains sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`; and
+`bench/performance-profile-debug-report-linux-x86_64.json` remains sha256
+`6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`.
+
+HTML document output: `--html FILE` and `--html=FILE` emit `<!DOCTYPE html>`,
+`<html lang="en">`, `<head>`, `<meta charset="utf-8">`, one `<title>`, `</head>`,
+`<body>`, the selected inline `<svg>` element, `</body>`, and `</html>` with no
+indentation and a final newline. The title names the chart and metric, or the
+parameter versus metric for parametrized charts, and uses `xml_escape`. The
+inline SVG is the selected `--svg` chart with only the leading
+`<?xml version="1.0" encoding="UTF-8"?>` line and newline removed; the HTML
+file contains no XML declaration, script, link, image, iframe, CSS import,
+`url(`, `font-family`, or external reference beyond the SVG `xmlns` URL. Charts
+selected by `--html` are the histogram default and the progression, whisker,
+comparison, and parametrized charts, with the same selector, `--bins`,
+input-count, validation, and error rules as `--svg`. On the local
+`/tmp/hf-pres/a.json` and `b.json` fixtures, histogram, progression, whisker,
+comparison, and parametrized HTML files were 4,043, 1,825, 2,328, 1,958, and
+2,903 bytes, each with zero XML declarations and one `http` occurrence. For each
+of the five chart types, `test/test_hyperfart_plot.py` verifies the HTML
+structure, parses the inline SVG with ElementTree, compares the inline SVG bytes
+with the corresponding `--svg` file after declaration removal, compares HTML
+stdout with the `--svg` stdout, verifies repeated and `env -i PATH=/nonexistent`
+HTML runs are byte-identical, and rejects forbidden elements. The HTML option
+matrix covers duplicate, missing, empty, `--html -`, and `--html=-` arguments,
+combined `--svg` and `--html`, selector conflicts including
+`--html --histogram --progression`, `--bins` with progression, whisker,
+comparison, or parametrized HTML, zero and multiple input files for histogram,
+progression, and whisker HTML, zero input files for comparison and parametrized
+HTML, unwritable paths, missing input, and parametrized validation failure;
+usage errors exit 2 with empty stdout and no file, and runtime errors exit 1
+with `Error:` and empty stdout. Unit tests check the exact wrapper structure,
+declaration removal, unchanged embedding, title escaping including `& < > " '`
+and C0 replacement, declaration-free input, and determinism.
+
+Baseline preservation: the pre-change `bin/hyperfart-plot` from base
+`9e80637e` has sha256
+`bdafaaf055dd6c64138dbee66a5fd698312fee688da5c0e94941001a0ce0bb40` (208,600
+bytes). On `/tmp/hf-pres/a.json` and `b.json`, default summary, `--histogram`,
+`--progression`, `--whisker`, `--comparison`, `--parametrized`, and the five
+`--svg` invocations plus `--histogram --svg` produced byte-identical stdout and
+chart files between the pre-change and new binaries (`diff -r` exited 0).
+`--html -` and `--html=-` exited 2 with empty stdout and created no `-` file;
+`git diff --stat` lists only the eight allowed paths.
+
+Local gates: `make clean && make build && make test` exited 0 in 72 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: leak audit (11
+cases)`, the PTY style and progress markers, `passed: install target checks`,
+`passed: plot json, statistics, welch, and render tests`, `passed:
+hyperfart-plot cli tests`, `passed: runtime dependency gate (2 binaries, 23
+product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
+libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, `passed: python
+standard-library import gate (17 files, 201 imports: 201 stdlib, 0 local)`, and
+`ok: differential report consistency: 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic)`. The Fortran plot unit test took 0.002 s and
+the Python CLI test took 0.17 s. `sh test/test_install.sh ./bin/hyperfart`
+exited 0 in 0.03 s; `python3 test/verify_documentation.py ./bin/hyperfart`
+exited 0 in 0.04 s with 7 files, 96 links, 76 anchors, 27 help options, 30
+documented options, 3 documented exceptions, 27 long options, 17 short options,
+8 man sections, and 3 completions; `python3 test/test_probe_definitions.py`
+exited 0 in 0.04 s; `git diff --check` exited 0. Expected CI time change is
+about +1-2 s from compiling the extended plot modules and tests, with no
+workflow or job changes; recent CI runs were 107-154 s and the post-merge PR
+#59 merge run was 140 s. Deferred work remains any gnuplot-over-CSV fallback
+decision and F7 Unicode width parity; HTML output is implemented, raw non-ASCII
+bytes remain preserved without UTF-8 validation, the plot binary remains
+Fortran/libc-only, the reference `--log-x`, `--log-y`, `--titles`, and
+deprecated `--parameter-name` script options are not implemented, and
+`docs/FINDINGS.md` is unchanged.
