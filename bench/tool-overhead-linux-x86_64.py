@@ -30,7 +30,6 @@ import platform
 import shlex
 import signal
 import statistics
-import subprocess
 import sys
 import tempfile
 import threading
@@ -42,11 +41,13 @@ from bench_common import (
     collect_reference_provenance_baseline,
     collect_toolchain_tool_overhead,
     describe_binary_tool_overhead,
+    instrument_description_tool_overhead,
     order_for_index,
     order_name,
     parse_time_report_tool_overhead as parse_time_report,
     read_loadavg,
     record_failure_block_tool_overhead as record_failure,
+    run_command,
     summarize_metrics_tool_overhead as summarize_metrics,
     utc_now,
     version_record_conditional,
@@ -148,48 +149,6 @@ SHELL_NON_SEPARABLE_REASON = (
 )
 
 
-def run_command(argv: list[str], timeout: float = 15.0) -> dict:
-    """Run a short read-only system command and capture its result."""
-    try:
-        completed = subprocess.run(
-            argv,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
-        return {
-            "command": argv,
-            "exit_code": completed.returncode,
-            "stdout": completed.stdout,
-            "stderr": completed.stderr,
-        }
-    except FileNotFoundError as exc:
-        return {
-            "command": argv,
-            "exit_code": None,
-            "stdout": "",
-            "stderr": "",
-            "error": f"command not found: {exc}",
-        }
-    except subprocess.TimeoutExpired:
-        return {
-            "command": argv,
-            "exit_code": None,
-            "stdout": "",
-            "stderr": "",
-            "error": f"command timed out after {timeout} seconds",
-        }
-    except OSError as exc:
-        return {
-            "command": argv,
-            "exit_code": None,
-            "stdout": "",
-            "stderr": "",
-            "error": str(exc),
-        }
-
-
 version_record = partial(version_record_conditional, run_command)
 describe_binary = partial(describe_binary_tool_overhead, run_command, version_record)
 collect_host = partial(collect_host_tool_overhead, run_command)
@@ -198,6 +157,13 @@ collect_reference_provenance = partial(
     collect_reference_provenance_baseline,
     run_command_fn=run_command,
     expected_reference_version=REFERENCE_VERSION,
+)
+instrument_description = partial(
+    instrument_description_tool_overhead,
+    GNU_TIME_PATH,
+    MIN_SPAWNER_FLOOR_RUNS,
+    RESIDUAL_LABEL,
+    SHELL_NON_SEPARABLE_REASON,
 )
 
 
@@ -227,76 +193,6 @@ def check_platform_and_time() -> dict:
         "resolved_path": str(time_path.resolve()),
         "version": version,
         "version_first_line": version.get("first_line"),
-    }
-
-
-def instrument_description(args: argparse.Namespace) -> dict:
-    return {
-        "external_cpu_instrument": (
-            "time.monotonic_ns() before os.posix_spawn and after os.wait4; "
-            "wait4 rusage ru_utime and ru_stime in seconds; Linux ru_maxrss "
-            "in KiB converted to bytes. The same invocation writes a CSV file "
-            "through the tool's --export-csv option and the script parses the "
-            "single CSV row with csv.DictReader."
-        ),
-        "tool_process_rss_instrument": (
-            f"{GNU_TIME_PATH} -o <temp-report> -v <tool> <same args>; the "
-            "script parses Maximum resident set size (kbytes), Exit status, "
-            "User time, System time, and Elapsed, then converts KiB to bytes. "
-            "The second invocation uses a different temporary CSV path."
-        ),
-        "spawner_floor": (
-            f"The {GNU_TIME_PATH} parent's own peak RSS floor is measured with "
-            f"at least {MIN_SPAWNER_FLOOR_RUNS} runs of "
-            f"{GNU_TIME_PATH} -o <temp-report> -v /bin/true before the "
-            "workloads. A tool-process peak RSS value near that floor is not "
-            "resolvable."
-        ),
-        "instrument_limits": [
-            "The /usr/bin/time parent sets an inherited-parent RSS floor; "
-            "tool-process peak RSS near that floor is not resolvable.",
-            "Tool-process peak RSS from /usr/bin/time is not a measurement of "
-            "descendant peak RSS and does not claim that tool-process RSS "
-            "equals child memory.",
-            "Tool-reported memory_peak_resident_mean from the tool CSV is a "
-            "separate quantity from /usr/bin/time tool-process peak RSS.",
-            "External wait4 CPU totals are distinct from the tool-reported "
-            "child CPU means; wait4 totals include CPU used by reaped "
-            "benchmark children and kernel accounting.",
-            "The direct-mode residual is an estimate that includes tool CPU, "
-            "CSV export work in the measured invocation, process spawn/exec "
-            "and kernel accounting not represented in recorded child rusage, "
-            "and timer granularity.",
-            "Residuals are not clamped; negative residuals are recorded as "
-            "observed and can arise from timer granularity and attribution "
-            "differences.",
-            "Shell-mode tool-only CPU is not measured or claimed because 50 "
-            "shell-calibration launches and calibrated startup subtraction "
-            "are excluded from recorded CSV means.",
-            "No hardware counters or instruction counts are read.",
-            "The host is shared; load averages and readable CPU frequency are "
-            "recorded, and no CPU governor, frequency, perf_event_paranoid, "
-            "or cache state is changed. drop_caches is not used.",
-            "Linux x86_64 only; no macOS or Windows result is claimed.",
-        ],
-        "sampling": {
-            "samples_per_workload_per_tool": args.samples,
-            "interleaving_policy": (
-                "Alternating by sample index: candidate-first on even sample "
-                "indexes and reference-first on odd sample indexes."
-            ),
-            "invocations_per_sample": 2,
-            "timeout_seconds": args.timeout_seconds,
-            "max_total_seconds": args.max_total_seconds,
-        },
-        "direct_residual_label": RESIDUAL_LABEL,
-        "shell_mode_tool_only_cpu_separable": False,
-        "shell_mode_reason": SHELL_NON_SEPARABLE_REASON,
-        "stdout_stderr_policy": (
-            "Tool stdout and stderr are redirected to /dev/null in every "
-            "measured invocation; tool console output is suppressed with "
-            "--style none."
-        ),
     }
 
 

@@ -40,7 +40,6 @@ import re
 import shlex
 import shutil
 import signal
-import subprocess
 import sys
 import tempfile
 import threading
@@ -49,12 +48,14 @@ from functools import partial
 from pathlib import Path
 from bench_common import (
     collect_host_baseline,
+    instrument_description_baseline as instrument_description,
     collect_reference_provenance_baseline,
     collect_toolchain_baseline,
     describe_binary_baseline,
     order_for_index,
     order_name,
     read_loadavg,
+    run_command,
     summarize_baseline as summarize,
     utc_now,
     version_record_baseline,
@@ -114,48 +115,6 @@ CSV_OBSERVATION_FIELDS = [
     "memory_peak_resident_mean",
     "memory_peak_resident_stddev",
 ]
-
-
-def run_command(argv: list[str], timeout: float = 15.0) -> dict:
-    """Run a short read-only system command and capture its result."""
-    try:
-        completed = subprocess.run(
-            argv,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
-        return {
-            "command": argv,
-            "exit_code": completed.returncode,
-            "stdout": completed.stdout,
-            "stderr": completed.stderr,
-        }
-    except FileNotFoundError as exc:
-        return {
-            "command": argv,
-            "exit_code": None,
-            "stdout": "",
-            "stderr": "",
-            "error": f"command not found: {exc}",
-        }
-    except subprocess.TimeoutExpired:
-        return {
-            "command": argv,
-            "exit_code": None,
-            "stdout": "",
-            "stderr": "",
-            "error": f"command timed out after {timeout} seconds",
-        }
-    except OSError as exc:
-        return {
-            "command": argv,
-            "exit_code": None,
-            "stdout": "",
-            "stderr": "",
-            "error": str(exc),
-        }
 
 
 version_record = partial(version_record_baseline, run_command)
@@ -219,105 +178,6 @@ def collect_build_records(args: argparse.Namespace) -> dict:
             "$(FFLAGS)", fflags
         )
     return record
-
-
-def instrument_description(args: argparse.Namespace) -> dict:
-    return {
-        "timestamp_source": (
-            "time.monotonic_ns() read immediately before os.posix_spawn and "
-            "immediately after os.wait4 returns; wall_seconds is the "
-            "difference divided by 1e9."
-        ),
-        "process_calls": (
-            "os.posix_spawn(tool_path, argv, environment, file_actions=..., "
-            "setsid=True) with stdout and stderr duplicated to /dev/null; "
-            "os.wait4(pid, 0) retried on InterruptedError."
-        ),
-        "resource_calls": (
-            "wait4 rusage fields ru_utime and ru_stime in seconds; Linux "
-            "ru_maxrss in KiB multiplied by 1024 to bytes."
-        ),
-        "summary_calls": (
-            "statistics.fmean, statistics.median, statistics.stdev (sample "
-            "standard deviation, divisor n - 1), min, and max."
-        ),
-        "units": {
-            "wall_seconds": "seconds",
-            "user_seconds": "seconds",
-            "system_seconds": "seconds",
-            "peak_rss_bytes": "bytes",
-            "ru_maxrss_kib": "KiB",
-            "wall_ns": "nanoseconds",
-        },
-        "timeout_handling": (
-            f"A daemon threading.Timer started after spawn sends SIGKILL to the "
-            f"child process group (os.killpg(pid, SIGKILL); the child runs in "
-            f"its own session from setsid=True) after the per-invocation "
-            f"timeout of {args.timeout_seconds} seconds. wait4 still reaps the "
-            f"child and the invocation records timed_out and failure fields. "
-            f"The global time budget is {args.max_total_seconds} seconds."
-        ),
-        "stdout_stderr_policy": (
-            "Timed and warmup invocations redirect tool stdout and stderr to "
-            "/dev/null so output handling does not dominate the measurement. "
-            "The CSV observation invocations write the requested CSV export "
-            "file and redirect stdout and stderr to /dev/null."
-        ),
-        "sampling": {
-            "samples_per_workload_per_tool": args.samples,
-            "warmup_invocations_per_workload_per_tool": args.warmup_invocations,
-            "interleaving_policy": (
-                "Alternating by sample index: candidate-first for even sample "
-                "indexes and reference-first for odd sample indexes; warmup "
-                "invocations use the same alternating order."
-            ),
-            "timeout_seconds": args.timeout_seconds,
-            "max_total_seconds": args.max_total_seconds,
-        },
-        "wait4_cpu_and_memory_semantics": (
-            "wait4 CPU totals include CPU used by benchmark children that the "
-            "tool reaped, so this measurement cannot separate tool-only CPU "
-            "from child CPU, especially in shell mode. Peak RSS is the tool "
-            "process's ru_maxrss, not a separate measurement of descendant "
-            "peak RSS."
-        ),
-        "peak_rss_inherited_parent_floor": (
-            "On Linux the spawned tool's ru_maxrss includes pages inherited "
-            "from the spawning Python process before exec. When the inherited "
-            "resident set is larger than the tool's own peak, the recorded "
-            "peak_rss_bytes is the parent's resident floor and cannot resolve "
-            "tool-specific peak RSS differences. The host section records the "
-            "measurement process VmRSS and VmHWM for comparison."
-        ),
-        "wall_time_semantics": (
-            "Wall time includes Python spawn and wait overhead and tool "
-            "startup; differences near that overhead cannot be resolved by "
-            "this instrument."
-        ),
-        "hardware_counters": (
-            "The measurement reads no hardware counters or instruction counts."
-        ),
-        "host_conditions": (
-            "The host is shared. Load average and readable CPU frequency are "
-            "recorded, and no CPU governor, frequency, perf_event_paranoid, or "
-            "cache state is changed."
-        ),
-        "page_cache": (
-            "Page cache is warm after the discarded warmup invocations. "
-            "drop_caches is not used because it requires privilege and would "
-            "change the system state."
-        ),
-        "platform_scope": (
-            "No macOS host or macOS reference binary is available; no macOS "
-            "result is claimed. Windows and hardware-counter measurements are "
-            "out of scope."
-        ),
-        "resolution_limit": (
-            "Small workloads such as true approach process and scheduler "
-            "resolution; dispersion is reported rather than treating a single "
-            "run as a claim."
-        ),
-    }
 
 
 def summarize_invocations(invocations: list[dict]) -> dict:
