@@ -6491,3 +6491,81 @@ unassigned-property edge cases) as an open documented limit with owner
 implementation, pointer, trigger, reproducer, and closure criterion. The
 register open set is F4, F5, F10, F15, F16, F17, F19, and F20; F3 remains
 deferred, and F7 joins the closed set.
+
+## Increment 21 record: final help and error text audit, documentation consistency, and branch cleanup
+
+This increment ran on branch `increment-21-final-audit` from `main` at
+`97af151ae1d9719644832d9f876e4337774d6928`. Changed files:
+`docs/compatibility.md`, `docs/FINDINGS.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No source, test, bench, binary, artifact,
+workflow, or `STATE.md` change.
+
+Unchanged artifacts: `bin/hyperfart` is 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` is 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`;
+scoreboard sha256
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`;
+accuracy sha256
+`b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`;
+differential report sha256
+`a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e` with
+318 probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic);
+performance profile sha256
+`6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`;
+and display-width tables sha256
+`433a3cfc455ac68148a795070cefc7131eba37b4c5b2a38253da11991f8025c2`.
+
+Baseline gate: `make clean && make build && make test` exited 0 in 70.82 s
+(build 5.14 s, test 65.68 s) with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: progress rendering helpers`,
+`passed: leak audit (11 cases)`, PTY markers `pty style layouts ok`,
+`ok: pty compact and wide layouts and style color selection`, `pty progress
+rendering ok`, and `ok: pty progress rendering, phases, widths, and
+visibility`, `passed: plot json, statistics, welch, and render tests`,
+`passed: hyperfart-plot cli tests`, `passed: install target checks`, `passed:
+runtime dependency gate (2 binaries, 25 product source files, dependencies:
+ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1, libgfortran.so.5, libm.so.6,
+linux-vdso.so.1)`, `passed: python standard-library import gate (17 files, 201
+imports: 201 stdlib, 0 local)`, and `ok: differential report consistency: 318
+probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic)`.
+
+Help and error text audit: representative direct comparisons of
+`./bin/hyperfart` and `/tmp/hf-ref-impl/target/release/hyperfine` ran in fresh
+temporary directories per command and compared exit status, stdout, and stderr;
+committed differential probe statuses were read without refreshing the report.
+
+| Category | Commands or probe IDs | Observed difference class | Documented status |
+| --- | --- | --- | --- |
+| Help and version | `--help`, `-h`, `--help true`, `--version`, `-V`, `--version true`; `cli_help_long`, `cli_help_short`, `cli_help_with_command`, `cli_version_long`, `cli_version_short`, `cli_version_with_command` | Exit 0 both; program name and version identity (`hyperfart 0.1.0` versus `hyperfine 2.0.0`); shorter help prose, wrapping, blank-line whitespace, and example set (`--metrics time_cpu,time_user` versus `--metrics time_cpu,instructions`) | Documented under CLI and parsing and report normalization |
+| Parse and usage errors | Unknown long and short options, missing command, missing value, repeated option, `-S -N`, `--show-output --output`, `--show-output --style`, invalid `--style`/`--runs`, removed `--reference`, standalone `--unit`, `--run`; `cli_*` and `exit_*` identity probes | Exit 2 both; exact match for missing value, invalid value, and `--reference`; program-name identity for usage lines, conflicts, repeats, missing command, and guard example; unknown-option, abbreviation, and standalone-unit raw lines omit two leading spaces before clap `tip:` lines (horizontal whitespace normalized) | Documented identity substitution and normalization; tip indentation noted in `docs/compatibility.md` |
+| Post-clap and runtime errors | Unknown metric, invalid metric unit, empty and duplicate metric, bad `--env` assignment, guard assignment, missing shell executable, empty and whitespace commands, unterminated quote, invalid `--debug-mode` command, export open and write failures; `exit_metrics_*`, `exit_env_bad_assignment`, `guard_assignment`, `shell_missing_executable_calibration`, `cli_empty_command`, `cli_whitespace_command`, `param_direct_unterminated_quote`, `exit_export_*` | Exit 1 both except empty command exit 2 both; exact wording matches for metrics, environment, shell, empty and whitespace command, unterminated quote, export open, and export write stderr; guard differs only by program name; invalid debug command exits 1 with `Error: Invalid --debug-mode ...` where the reference panics with exit 101; export write stdout differs by timing and retained lines | Documented under exit status and diagnostics, run-count selection, JSON metadata, and retained-line exceptions |
+| Matched probes | `exit_metrics_unknown`, `exit_metrics_unit_invalid`, `exit_metrics_empty`, `exit_metrics_duplicate`, `exit_env_bad_assignment`, `exit_runs_zero`, `exit_runs_noninteger`, `exit_missing_runs_value`, `exit_export_empty_path`, `exit_export_missing_dir`, `exit_export_directory_path`, `param_direct_unterminated_quote`, `cli_empty_command`, `cli_whitespace_command`, `shell_missing_executable_calibration`, `shell_custom_unterminated`, `cli_hidden_reference_bare`, `cli_hidden_reference_value`, `cli_hidden_debug_mode`, `exit_runtime_not_found`, `diagnostics_error_prefix_full` | Match | Stay matched in the committed 318-probe report |
+
+Decision: keep candidate help and error wording where the documented
+differences cover it and keep reference wording where compatibility requires
+it; no code or help-text change is needed. The audit added one docs-only
+clarification in `docs/compatibility.md`: raw help output omits trailing spaces
+on reference blank lines and unknown-option parse errors omit the reference's
+two leading spaces before clap `tip:` lines; both are horizontal whitespace
+normalized by the differential harness. No undocumented behavior difference
+remains.
+
+Consistency: F10 active references were updated from PR #61 and merge
+`bdd55c92098488de3c0a3b1b90d622f1743424dd` to PR #62 and merge
+`3671cf05a74b4ddf6cce3bd4426b58df42ef97a2` in `docs/FINDINGS.md` and the
+current findings paragraph of `docs/hyperfine-parity-plan.md`, with
+`Decisions: None`, `Open findings: None`, and a read-only `STATE.md` re-check
+in increment 21. The register open set remains F4, F5, F10, F15, F16, F17,
+F19, and F20; F3 remains deferred; F7 and F18 remain closed; no status changed.
+Checked against the current tree: binary and artifact hashes, the 318-probe
+summary, unchanged performance profile, F7 closed and F20 open, R1 and R2 gates
+in `make test`, the plot feature and deferred list (only the gnuplot-over-CSV
+decision besides F19, F20, and the accepted limits), and the README, usage,
+output, compatibility, measurement, parity plan, and findings statements. No
+discrepancy outside the four allowed docs was found; the increment 5 307-probe
+area table in the parity plan remains historical.
+
+Branch cleanup: `gh pr list --state merged --limit 200 --json headRefName,headRefOid` returned 62 merged pull requests. Pre-cleanup local branch count was 59 (58 before creating `increment-21-final-audit`); 57 local branches had a tip SHA equal to the matching merged PR `headRefOid` and branch name, and were deleted with `git branch -D`. `main` and the current branch `increment-21-final-audit` were not deleted. Post-cleanup local branch count is 2, deleted count is 57, and remaining unmatched count is 0. Remote refs were unchanged (`git for-each-ref refs/remotes/` before and after identical, 61 refs including `origin/HEAD`), the current branch remained `increment-21-final-audit`, and `git status` was clean.
+
+Final acceptance on the documentation tree: `make clean && make build && make test` exited 0 in 71.90 s (build 5.14 s, test 66.77 s) with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all baseline markers intact; `sh test/test_install.sh ./bin/hyperfart`, `python3 test/verify_documentation.py ./bin/hyperfart`, `python3 test/test_probe_definitions.py`, and `git diff --check` exited 0. Expected CI time change is about 0 s because the change is documentation only; recent CI runs were 105-301 s and post-merge PR #62 runs were 125 s and 115 s. Remaining deferred items are F3, F4, F5, F10, F15, F16, F17, F19, F20, and the gnuplot-over-CSV decision.

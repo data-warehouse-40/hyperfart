@@ -28,7 +28,10 @@ retain the existing per-field normalization.
 `test/differential_hyperfine.py` normalizes timings, memory values, timestamps,
 randomized offset values, temporary paths, executable paths, horizontal
 whitespace in stdout and stderr, and timing-dependent initial-outlier warning
-lines. For the retained `Outliers:` line, the harness normalizes only each
+lines. Raw output comparison also shows two leading spaces on reference clap
+`tip:` lines in unknown-option parse errors and trailing spaces on reference
+help blank lines; hyperfart omits that horizontal whitespace, and the harness
+normalizes it. For the retained `Outliers:` line, the harness normalizes only each
 integer count to `<n>`, preserving the `Outliers:` prefix, metric labels
 (including labels with spaces), and comma-space separators; for example
 `Outliers: Wall Time 0, Memory 0` becomes
@@ -139,7 +142,8 @@ CI`, and Cohen's d), the debug input diagnostic, and instrument limits.
   `--export-asciidoc`, and all five export options. The possible values list is
   omitted from help, and hidden `--min-benchmarking-time` and `--debug-mode`
   are omitted as in the reference. Hyperfine prints `hyperfine 2.0.0`; help
-  prose also uses hyperfart's shorter wording, wrapping, and example set. Parse
+  prose also uses hyperfart's shorter wording, wrapping, blank-line whitespace,
+  and example set. Parse
   errors carry a `Usage:` line with `hyperfart` as the program name, and the
   guard assignment example uses `hyperfart --env`. Evidence:
   `cli_help_long`, `cli_help_short`, `cli_version_long`, `cli_version_short`,
@@ -235,7 +239,10 @@ CI`, and Cohen's d), the debug input diagnostic, and instrument limits.
 - Conflict and unknown-option diagnostics. Shell conflicts (`-S` with `-N` or
   `--shell`, `-N` with `--shell`), repeated single-value options,
   `--show-output` with `--output`, and `--style` with `--show-output` use the
-  reference clap wording with `hyperfart` as the program name. The
+  reference clap wording with `hyperfart` as the program name. Unknown-option
+  and abbreviation parse errors also omit the reference's two leading spaces
+  before clap `tip:` lines; this horizontal-whitespace difference is normalized
+  by the differential harness. The
   `--show-output`/`--output`, `--show-output`/`--style`, and repeated `--style`
   probes remain divergent only on that `hyperfart` usage identity. `-r`
   conflicts with `-m` and `-M` at parse time with exit 2 and the reference
@@ -297,9 +304,10 @@ failures. Evidence: `exit_runtime_not_found`,
 `cli_hidden_min_benchmarking_time`, and
 `shell_missing_executable_calibration` match. Remaining diagnostic divergences
 are the `hyperfart` program name in parse usage lines and the guard assignment
-example (`guard_assignment`, `exit_guard_assignment`), and the JSON metadata
-identity exception. Tests: `test/cli_tests.sh` asserts spawn, child, lifecycle,
-export, and guard diagnostics.
+example (`guard_assignment`, `exit_guard_assignment`), raw horizontal whitespace
+in unknown-option `tip:` lines (normalized by the harness), and the JSON
+metadata identity exception. Tests: `test/cli_tests.sh` asserts spawn, child,
+lifecycle, export, and guard diagnostics.
 
 Signal handling maps a signal to `128 + signal` in stored exit codes, JSON, and
 specific-code matching, and reports `was terminated by a signal`. A listed
