@@ -3464,3 +3464,199 @@ ancestry-contained in `main`: `adopt/optimized-production-build`,
 `refactor/phase2a-posix-bindings`, `refactor/phase2b-parse-cli`,
 `refactor/phase2c-render-report`, `verification/pre-overhaul-baseline`, and
 `verify/ci-cleanup`.
+
+## JSON export instruction diagnosis
+
+This diagnosis runs on branch `increment-3a-json-export` from `main` at
+`f7635fc09e1ffaf31413d16f2fac7449d24f9826` before any `src/` change for
+increment 3a. It attributes the scoreboard `export_json` gap recorded as F12
+to a bounded code path and separates cause from correlation with a temporary
+counterfactual build. The baseline production binary is `bin/hyperfart`,
+390,192 bytes, sha256
+`66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba`. A debug
+build with symbols used the recorded F1/F2 method:
+
+```sh
+make BUILD_DIR=/tmp/hf-3a-dbg-build BIN_DIR=/tmp/hf-3a-dbg-bin \
+  FFLAGS='-std=f2023 -Wall -Wextra -I src -g -Os' CFLAGS='-g -Os' \
+  PRODUCTION_LDFLAGS= build
+```
+
+The debug build completed in 4.15 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`, and produced
+`/tmp/hf-3a-dbg-bin/hyperfart`, 685,056 bytes, sha256
+`d6c2f66ec92efeaacf403be4aed10e7b35429068fe98644b835d3201af50184a`.
+Callgrind ran the exact scoreboard `export_json` workload, with comparison
+runs for `export_csv` and the same workload with no export:
+
+```sh
+valgrind --tool=callgrind --callgrind-out-file=/tmp/hf-cg-json.out \
+  /tmp/hf-3a-dbg-bin/hyperfart --warmup 0 --runs 1 --style none \
+  --export-json /tmp/hf-cg-json-export.json true
+valgrind --tool=callgrind --callgrind-out-file=/tmp/hf-cg-csv.out \
+  /tmp/hf-3a-dbg-bin/hyperfart --warmup 0 --runs 1 --style none \
+  --export-csv /tmp/hf-cg-csv-export.csv true
+valgrind --tool=callgrind --callgrind-out-file=/tmp/hf-cg-noexp.out \
+  /tmp/hf-3a-dbg-bin/hyperfart --warmup 0 --runs 1 --style none true
+```
+
+The single detailed run recorded 3,655,831 parent instructions for
+`export_json`, 1,174,977 for `export_csv`, and 500,436 for no export. The
+`export_json` path therefore adds 3,155,395 instructions over the no-export
+workload, and `format_number` accounts for 3,023,868 (82.71% of total, 95.83%
+of the added path). The attribution below uses `callgrind_annotate` and direct
+extraction of `fn`, `cfn`, `calls`, and cost lines from the callgrind output.
+Inclusive cost is the self cost plus direct call costs from the caller's call
+sites; nested library calls are not added a second time.
+
+| Function or path | Inclusive Ir | Share of 3,655,831 | Self Ir | Calls |
+| --- | ---: | ---: | ---: | ---: |
+| `write_json_export` | 3,159,756 | 86.43% | 263 | 1 |
+| `append_json_result_end` | 2,736,710 | 74.86% | 2,996 | 1 |
+| `append_json_result_end` to `format_number` | 2,668,840 | 73.00% | | 40 |
+| `append_json_measurement` | 390,480 | 10.68% | 1,655 | 1 |
+| `append_json_measurement` to `format_number` | 355,028 | 9.71% | | 5 |
+| `format_number` | 3,023,868 | 82.71% | 2,205 | 45 |
+| `format_shortest_decimal` | 3,018,359 | 82.56% | 26,027 | 45 |
+| `probe_decimal_precision` | 2,985,041 | 81.65% | 216,311 | 235 |
+| `_gfortran_transfer_real_write` | 821,842 | 22.48% | | 235 |
+| `_gfortran_st_write` | 619,379 | 16.94% | | 235 |
+| `_gfortran_st_write_done` | 185,415 | 5.07% | | 235 |
+| `_gfortran_transfer_real` | 670,981 | 18.35% | | 235 |
+| `_gfortran_st_read` | 208,208 | 5.70% | | 235 |
+| `_gfortran_st_read_done` | 105,515 | 2.89% | | 235 |
+| `_gfortran_string_len_trim` | 154,236 | 4.22% | | 12,853 |
+| `string_builder` functions (all self) | 23,907 | 0.65% | 23,907 | |
+
+The 235 `probe_decimal_precision` calls come from 45
+`format_shortest_decimal` calls: precision 1 was probed 45 times, binary-search
+midpoints 180 times, precision 16 five times, and precision 17 five times; the
+linear fallback ran zero times. Within the probe, the libgfortran internal
+formatted write path contributes 1,627,476 inclusive Ir (54.52% of probe cost)
+through `_gfortran_transfer_real_write`, `_gfortran_st_write`, and
+`_gfortran_st_write_done`, and the list-directed internal read path contributes
+987,018 inclusive Ir (33.07%) through `_gfortran_transfer_real`,
+`_gfortran_st_read`, and `_gfortran_st_read_done`. The glibc/libgfortran
+helpers beneath those calls include `snprintf` 470 calls and 565,135 inclusive
+Ir, `strtod` 235 calls and 161,688 inclusive Ir, and
+`__printf_fp_buffer_1.isra.0` 235 calls and 310,600 inclusive Ir. The remaining
+probe self cost is 216,311 Ir (7.25% of probe cost), dominated by the
+`first`/`last` blank-scanning loops and the fixed buffer handling.
+
+| `src/export.f90` probe line | Self Ir | Direct call Ir | Call counts |
+| --- | ---: | ---: | --- |
+| 212 `write(buffer, precision_formats(precision)) magnitude` | 6,819 | 1,627,476 | `transfer_real_write` 235, `st_write` 235, `st_write_done` 235 |
+| 213-216 `first = 1` and leading-blank scan | 105,610 | 83,736 | `_gfortran_string_len_trim` 6,978 |
+| 218-221 `last = len(buffer)` and trailing-blank scan | 88,125 | 70,500 | `_gfortran_string_len_trim` 5,875 |
+| 225 `read(buffer(first:last), *, iostat=ios) parsed` | 7,297 | 987,018 | `transfer_real` 235, `st_read` 235, `st_read_done` 235 |
+| 223 and 226 predicate setup and `same_real` | 2,350 | | |
+| 203 and 227 subroutine entry and return | 6,110 | | |
+
+Line 212 carries 54.52% of probe inclusive cost and line 225 carries 33.07%.
+The `append_json_result_end` summary block calls `format_number` 40 times for
+10 metrics and 4 fields (`mean`, `median`, `min`, `max`), and
+`append_json_measurement` calls it 5 times for the 5 non-counter measurement
+values. On the recorded workload `--runs 1`, `result_metric_run_count` is 1,
+so median, min, and max are bitwise the single sample, while mean is computed
+as `(0.0 + sample) / 1.0`. For every finite value except signed zero that
+means bitwise equality with the sample; for `-0.0` the sum produces `+0.0`, so
+the mean formats as `0.0` and median/min/max format as `-0.0`, as pinned by
+the negative-zero export test. For the positive measured values on this
+workload the four summary fields have identical formatted text. The 40 summary
+calls are 88.89% of all `format_number` calls and 2,668,840 Ir, or 73.00% of
+total workload instructions. JSON serialization outside numeric formatting, including all
+`string_builder` functions, contributes about 24,000 self Ir (0.65%); the
+`export_csv` comparison has 8 `format_display_number` calls, about 42 probes,
+and 654,876 Ir in `probe_decimal_precision` (55.74% of its 1,174,977 total),
+which matches the same per-call probe mechanism.
+
+### Hypothesis, counterfactual, and falsifier
+
+Hypothesis: on single-run JSON exports, the measured instruction excess is
+caused by formatting the same metric value four times in the summary block,
+with the cost per formatting call coming from `format_shortest_decimal` calling
+`probe_decimal_precision` and its libgfortran internal write/read round trip.
+The `export_json` serializer and `string_builder` are too small to account for
+the gap.
+
+Counterfactual: the first temporary debug build changed only
+`src/export.f90:append_json_result_end` so that when `count == 1` it formatted
+`mean` once and reused that text for `median`, `min`, and `max`. That build
+completed in 4.01 s with zero warning/error lines, produced
+`/tmp/hf-3a-cf-bin/hyperfart`, 685,360 bytes, sha256
+`bfb0cbdffa695e7ac802995f8845d1d010a3cbfbd023ad3a862d3faf182ae669`, and
+reduced summary formatting calls from 40 to 10 and total `format_number` calls
+from 45 to 15. Three alternating baseline/counterfactual callgrind pairs on
+the exact `export_json` workload recorded 4,006,513/4,193,817/3,348,900
+baseline Ir against 1,661,832/1,662,842/1,652,489 counterfactual Ir, with 255,
+265, and 210 baseline probes against 79 counterfactual probes and 15
+`format_number` calls in all three runs. The paired differences were 2,344,681,
+2,530,975, and 1,696,411 Ir, mean 2,190,689.0, sample SD 438,074.7. This
+established the mechanism upper bound, but reusing mean for signed zero would
+change `-0.0` median/min/max text to `0.0` because the single-sample mean
+produces `+0.0`. A second temporary debug build therefore reused the formatted
+text only where the values are bitwise equal: when `count == 1` and
+`same_real(mean, median)` holds it reuses the mean text for all four summary
+fields; otherwise it formats median separately and reuses the median text for
+min and max. The safe counterfactual build completed with zero warning/error
+lines, produced `/tmp/hf-3a-cf2-bin/hyperfart`, 685,424 bytes, sha256
+`9cedb8a384da5ff14b375c5e2ae6288f21f66b3cb4059a2a84f98c723186526a`, and its
+source edit was reverted before the diagnosis commit. Three alternating
+baseline/safe-counterfactual callgrind pairs recorded:
+
+| Pair | Baseline total Ir | Baseline probes | Safe counterfactual total Ir | Safe counterfactual probes | Difference Ir |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 4,072,766 | 255 | 1,694,804 | 81 | 2,377,962 |
+| 2 | 3,648,376 | 235 | 1,660,551 | 79 | 1,987,825 |
+| 3 | 4,013,583 | 255 | 1,731,350 | 83 | 2,282,233 |
+| Mean | 3,911,575.0 | 248.3 | 1,695,568.3 | 81.0 | 2,216,006.7 |
+| Sample SD | 229,849.8 | 11.5 | 35,405.7 | 2.0 | 203,325.3 |
+
+The baseline single detailed run above (3,655,831 Ir, 235 probes) falls inside
+the paired baseline range; the probe count varies because measured wall,
+CPU, and counter values change between runs and require different numbers of
+round-trip precisions. The safe counterfactual used 15 `format_number` calls
+in all three runs and 79 to 83 probes. The observed paired reduction of
+2,216,006.7 Ir matches the mechanism estimate: the 156 fewer probes from the
+upper-bound pair times 2,985,041 / 235 = 12,702 Ir per probe gives about
+1,981,500 Ir from eliminated probe calls plus the associated caller-path cost.
+The safe counterfactual debug binary produced outputs byte-identical to the
+baseline debug binary on three deterministic fixture sets covering all five
+formats: `--debug-mode --runs 1 --style none` with `'sleep 0.1'`, with
+`'sleep -0.0'`, and with the 11-value notation edge list (`-0.0`, `5e-324`,
+maximum double, `1e-7`, `1e16`, `1e20`, `0.5`, `9.6`,
+`6.84940421565126e-195`, `9.999999999999998`, `0.9999999999999999`). All 15
+files matched by sha256 in the paired run (the JSON files shared the same
+top-level `start_time` second); the negative-zero JSON fixture is
+`2cf870eb4fcc757dce5e2c8294ab472e91178aa3fc659c9afbb3b22a02cd10d2` and the
+positive debug JSON fixture is
+`61f3be88dbb01e33253a06e0037cea2c9e7bbc36c59084df305fd9607475c154` on the
+baseline and safe builds. The upper-bound build matched the baseline on the
+separate positive debug JSON fixture described above.
+
+Falsifier: if removing repeated summary formatting calls had not reduced
+total Ir roughly in proportion to the eliminated probe calls, or if the
+counterfactual outputs differed from the baseline on the deterministic
+fixtures including signed zero, the hypothesis would be refuted. The three
+paired runs and the identical 15 fixture files are consistent with the
+mechanism. The missing
+`format_shortest_decimal` source change from F1 remains the per-call cost
+mechanism: each distinct number still pays the libgfortran write/read probe
+cost. Closing the full gap to the reference would require changing that
+precision-loop mechanism or a wider distinct-value cache, which reopens the F1
+formatting design and is outside increment 3a. The bounded call-site
+duplication in `append_json_result_end` is a local change in
+`src/export.f90` and does not change the formatting policy or emitted bytes.
+
+Instrument limits: callgrind counts parent user-space instructions after VEX
+IR on the `-g -Os` debug build; it does not measure wall time, CPU time, or
+child `true` execution. Callgrind distorts syscalls and libc startup, and the
+optimized debug build attributes inlined lines approximately; the libgfortran
+internal functions are counted by dynamic symbol and call edge because
+internal helper symbols and source are not available. The exact workload
+includes nondeterministic measured values, so baseline totals and probe counts
+vary across runs; the three paired repeats and the fixture comparison bound
+that variation. Perf call graphs are unavailable on this host under
+`perf_event_paranoid = 2`. Both counterfactual debug binaries and their
+temporary source edits were removed from the tree before the diagnosis
+commit.
