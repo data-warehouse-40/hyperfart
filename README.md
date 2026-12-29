@@ -75,17 +75,24 @@ SD is the sample standard deviation with divisor n - 1. Parent instructions come
 from `perf stat -j --no-inherit -e task-clock:u,cycles:u,instructions:u` and
 cover the parent tool process in user space only. Wall time is the external
 Python spawn and wait plus the tool and includes Python overhead. Percentages
-are candidate minus reference divided by the reference mean. Candidate mean
-parent instructions are below reference on all ten workloads under these
-conditions, ranging from -2.87% on `debug_report` to -81.80% on
-`shell_sleep005_r10`. Candidate mean wall is below reference on all ten
-workloads under these conditions, ranging from -0.07% on `direct_sleep005_r10`
-to -14.63% on `debug_report`. Wall differences on the fixed-duration sleep
+are candidate minus reference divided by the reference mean. In canonical artifact
+`264ac8d...`, candidate mean parent instructions are below reference on all ten
+workloads under the recorded conditions, ranging from -2.87% on `debug_report`
+to -81.80% on `shell_sleep005_r10`. Candidate mean wall is below reference on
+all ten workloads in that artifact, ranging from -0.07% on
+`direct_sleep005_r10` to -14.63% on `debug_report`. Across the three recorded
+full runs in the repeatability record
+(`docs/measurement.md#phase-1-increment-3-record-scoreboard-and-accuracy-repeatability`),
+candidate parent instructions are below reference in all three runs on all ten
+workloads, while candidate wall is below reference in all three runs on nine
+workloads and in two of three runs on `export_asciidoc` (-5.296%, +0.401%,
+-7.502%; repeat 2 is positive). Wall differences on the fixed-duration sleep
 (`direct_sleep005_r10`, `shell_sleep005_r10`) and parameter-scan
-(`parameter_scan_r2`) workloads are small relative to the fixed workload
-duration and shared-host noise recorded for those rows; wall time includes
-Python spawn and wait overhead. These are single-host, ten-sample records and
-are not general speed claims.
+(`parameter_scan_r2`) workloads, and the `export_asciidoc` sign change, are
+small relative to the fixed workload duration or within the recorded run-to-run
+wall variation; wall time includes Python spawn and wait overhead. These are
+single-host, three-full-run and ten-sample records and are not general speed
+claims.
 
 The five export workloads record parent instruction reductions from -11.47%
 (`export_json`) to -28.64% (`export_asciidoc`) and wall reductions from -5.30%

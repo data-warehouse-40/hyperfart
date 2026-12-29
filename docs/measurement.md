@@ -239,14 +239,21 @@ reference mean. Raw samples and per-workload load averages are in the artifact.
 | `debug_report` | 964,369.8 ± 11.3 | 992,843.3 ± 195.6 | -2.87% | 0.000441862 ± 0.000022972 | 0.000517578 ± 0.000014007 | -14.63% |
 
 Under the recorded conditions on the recorded host, candidate mean parent
-instructions are below reference on all ten workloads, from -2.87% on
-`debug_report` to -81.80% on `shell_sleep005_r10`, and candidate mean wall is
-below reference on all ten workloads, from -0.07% on `direct_sleep005_r10` to
--14.63% on `debug_report`. Wall differences on `direct_sleep005_r10`,
+instructions are below reference on all ten workloads in canonical artifact
+`264ac8d...`, from -2.87% on `debug_report` to -81.80% on
+`shell_sleep005_r10`, and candidate mean wall is below reference on all ten
+workloads in that artifact, from -0.07% on `direct_sleep005_r10` to -14.63% on
+`debug_report`. Wall differences on `direct_sleep005_r10`,
 `shell_sleep005_r10`, and `parameter_scan_r2` are small relative to the
 fixed-duration workload and shared-host noise recorded for those rows, and wall
 time includes Python spawn and wait overhead. These are single-host,
-ten-sample records and not general speed claims.
+ten-sample records and not general speed claims. The three full runs in [Phase
+1 increment 3 record: scoreboard and accuracy
+repeatability](#phase-1-increment-3-record-scoreboard-and-accuracy-repeatability)
+repeat the parent-instruction sign on all ten workloads in all three runs; the
+`export_asciidoc` wall sign flips to +0.401% in repeat 2, so candidate wall is
+below reference in two of three runs on `export_asciidoc` and in all three runs
+on the other nine workloads.
 
 The five export workloads record parent instruction reductions from -11.47%
 (`export_json`) to -28.64% (`export_asciidoc`) and wall reductions from -5.30%
@@ -9210,3 +9217,249 @@ value mismatch against the pinned reference fixtures, any default-output byte
 change without `--percentiles`, any SVG or HTML byte change with the flag, any
 accepted duplicate or equals form, or any documentation help/man/completion
 drift would refute the feature claims; no such mismatch was observed.
+
+## Phase 1 increment 3 record: scoreboard and accuracy repeatability
+
+This increment records run-to-run repeatability of the current-tree scoreboard
+and accuracy claims on branch `phase-1-increment-3-measurement-repeatability`
+from `main` at `4be469b608b8de6162ef329be05d4be70ace8135`. Changed files:
+`bench/scoreboard-repeat-2-linux-x86_64.json`,
+`bench/scoreboard-repeat-3-linux-x86_64.json`,
+`bench/accuracy-repeat-2-linux-x86_64.json`,
+`bench/accuracy-repeat-3-linux-x86_64.json`, `README.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No product source,
+test, workflow, probe, existing `bench/` artifact, historical artifact,
+`STATE.md`, `Makefile`, `doc/`, or branch change occurred.
+
+Defined question: under the recorded shared host, current binaries, and default
+script parameters, how much do the scoreboard per-workload means and the
+accuracy per-case means vary across three independent full runs, and do the
+scoreboard signs and accuracy signed-error directions repeat? The three runs
+are the canonical artifact (run 1) plus repeat 2 and repeat 3. Commands:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 bench/accuracy-linux-x86_64.py --output bench/accuracy-repeat-2-linux-x86_64.json
+PYTHONDONTWRITEBYTECODE=1 python3 bench/scoreboard-linux-x86_64.py --output bench/scoreboard-repeat-2-linux-x86_64.json
+PYTHONDONTWRITEBYTECODE=1 python3 bench/accuracy-linux-x86_64.py --output bench/accuracy-repeat-3-linux-x86_64.json
+PYTHONDONTWRITEBYTECODE=1 python3 bench/scoreboard-linux-x86_64.py --output bench/scoreboard-repeat-3-linux-x86_64.json
+```
+
+`PYTHONDONTWRITEBYTECODE=1` was set in the repeat process environment because
+importing `bench_common` otherwise writes an untracked `bench/__pycache__`
+directory that `.gitignore` does not ignore, and the accuracy script captures
+`git status --porcelain` for `host_baseline_status`; script argv, default
+parameters, and workloads are unchanged. The accuracy repeat commands ran on a
+clean worktree before the scoreboard command of the same repeat, and the repeat
+2 artifacts were committed before repeat 3 so the repeat 3 accuracy capture also
+saw a clean worktree.
+
+Variance definitions: across-run variance is the sample variance of the three
+full-run means (n = 3, divisor n - 1 = 2), and cross-run mean, sample standard
+deviation, minimum, maximum, and range use those three run means. Within-run
+variance and sample standard deviation remain the artifact's n = 10 values for
+scoreboard workloads and the invocation or all-sample values recorded in the
+accuracy artifact. Three full runs on one shared Linux x86_64 host measure
+repeatability under these recorded conditions only and do not support a general
+superiority claim.
+
+Conditions common to the six artifacts: host Solus 4.9 Serenity,
+`Linux 7.3.8-378.current x86_64 GNU/Linux`, glibc 2.44, AMD Ryzen 9 9950X3D
+16-Core Processor, 32 logical CPUs, `MemTotal` 195,455,324 kB,
+`perf_event_paranoid=2`, and shared-host load recorded per run below. Toolchain:
+GNU Fortran (Solus) 15.2.1 20260604, gcc (Solus) 15.2.1 20260604, GNU Make
+4.4.1, file-5.48, valgrind-3.28.1, perf 7.3.11, GNU Time 1.10, and CPython
+3.14.11. Locale: `LANG=en_DK.utf8`, `LC_NUMERIC=C`, `LC_ALL` unset, and other
+`LC_*` variables inherited as `da_DK.utf8`. Candidate: `bin/hyperfart`,
+398,416 bytes, sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`, version
+`hyperfart 0.1.0`. Reference:
+`/tmp/hf-ref-impl/target/release/hyperfine`, 1,390,536 bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+`hyperfine 2.0.0` at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
+`cargo +1.99.1 build --release --locked`. All six artifacts record
+`failures: []`, `aborted: false`, `temporary_directory_removed: true`,
+`exit_status: 0`, and `provenance.all_checks_passed: true`; both repeat accuracy
+artifacts record all six `host_baseline_status.checks` true,
+`satisfies_phase_2_host_baseline_refresh: true`, and empty
+`repo_worktree_status_at_run_time`. The repeat 2 accuracy artifact records
+`repo_head_commit_at_run_time` `4be469b608b8de6162ef329be05d4be70ace8135` and
+branch `phase-1-increment-3-measurement-repeatability`; repeat 3 records
+`ed4f8f929c7fd7ffcf90e0b4b622d4c30712a372` on the same branch.
+
+### Scoreboard artifacts and conditions
+
+| Artifact | Run | UTC start | UTC end | Duration s | Load before | Load after | `scaling_cur_freq` kHz | Process VmHWM KiB | Bytes | SHA-256 |
+| --- | --- | --- | --- | ---: | --- | --- | ---: | ---: | ---: | --- |
+| `bench/scoreboard-linux-x86_64.json` | canonical | 2026-12-29T11:32:20Z | 2026-12-29T11:33:57Z | 97.20 | `1.65 1.75 1.72 2/4614 87324` | `0.76 1.43 1.61 1/4610 96333` | 624,194 | 28,260 | 2,405,268 | `264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb` |
+| `bench/scoreboard-repeat-2-linux-x86_64.json` | repeat 2 | 2026-12-29T19:44:10Z | 2026-12-29T19:45:47Z | 97.38 | `3.66 2.43 1.13 3/4690 1245` | `2.06 2.25 1.20 2/4657 10254` | 5,310,084 | 29,472 | 2,406,579 | `d1a9d6b5d3bcbb03b281ce6f06e4b23524c3d8b3fd55bbd3242534a411379411` |
+| `bench/scoreboard-repeat-3-linux-x86_64.json` | repeat 3 | 2026-12-29T19:46:40Z | 2026-12-29T19:48:17Z | 97.52 | `1.49 2.06 1.19 4/4656 11400` | `1.62 1.92 1.22 4/4662 20409` | 4,255,394 | 29,512 | 2,408,274 | `96b34bcf6c72b4e4bd82b743ca86187775ef8489074de111807f73e7fb7c24da` |
+
+All three scoreboard runs record 10 workloads, sample count 10 per workload and
+tool, the same workload set, and unchanged candidate and reference provenance
+(9 provenance checks passed in each run).
+
+#### Scoreboard parent instructions across runs
+
+Means are parent instructions from `perf stat -j --no-inherit -e
+task-clock:u,cycles:u,instructions:u`, parent user-space process only. R1 is the
+canonical artifact, R2 is repeat 2, R3 is repeat 3. Δ% is candidate minus
+reference divided by the reference mean.
+
+| Workload | Candidate R1, R2, R3 | Candidate mean ± SD | Candidate range | Reference R1, R2, R3 | Reference mean ± SD | Reference range | Δ% R1, R2, R3 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `direct_true_r20` | 1,389,592.3, 1,407,507.3, 1,387,837.7 | 1,394,979.1 ± 10,885.2 | 19,669.6 | 4,915,994.6, 4,939,192.3, 4,942,297.8 | 4,932,494.9 ± 14,373.8 | 26,303.2 | -71.733%, -71.503%, -71.919% |
+| `direct_sleep005_r10` | 1,014,542.2, 1,028,776.7, 1,016,851.6 | 1,020,056.8 ± 7,639.4 | 14,234.5 | 3,080,510.2, 3,095,777.8, 3,097,726.4 | 3,091,338.1 ± 9,427.7 | 17,216.2 | -67.066%, -66.768%, -67.174% |
+| `shell_sleep005_r10` | 2,454,181.4, 2,443,642.4, 2,444,821.8 | 2,447,548.5 ± 5,774.4 | 10,539.0 | 13,487,015.7, 13,542,513.5, 13,554,383.6 | 13,527,970.9 ± 35,961.4 | 67,367.9 | -81.803%, -81.956%, -81.963% |
+| `parameter_scan_r2` | 996,847.9, 1,003,192.7, 1,002,410.1 | 1,000,816.9 ± 3,459.5 | 6,344.8 | 1,770,047.8, 1,776,533.3, 1,777,184.0 | 1,774,588.4 ± 3,945.7 | 7,136.2 | -43.682%, -43.531%, -43.596% |
+| `export_json` | 675,794.3, 674,469.2, 679,812.3 | 676,691.9 ± 2,782.4 | 5,343.1 | 763,379.5, 765,897.2, 764,430.5 | 764,569.1 ± 1,264.6 | 2,517.7 | -11.473%, -11.937%, -11.069% |
+| `export_csv` | 540,213.3, 542,820.3, 541,840.7 | 541,624.8 ± 1,316.8 | 2,607.0 | 724,680.4, 728,679.0, 728,562.6 | 727,307.3 ± 2,275.7 | 3,998.6 | -25.455%, -25.506%, -25.629% |
+| `export_markdown` | 507,140.7, 502,263.0, 505,383.1 | 504,928.9 ± 2,470.4 | 4,877.7 | 703,320.6, 705,038.6, 706,227.7 | 704,862.3 ± 1,461.5 | 2,907.1 | -27.893%, -28.761%, -28.439% |
+| `export_asciidoc` | 502,160.3, 508,387.1, 502,147.4 | 504,231.6 ± 3,598.8 | 6,239.7 | 703,723.2, 703,458.8, 703,467.4 | 703,549.8 ± 150.2 | 264.4 | -28.642%, -27.730%, -28.618% |
+| `export_orgmode` | 506,185.5, 510,344.1, 506,084.0 | 507,537.9 ± 2,430.8 | 4,260.1 | 702,644.3, 704,261.9, 706,146.8 | 704,351.0 ± 1,752.9 | 3,502.5 | -27.960%, -27.535%, -28.332% |
+| `debug_report` | 964,369.8, 964,811.8, 964,812.8 | 964,664.8 ± 255.5 | 443.0 | 992,843.3, 993,579.8, 993,134.8 | 993,186.0 ± 370.9 | 736.5 | -2.868%, -2.895%, -2.852% |
+
+Sign consistency for parent instructions: candidate mean is below reference on
+10 of 10 workloads in run 1, 10 of 10 in repeat 2, and 10 of 10 in repeat 3 (30
+of 30 workload-run pairs). No workload changes sign across the three runs.
+
+#### Scoreboard wall time across runs
+
+Wall time is external Python spawn and wait plus the tool and includes Python
+overhead. R1, R2, and R3 are the three run means in seconds.
+
+| Workload | Candidate R1, R2, R3 (s) | Candidate mean ± SD (s) | Candidate range (s) | Reference R1, R2, R3 (s) | Reference mean ± SD (s) | Reference range (s) | Δ% R1, R2, R3 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `direct_true_r20` | 0.003997640, 0.004304601, 0.004007460 | 0.004103234 ± 1.7446e-04 | 3.0696e-04 | 0.004373893, 0.004523204, 0.004319623 | 0.004405574 ± 1.0542e-04 | 2.0358e-04 | -8.602%, -4.833%, -7.227% |
+| `direct_sleep005_r10` | 0.556036494, 0.555765731, 0.556052172 | 0.555951466 ± 1.6104e-04 | 2.8644e-04 | 0.556418645, 0.556124570, 0.556726256 | 0.556423157 ± 3.0087e-04 | 6.0169e-04 | -0.069%, -0.065%, -0.121% |
+| `shell_sleep005_r10` | 0.595678789, 0.591640621, 0.591637191 | 0.592985534 ± 2.3324e-03 | 4.0416e-03 | 0.597037503, 0.592601062, 0.592284799 | 0.593974455 ± 2.6574e-03 | 4.7527e-03 | -0.228%, -0.162%, -0.109% |
+| `parameter_scan_r2` | 0.062156171, 0.062344767, 0.062466870 | 0.062322603 ± 1.5653e-04 | 3.1070e-04 | 0.062314303, 0.062585252, 0.062610061 | 0.062503205 ± 1.6406e-04 | 2.9576e-04 | -0.254%, -0.384%, -0.229% |
+| `export_json` | 0.000683424, 0.000686915, 0.000645990 | 0.000672109 ± 2.2687e-05 | 4.0925e-05 | 0.000729812, 0.000714022, 0.000703105 | 0.000715646 ± 1.3428e-05 | 2.6707e-05 | -6.356%, -3.796%, -8.123% |
+| `export_csv` | 0.000666528, 0.000640906, 0.000620940 | 0.000642791 ± 2.2853e-05 | 4.5588e-05 | 0.000723748, 0.000716438, 0.000687018 | 0.000709068 ± 1.9443e-05 | 3.6730e-05 | -7.906%, -10.543%, -9.618% |
+| `export_markdown` | 0.000681741, 0.000659648, 0.000674881 | 0.000672090 ± 1.1308e-05 | 2.2093e-05 | 0.000724949, 0.000665188, 0.000732004 | 0.000707380 ± 3.6710e-05 | 6.6816e-05 | -5.960%, -0.833%, -7.804% |
+| `export_asciidoc` | 0.000685549, 0.000676708, 0.000625966 | 0.000662741 ± 3.2153e-05 | 5.9583e-05 | 0.000723882, 0.000674005, 0.000676733 | 0.000691540 ± 2.8043e-05 | 4.9878e-05 | -5.296%, +0.401%, -7.502% |
+| `export_orgmode` | 0.000674261, 0.000652804, 0.000647250 | 0.000658105 ± 1.4265e-05 | 2.7011e-05 | 0.000725305, 0.000687366, 0.000695403 | 0.000702691 ± 1.9992e-05 | 3.7939e-05 | -7.038%, -5.028%, -6.925% |
+| `debug_report` | 0.000441862, 0.000413151, 0.000456290 | 0.000437101 ± 2.1960e-05 | 4.3139e-05 | 0.000517578, 0.000542974, 0.000534405 | 0.000531652 ± 1.2920e-05 | 2.5396e-05 | -14.629%, -23.910%, -14.617% |
+
+Sign consistency for wall time: candidate mean is below reference on 10 of 10
+workloads in run 1, 9 of 10 in repeat 2, and 10 of 10 in repeat 3 (29 of 30
+workload-run pairs). `export_asciidoc` differs from the canonical sign in
+repeat 2: candidate 0.000676708 s versus reference 0.000674005 s, +0.401%, with
+run-to-run candidate standard deviation 3.2153e-05 s and reference 2.8043e-05
+s. The other nine workloads keep a negative candidate-minus-reference wall sign
+in all three runs. The fixed-duration sleep and parameter-scan differences
+remain below 0.4% of the workload duration, and `export_asciidoc` repeat 2
+differs by about 0.4% of a sub-millisecond wall time.
+
+### Accuracy artifacts and conditions
+
+| Artifact | Run | UTC start | UTC end | Duration s | Load before | Load after | `scaling_cur_freq` kHz | `MemAvailable` KiB | `SwapFree` KiB | Bytes | SHA-256 |
+| --- | --- | --- | --- | ---: | --- | --- | ---: | ---: | ---: | ---: | --- |
+| `bench/accuracy-linux-x86_64.json` | canonical | 2026-12-29T11:34:05Z | 2026-12-29T11:34:51Z | 45.24 | `0.72 1.40 1.60 1/4622 96453` | `1.01 1.36 1.57 2/4609 97562` | 4,455,498 | 125,747,788 | 1,432 | 760,301 | `b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61` |
+| `bench/accuracy-repeat-2-linux-x86_64.json` | repeat 2 | 2026-12-29T19:43:21Z | 2026-12-29T19:44:06Z | 45.19 | `3.46 2.17 0.98 4/4652 120` | `3.80 2.43 1.12 4/4673 1229` | 5,302,019 | 119,196,808 | 132 | 759,335 | `f7c999ed9c751f6ba405c899ac2641dfa48134ef119cfd70a7511c76e321bcb2` |
+| `bench/accuracy-repeat-3-linux-x86_64.json` | repeat 3 | 2026-12-29T19:45:52Z | 2026-12-29T19:46:37Z | 45.17 | `1.97 2.23 1.20 2/4647 10275` | `1.54 2.07 1.19 4/4663 11384` | 624,194 | 122,082,188 | 136 | 760,542 | `95702d5c6f57ee4d60cd0c7becbf742ffa6c2c6f798de97f6793e9ae51e7d660` |
+
+Accuracy artifacts record `MemTotal` 195,455,324 kB and `SwapTotal` 8,388,604 kB
+and do not change host memory or swap state. The canonical accuracy artifact
+records `host_baseline_status.repo_head_commit_at_run_time`
+`015a1f540316361b972cef0a5693868ef4b13a51` and branch
+`increment-20-f7-integration`; all three accuracy artifacts record
+`repo_worktree_clean_at_run_time: true`.
+
+#### Sleep reported wall means across runs
+
+R1, R2, and R3 are the `reported_wall_mean` values in seconds. Signed-error
+signs are listed in run order canonical, repeat 2, repeat 3, computed against
+each run's recorded true-value mean; `repeat` means all three signs match and
+`no repeat` means at least one repeat differs from the canonical sign.
+
+| Case | Tool | Reported mean R1, R2, R3 (s) | Cross-run mean ± SD (s) | Range (s) | Signed error vs `end_to_end_true` R1, R2, R3 | Signed error vs `sleep_only_true` R1, R2, R3 |
+| --- | --- | ---: | ---: | ---: | --- | --- |
+| direct 0.01 | candidate | 0.010762225, 0.010688504, 0.010699748 | 0.010716826 ± 3.9717e-05 | 7.3721e-05 | +,+,+ (repeat) | +,+,+ (repeat) |
+| direct 0.01 | reference | 0.010443591, 0.010403603, 0.010471464 | 0.010439553 ± 3.4110e-05 | 6.7861e-05 | +,+,+ (repeat) | +,+,+ (repeat) |
+| direct 0.05 | candidate | 0.050519620, 0.050527824, 0.050508801 | 0.050518748 ± 9.5415e-06 | 1.9023e-05 | -,+,- (no repeat) | +,+,+ (repeat) |
+| direct 0.05 | reference | 0.050533738, 0.050477534, 0.050523077 | 0.050511450 ± 2.9852e-05 | 5.6204e-05 | -,+,- (no repeat) | +,+,+ (repeat) |
+| direct 0.25 | candidate | 0.250737107, 0.250540848, 0.250515274 | 0.250597743 ± 1.2137e-04 | 2.2183e-04 | -,+,- (no repeat) | +,+,+ (repeat) |
+| direct 0.25 | reference | 0.250519430, 0.250530705, 0.250556858 | 0.250535664 ± 1.9200e-05 | 3.7427e-05 | -,+,- (no repeat) | +,+,+ (repeat) |
+| shell 0.05 | candidate | 0.050502774, 0.050447549, 0.050535291 | 0.050495205 ± 4.4358e-05 | 8.7742e-05 | -,+,- (no repeat) | +,+,+ (repeat) |
+| shell 0.05 | reference | 0.050560235, 0.050400110, 0.050519611 | 0.050493319 ± 8.3237e-05 | 1.6012e-04 | -,-,- (repeat) | +,+,+ (repeat) |
+
+Against `sleep_only_true`, all eight sleep case and tool rows have a positive
+signed error in all three runs. Against `end_to_end_true`, the sign repeats for
+direct 0.01 candidate and reference (positive in all three runs) and shell 0.05
+reference (negative in all three runs), and it does not repeat for direct 0.05
+candidate and reference, direct 0.25 candidate and reference, and shell 0.05
+candidate (all -,+,- with the canonical run negative, repeat 2 positive, and
+repeat 3 negative).
+
+#### Sleep true-value summaries across runs
+
+| Nominal s | Definition | Mean R1, R2, R3 (s) | Cross-run mean ± SD (s) | Range (s) |
+| ---: | --- | ---: | ---: | ---: |
+| 0.01 | `end_to_end_true` | 0.010342051, 0.010397034, 0.010377544 | 0.010372210 ± 2.7877e-05 | 5.4983e-05 |
+| 0.01 | `sleep_only_true` | 0.010054044, 0.010061632, 0.010062088 | 0.010059254 ± 4.5180e-06 | 8.0433e-06 |
+| 0.05 | `end_to_end_true` | 0.051004817, 0.050433955, 0.050570619 | 0.050669797 ± 2.9807e-04 | 5.7086e-04 |
+| 0.05 | `sleep_only_true` | 0.050215318, 0.050054700, 0.050052645 | 0.050107555 ± 9.3332e-05 | 1.6267e-04 |
+| 0.25 | `end_to_end_true` | 0.251088878, 0.250449160, 0.250582139 | 0.250706726 ± 3.3757e-04 | 6.3972e-04 |
+| 0.25 | `sleep_only_true` | 0.250071142, 0.250059008, 0.250056841 | 0.250062330 ± 7.7074e-06 | 1.4301e-05 |
+
+#### CPU-burn reported means across runs
+
+| Metric | Tool | Reported mean R1, R2, R3 (s) | Cross-run mean ± SD (s) | Range (s) | Signed error vs true R1, R2, R3 |
+| --- | --- | ---: | ---: | ---: | --- |
+| user CPU | candidate | 0.182444267, 0.183606467, 0.182230000 | 0.182760244 ± 7.4064e-04 | 1.3765e-03 | +,+,+ (repeat) |
+| total CPU | candidate | 0.200317200, 0.200372533, 0.200341933 | 0.200343889 ± 2.7718e-05 | 5.5333e-05 | +,+,+ (repeat) |
+| user CPU | reference | 0.179810533, 0.181027067, 0.180014400 | 0.180284000 ± 6.5154e-04 | 1.2165e-03 | +,+,+ (repeat) |
+| total CPU | reference | 0.200268667, 0.200374000, 0.200358133 | 0.200333600 ± 5.6791e-05 | 1.0533e-04 | +,+,+ (repeat) |
+
+All four CPU-burn rows have a positive signed error relative to the run's true
+mean in all three runs. Total CPU cross-run standard deviation is smaller than
+user CPU cross-run standard deviation for both tools.
+
+#### Allocation peak RSS and excess across runs
+
+Raw peak is `reported_peak_rss_mean_bytes`; excess is the paired `excess` mean
+(raw peak minus paired `alloc 0` baseline). Signed error compares excess with
+the recorded allocation size N (8,388,608 B or 33,554,432 B).
+
+| Tool | Size | Raw peak mean R1, R2, R3 (B) | Raw cross-run mean ± SD (B) | Raw range (B) | Excess mean R1, R2, R3 (B) | Excess cross-run mean ± SD (B) | Excess range (B) | Excess signed error vs N R1, R2, R3 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| candidate | `alloc_0` | 2,932,736.0, 2,969,600.0, 2,965,504.0 | 2,955,946.7 ± 20,205.1 | 36,864.0 | n/a | n/a | n/a | n/a |
+| candidate | `alloc_8MiB` | 10,483,029.3, 10,479,206.4, 10,478,660.3 | 10,480,298.7 ± 2,380.5 | 4,369.1 | 7,550,293.3, 7,509,606.4, 7,513,156.3 | 7,524,352.0 ± 22,535.9 | 40,686.9 | -,-,- (repeat) |
+| candidate | `alloc_32MiB` | 35,593,420.8, 35,581,952.0, 35,613,081.6 | 35,596,151.5 ± 15,743.4 | 31,129.6 | 32,660,684.8, 32,612,352.0, 32,647,577.6 | 32,640,204.8 ± 24,995.7 | 48,332.8 | -,-,- (repeat) |
+| reference | `alloc_0` | 3,616,768.0, 3,609,941.3, 3,582,634.7 | 3,603,114.7 ± 18,061.7 | 34,133.3 | n/a | n/a | n/a | n/a |
+| reference | `alloc_8MiB` | 10,495,044.3, 10,488,490.7, 10,465,826.1 | 10,483,120.4 ± 15,331.5 | 29,218.1 | 6,878,276.3, 6,878,549.3, 6,883,191.5 | 6,880,005.7 ± 2,762.3 | 4,915.2 | -,-,- (repeat) |
+| reference | `alloc_32MiB` | 35,628,100.3, 35,617,723.7, 35,638,203.7 | 35,628,009.2 ± 10,240.3 | 20,480.0 | 32,011,332.3, 32,007,782.4, 32,055,569.1 | 32,024,894.6 ± 26,624.1 | 47,786.7 | -,-,- (repeat) |
+
+Excess understates N in all three runs for both tools and both allocation
+sizes, consistent with the recorded `excess.instrument_note`. The `alloc 0`
+baseline raw peak varies across runs by 36,864.0 B for candidate and 34,133.3 B
+for reference; the 8 MiB and 32 MiB candidate excess cross-run standard
+deviations are 22,535.9 B and 24,995.7 B, and the reference excess cross-run
+standard deviations are 2,762.3 B and 26,624.1 B.
+
+Breadth and instrument limits retained: the three runs cover one shared Linux
+x86_64 host with n = 3 full-run means, so they cannot bound behavior on another
+host, another load state, macOS, or Windows. Scoreboard wall time includes
+Python spawn and wait overhead and tool startup; perf counters cover the parent
+tool process in user space only; GNU time peak RSS has the inherited-parent
+floor; valgrind lackey syscall counts are static counts with translation and
+cost distortion. Accuracy true values inherit the recorded definitions and
+limits: external sleep brackets include spawn, exec, loader, exit, and wait;
+`sleep_only_true` includes timer slack, overshoot, and wakeup delay; CPU-burn
+truth and tool-reported CPU both derive from kernel CPU accounting and apply no
+CPU affinity or frequency control; allocation excess includes code, libraries,
+stack, heap metadata, page tables, and inherited-parent floor differences.
+`scaling_cur_freq` varied between 624,194 kHz and 5,310,084 kHz across the six
+runs, load averages varied across runs, and swap free memory was 132 to 1,432
+kB during accuracy runs; no CPU frequency, affinity, cache state, swap state,
+or `perf_event_paranoid` value was changed. The recorded host load, frequency,
+and memory state are conditions, not controlled factors.
+
+Falsifier: a further full run on the same binaries and host that records
+candidate parent instructions at or above reference on any workload would
+refute parent-instruction sign consistency under these conditions. The
+recorded `export_asciidoc` wall sign flip already refutes a claim that candidate
+wall is below reference on all ten workloads in every full run; the canonical
+artifact and the other nine workloads retain their recorded signs. Any accuracy
+run whose signed-error direction differs from the recorded three-run pattern
+would narrow the stated sign repeatability.
