@@ -6025,7 +6025,7 @@ matrix and run the differential probes. F4 (permission-denied hardware-counter
 collection), F10 (`STATE.md` Decisions and Open-findings ledger
 reconciliation), F19 (bench-helper duplication and consolidation deferral),
 and F20 (residual unported Unicode display-width sequence rules) are open. F19
-has partial progress from phase 1 increments 2a, 2b, 2c, 2d, and 2e: 25 of 38
+has partial progress from phase 1 increments 2a, 2b, 2c, 2d, 2e, and 2f: 28 of 38
 helper names migrated to `bench/bench_common.py` (`utc_now`, `sha256_file`,
 `parse_stripped_state`, `locale_snapshot`, `build_effective_environment`,
 `order_for_index`, `order_name`, `parse_elapsed`, `parse_perf_stderr`,
@@ -6033,11 +6033,17 @@ helper names migrated to `bench/bench_common.py` (`utc_now`, `sha256_file`,
 `summarize_metrics`, `record_failure`, `version_record`, `read_cpu_frequency`,
 `read_cpu_model`, `read_loadavg`, `read_total_memory`,
 `read_perf_event_paranoid`, `read_self_status_memory`, `describe_binary`,
-`collect_locale_record`, `collect_candidate_provenance`) with 13 remaining, and
-the R2 gate allows only the explicit `bench_common` local module; increment 2e
-preserved per-script `describe_binary` field sets and dynamic-module wrappers,
-locale call, newline, and rationale variants, candidate provenance key sets,
-and perf and memory reader behavior; F19 remains open. F1,
+`collect_locale_record`, `collect_candidate_provenance`,
+`collect_reference_provenance`, `collect_host`, `collect_toolchain`) with 10
+remaining, and the R2 gate allows only the explicit `bench_common` local
+module; increment 2e preserved per-script `describe_binary` field sets and
+dynamic-module wrappers, locale call, newline, and rationale variants,
+candidate provenance key sets, and perf and memory reader behavior; increment
+2f preserved three reference-provenance shapes, five host shapes with exact
+key sets, tool-path subsets, loadavg field naming, and accuracy local
+callbacks and timeout, five toolchain shapes with command order, `version_record`
+convention, Python fields, and accuracy clock ticks, and baseline dynamic
+module attributes; F19 remains open. F1,
 F2, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16, F17, and F18 are closed
 with recorded evidence; F5 is closed by the 2026-12-29 architect decision that
 Windows support is out of scope, with the platform exception removed from
@@ -6120,8 +6126,10 @@ host-baseline check fix and the refreshed accuracy run at clean commit
 commit `2de9b9c854732d55a855a0bc980ed61c9723044d`, reviewed commit
 `90ca205dff9e76abcc2ab0743c88252f16c85e43`), and the PR #68 row (merge
 commit `b18a2659509780f2cd9a85b06f93565f937ed710`, reviewed commit
-`a97038a83d43261f0853a7d83c2ef137ad304a67`; `STATE.md` sha256
-`0061950aaf871281947583d172696d930bd9626500871dc730d832293eb78cb6`). It
+`a97038a83d43261f0853a7d83c2ef137ad304a67`), and the PR #69 row (merge
+commit `6eda62e157cf023f0a6dabb04eaf08849a817a22`, reviewed commit
+`260fa059dbdf5ae48506abd82034b71e6d63985a`; `STATE.md` sha256
+`45ba27f54e79f8c45a56020f28a1183f8a3956490f0c67a44542a2826fb67b66`). It
 still records `Decisions: None` and `Open findings: None`. The pending ledger
 entries are the settled decisions and explicit compatibility exceptions
 recorded in this plan, the deferred finding F3 with its restore condition, the
@@ -6129,7 +6137,7 @@ open findings F4, F10, F19, and F20, and the closed findings F1, F2, F5, F6, F7,
 F8, F9, F11, F12, F13, F14, F15, F16, F17, and F18 with their recorded
 evidence. `STATE.md` is not edited by this documentation update, and F10 tracks
 this gap; the merge and ledger state was re-checked by reading `STATE.md`
-read-only in phase 1 increment 2e.
+read-only in phase 1 increment 2f.
 
 Final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json` (sha256
 `3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`) records the
@@ -8143,3 +8151,61 @@ pointer updated to the PR #64 through PR #68 rows, merge
 `Decisions: None`, and `Open findings: None`; F20 is unchanged. Equivalence
 commands, variant results, and gate evidence are in
 [docs/measurement.md](measurement.md#phase-1-increment-2e-record-provenance-and-metadata-helpers-moved-to-bench_common).
+
+## Phase 1 increment 2f record: host, toolchain, and reference-provenance helpers moved to bench_common
+
+This increment ran on branch `phase-1-increment-2f-bench-helpers` from `main`
+at `8d9684ab90ba74c4f71af02d4c6a154c19df2b4e`. Changed files:
+`bench/bench_common.py`, the five editable bench scripts (`accuracy`,
+`baseline`, `scoreboard`, `shell-cpu-separation`, `tool-overhead`),
+`docs/FINDINGS.md`, `docs/measurement.md`, and this record. Three helper names
+moved to `bench/bench_common.py`: `collect_reference_provenance`,
+`collect_host`, and `collect_toolchain`, bringing F19 progress to 28 of 38
+helper names migrated with 10 remaining and 26 duplicate helper occurrences
+left. Script bindings use `functools.partial` with each script's
+`run_command`, `version_record`, `GNU_TIME_PATH`, and accuracy's local
+`read_memory_state` and `read_text_file` callbacks; baseline keeps
+`collect_host` and `collect_toolchain` zero-argument module attributes for the
+adopted-build and build-variants dynamic callers. `collect_reference_provenance`
+keeps three shapes: baseline and tool-overhead with 15 keys including
+`cargo_toml_release_profile_lines`, scoreboard with 17 keys including git
+status and clean fields and `stripped_matches_expected`, and shell-cpu with 15
+keys including `stripped_matches_expected`. `collect_host` keeps five shapes
+with exact key sets and tool-path subsets: accuracy 21 keys with local
+`read_memory_state` and `read_text_file` callbacks, `transparent_hugepage`,
+`command_lines`, and `timeout=15.0` uname call; baseline 15 keys; scoreboard
+18 keys; shell-cpu 15 keys (the pre-existing and enumerated key set; the
+charter prose count of 16 did not match the code); and tool-overhead 17 keys.
+`collect_toolchain` keeps five shapes with exact command order, baseline's
+two-argument `version_record(name, argv)` convention versus one-argument calls
+elsewhere, the Python block fields, and accuracy's `clock_ticks_per_second`.
+An AST scan finds 0 top-level definitions of the three moved names in the five
+editable scripts, the expected `bench_common` bindings, 10 remaining helper
+names with 26 occurrences, and only `main`, `parse_args`, and those 10 names
+repeated across the scripts. Old-versus-new equivalence matched on the pinned
+reference for all four reference-provenance bindings and controlled fixtures;
+host dictionaries matched structurally for volatile readings with exact key
+orders and tool subsets; toolchain dictionaries matched exactly for all five
+scripts with spy checks of command order and callback conventions; baseline
+dynamic attributes were exercised through both wrapper `load_baseline_module`
+paths. `--help` stdout, stderr, and exit 0 matched the `8d9684ab` baseline for
+all seven scripts, with adopted-build differing only by archive-root path
+wrapping while the file is unchanged; representative `parse_args` namespaces
+matched for the five editable scripts. R2 scans exited 0 with 18 files, 208
+imports: 201 stdlib, 7 local and 8 files, 130 imports: 123 stdlib, 7 local.
+All 19 `bench/*.json` files, both binaries, and `STATE.md` sha256
+`45ba27f54e79f8c45a56020f28a1183f8a3956490f0c67a44542a2826fb67b66` are
+unchanged, and no measurement workload reran. Baseline `make clean && make
+build && make test` exited 0 in 72.78 s; the post-edit run after documentation
+edits exited 0 in 78.29 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact, and
+`python3 test/verify_documentation.py ./bin/hyperfart`, `python3
+test/test_probe_definitions.py`, and `git diff --check` exited 0. F19 remains open
+with 28 of 38 helper names migrated and 10 remaining; F10 remains open with
+the read-only `STATE.md` pointer updated to the PR #64 through PR #69 rows,
+merge `6eda62e157cf023f0a6dabb04eaf08849a817a22` (reviewed
+`260fa059dbdf5ae48506abd82034b71e6d63985a`), sha256
+`45ba27f54e79f8c45a56020f28a1183f8a3956490f0c67a44542a2826fb67b66`,
+`Decisions: None`, and `Open findings: None`; F20 is unchanged. Equivalence
+commands, variant results, and gate evidence are in
+[docs/measurement.md](measurement.md#phase-1-increment-2f-record-host-toolchain-and-reference-provenance-helpers-moved-to-bench_common).

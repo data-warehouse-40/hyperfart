@@ -34,7 +34,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import platform
 import re
 import shlex
 import shutil
@@ -49,15 +48,11 @@ from functools import partial
 from pathlib import Path
 from bench_common import (
     build_effective_environment,
+    collect_host_accuracy,
     collect_locale_record_accuracy,
+    collect_toolchain_accuracy,
     describe_binary_accuracy,
-    parse_os_release,
-    read_cpu_frequency,
-    read_cpu_model,
     read_loadavg,
-    read_perf_event_paranoid,
-    read_self_status_memory,
-    read_total_memory,
     record_failure_accuracy as record_failure,
     sha256_file,
     summarize_accuracy as summarize,
@@ -199,71 +194,12 @@ def read_text_file(path: str) -> dict | None:
     return {"path": path, "raw": raw}
 
 
-def collect_host() -> dict:
-    uname_result = run_command(["uname", "-srmo"], timeout=15.0)
-    return {
-        "captured_utc": utc_now(),
-        "uname_srmo": (uname_result.get("stdout", "").strip() or None),
-        "kernel_release": platform.release(),
-        "machine": platform.machine(),
-        "hostname": platform.node(),
-        "platform": platform.platform(),
-        "libc_version": list(platform.libc_ver()),
-        "os_release": parse_os_release(),
-        "cpu_model": read_cpu_model(),
-        "logical_cpu_count": os.cpu_count(),
-        "cpu_frequency": read_cpu_frequency(),
-        "total_memory": read_total_memory(),
-        "memory_state": read_memory_state(),
-        "perf_event_paranoid": read_perf_event_paranoid(),
-        "measurement_process_memory": read_self_status_memory(),
-        "path_environment": os.environ.get("PATH"),
-        "resolved_tool_paths": {
-            "gcc": shutil.which("gcc"),
-            "python3": shutil.which("python3"),
-            "true": shutil.which("true"),
-            "sleep": shutil.which("sleep"),
-            "sh": shutil.which("sh"),
-            "time": shutil.which("time"),
-            "file": shutil.which("file"),
-            "git": shutil.which("git"),
-        },
-        "transparent_hugepage": {
-            "enabled": read_text_file(
-                "/sys/kernel/mm/transparent_hugepage/enabled"
-            ),
-            "defrag": read_text_file(
-                "/sys/kernel/mm/transparent_hugepage/defrag"
-            ),
-        },
-        "loadavg_before_run": read_loadavg(),
-        "loadavg_after_run": None,
-        "command_lines": [],
-    }
-
-
-def collect_toolchain() -> dict:
-    commands = {
-        "gfortran": ["gfortran", "--version"],
-        "gcc": ["gcc", "--version"],
-        "make": ["make", "--version"],
-        "file": ["file", "--version"],
-        "gnu_time": [GNU_TIME_PATH, "--version"],
-    }
-    return {
-        "versions": {
-            name: version_record(argv) for name, argv in commands.items()
-        },
-        "python": {
-            "version": platform.python_version(),
-            "implementation": platform.python_implementation(),
-            "full_version": sys.version,
-            "executable": sys.executable,
-        },
-        "clock_ticks_per_second": os.sysconf("SC_CLK_TCK")
-        if hasattr(os, "sysconf")
-        else None,
-    }
+collect_host = partial(
+    collect_host_accuracy, run_command, read_memory_state, read_text_file
+)
+collect_toolchain = partial(
+    collect_toolchain_accuracy, version_record, GNU_TIME_PATH
+)
 
 
 def run_bounded(

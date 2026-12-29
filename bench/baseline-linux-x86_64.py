@@ -36,7 +36,6 @@ import csv
 import hashlib
 import json
 import os
-import platform
 import re
 import shlex
 import shutil
@@ -49,17 +48,13 @@ import time
 from functools import partial
 from pathlib import Path
 from bench_common import (
+    collect_host_baseline,
+    collect_reference_provenance_baseline,
+    collect_toolchain_baseline,
     describe_binary_baseline,
     order_for_index,
     order_name,
-    parse_os_release,
-    parse_stripped_state,
-    read_cpu_frequency,
-    read_cpu_model,
     read_loadavg,
-    read_perf_event_paranoid,
-    read_self_status_memory,
-    read_total_memory,
     summarize_baseline as summarize,
     utc_now,
     version_record_baseline,
@@ -165,52 +160,13 @@ def run_command(argv: list[str], timeout: float = 15.0) -> dict:
 
 version_record = partial(version_record_baseline, run_command)
 describe_binary = partial(describe_binary_baseline, run_command, version_record)
-
-
-def collect_host() -> dict:
-    uname_result = run_command(["uname", "-srmo"])
-    uname_output = uname_result.get("stdout", "").strip()
-    return {
-        "captured_utc": utc_now(),
-        "uname_srmo": uname_output or None,
-        "loadavg_at_capture": read_loadavg(),
-        "measurement_process_memory": read_self_status_memory(),
-        "platform": platform.platform(),
-        "libc_version": list(platform.libc_ver()),
-        "os_release": parse_os_release(),
-        "cpu_model": read_cpu_model(),
-        "logical_cpu_count": os.cpu_count(),
-        "cpu_frequency": read_cpu_frequency(),
-        "total_memory": read_total_memory(),
-        "perf_event_paranoid": read_perf_event_paranoid(),
-        "path_environment": os.environ.get("PATH"),
-        "resolved_tool_paths": {
-            "true": shutil.which("true"),
-            "sleep": shutil.which("sleep"),
-            "sh": shutil.which("sh"),
-        },
-        "hostname": platform.node(),
-    }
-
-
-def collect_toolchain() -> dict:
-    commands = {
-        "gfortran": ["gfortran", "--version"],
-        "gcc": ["gcc", "--version"],
-        "make": ["make", "--version"],
-        "strip": ["strip", "--version"],
-        "file": ["file", "--version"],
-    }
-    versions = {name: version_record(name, argv) for name, argv in commands.items()}
-    return {
-        "versions": versions,
-        "python": {
-            "version": platform.python_version(),
-            "implementation": platform.python_implementation(),
-            "full_version": sys.version,
-            "executable": sys.executable,
-        },
-    }
+collect_host = partial(collect_host_baseline, run_command)
+collect_toolchain = partial(collect_toolchain_baseline, version_record)
+collect_reference_provenance = partial(
+    collect_reference_provenance_baseline,
+    run_command_fn=run_command,
+    expected_reference_version=REFERENCE_VERSION,
+)
 
 
 def collect_build_records(args: argparse.Namespace) -> dict:
@@ -263,53 +219,6 @@ def collect_build_records(args: argparse.Namespace) -> dict:
             "$(FFLAGS)", fflags
         )
     return record
-
-
-def collect_reference_provenance(args: argparse.Namespace, reference: dict) -> dict:
-    reference_parents = Path(args.reference).resolve().parents
-    source_dir = reference_parents[2] if len(reference_parents) > 2 else reference_parents[-1]
-    source_commit = None
-    git_available = (source_dir / ".git").exists()
-    if git_available:
-        git_result = run_command(["git", "-C", str(source_dir), "rev-parse", "HEAD"])
-        if git_result.get("exit_code") == 0:
-            source_commit = git_result.get("stdout", "").strip()
-    cargo_profile = None
-    cargo_toml = source_dir / "Cargo.toml"
-    if cargo_toml.is_file():
-        profile_lines = []
-        in_release = False
-        try:
-            for line in cargo_toml.read_text(encoding="utf-8").splitlines():
-                stripped = line.strip()
-                if stripped.startswith("[") and stripped.endswith("]"):
-                    in_release = stripped == "[profile.release]"
-                    continue
-                if in_release and stripped and not stripped.startswith("#"):
-                    profile_lines.append(stripped)
-        except OSError:
-            profile_lines = []
-        cargo_profile = profile_lines
-    version_matches = reference.get("version_output") == REFERENCE_VERSION
-    return {
-        "reference_path": reference.get("resolved_path"),
-        "reference_version": reference.get("version_output"),
-        "expected_version": REFERENCE_VERSION,
-        "version_matches_expected": version_matches,
-        "pin": args.reference_pin,
-        "source_checkout": str(source_dir) if git_available or cargo_toml.is_file() else None,
-        "source_commit": source_commit,
-        "source_commit_matches_pin": (
-            source_commit == args.reference_pin if source_commit is not None else None
-        ),
-        "build_command": args.reference_build_command,
-        "rust_toolchain": args.reference_toolchain,
-        "cargo_toml_release_profile_lines": cargo_profile,
-        "expected_size_bytes": args.expected_reference_size,
-        "expected_sha256": args.expected_reference_sha256,
-        "size_matches_expected": reference.get("size_bytes") == args.expected_reference_size,
-        "sha256_matches_expected": reference.get("sha256") == args.expected_reference_sha256,
-    }
 
 
 def instrument_description(args: argparse.Namespace) -> dict:

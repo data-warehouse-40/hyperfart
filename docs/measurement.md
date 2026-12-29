@@ -7060,3 +7060,143 @@ the PR #64 through PR #68 rows, merge
 `a97038a83d43261f0853a7d83c2ef137ad304a67`), sha256
 `0061950aaf871281947583d172696d930bd9626500871dc730d832293eb78cb6`,
 `Decisions: None`, and `Open findings: None`; F20 is unchanged.
+
+## Phase 1 increment 2f record: host, toolchain, and reference-provenance helpers moved to bench_common
+
+This increment ran on branch `phase-1-increment-2f-bench-helpers` from `main`
+at `8d9684ab90ba74c4f71af02d4c6a154c19df2b4e`. Changed files:
+`bench/bench_common.py`, the five editable bench scripts (`accuracy`,
+`baseline`, `scoreboard`, `shell-cpu-separation`, `tool-overhead`),
+`docs/FINDINGS.md`, `docs/measurement.md`, and `docs/hyperfine-parity-plan.md`.
+No product source, test, workflow, artifact, binary, `STATE.md`, `bench/*.json`,
+or R2 gate change. Three helper names moved to `bench/bench_common.py`:
+`collect_reference_provenance`, `collect_host`, and `collect_toolchain`;
+progress is 28 of 38 helper names migrated and 10 remaining, with 26 duplicate
+helper occurrences left in the seven scripts. The five editable scripts bind
+the shared helpers through `functools.partial` with each script's
+`run_command`, `version_record`, `GNU_TIME_PATH`, and accuracy's local
+`read_memory_state` and `read_text_file` callbacks; no local `FunctionDef` or
+`ClassDef` wrappers with the moved names remain, and `main` and `parse_args`
+stay local. Baseline keeps zero-argument `collect_host` and `collect_toolchain`
+module attributes for the adopted-build and build-variants dynamic callers. An
+AST scan of the seven scripts finds 0 top-level definitions of the three moved
+names, the expected `bench_common` bindings, 10 remaining helper names with 26
+occurrences, and only `main`, `parse_args`, and those 10 names repeated across
+scripts. Unused standard-library and `bench_common` imports left behind by the
+removed definitions were pruned in the five editable scripts; no still-used
+import was removed.
+
+Variant preservation: `collect_reference_provenance` keeps three shapes.
+Baseline and tool-overhead (15 keys) include `cargo_toml_release_profile_lines`
+from the source checkout `Cargo.toml` `[profile.release]` section, set
+`source_checkout` when `.git` or `Cargo.toml` exists, and omit status, clean,
+and stripped fields. Scoreboard (17 keys) omits the cargo profile field, adds
+`source_checkout_status_porcelain`, `source_checkout_clean`, and
+`stripped_matches_expected`, runs both `git rev-parse HEAD` and `git status
+--porcelain` when `.git` exists, and sets `source_checkout` only when `.git`
+exists. Shell-cpu (15 keys) omits the cargo profile and status/clean fields and
+includes `stripped_matches_expected`; `source_checkout` is set only when
+`.git` exists. All four occurrences use the same `parents[2]` fallback and pass
+the script's `run_command`. `collect_host` keeps five shapes with exact key
+sets and tool-path subsets: accuracy (21 keys) includes `memory_state` from its
+local `read_memory_state`, `transparent_hugepage` from local `read_text_file`,
+`command_lines`, and `loadavg_after_run: None`, calls `run_command(["uname",
+"-srmo"], timeout=15.0)`, and resolves `gcc`, `python3`, `true`, `sleep`, `sh`,
+`time`, `file`, and `git`; baseline (15 keys) has `loadavg_at_capture`,
+`measurement_process_memory`, `cpu_frequency`, and tool paths `true`, `sleep`,
+`sh`; scoreboard (18 keys) adds `kernel_release`, `machine`, `hostname`,
+`loadavg_before_run`, `loadavg_after_run: None`, and tool paths `true`,
+`sleep`, `sh`, `valgrind`, `perf`, `time`; shell-cpu (15 keys) has
+`kernel_release`, `machine`, `loadavg_at_capture`, `hostname`, no
+`measurement_process_memory`, no `cpu_frequency`, no before/after loadavg
+fields, and tool paths `perf`, `true`, `sleep`, `sh` (the pre-existing and
+enumerated key set is 15; the charter prose count of 16 did not match the
+code); tool-overhead (17 keys) has `kernel_release`, `machine`,
+`loadavg_at_capture`, `measurement_process_memory`, `cpu_frequency`,
+`hostname`, and tool paths `time`, `true`, `sleep`, `sh`. Accuracy keeps its
+local `read_memory_state` and `read_text_file` definitions and passes them as
+callbacks; the other four call `run_command(["uname", "-srmo"])` without a
+timeout keyword. `collect_toolchain` keeps five shapes with exact command order
+and command lists: accuracy `gfortran`, `gcc`, `make`, `file`, `gnu_time` (with
+`GNU_TIME_PATH`) with one-argument `version_record(argv)` and
+`clock_ticks_per_second` from `os.sysconf("SC_CLK_TCK")` when available;
+baseline `gfortran`, `gcc`, `make`, `strip`, `file` with two-argument
+`version_record(name, argv)` and no clock ticks; scoreboard `gfortran`, `gcc`,
+`make`, `file`, `valgrind`, `perf`, `gnu_time` with one-argument calls;
+shell-cpu `gfortran`, `gcc`, `make`, `strip`, `file`, `locale` with one-argument
+calls; tool-overhead `gfortran`, `gcc`, `make`, `strip`, `file` with
+one-argument calls. All variants keep the exact `versions` and `python` block
+fields.
+
+Equivalence: old-versus-new snapshots came from a temporary copy of `main` at
+`8d9684ab` under `/tmp`. `collect_reference_provenance` old-versus-new result
+dictionaries matched exactly on
+`/tmp/hf-ref-impl/target/release/hyperfine` for all four bindings (15, 15, 17,
+and 15 keys), including git commit, clean git status, cargo profile lines, pin
+matching, size and sha256 checks, and stripped checks, and matched on synthetic
+fixtures covering a cargo-only checkout, a checkout with neither `.git` nor
+`Cargo.toml`, a clean git checkout, and a dirty git checkout. `collect_host`
+old-versus-new dictionaries matched in key order, key sets, value types,
+tool-path subsets, and invariant values on this host for all five scripts;
+volatile `captured_utc`, loadavg, cpufreq, total-memory, and process-memory
+values were compared structurally, and accuracy's `memory_state`,
+`transparent_hugepage`, `command_lines`, and `loadavg_after_run` behavior and
+the other script-specific omissions were confirmed. Spy checks confirmed
+`run_command(["uname", "-srmo"], timeout=15.0)` for accuracy and no timeout
+keyword for the other four variants, and confirmed the script partials bind
+the script-local callbacks. `collect_toolchain` old-versus-new dictionaries
+matched exactly on this host for all five scripts, including versions output,
+command order, Python block fields, and clock-ticks presence for accuracy and
+absence for the others; spy checks confirmed command lists, accuracy and
+scoreboard `GNU_TIME_PATH` values, baseline's two-argument
+`version_record(name, argv)` calls, and one-argument calls for accuracy,
+scoreboard, shell-cpu, and tool-overhead. Baseline `collect_host` and
+`collect_toolchain` zero-argument attributes were exercised directly and
+through both adopted-build and build-variants `load_baseline_module` paths,
+matching the direct baseline old/new comparison. `--help` stdout, stderr, and
+exit 0 matched the `8d9684ab` baseline for all six scripts without archive-root
+path defaults and for the five editable scripts byte-for-byte; the unchanged
+adopted-build script differed only in wrapping of its repository-root default
+output path (matching after normalizing the archive root and whitespace), and
+representative `parse_args` namespaces matched the baseline for all five
+editable scripts. R2 scans exited 0: default `passed: python standard-library
+import gate (18 files, 208 imports: 201 stdlib, 7 local)` and bench `passed:
+python standard-library import gate (8 files, 130 imports: 123 stdlib, 7
+local)`.
+
+Artifact and ledger hashes are unchanged from the `8d9684ab` baseline: all 19
+`bench/*.json` files, `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`bin/hyperfart-plot` 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`,
+scoreboard `264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`,
+accuracy `b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`,
+differential `a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`,
+performance profile
+`4ddd211375df70476cdf813aeccc1654420afd92ee9212c9baf5842ef64dabfd`, and
+`STATE.md` sha256
+`45ba27f54e79f8c45a56020f28a1183f8a3956490f0c67a44542a2826fb67b66`.
+`STATE.md` records the PR #64 through PR #69 rows (PR #69 merge
+`6eda62e157cf023f0a6dabb04eaf08849a817a22`, reviewed
+`260fa059dbdf5ae48506abd82034b71e6d63985a`), `Decisions: None`, and `Open
+findings: None`. No measurement workload reran.
+
+Gates: baseline `make clean && make build && make test` exited 0 in 72.78 s;
+the post-edit run after the documentation edits exited 0 in 78.29 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact,
+including `passed: leak audit (11 cases)`, PTY, install, plot, R1, R2, the
+318-probe differential (`231 match, 83 diverge, 4 unavailable, 0
+nondeterministic`), and documentation verification;
+`python3 test/verify_documentation.py ./bin/hyperfart` reported 7 files, 114
+links, 93 anchors; 27 help options, 30 documented options, 3 documented
+exceptions; 27 long options, 17 short options, 8 man sections, 3 completions;
+and 318 probes, `python3 test/test_probe_definitions.py` exited 0, and `git
+diff --check` exited 0. Expected CI change is about 0 s; observed post-merge `main`
+CI for PR #69 was 123 s run / 116 s job for merge commit `6eda62e1` and 135 s
+run / 127 s job for ledger commit `8d9684ab`. F19 remains open with 28 of 38
+helper names migrated and 10 remaining; F10 remains open with the read-only
+`STATE.md` pointer updated to the PR #64 through PR #69 rows, merge
+`6eda62e157cf023f0a6dabb04eaf08849a817a22` (reviewed
+`260fa059dbdf5ae48506abd82034b71e6d63985a`), sha256
+`45ba27f54e79f8c45a56020f28a1183f8a3956490f0c67a44542a2826fb67b66`,
+`Decisions: None`, and `Open findings: None`; F20 is unchanged.

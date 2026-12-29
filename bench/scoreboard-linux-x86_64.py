@@ -57,18 +57,14 @@ from pathlib import Path
 from bench_common import (
     build_effective_environment,
     collect_candidate_provenance_scoreboard as collect_candidate_provenance,
+    collect_host_scoreboard,
     collect_locale_record_scoreboard,
+    collect_reference_provenance_scoreboard,
+    collect_toolchain_scoreboard,
     describe_binary_scoreboard,
-    parse_elapsed,
-    parse_os_release,
     parse_perf_stderr,
     parse_time_report_scoreboard as parse_time_report,
-    read_cpu_frequency,
-    read_cpu_model,
     read_loadavg,
-    read_perf_event_paranoid,
-    read_self_status_memory,
-    read_total_memory,
     record_failure_scoreboard as record_failure,
     sha256_file,
     summarize_metrics_scoreboard as summarize_metrics,
@@ -399,61 +395,15 @@ def run_command(
 version_record = partial(version_record_scoreboard, run_command)
 describe_binary = partial(describe_binary_scoreboard, run_command, version_record)
 collect_locale_record = partial(collect_locale_record_scoreboard, run_command)
-
-
-def collect_host() -> dict:
-    uname_result = run_command(["uname", "-srmo"])
-    uname_output = uname_result.get("stdout", "").strip()
-    return {
-        "captured_utc": utc_now(),
-        "uname_srmo": uname_output or None,
-        "kernel_release": platform.release(),
-        "machine": platform.machine(),
-        "hostname": platform.node(),
-        "platform": platform.platform(),
-        "libc_version": list(platform.libc_ver()),
-        "os_release": parse_os_release(),
-        "cpu_model": read_cpu_model(),
-        "logical_cpu_count": os.cpu_count(),
-        "cpu_frequency": read_cpu_frequency(),
-        "total_memory": read_total_memory(),
-        "perf_event_paranoid": read_perf_event_paranoid(),
-        "measurement_process_memory": read_self_status_memory(),
-        "path_environment": os.environ.get("PATH"),
-        "resolved_tool_paths": {
-            "true": shutil.which("true"),
-            "sleep": shutil.which("sleep"),
-            "sh": shutil.which("sh"),
-            "valgrind": shutil.which("valgrind"),
-            "perf": shutil.which("perf"),
-            "time": shutil.which("time"),
-        },
-        "loadavg_before_run": read_loadavg(),
-        "loadavg_after_run": None,
-    }
-
-
-def collect_toolchain() -> dict:
-    commands = {
-        "gfortran": ["gfortran", "--version"],
-        "gcc": ["gcc", "--version"],
-        "make": ["make", "--version"],
-        "file": ["file", "--version"],
-        "valgrind": ["valgrind", "--version"],
-        "perf": ["perf", "--version"],
-        "gnu_time": [GNU_TIME_PATH, "--version"],
-    }
-    return {
-        "versions": {
-            name: version_record(argv) for name, argv in commands.items()
-        },
-        "python": {
-            "version": platform.python_version(),
-            "implementation": platform.python_implementation(),
-            "full_version": sys.version,
-            "executable": sys.executable,
-        },
-    }
+collect_host = partial(collect_host_scoreboard, run_command)
+collect_toolchain = partial(
+    collect_toolchain_scoreboard, version_record, GNU_TIME_PATH
+)
+collect_reference_provenance = partial(
+    collect_reference_provenance_scoreboard,
+    run_command_fn=run_command,
+    expected_reference_version=REFERENCE_VERSION,
+)
 
 
 def materialize_args(workload: dict, export_path: Path | None) -> list[str]:
@@ -719,61 +669,6 @@ def locate_perf() -> dict | None:
         "resolved_path": str(resolved),
         "version": version,
         "version_first_line": version.get("first_line"),
-    }
-
-
-def collect_reference_provenance(args: argparse.Namespace, reference: dict) -> dict:
-    reference_parents = Path(args.reference).resolve().parents
-    source_dir = (
-        reference_parents[2]
-        if len(reference_parents) > 2
-        else reference_parents[-1]
-    )
-    source_commit = None
-    source_status = None
-    git_available = (source_dir / ".git").exists()
-    if git_available:
-        commit_result = run_command(
-            ["git", "-C", str(source_dir), "rev-parse", "HEAD"]
-        )
-        if commit_result.get("exit_code") == 0:
-            source_commit = commit_result.get("stdout", "").strip()
-        status_result = run_command(
-            ["git", "-C", str(source_dir), "status", "--porcelain"]
-        )
-        if status_result.get("exit_code") == 0:
-            source_status = status_result.get("stdout", "").strip()
-    return {
-        "reference_path": reference.get("resolved_path"),
-        "reference_version": reference.get("version_output"),
-        "expected_version": REFERENCE_VERSION,
-        "version_matches_expected": (
-            reference.get("version_output") == REFERENCE_VERSION
-        ),
-        "pin": args.reference_pin,
-        "source_checkout": str(source_dir) if git_available else None,
-        "source_commit": source_commit,
-        "source_commit_matches_pin": (
-            source_commit == args.reference_pin
-            if source_commit is not None
-            else None
-        ),
-        "source_checkout_status_porcelain": source_status,
-        "source_checkout_clean": (
-            source_status == "" if source_status is not None else None
-        ),
-        "build_command": args.reference_build_command,
-        "rust_toolchain": args.reference_toolchain,
-        "expected_size_bytes": args.expected_reference_size,
-        "expected_sha256": args.expected_reference_sha256,
-        "size_matches_expected": (
-            reference.get("size_bytes") == args.expected_reference_size
-        ),
-        "sha256_matches_expected": (
-            reference.get("sha256") == args.expected_reference_sha256
-        ),
-        "stripped_matches_expected": reference.get("stripped_state")
-        == "stripped",
     }
 
 
