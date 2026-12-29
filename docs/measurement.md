@@ -155,12 +155,14 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
 The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`) plus
 `bin/hyperfart-plot` (216,856 bytes, sha256
-`efd0de4221a8b6a3c5f0b97e51ea4a5398c575e562bdbd38a22f442a14abe99b`), totaling
+`38aa3f581db4e7cb665044e7619b2a507c59f39aebc7e84935f317a96f5ebf00`), totaling
 615,272 bytes, 44.25% of the 1,390,536-byte reference binary size; the plot
-binary grew 4,096 bytes from 212,760 and `bin/hyperfart` remains 28.65% of the
-reference (-71.35%). This supersedes the earlier 611,176-byte shipped-set
-measurement in historical increment records and the Phase 2 claims record;
-those records remain historical for their recorded commits.
+binary remains 216,856 bytes, 4,096 bytes above the 212,760-byte
+pre-increment-2 baseline, with an updated sha256 from the Phase 2 increment 3
+result `name` change, and `bin/hyperfart` remains 28.65% of the reference
+(-71.35%). This supersedes the earlier 611,176-byte shipped-set measurement in
+historical increment records and the Phase 2 claims record; those records
+remain historical for their recorded commits.
 
 The historical artifacts `bench/baseline-final-tree-linux-x86_64.json` (commit
 `c4c9f03c94e1cebdd3489ee4344f97a069034d50`, candidate 390,192 bytes sha256
@@ -9767,4 +9769,128 @@ substring `212760`; no `bench/*.json` file contains `hyperfart-plot`, the old
 plot hash `e4dd7c80`, or the old plot size reference. No measurement artifact
 refresh is required or was performed. Expected CI change is test-run overhead
 only with no workflow, Makefile, or dependency change; observed PR CI job time
+is recorded in the PR report.
+
+## Phase 2 increment 3 record: hyperfart-plot result `name` display handling
+
+This increment ran on branch `phase-2-increment-3-plot-result-name` from `main`
+at `8a93719ecb89acf7fbbfa69a2e296f88a707c33b` and changed `src/plot_json.f90`,
+`src/hyperfart_plot.f90`, `test/test_plot.f90`, `test/test_hyperfart_plot.py`,
+`README.md`, `docs/usage.md`, `docs/compatibility.md`, `docs/measurement.md`,
+and `docs/hyperfine-parity-plan.md`. No `src/plot_render.f90`, other `src/**`,
+other `test/**`, `Makefile`, `.github/**`, `doc/**`, `bench/**`, `STATE.md`, or
+`docs/FINDINGS.md` change occurred, and no branch was deleted or merged. The
+pinned reference scripts select labels and comparison matching names with
+`result.get("name", result["command"])` (`scripts/plot_utils.py:46`,
+`plot_histogram.py:80`, `plot_whisker.py:43`, `plot_progression.py:81`,
+`plot_benchmark_comparison.py:51-57`, `advanced_statistics.py:49`,
+`welch_ttest.py:31`).
+
+Baseline verification before edits: `main` head
+`8a93719ecb89acf7fbbfa69a2e296f88a707c33b` with a clean worktree; candidate
+`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`; plot
+binary `bin/hyperfart-plot` 216,856 bytes sha256
+`efd0de4221a8b6a3c5f0b97e51ea4a5398c575e562bdbd38a22f442a14abe99b`; reference
+`/tmp/hf-ref-impl/target/release/hyperfine` 1,390,536 bytes sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, `hyperfine
+2.0.0` at pin `c5161524980522320c7d3425e714cc0965a869a5`; canonical scoreboard
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`, accuracy
+`b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`,
+differential `a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`,
+and current-tree baseline
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`; `STATE.md`
+508 bytes sha256
+`2df732797a40a9fb3533586c6bfdbc28af205fa36130f8163f275f5e7ad532f8`; and
+`docs/FINDINGS.md` sha256
+`f941f1fc934cdb1b8ae060c6ef279c2c05e2303615604df17e5b8e3f166d9ca4`.
+
+Implementation and behavior: `src/plot_json.f90` adds optional result fields
+`has_name` and `name`, parses an optional string `name` member on each result,
+rejects a number, boolean, null, object, or array `name` with
+`result N field 'name' must be a string`, and exports pure
+`result_display_name(result)`, which returns `name` when present and `command`
+when absent. An empty string is preserved as the display name without trimming.
+`src/hyperfart_plot.f90` uses `result_display_name` for terminal summary
+headings, comparison validation and comparison command labels, parametrized
+labels, and the existing `command` fields passed to histogram, progression,
+whisker, comparison, and parametrized renderers; `src/plot_render.f90` is
+unchanged. Comparison matching compares display names, so files with different
+raw commands and equal display names match, while files with equal raw commands
+and different display names exit 1 with `Error:`, empty stdout, and no chart
+file. Terminal chart-only headers still print command indices only, and no CLI
+option, help text, usage synopsis, `doc/` completion, or man page changed.
+
+Pre-change fail evidence with the saved pre-change binary: a named fixture
+printed `Command 1: sleep 0.1` and SVG `Command 1: sleep 0.1` instead of
+`alpha task`; comparison of `named.json` and `named-b.json` (equal names
+`alpha task`/`beta task`, different raw commands) exited 1 with
+`Error: command list mismatch in 'named-b.json': command 1`; a numeric `name`
+exited 0 and was ignored; a `result_display_name` caller failed to compile
+against the old module with `Error: Symbol 'result_display_name' referenced at
+(1) not found in module 'plot_json_mod'`; and the updated Python CLI test
+exited 1 against the pre-change binary at `AssertionError: ('echo "café" \\ path',
+'command-1')`.
+
+Default invariance and post-change behavior: direct `cmp` against the pre-change
+binary confirmed identical unnamed terminal (780 bytes sha256
+`9dacbf7f57502ad36384ebd85d056f634ee1c84ee9315e9d34845eace077cd2f`), histogram
+SVG (3,905 bytes sha256
+`df488106af4261c654121532618f90963538a235324fbb8aa63a3763a74ba369`), and HTML
+(4,017 bytes sha256
+`21e3662aa1bc20ca7c5e428e4fcb40632fa69afc39a66ac156727d627d2306a4`) outputs;
+`--help` bytes were also identical. The Python test pins a fixed unnamed fixture
+(`default-invariance.json`) with those SVG and HTML hashes and terminal 791
+bytes sha256 `34b74e453d182c5a2f8fc641e3e2e0a6856dd30c944d86f3f95a083bbab98726`.
+Named output shows `alpha task` and `beta task` in terminal summary, histogram,
+progression, whisker, comparison, and parametrized labels, while absent and
+empty `name` values fall back to `command` and render as an empty display name;
+a non-string `name` exits 1 with `Error: ...: result 1 field 'name' must be a
+string`, empty stdout, and no SVG or HTML file; display names with XML and
+control characters are escaped and control bytes are replaced by U+FFFD in SVG
+and HTML; repeated named terminal, SVG, and HTML runs are byte-identical.
+
+Gates and after-state: `make clean && make build && make test` exited 0 in 75 s
+with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact,
+including `passed: plot json, statistics, welch, and render tests` (854 `ok:`
+lines), `passed: leak audit (11 cases)`, the PTY progress markers, `passed:
+install target checks`, `passed: hyperfart-plot cli tests` (39 `ok:` lines, 0.216
+s standalone), the runtime dependency gate (2 binaries, 25 product source
+files), the Python standard-library import gates (20 files, 213 imports: 206
+stdlib, 7 local; `bench` 8 files, 124 imports: 117 stdlib, 7 local), and the
+318-probe differential marker. `./bin/test_plot` exited 0 in 0.002 s with 854
+`ok:` lines. `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in
+0.051 s with 7 files, 163 links, 139 anchors and matching option and
+man/completion counts. `python3 test/test_probe_definitions.py` exited 0 in
+0.037 s; `python3 test/test_python_imports.py` exited 0 in 0.136 s;
+`python3 test/test_python_imports.py bench` exited 0 in 0.077 s; `sh
+test/test_install.sh ./bin/hyperfart` exited 0 in 0.035 s; and `git diff
+--check` exited 0.
+
+After the build `bin/hyperfart` remains 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` is 216,856 bytes sha256
+`38aa3f581db4e7cb665044e7619b2a507c59f39aebc7e84935f317a96f5ebf00`; the plot
+size is unchanged from the pre-change 216,856 bytes and the hash changed from
+`efd0de42...`. The whole shipped set is 615,272 bytes, 44.25% of the
+1,390,536-byte reference. `STATE.md` and `docs/FINDINGS.md` remain unchanged at
+their baseline hashes, and all 24 `bench/*.json` hashes are unchanged. `grep -R
+-n -E "hyperfart-plot|38aa3f58|efd0de42|216856|216,856" bench/*.json` returned
+no matches (exit 1), so no measurement artifact refresh was required or
+performed.
+
+Compatibility and findings updates: `docs/compatibility.md` replaces the shared
+result `name` divergence paragraph with the fallback display-name match and
+extension statement, updates the histogram, whisker, progression, comparison,
+parametrized, advanced-statistics, and Welch rows, records 13 match/extension
+items and 21 deliberate documented divergences, and updates the current plot
+hash; `docs/usage.md` documents the optional `name` field, fallback, heading and
+chart-label use, comparison matching, and non-string exit 1 behavior, and removes
+result `name` field handling from the deferred divergence sentence; `README.md`
+updates the plot example, description, and current plot hash. The historical
+phase 2 increment 1 ranking and phase 2 increment 2 records remain unchanged.
+`STATE.md` and `docs/FINDINGS.md` were not edited; F3 remains deferred, F4 and
+F10 remain open, and F21 remains closed. No workflow, Makefile, gate, job, or
+dependency changed; expected CI duration change is small test-run overhead only
+within the observed 108-150 s host variance, and the observed PR CI job duration
 is recorded in the PR report.

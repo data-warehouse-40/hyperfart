@@ -1,7 +1,8 @@
 program hyperfart_plot
   use, intrinsic :: iso_fortran_env, only: real64, output_unit, error_unit
   use, intrinsic :: iso_c_binding, only: c_int
-  use plot_json_mod, only: plot_document_t, parse_export_json, read_text_file
+  use plot_json_mod, only: plot_document_t, parse_export_json, read_text_file, &
+                           result_display_name
   use plot_stats_mod, only: summary_stats_t, welch_result_t, compute_summary, &
                             welch_t_test, cohens_d_effect, &
                             moving_average_width_min, moving_average_width_max, &
@@ -388,8 +389,8 @@ program hyperfart_plot
                 analyses(file_index)%path // "'")
         end if
         do cmd_index = 1, size(analyses(1)%doc%results)
-           if (analyses(file_index)%doc%results(cmd_index)%command /= &
-               analyses(1)%doc%results(cmd_index)%command) then
+           if (result_display_name(analyses(file_index)%doc%results(cmd_index)) /= &
+               result_display_name(analyses(1)%doc%results(cmd_index))) then
               call fail_runtime( &
                    "Error: command list mismatch in '" // &
                    analyses(file_index)%path // "': command " // &
@@ -598,7 +599,7 @@ contains
     allocate(data%paths(data%file_count))
     allocate(data%means(data%command_count, data%file_count))
     do c = 1, data%command_count
-       data%commands(c)%text = analyses(1)%doc%results(c)%command
+       data%commands(c)%text = result_display_name(analyses(1)%doc%results(c))
     end do
     do f = 1, data%file_count
        data%paths(f)%text = analyses(f)%path
@@ -641,7 +642,7 @@ contains
 
     allocate(items(size(analysis%doc%results)))
     do idx = 1, size(analysis%doc%results)
-       items(idx)%command = analysis%doc%results(idx)%command
+       items(idx)%command = result_display_name(analysis%doc%results(idx))
        call fill_progression(analysis%doc%results(idx)%values, items(idx)%prog)
     end do
     svg = render_svg_progression(analysis%doc%metric, items)
@@ -670,13 +671,13 @@ contains
        call stable_median_order(medians, order)
        do idx = 1, size(order)
           items(idx)%command = &
-               analysis%doc%results(order(idx))%command
+               result_display_name(analysis%doc%results(order(idx)))
           call compute_whisker( &
                analysis%doc%results(order(idx))%values, items(idx)%whisk)
        end do
     else
        do idx = 1, size(analysis%doc%results)
-          items(idx)%command = analysis%doc%results(idx)%command
+          items(idx)%command = result_display_name(analysis%doc%results(idx))
           call compute_whisker(analysis%doc%results(idx)%values, &
                                items(idx)%whisk)
        end do
@@ -697,7 +698,7 @@ contains
 
     allocate(items(size(analysis%doc%results)))
     do idx = 1, size(analysis%doc%results)
-       items(idx)%command = analysis%doc%results(idx)%command
+       items(idx)%command = result_display_name(analysis%doc%results(idx))
        call compute_histogram(analysis%doc%results(idx)%values, n_bins, &
                               items(idx)%hist)
     end do
@@ -767,7 +768,7 @@ contains
        allocate(data%files(f)%points(rcount))
        do c = 1, rcount
           data%files(f)%points(c)%command = &
-               analyses(f)%doc%results(c)%command
+               result_display_name(analyses(f)%doc%results(c))
           data%files(f)%points(c)%parameter = &
                analyses(f)%doc%results(c)%parameter_value
           data%files(f)%points(c)%mean = analyses(f)%commands(c)%stats%mean
@@ -817,7 +818,7 @@ contains
     write(output_unit, '(A)') 'Metric: ' // analysis%doc%metric
     do idx = 1, size(analysis%doc%results)
        write(output_unit, '(A,I0,A)') 'Command ', idx, ': ' // &
-            analysis%doc%results(idx)%command
+            result_display_name(analysis%doc%results(idx))
        write(output_unit, '(A,I0)') '  Count: ', analysis%commands(idx)%stats%count
        call write_real_line('  Mean: ', analysis%commands(idx)%stats%mean)
        call write_real_line('  StdDev: ', analysis%commands(idx)%stats%stddev)

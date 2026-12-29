@@ -10380,3 +10380,88 @@ updates the current-tree shipped-set record and adds this record. `STATE.md` and
 and F21 remains closed. Expected CI change is test-run overhead only with no
 workflow, Makefile, gate, or dependency change; observed PR CI duration is
 recorded in the PR report.
+
+## Phase 2 increment 3 record: hyperfart-plot result `name` display handling
+
+This increment ran on branch `phase-2-increment-3-plot-result-name` from `main`
+at `8a93719ecb89acf7fbbfa69a2e296f88a707c33b` and changed `src/plot_json.f90`,
+`src/hyperfart_plot.f90`, `test/test_plot.f90`, `test/test_hyperfart_plot.py`,
+`README.md`, `docs/usage.md`, `docs/compatibility.md`, `docs/measurement.md`,
+and `docs/hyperfine-parity-plan.md`. No `src/plot_render.f90`, other `src/**`,
+other `test/**`, `Makefile`, `.github/**`, `doc/**`, `bench/**`, `STATE.md`, or
+`docs/FINDINGS.md` change occurred, and no branch was deleted or merged. The
+pinned reference behavior is `result.get("name", result["command"])` for labels,
+legends, diagnostics, and comparison matching (`scripts/plot_utils.py:46`,
+`plot_histogram.py:80`, `plot_whisker.py:43`, `plot_progression.py:81`,
+`plot_benchmark_comparison.py:51-57`, `advanced_statistics.py:49`,
+`welch_ttest.py:31`).
+
+Implementation: `src/plot_json.f90` parses an optional string `name` per result,
+rejects non-string `name` values with exit 1 and an `Error:` diagnostic naming
+result field `'name'`, and exports pure `result_display_name(result)` returning
+`name` when present (including an empty string without trimming) and `command`
+when absent. `src/hyperfart_plot.f90` applies the display name to terminal
+summary headings, comparison validation and labels, parametrized labels, and
+histogram, progression, whisker, comparison, and parametrized chart item labels
+through the existing renderer `command` fields; `src/plot_render.f90` is
+unchanged. Comparison matching compares display names. No CLI option, help text,
+usage syntax, completion, or man page changed.
+
+Baseline and pre-change evidence: before edits `main` was clean at
+`8a93719ecb89acf7fbbfa69a2e296f88a707c33b`; `bin/hyperfart` was 398,416 bytes
+sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` was 216,856 bytes sha256
+`efd0de4221a8b6a3c5f0b97e51ea4a5398c575e562bdbd38a22f442a14abe99b`; reference
+`/tmp/hf-ref-impl/target/release/hyperfine` was 1,390,536 bytes sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`; canonical
+scoreboard `264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`,
+accuracy `b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`,
+differential `a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`,
+and current-tree baseline `80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`
+matched the charter; `STATE.md` remained 508 bytes sha256
+`2df732797a40a9fb3533586c6bfdbc28af205fa36130f8163f275f5e7ad532f8` and
+`docs/FINDINGS.md` remained sha256 `f941f1fc...`. The pre-change binary printed
+raw `command` text for named results, exited 1 on equal display names with
+different raw commands, accepted a non-string `name` with exit 0, and a
+`result_display_name` caller failed to compile with `Error: Symbol
+'result_display_name' referenced at (1) not found in module 'plot_json_mod'`.
+The updated Python CLI test exited 1 against the pre-change binary. Direct
+`cmp` confirmed identical unnamed terminal (780 bytes sha256 `9dacbf7f...`),
+SVG histogram (3,905 bytes sha256 `df488106...`), and HTML (4,017 bytes sha256
+`21e3662a...`) outputs and identical `--help` bytes.
+
+Gates and after-state: `make clean && make build && make test` exited 0 in 75 s
+with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all markers
+intact, including 854 `ok:` lines in `test_plot`, 39 `ok:` lines in
+`test_hyperfart_plot.py`, leak audit (11 cases), PTY progress markers, install
+target checks, the runtime dependency gate, the Python standard-library import
+gates (20 files, 213 imports; `bench` 8 files, 124 imports), and the 318-probe
+differential marker. `python3 test/verify_documentation.py ./bin/hyperfart`
+exited 0 in 0.051 s (7 files, 163 links, 139 anchors); `python3
+test/test_probe_definitions.py` exited 0 in 0.037 s; `python3
+test/test_python_imports.py` exited 0 in 0.136 s; `python3
+test/test_python_imports.py bench` exited 0 in 0.077 s; `sh
+test/test_install.sh ./bin/hyperfart` exited 0 in 0.035 s; and `git diff
+--check` exited 0. After the build `bin/hyperfart` remains 398,416 bytes sha256
+`395e9f09...` and `bin/hyperfart-plot` is 216,856 bytes sha256
+`38aa3f581db4e7cb665044e7619b2a507c59f39aebc7e84935f317a96f5ebf00`, unchanged in
+size from the 216,856-byte baseline with a new hash. The whole shipped set is
+615,272 bytes, 44.25% of the 1,390,536-byte reference. All 24 `bench/*.json`
+hashes are unchanged; the grep `hyperfart-plot|38aa3f58|efd0de42|216856|216,856`
+over `bench/*.json` returned no matches (exit 1), so no artifact refresh was
+required or performed. The new tests cover named terminal headings, SVG/HTML
+histogram/progression/whisker/comparison/parametrized labels, absent fallback,
+empty name, XML/control escaping, equal display-name comparison matching,
+same-command different-display-name rejection, non-string rejection, repeat
+determinism, and unnamed byte invariance.
+
+Compatibility and findings: `docs/compatibility.md` replaces the shared result
+`name` divergence paragraph with the fallback display-name behavior, updates the
+affected reference-script rows, moves result `name` handling into 13
+match/extension items, leaves 21 deliberate documented divergences, and updates
+the current plot hash; `docs/usage.md` and `README.md` document the optional
+`name` field and current artifacts. `STATE.md` and `docs/FINDINGS.md` were not
+edited; F3 remains deferred, F4 and F10 remain open, and F21 remains closed. No
+workflow, Makefile, gate, job, or dependency changed; expected CI duration change
+is small test-run overhead only within the observed 108-150 s host variance, and
+the observed PR CI job duration is recorded in the PR report.

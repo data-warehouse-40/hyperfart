@@ -626,6 +626,7 @@ def check_svg(
     values: dict[str, list[float]],
     bins: int,
     label: str,
+    display_commands: list[str] | None = None,
 ) -> str:
     data = svg_path.read_bytes()
     assert data.endswith(b"\n"), label
@@ -664,9 +665,14 @@ def check_svg(
     joined = "\n".join(texts)
     assert metric in joined, (label, metric)
     for index, command in enumerate(commands):
-        assert "Command %d: %s" % (index + 1, command) in joined, (
+        display = (
+            display_commands[index]
+            if display_commands is not None
+            else command
+        )
+        assert "Command %d: %s" % (index + 1, display) in joined, (
             label,
-            command,
+            display,
         )
         expected = expected_histogram(values[command], bins)
         for count in expected:
@@ -742,6 +748,7 @@ def check_progression_svg(
     values: dict[str, list[float]],
     widths: list[int | None],
     label: str,
+    display_commands: list[str] | None = None,
 ) -> str:
     data = svg_path.read_bytes()
     assert data.endswith(b"\n"), label
@@ -786,9 +793,14 @@ def check_progression_svg(
     joined = "\n".join(texts)
     assert metric in joined, (label, metric)
     for index, command in enumerate(commands):
-        assert "Command %d: %s" % (index + 1, command) in joined, (
+        display = (
+            display_commands[index]
+            if display_commands is not None
+            else command
+        )
+        assert "Command %d: %s" % (index + 1, display) in joined, (
             label,
-            command,
+            display,
         )
         width_text = "none" if widths[index] is None else str(widths[index])
         expected_label = "samples=%d moving_average_width=%s" % (
@@ -805,6 +817,7 @@ def check_whisker_svg(
     commands: list[str],
     values: dict[str, list[float]],
     label: str,
+    display_commands: list[str] | None = None,
 ) -> str:
     def close_printed(actual: float, expected: float, what: str) -> None:
         tolerance = max(1.0e-6, 1.0e-6 * abs(expected))
@@ -854,14 +867,19 @@ def check_whisker_svg(
     lines = root.findall(".//" + namespace + "line")
     assert len(lines) == 6 * len(commands), (label, len(lines))
     for index, command in enumerate(commands):
+        display = (
+            display_commands[index]
+            if display_commands is not None
+            else command
+        )
         expected = expected_whisker(values[command])
         panel_text = "\n".join(
             element.text or ""
             for element in groups[index].iter(namespace + "text")
         )
-        assert "Command %d: %s" % (index + 1, command) in panel_text, (
+        assert "Command %d: %s" % (index + 1, display) in panel_text, (
             label,
-            command,
+            display,
         )
         assert "Metric: %s" % metric in panel_text, (label, metric)
         sample_match = re.search(r"samples=(\d+)", panel_text)
@@ -1614,6 +1632,7 @@ def check_section(
     commands: list[str],
     metric_values: dict[str, list[float]],
     label: str,
+    display_commands: list[str] | None = None,
 ) -> None:
     assert section["file"] == expected_file, section["file"]
     assert section["schema"] == 2, section["schema"]
@@ -1624,7 +1643,15 @@ def check_section(
     for index, command_text in enumerate(commands):
         command = section["commands"][index]
         assert command["index"] == index + 1
-        assert command["command"] == command_text, (command["command"], command_text)
+        display_text = (
+            display_commands[index]
+            if display_commands is not None
+            else command_text
+        )
+        assert command["command"] == display_text, (
+            command["command"],
+            display_text,
+        )
         fields = command["fields"]
         values = metric_values[command_text]
         summary = expected_summary(values)
@@ -1725,6 +1752,10 @@ def main() -> int:
     assert binary.is_file(), "missing binary %s" % binary
 
     hyperfine_doc, hyperfine_commands, hyperfine_values = hyperfine_fixture()
+    hyperfine_display = [
+        "command-%d" % (index + 1)
+        for index in range(len(hyperfine_commands))
+    ]
     hyperfart_doc, hyperfart_commands, hyperfart_values = hyperfart_fixture()
 
     with tempfile.TemporaryDirectory() as temp_dir:
@@ -1900,6 +1931,7 @@ def main() -> int:
             hyperfine_commands,
             hyperfine_values["time_wall_clock"],
             "hyperfine default metric",
+            display_commands=hyperfine_display,
         )
         repeat_run = run_plot(binary, [str(hyperfine_path)])
         assert repeat_run.returncode == 0, repeat_run.stderr
@@ -1923,6 +1955,7 @@ def main() -> int:
             hyperfine_commands,
             hyperfine_values["memory_peak_resident"],
             "hyperfine explicit metric",
+            display_commands=hyperfine_display,
         )
         equals_run = run_plot(
             binary, ["--metric=memory_peak_resident", str(hyperfine_path)]
@@ -1975,6 +2008,7 @@ def main() -> int:
             hyperfine_commands,
             hyperfine_values["time_wall_clock"],
             "multi-file hyperfine section",
+            display_commands=hyperfine_display,
         )
         check_section(
             multi_sections[1],
@@ -2041,6 +2075,7 @@ def main() -> int:
             hyperfine_commands,
             hyperfine_values["time_wall_clock"],
             "percentiles hyperfine section",
+            display_commands=hyperfine_display,
         )
         assert without_percentile_lines(pct_single.stdout) == (
             default_run.stdout
@@ -2312,6 +2347,7 @@ def main() -> int:
             hyperfine_values["time_wall_clock"],
             10,
             "percentiles histogram svg",
+            display_commands=hyperfine_display,
         )
 
         pct_html_plain = root / "pct-histogram-plain.html"
@@ -3098,6 +3134,7 @@ def main() -> int:
             hyperfine_values["time_wall_clock"],
             10,
             "hyperfine svg",
+            display_commands=hyperfine_display,
         )
         svg_repeat_path = root / "histogram-repeat.svg"
         svg_repeat_run = run_plot(
@@ -3118,6 +3155,7 @@ def main() -> int:
             hyperfine_values["time_wall_clock"],
             3,
             "hyperfine svg bins=3",
+            display_commands=hyperfine_display,
         )
         svg_hist_run = run_plot(
             binary,
@@ -3192,6 +3230,7 @@ def main() -> int:
             hyperfine_values["time_wall_clock"],
             progression_svg_widths,
             "hyperfine progression svg",
+            display_commands=hyperfine_display,
         )
         progression_svg_repeat = root / "progression-repeat.svg"
         progression_svg_repeat_run = run_plot(
@@ -3220,6 +3259,7 @@ def main() -> int:
             hyperfine_values["time_wall_clock"],
             [None] * len(hyperfine_commands),
             "hyperfine progression svg no average",
+            display_commands=hyperfine_display,
         )
         assert "<polyline" not in no_average_svg_text
         special_progression_svg = root / "special-progression.svg"
@@ -5102,6 +5142,540 @@ def main() -> int:
         )
         assert not invalid_param_html.exists()
         print("ok: HTML write and input errors exit 1 without partial output")
+
+        named_commands = ["raw-one", "raw-two"]
+        named_display = ["alpha task", "beta task"]
+        named_values = {
+            "raw-one": [1.0, 3.0],
+            "raw-two": [2.0, 4.0],
+        }
+        named_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": command,
+                    "name": named_display[index],
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in named_values[command]
+                    ],
+                }
+                for index, command in enumerate(named_commands)
+            ],
+        }
+        named_path = root / "named.json"
+        named_path.write_text(json.dumps(named_doc), encoding="utf-8")
+        named_other_values = {
+            "other-one": [2.0, 4.0],
+            "other-two": [4.0, 8.0],
+        }
+        named_other_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": command,
+                    "name": named_display[index],
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in named_other_values[command]
+                    ],
+                }
+                for index, command in enumerate(["other-one", "other-two"])
+            ],
+        }
+        (root / "named-other.json").write_text(
+            json.dumps(named_other_doc), encoding="utf-8"
+        )
+        named_mismatch_doc = json.loads(json.dumps(named_doc))
+        named_mismatch_doc["results"][1]["name"] = "gamma task"
+        (root / "named-mismatch.json").write_text(
+            json.dumps(named_mismatch_doc), encoding="utf-8"
+        )
+
+        named_charts_run = run_plot(
+            binary,
+            ["--histogram", "--progression", "--whisker", "named.json"],
+            cwd=root,
+        )
+        assert named_charts_run.returncode == 0, named_charts_run.stderr
+        assert named_charts_run.stderr == "", named_charts_run.stderr
+        named_sections = parse_output(named_charts_run.stdout)
+        assert len(named_sections) == 1
+        check_section(
+            named_sections[0],
+            "named.json",
+            "hyperfine 2.0.0",
+            "time_wall_clock",
+            named_commands,
+            named_values,
+            "named display summary",
+            display_commands=named_display,
+        )
+        assert [
+            command["command"] for command in named_sections[0]["commands"]
+        ] == named_display
+        named_charts_repeat = run_plot(
+            binary,
+            ["--histogram", "--progression", "--whisker", "named.json"],
+            cwd=root,
+        )
+        assert named_charts_repeat.returncode == 0, named_charts_repeat.stderr
+        assert named_charts_repeat.stdout == named_charts_run.stdout
+
+        named_hist_svg = root / "named-hist.svg"
+        named_hist_svg_run = run_plot(
+            binary,
+            ["--svg", str(named_hist_svg), "named.json"],
+            cwd=root,
+        )
+        assert named_hist_svg_run.returncode == 0, named_hist_svg_run.stderr
+        check_svg(
+            named_hist_svg,
+            "time_wall_clock",
+            named_commands,
+            named_values,
+            10,
+            "named histogram svg",
+            display_commands=named_display,
+        )
+        named_hist_svg_repeat = root / "named-hist-repeat.svg"
+        named_hist_svg_repeat_run = run_plot(
+            binary,
+            ["--svg", str(named_hist_svg_repeat), "named.json"],
+            cwd=root,
+        )
+        assert named_hist_svg_repeat_run.returncode == 0, (
+            named_hist_svg_repeat_run.stderr
+        )
+        assert named_hist_svg_repeat.read_bytes() == named_hist_svg.read_bytes()
+
+        named_hist_html = root / "named-hist.html"
+        named_hist_html_run = run_plot(
+            binary,
+            ["--html", str(named_hist_html), "named.json"],
+            cwd=root,
+        )
+        assert named_hist_html_run.returncode == 0, named_hist_html_run.stderr
+        check_html_file(
+            named_hist_html,
+            named_hist_svg,
+            "hyperfart-plot histogram: time_wall_clock",
+            "named histogram html",
+        )
+        named_hist_html_repeat = root / "named-hist-repeat.html"
+        named_hist_html_repeat_run = run_plot(
+            binary,
+            ["--html", str(named_hist_html_repeat), "named.json"],
+            cwd=root,
+        )
+        assert named_hist_html_repeat_run.returncode == 0, (
+            named_hist_html_repeat_run.stderr
+        )
+        assert named_hist_html_repeat.read_bytes() == named_hist_html.read_bytes()
+
+        named_prog_svg = root / "named-prog.svg"
+        named_prog_svg_run = run_plot(
+            binary,
+            ["--progression", "--svg", str(named_prog_svg), "named.json"],
+            cwd=root,
+        )
+        assert named_prog_svg_run.returncode == 0, named_prog_svg_run.stderr
+        check_progression_svg(
+            named_prog_svg,
+            "time_wall_clock",
+            named_commands,
+            named_values,
+            [1, 1],
+            "named progression svg",
+            display_commands=named_display,
+        )
+
+        named_whisk_svg = root / "named-whisk.svg"
+        named_whisk_svg_run = run_plot(
+            binary,
+            ["--whisker", "--svg", str(named_whisk_svg), "named.json"],
+            cwd=root,
+        )
+        assert named_whisk_svg_run.returncode == 0, named_whisk_svg_run.stderr
+        check_whisker_svg(
+            named_whisk_svg,
+            "time_wall_clock",
+            named_commands,
+            named_values,
+            "named whisker svg",
+            display_commands=named_display,
+        )
+
+        named_comp_run = run_plot(
+            binary,
+            ["--comparison", "named.json", "named-other.json"],
+            cwd=root,
+        )
+        assert named_comp_run.returncode == 0, named_comp_run.stderr
+        assert named_comp_run.stderr == "", named_comp_run.stderr
+        _, _, named_comp_section = split_comparison_output(
+            named_comp_run.stdout
+        )
+        check_comparison_section(
+            named_comp_section,
+            "time_wall_clock",
+            named_display,
+            ["named.json", "named-other.json"],
+            [[2.0, 3.0], [3.0, 6.0]],
+            "named comparison section",
+        )
+        named_comp_svg = root / "named-comparison.svg"
+        named_comp_svg_run = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--svg",
+                str(named_comp_svg),
+                "named.json",
+                "named-other.json",
+            ],
+            cwd=root,
+        )
+        assert named_comp_svg_run.returncode == 0, named_comp_svg_run.stderr
+        check_comparison_svg_file(
+            named_comp_svg,
+            "time_wall_clock",
+            named_display,
+            ["named.json", "named-other.json"],
+            [[2.0, 3.0], [3.0, 6.0]],
+            "named comparison svg",
+        )
+
+        named_param_doc = make_param_document([
+            {
+                **make_param_result("param-raw", [1.0, 2.0, 3.0], "p", "1"),
+                "name": "param display",
+            }
+        ])
+        (root / "named-param.json").write_text(
+            json.dumps(named_param_doc), encoding="utf-8"
+        )
+        named_param_run = run_plot(
+            binary, ["--parametrized", "named-param.json"], cwd=root
+        )
+        assert named_param_run.returncode == 0, named_param_run.stderr
+        named_param_file_part, named_param_text = split_parametrized_output(
+            named_param_run.stdout
+        )
+        named_param_sections = parse_output(named_param_file_part)
+        assert len(named_param_sections) == 1
+        assert len(named_param_sections[0]["commands"]) == 1
+        assert named_param_sections[0]["commands"][0]["command"] == (
+            "param display"
+        )
+        assert parse_int(
+            named_param_sections[0]["commands"][0]["fields"], "Count"
+        ) == 3
+        assert named_param_text == expected_parametrized_text(
+            "p",
+            "time_wall_clock",
+            [
+                {
+                    "path": "named-param.json",
+                    "points": [("param display", 1.0, 2.0, 1.0)],
+                }
+            ],
+        )
+        named_param_svg = root / "named-param.svg"
+        named_param_svg_run = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--svg",
+                str(named_param_svg),
+                "named-param.json",
+            ],
+            cwd=root,
+        )
+        assert named_param_svg_run.returncode == 0, (
+            named_param_svg_run.stderr
+        )
+        check_parametrized_svg_file(
+            named_param_svg,
+            "p",
+            "time_wall_clock",
+            [
+                {
+                    "path": "named-param.json",
+                    "points": [("param display", 1.0, 2.0, 1.0)],
+                }
+            ],
+            "named parametrized svg",
+        )
+
+        named_mismatch_target = root / "named-mismatch.svg"
+        named_mismatch_run = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--svg",
+                str(named_mismatch_target),
+                "named.json",
+                "named-mismatch.json",
+            ],
+            cwd=root,
+        )
+        assert named_mismatch_run.returncode == 1, named_mismatch_run.returncode
+        assert named_mismatch_run.stdout == "", named_mismatch_run.stdout
+        assert "Error:" in named_mismatch_run.stderr, named_mismatch_run.stderr
+        assert "command list mismatch" in named_mismatch_run.stderr, (
+            named_mismatch_run.stderr
+        )
+        assert not named_mismatch_target.exists(), named_mismatch_target
+        print(
+            "ok: result name drives terminal headings, chart labels, and "
+            "comparison matching"
+        )
+
+        bad_name_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "raw-bad-name",
+                    "name": 7,
+                    "measurements": [
+                        {"time_wall_clock": {"value": 1.0, "unit": "second"}},
+                        {"time_wall_clock": {"value": 3.0, "unit": "second"}},
+                    ],
+                }
+            ],
+        }
+        (root / "bad-name.json").write_text(
+            json.dumps(bad_name_doc), encoding="utf-8"
+        )
+        bad_name_cases = (
+            (["bad-name.json"], None, "bad name default"),
+            (
+                ["--svg", "bad-name.svg", "bad-name.json"],
+                root / "bad-name.svg",
+                "bad name svg",
+            ),
+            (
+                ["--html", "bad-name.html", "bad-name.json"],
+                root / "bad-name.html",
+                "bad name html",
+            ),
+        )
+        for args, target, label in bad_name_cases:
+            failed = run_plot(binary, args, cwd=root)
+            assert failed.returncode == 1, (label, failed.returncode)
+            assert failed.stdout == "", (label, failed.stdout)
+            assert "Error:" in failed.stderr, (label, failed.stderr)
+            assert "field 'name' must be a string" in failed.stderr, (
+                label,
+                failed.stderr,
+            )
+            if target is not None:
+                assert not target.exists(), (label, target)
+        print("ok: non-string result name exits 1 without stdout or chart files")
+
+        edge_values = {
+            "raw-displayed": [1.0],
+            "raw-fallback": [2.0],
+            "raw-empty": [3.0],
+        }
+        edge_commands = list(edge_values)
+        edge_display = ["shown name", "raw-fallback", ""]
+        edge_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "raw-displayed",
+                    "name": "shown name",
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in edge_values["raw-displayed"]
+                    ],
+                },
+                {
+                    "command": "raw-fallback",
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in edge_values["raw-fallback"]
+                    ],
+                },
+                {
+                    "command": "raw-empty",
+                    "name": "",
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in edge_values["raw-empty"]
+                    ],
+                },
+            ],
+        }
+        (root / "display-edge.json").write_text(
+            json.dumps(edge_doc), encoding="utf-8"
+        )
+        edge_run = run_plot(binary, ["display-edge.json"], cwd=root)
+        assert edge_run.returncode == 0, edge_run.stderr
+        edge_sections = parse_output(edge_run.stdout)
+        check_section(
+            edge_sections[0],
+            "display-edge.json",
+            "hyperfine 2.0.0",
+            "time_wall_clock",
+            edge_commands,
+            edge_values,
+            "display name fallback and empty",
+            display_commands=edge_display,
+        )
+        assert [
+            command["command"] for command in edge_sections[0]["commands"]
+        ] == edge_display
+        edge_svg = root / "display-edge.svg"
+        edge_svg_run = run_plot(
+            binary,
+            ["--svg", str(edge_svg), "display-edge.json"],
+            cwd=root,
+        )
+        assert edge_svg_run.returncode == 0, edge_svg_run.stderr
+        check_svg(
+            edge_svg,
+            "time_wall_clock",
+            edge_commands,
+            edge_values,
+            10,
+            "display name fallback svg",
+            display_commands=edge_display,
+        )
+        assert "Command 3: " in edge_svg.read_text(encoding="utf-8")
+        print("ok: absent name falls back to command and empty name is used")
+
+        escape_name = "esc & <x> \"q\" 's'\u0001"
+        escape_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "raw-escape",
+                    "name": escape_name,
+                    "measurements": [
+                        {"time_wall_clock": {"value": 1.0, "unit": "second"}},
+                        {"time_wall_clock": {"value": 2.0, "unit": "second"}},
+                    ],
+                }
+            ],
+        }
+        (root / "escape-name.json").write_text(
+            json.dumps(escape_doc), encoding="utf-8"
+        )
+        escape_svg = root / "escape-name.svg"
+        escape_svg_run = run_plot(
+            binary,
+            ["--svg", str(escape_svg), "escape-name.json"],
+            cwd=root,
+        )
+        assert escape_svg_run.returncode == 0, escape_svg_run.stderr
+        escape_data = escape_svg.read_bytes()
+        escape_root = assert_xml_without_control_bytes(
+            escape_data, "escaped name svg"
+        )
+        escape_text = escape_data.decode("utf-8")
+        for escaped in ("&amp;", "&lt;", "&gt;", "&quot;", "&apos;"):
+            assert escaped in escape_text, escaped
+        escape_joined = "\n".join(
+            element.text or ""
+            for element in escape_root.iter(
+                "{http://www.w3.org/2000/svg}text"
+            )
+        )
+        assert "Command 1: esc & <x> \"q\" 's'\ufffd" in escape_joined, (
+            escape_joined
+        )
+        escape_html = root / "escape-name.html"
+        escape_html_run = run_plot(
+            binary,
+            ["--html", str(escape_html), "escape-name.json"],
+            cwd=root,
+        )
+        assert escape_html_run.returncode == 0, escape_html_run.stderr
+        escape_inline = check_html_file(
+            escape_html,
+            escape_svg,
+            "hyperfart-plot histogram: time_wall_clock",
+            "escaped name html",
+        )
+        assert "Command 1: esc &amp; &lt;x&gt;" in escape_inline
+        assert "\ufffd" in escape_inline
+        print("ok: named display values are escaped and filtered in SVG and HTML")
+
+        default_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "echo one",
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in (1.0, 3.0)
+                    ],
+                },
+                {
+                    "command": "echo two",
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in (2.0, 4.0)
+                    ],
+                },
+            ],
+        }
+        (root / "default-invariance.json").write_text(
+            json.dumps(default_doc), encoding="utf-8"
+        )
+        default_inv_terminal = run_plot(
+            binary, ["default-invariance.json"], cwd=root
+        )
+        assert default_inv_terminal.returncode == 0, (
+            default_inv_terminal.stderr
+        )
+        default_inv_terminal_bytes = default_inv_terminal.stdout.encode("utf-8")
+        assert len(default_inv_terminal_bytes) == 791
+        assert hashlib.sha256(default_inv_terminal_bytes).hexdigest() == (
+            "34b74e453d182c5a2f8fc641e3e2e0a6856dd30c944d86f3f95a083bbab98726"
+        )
+        default_inv_svg = root / "default-invariance.svg"
+        default_inv_svg_run = run_plot(
+            binary,
+            ["--svg", str(default_inv_svg), "default-invariance.json"],
+            cwd=root,
+        )
+        assert default_inv_svg_run.returncode == 0, default_inv_svg_run.stderr
+        default_inv_svg_bytes = default_inv_svg.read_bytes()
+        assert len(default_inv_svg_bytes) == 3905
+        assert hashlib.sha256(default_inv_svg_bytes).hexdigest() == (
+            "df488106af4261c654121532618f90963538a235324fbb8aa63a3763a74ba369"
+        )
+        default_inv_html = root / "default-invariance.html"
+        default_inv_html_run = run_plot(
+            binary,
+            ["--html", str(default_inv_html), "default-invariance.json"],
+            cwd=root,
+        )
+        assert default_inv_html_run.returncode == 0, (
+            default_inv_html_run.stderr
+        )
+        default_inv_html_bytes = default_inv_html.read_bytes()
+        assert len(default_inv_html_bytes) == 4017
+        assert hashlib.sha256(default_inv_html_bytes).hexdigest() == (
+            "21e3662aa1bc20ca7c5e428e4fcb40632fa69afc39a66ac156727d627d2306a4"
+        )
+        print("ok: unnamed terminal, SVG, and HTML bytes match pre-change output")
 
     print("passed: hyperfart-plot cli tests")
     return 0
