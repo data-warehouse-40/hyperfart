@@ -8426,11 +8426,13 @@ tool-overhead, and identical old/new spy calls. `instrument_description`
 old/new exact ordered dicts and JSON order for baseline, shell-cpu, and
 tool-overhead with two distinct sentinel `argparse.Namespace` values, proving
 the `args` fields are read and key counts are 16, 10, and 9 with 8 shell-cpu
-`instrument_limits` strings. All 26 partial bindings in the five scripts
-(including accuracy `collect_toolchain`) keep matching signatures and
-representative spy calls through `version_record`, `describe_binary`,
-`collect_locale_record`, `collect_host`, `collect_toolchain`, and
-`collect_reference_provenance`; accuracy `version_record` reads
+`instrument_limits` strings. All 27 pre-existing partial bindings in the five
+scripts (accuracy `collect_toolchain` and baseline `collect_toolchain`
+included), plus the two new `instrument_description` partials for 29 total,
+keep matching signatures and representative spy calls through
+`version_record`, `describe_binary`, `collect_locale_record`, `collect_host`,
+`collect_toolchain`, and `collect_reference_provenance`; accuracy
+`version_record` reads
 `command_string`, `collect_locale_record` in accuracy, scoreboard, and
 shell-cpu passes `environment=`, and `collect_host` compares exact except
 fixed host readings with accuracy local memory state and transparent-hugepage
