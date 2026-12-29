@@ -555,3 +555,88 @@ with `Error: Could not measure shell execution time. Make sure you can run
 no warning. Unavailable explicit counters fail after the first recorded run
 with the counter permission diagnostic and exit 1. Export failures are described
 in [output](output.md#export).
+
+## hyperfart-plot
+
+`hyperfart-plot` is a companion binary built by `make build` and installed at
+`$(PREFIX)/bin/hyperfart-plot` with mode 0755. It reads one or more JSON export
+files produced by hyperfine 2.0.0 or hyperfart schema version 2, computes
+summary statistics and two-sided Welch t-tests against the first command in each
+file, and prints a deterministic terminal summary. It uses only the Fortran
+runtime and libc; it does not invoke Python, gnuplot, shells, or other external
+commands.
+
+```text
+hyperfart-plot [--metric NAME] [--help] [--version] FILE...
+```
+
+- `--metric NAME`, `--metric=NAME`: select `NAME` from every measurement in
+  every file instead of each file's `primary_metric`. The metric must be present
+  with a numeric value in every measurement of every file.
+- `--help`: print usage and exit 0.
+- `--version`: print `hyperfart-plot 0.1.0` and exit 0.
+- `FILE...`: one or more input paths, processed in argument order. Each file
+  produces its own section, and commands are never compared across files.
+
+### Supported JSON scope
+
+The reader accepts full JSON syntax for objects, arrays, strings, numbers,
+booleans, and null. Strings decode `\"`, `\\`, `\/`, `\b`, `\f`, `\n`, `\r`,
+`\t`, and `\uXXXX` escapes, including surrogate pairs encoded as UTF-8; raw
+non-ASCII bytes are preserved unchanged. Numbers follow the JSON grammar with
+optional sign, fraction, and exponent, and must decode to a finite binary64
+value. Unknown fields are parsed and ignored, including extra metrics, counters,
+nested metadata, parameters, environment, and summary objects.
+
+The required fields are `schema_version` equal to numeric 2, `metadata` with
+`hyperfine_version` or `hyperfart_version` as a non-empty string,
+`primary_metric` as a non-empty string, and a non-empty `results` array. Each
+result needs a string `command` and a non-empty `measurements` array. Each
+measurement must contain the selected metric as an object with a numeric
+`value` field.
+
+The reader rejects malformed syntax, trailing data, leading zeros and invalid
+number tokens, overflowing non-finite numbers, unescaped control characters,
+invalid escapes, unpaired surrogates, nesting deeper than 64 containers
+(including the top-level object), unsupported schema versions, missing required
+fields, empty results or measurements, missing metrics, and non-numeric metric
+values. Limits are 64 nested containers and no explicit file-size cap beyond
+available memory.
+
+### Output and statistics
+
+Each file section begins with `File:`, `Schema:`, `Version:`, and `Metric:`.
+Fields follow for each command in file order: `Command N:`, `Count`, `Mean`,
+`StdDev`, `Median`, `Min`, `Max`, `Ci95Lower`, `Ci95Upper`, and `Outliers`.
+Commands after the first also print `WelchT`, `WelchDf`, `WelchP`, and
+`CohensD` against the first command in the same file. Real values use
+scientific notation with 17 significant digits; exact labels and ordering are
+deterministic. No timestamps, random values, or host-dependent metadata are
+printed.
+
+`Mean`, `Median`, `StdDev`, `Min`, `Max`, `Ci95Lower`, `Ci95Upper`, `Outliers`,
+and `CohensD` follow the formulas and 95% t interval table in
+[measurement](measurement.md#statistics). `Ci95Lower` and `Ci95Upper` print
+`N/A` when a command has fewer than 2 values. `CohensD` is `N/A` when either
+sample has fewer than 2 values or the pooled variance is zero. `WelchT`,
+`WelchDf`, and `WelchP` use the two-sided Welch t-test with Welch-Satterthwaite
+degrees of freedom and print `N/A` when either sample has fewer than 2 values or
+the standard error or degrees-of-freedom denominator is zero. The p-value uses
+a regularized incomplete beta continued fraction bounded at 400 iterations.
+Positive Welch t and Cohen's d mean the later command has a larger selected
+metric value than the first command.
+
+### Exit status and deferred work
+
+Exit status is 0 on success, 1 on file read errors, malformed JSON, unsupported
+schema, missing metrics, non-numeric values, or other document errors, and 2 on
+missing input files or unknown, duplicate, or incomplete options. Exit status 1
+prints an `Error:` diagnostic on stderr and no stdout output; exit status 2
+prints a lowercase `error:` diagnostic and usage on stderr. Processing validates
+all input files before printing, so a later file error produces no partial
+summary.
+
+This slice prints no charts. SVG and HTML plots, terminal histograms,
+whisker/progression/parametrized plots, and the gnuplot-over-CSV fallback
+decision remain follow-up work. F7 Unicode width parity also remains a separate
+follow-up.

@@ -6993,3 +6993,80 @@ exceptions. `python3 test/test_probe_definitions.py` and `git diff --check`
 exited 0. Expected CI time change is about 0-2 s from the 117-121 s baseline
 because the new checks are local file and syntax operations and no workflow or
 job file changed.
+
+## Increment 10 record: hyperfart-plot JSON reader, Welch statistics, and terminal summary
+
+This increment runs on branch `increment-10-plot-reader` from `main` at
+`183b54a7e5d29b5403a545eaa55b3d9dd6f40713`. Changed files: new
+`src/plot_json.f90`, new `src/plot_stats.f90`, new
+`src/hyperfart_plot.f90`, new `test/test_plot.f90`, new
+`test/test_hyperfart_plot.py`, `Makefile` (separate plot build directories
+`build/plot` and `build-test/plot`, plot build and test targets, plot install
+entry, and the new plot test invocations), `test/test_install.sh` (six
+installed files including `bin/hyperfart-plot`), `README.md`,
+`docs/usage.md` (new `## hyperfart-plot` section), and `docs/measurement.md`.
+No existing `src/` file, `bench/` artifact, `doc/` file, `.github/` file,
+`STATE.md`, `docs/FINDINGS.md`, `docs/output.md`, `docs/compatibility.md`, or
+existing test file other than the extended `test/test_install.sh` changed.
+`LIB_SRCS`, `APP_OBJS`, and the hyperfart link command are unchanged.
+`bin/hyperfart` remains 394,320 bytes sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`;
+bench/scoreboard-linux-x86_64.json remains sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`;
+bench/accuracy-linux-x86_64.json remains sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`;
+bench/differential-linux-x86_64.json remains sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`; and
+bench/performance-profile-debug-report-linux-x86_64.json remains sha256
+`6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`.
+
+`bin/hyperfart-plot` is 64,536 bytes sha256
+`0982c075bed3be1450acbdc601dad8bc4e75ac30af381b42134d58b4573833ed`. It uses
+no external runtime tool and runs under `env -i PATH=/nonexistent`. The JSON
+reader accepts full JSON syntax for objects, arrays, strings, numbers, booleans,
+and null, including `\"`, `\\`, `\/`, `\b`, `\f`, `\n`, `\r`, `\t`, and
+`\uXXXX` with surrogate pairs encoded as UTF-8, raw non-ASCII bytes, strict
+number grammar, and finite binary64 values. It ignores unknown fields and reads
+both hyperfine 2.0 files with `hyperfine_version` and hyperfart schema-2 files
+with `hyperfart_version`. It rejects malformed syntax, trailing data, leading
+zeros, overflowing non-finite numbers, unescaped control characters, invalid
+escapes, unpaired surrogates, nesting deeper than 64 containers including the
+top-level object, schema versions other than numeric 2, missing required
+fields, empty results or measurements, missing metrics, and non-numeric metric
+values with exit 1 and an `Error:` diagnostic.
+
+Statistics reuse `statistics_mod` and `outliers_mod`. Welch two-sample tests use
+Welch-Satterthwaite degrees of freedom and a two-sided p-value from a
+regularized incomplete beta continued fraction bounded at 400 iterations with
+the Fortran `log_gamma` intrinsic. The reader and statistics unit test covers
+analytic df=1 and df=2 cases within 1e-9 relative, reference cases at df=4, 7,
+10, 20, and 30 within 1e-4 absolute, symmetry, p(0)=1, large-|t| behavior, and
+N/A cases for n<2 or zero denominator. Output fields are `File`, `Schema`,
+`Version`, `Metric`, `Command N`, `Count`, `Mean`, `StdDev`, `Median`, `Min`,
+`Max`, `Ci95Lower`, `Ci95Upper`, `Outliers`, and for later commands `WelchT`,
+`WelchDf`, `WelchP`, and `CohensD`, with `N/A` where unavailable. Each file has
+its own section and commands are never compared across files.
+
+Local gates after the documentation update: `make clean && make build && make
+test` exited 0 in 67.15 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: leak audit (11 cases)` with no skip
+line, the PTY progress markers, the 318-probe differential marker (231 match,
+83 diverge, 4 unavailable, 0 nondeterministic), `passed: install target checks`
+with six installed files and the extended plot checks, and the new plot test
+markers. The Fortran plot unit test took 0.00 s and the Python CLI test took
+0.03 s, 0.03 s combined against the 2 s bound. `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.04 s with 7 files,
+92 links, 72 anchors; 27 help options, 30 documented options, 3 documented
+exceptions; and the unchanged man/completion and 318-probe summaries. `python3
+test/test_probe_definitions.py` exited 0 in 0.03 s and `git diff --check`
+exited 0. The measured gate total is 67.15 s versus 69.29 s recorded in increment
+9, a -2.14 s difference within run-to-run variation; added test time is 0.03 s,
+so expected CI time change is within the stated +2-5 s window and dominated by
+compiling the plot sources and tests with no workflow or job change.
+
+Documentation records the companion usage, options, JSON scope and limits,
+output fields, Welch semantics, exit statuses, no-external-runtime-dependency
+property, and install path. Deferred phase 5 work remains SVG and HTML plots,
+terminal histograms, whisker/progression/parametrized plots, the gnuplot-over-CSV
+fallback decision, and F7 Unicode width parity; F7 and `docs/FINDINGS.md` are
+unchanged.

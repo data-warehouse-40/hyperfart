@@ -36,9 +36,14 @@ make build
 make test
 ```
 
-The executable is `bin/hyperfart`; it is built with
-`-std=f2023 -Wall -Wextra -I src`. Tests include unit and integration checks;
-the Fortran test modules and programs are compiled with `-fcheck=all`.
+The executable is `bin/hyperfart`; `make build` also builds the companion
+`bin/hyperfart-plot`. Both are built with
+`-std=f2023 -Wall -Wextra -I src`. `hyperfart-plot` reads hyperfine 2.0 and
+hyperfart schema-version-2 JSON exports, computes summary statistics and
+Welch t-tests against the first command in each file, and prints a
+deterministic terminal summary; see
+[usage](docs/usage.md#hyperfart-plot). Tests include unit and integration
+checks; the Fortran test modules and programs are compiled with `-fcheck=all`.
 
 ## Install
 
@@ -53,6 +58,7 @@ to stage the installation into a target root, such as
 binary when needed and installs:
 
 - `$(PREFIX)/bin/hyperfart`, mode 0755
+- `$(PREFIX)/bin/hyperfart-plot`, mode 0755
 - `$(PREFIX)/share/man/man1/hyperfart.1`, mode 0644
 - `$(PREFIX)/share/bash-completion/completions/hyperfart`, mode 0644
 - `$(PREFIX)/share/zsh/site-functions/_hyperfart`, mode 0644
@@ -90,6 +96,20 @@ counts, a 95% confidence interval on the primary metric, and a Cohen's d
 effect-size line after the first command; `--style` selects the output style
 (`auto`, `basic`, `full`, `nocolor`, `color`, or `none`). Use
 `./bin/hyperfart --help` for the CLI synopsis.
+
+Summarize exported JSON with the companion binary, which needs no external
+runtime tools:
+
+```sh
+./bin/hyperfart --runs 5 --export-json=results.json 'sleep 0.05'
+./bin/hyperfart-plot results.json
+./bin/hyperfart-plot --metric memory_peak_resident results.json
+```
+
+`hyperfart-plot` prints per-command summary statistics and two-sided Welch
+t-tests and Cohen's d against the first command in each file; see
+[usage](docs/usage.md#hyperfart-plot) for the JSON scope, output fields, and
+exit statuses.
 
 ## Reference
 

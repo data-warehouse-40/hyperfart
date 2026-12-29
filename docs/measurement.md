@@ -5242,3 +5242,107 @@ t-test mention) is not implemented here, and the help/error audit is not
 implemented here. Expected CI time change is about 0-2 s from the 117-121 s
 baseline because the new staged-install and documentation checks are local file
 and syntax operations and no workflow or job file changed.
+
+## Increment 10 record: hyperfart-plot JSON reader, Welch statistics, and terminal summary
+
+This increment runs on branch `increment-10-plot-reader` from `main` at
+`183b54a7e5d29b5403a545eaa55b3d9dd6f40713`. Changed files: new
+`src/plot_json.f90`, new `src/plot_stats.f90`, new
+`src/hyperfart_plot.f90`, new `test/test_plot.f90`, new
+`test/test_hyperfart_plot.py`, `Makefile`, `test/test_install.sh`, `README.md`,
+`docs/usage.md`, and `docs/hyperfine-parity-plan.md`. Existing `src/` files,
+`bench/` artifacts, `doc/` files, `.github/`, `STATE.md`, and the forbidden
+docs and tests are unchanged. `bin/hyperfart` remains 394,320 bytes sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`;
+bench/scoreboard-linux-x86_64.json remains sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`;
+bench/accuracy-linux-x86_64.json remains sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`;
+bench/differential-linux-x86_64.json remains sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`; and
+bench/performance-profile-debug-report-linux-x86_64.json remains sha256
+`6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`.
+
+The new companion binary `bin/hyperfart-plot` is 64,536 bytes sha256
+`0982c075bed3be1450acbdc601dad8bc4e75ac30af381b42134d58b4573833ed`. The
+Makefile builds plot objects and modules under `build/plot` and `build-test/plot`,
+links production objects against the existing `build/statistics.o` and
+`build/outliers.o` without adding plot objects to `LIB_SRCS` or `APP_OBJS`,
+installs `$(DESTDIR)$(PREFIX)/bin/hyperfart-plot` mode 0755, and runs
+`./bin/test_plot` and `python3 test/test_hyperfart_plot.py
+./bin/hyperfart-plot` in `test`. `test/test_install.sh` now checks six installed
+files, including the plot binary byte identity, installed `--version` output
+`hyperfart-plot 0.1.0`, and installed `--help` usage, while preserving all
+existing checks and skip markers.
+
+JSON reader scope and rejection evidence: `test/test_plot.f90` parses a
+hyperfine 2.0 fixture and a hyperfart schema-2 fixture with nested metadata,
+extra metrics, counters, booleans, nulls, escaped quotes, backslashes, `\n`,
+`\t`, `\/`, `\u00e9`, and a surrogate-pair emoji decoded to UTF-8
+`f0 9f 98 80`; it checks `schema_version`, version key and value,
+`primary_metric`, default and explicit metric values, and exponent numbers. The
+same test rejects empty and truncated documents, array roots, object and array
+trailing commas, unterminated strings, invalid escapes, leading zeros, empty
+fractions, leading plus signs, overflowing `1e999`, trailing data, unpaired
+high and low surrogates, schema versions 1 and 3, non-numeric schema versions,
+missing or invalid metadata, missing required fields, non-object results,
+non-object commands, empty results and measurements, missing metrics,
+non-object metric entries, missing metric values, string and null metric
+values, and 70-level nesting; 60 nested arrays (61 containers including the root
+object) are accepted, confirming the documented 64-container bound. A missing
+file read fails in the reader API.
+
+Statistics and Welch evidence: `src/plot_stats.f90` reuses `statistics_mod` and
+`outliers_mod` for mean, median, sample standard deviation, minimum, maximum,
+95% t confidence interval, outlier count, and Cohen's d. The Welch p-value uses
+`log_gamma` and a regularized incomplete beta continued fraction bounded at 400
+iterations. Unit fixtures check summary statistics and CI for
+`[0.09, 0.10, 0.14]`, outlier count 1 for `[4.0, 0.0, 0.2, -0.2]`, Cohen's d
+`2.89 / sqrt(0.50035)` for `[2, 3, 4]` versus `[0.09, 0.10, 0.14]`, and N/A for
+n<2 and zero pooled variance. Welch fixtures check df=1 t=-2 with p
+`(2/pi)*atan(1/2) = 0.29516723530086655` within 1e-9 relative, df=2 t=-3/sqrt(2)
+with p `1 - 3/sqrt(13) = 0.167960...` within 1e-9 relative, and reference
+p-values at (t, df) pairs (2.0, 4) 0.11611652351681558, (2.5, 7)
+0.04099221858575289, (1.0, 10) 0.34089313230206, (2.086, 20)
+0.049996354457440204, and (3.0, 30) 0.005389964065651945 within 1e-4 absolute.
+It also checks p(t)=p(-t) within 1e-14, p(0)=1, p decreasing at large |t|,
+p(50, 10) = 2.4743103293026855e-13 positive and below 1e-12, df<=0 N/A, and
+Welch N/A for n<2 or a zero denominator.
+
+CLI integration evidence: `test/test_hyperfart_plot.py` creates deterministic
+hyperfine 2.0 and hyperfart schema-2 JSON fixtures with multiple commands,
+multiple metrics, escaped command text, nested extra fields, and zero-variance
+and n=1 N/A cases, then invokes the binary with `PATH=/nonexistent`. It checks
+`--version` output `hyperfart-plot 0.1.0`, `--help` usage, exit statuses 0/1/2,
+default and explicit `--metric` selection including the equals form, per-file
+sections with no cross-file comparisons, all required statistics fields against
+independently computed values, Welch t/df/p against analytic df=1 and df=2
+closed forms, N/A fields, deterministic repeat output, absence of metadata
+timestamps and platform strings, and exit 1 diagnostics for missing files,
+malformed JSON, trailing data, unsupported schema, missing metric, and
+non-numeric values. Both new tests are deterministic and took 0.00 s (Fortran)
+and 0.03 s (Python), 0.03 s combined against the 2 s bound. A separate
+`env -i PATH=/nonexistent ./bin/hyperfart-plot` run exited 0 and printed the
+expected schema and version lines.
+
+Local gates: `make clean && make build && make test` exited 0 in 67.15 s measured
+by `/usr/bin/time -f 'elapsed=%e'` with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: leak audit (11 cases)` with no skip
+line, `pty progress rendering ok`, `ok: pty progress rendering, phases,
+widths, and visibility`, the 318-probe differential marker (231 match, 83
+diverge, 4 unavailable, 0 nondeterministic), `passed: install target checks`
+with six installed files, `ok: bash completion syntax (bash -n)`, `ok: zsh
+completion syntax (zsh -n)`, `skip: fish completion syntax (fish not
+installed)`, `passed: plot json, statistics, and welch tests`, and
+`passed: hyperfart-plot cli tests`. `sh test/test_install.sh ./bin/hyperfart`
+exited 0 in 0.03 s; `python3 test/verify_documentation.py ./bin/hyperfart` exited
+0 in 0.04 s with 7 files, 92 links, 72 anchors; 27 help options, 30 documented
+options, 3 documented exceptions; and the unchanged man/completion and 318-probe
+summaries. `python3 test/test_probe_definitions.py` exited 0 in 0.03 s and `git
+diff --check` exited 0 in 0.00 s. The measured gate total is 67.15 s versus
+69.29 s recorded in increment 9, a -2.14 s difference within run-to-run
+variation; added test time is 0.03 s, so expected CI time change is within the
+stated +2-5 s window from compiling the plot sources and tests with no workflow
+or job change. Deferred work remains SVG and HTML plots, terminal histograms,
+whisker/progression/parametrized plots, the gnuplot-over-CSV fallback decision,
+and F7 Unicode width parity; F7 and `docs/FINDINGS.md` are unchanged.
