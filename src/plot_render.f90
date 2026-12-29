@@ -18,7 +18,7 @@ module plot_render_mod
             whisker_plot_width, render_terminal_comparison, &
             render_svg_comparison, render_terminal_parametrized, &
             render_svg_parametrized, parametrized_plot_width, &
-            parametrized_cap_half_width
+            parametrized_cap_half_width, render_html_document
 
   ! Bounded bin count accepted by the CLI and the renderer.
   integer, parameter :: histogram_bin_count_min = 1
@@ -1050,6 +1050,34 @@ contains
     write(buffer, '(ES24.16E3)') value
     text = trim(adjustl(buffer))
   end function format_comparison_number
+
+  pure function render_html_document(title, svg) result(html)
+    character(len=*), intent(in) :: title, svg
+    character(len=:), allocatable :: html, inline_svg
+    character(len=1), parameter :: nl = achar(10)
+    character(len=*), parameter :: xml_declaration = &
+         '<?xml version="1.0" encoding="UTF-8"?>' // achar(10)
+
+    if (len(svg) >= len(xml_declaration)) then
+       if (svg(1:len(xml_declaration)) == xml_declaration) then
+          inline_svg = svg(len(xml_declaration) + 1:)
+       else
+          inline_svg = svg
+       end if
+    else
+       inline_svg = svg
+    end if
+    html = '<!DOCTYPE html>' // nl // &
+           '<html lang="en">' // nl // &
+           '<head>' // nl // &
+           '<meta charset="utf-8">' // nl // &
+           '<title>' // xml_escape(title) // '</title>' // nl // &
+           '</head>' // nl // &
+           '<body>' // nl // &
+           inline_svg // &
+           '</body>' // nl // &
+           '</html>' // nl
+  end function render_html_document
 
   pure function xml_escape(text) result(out)
     character(len=*), intent(in) :: text

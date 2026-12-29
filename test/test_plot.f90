@@ -23,6 +23,7 @@ program test_plot
                              render_svg_comparison, &
                              render_terminal_parametrized, &
                              render_svg_parametrized, &
+                             render_html_document, &
                              parametrized_plot_width, &
                              parametrized_cap_half_width
   implicit none
@@ -37,6 +38,7 @@ program test_plot
   call test_statistics()
   call test_welch()
   call test_render()
+  call test_html_render()
   call test_moving_average()
   call test_progression_render()
   call test_whisker_stats()
@@ -556,6 +558,47 @@ contains
     end do
     call check_int(total, 4, 'svg fixture counts sum')
   end subroutine test_render
+
+  subroutine test_html_render()
+    character(len=1), parameter :: nl = achar(10)
+    character(len=*), parameter :: declaration = &
+         '<?xml version="1.0" encoding="UTF-8"?>'
+    character(len=:), allocatable :: svg, inline_svg, html, expected, title
+    character(len=:), allocatable :: replacement
+
+    replacement = char(239) // char(191) // char(189)
+    inline_svg = '<svg xmlns="http://www.w3.org/2000/svg">' // nl // &
+                 '<title>hyperfart-plot histogram: x</title>' // nl // &
+                 '</svg>' // nl
+    svg = declaration // nl // inline_svg
+    title = 'a & b < c > d " e '' f' // achar(1)
+    html = render_html_document(title, svg)
+    expected = '<!DOCTYPE html>' // nl // &
+               '<html lang="en">' // nl // &
+               '<head>' // nl // &
+               '<meta charset="utf-8">' // nl // &
+               '<title>a &amp; b &lt; c &gt; d &quot; e &apos; f' // &
+               replacement // '</title>' // nl // &
+               '</head>' // nl // &
+               '<body>' // nl // &
+               inline_svg // &
+               '</body>' // nl // &
+               '</html>' // nl
+    call check_true(index(html, '<!DOCTYPE html>') == 1, &
+                    'html document starts with doctype')
+    call check_true(html(len(html):len(html)) == nl, &
+                    'html document ends with newline')
+    call check_text(html, expected, 'html document exact structure')
+    call check_true(index(html, '<?xml') == 0, &
+                    'html document omits xml declaration')
+    call check_true(index(html, inline_svg) > 0, &
+                    'html document embeds svg bytes unchanged')
+    call check_text(render_html_document(title, svg), html, &
+                    'html document deterministic')
+    html = render_html_document('plain', inline_svg)
+    call check_true(index(html, inline_svg) > 0, &
+                    'html renderer leaves declaration-free svg unchanged')
+  end subroutine test_html_render
 
   subroutine test_moving_average()
     real(real64), allocatable :: average(:), values(:)

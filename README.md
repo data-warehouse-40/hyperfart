@@ -43,7 +43,7 @@ hyperfart schema-version-2 JSON exports, computes summary statistics and
 Welch t-tests against the first command in each file, prints a deterministic
 terminal summary, and can print ASCII terminal histograms, progression charts,
 box-and-whisker charts, cross-file comparison charts, and parametrized errorbar
-charts or write a self-contained SVG histogram, progression, whisker,
+charts or write a self-contained SVG or HTML histogram, progression, whisker,
 comparison, or parametrized errorbar chart; see
 [usage](docs/usage.md#hyperfart-plot). Tests include unit and integration
 checks; the Fortran test modules and programs are compiled with `-fcheck=all`.
@@ -123,6 +123,7 @@ runtime tools:
 ./bin/hyperfart-plot --whisker --svg whisker.svg results.json
 ./bin/hyperfart-plot --comparison --svg comparison.svg results-a.json results-b.json
 ./bin/hyperfart-plot --parametrized --svg parametrized.svg results-a.json results-b.json
+./bin/hyperfart-plot --html histogram.html results.json
 ```
 
 `hyperfart-plot` prints per-command summary statistics and two-sided Welch
@@ -132,9 +133,9 @@ progression charts with `--progression`, deterministic ASCII box-and-whisker
 charts with `--whisker`, a deterministic ASCII comparison of each command's
 selected metric mean across input files with `--comparison`, and a
 deterministic ASCII parametrized errorbar chart with `--parametrized`. It writes
-a self-contained, deterministic SVG histogram, progression, or whisker chart
-with `--svg FILE` for one input file, or a comparison or parametrized errorbar
-SVG chart for one or more input files; see
+a self-contained, deterministic SVG or HTML histogram, progression, or whisker
+chart with `--svg FILE` or `--html FILE` for one input file, or a comparison or
+parametrized errorbar chart for one or more input files; see
 [usage](docs/usage.md#hyperfart-plot) for binning, progression, whisker,
 comparison, and parametrized semantics, output limits, and exit statuses.
 
