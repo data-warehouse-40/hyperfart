@@ -6061,11 +6061,13 @@ glibc as the supported platform and the retained macOS code as deferred and
 unverified. F3 is Deferred with the restore condition above; F4, F5, F7, and
 F10 remain open.
 
-Recorded evidence: PR #42 push run `50938743131` for merge commit
+Recorded evidence: PR #42 push run `50938743131` attempt 2 (attempt 1 had
+`test (macos-26)` cancelled) for merge commit
 `bd1a9a5e412e782607fce55dc9eb96e994c437c2` reported `test (ubuntu-latest)`
 success in 125 s and `test (macos-26)` 199 s; PR #42 ledger push run
-`50938753681` for ledger commit `9fb4e8996e65bf5271514e9968ad5af9fd65a90d`
-reported `test (ubuntu-latest)` success in 126 s and `test (macos-26)` 193 s;
+`50938753681` attempt 2 (attempt 1 had `test (macos-26)` cancelled) for ledger
+commit `9fb4e8996e65bf5271514e9968ad5af9fd65a90d` reported `test (ubuntu-latest)`
+success in 126 s and `test (macos-26)` 193 s;
 historical Ubuntu job durations for PR #37 through PR #41 range from 106 s to
 131 s. Derived expectation: each push and pull_request run removes one
 `test (macos-26)` job of 193–199 s and keeps the single `test (ubuntu-latest)`
@@ -6089,6 +6091,8 @@ Local branch cleanup: `git branch --merged main` listed `feature/macos-support`
 at `e14103e85d10f5390e13e72a29c291db170343f7` before deletion; it was deleted
 with `git branch -d`. Local branch count moved from 40 (39 baseline branches
 plus this increment branch) to 39 (main plus 38 branches not ancestry-contained
-in `main`), and the remote-tracking count stayed 39. Remote branches were not
-touched. All 38 kept branches are listed with the reason "not ancestry-contained
-in `main`" in the increment record in `docs/measurement.md`.
+in `main`). The remote-tracking count was 39 before pushing this branch and is
+40 after pushing `origin/increment-1-linux-ci-policy`; no existing remote
+branch was modified or deleted. All 38 kept branches are listed with the reason
+"not ancestry-contained in `main`" in the increment record in
+`docs/measurement.md`.

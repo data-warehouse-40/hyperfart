@@ -2877,13 +2877,15 @@ collection; `docs/FINDINGS.md` records F3 as Deferred with owner, reproducer,
 trigger, closure criterion, and restore condition.
 
 Measured Linux-only job durations and source runs: PR #42 push run
-`50938743131` for merge commit
-`bd1a9a5e412e782607fce55dc9eb96e994c437c2` recorded `test (ubuntu-latest)`
-success in 125 s (`2026-12-22T00:49:36Z` to `00:51:41Z`) and `test (macos-26)`
-success in 199 s (`01:15:24Z` to `01:18:43Z`); PR #42 ledger push run
-`50938753681` for commit `9fb4e8996e65bf5271514e9968ad5af9fd65a90d` recorded
-`test (ubuntu-latest)` success in 126 s (`00:49:40Z` to `00:51:46Z`) and
-`test (macos-26)` success in 193 s (`01:15:24Z` to `01:18:37Z`). Historical
+`50938743131` attempt 2 (attempt 1 had `test (macos-26)` cancelled) for merge
+commit `bd1a9a5e412e782607fce55dc9eb96e994c437c2` recorded
+`test (ubuntu-latest)` success in 125 s (`2026-12-22T00:49:36Z` to
+`00:51:41Z`) and `test (macos-26)` success in 199 s (`01:15:24Z` to
+`01:18:43Z`); PR #42 ledger push run `50938753681` attempt 2 (attempt 1 had
+`test (macos-26)` cancelled) for commit
+`9fb4e8996e65bf5271514e9968ad5af9fd65a90d` recorded `test (ubuntu-latest)`
+success in 126 s (`00:49:40Z` to `00:51:46Z`) and `test (macos-26)` success in
+193 s (`01:15:24Z` to `01:18:37Z`). Historical
 Ubuntu job durations for PR #37 through PR #41 range from 106 s to 131 s.
 Expected CI time change (derived from those measurements): each push and
 pull_request run loses one `test (macos-26)` job of 193–199 s and keeps the
@@ -2921,8 +2923,9 @@ count was 39. `feature/macos-support` at
 `e14103e85d10f5390e13e72a29c291db170343f7` was deleted with `git branch -d`.
 After deletion `git branch --merged main` prints only `main`,
 `git branch --list | wc -l` reports 39 (main plus 38 branches not
-ancestry-contained in `main`), and the remote-tracking count remains 39.
-Remote branches were not touched. Kept branches, all because not
+ancestry-contained in `main`). The remote-tracking count was 39 before pushing
+this branch and is 40 after pushing `origin/increment-1-linux-ci-policy`; no
+existing remote branch was modified or deleted. Kept branches, all because not
 ancestry-contained in `main`: `adopt/optimized-production-build`,
 `audit/hyperfine-reference`, `code-overhaul-2-markup-integers`,
 `docs/user-docs-overhaul`, `experiment/build-variants-linux-x86_64`,
