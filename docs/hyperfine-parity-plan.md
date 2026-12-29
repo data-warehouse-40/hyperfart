@@ -6025,14 +6025,15 @@ matrix and run the differential probes. F4 (permission-denied hardware-counter
 collection), F10 (`STATE.md` Decisions and Open-findings ledger
 reconciliation), F19 (bench-helper duplication and consolidation deferral),
 and F20 (residual unported Unicode display-width sequence rules) are open. F19
-has partial progress from phase 1 increments 2a, 2b, and 2c: 16 of 38 helper
-names migrated to `bench/bench_common.py` (`utc_now`, `sha256_file`,
+has partial progress from phase 1 increments 2a, 2b, 2c, and 2d: 20 of 38
+helper names migrated to `bench/bench_common.py` (`utc_now`, `sha256_file`,
 `parse_stripped_state`, `locale_snapshot`, `build_effective_environment`,
 `order_for_index`, `order_name`, `parse_elapsed`, `parse_perf_stderr`,
 `parse_time_report`, `workload_argv`, `parse_os_release`, `summarize`,
-`summarize_metrics`, `record_failure`, `version_record`) with 22 remaining,
-and the R2 gate allows only the explicit `bench_common` local module; F19
-remains open. F1,
+`summarize_metrics`, `record_failure`, `version_record`, `read_cpu_frequency`,
+`read_cpu_model`, `read_loadavg`, `read_total_memory`) with 18 remaining, and
+the R2 gate allows only the explicit `bench_common` local module; F19 remains
+open. F1,
 F2, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16, F17, and F18 are closed
 with recorded evidence; F5 is closed by the 2026-12-29 architect decision that
 Windows support is out of scope, with the platform exception removed from
@@ -6109,10 +6110,12 @@ host-baseline check fix and the refreshed accuracy run at clean commit
 `fab725da7acf602a87a6dc94b54e759ffd4ca5d5`, reviewed commit
 `549836b6cabab6f01da048fafa70bb44aa19e916`), the PR #65 row (merge commit
 `0690196f5d4dd02a1155975b95bce80e9e92cf96`, reviewed commit
-`2fd0f05ab971be6799a327664d30106b17d28415`), and the PR #66 row (merge
-commit `26c77e21d9001b1b3ac904e1b14f9a794a07b821`, reviewed commit
-`94ffe5ab92ab3283056915006e95d0c104f8e13c`; `STATE.md` sha256
-`f8201a0949abc9d1050453fb5fdb0d18dae5eb4884a88c7001177a011eb0bb03`). It
+`2fd0f05ab971be6799a327664d30106b17d28415`), the PR #66 row (merge commit
+`26c77e21d9001b1b3ac904e1b14f9a794a07b821`, reviewed commit
+`94ffe5ab92ab3283056915006e95d0c104f8e13c`), and the PR #67 row (merge
+commit `2de9b9c854732d55a855a0bc980ed61c9723044d`, reviewed commit
+`90ca205dff9e76abcc2ab0743c88252f16c85e43`; `STATE.md` sha256
+`1f792db06b6196a96d9cd391711c1c1549b21179ee5c62f8c0a1f35ff22eff58`). It
 still records `Decisions: None` and `Open findings: None`. The pending ledger
 entries are the settled decisions and explicit compatibility exceptions
 recorded in this plan, the deferred finding F3 with its restore condition, the
@@ -6120,7 +6123,7 @@ open findings F4, F10, F19, and F20, and the closed findings F1, F2, F5, F6, F7,
 F8, F9, F11, F12, F13, F14, F15, F16, F17, and F18 with their recorded
 evidence. `STATE.md` is not edited by this documentation update, and F10 tracks
 this gap; the merge and ledger state was re-checked by reading `STATE.md`
-read-only in phase 1 increment 2c.
+read-only in phase 1 increment 2d.
 
 Final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json` (sha256
 `3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`) records the
@@ -8036,3 +8039,46 @@ helper names migrated and 22 remaining; F10 remains open with the read-only
 `Decisions: None`, and `Open findings: None`. Equivalence commands, variant
 results, and gate evidence are in
 [docs/measurement.md](measurement.md#phase-1-increment-2c-record-summarization-and-version-helpers-moved-to-bench_common).
+
+## Phase 1 increment 2d record: host metadata readers moved to bench_common
+
+This increment ran on branch `phase-1-increment-2d-bench-helpers` from `main`
+at `ab9e68c725c17d0b032cb23b8883c772babcb9b9`. Changed files:
+`bench/bench_common.py`, the five editable bench scripts (`accuracy`,
+`baseline`, `scoreboard`, `shell-cpu-separation`, `tool-overhead`),
+`docs/FINDINGS.md`, `docs/measurement.md`, and this record. Four helper names
+moved to `bench/bench_common.py`: `read_cpu_frequency`, `read_cpu_model`,
+`read_loadavg`, and `read_total_memory`, bringing F19 progress to 20 of 38
+helper names migrated with 18 remaining and 61 duplicate helper occurrences
+left. The shared `read_cpu_model` and `read_cpu_frequency` helpers unify the
+baseline nested-condition form and the combined-condition form while keeping
+the exact keys, units, types, cpufreq-first preference, `/proc/cpuinfo`
+fallback, and `None` behavior; shell-cpu-separation imports the model, loadavg,
+and memory helpers but not `read_cpu_frequency`. `read_total_memory` and
+`read_loadavg` keep their single shared implementations, exact result shapes,
+integer/float types, partial-record loadavg return, and OSError behavior. An
+AST scan finds 0 top-level definitions of the four moved names in the five
+editable scripts, the expected `bench_common` bindings in each script,
+18 remaining helper names with 61 occurrences, and only `main`, `parse_args`,
+and those 18 names repeated across the seven scripts. Exact old-versus-new host
+and fixture comparisons matched for all four helpers and applicable scripts,
+`--help` bytes and exit 0 matched the `ab9e68c7` baseline for all seven scripts
+(after path normalization with equal-length root paths for the unchanged
+adopted-build default path), and representative `parse_args` namespaces
+matched for all ten cases. R2 scans exited 0 with 18 files, 207 imports: 200
+stdlib, 7 local and 8 files, 129 imports: 122 stdlib, 7 local. All
+`bench/*.json`, binary, and `STATE.md` hashes are unchanged, and no measurement
+workload reran. `make clean && make build && make test` exited 0 in 72.12 s at
+baseline and 73.85 s after edits, with zero warning or error lines and all markers
+intact. Expected CI change is about 0 s; observed post-merge `main` CI for PR
+#67 was 343 s run / 334 s job (201 s setup, about 128 s build/test) for merge
+`2de9b9c8` (run `52532516929`) and 166 s run / 159 s job for ledger commit
+`ab9e68c7` (run `52532529289`). F19 remains open with 20 of 38 helper names
+migrated and 18 remaining; F10 remains open with the read-only `STATE.md`
+pointer updated to the PR #64 through PR #67 rows, merge
+`2de9b9c854732d55a855a0bc980ed61c9723044d` (reviewed
+`90ca205dff9e76abcc2ab0743c88252f16c85e43`), sha256
+`1f792db06b6196a96d9cd391711c1c1549b21179ee5c62f8c0a1f35ff22eff58`,
+`Decisions: None`, and `Open findings: None`. Equivalence commands, variant
+results, and gate evidence are in
+[docs/measurement.md](measurement.md#phase-1-increment-2d-record-host-metadata-readers-moved-to-bench_common).

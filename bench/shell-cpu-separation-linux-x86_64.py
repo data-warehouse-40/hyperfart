@@ -43,6 +43,9 @@ from bench_common import (
     parse_os_release,
     parse_perf_stderr,
     parse_stripped_state,
+    read_cpu_model,
+    read_loadavg,
+    read_total_memory,
     record_failure_block as record_failure,
     sha256_file,
     summarize_metrics_shell_cpu as summarize_metrics,
@@ -224,67 +227,6 @@ def describe_binary(path: Path) -> dict:
         "version_stdout": version.get("full_output"),
         "version_stderr": version.get("stderr"),
     }
-
-
-def read_cpu_model() -> str | None:
-    try:
-        text = Path("/proc/cpuinfo").read_text(encoding="utf-8")
-    except OSError:
-        return None
-    for line in text.splitlines():
-        if line.startswith("model name") and ":" in line:
-            return line.split(":", 1)[1].strip()
-    return None
-
-
-def read_total_memory() -> dict | None:
-    try:
-        lines = Path("/proc/meminfo").read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return None
-    for line in lines:
-        if line.startswith("MemTotal:"):
-            parts = line.split()
-            if len(parts) >= 2:
-                try:
-                    kib = int(parts[1])
-                except ValueError:
-                    return None
-                return {
-                    "source": "/proc/meminfo",
-                    "raw": line.strip(),
-                    "kib": kib,
-                    "bytes": kib * 1024,
-                }
-    return None
-
-
-def read_loadavg() -> dict | None:
-    try:
-        raw = Path("/proc/loadavg").read_text(encoding="utf-8").strip()
-    except OSError:
-        return None
-    parts = raw.split()
-    record = {"raw": raw}
-    try:
-        record["load_1min"] = float(parts[0])
-        record["load_5min"] = float(parts[1])
-        record["load_15min"] = float(parts[2])
-    except (IndexError, ValueError):
-        return record
-    if len(parts) > 3 and "/" in parts[3]:
-        running, total = parts[3].split("/", 1)
-        try:
-            record["running_entities"] = int(running)
-            record["total_entities"] = int(total)
-        except ValueError:
-            pass
-    if len(parts) > 4:
-        try:
-            record["last_pid"] = int(parts[4])
-        except ValueError:
-            pass
-    return record
 
 
 def read_perf_event_paranoid() -> dict | None:
