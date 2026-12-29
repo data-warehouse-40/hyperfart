@@ -24,8 +24,8 @@ contains
   !      codepoints (U+2D7F width 1, U+115F width 2, U+17A4 width 2, U+17D8
   !      width 3).
   !   2. Zero width for East Asian Mn/Me/Cf ranges, Hangul V/T ranges
-  !      U+1160..U+11FF and U+D7B0..U+D7FF, and the prepended marks U+0605,
-  !      U+070F, U+0890, U+0891, and U+08E2.
+  !      U+1160..U+11FF and U+D7B0..U+D7FF, the explicit U+A8FA,
+  !      and the prepended marks U+0605, U+070F, U+0890, U+0891, and U+08E2.
   !   3. East Asian Wide/Fullwidth ranges width 2.
   !   4. Wide emoji ZWJ clusters: a U+200D after a width-2 base joins the next
   !      wide codepoint, which adds 0 and remains the active base. Intervening
@@ -37,11 +37,12 @@ contains
   !
   ! The range tables are generated from Unicode 16 data in
   ! src/display_width_tables.inc, matching the reference unicode-width 0.2.2
-  ! data version. Not ported: CRLF handling, emoji presentation (VS16), keycap
-  ! and emoji modifier sequences, punctuation variation-selector pairs, script
-  ! ligatures (Arabic, Buginese, Hebrew, Khmer, Kirat Rai, Lisu, Old Turkic,
-  ! Tifinagh), and unassigned-property edge cases beyond these tables. Those
-  ! remain part of the F7 integration decision.
+  ! data version. Not ported: CRLF handling; VS16 and emoji presentation;
+  ! keycap and emoji modifier sequences; punctuation variation-selector pairs;
+  ! script ligatures (Arabic, Buginese, Hebrew, Khmer, Kirat Rai, Lisu, Old
+  ! Turkic, Tifinagh); Prepend characters outside the five prepended marks
+  ! U+0605, U+070F, U+0890, U+0891, and U+08E2; and unassigned-property edge
+  ! cases beyond these tables. These residuals are tracked as finding F20.
   pure function unicode_display_width(text) result(width)
     character(len=*), intent(in) :: text
     integer :: width
@@ -142,7 +143,8 @@ contains
        return
     end if
     select case (code)
-    case (int(z'0605'), int(z'070F'), int(z'0890'), int(z'0891'), int(z'08E2'))
+    case (int(z'0605'), int(z'070F'), int(z'0890'), int(z'0891'), int(z'08E2'), &
+          int(z'A8FA'))
        zero = .true.
     end select
   end function is_zero_width

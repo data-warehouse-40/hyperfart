@@ -273,6 +273,23 @@ contains
   end subroutine test_visibility_table
 
   subroutine test_fraction_and_display_width()
+    character(len=3) :: cjk, zwj
+    character(len=2) :: acute
+    character(len=4) :: member1, member2, member3, member4
+    character(len=:), allocatable :: family, template48, combining_pairs
+
+    cjk = char(228) // char(184) // char(173)
+    acute = char(204) // char(129)
+    zwj = char(226) // char(128) // char(141)
+    member1 = char(240) // char(159) // char(145) // char(168)
+    member2 = char(240) // char(159) // char(145) // char(169)
+    member3 = char(240) // char(159) // char(145) // char(167)
+    member4 = char(240) // char(159) // char(145) // char(166)
+    family = member1 // zwj // member2 // zwj // member3 // zwj // member4
+    combining_pairs = repeat('a' // acute, 25)
+    template48 = progress_default_line(progress_spinner_glyph(0), 'Initial run', &
+         '00:00:00', 0.0_real64, 48)
+
     call check_real(progress_fraction(0_int64, 2_int64), 0.0_real64, 'fraction zero pos')
     call check_real(progress_fraction(1_int64, 2_int64), 0.5_real64, 'fraction half')
     call check_real(progress_fraction(3_int64, 2_int64), 1.0_real64, &
@@ -288,21 +305,25 @@ contains
          'display width spinner')
     call check_int(progress_display_width(char(27) // '[32mabc' // char(27) // '[0m'), 3, &
          'display width strips ANSI')
-    ! Documented compatibility exception: progress_display_width counts each
-    ! UTF-8 scalar value as one column, so an East Asian wide scalar counts 1
-    ! where the reference counts 2.
-    call check_int(progress_display_width(char(228) // char(184) // char(173)), 1, &
-         'display width CJK scalar counts 1 (documented exception)')
-    call check_int(progress_row_count( &
-         repeat(char(228) // char(184) // char(173), 26), &
-         progress_default_line(progress_spinner_glyph(0), 'Initial run', &
-              '00:00:00', 0.0_real64, 48), 40), 3, &
-         'row count 26 CJK header and 48-column template at width 40 is 3 ' // &
-         '(documented exception)')
+    call check_int(progress_display_width(cjk), 2, 'display width CJK scalar')
+    call check_int(progress_display_width(char(27) // '[32m' // cjk // &
+         char(27) // '[0m'), 2, 'display width strips ANSI around CJK')
+    call check_int(progress_display_width(combining_pairs), 25, &
+         'display width 25 combining pairs')
+    call check_int(progress_display_width(repeat(family, 5)), 10, &
+         'display width five family ZWJ sequences')
+    call check_int(progress_row_count('Benchmark 1: ' // repeat(cjk, 26), &
+         template48, 40), 4, 'row count 26 CJK header and 48-column template at width 40 is 4')
+    call check_int(progress_row_count('Benchmark 1: ' // combining_pairs, &
+         template48, 40), 3, &
+         'row count 25 combining pairs header and 48-column template at width 40 is 3')
+    call check_int(progress_row_count('Benchmark 1: ' // repeat(family, 5), &
+         template48, 40), 3, &
+         'row count five family ZWJ header and 48-column template at width 40 is 3')
   end subroutine test_fraction_and_display_width
 
   subroutine test_unicode_display_width()
-    character(len=3) :: cjk, zwj, jamo_v1, jamo_v2, jamo_t
+    character(len=3) :: cjk, zwj, jamo_v1, jamo_v2, jamo_t, special_zero
     character(len=3) :: choseong_filler, khmer_vowel, khmer_beyyal, tifinagh_joiner
     character(len=2) :: acute
     character(len=4) :: member1, member2, member3, member4
@@ -310,6 +331,7 @@ contains
     integer :: first_width
 
     cjk = char(228) // char(184) // char(173)
+    special_zero = char(234) // char(163) // char(186)
     acute = char(204) // char(129)
     zwj = char(226) // char(128) // char(141)
     jamo_v1 = char(225) // char(133) // char(160)
@@ -367,6 +389,8 @@ contains
          'unicode width Khmer sign BEYYAL U+17D8')
     call check_int(unicode_display_width(tifinagh_joiner), 1, &
          'unicode width Tifinagh consonant joiner U+2D7F')
+    call check_int(unicode_display_width(special_zero), 0, &
+         'unicode width Devanagari caret U+A8FA')
     call check_int(unicode_display_width(achar(1)), 0, &
          'unicode width C0 control byte')
     call check_int(unicode_display_width(char(255)), 1, &
