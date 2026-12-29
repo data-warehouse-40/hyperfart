@@ -200,11 +200,13 @@ the console output style as described under Options.
   width wrapping, and clearing behavior. The terminal width is queried for
   each draw, so a mid-run terminal resize changes subsequent frames and each
   clear uses the row count of the previous frame at its drawn width. Display
-  width counts each UTF-8 scalar value as one column under the documented
-  compatibility exception in
-  [compatibility](compatibility.md#explicit-compatibility-exceptions); East
-  Asian wide and combining characters can produce different wrapped-row clear
-  sequences on narrow terminals.
+  width strips ANSI escape sequences and uses the Unicode display-width core
+  for East Asian wide and fullwidth characters, combining marks, and wide
+  emoji ZWJ clusters, matching reference clear-row counts for the documented
+  40-column cases. Residual unported Unicode sequence rules are recorded under
+  the explicit compatibility exception in
+  [compatibility](compatibility.md#explicit-compatibility-exceptions) and F20
+  in [FINDINGS](FINDINGS.md).
 - `--output WHERE`, `--output=WHERE`: child output policy. `null` redirects
   stdout and stderr to `/dev/null` (the default), `pipe` feeds stdout through a
   pipe that hyperfart drains and discards while stderr goes to `/dev/null`,
@@ -1236,7 +1238,7 @@ self-contained SVG histogram, the self-contained SVG progression chart, the
 self-contained SVG whisker chart, the self-contained SVG comparison chart, the
 self-contained SVG parametrized errorbar chart, and the self-contained HTML
 histogram, progression, whisker, comparison, and parametrized errorbar charts
-are implemented in this slice. Any gnuplot-over-CSV fallback decision and F7
-Unicode width parity remain follow-up work; no gnuplot fallback is introduced
-here. The reference plotting script options `--log-x`, `--log-y`, `--titles`,
-and the deprecated `--parameter-name` are not implemented.
+are implemented in this slice. The only remaining deferred work is any
+gnuplot-over-CSV fallback decision; no gnuplot fallback is introduced here.
+The reference plotting script options `--log-x`, `--log-y`, `--titles`, and
+the deprecated `--parameter-name` are not implemented.

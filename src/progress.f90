@@ -1,6 +1,7 @@
 module progress_mod
   use, intrinsic :: iso_fortran_env, only: real64, int64
   use cli_mod, only: output_style_full, output_style_nocolor
+  use display_width_mod, only: unicode_display_width
   use posix_mod, only: stderr_width, monotonic_seconds, write_stderr, &
                        progress_timer_install, progress_timer_uninstall, &
                        set_progress_tick_hook, clear_progress_tick_hook
@@ -145,9 +146,10 @@ contains
 
   pure function progress_display_width(text) result(width)
     character(len=*), intent(in) :: text
-    integer :: width, index, n, code
+    character(len=len(text)) :: cleaned
+    integer :: width, index, n, code, cleaned_len
 
-    width = 0
+    cleaned_len = 0
     index = 1
     n = len(text)
     do while (index <= n)
@@ -168,13 +170,11 @@ contains
           index = index + 1
           cycle
        end if
-       if (code >= 128 .and. code < 192) then
-          index = index + 1
-          cycle
-       end if
-       width = width + 1
+       cleaned_len = cleaned_len + 1
+       cleaned(cleaned_len:cleaned_len) = text(index:index)
        index = index + 1
     end do
+    width = unicode_display_width(cleaned(1:cleaned_len))
   end function progress_display_width
 
   pure function pad_right(text, target_width) result(padded)

@@ -736,17 +736,15 @@ exact retained-line syntax, labels, CI and Cohen's d placement, and
   blocks, and the ten probes. Exceptions: live ETA, elapsed, and estimate
   numeric values and spinner tick timing or frame count depend on scheduling
   and are normalized in probes; Windows spinner and console behavior are a
-  platform exception. Progress display width counts each UTF-8 scalar value as
-  one column: ASCII and single-column Unicode (braille, bar glyphs, `µ`) match
-  the reference, while East Asian wide characters (reference width 2) and
-  combining marks (reference width 0) can produce different wrapped-row clear
-  sequences from the reference on narrow terminals. A 40-column stderr PTY
-  with `--style nocolor -r 1 -w 0 -n <26 CJK characters> 'sleep 0.25'`
-  produces four-row clears (`\x1b[3A` plus four clears) in the reference and
-  three-row clears (`\x1b[2A` plus three clears) in hyperfart. This bounded
-  compatibility exception has owner implementation and revisit condition
-  Unicode display-column width support; `test/test_progress.f90` pins the
-  scalar-width behavior and the three-row count.
+  platform exception. Progress display width strips ANSI CSI sequences and
+  computes width with `unicode_display_width` in `src/display_width.f90`:
+  ASCII and single-column Unicode (braille, bar glyphs, `µ`) match the
+  reference, East Asian Wide/Fullwidth characters count 2, combining and
+  zero-width marks count 0, and wide emoji ZWJ clusters count their width-2
+  base. A 40-column stderr PTY with `--style nocolor -r 1 -w 0 -n <name>
+  'sleep 0.25'` matches the reference row-clear counts for the documented
+  26-CJK, 25-combining-pair, and five-family-ZWJ names (four, three, and three
+  rows). Residual unported Unicode sequence rules are recorded as F20 below.
 - Automatic report units match. Hyperfart selects report units from the metric
   mean (using the first command's mean for compared rows when present and
   nonzero) for time `ns`/`µs`/`ms`/`s`/`min`/`h`, memory
@@ -940,52 +938,40 @@ exact retained-line syntax, labels, CI and Cohen's d placement, and
   visible. Tests: `test/cli_tests.sh` and `test_export.f90` assert the exact
   labeled `Outliers:` line for default, multi-metric, memory-first, and
   counter selections. The scope is console report only; exports are unchanged.
-- **Progress display width for wide and combining characters.** Scope:
-  interactive progress rendering on stderr TTYs. Progress display width strips
-  ANSI escape sequences and counts each UTF-8 scalar value as one column. ASCII
-  and single-column Unicode characters (braille spinner glyphs, `█` and `░` bar
-  glyphs, and `µ`) match the reference. The reference counts East Asian wide
-  characters as two columns and combining marks as zero. On narrow terminals,
-  wide or combining characters in command display names or progress messages
-  can produce different wrapped-row clear sequences from the reference.
-  Measured reproducer: a 40-column stderr pseudo-terminal running `--style
-  nocolor -r 1 -w 0 -n <26 CJK characters> 'sleep 0.25'` produces four-row
-  clears (`\x1b[3A` plus four clears) in the reference and three-row clears
-  (`\x1b[2A` plus three clears) in hyperfart. Owner: implementation. Trigger:
-  East Asian wide or combining characters in command display names or
-  progress messages on a narrow terminal. Revisit condition: Unicode
-  display-column width support. Tests: `test/test_progress.f90` pins the
-  scalar-width behavior for a CJK scalar and the three-row count for the
-  26-character CJK header plus the 48-column template at width 40. Rationale:
-  the renderer uses scalar counting so ASCII and single-column glyph behavior
-  matches the reference; full Unicode display width is deferred. Decision
-  recorded 2026-12-21 (path (b)): retain the exception and the pinned test;
-  Unicode display-column width is deferred. The reference
-  clear-row computation uses hyperfine `src/output/progress_bar.rs` with
-  `Cargo.lock` pinning `indicatif 0.17.4`, `console 0.15.11`, and
-  `unicode-width 0.2.2` (indicatif also pins a direct `unicode-width 0.1.14`
-  dependency and enables its own `unicode-width` feature plus
-  `console/unicode-width`). `indicatif` `src/style.rs:41-49,407-445,681-722`
-  and `src/draw_target.rs:503-518` and `console` `src/utils.rs:73-75,709-723`
-  route width through `unicode-width`. `unicode-width 0.2.2` `src/lib.rs:56-122`
-  defines Unicode 16 East Asian wide/fullwidth, combining and zero-width,
-  emoji ZWJ/modifier/presentation, and script-ligature rules; `src/tables.rs`
-  is 22,869 lines and 1,563,226 bytes. Exact parity requires porting those
-  generated tables and sequence rules; partial wide and combining-character
-  support still diverges on sequence cases and replaces a documented, bounded
-  exception with a narrower exception. The observable difference is limited to
-  wrapped-row clear sequences on narrow terminals when command names or
-  progress messages contain wide or combining characters; ASCII and
-  single-column progress behavior matches, and no build or runtime dependency
-  is added. Direct 40-column stderr PTY comparisons on 2026-12-21 exited 0 in
-  all 18 runs across the 26-CJK reproducer, a 25-combining-mark name, and a
-  five-family-ZWJ name with three repetitions per binary and case; the
-  reference emitted four-row clears against three-row clears in hyperfart for
-  the 26-CJK case, three-row clears against four-row clears for the
-  25-combining-mark case, and three-row clears against four-row clears for the
-  five-family-ZWJ case; see `docs/measurement.md` for the commands and observed
-  sequences.
-
+- **Unported Unicode display-width sequence rules.** Scope: interactive
+  progress rendering on stderr TTYs. `progress_display_width` strips ANSI CSI
+  sequences and calls `unicode_display_width` (`src/display_width.f90`), so
+  East Asian Wide/Fullwidth scalars count 2, combining and zero-width marks
+  count 0, and wide emoji ZWJ clusters count their width-2 base; the 40-column
+  PTY reference row clears for 26 CJK, 25 `a\u0301` pairs, and five
+  family-ZWJ sequences match (four, three, and three rows). Residual unported
+  `unicode-width 0.2.2` rules: CRLF, VS16 and emoji presentation, keycap and
+  emoji modifier sequences, punctuation variation-selector pairs, script
+  ligatures (Arabic, Buginese, Hebrew, Khmer, Kirat Rai, Lisu, Old Turkic,
+  Tifinagh), `Prepend` characters outside the five prepended marks U+0605,
+  U+070F, U+0890, U+0891, and U+08E2, and unassigned-property edge cases.
+  Owner: implementation. Trigger: progress display names or messages
+  containing those sequence rules on a narrow terminal. Status: open;
+  documented residual limit, tracked as F20 in `docs/FINDINGS.md`. Reproducer:
+  a 40-column stderr PTY with `--style nocolor -r 1 -w 0 -n <name> 'sleep
+  0.25'` where `<name>` contains a residual sequence such as `a\r\nb` or a
+  VS16 emoji. Closure criterion: port the remaining `unicode-width 0.2.2`
+  rules and tables with tests and refreshed artifacts, or record an architect
+  decision accepting the limit. Tests: `test/test_progress.f90` pins the
+  Unicode width and row-clear counts. The reference clear-row computation uses
+  hyperfine `src/output/progress_bar.rs` with `Cargo.lock` pinning `indicatif
+  0.17.4`, `console 0.15.11`, and `unicode-width 0.2.2` (indicatif also pins a
+  direct `unicode-width 0.1.14` dependency and enables its own `unicode-width`
+  feature plus `console/unicode-width`); `indicatif`
+  `src/style.rs:41-49,407-445,681-722` and `src/draw_target.rs:503-518` and
+  `console` `src/utils.rs:73-75,709-723` route width through `unicode-width`.
+  `unicode-width 0.2.2` `src/lib.rs:56-122` defines the Unicode 16 wide,
+  combining, emoji ZWJ/modifier/presentation, and script-ligature rules;
+  `src/tables.rs` is 22,869 lines and 1,563,226 bytes. The observable residual
+  difference is limited to wrapped-row clear sequences on narrow terminals
+  when command names or progress messages contain those unported sequences;
+  ASCII, single-column, wide, combining, and family-ZWJ behavior matches, and
+  no build or runtime dependency is added.
 All options described in this document are implemented. Remaining differences
 are the explicit exceptions above and the platform and instrument limits
 below.
@@ -1010,9 +996,10 @@ claimed; the architect decision recorded on 2026-12-21 keeps Windows support
 out of scope while F5 remains open. See `docs/FINDINGS.md` F3 through F5 and
 `docs/measurement.md`. Interactive progress follows the reference on Unix TTYs,
 including a live mid-run resize from 80 to 40 columns (`progress_resize_stderr_tty_w80_to_w40` matches); Windows spinner and console behavior remain
-a platform exception. Progress display width counts each UTF-8 scalar value as
-one column, so East Asian wide and combining characters can wrap differently
-from the reference as recorded under explicit compatibility exceptions. The
+a platform exception. Progress display width uses the Unicode display-width
+core for wide and combining characters and emoji ZWJ clusters; residual
+unported sequence rules are recorded under explicit compatibility exceptions
+(F20). The
 timing-dependent spinner tick timing or frame count and live ETA, elapsed, and
 estimate values are normalized in the progress probes. Post-clap `Error:`
 prefix color matches the reference style rules (`diagnostics_error_prefix_full`

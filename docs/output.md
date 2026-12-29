@@ -154,18 +154,17 @@ with the primary metric value in the report unit; the estimate is green in
 Each draw clears the previous logical rows using `\r\x1b[2K` for one row and
 the cursor-up, clear-line, cursor-down sequence for wrapped rows, where the
 row count sums `ceil(display_width(line) / terminal_width)` over the header
-and template lines. Display width strips ANSI escape sequences and counts each
-UTF-8 scalar value as one column: ASCII and single-column Unicode (braille
-spinner glyphs, `█` and `░` bar glyphs, and `µ`) match the reference, while
-East Asian wide characters (reference width 2) and combining marks (reference
-width 0) can produce different wrapped-row clear sequences from the reference
-on narrow terminals. That bounded difference is recorded under explicit
-compatibility exceptions in `docs/compatibility.md`. The path (b) decision
-recorded on 2026-12-21 retains this exception and the pinned test instead of
-porting the reference `unicode-width 0.2.2` generated tables and sequence
-rules; direct 40-column PTY comparisons for the 26-CJK, 25-combining-mark, and
-five-family-ZWJ cases produced different wrapped-row clear counts and all
-exited 0; see `docs/measurement.md`. Progress is cleared
+and template lines. Display width strips ANSI escape sequences and uses the
+Unicode display-width core in `src/display_width.f90`: East Asian
+Wide/Fullwidth scalars count 2, combining and zero-width marks count 0, and
+wide emoji ZWJ clusters count their width-2 base. The 40-column PTY reference
+row clears for 26 CJK, 25 `a\u0301` pairs, and five family-ZWJ sequences match
+(four, three, and three rows); see `docs/measurement.md`. Residual unported
+sequence rules (CRLF, VS16 and emoji presentation, keycaps and emoji
+modifiers, punctuation variation selectors, script ligatures, `Prepend`
+characters outside the five prepended marks, and unassigned-property edges)
+are recorded under explicit compatibility exceptions in
+`docs/compatibility.md` and F20 in `docs/FINDINGS.md`. Progress is cleared
 before reports, warnings, exports, and error messages on both success and
 failure, with no residual progress text. Live ETA, elapsed, and estimate
 values and spinner tick timing or frame counts depend on scheduling; the

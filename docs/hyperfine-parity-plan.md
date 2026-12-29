@@ -869,12 +869,12 @@ metadata identity exception). Remaining divergences:
   depend on scheduling and are normalized in the progress probes; the live
   mid-run terminal resize probe `progress_resize_stderr_tty_w80_to_w40` matches
   the reference, and `diagnostics_error_prefix_full` matches the reference
-  post-clap `Error:` color. Progress display width counts each UTF-8 scalar
-  value as one column, the documented compatibility exception for East Asian
-  wide characters and combining marks. The path (b) decision recorded on
-  2026-12-21 retains that exception and the pinned test; see explicit
-  compatibility exceptions below. The `--style` help text uses the reference
-  description of interactive elements.
+  post-clap `Error:` color. Progress display width strips ANSI CSI sequences
+  and uses `unicode_display_width`, matching the reference for East Asian
+  wide/fullwidth characters, combining marks, and emoji ZWJ clusters; residual
+  unported sequence rules are recorded under explicit compatibility exceptions
+  below (F20). The `--style` help text uses the reference description of
+  interactive elements.
 - Automatic run-count probes use the reference hidden `--debug-mode` and
   bounded `--min-benchmarking-time` values, or real commands bounded by
   `-m`, `-M`, and `-r`. No unbounded timing loops were run.
@@ -1285,14 +1285,16 @@ Decisions settled in increment 5:
    the hidden debug `sleep -0.0`/`sleep 5e-324` notation boundary and the
    pre-existing large debug exponent Fortran runtime error remain tracked
    limits outside this increment. Interactive progress rendering was
-   implemented in increment 8 with its own timing normalization and the
-   display-width exception recorded below. The live mid-run resize probe
+   implemented in increment 8 with its own timing normalization; Unicode
+   display width for wide, combining, and emoji ZWJ cases is implemented in
+   increment 20. The live mid-run resize probe
    `progress_resize_stderr_tty_w80_to_w40` matches, and
    `diagnostics_error_prefix_full` matches the post-clap `Error:` color.
-   Windows spinner and console behavior and the display-width exception
-   remain the progress limits. `--style` parsing, selection, colors, report
-   table, and compact layout follow the reference, and the `--style` help
-   text uses the reference description of interactive elements.
+   Windows spinner and console behavior and the residual unported Unicode
+   sequence rules (F20, recorded below) remain the progress limits. `--style`
+   parsing, selection, colors, report table, and compact layout follow the
+   reference, and the `--style` help text uses the reference description of
+   interactive elements.
 
 ## Explicit compatibility exceptions
 
@@ -1351,54 +1353,40 @@ Decisions settled in increment 5:
   harness normalizes only each count to `<n>` and keeps the labels and line
   visible. Tests: `test/cli_tests.sh` and `test_export.f90` assert the exact
   labeled line for default, multi-metric, memory-first, and counter selections.
-- **Progress display width for wide and combining characters.** Scope:
-  interactive progress rendering on stderr TTYs. Progress display width strips
-  ANSI escape sequences and counts each UTF-8 scalar value as one column. ASCII
-  and single-column Unicode characters (braille spinner glyphs, `█` and `░` bar
-  glyphs, and `µ`) match the reference. The reference counts East Asian wide
-  characters as two columns and combining marks as zero. On narrow terminals,
-  wide or combining characters in command display names or progress messages
-  can produce different wrapped-row clear sequences from the reference.
-  Measured reproducer: a 40-column stderr pseudo-terminal running `--style
-  nocolor -r 1 -w 0 -n <26 CJK characters> 'sleep 0.25'` produces four-row
-  clears (`\x1b[3A` plus four clears) in the reference and three-row clears
-  (`\x1b[2A` plus three clears) in hyperfart. Owner: implementation. Trigger:
-  East Asian wide or combining characters in command display names or
-  progress messages on a narrow terminal. Revisit condition: Unicode
-  display-column width support. Tests: `test/test_progress.f90` pins the
-  scalar-width behavior for a CJK scalar and the three-row count for the
-  26-character CJK header plus the 48-column template at width 40. Rationale:
-  the renderer uses scalar counting so ASCII and single-column glyph behavior
-  matches the reference; full Unicode display width is deferred. Candidate
-  behavior: `src/progress.f90:146-178` `progress_display_width` strips ANSI CSI
-  sequences and UTF-8 continuation bytes and counts each remaining scalar as
-  one column. Decision recorded 2026-12-21 (path (b)): retain the exception and
-  the pinned test; do not implement Unicode display-column width in this
-  increment. The reference clear-row computation uses hyperfine
-  `src/output/progress_bar.rs` with `Cargo.lock` pinning `indicatif 0.17.4`,
-  `console 0.15.11`, and `unicode-width 0.2.2` (indicatif also pins a direct
-  `unicode-width 0.1.14` dependency and enables its own `unicode-width`
+- **Unported Unicode display-width sequence rules.** Scope: interactive
+  progress rendering on stderr TTYs. `progress_display_width` strips ANSI CSI
+  sequences and calls `unicode_display_width` (`src/display_width.f90`), so
+  East Asian Wide/Fullwidth scalars count 2, combining and zero-width marks
+  count 0, and wide emoji ZWJ clusters count their width-2 base; the 40-column
+  PTY reference row clears for 26 CJK, 25 `a\u0301` pairs, and five
+  family-ZWJ sequences match (four, three, and three rows). Residual unported
+  `unicode-width 0.2.2` rules: CRLF, VS16 and emoji presentation, keycap and
+  emoji modifier sequences, punctuation variation-selector pairs, script
+  ligatures (Arabic, Buginese, Hebrew, Khmer, Kirat Rai, Lisu, Old Turkic,
+  Tifinagh), `Prepend` characters outside the five prepended marks U+0605,
+  U+070F, U+0890, U+0891, and U+08E2, and unassigned-property edge cases.
+  Owner: implementation. Trigger: progress display names or messages
+  containing those sequence rules on a narrow terminal. Status: open;
+  documented residual limit, tracked as F20 in `docs/FINDINGS.md`. Reproducer:
+  a 40-column stderr PTY with `--style nocolor -r 1 -w 0 -n <name> 'sleep
+  0.25'` where `<name>` contains a residual sequence such as `a\r\nb` or a
+  VS16 emoji. Closure criterion: port the remaining `unicode-width 0.2.2`
+  rules and tables with tests and refreshed artifacts, or record an architect
+  decision accepting the limit. Tests: `test/test_progress.f90` pins the
+  Unicode width and row-clear counts. The reference clear-row computation uses
+  hyperfine `src/output/progress_bar.rs` with `Cargo.lock` pinning `indicatif
+  0.17.4`, `console 0.15.11`, and `unicode-width 0.2.2` (indicatif also pins a
+  direct `unicode-width 0.1.14` dependency and enables its own `unicode-width`
   feature plus `console/unicode-width`); `indicatif`
   `src/style.rs:41-49,407-445,681-722` and `src/draw_target.rs:503-518` and
   `console` `src/utils.rs:73-75,709-723` route width through `unicode-width`.
-  `unicode-width 0.2.2` `src/lib.rs:56-122` defines Unicode 16 East Asian
-  wide/fullwidth, combining and zero-width, emoji ZWJ/modifier/presentation,
-  and script-ligature rules; `src/tables.rs` is 22,869 lines and 1,563,226
-  bytes. Exact parity requires porting those generated tables and sequence
-  rules; partial wide and combining-character support still diverges on
-  sequence cases and replaces a documented, bounded exception with a narrower
-  exception. The observable difference is limited to wrapped-row clear
-  sequences on narrow terminals when command names or progress messages contain
-  wide or combining characters; ASCII and single-column progress behavior
-  matches, and no build or runtime dependency is added. Direct 40-column
-  stderr PTY comparisons on 2026-12-21 exited 0 in all 18 runs across three
-  cases (26 CJK characters, 25 `a\u0301` pairs, and five family-ZWJ
-  sequences), two binaries, and three repetitions, with reference four-row
-  clears against candidate three-row clears for CJK, reference three-row
-  against candidate four-row for combining marks, and reference three-row
-  against candidate four-row for the family-ZWJ case; see `docs/measurement.md`
-  for commands and observed sequences.
-
+  `unicode-width 0.2.2` `src/lib.rs:56-122` defines the Unicode 16 wide,
+  combining, emoji ZWJ/modifier/presentation, and script-ligature rules;
+  `src/tables.rs` is 22,869 lines and 1,563,226 bytes. The observable residual
+  difference is limited to wrapped-row clear sequences on narrow terminals
+  when command names or progress messages contain those unported sequences;
+  ASCII, single-column, wide, combining, and family-ZWJ behavior matches, and
+  no build or runtime dependency is added.
 All options described in this plan are implemented. Remaining differences are
 the explicit exceptions above and the platform and instrument limits below.
 
@@ -6017,12 +6005,13 @@ and the macOS CI job's zero-step cancellations and timing failures observed on
 PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
 matrix and run the differential probes. F4 (permission-denied hardware-counter
 collection), F5 (Windows `cmd.exe` handling and progress spinner/console
-behavior), F7 (progress display-width exception), F10 (`STATE.md` Decisions and
-Open-findings ledger reconciliation), F15 (export workload parent syscall
-counts above reference), F16 (startup and loader-dominated paths accepted
-limit), F17 (GNU time tool-process peak RSS instrument floor), and F19
-(bench-helper duplication and consolidation deferral) are open. F1,
-F2, F6, F8, F9, F11, F12, F13, F14, and F18 are closed with recorded evidence;
+behavior), F10 (`STATE.md` Decisions and Open-findings ledger reconciliation),
+F15 (export workload parent syscall counts above reference), F16 (startup and
+loader-dominated paths accepted limit), F17 (GNU time tool-process peak RSS
+instrument floor), F19 (bench-helper duplication and consolidation deferral),
+and F20 (residual unported Unicode display-width sequence rules) are open. F1,
+F2, F6, F7, F8, F9, F11, F12, F13, F14, and F18 are closed with recorded
+evidence;
 F12 closed with the increment 3b decimal formatting redesign and remains
 supported by the refreshed increment 7 scoreboard artifact (sha256
 `3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`), where
@@ -6030,6 +6019,22 @@ supported by the refreshed increment 7 scoreboard artifact (sha256
 763,000.6 and wall 0.000687572 s versus 0.000742917 s, and `export_csv`
 candidate instructions are 540,511.8 versus reference 725,585.9 and wall
 0.000692273 s versus 0.000738251 s.
+
+F7 is closed with the increment 20 evidence: `unicode_display_width` is wired
+into `progress_display_width` after ANSI CSI stripping, U+A8FA is zero width,
+`test/test_progress.f90` pins the wide/combining/ZWJ width and 40-column
+row-clear counts, the 40-column PTY cases match reference clears of four, three,
+and three rows, and the refreshed scoreboard (sha256
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`), accuracy
+(sha256 `b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`), and
+differential report (sha256
+`a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`, 318 probes:
+231 match, 83 diverge, 4 unavailable, 0 nondeterministic) carry the new
+`bin/hyperfart` identity (398,416 bytes, sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`). F20
+records the residual unported `unicode-width 0.2.2` sequence rules as an open
+documented limit with owner implementation, trigger, reproducer, and closure
+criterion in the register.
 
 F15, F16, and F17 were dispositioned in increment 8 and remain open with
 accepted dispositions recorded in the register. F15 records candidate parent
@@ -6061,15 +6066,15 @@ host-baseline check fix and the refreshed accuracy run at clean commit
 `d466031e34ec0372cbe37cbbdc961d9b45ef88f7`, artifact sha256
 `f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`.
 
-`STATE.md` merged increments table records PR #47 through PR #58 through merge
-`66a0984fd100045203f7bc248562aef0c30ee0d8`. It still records `Decisions: None`
+`STATE.md` merged increments table records PR #47 through PR #61 through merge
+`bdd55c92098488de3c0a3b1b90d622f1743424dd`. It still records `Decisions: None`
 and `Open findings: None`. The pending ledger entries are the settled decisions
 and explicit compatibility exceptions recorded in this plan, the deferred
-finding F3 with its restore condition, the open findings F4, F5, F7, F10, F15,
-F16, F17, and F19, and the closed findings F1, F2, F6, F8, F9, F11, F12, F13,
-F14, and F18 with their recorded evidence. `STATE.md` is not edited by this
+finding F3 with its restore condition, the open findings F4, F5, F10, F15,
+F16, F17, F19, and F20, and the closed findings F1, F2, F6, F7, F8, F9, F11,
+F12, F13, F14, and F18 with their recorded evidence. `STATE.md` is not edited by this
 documentation update, and F10 tracks this gap; the merge and ledger state was
-re-checked by reading `STATE.md` read-only in increment 17.
+re-checked by reading `STATE.md` read-only in increment 20.
 
 Final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json` (sha256
 `3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`) records the
@@ -7757,3 +7762,80 @@ open; the planned next integration step wires `unicode_display_width` into
 `progress_display_width`, updates progress/PTY tests and compatibility/output
 docs, refreshes the differential, scoreboard, and accuracy artifacts, then
 closes F7 if evidence supports it.
+
+## Increment 20 record: F7 progress display width integration and artifact refresh
+
+This increment ran on branch `increment-20-f7-integration` from `main` at
+`78db6d8d235c9903f5cfd0383f713d1c7cbd15e1`. Changed files:
+`src/progress.f90` (ANSI CSI stripping preserved, width from
+`unicode_display_width`), `src/display_width.f90` (U+A8FA zero width and
+residual header list), `Makefile` (`display_width.o` product rule,
+`progress.o` prerequisite, `APP_OBJS`, and test `progress.o` prerequisite),
+`test/test_progress.f90` (wide, combining, ZWJ, ANSI-stripped, U+A8FA, and
+row-clear checks), `bench/scoreboard-linux-x86_64.py` and
+`bench/accuracy-linux-x86_64.py` (candidate constants and scoreboard hash),
+the refreshed `bench/scoreboard-linux-x86_64.json`,
+`bench/accuracy-linux-x86_64.json`, and
+`bench/differential-linux-x86_64.json`, `docs/compatibility.md`,
+`docs/output.md`, `docs/usage.md`, `docs/FINDINGS.md`, `docs/measurement.md`,
+and this record. `src/display_width_tables.inc` remains unchanged at sha256
+`433a3cfc455ac68148a795070cefc7131eba37b4c5b2a38253da11991f8025c2`;
+`bin/hyperfart-plot` remains 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`;
+`bench/performance-profile-debug-report-linux-x86_64.json` remains 46,023
+bytes sha256 `6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`;
+all other historical and frozen bench artifacts are unchanged.
+
+Integration and tests: `progress_display_width` stays pure, strips ANSI CSI
+sequences and standalone `ESC` bytes, and returns `unicode_display_width`;
+existing ASCII, template, and ANSI behavior is preserved. New `bin/hyperfart`
+is 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+reproduced by two clean builds. `test/test_progress.f90` adds U+A8FA width 0
+and pins CJK width 2, ANSI-stripped CJK width 2, 25 combining `a\u0301` pairs
+width 25, five family-ZWJ sequences width 10, and 40-column row counts with
+the `Benchmark 1: ` header and 48-column template of 4 for 26 CJK, 3 for 25
+combining pairs, and 3 for five family-ZWJ sequences; existing ASCII, template,
+ANSI, bar, spinner, and micro-sign checks are unchanged.
+
+PTY verification used a temporary 40-column stderr PTY harness (not committed)
+with `--style nocolor -r 1 -w 0 -n <name> 'sleep 0.25'`: candidate and pinned
+reference both exited 0 with clear-row counts 4 for 26 CJK, 3 for 25 `a\u0301`
+pairs, and 3 for five family-ZWJ sequences.
+
+Artifacts: scoreboard exited 0 in 97.26 s with `failures: []`, `aborted:
+false`, `temporary_directory_removed: true`, provenance `all_checks_passed:
+true`, and candidate provenance matching the new binary; artifact 2,405,268
+bytes sha256
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`. Accuracy
+exited 0 in 45.29 s with `failures: []`, `aborted: false`,
+`temporary_directory_removed: true`, provenance `all_checks_passed: true`, all
+six host-baseline checks true, `repo_worktree_clean_at_run_time: true`, and
+`phase3_input.source_artifact_sha256` matching the scoreboard; artifact 760,301
+bytes sha256
+`b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`. Two
+differential runs exited 0 in 66.78 s and 66.84 s with 318 probes (231 match,
+83 diverge, 4 unavailable, 0 nondeterministic), identical per-probe statuses,
+and candidate provenance matching the new binary; the committed run 1 is
+931,424 bytes sha256
+`a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`.
+
+Gates: baseline `make clean && make build && make test` exited 0 in 71.66 s;
+the gate after code and test edits exited 0 in 72.21 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: progress rendering helpers`,
+`passed: leak audit (11 cases)`, PTY markers `ok: pty compact and wide layouts
+and style color selection` and `ok: pty progress rendering, phases, widths,
+and visibility`, `passed: install target checks`, plot markers `passed: plot
+json, statistics, welch, and render tests` and `passed: hyperfart-plot cli
+tests`, `passed: runtime dependency gate (2 binaries, 25 product source files,
+dependencies: ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1, libgfortran.so.5,
+libm.so.6, linux-vdso.so.1)`, `passed: python standard-library import gate (17
+files, 201 imports: 201 stdlib, 0 local)`, and `ok: differential report
+consistency: 318 probes (231 match, 83 diverge, 4 unavailable, 0
+nondeterministic)`. Expected CI time change is about +1-2 s with no workflow
+change; post-merge PR #61 CI runs were 147 s and 152 s. Findings: F7 is closed
+with the integration, width and PTY evidence, refreshed artifacts, and
+exception removal from `docs/compatibility.md` and `docs/output.md`; F20
+records residual unported Unicode display-width sequence rules as an open
+documented limit. The register open set is F4, F5, F10, F15, F16, F17, F19,
+and F20; F3 remains deferred.

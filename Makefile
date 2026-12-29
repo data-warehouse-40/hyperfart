@@ -41,7 +41,7 @@ endif
 LIB_SRCS = src/statistics.f90 src/outliers.f90 src/tokenizer.f90 src/parameters.f90 src/environment.f90 src/shell_syntax.f90 src/metrics.f90 src/cli.f90 src/posix.f90 src/progress.f90 src/report.f90 src/string_builder.f90 src/export.f90
 LIB_OBJS = $(patsubst src/%.f90,$(BUILD_DIR)/%.o,$(LIB_SRCS))
 OS_OBJECT = $(patsubst src/%.f90,%.o,$(OS_SRC))
-APP_OBJS = $(BUILD_DIR)/$(OS_OBJECT) $(LIB_OBJS) $(BUILD_DIR)/main.o $(BUILD_DIR)/spawn_actions.o
+APP_OBJS = $(BUILD_DIR)/$(OS_OBJECT) $(LIB_OBJS) $(BUILD_DIR)/display_width.o $(BUILD_DIR)/main.o $(BUILD_DIR)/spawn_actions.o
 
 TEST_BINS = $(BIN_DIR)/test_statistics $(BIN_DIR)/test_tokenizer \
             $(BIN_DIR)/test_parameters $(BIN_DIR)/test_environment \
@@ -143,7 +143,11 @@ $(BUILD_DIR)/spawn_actions.o: src/spawn_actions.c
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -Wall -Wextra -c $< -o $@
 
-$(BUILD_DIR)/progress.o: src/progress.f90 $(BUILD_DIR)/cli.o $(BUILD_DIR)/posix.o
+$(BUILD_DIR)/display_width.o: src/display_width.f90 src/display_width_tables.inc
+	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) -J $(MOD_DIR) -I $(MOD_DIR) -c $< -o $@
+
+$(BUILD_DIR)/progress.o: src/progress.f90 $(BUILD_DIR)/display_width.o $(BUILD_DIR)/cli.o $(BUILD_DIR)/posix.o
 	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
 	$(FC) $(FFLAGS) -J $(MOD_DIR) -I $(MOD_DIR) -c $< -o $@
 
@@ -231,7 +235,7 @@ $(TEST_BUILD_DIR)/spawn_actions.o: src/spawn_actions.c
 	@mkdir -p $(TEST_BUILD_DIR)
 	$(CC) $(CFLAGS) -Wall -Wextra -c $< -o $@
 
-$(TEST_BUILD_DIR)/progress.o: src/progress.f90 $(TEST_BUILD_DIR)/cli.o $(TEST_BUILD_DIR)/posix.o
+$(TEST_BUILD_DIR)/progress.o: src/progress.f90 $(TEST_BUILD_DIR)/display_width.o $(TEST_BUILD_DIR)/cli.o $(TEST_BUILD_DIR)/posix.o
 	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
 	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) -c $< -o $@
 
