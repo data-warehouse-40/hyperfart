@@ -5006,3 +5006,132 @@ CI job, or workflow file changed. Temporary debug builds, callgrind and perf
 outputs, parity files, differential reports, and temporary accuracy directories
 are removed; only the refreshed scoreboard and accuracy artifacts are
 committed.
+
+## Increment 8 record: phase 3 dispositions and decimal property and round-trip tests
+
+This increment runs on branch `increment-8-phase3-dispositions-roundtrip-tests`
+from `main` at `ec31f983d7bcfdee811edaa4384cb52f80aa5217`. Changed files:
+`test/test_export.f90`, new `test/test_export_roundtrip.py`, `Makefile` (one
+new `python3 test/test_export_roundtrip.py ./$(BIN_DIR)/hyperfart` invocation
+in the `test` target), `docs/measurement.md`, `docs/FINDINGS.md`, and
+`docs/hyperfine-parity-plan.md`. `src/`, `bench/`, `.github/`, `STATE.md`,
+`README.md`, `docs/usage.md`, `docs/output.md`, and `docs/compatibility.md`
+are unchanged.
+
+Post-merge CI verification on `main`: `gh run view 52479355305` reported
+`conclusion: success` for merge commit
+`9bd3d5526c74f9a07b5f46a1affa924fdd24fd11` (08:12:22Z to 08:14:23Z, 121 s),
+and `gh run view 52479368108` reported `conclusion: success` for ledger commit
+`ec31f983d7bcfdee811edaa4384cb52f80aa5217` (08:12:26Z to 08:14:23Z, 117 s).
+Baseline artifact hashes before and after the increment: `bin/hyperfart`
+394,320 bytes sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`;
+`bench/scoreboard-linux-x86_64.json` 2,408,060 bytes sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`;
+`bench/accuracy-linux-x86_64.json` 760,214 bytes sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`;
+`bench/differential-linux-x86_64.json` sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`; and
+`bench/performance-profile-debug-report-linux-x86_64.json` sha256
+`6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`.
+
+Phase 3 remaining-gap dispositions are recorded as F15 through F18 in
+`docs/FINDINGS.md`. F15 records the export workload parent syscall counts in
+`3bdaf18d...`: candidate totals exceed reference on all five export workloads
+(`export_json` 126 versus 120, `export_csv` 125 versus 118, `export_markdown`
+candidate traces 126 and 125 versus 118, `export_asciidoc` 125 versus 118, and
+`export_orgmode` candidate traces 125 and 126 versus 118); the two markdown and
+org-mode workloads varied by one `read` across traces, while `export_json`,
+`export_csv`, and `export_asciidoc` were identical across traces. The pattern
+is runtime startup initialization (more `mmap`, `newfstat`, `newfstatat`,
+`rt_sigaction`, `rt_sigprocmask`, `ioctl`, and `time`; fewer other calls),
+candidate wall is below reference on all five export workloads, valgrind lackey
+distorts syscall cost, and no bounded source change to the runtime startup
+calls has been identified; the disposition is an accepted tradeoff with
+closure criterion recorded in F15. F16 records the loader-dominated `--version`
+(`_dl_start` inclusive 81.45%) and `--help` (loader inclusive 77.69%) paths as
+an accepted limit. F17 records the GNU time tool-process peak RSS
+inherited-parent floor as an accepted instrument limit; candidate mean is at or
+below reference on all ten workloads in `3bdaf18d...`, with ratio 1.000 on
+`parameter_scan_r2`, 0.999813 on `direct_sleep005_r10`, 0.999929 on
+`shell_sleep005_r10`, and 0.829 to 0.902 on the other seven workloads. F18 is
+closed as not reproduced in the refreshed artifact: candidate
+`parameter_scan_r2` wall is 0.062249921 ± 0.000157425 s versus reference
+0.062401066 ± 0.000180453 s, and candidate median is 0.062227356 s versus
+reference 0.062430705 s.
+
+The new deterministic Fortran property test `test_decimal_property_corpus` in
+`test/test_export.f90` uses the xorshift64 generator with shifts 13, 7, and 17
+and fixed seed `88172645463325252`. It checks 32 explicit edge values and 2,048
+pseudo-random finite binary64 bit patterns, 2,080 values total, with 994
+negative random values. The explicit edges are negative zero, positive and
+negative smallest subnormal (`5e-324`), positive and negative minimum normal
+(`2.2250738585072014e-308`), positive and negative maximum finite double
+(`1.7976931348623157e308`), `9.6`, `9.999999999999998`,
+`0.9999999999999999`, `1e-7`, `1e16`, `1e20`, positive and negative `2^-645`,
+`1e-5` with both nearest neighbours, `1e16` with both nearest neighbours,
+`1e15`, `1e-6`, `1e-4`, the 12-decimal parameter-scan values
+`0.000000000001`, `0.123456789012`, `0.123456789013`, `0.999999999999`,
+`1.000000000001`, `-0.123456789012`, and `9.999999999999`, positive zero, and
+`1.0`. For every value the test parses both `format_number` and
+`format_display_number` output back with list-directed input and compares exact
+binary64 bits; checks the negative-zero sign separately; checks JSON number
+grammar with no `NaN`, `Inf`, `D` exponent, leading `+`, or uppercase `E`;
+checks that JSON exponent notation occurs exactly when the decimal exponent is
+below `-5` or at least 16; and checks display output has no exponent form, no
+`NaN`/`Inf`, and the expected sign policy. The test prints
+`ok: decimal property corpus: xorshift64 seed 88172645463325252, 2080 values
+(32 explicit + 2048 random finite binary64 patterns), 994 negative random
+values` and took 0.04 s measured by `/usr/bin/time`.
+
+The new cross-format test `test/test_export_roundtrip.py` runs the binary in
+`--debug-mode -r 1 --style none` with all five export paths in three bounded
+invocations: a small-value group with negative zero, smallest subnormal,
+minimum normal, notation-threshold neighbours around `1e-5`, 12-decimal values,
+and `2^-645` (15 values); a medium and large group with `9.6`,
+`9.999999999999998`, `1e-4`, `1e15`, `1e16` with both nearest neighbours,
+`1e20`, maximum double, and `9.999999999999` (10 values); and a random group
+with `12.345678` plus 16 pseudo-random six-decimal values generated by Python
+`random.Random(20261229)` from 17 `randint(-100000000, 100000000)` draws in the
+range [-100, 100] (17 values; 42 values total). JSON is parsed with the Python
+standard library and a rejecting `parse_constant`; numeric fields must be
+finite, measurement values and summary median, min, and max must round-trip to
+the exact binary64 bits of the input decimal value, negative zero keeps its
+sign in measurement, median, min, and max, single-run `stddev` is `null`, and
+the summary mean for negative zero is the reference `+0.0`. CSV columns and
+row counts match the 13-column header and command count; time unit is `s`,
+memory unit is `B`, single-run stddev fields are empty per the documented
+policy, time wall mean, median, min, and max round-trip to exact bits (mean is
+`+0.0` for negative zero), and memory fields are zero. Markdown, AsciiDoc, and
+org-mode tables have four columns and the expected data row count; command
+cells preserve the exact command text; units match across the three formats;
+mean cells match cross-format and match the unit-selected fixed display
+formatting (`3` decimals for `s`, `1` decimal otherwise); change and factor
+cells match across the three formats; maximum double renders its full
+309-digit fixed mean in the `s` group without truncation; and subnormal,
+negative zero, and notation-edge command cells remain intact. Observed
+markup display policy: the small group selects `ns`, so the smallest subnormal
+displays `0.0`, and the negative-zero markup mean displays `0.0` because the
+mean statistic is `+0.0` while the command cell, JSON measurement/median/min/max,
+and CSV median/min/max preserve the negative-zero sign; the debug sleep parser
+accepts `-0.0` and preserves its sign in the parsed value. The test prints
+`ok: export round-trip checks: JSON, CSV, Markdown, AsciiDoc, org-mode; 42
+values across 3 invocations; explicit edges, 12-decimal values, notation
+thresholds, and 16 pseudo-random values from seed 20261229` and took 0.02 s
+measured by `/usr/bin/time`.
+
+Local gates after the documentation update: `make clean && make build && make
+test` exited 0 in 68.85 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: leak audit (11 cases)` with no skip
+line, the PTY progress markers, the 318-probe differential marker (231 match,
+83 diverge, 4 unavailable, 0 nondeterministic), the new property line, and the
+new round-trip line. `bin/hyperfart` remained 394,320 bytes sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`; the
+scoreboard, accuracy, differential, and profile hashes remained as listed
+above. `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 with 7
+files, 88 links, 69 anchors; 27 help options, 30 documented options, 3
+documented exceptions; and the 318-probe differential line. `python3
+test/test_probe_definitions.py` exited 0, and `git diff --check` exited 0.
+Measured added test time is 0.06 s combined (0.04 s Fortran plus 0.02 s
+Python), so expected CI time change is about 0.1 s with no workflow or job
+change, below the 2–7 s expectation.

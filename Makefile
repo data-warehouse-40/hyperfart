@@ -68,6 +68,7 @@ test: build $(TEST_BINS)
 	sh test/cli_tests.sh ./$(BIN_DIR)/hyperfart
 	python3 test/test_iteration.py ./$(BIN_DIR)/hyperfart
 	python3 test/test_streams.py ./$(BIN_DIR)/hyperfart
+	python3 test/test_export_roundtrip.py ./$(BIN_DIR)/hyperfart
 	python3 test/verify_documentation.py ./$(BIN_DIR)/hyperfart
 	python3 test/test_probe_definitions.py
 

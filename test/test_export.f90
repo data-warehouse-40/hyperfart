@@ -1,7 +1,8 @@
 program test_export
   use, intrinsic :: iso_c_binding, only: c_int
   use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit, error_unit
-  use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_negative_zero, ieee_signbit
+  use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_negative_zero, &
+       ieee_signbit, ieee_is_finite
   use report_mod, only: command_result_t, render_report, print_results, &
                         warning_fast_shell_message, warning_ignored_failure_message, &
                         warning_initial_outlier_message, format_warning_line, &
@@ -60,6 +61,7 @@ program test_export
   call test_markup_unavailable()
   call test_number_notation()
   call test_number_notation_formats()
+  call test_decimal_property_corpus()
   call test_export_release_cycles()
 
   if (failures > 0) then
@@ -1716,6 +1718,302 @@ contains
        deallocate(results)
     end do
   end subroutine test_number_notation_formats
+
+  subroutine test_decimal_property_corpus()
+    integer, parameter :: random_count = 2048
+    integer, parameter :: edge_count = 32
+    real(real64) :: edges(edge_count), value
+    integer(int64) :: state, bits
+    integer :: i, count, negative_count, corpus_failures
+
+    edges(1) = ieee_value(0.0_real64, ieee_negative_zero)
+    edges(2) = transfer(1_int64, 0.0_real64)
+    edges(3) = transfer(ibset(1_int64, 63), 0.0_real64)
+    edges(4) = transfer(4503599627370496_int64, 0.0_real64)
+    edges(5) = transfer(ibset(4503599627370496_int64, 63), 0.0_real64)
+    edges(6) = transfer(9218868437227405311_int64, 0.0_real64)
+    edges(7) = transfer(ibset(9218868437227405311_int64, 63), 0.0_real64)
+    edges(8) = 9.6_real64
+    edges(9) = 9.999999999999998_real64
+    edges(10) = 0.9999999999999999_real64
+    edges(11) = 1.0e-7_real64
+    edges(12) = 1.0e16_real64
+    edges(13) = 1.0e20_real64
+    edges(14) = transfer(ishft(378_int64, 52), 0.0_real64)
+    edges(15) = transfer(ibset(ishft(378_int64, 52), 63), 0.0_real64)
+    edges(16) = 1.0e-5_real64
+    edges(17) = nearest(1.0e-5_real64, -1.0_real64)
+    edges(18) = nearest(1.0e-5_real64, 1.0_real64)
+    edges(19) = nearest(1.0e16_real64, -1.0_real64)
+    edges(20) = nearest(1.0e16_real64, 1.0_real64)
+    edges(21) = 1.0e15_real64
+    edges(22) = 1.0e-6_real64
+    edges(23) = 1.0e-4_real64
+    edges(24) = 0.000000000001_real64
+    edges(25) = 0.123456789012_real64
+    edges(26) = 0.123456789013_real64
+    edges(27) = 0.999999999999_real64
+    edges(28) = 1.000000000001_real64
+    edges(29) = -0.123456789012_real64
+    edges(30) = 9.999999999999_real64
+    edges(31) = 0.0_real64
+    edges(32) = 1.0_real64
+
+    corpus_failures = 0
+    count = 0
+    do i = 1, edge_count
+       value = edges(i)
+       call check_decimal_value(value, count, corpus_failures)
+    end do
+
+    state = 88172645463325252_int64
+    negative_count = 0
+    do while (count < edge_count + random_count)
+       state = ieor(state, ishft(state, 13))
+       state = ieor(state, ishft(state, -7))
+       state = ieor(state, ishft(state, 17))
+       bits = state
+       value = transfer(bits, 0.0_real64)
+       if (.not. ieee_is_finite(value)) cycle
+       if (ieee_signbit(value)) negative_count = negative_count + 1
+       call check_decimal_value(value, count, corpus_failures)
+    end do
+
+    if (negative_count == 0 .or. negative_count >= random_count) then
+       corpus_failures = corpus_failures + 1
+       write(error_unit, '(A,I0)') &
+            'FAIL: decimal property random sign coverage negative_count=', negative_count
+    end if
+    if (corpus_failures == 0) then
+       write(output_unit, '(A,I0,A,I0,A,I0,A,I0,A)') &
+            'ok: decimal property corpus: xorshift64 seed 88172645463325252, ', &
+            count, ' values (', edge_count, ' explicit + ', random_count, &
+            ' random finite binary64 patterns), ', negative_count, &
+            ' negative random values'
+    else
+       failures = failures + corpus_failures
+    end if
+  end subroutine test_decimal_property_corpus
+
+  subroutine check_decimal_value(value, count, corpus_failures)
+    real(real64), intent(in) :: value
+    integer, intent(inout) :: count, corpus_failures
+    real(real64) :: parsed
+    integer(int64) :: bits
+    integer :: ios
+    character(len=:), allocatable :: json_text, display_text
+    character(len=256) :: detail
+    logical :: ok, json_grammar, display_grammar, json_roundtrip, display_roundtrip
+    logical :: json_policy, display_policy, sign_ok
+
+    count = count + 1
+    bits = transfer(value, 0_int64)
+    json_text = format_number(value)
+    display_text = format_display_number(value)
+
+    json_grammar = is_json_number(json_text)
+    display_grammar = is_plain_decimal(display_text)
+    json_policy = json_notation_policy_ok(json_text)
+
+    sign_ok = .true.
+    if (bits == 0_int64 .or. bits == ibset(0_int64, 63)) then
+       if (ieee_signbit(value)) then
+          sign_ok = len(json_text) > 0 .and. json_text(1:1) == '-' .and. &
+               len(display_text) > 0 .and. display_text(1:1) == '-'
+          json_policy = json_text == '-0.0'
+       else
+          sign_ok = json_text == '0.0' .and. display_text == '0'
+       end if
+    else if (ieee_signbit(value)) then
+       sign_ok = json_text(1:1) == '-' .and. display_text(1:1) == '-'
+    else
+       sign_ok = json_text(1:1) /= '-' .and. display_text(1:1) /= '-'
+    end if
+
+    display_policy = display_grammar .and. sign_ok .and. &
+         index(display_text, 'e') == 0 .and. index(display_text, 'E') == 0 .and. &
+         index(display_text, 'NaN') == 0 .and. index(display_text, 'Inf') == 0
+
+    read(json_text, *, iostat=ios) parsed
+    json_roundtrip = ios == 0 .and. transfer(parsed, 0_int64) == bits
+    read(display_text, *, iostat=ios) parsed
+    display_roundtrip = ios == 0 .and. transfer(parsed, 0_int64) == bits
+
+    ok = ieee_is_finite(value) .and. json_grammar .and. display_grammar .and. &
+         json_policy .and. display_policy .and. json_roundtrip .and. &
+         display_roundtrip .and. index(json_text, 'D') == 0 .and. &
+         index(json_text, 'E') == 0 .and. index(json_text, 'NaN') == 0 .and. &
+         index(json_text, 'Inf') == 0 .and. &
+         .not. (len(json_text) > 0 .and. json_text(1:1) == '+')
+    if (.not. ok) then
+       corpus_failures = corpus_failures + 1
+       if (corpus_failures <= 5) then
+          write(detail, '(A,Z16.16,A,L1,A,L1,A,L1,A,L1,A,L1,A,L1)') &
+               'FAIL: decimal property bits ', bits, ' grammar=', json_grammar, &
+               '/', display_grammar, ' policy=', json_policy, '/', &
+               display_policy, ' roundtrip=', json_roundtrip, '/', &
+               display_roundtrip
+          write(error_unit, '(A)') trim(detail)
+          write(error_unit, '(A,A,A)') '  json=[', json_text, ']'
+          write(error_unit, '(A,A,A)') '  display=[', display_text, ']'
+       end if
+    end if
+  end subroutine check_decimal_value
+
+  pure logical function is_json_number(text) result(valid)
+    character(len=*), intent(in) :: text
+    integer :: i, n
+
+    valid = .false.
+    n = len(text)
+    if (n == 0) return
+    i = 1
+    if (text(1:1) == '-') i = 2
+    if (i > n) return
+    if (text(i:i) == '0') then
+       i = i + 1
+    else if (text(i:i) >= '1' .and. text(i:i) <= '9') then
+       do while (i <= n)
+          if (text(i:i) < '0' .or. text(i:i) > '9') exit
+          i = i + 1
+       end do
+    else
+       return
+    end if
+    if (i <= n) then
+       if (text(i:i) == '.') then
+          i = i + 1
+          if (i > n) return
+          if (text(i:i) < '0' .or. text(i:i) > '9') return
+          do while (i <= n)
+             if (text(i:i) < '0' .or. text(i:i) > '9') exit
+             i = i + 1
+          end do
+       end if
+    end if
+    if (i <= n) then
+       if (text(i:i) == 'e') then
+          i = i + 1
+          if (i <= n) then
+             if (text(i:i) == '+' .or. text(i:i) == '-') i = i + 1
+          end if
+          if (i > n) return
+          if (text(i:i) < '0' .or. text(i:i) > '9') return
+          do while (i <= n)
+             if (text(i:i) < '0' .or. text(i:i) > '9') exit
+             i = i + 1
+          end do
+       end if
+    end if
+    valid = i > n
+  end function is_json_number
+
+  pure logical function is_plain_decimal(text) result(valid)
+    character(len=*), intent(in) :: text
+    integer :: i, n
+
+    valid = .false.
+    n = len(text)
+    if (n == 0) return
+    i = 1
+    if (text(1:1) == '-') i = 2
+    if (i > n) return
+    if (text(i:i) < '0' .or. text(i:i) > '9') return
+    do while (i <= n)
+       if (text(i:i) < '0' .or. text(i:i) > '9') exit
+       i = i + 1
+    end do
+    if (i <= n) then
+       if (text(i:i) /= '.') return
+       i = i + 1
+       if (i > n) return
+       if (text(i:i) < '0' .or. text(i:i) > '9') return
+       do while (i <= n)
+          if (text(i:i) < '0' .or. text(i:i) > '9') exit
+          i = i + 1
+       end do
+    end if
+    valid = i > n
+  end function is_plain_decimal
+
+  pure logical function all_zero_chars(text, start, finish) result(all_zero)
+    character(len=*), intent(in) :: text
+    integer, intent(in) :: start, finish
+    integer :: i
+
+    all_zero = .true.
+    if (finish < start) return
+    do i = start, finish
+       if (text(i:i) /= '0') then
+          all_zero = .false.
+          return
+       end if
+    end do
+  end function all_zero_chars
+
+  pure logical function json_notation_policy_ok(text) result(ok)
+    character(len=*), intent(in) :: text
+    integer :: epos, i, n, start, dotpos, first, exp10, exp_digits
+    logical :: negative_exp
+
+    ok = .true.
+    n = len(text)
+    epos = index(text, 'e')
+    if (epos > 0) then
+       i = epos + 1
+       negative_exp = .false.
+       if (i <= n) then
+          if (text(i:i) == '-') then
+             negative_exp = .true.
+             i = i + 1
+          else if (text(i:i) == '+') then
+             i = i + 1
+          end if
+       end if
+       exp10 = 0
+       exp_digits = 0
+       do while (i <= n)
+          if (text(i:i) < '0' .or. text(i:i) > '9') exit
+          exp10 = exp10 * 10 + iachar(text(i:i)) - iachar('0')
+          exp_digits = exp_digits + 1
+          i = i + 1
+       end do
+       if (exp_digits == 0) then
+          ok = .false.
+          return
+       end if
+       if (negative_exp) exp10 = -exp10
+       ok = exp10 < -5 .or. exp10 >= 16
+       return
+    end if
+    start = 1
+    if (text(1:1) == '-') start = 2
+    if (all_zero_chars(text, start, n) .or. &
+        (start < n .and. text(start:start) == '0' .and. &
+         text(start+1:start+1) == '.' .and. &
+         all_zero_chars(text, start+2, n))) then
+       ok = .true.
+       return
+    end if
+    dotpos = index(text, '.')
+    if (dotpos == 0) then
+       exp10 = n - start
+    else if (start < dotpos) then
+       exp10 = dotpos - start - 1
+    else
+       first = dotpos + 1
+       do while (first <= n)
+          if (text(first:first) /= '0') exit
+          first = first + 1
+       end do
+       if (first > n) then
+          ok = .true.
+          return
+       end if
+       exp10 = -(first - dotpos)
+    end if
+    ok = exp10 >= -5 .and. exp10 < 16
+  end function json_notation_policy_ok
 
   function expected_fixed3(value) result(text)
     real(real64), intent(in) :: value
