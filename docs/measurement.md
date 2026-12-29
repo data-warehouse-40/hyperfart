@@ -5912,3 +5912,229 @@ line; `python3 test/test_probe_definitions.py` exited 0 in 0.04 s and printed
 Python scans, with no workflow or job file changes; recent CI runs were
 104-154 s and post-merge PR #57 runs were 154 s and 131 s. `docs/FINDINGS.md`
 is unchanged.
+
+## Increment 17 record: phase 6 R4/R5 audit and disposition, R3 deferral, phase 7 consistency
+
+This increment runs on branch `increment-17-phase6-audit-docs` from `main` at
+`a1775f057c6ee7a4781cd71ef1c9209b888dc634`. Changed files: `docs/FINDINGS.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No product source,
+test, bench, gate, workflow, `Makefile`, `doc/`, `bin/`, or `build/` file
+changed, and no staged or untracked file exists outside the three documentation
+paths. No Python test script, `Makefile` recipe, or bench file changed in this
+increment.
+
+Baseline preservation: `bin/hyperfart` remains 394,320 bytes sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`;
+`bin/hyperfart-plot` remains 208,600 bytes sha256
+`bdafaaf055dd6c64138dbee66a5fd698312fee688da5c0e94941001a0ce0bb40`;
+`bench/scoreboard-linux-x86_64.json` remains sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`;
+`bench/accuracy-linux-x86_64.json` remains sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`;
+`bench/differential-linux-x86_64.json` remains sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`;
+`bench/performance-profile-debug-report-linux-x86_64.json` remains sha256
+`6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`; and all
+`bench/*.json` artifacts are untouched.
+
+### R4 audit of Python test scripts
+
+The eight Python scripts invoked by `make test` remain in Python. Each entry is
+based on reading the script in the current tree.
+
+| Script | Lines | Executes or parses | Orchestration basis | Decision |
+| --- | ---: | --- | --- | --- |
+| `test/test_iteration.py` | 268 | Spawns the candidate with child re-exec modes, lifecycle phases, `-L` expansion, `--env` overrides, a randomized offset wrapper, debug-mode byte fixtures, and decimal-boundary fixtures; compares JSONL event sequences and base64 report bytes. | Subprocess spawning, environment construction and removal, JSONL parsing, temporary directories, timeouts, byte-exact checks. | Keep Python. |
+| `test/test_streams.py` | 289 | Spawns the candidate with a shell wrapper or `--shell=none`, `--show-output`, failing phases, input and output policies, export ordering, and a 200,000-byte pipe drain; counts stream markers and parses JSONL events. | Subprocess spawning, stdio capture, wrapper script creation, JSONL parsing, temporary directories, timeouts. | Keep Python. |
+| `test/test_export_roundtrip.py` | 425 | Runs debug-mode five-format exports over edge, threshold, and seeded random values; parses JSON, CSV, Markdown, AsciiDoc, and org-mode output and compares float bit patterns. | Subprocess spawning, JSON and CSV parsing, Markdown and markup table parsing, temporary directories. | Keep Python. |
+| `test/test_hyperfart_plot.py` | 3,908 | Builds JSON fixtures, runs `hyperfart-plot` for chart and validation cases, parses terminal text and SVG XML, and compares deterministic bytes and exit statuses. | Subprocess spawning with `PATH=/nonexistent`, JSON fixture generation, regex parsing, ElementTree XML parsing, temporary directories. | Keep Python. |
+| `test/test_runtime_dependencies.py` | 234 | Walks `src/` extensions, checks ELF magic, runs `ldd` and parses dependency basenames, and runs both binaries with `PATH=/nonexistent` and `--version`. | Filesystem walk, `ldd` subprocess, output parsing, environment control, timeouts. | Keep Python. |
+| `test/test_python_imports.py` | 176 | Walks `test/` and `bench/` Python files, parses each file's AST, classifies imports against `sys.stdlib_module_names` and local module stems, and rejects relative imports. | Python AST scanning and inspection of the Python standard-library module name set. | Keep Python. |
+| `test/verify_documentation.py` | 519 | Scans Markdown links and anchors, runs `--help`, and parses option lists, man-page roff, completions, and the differential JSON report summary and reference metadata. | Filesystem scans, regex text parsing, `--help` subprocess, JSON parsing. | Keep Python. |
+| `test/test_probe_definitions.py` | 76 | Imports `test/differential_hyperfine.py`, loads `define_probes()`, and checks report probes for stable sleep workloads and explicit unit selection. | Python module import and object inspection of probe definitions. | Keep Python. |
+
+Manual and helper Python files outside `make test` keep the same boundary.
+`test/differential_hyperfine.py` (2,661 lines) is the manual differential suite;
+it uses `pty.openpty`, termios and fcntl resize ioctls, subprocess execution,
+temporary directories, JSON normalization, and report generation, so it stays
+in Python. `test/rss_reference.py` (17 lines) is a helper invoked by
+`test/cli_tests.sh` at line 183; it touches 64 MiB, reads `ru_maxrss` through
+`resource.getrusage`, converts Linux KiB to bytes, and writes the value, so it
+stays in Python.
+
+Shell and Fortran port assessment for `test_iteration.py`: the script tests
+lifecycle environment values across setup, prepare, benchmark, conclude, and
+cleanup; `HYPERFINE_ITERATION` values including two warmup entries and run
+indices; expanded `-L` parameter lists with two labels; two 4,096-character
+`--env` values; failure-phase truncation; randomized environment offset
+presence, variation, override, and `--shell` wrapper calibration; debug-mode
+report, error, and lifecycle bytes; and iteration decimal boundaries. A POSIX
+shell port would need a JSON parser to build and compare the JSONL event
+sequences and a JSON encoder for the child records, shell arrays or external
+tools for event sequence comparison, and byte-exact handling of base64 report
+output, or it would call Python and add a wrapper. A Fortran port would need
+process spawning, environment override, pipe capture, JSON parsing and
+encoding, temporary-directory handling, and timeout control outside the
+language standard, duplicating runtime machinery and losing the independent
+oracle that the Python child provides. Keep Python.
+
+Shell and Fortran port assessment for `test_streams.py`: the script tests child
+stdout and stderr markers across every lifecycle phase, parent stdin and the
+`FILE` and `null` input policies, the `--shell` wrapper calibration stream
+suppression, `--show-output`, all output policies including a 200,000-byte
+pipe drain and per-command files, failure phases, export creation ordering,
+and partial stdout export ordering. A POSIX shell port would need a JSON parser
+for the event log, reliable marker counting per stream, temporary wrapper and
+input files, and exact diagnostic checks; a Fortran port would need the same
+process, stdio, JSON, and temporary-directory machinery. Both ports would lose
+the byte-exact assertions or depend on an external JSON tool. Keep Python.
+
+No `make test` Python script was ported or changed, and no `Makefile` line
+changed in this increment.
+
+### R5 disposition of bench scripts and helpers
+
+The disposition keeps every bench file in place. No bench file was moved,
+renamed, or edited, and all `bench/*.json` artifacts are untouched. Historical
+measurement records in `bench/*.md` and the raw capture files reference the
+existing paths, so archive moves are deferred with the R3 consolidation plan.
+
+| Path | Lines | Role | Disposition |
+| --- | ---: | --- | --- |
+| `bench/accuracy-linux-x86_64.py` | 4,302 | Active accuracy measurement driver; compiles `ref_timer.c` and `accuracy_helpers.c`, records truth and candidate and reference comparisons, and holds current candidate constants. | Keep in place as an active driver. |
+| `bench/adopted-build-linux-x86_64.py` | 792 | Historical adopted-build one-shot; records `O2` and `Os` passes through the baseline script with a historical baseline commit. | Keep in place as historical provenance. |
+| `bench/baseline-linux-x86_64.py` | 1,542 | Baseline measurement driver for three workloads and CSV observations; invoked by baseline and build-variant records. | Keep in place as an active driver. |
+| `bench/build-variants-linux-x86_64.py` | 1,430 | Historical build-flag and stripping experiment with pinned historical baseline commit, Makefile hash, and binary hashes. | Keep in place as historical provenance. |
+| `bench/scoreboard-linux-x86_64.py` | 4,234 | Active ten-workload scoreboard driver with current candidate constants and provenance checks. | Keep in place as an active driver. |
+| `bench/shell-cpu-separation-linux-x86_64.py` | 2,522 | Historical shell-mode CPU separation one-shot; its default candidate constants pin the historical 390,088-byte binary. | Keep in place as historical provenance. |
+| `bench/tool-overhead-linux-x86_64.py` | 1,691 | Historical tool-overhead one-shot with `/usr/bin/time` and wait4 RSS and CPU records. | Keep in place as historical provenance. |
+| `bench/accuracy_helpers.c` | 423 | Helper compiled by the accuracy driver for bracket, sleep-span, CPU-burn, and allocation truth records. | Keep in place as a helper. |
+| `bench/ref_timer.c` | 165 | Helper compiled by the accuracy driver and the historical control-sleep script for waitpid and wait4 timing calibration. | Keep in place as a helper. |
+| `bench/control-sleep.sh` | 105 | One-shot historical alternating sleep check with `ref_timer`; referenced by historical scoreboard records and raw captures. | Keep in place as historical provenance. |
+| `bench/scoreboard.sh` | 83 | One-shot historical scoreboard protocol; referenced by historical scoreboard records and raw captures. | Keep in place as historical provenance. |
+| `bench/shell-validation.sh` | 83 | One-shot historical shell-validation check; referenced by historical scoreboard records and raw captures. | Keep in place as historical provenance. |
+| `bench/sleep005-check.sh` | 83 | One-shot historical alternating `sleep 0.05` check; referenced by the historical audit record and raw capture. | Keep in place as historical provenance. |
+| `bench/sleep010-check.sh` | 83 | One-shot historical alternating `sleep 0.10` check; referenced by historical scoreboard, audit, and validation records and raw captures. | Keep in place as historical provenance. |
+| `bench/wait4-cost-check.sh` | 108 | One-shot historical wait4 cost check with pinned historical old and new binary hashes; referenced by historical validation record and raw capture. | Keep in place as historical provenance. |
+
+The disposition follows the recorded artifacts: `bench/*.json` files and the
+historical Markdown and raw capture files name these paths, and no current
+refresh command requires a move or a content edit. The R3 duplicate-helper
+inventory below is the only consolidation candidate, and it is deferred rather
+than performed here.
+
+### R3 deferral and bounded plan
+
+A top-level definition scan of the seven `bench/*.py` scripts (16,513 lines)
+finds 40 duplicated function and class definitions with 156 definition
+occurrences across the seven scripts. The register entry is F19 with owner
+`implementation`, trigger `next bench-maintenance or dev-tooling increment`,
+status `Open; deferred with recorded plan`, and closure criterion: a shared
+bench helper module removes the duplicated helper definitions across the seven
+bench scripts while preserving each script's CLI options, JSON output fields
+and provenance values, and the R2 import gate passes with the local module
+allowance.
+
+The 40 duplicated helper names group as follows:
+
+- Provenance, host, locale, environment, and filesystem metadata, 18 names:
+  `build_effective_environment`, `collect_candidate_provenance`, `collect_host`,
+  `collect_locale_record`, `collect_reference_provenance`,
+  `collect_toolchain`, `describe_binary`, `locale_snapshot`, `parse_os_release`,
+  `read_cpu_frequency`, `read_cpu_model`, `read_loadavg`,
+  `read_perf_event_paranoid`, `read_self_status_memory`, `read_total_memory`,
+  `sha256_file`, `utc_now`, and `version_record`.
+- Process execution, ordering, parsing, and summarization, 14 names:
+  `instrument_description`, `order_for_index`, `order_name`, `parse_elapsed`,
+  `parse_perf_stderr`, `parse_stripped_state`, `parse_time_report`,
+  `record_failure`, `run_bounded_invocation`, `run_command`, `run_workload`,
+  `summarize`, `summarize_metrics`, and `workload_argv`.
+- Build-experiment orchestration, 6 names: `ExperimentError`,
+  `extract_link_command`, `load_baseline_module`, `run_measurement_pass`,
+  `run_read_command`, and `run_shell`.
+- Per-script entry points kept local, 2 names: `main` and `parse_args`.
+
+The same scan finds 21 repeated top-level constant names: `BASELINE_SCRIPT`,
+`BUILD_TIMEOUT_SECONDS`, `CANDIDATE_SHA256`, `CANDIDATE_SIZE_BYTES`,
+`CANDIDATE_VERSION`, `GATE_TIMEOUT_SECONDS`, `GNU_TIME_PATH`,
+`LOCALE_VARIABLES`, `MEASUREMENT_TIMEOUT_SECONDS`, `METRICS_LIST`,
+`PERF_EVENTS`, `PERF_EVENT_SPEC`, `REFERENCE_BUILD_COMMAND`, `REFERENCE_PIN`,
+`REFERENCE_SHA256`, `REFERENCE_SIZE_BYTES`, `REFERENCE_TOOLCHAIN`,
+`REFERENCE_VERSION`, `REPO_ROOT`, `SIGKILL`, and `WORKLOADS`.
+
+Bounded next-increment plan: add `bench/bench_common.py` and move the
+provenance, host, locale, environment, and filesystem metadata group first,
+then the process execution, ordering, parsing, and summarization group. Keep
+`main` and `parse_args` in each script so CLI options and defaults stay
+script-specific. Move the build-experiment group only when the historical
+adopted-build or build-variants scripts are next maintained. Verification for
+that increment is syntax checking all seven scripts and the module, running
+`python3 test/test_python_imports.py bench` so the local module allowance is
+exercised, comparing each script's `--help` output before and after, and
+comparing existing `bench/*.json` key shapes and provenance fields read-only
+and temporary output or dry records without modifying any committed `bench/*.json`
+artifact.
+
+### Findings register and phase 7 consistency check
+
+`docs/FINDINGS.md` adds F19 with owner, pointer, trigger, status, and closure
+criterion, updates the F10 pointer and the scope-notes open-findings list to
+`F4, F5, F7, F10, F15, F16, F17, F19`, and leaves F1, F2, F3, F4, F5, F6, F7,
+F8, F9, F11, F12, F13, F14, F15, F16, F17, and F18 unchanged in status. The
+F10 update is a pointer correction from PR #49 to PR #58; the status and
+closure criterion are unchanged.
+
+Phase 7 consistency check: `README.md`, `docs/usage.md`, `docs/output.md`,
+`docs/compatibility.md`, `docs/measurement.md`, `docs/hyperfine-parity-plan.md`,
+`docs/FINDINGS.md`, `STATE.md` read-only, and `Makefile` were compared against
+the current tree. The checks found these statements consistent:
+
+- Binary names, sizes, and hashes: `bin/hyperfart` 394,320 bytes sha256
+  `ce7b966c...` and `bin/hyperfart-plot` 208,600 bytes sha256 `bdafaaf0...`
+  match the increment 15 and 16 records and the current build.
+- Plot features and deferrals: `README.md` and `docs/usage.md` list summary,
+  histogram, progression, whisker, comparison, and parametrized terminal and
+  SVG charts; `docs/usage.md` lists HTML output, a gnuplot-over-CSV decision,
+  and F7 Unicode width parity as deferred. No mismatch was found.
+- Gate list: `README.md` describes the two development-only gates, the
+  `Makefile` invokes `test/test_runtime_dependencies.py` and
+  `test/test_python_imports.py`, and the increment 16 record documents R1 and
+  R2 with current markers. No mismatch was found.
+- Findings statuses: the register open set `F4, F5, F7, F10, F15, F16, F17,
+  F19`, deferred F3, and closed F1, F2, F6, F8, F9, F11, F12, F13, F14, F18
+  match the scope notes and the plan's current findings section after this
+  update.
+- `STATE.md` read-only check: the merged increments table runs through PR #58
+  and merge `66a0984fd100045203f7bc248562aef0c30ee0d8`; `Decisions: None` and
+  `Open findings: None` remain. The F10 row previously said PR #49 and was
+  corrected in `docs/FINDINGS.md`; the plan's current findings section was
+  corrected to match. `STATE.md` was not edited.
+- CI durations: the increment 16 record states recent CI runs were 104-154 s
+  and post-merge PR #57 runs were 154 s and 131 s. Post-merge PR #58 runs were
+  149 s and 116 s; the historical record remains accurate and this increment
+  records the new observation without run ids.
+- No discrepancy required editing a file outside `docs/FINDINGS.md`,
+  `docs/measurement.md`, and `docs/hyperfine-parity-plan.md`.
+
+Local gates after documentation edits: baseline reproduction before edits ran
+`make clean && make build && make test` with exit 0 in 71 s and zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`. Final gates ran
+`make clean && make build && make test` with exit 0 in 71 s and
+zero warning or error lines; `passed: leak audit (11 cases)`, the PTY markers,
+`ok: differential report consistency: 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic)`, `passed: install target checks`,
+`passed: plot json, statistics, welch, and render tests`, `passed:
+hyperfart-plot cli tests`, `passed: runtime dependency gate (2 binaries, 23
+product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
+libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, and `passed:
+python standard-library import gate (17 files, 201 imports: 201 stdlib, 0
+local)` were present. `sh test/test_install.sh ./bin/hyperfart` exited 0 and
+printed `passed: install target checks`; `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 in 0.04 s with 7 files, 95 links, 75 anchors; 27 help
+options, 30 documented options, 3 documented exceptions; 27 long options, 17
+short options, 8 man sections, 3 completions; and 318 probes (231 match, 83
+diverge, 4 unavailable, 0 nondeterministic);
+`python3 test/test_probe_definitions.py` exited 0 in 0.04 s and printed `ok:
+automatic-unit report probes use stable sleep workloads`; `git diff --check`
+exited 0. Expected CI time change is about 0 s because the change is
+documentation only; post-merge PR #58 runs were 149 s and 116 s.
