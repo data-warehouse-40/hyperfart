@@ -10681,3 +10681,116 @@ job duration is recorded in the PR report. Falsifiers: any byte mismatch for a
 `-w` alias, any accepted invalid or progression-less form, any default or
 long-form output change, or any help, usage, compatibility, current-hash, or
 artifact drift would refute the claims; no such mismatch was observed.
+
+## Phase 2 increment 6 record: hyperfart-plot `--min`/`--t-min` histogram lower bound
+
+This increment ran on branch `phase-2-increment-6-plot-histogram-min` from
+`main` at `2a258b27283d6c4d53fe75a3e84cdd9d3f69943a` and changed
+`src/plot_render.f90`, `src/hyperfart_plot.f90`, `src/plot_stats.f90`,
+`test/test_plot.f90`, `test/test_hyperfart_plot.py`, `README.md`,
+`docs/usage.md`, `docs/compatibility.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No other `src/**`, other `test/**`,
+`Makefile`, `.github/**`, `doc/**`, `bench/**`, `STATE.md`, or
+`docs/FINDINGS.md` change occurred, and no branch was deleted or merged.
+Pinned `/tmp/hf-ref-impl/scripts/plot_histogram.py` at
+`c5161524980522320c7d3425e714cc0965a869a5` lines 53-59 register `--min`/`--t-min`
+as float options, lines 86-90 default to the data minimum, and line 106 passes
+`range=(value_min, value_max)`; `--max`/`--t-max` remains queued.
+
+Implementation: `src/plot_stats.f90` adds pure
+`histogram_lower_bound_valid(lower_bound, data_max)` requiring finite values
+and `data_max > lower_bound`. `src/plot_render.f90` adds optional `lower_bound`
+to `compute_histogram`; without it the existing `[min, max]` and all-equal
+one-bin path is unchanged, and with it bins span `[lower_bound, data_max]`,
+samples strictly below the bound are excluded, endpoints are included, the
+sample header stays the total input count, empty lower bins remain, and
+all-equal data with `lower < data_max` uses the requested bin count with all
+samples in the last bin. `src/hyperfart_plot.f90` parses `--min VALUE`,
+`--min=VALUE`, `--t-min VALUE`, and `--t-min=VALUE`, validates finite decimal
+syntax, rejects missing, empty, invalid, non-finite, and duplicate same or mixed
+alias forms with exit 2 and lowercase `error:` plus usage, requires histogram
+output like `--bins`, and after parsing all files validates `lower < data
+maximum` for every command in every file before any stdout or chart file write;
+the bound applies to terminal and SVG/HTML histogram output while progression,
+whisker, comparison, parametrized, and non-histogram chart paths are unchanged.
+Help and usage add `[--min VALUE]` and the `--min VALUE, --t-min VALUE` option
+line; `src/plot_render.f90` changes otherwise stay on the optional histogram
+path.
+
+Baseline and pre-change evidence: before edits `main` was clean at
+`2a258b27283d6c4d53fe75a3e84cdd9d3f69943a`; `bin/hyperfart` was 398,416 bytes
+sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` was 225,048 bytes sha256
+`8fec8a7592c7355e306f18216c023ae67b7e05e45a2b9f5bc85ef4f4c60a5bc9`; shipped
+set was 623,464 bytes, 44.84% of the 1,390,536-byte reference; reference
+1,390,536 bytes sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, `hyperfine
+2.0.0` at pin `c5161524980522320c7d3425e714cc0965a869a5`; canonical scoreboard
+`264ac8d...`, accuracy `b696c5b...`, differential `a257e75...`, and current-tree
+baseline `80be620...`; repeat artifacts scoreboard repeat 2 `d1a9d6b5...`
+2,406,579 B, repeat 3 `96b34bcf...` 2,408,274 B, accuracy repeat 2 `f7c999ed...`
+759,335 B, repeat 3 `95702d5c...` 760,542 B; `STATE.md` 811 bytes sha256
+`a2142afb...` and `docs/FINDINGS.md` sha256 `f941f1fc...`. The saved pre-change
+binary `/tmp/hf-plot-inc6/hyperfart-plot-pre` exited 2 on `--histogram --min 0`
+and `--histogram --t-min 0` with `error: unknown option`; compiling updated
+`test/test_plot.f90` against saved pre-change plot modules failed with missing
+`histogram_lower_bound_valid` and four-argument `compute_histogram` errors; and
+updated `test/test_hyperfart_plot.py` against the old binary exited 1 at the
+help usage assertion.
+
+Default invariance, behavior, and tests: direct `cmp` confirmed identical
+pre-change and post-change default histogram terminal (2,890 bytes sha256
+`e3aa943c...`), SVG (4,310 bytes sha256 `68a6dd4e...`), and HTML (4,422 bytes
+sha256 `b8781d36...`) bytes; the Python test pins those sizes and hashes. All
+four `--min`/`--t-min` forms and `--bins`/inside/below-minimum/multi-file cases
+produced expected labels, counts, exclusions, endpoint inclusion, total sample
+headers, and per-command data maxima; progression and comparison sections stayed
+identical; terminal, SVG, and HTML lower-bound output repeated deterministically
+with valid SVG/HTML structure; validation errors for missing, empty, invalid,
+`nan`, `inf`, `-inf`, overflow, duplicate same and mixed aliases,
+`lower >= data_max`, missing histogram output, non-histogram selectors, and
+conflicting selectors exited 2 with empty stdout, lowercase `error:`, usage, and
+no chart file. `./bin/test_plot` exited 0 in 0.00 s with 907 `ok:` lines;
+`python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in 0.29 s
+with 56 `ok:` lines.
+
+Gates and after-state: `make clean && make build && make test` exited 0 in
+77.52 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all
+markers intact, including leak audit (11 cases), PTY progress rendering,
+install target checks, `passed: hyperfart-plot cli tests`, the runtime
+dependency gate (2 binaries, 25 product source files), the Python
+standard-library import gates (20 files, 213 imports: 206 stdlib, 7 local;
+`bench` 8 files, 124 imports: 117 stdlib, 7 local), and the 318-probe
+differential marker. `python3 test/verify_documentation.py ./bin/hyperfart`
+exited 0 in 0.06 s with 7 files, 164 links, 140 anchors; 27 help options, 30
+documented options, 3 documented exceptions; 27 long options, 17 short
+options, 8 man sections, 3 completions; and 318 probes. `python3
+test/test_probe_definitions.py` exited 0 in 0.04 s; `python3
+test/test_python_imports.py` exited 0 in 0.14 s; `python3
+test/test_python_imports.py bench` exited 0 in 0.08 s; `sh
+test/test_install.sh ./bin/hyperfart` exited 0 in 0.04 s; and `git diff
+--check` exited 0 in 0.007 s. After the build `bin/hyperfart` remains 398,416
+bytes sha256 `395e9f09...` and `bin/hyperfart-plot` is 225,048 bytes sha256
+`407160afd0bb63900c67e570d231e6fcebf49c034976a280bae9431b5b32b3aa`, unchanged in
+size from the 225,048-byte baseline with a changed hash. The whole shipped set
+is 623,464 bytes, 44.84% of the 1,390,536-byte reference.
+
+Compatibility, findings, and no-refresh: `docs/compatibility.md` moves
+`--min`/`--t-min` out of the `plot_histogram.py` divergence list into
+match/extension, records 16 match/extension items and 19 deliberate documented
+divergences retaining `--max`/`--t-max`, notes this increment covers the
+`--min`/`--t-min` lower bound, and updates the current plot hash; historical
+phase 2 increment 1 ranking and increment 2 through 5 records remain unchanged.
+`STATE.md` and `docs/FINDINGS.md` were not edited; F3 remains deferred, F4 and
+F10 remain open, and F21 remains closed. All 24 `bench/*.json` hashes are
+unchanged and `STATE.md`/`docs/FINDINGS.md` hashes are unchanged; the grep
+`hyperfart-plot|8fec8a75|407160af|225048|225,048` over `bench/*.json` returned
+no matches (exit 1), so no artifact refresh was required or performed. This
+increment changes plot source, tests, and docs only with no workflow, Makefile,
+gate, job, or dependency change; expected CI duration change is small test-run
+overhead only, about 0-5 s within the observed 108-150 s host variance, and the
+observed PR CI job duration is recorded in the PR report. Falsifiers: any
+default histogram byte mismatch, changed non-histogram chart or section bytes,
+wrong range, exclusion, count, or label, accepted invalid or duplicate or
+`lower >= data_max` or histogram-less invocation, or help, usage, compatibility,
+current-hash, or artifact drift would refute the claims; none was observed.

@@ -1,6 +1,8 @@
 program hyperfart_plot
   use, intrinsic :: iso_fortran_env, only: real64, output_unit, error_unit
   use, intrinsic :: iso_c_binding, only: c_int
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, &
+       ieee_set_flag, ieee_overflow
   use plot_json_mod, only: plot_document_t, parse_export_json, read_text_file, &
                            result_display_name
   use plot_stats_mod, only: summary_stats_t, welch_result_t, compute_summary, &
@@ -10,6 +12,7 @@ program hyperfart_plot
                             default_moving_average_width, compute_moving_average, &
                             percentiles_t, compute_percentiles, &
                             whisker_t, compute_whisker, stable_median_order, &
+                            histogram_lower_bound_valid, &
                             comparison_data_t, parametrized_data_t
   use plot_render_mod, only: histogram_t, command_histogram_t, &
                              compute_histogram, render_terminal_histogram, &
@@ -52,7 +55,7 @@ program hyperfart_plot
   integer :: argc, i, nfiles, file_index, cmd_index, rcount
   character(len=:), allocatable :: arg, metric, errmsg, text
   logical :: arg_ok, metric_set, ok, d_valid
-  logical :: histogram_requested, bins_set, svg_set, html_set
+  logical :: histogram_requested, bins_set, min_value_set, svg_set, html_set
   logical :: progression_requested, moving_average_width_set, no_moving_average
   logical :: whisker_requested, comparison_requested, parametrized_requested
   logical :: sort_by_median
@@ -67,7 +70,7 @@ program hyperfart_plot
   type(file_analysis_t), allocatable :: analyses(:)
   type(comparison_data_t) :: comparison
   type(parametrized_data_t) :: parametrized
-  real(real64) :: d_value
+  real(real64) :: d_value, min_value
 
   argc = command_argument_count()
   allocate(files(max(0, argc)))
@@ -77,6 +80,8 @@ program hyperfart_plot
   histogram_requested = .false.
   bins_set = .false.
   bins_count = 10
+  min_value_set = .false.
+  min_value = 0.0_real64
   progression_requested = .false.
   whisker_requested = .false.
   sort_by_median = .false.
@@ -257,6 +262,39 @@ program hyperfart_plot
         if (bins_set) call fail_cli("option '--bins' specified more than once")
         call parse_bins_value(arg(8:), bins_count)
         bins_set = .true.
+     else if (arg == '--min' .or. arg == '--t-min') then
+        if (min_value_set) then
+           call fail_cli( &
+                "option '--min' or '--t-min' specified more than once")
+        end if
+        if (i == argc) call fail_cli("option '--min' requires a value")
+        i = i + 1
+        call get_argument(i, arg, arg_ok)
+        if (.not. arg_ok) call fail_cli('could not read command-line argument')
+        call parse_min_value(arg, min_value)
+        min_value_set = .true.
+     else if (len(arg) >= 6 .and. arg(1:6) == '--min=') then
+        if (min_value_set) then
+           call fail_cli( &
+                "option '--min' or '--t-min' specified more than once")
+        end if
+        if (len(arg) > 6) then
+           call parse_min_value(arg(7:), min_value)
+        else
+           call parse_min_value('', min_value)
+        end if
+        min_value_set = .true.
+     else if (len(arg) >= 8 .and. arg(1:8) == '--t-min=') then
+        if (min_value_set) then
+           call fail_cli( &
+                "option '--min' or '--t-min' specified more than once")
+        end if
+        if (len(arg) > 8) then
+           call parse_min_value(arg(9:), min_value)
+        else
+           call parse_min_value('', min_value)
+        end if
+        min_value_set = .true.
      else if (arg == '--svg') then
         if (svg_set) call fail_cli("option '--svg' specified more than once")
         if (i == argc) call fail_cli("option '--svg' requires a value")
@@ -365,6 +403,19 @@ program hyperfart_plot
           "option '--bins' requires '--histogram' or a histogram " // &
           "'--svg' or '--html' output")
   end if
+  if (min_value_set .and. .not. (histogram_requested .or. &
+      (chart_output_set .and. .not. progression_requested .and. &
+       .not. whisker_requested .and. .not. comparison_requested .and. &
+       .not. parametrized_requested))) then
+     if (chart_output_set) then
+        call fail_cli( &
+             "option '--min' requires '--histogram' or a histogram '" // &
+             chart_option // "'")
+     end if
+     call fail_cli( &
+          "option '--min' requires '--histogram' or a histogram " // &
+          "'--svg' or '--html' output")
+  end if
   if (nfiles == 0) then
      if (chart_output_set) then
         if (comparison_requested .or. parametrized_requested) then
@@ -423,6 +474,20 @@ program hyperfart_plot
                 "metric; selected metric is '" // &
                 analyses(file_index)%doc%metric // "'")
         end if
+     end do
+  end if
+
+  if (min_value_set) then
+     do file_index = 1, nfiles
+        do cmd_index = 1, size(analyses(file_index)%doc%results)
+           if (.not. histogram_lower_bound_valid(min_value, &
+                analyses(file_index)%commands(cmd_index)%stats%maximum)) then
+              call fail_cli( &
+                   "option '--min' must be less than the maximum sample " // &
+                   "of command " // int_to_text(cmd_index) // " in '" // &
+                   analyses(file_index)%path // "'")
+           end if
+        end do
      end do
   end if
 
@@ -552,6 +617,82 @@ contains
        call fail_cli("option '--bins' must be between 1 and 100")
     end if
   end subroutine parse_bins_value
+
+  subroutine parse_min_value(token, value)
+    character(len=*), intent(in) :: token
+    real(real64), intent(out) :: value
+    integer :: pos, n, digits, ios
+    character(len=1) :: ch
+
+    value = 0.0_real64
+    n = len(token)
+    if (n == 0) then
+       call fail_cli("option '--min' requires a non-empty value")
+    end if
+    pos = 1
+    if (token(pos:pos) == '+' .or. token(pos:pos) == '-') then
+       pos = pos + 1
+       if (pos > n) then
+          call fail_cli("option '--min' requires a finite decimal value")
+       end if
+    end if
+    digits = 0
+    do while (pos <= n)
+       ch = token(pos:pos)
+       if (ch < '0' .or. ch > '9') exit
+       digits = digits + 1
+       pos = pos + 1
+    end do
+    if (digits == 0) then
+       call fail_cli("option '--min' requires a finite decimal value")
+    end if
+    if (pos <= n) then
+       if (token(pos:pos) == '.') then
+          pos = pos + 1
+          digits = 0
+          do while (pos <= n)
+             ch = token(pos:pos)
+             if (ch < '0' .or. ch > '9') exit
+             digits = digits + 1
+             pos = pos + 1
+          end do
+          if (digits == 0) then
+             call fail_cli("option '--min' requires a finite decimal value")
+          end if
+       end if
+    end if
+    if (pos <= n) then
+       if (token(pos:pos) == 'e' .or. token(pos:pos) == 'E') then
+          pos = pos + 1
+          if (pos <= n) then
+             if (token(pos:pos) == '+' .or. token(pos:pos) == '-') then
+                pos = pos + 1
+             end if
+          end if
+          digits = 0
+          do while (pos <= n)
+             ch = token(pos:pos)
+             if (ch < '0' .or. ch > '9') exit
+             digits = digits + 1
+             pos = pos + 1
+          end do
+          if (digits == 0) then
+             call fail_cli("option '--min' requires a finite decimal value")
+          end if
+       end if
+    end if
+    if (pos <= n) then
+       call fail_cli("option '--min' requires a finite decimal value")
+    end if
+    read(token, *, iostat=ios) value
+    if (ios /= 0) then
+       call fail_cli("option '--min' requires a finite decimal value")
+    end if
+    if (.not. ieee_is_finite(value)) then
+       call ieee_set_flag(ieee_overflow, .false.)
+       call fail_cli("option '--min' requires a finite decimal value")
+    end if
+  end subroutine parse_min_value
 
   subroutine parse_moving_average_width_value(token, value)
     character(len=*), intent(in) :: token
@@ -768,8 +909,13 @@ contains
     allocate(items(size(analysis%doc%results)))
     do idx = 1, size(analysis%doc%results)
        items(idx)%command = result_display_name(analysis%doc%results(idx))
-       call compute_histogram(analysis%doc%results(idx)%values, n_bins, &
-                              items(idx)%hist)
+       if (min_value_set) then
+          call compute_histogram(analysis%doc%results(idx)%values, n_bins, &
+                                 items(idx)%hist, min_value)
+       else
+          call compute_histogram(analysis%doc%results(idx)%values, n_bins, &
+                                 items(idx)%hist)
+       end if
     end do
     svg = render_svg_histogram(analysis%doc%metric, items)
     call write_chart_output(path, svg, &
@@ -926,8 +1072,13 @@ contains
                analysis%commands(idx)%cohens_d_valid)
        end if
        if (histogram_requested) then
-          call compute_histogram(analysis%doc%results(idx)%values, bins_count, &
-                                 hist)
+          if (min_value_set) then
+             call compute_histogram(analysis%doc%results(idx)%values, &
+                                    bins_count, hist, min_value)
+          else
+             call compute_histogram(analysis%doc%results(idx)%values, &
+                                    bins_count, hist)
+          end if
           write(output_unit, '(A)') render_terminal_histogram(idx, hist)
        end if
        if (progression_requested) then
@@ -1057,8 +1208,9 @@ contains
   subroutine print_help()
     write(output_unit, '(A)') &
          'Usage: hyperfart-plot [--metric NAME] ' // &
-         '[--time-unit second|millisecond] [--bins N] [--histogram] ' // &
-         '[--progression] [-w N] [--moving-average-width N] ' // &
+         '[--time-unit second|millisecond] [--bins N] [--min VALUE] ' // &
+         '[--histogram] [--progression] [-w N] ' // &
+         '[--moving-average-width N] ' // &
          '[--no-moving-average] ' // &
          '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
          '[--percentiles] [--svg FILE] [--html FILE] [--help] [--version] ' // &
@@ -1086,6 +1238,10 @@ contains
          '  --histogram    print a deterministic ASCII histogram per command'
     write(output_unit, '(A)') &
          '  --bins N       histogram bin count, 1..100 (default: 10)'
+    write(output_unit, '(A)') &
+         '  --min VALUE, --t-min VALUE  histogram lower bound; bins span ' // &
+         '[VALUE, data maximum] and exclude samples below VALUE ' // &
+         '(default: data minimum)'
     write(output_unit, '(A)') &
          '  --progression  print a deterministic ASCII progression chart per command'
     write(output_unit, '(A)') &
@@ -1121,8 +1277,9 @@ contains
     write(error_unit, '(A)') 'error: ' // message
     write(error_unit, '(A)') &
          'Usage: hyperfart-plot [--metric NAME] ' // &
-         '[--time-unit second|millisecond] [--bins N] [--histogram] ' // &
-         '[--progression] [-w N] [--moving-average-width N] ' // &
+         '[--time-unit second|millisecond] [--bins N] [--min VALUE] ' // &
+         '[--histogram] [--progression] [-w N] ' // &
+         '[--moving-average-width N] ' // &
          '[--no-moving-average] ' // &
          '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
          '[--percentiles] [--svg FILE] [--html FILE] [--help] [--version] ' // &

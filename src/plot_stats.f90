@@ -19,6 +19,7 @@ module plot_stats_mod
             default_moving_average_width, compute_moving_average, &
             percentiles_t, compute_percentiles, &
             whisker_t, compute_whisker, stable_median_order, &
+            histogram_lower_bound_valid, &
             comparison_data_t, &
             comparison_label_t, comparison_bar_width, comparison_svg_y, &
             parametrized_point_t, parametrized_file_t, &
@@ -583,5 +584,13 @@ contains
        order(j + 1) = key
     end do
   end subroutine stable_median_order
+
+  pure logical function histogram_lower_bound_valid(lower_bound, data_max) &
+       result(ok)
+    real(real64), intent(in) :: lower_bound, data_max
+
+    ok = ieee_is_finite(lower_bound) .and. ieee_is_finite(data_max) .and. &
+         data_max > lower_bound
+  end function histogram_lower_bound_valid
 
 end module plot_stats_mod
