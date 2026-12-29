@@ -1238,7 +1238,7 @@ self-contained SVG histogram, the self-contained SVG progression chart, the
 self-contained SVG whisker chart, the self-contained SVG comparison chart, the
 self-contained SVG parametrized errorbar chart, and the self-contained HTML
 histogram, progression, whisker, comparison, and parametrized errorbar charts
-are implemented in this slice. The only remaining deferred work is any
-gnuplot-over-CSV fallback decision; no gnuplot fallback is introduced here.
+are implemented in this slice. The gnuplot-over-CSV fallback was not taken
+because `hyperfart-plot` succeeded, and no gnuplot fallback is implemented.
 The reference plotting script options `--log-x`, `--log-y`, `--titles`, and
 the deprecated `--parameter-name` are not implemented.

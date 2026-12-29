@@ -315,10 +315,9 @@ memory means 4,350,771.2 B to 4,370,022.4 B; reference wall means ranged
 Historical increment 2a record: the artifact hash, candidate hash, and tables
 below record the increment 2a run at `e5c0ab0`. The current-tree artifact is
 `bench/scoreboard-linux-x86_64.json` (sha256
-`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`,
-2,408,060 bytes) from the increment 7 refresh; its host, provenance, and
-ten-workload rows are in
-[Debug-report iteration-environment skip and artifact refresh](#debug-report-iteration-environment-skip-and-artifact-refresh).
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`,
+2,405,268 bytes) from the increment 20 record; its provenance is in
+[Increment 20 record: F7 progress display width integration and artifact refresh](#increment-20-record-f7-progress-display-width-integration-and-artifact-refresh).
 Historical increment 3b rows are in
 [Decimal formatting redesign and scoreboard refresh](#decimal-formatting-redesign-and-scoreboard-refresh).
 
@@ -524,14 +523,14 @@ shared host. Raw calibration samples are in the artifact under
 Historical increment 2b record: the artifact hash, candidate hash, host, and
 tables in this section record the increment 2b accuracy run at `4af7c78`. The
 current-tree artifact is `bench/accuracy-linux-x86_64.json` (sha256
-`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`,
-760,214 bytes) from the increment 7 refresh with candidate `bin/hyperfart`
-394,320 bytes sha256
-`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d` and
+`b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`,
+760,301 bytes) from the increment 20 refresh with candidate `bin/hyperfart`
+398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
 scoreboard sha256
-`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`; its
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`; its
 provenance, corrected host-baseline check, and Phase 3 input are in
-[Debug-report iteration-environment skip and artifact refresh](#debug-report-iteration-environment-skip-and-artifact-refresh).
+[Increment 20 record: F7 progress display width integration and artifact refresh](#increment-20-record-f7-progress-display-width-integration-and-artifact-refresh).
 
 This section records the increment 2b accuracy suite on branch
 `increment-2b-accuracy` from `main` at
@@ -582,18 +581,19 @@ Historical increment 2b pointer: the increment 2b artifact recorded
 `bench/scoreboard-linux-x86_64.json` (sha256
 `3b4269ba086244b362529ee979362ec323f0ff4032a7d17756fe184825a5c596`) and an
 empty `git diff` against the increment 2a base. That commit-interval assertion
-was obsolete after later source and scoreboard changes. The increment 7 refresh
-replaces it with the current-state check recorded in
-[Debug-report iteration-environment skip and artifact refresh](#debug-report-iteration-environment-skip-and-artifact-refresh);
+was obsolete after later source and scoreboard changes. The increment 20
+refresh replaces it with the current-state check recorded in
+[Increment 20 record: F7 progress display width integration and artifact refresh](#increment-20-record-f7-progress-display-width-integration-and-artifact-refresh);
 the current `host_baseline_status` records `artifact_sha256_matches: true`,
 `satisfies_phase_2_host_baseline_refresh: true`, all six checks true,
-`repo_head_commit_at_run_time` `d466031e34ec0372cbe37cbbdc961d9b45ef88f7`, `repo_branch_at_run_time`
-`increment-7-debug-report-skip-iteration`, `repo_worktree_clean_at_run_time: true`, and
+`repo_head_commit_at_run_time` `015a1f540316361b972cef0a5693868ef4b13a51`, `repo_branch_at_run_time`
+`increment-20-f7-integration`, `repo_worktree_clean_at_run_time: true`, and
 `repo_worktree_status_at_run_time: ""`. Candidate identity is established by
-the 394,320-byte size and sha256 `ce7b966c...`, not by the HEAD field when the
-worktree is dirty. No new baseline artifact was produced, and
-`bench/baseline-linux-x86_64.py` outputs and existing baseline artifacts are
-unchanged.
+the 398,416-byte size and sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`, not by
+the HEAD field when the worktree is dirty. No new baseline artifact was
+produced, and `bench/baseline-linux-x86_64.py` outputs and existing baseline
+artifacts are unchanged.
 
 ### True-value definitions and validity conditions
 
@@ -828,11 +828,14 @@ that cross-check and the exact limitation is recorded in the artifact.
 Historical increment 2b input: the increment 2b accuracy artifact recorded
 `phase3_input` from the increment 2a scoreboard `bench/scoreboard-linux-x86_64.json`
 (sha256 `3b4269ba086244b362529ee979362ec323f0ff4032a7d17756fe184825a5c596`).
-The increment 7 refreshed accuracy artifact records `phase3_input` from the
-refreshed scoreboard sha256
-`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`; F12 remains
-closed because the refreshed `export_json` and `export_csv` candidate parent
-instructions and wall remain below the reference means. On
+The historical increment 7 accuracy artifact recorded `phase3_input` from the
+scoreboard sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`. The
+current accuracy artifact `b696c5b5...` (760,301 bytes) records
+`phase3_input.source_artifact_sha256`
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`; F12
+remains closed because the refreshed `export_json` and `export_csv` candidate
+parent instructions and wall remain below the reference means. On
 `export_json`, candidate parent instructions mean is 3,238,631.7 versus
 reference 763,553.0 (+2,475,078.7, ratio 4.24), candidate parent task-clock is
 0.000719883 s versus 0.000558389 s (+0.000161494 s), candidate wall mean is
