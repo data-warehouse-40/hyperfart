@@ -11,7 +11,8 @@ module plot_render_mod
   public :: histogram_t, command_histogram_t, compute_histogram, &
             render_terminal_histogram, render_svg_histogram, xml_escape, &
             histogram_bin_count_min, histogram_bin_count_max, &
-            histogram_bar_width, progression_t, command_progression_t, &
+            histogram_bar_width, histogram_log_bar, &
+            progression_t, command_progression_t, &
             render_terminal_progression, render_svg_progression, &
             progression_plot_width, command_whisker_t, &
             render_terminal_whisker, render_svg_whisker, &
@@ -197,6 +198,21 @@ contains
     if (width > histogram_bar_width) width = histogram_bar_width
   end function histogram_bar
 
+  pure function histogram_log_bar(count, max_count, extent) result(size)
+    integer, intent(in) :: count, max_count, extent
+    integer :: size
+
+    if (count <= 0 .or. max_count <= 0 .or. extent <= 0) then
+       size = 0
+       return
+    end if
+    size = int(floor(log(real(count + 1, real64)) / &
+                     log(real(max_count + 1, real64)) * &
+                     real(extent, real64)))
+    if (size < 1) size = 1
+    if (size > extent) size = extent
+  end function histogram_log_bar
+
   pure function histogram_max_count(hist) result(max_count)
     type(histogram_t), intent(in) :: hist
     integer :: max_count, i
@@ -207,20 +223,30 @@ contains
     end do
   end function histogram_max_count
 
-  function render_terminal_histogram(command_index, hist) result(text)
+  function render_terminal_histogram(command_index, hist, log_count) &
+       result(text)
     integer, intent(in) :: command_index
     type(histogram_t), intent(in) :: hist
+    logical, intent(in), optional :: log_count
     character(len=:), allocatable :: text
     character(len=1), parameter :: nl = achar(10)
     integer :: i, max_count, bar
+    logical :: log_scale
     character(len=:), allocatable :: line
 
+    log_scale = .false.
+    if (present(log_count)) log_scale = log_count
     text = '  Histogram for Command ' // int_to_text(command_index) // &
            ' (bins=' // int_to_text(hist%bin_count) // ', samples=' // &
            int_to_text(hist%sample_count) // '):'
     max_count = histogram_max_count(hist)
     do i = 1, hist%bin_count
-       bar = histogram_bar(hist%counts(i), max_count)
+       if (log_scale) then
+          bar = histogram_log_bar(hist%counts(i), max_count, &
+                                  histogram_bar_width)
+       else
+          bar = histogram_bar(hist%counts(i), max_count)
+       end if
        line = '    bin ' // int_to_text(i) // ' ' // &
               histogram_range_label(hist, i) // ' count=' // &
               int_to_text(hist%counts(i)) // ' |' // repeat('#', bar)
@@ -228,10 +254,11 @@ contains
     end do
   end function render_terminal_histogram
 
-  function render_svg_histogram(metric, commands, title) result(svg)
+  function render_svg_histogram(metric, commands, title, log_count) result(svg)
     character(len=*), intent(in) :: metric
     type(command_histogram_t), intent(in) :: commands(:)
     character(len=*), intent(in), optional :: title
+    logical, intent(in), optional :: log_count
     character(len=:), allocatable :: svg, title_text
     character(len=1), parameter :: nl = achar(10)
     integer :: total_height, i
@@ -252,20 +279,29 @@ contains
           '" height="' // int_to_text(total_height) // &
           '" fill="#ffffff"/>' // nl
     do i = 1, size(commands)
-       call append_svg_panel(svg, i, metric, commands(i))
+       if (present(log_count)) then
+          call append_svg_panel(svg, i, metric, commands(i), log_count)
+       else
+          call append_svg_panel(svg, i, metric, commands(i))
+       end if
     end do
     svg = svg // '</svg>' // nl
   end function render_svg_histogram
 
-  subroutine append_svg_panel(svg, command_index, metric, item)
+  subroutine append_svg_panel(svg, command_index, metric, item, log_count)
     character(len=:), allocatable, intent(inout) :: svg
     integer, intent(in) :: command_index
     character(len=*), intent(in) :: metric
     type(command_histogram_t), intent(in) :: item
+    logical, intent(in), optional :: log_count
     character(len=1), parameter :: nl = achar(10)
     integer :: top, baseline, plot_left, plot_right, plot_width
     integer :: bin_width, i, bar_height, max_count, x, rect_width, rect_y
+    logical :: log_scale
     character(len=:), allocatable :: text
+
+    log_scale = .false.
+    if (present(log_count)) log_scale = log_count
 
     top = svg_top + (command_index - 1) * svg_panel_height
     baseline = top + svg_axis_offset
@@ -297,8 +333,15 @@ contains
           if (rect_width > plot_width) rect_width = plot_width
           bar_height = 0
           if (max_count > 0) then
-             bar_height = (item%hist%counts(i) * svg_plot_height) / max_count
-             if (item%hist%counts(i) > 0 .and. bar_height < 1) bar_height = 1
+             if (log_scale) then
+                bar_height = histogram_log_bar(item%hist%counts(i), &
+                                               max_count, svg_plot_height)
+             else
+                bar_height = (item%hist%counts(i) * svg_plot_height) / &
+                             max_count
+                if (item%hist%counts(i) > 0 .and. bar_height < 1) &
+                     bar_height = 1
+             end if
           end if
           rect_y = baseline - bar_height
           svg = svg // '<rect x="' // int_to_text(x) // '" y="' // &

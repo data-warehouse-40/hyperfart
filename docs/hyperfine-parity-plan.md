@@ -11048,3 +11048,136 @@ default terminal, SVG, or HTML byte mismatch, changed terminal bytes with
 or control replacement, accepted invalid or duplicate or chart-less or
 parametrized `--title`, or help, usage, compatibility, current-hash, or artifact
 drift would refute the claims; none was observed.
+
+## Phase 2 increment 9 record: hyperfart-plot --log-count histogram logarithmic count axis
+
+This increment ran on branch `phase-2-increment-9-plot-log-count` from `main`
+at `f1fe7ce3dd1ad0bd07ef0eb6a2cfc8ca7464820f` and changed
+`src/plot_render.f90`, `src/hyperfart_plot.f90`, `test/test_plot.f90`,
+`test/test_hyperfart_plot.py`, `README.md`, `docs/usage.md`,
+`docs/compatibility.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No other `src/**`, other `test/**`,
+`Makefile`, `.github/**`, `doc/**`, `bench/**`, `STATE.md`, or
+`docs/FINDINGS.md` change occurred. The merged local branch
+`phase-2-increment-8-plot-title` was deleted as housekeeping before creating the
+increment branch; no remote branch was changed and no merge to `main` occurred.
+Pinned `/tmp/hf-ref-impl/scripts/plot_histogram.py` at
+`c5161524980522320c7d3425e714cc0965a869a5` registers `--log-count` with
+`action="store_true"` at lines 67-71 and calls `plt.yscale("log")` when set and
+`plt.ylim(0, None)` otherwise at lines 119-122; the other four plot scripts
+have no `--log-count`. The script leaves bin counts unchanged, accepts
+duplicate flags, leaves zero-count bins at 0, and has no terminal rendering.
+The implementation matches the opt-in histogram log-count role and records
+hyperfart's deterministic integer `log(count + 1)` terminal/SVG/HTML bar
+scaling with per-command maximum normalization, unchanged counts, labels,
+headers, geometry, and default bytes, and stricter validation (duplicate
+rejected and histogram output required) as the match/extension decision.
+
+Implementation: `src/plot_render.f90` adds pure public
+`histogram_log_bar(count, max_count, extent)`: it returns 0 when `count <= 0`,
+`max_count <= 0`, or `extent <= 0`, else
+`min(extent, max(1, floor(log(count + 1) / log(max_count + 1) * extent)))` using
+the natural-log intrinsic. `render_terminal_histogram` takes optional
+`log_count` (default false, extent 40); `render_svg_histogram` takes optional
+`log_count` after optional `title` and forwards it to `append_svg_panel`
+(extent 100) with `y = baseline - height`. Absent or false keeps the existing
+linear formulas byte for byte. `src/hyperfart_plot.f90` parses only the exact
+`--log-count` flag, rejects a duplicate with exit 2 and
+`error: option '--log-count' specified more than once`, keeps `--log-count=1`
+on the unknown-option path, and validates histogram chart eligibility with the
+same predicate as `--bins`/`--min`/`--max` before reading inputs or writing
+files. `write_histogram_output` combines `--title` and `--log-count`. Help and
+usage add `[--log-count]` and
+`  --log-count    scale histogram bars by log(count + 1)`.
+
+Baseline and pre-change evidence: before edits `main` was clean at
+`f1fe7ce3dd1ad0bd07ef0eb6a2cfc8ca7464820f`; `bin/hyperfart` was 398,416 bytes
+sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` was 229,144 bytes sha256
+`6753409d33e89ede1dc1157dada81d98b58c246ec2f2681c0b1a6d302cc5711c`; the shipped
+set was 627,560 bytes, 45.13% of the 1,390,536-byte reference; canonical
+artifacts scoreboard `264ac8d...`, accuracy `b696c5b...`, differential
+`a257e75...`, and current-tree baseline `80be620...`; `STATE.md` 306 bytes
+sha256 `6b8d6dee...` and `docs/FINDINGS.md` sha256 `f941f1fc...`. The saved
+pre-change binary `/tmp/hf-plot-inc9/hyperfart-plot-pre` exited 2 with empty
+stdout on `--log-count` and `--log-count=1` with
+`error: unknown option '--log-count'` and
+`error: unknown option '--log-count=1'`; compiling updated `test/test_plot.f90`
+against saved pre-change plot modules exited 2 with
+`Error: Symbol 'histogram_log_bar' referenced at (1) not found in module
+'plot_render_mod'`; updated `test/test_hyperfart_plot.py` against the old
+binary exited 1 at the updated `--help` synopsis assertion.
+
+Default invariance, behavior, and tests: direct `cmp` against the saved
+pre-change binary on `log_a.json` with `--bins 4 --max 4` confirmed identical
+terminal 659 bytes `6c2a2d5e...`, SVG 1,130 bytes `c14acf13...`, and HTML 1,242
+bytes `429c5821...`; progression terminal 1,971 bytes `8fc5c228...` and SVG
+1,768 bytes `46270c89...` were also identical. Existing pinned default hashes
+for all five chart types pass unchanged. With `--log-count --bins 4 --max 4`,
+the `log_a` counts 15, 3, 1, 0 produce terminal bar lengths 40, 20, 10, 0 and
+SVG rectangle `y`/`height` pairs 120/100, 170/50, 195/25, 220/0; the second
+fixture with maximum 7 scales to terminal 40, 26, 13, 0 and SVG 100, 66, 33, 0,
+showing per-command normalization. All-zero range bins produce empty bars and
+zero-height rectangles; all-equal one-bin data gives full 40/100 extent.
+Fortran `test_histogram_log_count` checks zero count, zero max, zero extent,
+fixed `0,1,3,15` values, full extent, clamping, monotonicity, unchanged
+headers/labels/geometry, absent-equals-false, all-equal, and all-zero cases.
+The Python log-count group checks terminal/SVG/HTML output for one and multiple
+files and multi-command maxima, counts and range labels unchanged with
+`--bins`/`--min`/`--max`, HTML inline SVG equality, repeat determinism,
+unchanged progression bytes under `--histogram --progression --log-count`,
+escaped `--title` with scaled bars, and validation errors for duplicate,
+equals form, histogram-less use, and progression/parametrized SVG/HTML with
+exit 2, empty stdout, lowercase `error:`, usage, and no chart file. `./bin/test_plot`
+exited 0 in 0.00 s with 1,086 `ok:` lines; `python3
+test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in 0.36 s with 69
+`ok:` lines.
+
+Gates and after-state: `make clean && make build && make test` exited 0 in
+75.49 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all
+markers intact, including leak audit (11 cases), PTY progress rendering,
+install target checks, `passed: hyperfart-plot cli tests`, the runtime
+dependency gate (2 binaries, 25 product source files, dependencies:
+ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1, libgfortran.so.5, libm.so.6,
+linux-vdso.so.1), the Python standard-library import gates (20 files, 213
+imports: 206 stdlib, 7 local; `bench` 8 files, 124 imports: 117 stdlib, 7
+local), and the 318-probe differential marker (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic). `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 in 0.05 s (7 files, 164 links, 140 anchors; 27 help
+options, 30 documented options, 3 documented exceptions; 27 long options, 17
+short options, 8 man sections, 3 completions; 318 probes); `python3
+test/test_probe_definitions.py` exited 0 in 0.03 s; `python3
+test/test_python_imports.py` exited 0 in 0.15 s; `python3
+test/test_python_imports.py bench` exited 0 in 0.07 s; `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot` exited 0
+in 0.02 s; `sh test/test_install.sh ./bin/hyperfart` exited 0 in 0.03 s; and `git
+diff --check` exited 0 in 0.00 s. After the build `bin/hyperfart` remains
+398,416 bytes sha256 `395e9f09...` and `bin/hyperfart-plot` is 229,144 bytes
+sha256 `bc8a4d31fbd7ef4e8b4ddfe043c990ba2d055790671b93f0d11eb1f97631049c`;
+the whole shipped set is 627,560 bytes, 45.13% of the 1,390,536-byte reference.
+
+Compatibility, findings, and no-refresh: `docs/compatibility.md` adds
+`--log-count` to the `plot_histogram.py` current-behavior and match/extension
+entries, removes it from that row's divergence list, records 19 match/extension
+items and 16 deliberate documented divergences, removes `--log-count` from the
+divergence list, notes phase 2 increment 9 covers `--log-count`, updates the
+current plot hash, leaves the 9 accepted non-goals unchanged, and keeps
+`plot_parametrized.py` without `--log-count`. `docs/usage.md` and `README.md`
+document the option, integer scaling rule, validation, examples, and current
+hashes. `STATE.md` (306 bytes sha256 `6b8d6dee...`) and `docs/FINDINGS.md`
+(82,002 bytes sha256 `f941f1fc...`) were not edited; F3 remains deferred, F4 and
+F10 remain open, and F21 remains closed. All 24 `bench/*.json` hashes are
+unchanged; the grep `hyperfart-plot|6753409d|bc8a4d31|229144|229,144` over
+`bench/*.json` returned no matches (exit 1), so no artifact refresh was
+required or performed. This increment changes plot source, tests, and docs only
+with no workflow, Makefile, gate, job, or dependency change; expected CI
+duration change is about 0-5 s from added tests within the observed 127-146 s
+host variance, and the observed PR CI job duration is recorded in the PR
+report. Falsifiers: any default terminal, SVG, or HTML byte mismatch, any bar
+length or height inconsistent with the integer `log(count + 1)` rule, any
+shared cross-command normalization, positive height for a zero count, changed
+headers, labels, counts, geometry, titles, colors, or XML structure under
+`--log-count`, changed non-histogram output, accepted duplicate or equals-form
+or histogram-less `--log-count`, changed `bin/hyperfart` or `bench/*.json`
+hash, or help, usage, compatibility, current-hash, or artifact drift would
+refute the claims; none was observed.

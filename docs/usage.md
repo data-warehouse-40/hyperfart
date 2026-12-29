@@ -574,7 +574,7 @@ parametrized errorbar chart. It uses only the Fortran runtime and libc; it does
 not invoke Python, gnuplot, shells, or other external commands.
 
 ```text
-hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--min VALUE] [--max VALUE] [--histogram] [--progression] [-w N] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--percentiles] [--title TEXT] [--svg FILE] [--html FILE] [--help] [--version] FILE...
+hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--min VALUE] [--max VALUE] [--histogram] [--log-count] [--progression] [-w N] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--percentiles] [--title TEXT] [--svg FILE] [--html FILE] [--help] [--version] FILE...
 ```
 
 - `--metric NAME`, `--metric=NAME`: select `NAME` from every measurement in
@@ -602,6 +602,33 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
 - `--histogram`: print deterministic ASCII-only histograms after each command's
   summary fields. Works with one or more input files. Repeating the option
   exits 2.
+- `--log-count`: scale histogram bars logarithmically from each command's own
+  maximum bin count using one deterministic integer rule. Only the flag form
+  `--log-count` is accepted; `--log-count=1` remains an unknown option and
+  exits 2, and repeating `--log-count` exits 2 with
+  `error: option '--log-count' specified more than once`. It requires
+  `--histogram` or a histogram `--svg` or `--html` output (the same predicate as
+  `--bins`, `--min`, and `--max`: `--histogram`, or `--svg`/`--html` with none of
+  `--progression`, `--whisker`, `--comparison`, and `--parametrized`);
+  otherwise it exits 2 with a lowercase `error:` diagnostic and usage line
+  before input files are read and before any output is written. Terminal `#`
+  bars use extent 40 and SVG `<rect>` heights use extent 100. For a non-zero
+  bin count and a positive `max_count`, the height is
+  `min(extent, max(1, floor(log(count + 1) / log(max_count + 1) * extent)))`,
+  using the natural-log intrinsic (the ratio is base-independent); count 0 or
+  `max_count` 0 maps to 0. The maximum-count bin maps to 40 terminal characters
+  or 100 SVG units, every positive count maps to at least 1, zero count maps to
+  an empty terminal bar and a 0-height `<rect>`, and the scaled value is
+  monotonic non-decreasing in count. It applies to terminal, SVG, and HTML
+  histogram output for every command in every input file, with each command
+  normalized by its own maximum bin count. Header text, bin range labels,
+  `count=` text, panel geometry, title text, colors, and XML structure stay
+  unchanged, and progression, whisker, comparison, parametrized, and
+  non-histogram chart output stay unchanged. With `--histogram --progression`
+  and `--log-count`, only histogram bars are scaled while progression output
+  stays unchanged. Without `--log-count`, default terminal, SVG, and HTML bytes
+  are unchanged. For example,
+  `hyperfart-plot --histogram --log-count results.json`.
 - `--progression`: print one deterministic ASCII-only progression chart per
   command after that command's summary fields and after its histogram when
   `--histogram` is also set. Works with one or more input files. Repeating the
@@ -964,12 +991,16 @@ all-equal one-bin behavior.
 
 Each bin line has an ASCII range label, count, and a `#` bar scaled to at most
 40 characters by `max(1, floor(count * 40 / max_count))` for non-zero counts
-and an empty bar for count 0. The last bin closes with `]`; earlier bins close
-with `)`. With `--min`/`--t-min` or `--max`/`--t-max`, range labels and counts
-reflect the effective range and excluded samples as described in
-[Histogram binning](#histogram-binning). Output is ASCII-only and independent of
-locale, host, terminal width, and time. Repeating the same invocation produces
-byte-identical output.
+and an empty bar for count 0. With `--log-count`, each command's non-zero bin
+counts use
+`min(40, max(1, floor(log(count + 1) / log(max_count + 1) * 40)))` instead,
+where `max_count` is that command's maximum bin count; count 0 remains an empty
+bar, and `max_count` 0 makes all bars empty. The last bin closes with `]`;
+earlier bins close with `)`. With `--min`/`--t-min` or `--max`/`--t-max`, range
+labels and counts reflect the effective range and excluded samples as described
+in [Histogram binning](#histogram-binning). Output is ASCII-only and independent
+of locale, host, terminal width, and time. Repeating the same invocation
+produces byte-identical output.
 
 ### SVG histogram output
 
@@ -983,7 +1014,12 @@ images, CSS imports, embedded or referenced fonts, runtime-generated IDs, or
 network references, and ends with a newline. Identical input and options produce
 byte-identical SVG bytes. With `--min`/`--t-min` or `--max`/`--t-max`, the SVG
 histogram uses the same effective-range bins, excluded samples, counts, and
-range labels as terminal histograms. `--svg FILE` without `--progression`, `--whisker`,
+range labels as terminal histograms. With `--log-count`, each bar `<rect>`
+height is
+`min(100, max(1, floor(log(count + 1) / log(max_count + 1) * 100)))` for
+non-zero counts with that command's `max_count`, and 0 for count 0 or
+`max_count` 0; `y` is the baseline minus the height, while panel geometry,
+labels, colors, and title text stay unchanged. `--svg FILE` without `--progression`, `--whisker`,
 `--comparison`, or `--parametrized`, with or without `--histogram`, writes this
 histogram chart for one input file.
 
@@ -1408,7 +1444,8 @@ following newline; the `<svg>` element and all chart content match the
 corresponding `--svg` output byte for byte. With `--min`/`--t-min` or
 `--max`/`--t-max`, the embedded histogram SVG uses the same effective-range
 bins, excluded samples, counts, and range labels as terminal and SVG
-histograms. The document contains no `<script>`,
+histograms, and with `--log-count` the embedded SVG uses the same logarithmic
+bar heights as `--svg`. The document contains no `<script>`,
 `<link>`, `<img>`, `<iframe>`, external references beyond the SVG `xmlns` URL,
 CSS imports, `url(`, `font-family`, runtime IDs, timestamps, or random values,
 and ends with a newline. Identical input and options produce byte-identical
@@ -1448,8 +1485,9 @@ values or `--sort-by` without `--whisker`, invalid, missing, empty, or duplicate
 `--time-unit` values or `--time-unit` with a selected metric that does not start
 with `time_`,
 `--moving-average-width`, `-w`, or `--no-moving-average` without `--progression`,
-`--bins` without an allowed histogram chart, invalid, missing, empty, or duplicate
-`--title` values, `--title` without `--svg` or `--html`, `--title` with
+`--bins` without an allowed histogram chart, duplicate `--log-count` or
+`--log-count` without an allowed histogram chart, invalid, missing, empty, or
+duplicate `--title` values, `--title` without `--svg` or `--html`, `--title` with
 `--parametrized`, combining `--svg` and `--html`,
 combining `--svg` or `--html` with two or more of `--histogram`,
 `--progression`, `--whisker`, `--comparison`, and `--parametrized`, `--svg -`,
@@ -1458,7 +1496,8 @@ input files for histogram, progression, or whisker output, or zero input files
 for comparison or parametrized output. Exit status 1 prints an `Error:`
 diagnostic on stderr and no stdout output; exit status 2 prints a lowercase
 `error:` diagnostic and usage on stderr. Processing validates all input files,
-histogram bounds when `--min`/`--t-min` or `--max`/`--t-max` is set, comparison and
+histogram bounds when `--min`/`--t-min` or `--max`/`--t-max` is set,
+log-count chart eligibility before reading inputs, comparison and
 parametrized constraints when requested, and writes any requested SVG or HTML
 file before printing, so a later file error, a histogram range failure, a
 comparison or parametrized mismatch, or a chart write error produces no partial
@@ -1477,7 +1516,7 @@ no Python or plotting-library runtime dependency. Reference hyperfine script
 options and behaviors that are absent or differ are the matplotlib interactive
 window and `plt.show()`, raster image output through `-o`/`--output`,
 `--labels`, `--legend-location`, `--type`,
-`--log-count`, `--benchmark-names`, `--titles`,
+`--benchmark-names`, `--titles`,
 `--log-x`, `--log-y`/`--log-time`, the deprecated `--parameter-name`,
 automatic histogram bins, the fixed
 reference metric label and unit table with MiB and counter display scaling,
@@ -1492,17 +1531,20 @@ records each reference script, the matching behavior (including `--percentiles`
 type-7 percentile bands, `--sort-by median` whisker panel ordering,
 `--time-unit` summary conversion, `-w` aliases for `--moving-average-width`,
 the `--min`/`--t-min` histogram lower bound, the `--max`/`--t-max`
-histogram upper bound with combined `--min`/`--max` ranges, and `--title`
-SVG/HTML chart titles for histogram, progression, whisker, and comparison
-output with stricter validation), and the
+histogram upper bound with combined `--min`/`--max` ranges, `--log-count`
+logarithmic histogram bar scaling with per-command maximum normalization and
+stricter validation (duplicate rejected and histogram output required), and
+`--title` SVG/HTML chart titles for histogram, progression, whisker, and
+comparison output with stricter validation), and the
 decision. Optional deterministic percentiles output (`P_05`, `P_25`, `P_75`,
 `P_95`, `IQR`) is implemented with `--percentiles`, optional stable ascending
 whisker median ordering is implemented with `--sort-by median`, optional
 `--time-unit second|millisecond` conversion for `time_*` metrics is implemented,
 the `-w N`, `-wN`, and `-w=N` aliases for `--moving-average-width` are
 implemented, the `--min`/`--t-min` histogram lower bound and `--max`/`--t-max`
-histogram upper bound with combined ranges are implemented, and the `--title`
-chart title is implemented for SVG and HTML output;
+histogram upper bound with combined ranges are implemented, the `--log-count`
+logarithmic histogram bar scaling is implemented, and the `--title` chart title
+is implemented for SVG and HTML output;
 3-decimal/range-line reference formatting and 17-significant-digit scientific
 notation remain documented divergences. The
 ranked review of the phase 2 increment 1 divergences, including the implemented

@@ -58,6 +58,7 @@ program hyperfart_plot
   character(len=:), allocatable :: arg, metric, errmsg, text
   logical :: arg_ok, metric_set, ok, d_valid
   logical :: histogram_requested, bins_set, min_value_set, max_value_set
+  logical :: log_count_requested
   logical :: svg_set, html_set, title_set
   logical :: progression_requested, moving_average_width_set, no_moving_average
   logical :: whisker_requested, comparison_requested, parametrized_requested
@@ -81,6 +82,7 @@ program hyperfart_plot
   metric = ''
   metric_set = .false.
   histogram_requested = .false.
+  log_count_requested = .false.
   bins_set = .false.
   bins_count = 10
   min_value_set = .false.
@@ -208,6 +210,11 @@ program hyperfart_plot
            call fail_cli("option '--percentiles' specified more than once")
         end if
         percentiles_requested = .true.
+     else if (arg == '--log-count') then
+        if (log_count_requested) then
+           call fail_cli("option '--log-count' specified more than once")
+        end if
+        log_count_requested = .true.
      else if (arg == '--moving-average-width' .or. arg == '-w') then
         if (moving_average_width_set) then
            call fail_cli( &
@@ -495,6 +502,19 @@ program hyperfart_plot
      end if
      call fail_cli( &
           "option '--max' requires '--histogram' or a histogram " // &
+          "'--svg' or '--html' output")
+  end if
+  if (log_count_requested .and. .not. (histogram_requested .or. &
+      (chart_output_set .and. .not. progression_requested .and. &
+       .not. whisker_requested .and. .not. comparison_requested .and. &
+       .not. parametrized_requested))) then
+     if (chart_output_set) then
+        call fail_cli( &
+             "option '--log-count' requires '--histogram' or a histogram '" // &
+             chart_option // "'")
+     end if
+     call fail_cli( &
+          "option '--log-count' requires '--histogram' or a histogram " // &
           "'--svg' or '--html' output")
   end if
   if (nfiles == 0) then
@@ -1058,10 +1078,20 @@ contains
        end if
     end do
     if (title_set) then
-       svg = render_svg_histogram(analysis%doc%metric, items, title)
+       if (log_count_requested) then
+          svg = render_svg_histogram(analysis%doc%metric, items, title, &
+                                     .true.)
+       else
+          svg = render_svg_histogram(analysis%doc%metric, items, title)
+       end if
        call write_chart_output(path, svg, title, html_mode)
     else
-       svg = render_svg_histogram(analysis%doc%metric, items)
+       if (log_count_requested) then
+          svg = render_svg_histogram(analysis%doc%metric, items, &
+                                     log_count=.true.)
+       else
+          svg = render_svg_histogram(analysis%doc%metric, items)
+       end if
        call write_chart_output(path, svg, &
             'hyperfart-plot histogram: ' // analysis%doc%metric, html_mode)
     end if
@@ -1231,7 +1261,12 @@ contains
              call compute_histogram(analysis%doc%results(idx)%values, &
                                     bins_count, hist)
           end if
-          write(output_unit, '(A)') render_terminal_histogram(idx, hist)
+          if (log_count_requested) then
+             write(output_unit, '(A)') &
+                  render_terminal_histogram(idx, hist, .true.)
+          else
+             write(output_unit, '(A)') render_terminal_histogram(idx, hist)
+          end if
        end if
        if (progression_requested) then
           call fill_progression(analysis%doc%results(idx)%values, prog)
@@ -1361,7 +1396,7 @@ contains
     write(output_unit, '(A)') &
          'Usage: hyperfart-plot [--metric NAME] ' // &
          '[--time-unit second|millisecond] [--bins N] [--min VALUE] ' // &
-         '[--max VALUE] [--histogram] [--progression] [-w N] ' // &
+         '[--max VALUE] [--histogram] [--log-count] [--progression] [-w N] ' // &
          '[--moving-average-width N] ' // &
          '[--no-moving-average] ' // &
          '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
@@ -1388,6 +1423,8 @@ contains
          '  --time-unit second|millisecond  convert time_* summary fields to seconds or milliseconds'
     write(output_unit, '(A)') &
          '  --histogram    print a deterministic ASCII histogram per command'
+    write(output_unit, '(A)') &
+         '  --log-count    scale histogram bars by log(count + 1)'
     write(output_unit, '(A)') &
          '  --bins N       histogram bin count, 1..100 (default: 10)'
     write(output_unit, '(A)') &
@@ -1437,7 +1474,7 @@ contains
     write(error_unit, '(A)') &
          'Usage: hyperfart-plot [--metric NAME] ' // &
          '[--time-unit second|millisecond] [--bins N] [--min VALUE] ' // &
-         '[--max VALUE] [--histogram] [--progression] [-w N] ' // &
+         '[--max VALUE] [--histogram] [--log-count] [--progression] [-w N] ' // &
          '[--moving-average-width N] ' // &
          '[--no-moving-average] ' // &
          '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
