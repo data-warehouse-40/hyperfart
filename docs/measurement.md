@@ -8407,10 +8407,11 @@ used. The LCG is
   magnitude after a 2.0 separation shift; empty, n<2, and zero pooled-variance
   cases remain invalid with d=0.
 - Outlier detection: seeded samples of sizes 0..128 for seeds `135791357` and
-  `246802468` plus deterministic ties, zeros, mixed negative/large, all-zero,
-  and constant fixtures check count bounds, zscore lengths, and agreement with
-  an in-test reference insertion sorter, median, MAD with epsilon replacement,
-  and threshold `1.4826 * 10.0`; translation 3.5 and scale 2.25 leave counts,
+  `246802468` plus deterministic ties, mixed negative/large, large-offset,
+  all-zero, and constant fixtures check count bounds, zscore lengths, and
+  agreement with an in-test reference insertion sorter, median, MAD with
+  epsilon replacement, and threshold `1.4826 * 10.0`; translation 3.5 and
+  scale 2.25 leave counts,
   initial flags, and zscores invariant on non-degenerate MAD fixtures; the
   signed threshold formula, optional precomputed median calls, and bitwise
   unchanged inputs are checked.
@@ -8423,9 +8424,9 @@ environment or clock dependence.
   check validity, `t(A,B) = -t(B,A)`, symmetric df and p, df bounds
   `min(n1-1,n2-1) <= df <= n1+n2-2`, `0 <= p <= 1`, and common translation
   (3.25) and positive scaling (2.5) invariance; equal-mean fixtures give t=0
-  and p=1; empty, constant, NaN, and infinite inputs keep documented invalid
-  or zero-p behavior. Student-t grid values t=0.1..5.0 and df=0.5..30 check
-  bounds, symmetry, strict decrease with |t|, non-increase with df at fixed
+  and p=1; empty, constant, NaN, and infinite inputs keep the invalid or
+  zero-p behavior asserted by these assertions. Student-t grid values
+  t=0.1..5.0 and df=0.5..30 check bounds, symmetry, strict decrease with |t|, non-increase with df at fixed
   positive |t|, p(0,df)=1, closed forms for df=1 (`1 - (2/pi) atan t`), df=2
   (`1 - t / sqrt(t^2 + 2)`), and df=4 (`1 - 1.5 s + 0.5 s^3` with
   `s = t / sqrt(4 + t^2)`), and five additional references computed from a
@@ -8501,3 +8502,146 @@ and differential reference-defect or quirk decisions and probe changes.
 Expected CI change is about 0-2 s from adding checks to existing test binaries
 with no source or workflow change; recent Ubuntu CI jobs ran 127-149 s against
 the 30-minute timeout.
+
+## Phase 3 increment 2 record: environment and locale independence tests
+
+This increment ran on branch `phase-3-increment-2-locale-independence` from
+`main` at `b07346a5ac7c4c1f5b1f7a871eadb7ae5d60b66b`. Changed files:
+`test/test_locale_independence.py`, `Makefile`, `docs/FINDINGS.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No product source,
+workflow, other test file, `bench/*.py`, `bench/*.json`, `bin/`, `doc/`, or
+`STATE.md` change occurred. The new script uses only the Python standard
+library (`json`, `pathlib`, `re`, `subprocess`, `sys`, `tempfile`) and
+`subprocess.run` with explicit environments, bytes capture, `timeout=30`, and
+one `tempfile.TemporaryDirectory` per script run. The `Makefile` adds one
+`test:` line invoking the script with both binary paths.
+
+The environment matrix uses complete environment dictionaries and does not
+skip cases based on installed locale data. Every variant is `c` with the
+listed changes: `c` has `PATH=/usr/bin:/bin`, `HOME=<fixed temp home>`,
+`LANG=C`, `LC_ALL=C`, `TZ=UTC`, `TERM=dumb`; `minimal` is `{}`;
+`minimal_no_path` has `PATH=/nonexistent`; `c_utf8` sets `LC_ALL=C.UTF-8` and
+`LANG=C.UTF-8`; `lc_all_de` sets `LC_ALL=de_DE.UTF-8` and `LANG=de_DE.UTF-8`;
+`lc_all_fr` sets `LC_ALL=fr_FR.UTF-8` and `LANG=fr_FR.UTF-8`; `lang_de` omits
+`LC_ALL` and `LC_NUMERIC` and sets `LANG=de_DE.UTF-8`; `lc_numeric_de` omits
+`LC_ALL`, sets `LANG=C`, and sets `LC_NUMERIC=de_DE.UTF-8`;
+`lc_all_c_numeric_de` sets `LC_ALL=C`, `LC_NUMERIC=de_DE.UTF-8`, and
+`LANG=de_DE.UTF-8`; `tz_auckland` sets `TZ=Pacific/Auckland`.
+
+The script defines six check groups and prints one `ok:` line per group:
+
+- Version and help: for all ten environments including `minimal`, `--version`
+  and `--help` exit 0 with empty stderr and byte-identical stdout across
+  environments; `--version` is `hyperfart 0.1.0\n` and `--help` starts with
+  the description and `Usage: hyperfart [OPTIONS] <command>...` heading and
+  contains the `-V, --version` option.
+- Debug report and five exports: for all ten environments, `--debug-mode
+  --warmup 1 --runs 2 --style full` with `--export-json`, `--export-csv`,
+  `--export-markdown`, `--export-asciidoc`, and `--export-orgmode` on
+  `sleep 0.123` exits 0 with empty stderr; stdout and the CSV, Markdown,
+  AsciiDoc, and org-mode files are byte-identical to `c`; JSON objects are
+  equal to `c` after deleting `metadata.start_time`; raw JSON bytes are equal
+  after replacing only the `start_time` string with a sentinel; `start_time`
+  matches `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`; JSON contains measurement
+  value `0.123`; CSV and markup contain no comma-decimal rendering of the
+  command or values (`sleep 0,123`, `0,123`, and `123,0` in markup); and
+  stdout contains `123.0 ms`.
+- Parameter scan and substitutions: for all ten environments, `--debug-mode
+  --warmup 0 --runs 1 --parameter-scan d 0.1 0.3 --parameter-step-size 0.1`
+  with the five exports on `sleep {d}` exits 0 with empty stderr; stdout and
+  CSV, Markdown, AsciiDoc, and org-mode bytes are identical across
+  environments; JSON objects are equal after removing `metadata.start_time`;
+  commands are `sleep 0.1`, `sleep 0.2`, `sleep 0.3`; parameter values are
+  `"0.1"`, `"0.2"`, `"0.3"`; and no output contains comma-decimal parameter
+  or command values.
+- Numeric parsing and diagnostics: for all ten environments, five cases exit
+  1 with empty stdout and identical stderr bytes across environments:
+  `--min-benchmarking-time 0,5 -r 1 true` and `--debug-mode -r 1 'sleep
+  0,123'` contain `invalid float literal`; `--parameter-scan d 0,1 0,3
+  --debug-mode -r 1 'sleep {d}'` contains `Invalid decimal`; a debug-mode
+  `--export-json` to a fixed missing directory contains `Could not create
+  export file` and `os error 2`; and `--input` on a fixed missing path with
+  `-r 1 /bin/true` contains `does not exist`.
+- Child locale pass-through: for `c`, `lc_all_de`, `lc_all_fr`, `lang_de`,
+  `lc_numeric_de`, `lc_all_c_numeric_de`, and `c_utf8`, an executable
+  `/bin/sh` script that prints `LC_ALL`, `LANG`, `LC_NUMERIC`, and `TZ` with
+  explicit unset markers runs under `--shell=none --show-output -r 1`; the
+  child lines equal the environment dictionary values with unset markers and
+  the report contains `Benchmark 1`. One `-S` shell-mode case under
+  `lc_all_de` asserts the same values.
+- Plot locale independence: `hyperfart-plot --parametrized <scan.json>` and
+  `hyperfart-plot <scan.json>` on the generated parameter-scan JSON exit 0
+  with empty stderr and byte-identical stdout under `c`, `minimal_no_path`,
+  `lc_all_de`, `lc_all_fr`, `lang_de`, and `lc_numeric_de`; the summary case
+  contains `Command 1: sleep 0.1` and both outputs contain no comma-decimal
+  numeric value.
+
+Measured runtime and gates: `python3 test/test_locale_independence.py
+./bin/hyperfart ./bin/hyperfart-plot` exited 0 in 0.11 s and printed six `ok:`
+lines. `make clean && make build && make test` exited 0 in 75.79 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all existing markers
+intact, including `passed: statistics and outliers`, `passed: plot json,
+statistics, welch, and render tests`, `passed: leak audit (11 cases)`, PTY
+progress rendering, install checks, `passed: hyperfart-plot cli tests`,
+`passed: runtime dependency gate (2 binaries, 25 product source files, ...)`,
+`passed: python standard-library import gate (19 files, 208 imports: 201
+stdlib, 7 local)`, the 318-probe differential (`231 match, 83 diverge, 4
+unavailable, 0 nondeterministic`), and documentation verification.
+`python3 test/test_python_imports.py` exited 0 with `19 files, 208 imports:
+201 stdlib, 7 local`; `python3 test/test_python_imports.py bench` exited 0
+with `8 files, 124 imports: 117 stdlib, 7 local`;
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 with 7 files,
+155 links, 131 anchors; 27 help options, 30 documented options, 3 documented
+exceptions; 27 long options, 17 short options, 8 man sections, 3 completions;
+and 318 probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic);
+`python3 test/test_probe_definitions.py` exited 0; and `git diff --check`
+exited 0.
+
+Unchanged hashes remain `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`bin/hyperfart-plot` 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`, the 19
+pre-existing `bench/*.json` files (`sha256sum bench/*.json` excluding
+`bench/baseline-phase-2-current-tree-linux-x86_64.json` piped to `sha256sum`
+`8acfd8e6f9a3977ed1e41b0f0f037dc74f85ab8293c6c0bbeee4f2c3f11d7444`), the
+phase 2 baseline `bench/baseline-phase-2-current-tree-linux-x86_64.json`
+`80be6206...`, scoreboard `264ac8d...`, accuracy `b696c5b5...`, differential
+`a257e75b...`, and `STATE.md` sha256
+`aa85bb851b7ede02a4c142fc9be4071e9397a952dc2102e60fd970f5b9bf9249`.
+`git diff --name-only` lists only the five changed files. No probe or
+differential artifact refresh was required because no product behavior or
+source changed.
+
+Read-only F10 pointer: `STATE.md` at `main`
+`b07346a5ac7c4c1f5b1f7a871eadb7ae5d60b66b` records the PR #64 through PR #79
+rows (PR #79 merge `7e0d1713e95b0e0bc53515153772cce370c1411a`, reviewed
+`f0a0b647bbf926ad0c1ba6450c8cff296866939a`), `Decisions: None`, and `Open
+findings: None`, with sha256
+`aa85bb851b7ede02a4c142fc9be4071e9397a952dc2102e60fd970f5b9bf9249`; re-checked
+read-only in phase 3 increment 2. F10 remains open, F4 remains open, F3 remains
+deferred, and all other finding statuses are unchanged; `STATE.md` is not
+edited.
+
+This record also applies the PR #79 wording cleanup in the phase 3 increment 1
+record in both documents: the outlier fixture list now reads "ties, mixed
+negative/large, large-offset, all-zero, and constant fixtures", matching the
+five fixtures in `test/test_statistics.f90`, and the Welch input sentence now
+reads "empty, constant, NaN, and infinite inputs keep the invalid or zero-p
+behavior asserted by these assertions".
+
+Deferred to later phase 3 increments: parent-process signal tests, which
+mostly pin default termination behavior that the pinned reference also
+implements with no signal handler; shell-syntax unit vectors for heredocs,
+backticks, and command substitutions; malformed-input and export/console
+round-trip matrices beyond the coverage in `test_cli.f90`, `test_cli.sh`,
+`test_export.f90`, `test_export_roundtrip.py`, `test_streams.py`, and
+`test_hyperfart_plot.py`; and differential reference-defect decisions.
+Expected CI change is about 1-4 s added to the Linux job from one new Python
+script with bounded subprocess calls, well below the 30-minute job timeout and
+below the 80% threshold; recent Ubuntu CI jobs ran 106-137 s job time.
+
+PR #79 was reviewed at commit `f0a0b647bbf926ad0c1ba6450c8cff296866939a` and
+merged as `7e0d1713e95b0e0bc53515153772cce370c1411a`; post-merge `main` CI for
+that merge and the ledger commit `b07346a5ac7c4c1f5b1f7a871eadb7ae5d60b66b`
+was success. The active F10 pointers were updated to record the PR #79 row and
+`STATE.md` sha256 `aa85bb851b7ede02a4c142fc9be4071e9397a952dc2102e60fd970f5b9bf9249`.
