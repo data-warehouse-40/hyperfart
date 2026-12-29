@@ -13,6 +13,8 @@ program test_plot
                             percentiles_t, compute_percentiles, &
                             whisker_t, compute_whisker, stable_median_order, &
                             histogram_lower_bound_valid, &
+                            histogram_upper_bound_valid, &
+                            histogram_range_valid, &
                             comparison_data_t, &
                             comparison_bar_width, comparison_svg_y, &
                             parametrized_data_t, &
@@ -49,6 +51,7 @@ program test_plot
   call test_summary_properties()
   call test_render()
   call test_histogram_lower_bound()
+  call test_histogram_upper_bound()
   call test_html_render()
   call test_moving_average()
   call test_progression_render()
@@ -1235,6 +1238,145 @@ contains
     call check_true(.not. histogram_lower_bound_valid(1.0_real64, &
                     inf_value), 'data maximum inf rejected')
   end subroutine test_histogram_lower_bound
+
+  subroutine test_histogram_upper_bound()
+    type(histogram_t) :: hist, default_hist
+    character(len=:), allocatable :: text
+    real(real64) :: nan_value, inf_value
+
+    call compute_histogram([-2.0_real64, 0.0_real64, 1.0_real64, &
+                            2.0_real64, 3.0_real64, 4.0_real64], 4, hist, &
+                            upper_bound=2.0_real64)
+    call check_int(hist%sample_count, 6, 'upper bound sample count total')
+    call check_int(hist%bin_count, 4, 'upper bound bin count')
+    call check_true(.not. hist%all_equal, 'upper bound all-equal flag false')
+    call check_int(sum(hist%counts), 4, 'upper bound excludes above range')
+    call check_int(hist%counts(1), 1, 'upper bound data minimum in first bin')
+    call check_int(hist%counts(2), 0, 'upper bound empty second bin')
+    call check_int(hist%counts(3), 1, 'upper bound middle value count')
+    call check_int(hist%counts(4), 2, 'upper bound endpoint in last bin')
+    call check_close(hist%minimum, -2.0_real64, 1.0e-12_real64, &
+                     'upper bound first low')
+    call check_close(hist%maximum, 2.0_real64, 1.0e-12_real64, &
+                     'upper bound last high')
+    call check_close(hist%lows(1), -2.0_real64, 1.0e-12_real64, &
+                     'upper bound range label start')
+    call check_close(hist%highs(4), 2.0_real64, 1.0e-12_real64, &
+                     'upper bound range label end')
+    text = render_terminal_histogram(1, hist)
+    call check_true(index(text, 'samples=6') > 0, &
+                    'upper bound histogram retains total samples')
+    call check_true(index(text, &
+         '[-2.000000E+000, -1.000000E+000)') > 0, &
+         'upper bound range label first bin')
+    call check_true(index(text, &
+         '[1.000000E+000, 2.000000E+000]') > 0, &
+         'upper bound range label last bin')
+
+    call compute_histogram([-2.0_real64, 0.0_real64, 1.0_real64, &
+                            2.0_real64, 3.0_real64, 4.0_real64], 3, hist, &
+                            lower_bound=0.0_real64, upper_bound=3.0_real64)
+    call check_int(hist%sample_count, 6, 'combined range sample count total')
+    call check_int(hist%bin_count, 3, 'combined range bin count')
+    call check_int(sum(hist%counts), 4, &
+                   'combined range excludes below and above')
+    call check_int(hist%counts(1), 1, 'combined range lower endpoint included')
+    call check_int(hist%counts(2), 1, 'combined range middle count')
+    call check_int(hist%counts(3), 2, 'combined range upper endpoint included')
+    call check_close(hist%lows(1), 0.0_real64, 1.0e-12_real64, &
+                     'combined range first low')
+    call check_close(hist%highs(3), 3.0_real64, 1.0e-12_real64, &
+                     'combined range last high')
+    text = render_terminal_histogram(1, hist)
+    call check_true(index(text, &
+         '[0.000000E+000, 1.000000E+000)') > 0, &
+         'combined range range label first bin')
+    call check_true(index(text, &
+         '[1.000000E+000, 2.000000E+000)') > 0, &
+         'combined range range label middle bin')
+    call check_true(index(text, &
+         '[2.000000E+000, 3.000000E+000]') > 0, &
+         'combined range range label last bin')
+
+    call compute_histogram([0.0_real64, 10.0_real64], 2, hist, &
+                            lower_bound=4.0_real64, upper_bound=6.0_real64)
+    call check_int(hist%sample_count, 2, 'empty range retains sample count')
+    call check_int(hist%bin_count, 2, 'empty range bin count')
+    call check_int(hist%counts(1), 0, 'empty range first bin zero')
+    call check_int(hist%counts(2), 0, 'empty range second bin zero')
+    call check_close(hist%lows(1), 4.0_real64, 1.0e-12_real64, &
+                     'empty range first low')
+    call check_close(hist%highs(2), 6.0_real64, 1.0e-12_real64, &
+                     'empty range last high')
+    text = render_terminal_histogram(1, hist)
+    call check_true(index(text, 'samples=2') > 0, &
+                    'empty range histogram retains total samples')
+    call check_true(index(text, &
+         '[5.000000E+000, 6.000000E+000]') > 0, &
+         'empty range last label spans upper bound')
+
+    call compute_histogram([3.0_real64, 3.0_real64, 3.0_real64], 4, hist, &
+                            upper_bound=5.0_real64)
+    call check_true(.not. hist%all_equal, &
+                    'upper bound all-equal data not one bin')
+    call check_int(hist%bin_count, 4, 'upper bound all-equal bin count')
+    call check_int(hist%sample_count, 3, 'upper bound all-equal sample count')
+    call check_int(hist%counts(1), 3, &
+                   'upper bound all-equal lower endpoint first bin')
+    call check_int(hist%counts(2), 0, 'upper bound all-equal second bin empty')
+    call check_int(hist%counts(4), 0, 'upper bound all-equal last bin empty')
+    call check_close(hist%lows(1), 3.0_real64, 1.0e-12_real64, &
+                     'upper bound all-equal first low')
+    call check_close(hist%highs(4), 5.0_real64, 1.0e-12_real64, &
+                     'upper bound all-equal last high')
+
+    call compute_histogram([3.0_real64, 3.0_real64, 3.0_real64], 10, &
+                           default_hist)
+    call check_true(default_hist%all_equal, &
+                    'default all-equal data still one bin')
+    call check_int(default_hist%bin_count, 1, &
+                   'default all-equal bin count unchanged')
+    call check_int(default_hist%counts(1), 3, &
+                   'default all-equal count unchanged')
+    call compute_histogram([0.0_real64, 1.0_real64, 2.0_real64, &
+                            3.0_real64], 2, default_hist)
+    call compute_histogram([0.0_real64, 1.0_real64, 2.0_real64, &
+                            3.0_real64], 2, hist, upper_bound=3.0_real64)
+    call check_int(hist%bin_count, 2, &
+                   'upper bound equal data maximum bins unchanged')
+    call check_int(hist%counts(1), default_hist%counts(1), &
+                   'upper bound equal data maximum first count unchanged')
+    call check_int(hist%counts(2), default_hist%counts(2), &
+                   'upper bound equal data maximum last count unchanged')
+    call check_text(render_terminal_histogram(1, hist), &
+                    render_terminal_histogram(1, default_hist), &
+                    'upper bound equal data maximum output unchanged')
+
+    nan_value = ieee_value(0.0_real64, ieee_quiet_nan)
+    inf_value = ieee_value(0.0_real64, ieee_positive_inf)
+    call check_true(histogram_upper_bound_valid(5.0_real64, 3.0_real64), &
+                    'upper bound greater than data minimum valid')
+    call check_true(.not. histogram_upper_bound_valid(3.0_real64, &
+                    3.0_real64), 'upper bound equal data minimum rejected')
+    call check_true(.not. histogram_upper_bound_valid(2.0_real64, &
+                    3.0_real64), 'upper bound below data minimum rejected')
+    call check_true(.not. histogram_upper_bound_valid(nan_value, &
+                    3.0_real64), 'upper bound nan rejected')
+    call check_true(.not. histogram_upper_bound_valid(inf_value, &
+                    -inf_value), 'upper bound inf rejected')
+    call check_true(.not. histogram_upper_bound_valid(5.0_real64, &
+                    nan_value), 'data minimum nan rejected')
+    call check_true(histogram_range_valid(1.0_real64, 2.0_real64), &
+                    'combined range ordered valid')
+    call check_true(.not. histogram_range_valid(2.0_real64, &
+                    2.0_real64), 'combined range equal rejected')
+    call check_true(.not. histogram_range_valid(3.0_real64, &
+                    2.0_real64), 'combined range reversed rejected')
+    call check_true(.not. histogram_range_valid(nan_value, &
+                    2.0_real64), 'combined range nan lower rejected')
+    call check_true(.not. histogram_range_valid(1.0_real64, &
+                    inf_value), 'combined range inf upper rejected')
+  end subroutine test_histogram_upper_bound
 
   subroutine test_html_render()
     character(len=1), parameter :: nl = achar(10)

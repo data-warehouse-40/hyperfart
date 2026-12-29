@@ -350,20 +350,26 @@ def expected_welch(sample: list[float], reference: list[float]) -> dict | None:
 
 
 def expected_histogram(
-    values: list[float], bins: int, lower: float | None = None
+    values: list[float],
+    bins: int,
+    lower: float | None = None,
+    upper: float | None = None,
 ) -> list[int]:
-    maximum = max(values)
-    if lower is not None:
-        span = maximum - lower
+    if lower is not None or upper is not None:
+        range_lower = lower if lower is not None else min(values)
+        range_upper = upper if upper is not None else max(values)
+        span = range_upper - range_lower
         counts = [0] * bins
         for value in values:
-            if value < lower:
+            if value < range_lower or value > range_upper:
                 continue
             index = min(
-                bins - 1, math.floor((value - lower) / span * bins)
+                bins - 1,
+                max(0, math.floor((value - range_lower) / span * bins)),
             )
             counts[index] += 1
         return counts
+    maximum = max(values)
     minimum = min(values)
     if maximum == minimum:
         return [len(values)]
@@ -598,19 +604,23 @@ def check_histogram(
     bins: int,
     label: str,
     lower: float | None = None,
+    upper: float | None = None,
 ) -> None:
     assert "histogram" in command, label
     histogram = command["histogram"]
-    expected = expected_histogram(values, bins, lower)
+    expected = expected_histogram(values, bins, lower, upper)
     assert histogram["bins"] == len(expected), (label, histogram["bins"], len(expected))
     assert histogram["samples"] == len(values), (label, histogram["samples"])
     rows = histogram["rows"]
     assert len(rows) == len(expected), (label, len(rows), len(expected))
-    in_range = (
-        len(values)
-        if lower is None
-        else sum(1 for value in values if value >= lower)
-    )
+    if lower is None and upper is None:
+        in_range = len(values)
+    else:
+        range_lower = lower if lower is not None else min(values)
+        range_upper = upper if upper is not None else max(values)
+        in_range = sum(
+            1 for value in values if range_lower <= value <= range_upper
+        )
     assert sum(row["count"] for row in rows) == in_range, label
     max_count = max(expected)
     for index, row in enumerate(rows):
@@ -647,6 +657,7 @@ def check_svg(
     label: str,
     display_commands: list[str] | None = None,
     lower: float | None = None,
+    upper: float | None = None,
 ) -> str:
     data = svg_path.read_bytes()
     assert data.endswith(b"\n"), label
@@ -674,7 +685,7 @@ def check_svg(
     groups = root.findall(namespace + "g")
     assert len(groups) == len(commands), (label, len(groups))
     expected_bars = sum(
-        len(expected_histogram(values[command], bins, lower))
+        len(expected_histogram(values[command], bins, lower, upper))
         for command in commands
     )
     bars = [rect for rect in root.findall(".//" + namespace + "rect")
@@ -695,7 +706,7 @@ def check_svg(
             label,
             display,
         )
-        expected = expected_histogram(values[command], bins, lower)
+        expected = expected_histogram(values[command], bins, lower, upper)
         for count in expected:
             assert "count=%d" % count in joined, (label, count)
     return text
@@ -1977,7 +1988,7 @@ def main() -> int:
         assert (
             "Usage: hyperfart-plot [--metric NAME] "
             "[--time-unit second|millisecond] [--bins N] [--min VALUE] "
-            "[--histogram] [--progression] [-w N] "
+            "[--max VALUE] [--histogram] [--progression] [-w N] "
             "[--moving-average-width N] [--no-moving-average] "
             "[--whisker] [--sort-by median] [--comparison] [--parametrized] "
             "[--percentiles] [--svg FILE] [--html FILE] [--help] [--version] "
@@ -1989,6 +2000,8 @@ def main() -> int:
             "--bins",
             "--min VALUE",
             "--t-min VALUE",
+            "--max VALUE",
+            "--t-max VALUE",
             "--histogram",
             "--progression",
             "-w N",
@@ -2008,8 +2021,11 @@ def main() -> int:
             "[VALUE, data maximum] and exclude samples below VALUE "
             "(default: data minimum)" in help_run.stdout
         )
-        assert "--max" not in help_run.stdout, help_run.stdout
-        assert "--t-max" not in help_run.stdout, help_run.stdout
+        assert (
+            "  --max VALUE, --t-max VALUE  histogram upper bound; bins span "
+            "[data minimum, VALUE] and exclude samples above VALUE "
+            "(default: data maximum)" in help_run.stdout
+        )
         assert (
             "  -w N           moving-average window width, 1..10000 "
             "(default: samples/5)" in help_run.stdout
@@ -7425,6 +7441,1014 @@ def main() -> int:
                 assert not chart_path.exists(), (validation_label, chart_path)
         print(
             "ok: --min/--t-min validation errors exit 2 without stdout or chart files"
+        )
+
+    with tempfile.TemporaryDirectory() as max_temp_dir:
+        max_root = Path(max_temp_dir)
+        max_commands = ["max-a", "max-b", "max-c", "max-d"]
+        max_values = {
+            "max-a": [-2.0, 0.0, 1.0, 2.0, 3.0, 4.0],
+            "max-b": [5.0, 5.0, 5.0, 5.0],
+            "max-c": [-1.0, 0.0, 2.0, 4.0, 8.0],
+            "max-d": [-3.0, 0.0, 5.0, 10.0],
+        }
+        max_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": command,
+                    "measurements": [
+                        {
+                            "time_wall_clock": {
+                                "value": value,
+                                "unit": "second",
+                            }
+                        }
+                        for value in max_values[command]
+                    ],
+                }
+                for command in max_commands
+            ],
+        }
+        (max_root / "invariance.json").write_text(
+            json.dumps(max_doc, indent=2), encoding="utf-8"
+        )
+        max_second_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "max-e",
+                    "measurements": [
+                        {
+                            "time_wall_clock": {
+                                "value": value,
+                                "unit": "second",
+                            }
+                        }
+                        for value in (-4.0, 0.0, 5.0, 12.0)
+                    ],
+                }
+            ],
+        }
+        (max_root / "max-second.json").write_text(
+            json.dumps(max_second_doc, indent=2), encoding="utf-8"
+        )
+        max_high_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "max-high",
+                    "measurements": [
+                        {
+                            "time_wall_clock": {
+                                "value": value,
+                                "unit": "second",
+                            }
+                        }
+                        for value in (10.0, 20.0)
+                    ],
+                }
+            ],
+        }
+        (max_root / "max-high.json").write_text(
+            json.dumps(max_high_doc, indent=2), encoding="utf-8"
+        )
+        max_low_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "max-low",
+                    "measurements": [
+                        {
+                            "time_wall_clock": {
+                                "value": value,
+                                "unit": "second",
+                            }
+                        }
+                        for value in (1.0, 2.0)
+                    ],
+                }
+            ],
+        }
+        (max_root / "max-low.json").write_text(
+            json.dumps(max_low_doc, indent=2), encoding="utf-8"
+        )
+        max_param_doc = make_param_document([
+            make_param_result("max-param-a", [1.0, 2.0, 3.0], "p", 1),
+            make_param_result("max-param-b", [4.0, 5.0, 6.0], "p", 2),
+        ])
+        (max_root / "max-param.json").write_text(
+            json.dumps(max_param_doc, indent=2), encoding="utf-8"
+        )
+
+        max_form_outputs = []
+        for alias in (
+            ["--max", "6"],
+            ["--max=6"],
+            ["--t-max", "6"],
+            ["--t-max=6"],
+        ):
+            max_form_run = run_plot(
+                binary,
+                [
+                    "--histogram",
+                    "--bins",
+                    "4",
+                    *alias,
+                    "invariance.json",
+                ],
+                cwd=max_root,
+            )
+            assert max_form_run.returncode == 0, (alias, max_form_run.stderr)
+            assert max_form_run.stderr == "", (alias, max_form_run.stderr)
+            max_form_outputs.append(max_form_run.stdout)
+            max_form_sections = parse_output(max_form_run.stdout)
+            assert len(max_form_sections) == 1
+            for command_index, command_text in enumerate(max_commands):
+                max_command = max_form_sections[0]["commands"][command_index]
+                check_histogram(
+                    max_command,
+                    max_values[command_text],
+                    4,
+                    "max form %s command %d" % (alias, command_index + 1),
+                    upper=6.0,
+                )
+                expected = expected_histogram(
+                    max_values[command_text], 4, upper=6.0
+                )
+                assert max_command["histogram"]["samples"] == len(
+                    max_values[command_text]
+                )
+                assert sum(
+                    row["count"] for row in max_command["histogram"]["rows"]
+                ) == sum(expected)
+            max_rows = max_form_sections[0]["commands"][0]["histogram"][
+                "rows"
+            ]
+            assert [row["count"] for row in max_rows] == [1, 2, 2, 1]
+            assert max_rows[0]["range"] == (
+                "[-2.000000E+000, 0.000000E+000)"
+            )
+            assert max_rows[-1]["range"] == (
+                "[4.000000E+000, 6.000000E+000]"
+            )
+            max_b_rows = max_form_sections[0]["commands"][1]["histogram"][
+                "rows"
+            ]
+            assert [row["count"] for row in max_b_rows] == [4, 0, 0, 0]
+            assert max_b_rows[0]["range"] == (
+                "[5.000000E+000, 5.250000E+000)"
+            )
+            assert max_b_rows[-1]["range"] == (
+                "[5.750000E+000, 6.000000E+000]"
+            )
+        for max_output in max_form_outputs[1:]:
+            assert max_output == max_form_outputs[0]
+        print(
+            "ok: --max/--t-max forms span [data minimum, upper], exclude above, "
+            "include lower endpoint, and keep total sample headers"
+        )
+
+        combined_form_outputs = []
+        for alias in (
+            ["--min", "0", "--max", "4"],
+            ["--min=0", "--t-max=4"],
+            ["--t-min", "0", "--max=4"],
+            ["--min=0", "--max=4"],
+        ):
+            combined_form_run = run_plot(
+                binary,
+                [
+                    "--histogram",
+                    "--bins",
+                    "4",
+                    *alias,
+                    "invariance.json",
+                ],
+                cwd=max_root,
+            )
+            assert combined_form_run.returncode == 0, (
+                alias,
+                combined_form_run.stderr,
+            )
+            assert combined_form_run.stderr == "", (
+                alias,
+                combined_form_run.stderr,
+            )
+            combined_form_outputs.append(combined_form_run.stdout)
+            combined_sections = parse_output(combined_form_run.stdout)
+            assert len(combined_sections) == 1
+            for command_index, command_text in enumerate(max_commands):
+                combined_command = combined_sections[0]["commands"][
+                    command_index
+                ]
+                check_histogram(
+                    combined_command,
+                    max_values[command_text],
+                    4,
+                    "combined form %s command %d"
+                    % (alias, command_index + 1),
+                    lower=0.0,
+                    upper=4.0,
+                )
+            combined_a_rows = combined_sections[0]["commands"][0]["histogram"][
+                "rows"
+            ]
+            assert [row["count"] for row in combined_a_rows] == [1, 1, 1, 2]
+            assert combined_a_rows[0]["range"] == (
+                "[0.000000E+000, 1.000000E+000)"
+            )
+            assert combined_a_rows[-1]["range"] == (
+                "[3.000000E+000, 4.000000E+000]"
+            )
+            combined_b_rows = combined_sections[0]["commands"][1]["histogram"][
+                "rows"
+            ]
+            assert [row["count"] for row in combined_b_rows] == [0, 0, 0, 0]
+            assert combined_sections[0]["commands"][1]["histogram"][
+                "samples"
+            ] == 4
+        for combined_output in combined_form_outputs[1:]:
+            assert combined_output == combined_form_outputs[0]
+        print(
+            "ok: combined --min/--max bounds exclude outside, include endpoints, "
+            "and allow empty in-range bins"
+        )
+
+        max_outside_run = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--bins",
+                "3",
+                "--min",
+                "11",
+                "--max",
+                "20",
+                "invariance.json",
+            ],
+            cwd=max_root,
+        )
+        assert max_outside_run.returncode == 0, max_outside_run.stderr
+        assert max_outside_run.stderr == "", max_outside_run.stderr
+        max_outside_sections = parse_output(max_outside_run.stdout)
+        for command_index, command_text in enumerate(max_commands):
+            outside_command = max_outside_sections[0]["commands"][command_index]
+            check_histogram(
+                outside_command,
+                max_values[command_text],
+                3,
+                "max outside range command %d" % (command_index + 1),
+                lower=11.0,
+                upper=20.0,
+            )
+            assert outside_command["histogram"]["samples"] == len(
+                max_values[command_text]
+            )
+            assert [
+                row["count"] for row in outside_command["histogram"]["rows"]
+            ] == [0, 0, 0]
+            assert outside_command["histogram"]["rows"][0]["range"] == (
+                "[1.100000E+001, 1.400000E+001)"
+            )
+            assert outside_command["histogram"]["rows"][-1]["range"] == (
+                "[1.700000E+001, 2.000000E+001]"
+            )
+        print(
+            "ok: range containing no samples yields all-zero bins with retained headers"
+        )
+
+        max_multi_run = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--bins",
+                "4",
+                "--max",
+                "6",
+                "invariance.json",
+                "max-second.json",
+            ],
+            cwd=max_root,
+        )
+        assert max_multi_run.returncode == 0, max_multi_run.stderr
+        max_multi_sections = parse_output(max_multi_run.stdout)
+        assert len(max_multi_sections) == 2
+        max_multi_values = dict(max_values)
+        max_multi_values["max-e"] = [-4.0, 0.0, 5.0, 12.0]
+        for file_index, section in enumerate(max_multi_sections):
+            commands_for_file = (
+                max_commands if file_index == 0 else ["max-e"]
+            )
+            for command_index, command_text in enumerate(commands_for_file):
+                check_histogram(
+                    section["commands"][command_index],
+                    max_multi_values[command_text],
+                    4,
+                    "max multi file %d command %d"
+                    % (file_index + 1, command_index + 1),
+                    upper=6.0,
+                )
+        max_e_rows = max_multi_sections[1]["commands"][0]["histogram"][
+            "rows"
+        ]
+        assert [row["count"] for row in max_e_rows] == [1, 1, 0, 1]
+        assert max_e_rows[0]["range"] == (
+            "[-4.000000E+000, -1.500000E+000)"
+        )
+        assert max_e_rows[-1]["range"] == (
+            "[3.500000E+000, 6.000000E+000]"
+        )
+        print(
+            "ok: --max combines with --bins and multiple files using each "
+            "command data minimum"
+        )
+
+        max_progression_default = run_plot(
+            binary,
+            ["--histogram", "--progression", "invariance.json"],
+            cwd=max_root,
+        )
+        assert max_progression_default.returncode == 0, (
+            max_progression_default.stderr
+        )
+        max_progression_run = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--progression",
+                "--max",
+                "6",
+                "invariance.json",
+            ],
+            cwd=max_root,
+        )
+        assert max_progression_run.returncode == 0, max_progression_run.stderr
+        max_progression_default_sections = parse_output(
+            max_progression_default.stdout
+        )
+        max_progression_sections = parse_output(max_progression_run.stdout)
+        for command_index in range(len(max_commands)):
+            assert max_progression_sections[0]["commands"][command_index][
+                "progression"
+            ] == max_progression_default_sections[0]["commands"][
+                command_index
+            ]["progression"]
+            assert max_progression_sections[0]["commands"][command_index][
+                "histogram"
+            ] != max_progression_default_sections[0]["commands"][
+                command_index
+            ]["histogram"]
+
+        max_comp_default = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--comparison",
+                "invariance.json",
+                "invariance.json",
+            ],
+            cwd=max_root,
+        )
+        assert max_comp_default.returncode == 0, max_comp_default.stderr
+        max_comp_run = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--comparison",
+                "--min",
+                "0",
+                "--max",
+                "4",
+                "invariance.json",
+                "invariance.json",
+            ],
+            cwd=max_root,
+        )
+        assert max_comp_run.returncode == 0, max_comp_run.stderr
+        _, max_comp_default_text, _ = split_comparison_output(
+            max_comp_default.stdout
+        )
+        _, max_comp_text, _ = split_comparison_output(max_comp_run.stdout)
+        assert max_comp_text == max_comp_default_text
+
+        max_param_default = run_plot(
+            binary,
+            ["--histogram", "--parametrized", "max-param.json"],
+            cwd=max_root,
+        )
+        assert max_param_default.returncode == 0, max_param_default.stderr
+        max_param_run = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--parametrized",
+                "--max",
+                "5",
+                "max-param.json",
+            ],
+            cwd=max_root,
+        )
+        assert max_param_run.returncode == 0, max_param_run.stderr
+        _, max_param_default_text = split_parametrized_output(
+            max_param_default.stdout
+        )
+        _, max_param_text = split_parametrized_output(max_param_run.stdout)
+        assert max_param_text == max_param_default_text
+        print(
+            "ok: progression, comparison, and parametrized sections stay "
+            "unchanged with --max and combined bounds"
+        )
+
+        max_svg_path = max_root / "max-upper.svg"
+        max_svg_repeat_path = max_root / "max-upper-repeat.svg"
+        for svg_target in (max_svg_path, max_svg_repeat_path):
+            max_svg_run = run_plot(
+                binary,
+                [
+                    "--max",
+                    "6",
+                    "--bins",
+                    "4",
+                    "--svg",
+                    svg_target.name,
+                    "invariance.json",
+                ],
+                cwd=max_root,
+            )
+            assert max_svg_run.returncode == 0, max_svg_run.stderr
+            assert max_svg_run.stderr == "", max_svg_run.stderr
+        assert max_svg_path.read_bytes() == max_svg_repeat_path.read_bytes()
+        max_svg_text = check_svg(
+            max_svg_path,
+            "time_wall_clock",
+            max_commands,
+            max_values,
+            4,
+            "max upper svg",
+            upper=6.0,
+        )
+        assert "[5.000000E+000, 5.250000E+000)" in max_svg_text
+        assert "[5.750000E+000, 6.000000E+000]" in max_svg_text
+
+        max_combined_svg_path = max_root / "max-combined.svg"
+        max_combined_svg_repeat_path = max_root / "max-combined-repeat.svg"
+        for svg_target in (max_combined_svg_path, max_combined_svg_repeat_path):
+            max_combined_svg_run = run_plot(
+                binary,
+                [
+                    "--min",
+                    "0",
+                    "--max",
+                    "4",
+                    "--bins",
+                    "4",
+                    "--svg",
+                    svg_target.name,
+                    "invariance.json",
+                ],
+                cwd=max_root,
+            )
+            assert max_combined_svg_run.returncode == 0, (
+                max_combined_svg_run.stderr
+            )
+            assert max_combined_svg_run.stderr == "", (
+                max_combined_svg_run.stderr
+            )
+        assert max_combined_svg_path.read_bytes() == (
+            max_combined_svg_repeat_path.read_bytes()
+        )
+        max_combined_svg_text = check_svg(
+            max_combined_svg_path,
+            "time_wall_clock",
+            max_commands,
+            max_values,
+            4,
+            "max combined svg",
+            lower=0.0,
+            upper=4.0,
+        )
+        assert "[0.000000E+000, 1.000000E+000)" in max_combined_svg_text
+        assert "[3.000000E+000, 4.000000E+000]" in max_combined_svg_text
+
+        max_html_path = max_root / "max-upper.html"
+        max_html_repeat_path = max_root / "max-upper-repeat.html"
+        for html_target in (max_html_path, max_html_repeat_path):
+            max_html_run = run_plot(
+                binary,
+                [
+                    "--max",
+                    "6",
+                    "--bins",
+                    "4",
+                    "--html",
+                    html_target.name,
+                    "invariance.json",
+                ],
+                cwd=max_root,
+            )
+            assert max_html_run.returncode == 0, max_html_run.stderr
+            assert max_html_run.stderr == "", max_html_run.stderr
+        assert max_html_path.read_bytes() == max_html_repeat_path.read_bytes()
+        max_html_text = check_html_file(
+            max_html_path,
+            max_svg_path,
+            "hyperfart-plot histogram: time_wall_clock",
+            "max upper html",
+        )
+        assert "[5.000000E+000, 5.250000E+000)" in max_html_text
+        assert "[5.750000E+000, 6.000000E+000]" in max_html_text
+
+        max_combined_html_path = max_root / "max-combined.html"
+        max_combined_html_repeat_path = max_root / "max-combined-repeat.html"
+        for html_target in (
+            max_combined_html_path,
+            max_combined_html_repeat_path,
+        ):
+            max_combined_html_run = run_plot(
+                binary,
+                [
+                    "--min",
+                    "0",
+                    "--max",
+                    "4",
+                    "--bins",
+                    "4",
+                    "--html",
+                    html_target.name,
+                    "invariance.json",
+                ],
+                cwd=max_root,
+            )
+            assert max_combined_html_run.returncode == 0, (
+                max_combined_html_run.stderr
+            )
+            assert max_combined_html_run.stderr == "", (
+                max_combined_html_run.stderr
+            )
+        assert max_combined_html_path.read_bytes() == (
+            max_combined_html_repeat_path.read_bytes()
+        )
+        max_combined_html_text = check_html_file(
+            max_combined_html_path,
+            max_combined_svg_path,
+            "hyperfart-plot histogram: time_wall_clock",
+            "max combined html",
+        )
+        assert "[0.000000E+000, 1.000000E+000)" in max_combined_html_text
+        assert "[3.000000E+000, 4.000000E+000]" in max_combined_html_text
+        print(
+            "ok: terminal, SVG, and HTML histogram output applies upper and "
+            "combined bounds deterministically"
+        )
+
+        max_default_terminal = run_plot(
+            binary, ["--histogram", "invariance.json"], cwd=max_root
+        )
+        assert max_default_terminal.returncode == 0, max_default_terminal.stderr
+        assert max_default_terminal.stderr == "", max_default_terminal.stderr
+        max_default_terminal_bytes = max_default_terminal.stdout.encode("utf-8")
+        assert len(max_default_terminal_bytes) == 4028, len(
+            max_default_terminal_bytes
+        )
+        assert hashlib.sha256(max_default_terminal_bytes).hexdigest() == (
+            "d708bd3d2d455444854e1451aa064c89f313eebdbd7f652525267bcb3d044866"
+        )
+
+        max_default_svg_path = max_root / "max-default.svg"
+        max_default_svg_run = run_plot(
+            binary,
+            ["--svg", max_default_svg_path.name, "invariance.json"],
+            cwd=max_root,
+        )
+        assert max_default_svg_run.returncode == 0, max_default_svg_run.stderr
+        max_default_svg_bytes = max_default_svg_path.read_bytes()
+        assert len(max_default_svg_bytes) == 6144, len(max_default_svg_bytes)
+        assert hashlib.sha256(max_default_svg_bytes).hexdigest() == (
+            "3b8aa41e6f0322da869d8b81f8d31165fb96a0988b885d081a662c1a3316069a"
+        )
+
+        max_default_html_path = max_root / "max-default.html"
+        max_default_html_run = run_plot(
+            binary,
+            ["--html", max_default_html_path.name, "invariance.json"],
+            cwd=max_root,
+        )
+        assert max_default_html_run.returncode == 0, max_default_html_run.stderr
+        max_default_html_bytes = max_default_html_path.read_bytes()
+        assert len(max_default_html_bytes) == 6256, len(max_default_html_bytes)
+        assert hashlib.sha256(max_default_html_bytes).hexdigest() == (
+            "529ace670abf93bc3954976578964e3d86d16c0ca00e776e49b28320086705ab"
+        )
+
+        max_min_terminal = run_plot(
+            binary,
+            ["--histogram", "--bins", "4", "--min", "0", "invariance.json"],
+            cwd=max_root,
+        )
+        assert max_min_terminal.returncode == 0, max_min_terminal.stderr
+        max_min_terminal_bytes = max_min_terminal.stdout.encode("utf-8")
+        assert len(max_min_terminal_bytes) == 3037, len(
+            max_min_terminal_bytes
+        )
+        assert hashlib.sha256(max_min_terminal_bytes).hexdigest() == (
+            "1eb109d5d7018131dcdfd343a7568920c6b3d79c7685ab031f03b3d3b327f77c"
+        )
+
+        max_min_svg_path = max_root / "max-min.svg"
+        max_min_svg_run = run_plot(
+            binary,
+            [
+                "--min",
+                "0",
+                "--bins",
+                "4",
+                "--svg",
+                max_min_svg_path.name,
+                "invariance.json",
+            ],
+            cwd=max_root,
+        )
+        assert max_min_svg_run.returncode == 0, max_min_svg_run.stderr
+        max_min_svg_bytes = max_min_svg_path.read_bytes()
+        assert len(max_min_svg_bytes) == 3778, len(max_min_svg_bytes)
+        assert hashlib.sha256(max_min_svg_bytes).hexdigest() == (
+            "8969a699a8fb7553b7091bfa9b36248c2f91ce0e49150c590167681d09727416"
+        )
+
+        max_min_html_path = max_root / "max-min.html"
+        max_min_html_run = run_plot(
+            binary,
+            [
+                "--min",
+                "0",
+                "--bins",
+                "4",
+                "--html",
+                max_min_html_path.name,
+                "invariance.json",
+            ],
+            cwd=max_root,
+        )
+        assert max_min_html_run.returncode == 0, max_min_html_run.stderr
+        max_min_html_bytes = max_min_html_path.read_bytes()
+        assert len(max_min_html_bytes) == 3890, len(max_min_html_bytes)
+        assert hashlib.sha256(max_min_html_bytes).hexdigest() == (
+            "d8683d97a6aa4a89b3af7a295bad6558460f7222ad9a5bd48df34593ff29bc5b"
+        )
+        print(
+            "ok: default and --min lower-bound histogram bytes match pre-change "
+            "pinned hashes"
+        )
+
+        max_validation_cases = [
+            (["--histogram", "--max"], "missing --max value", []),
+            (["--histogram", "--t-max"], "missing --t-max value", []),
+            (["--histogram", "--max="], "empty --max= value", []),
+            (["--histogram", "--t-max="], "empty --t-max= value", []),
+            (["--histogram", "--max", ""], "empty separate --max value", []),
+            (
+                ["--histogram", "--max", "abc", "invariance.json"],
+                "invalid --max text",
+                [],
+            ),
+            (
+                ["--histogram", "--max=1x", "invariance.json"],
+                "invalid --max= text",
+                [],
+            ),
+            (
+                ["--histogram", "--max", "1.", "invariance.json"],
+                "invalid trailing decimal point",
+                [],
+            ),
+            (
+                ["--histogram", "--max", ".5", "invariance.json"],
+                "invalid leading decimal point",
+                [],
+            ),
+            (
+                ["--histogram", "--max", "nan", "invariance.json"],
+                "nan --max",
+                [],
+            ),
+            (
+                ["--histogram", "--max=inf", "invariance.json"],
+                "inf --max",
+                [],
+            ),
+            (
+                ["--histogram", "--t-max", "-inf", "invariance.json"],
+                "-inf --t-max",
+                [],
+            ),
+            (
+                ["--histogram", "--max", "1e999", "invariance.json"],
+                "overflow non-finite --max",
+                [],
+            ),
+            (
+                [
+                    "--histogram",
+                    "--max",
+                    "0",
+                    "--max",
+                    "1",
+                    "invariance.json",
+                ],
+                "duplicate --max",
+                [],
+            ),
+            (
+                [
+                    "--histogram",
+                    "--max=0",
+                    "--max=1",
+                    "invariance.json",
+                ],
+                "duplicate --max equals",
+                [],
+            ),
+            (
+                [
+                    "--histogram",
+                    "--t-max",
+                    "0",
+                    "--t-max",
+                    "1",
+                    "invariance.json",
+                ],
+                "duplicate --t-max",
+                [],
+            ),
+            (
+                [
+                    "--histogram",
+                    "--max",
+                    "0",
+                    "--t-max",
+                    "1",
+                    "invariance.json",
+                ],
+                "duplicate mixed max aliases",
+                [],
+            ),
+            (
+                [
+                    "--histogram",
+                    "--max=0",
+                    "--t-max=1",
+                    "invariance.json",
+                ],
+                "duplicate mixed max alias equals",
+                [],
+            ),
+            (
+                ["--histogram", "--max", "1", "max-low.json"],
+                "upper equal data minimum",
+                [],
+            ),
+            (
+                ["--histogram", "--max", "0", "max-low.json"],
+                "upper below data minimum",
+                [],
+            ),
+            (
+                ["--histogram", "--max", "10", "max-high.json"],
+                "upper equal single command minimum",
+                [],
+            ),
+            (
+                [
+                    "--histogram",
+                    "--max",
+                    "5",
+                    "max-low.json",
+                    "max-high.json",
+                ],
+                "later input file upper too low",
+                [],
+            ),
+            (
+                [
+                    "--max",
+                    "1",
+                    "--svg",
+                    "max-invalid-upper.svg",
+                    "max-low.json",
+                ],
+                "svg upper equal minimum writes no file",
+                [max_root / "max-invalid-upper.svg"],
+            ),
+            (
+                [
+                    "--max",
+                    "1",
+                    "--html",
+                    "max-invalid-upper.html",
+                    "max-low.json",
+                ],
+                "html upper equal minimum writes no file",
+                [max_root / "max-invalid-upper.html"],
+            ),
+            (
+                [
+                    "--histogram",
+                    "--min",
+                    "4",
+                    "--max",
+                    "4",
+                    "invariance.json",
+                ],
+                "min equal max",
+                [],
+            ),
+            (
+                [
+                    "--histogram",
+                    "--min",
+                    "5",
+                    "--max",
+                    "4",
+                    "invariance.json",
+                ],
+                "min above max",
+                [],
+            ),
+            (
+                [
+                    "--histogram",
+                    "--t-min=2",
+                    "--t-max=1",
+                    "invariance.json",
+                ],
+                "t-min above t-max",
+                [],
+            ),
+            (
+                ["--max", "6", "invariance.json"],
+                "--max without histogram",
+                [],
+            ),
+            (
+                ["--max=6", "invariance.json"],
+                "--max= without histogram",
+                [],
+            ),
+            (
+                ["--t-max", "6", "invariance.json"],
+                "--t-max without histogram",
+                [],
+            ),
+            (
+                ["--progression", "--max", "6", "invariance.json"],
+                "--max with progression",
+                [],
+            ),
+            (
+                ["--whisker", "--max", "6", "invariance.json"],
+                "--max with whisker",
+                [],
+            ),
+            (
+                [
+                    "--comparison",
+                    "--max",
+                    "6",
+                    "invariance.json",
+                    "max-second.json",
+                ],
+                "--max with comparison",
+                [],
+            ),
+            (
+                ["--parametrized", "--max", "6", "max-param.json"],
+                "--max with parametrized",
+                [],
+            ),
+            (
+                [
+                    "--progression",
+                    "--svg",
+                    "max-invalid-prog.svg",
+                    "--max",
+                    "6",
+                    "invariance.json",
+                ],
+                "--max with progression svg",
+                [max_root / "max-invalid-prog.svg"],
+            ),
+            (
+                [
+                    "--whisker",
+                    "--svg",
+                    "max-invalid-whisk.svg",
+                    "--max",
+                    "6",
+                    "invariance.json",
+                ],
+                "--max with whisker svg",
+                [max_root / "max-invalid-whisk.svg"],
+            ),
+            (
+                [
+                    "--comparison",
+                    "--svg",
+                    "max-invalid-comp.svg",
+                    "--max",
+                    "6",
+                    "invariance.json",
+                    "max-second.json",
+                ],
+                "--max with comparison svg",
+                [max_root / "max-invalid-comp.svg"],
+            ),
+            (
+                [
+                    "--parametrized",
+                    "--svg",
+                    "max-invalid-param.svg",
+                    "--max",
+                    "6",
+                    "max-param.json",
+                ],
+                "--max with parametrized svg",
+                [max_root / "max-invalid-param.svg"],
+            ),
+            (
+                [
+                    "--histogram",
+                    "--progression",
+                    "--svg",
+                    "max-invalid-conflict-a.svg",
+                    "--max",
+                    "6",
+                    "invariance.json",
+                ],
+                "--max with conflicting histogram progression svg",
+                [max_root / "max-invalid-conflict-a.svg"],
+            ),
+            (
+                [
+                    "--svg",
+                    "max-invalid-conflict-b.svg",
+                    "--html",
+                    "max-invalid-conflict-c.html",
+                    "--max",
+                    "6",
+                    "invariance.json",
+                ],
+                "--max with conflicting svg html",
+                [
+                    max_root / "max-invalid-conflict-b.svg",
+                    max_root / "max-invalid-conflict-c.html",
+                ],
+            ),
+            (
+                [
+                    "--histogram",
+                    "--whisker",
+                    "--html",
+                    "max-invalid-conflict-d.html",
+                    "--max",
+                    "6",
+                    "invariance.json",
+                ],
+                "--max with conflicting histogram whisker html",
+                [max_root / "max-invalid-conflict-d.html"],
+            ),
+        ]
+        for validation_args, validation_label, chart_paths in max_validation_cases:
+            validation_run = run_plot(binary, validation_args, cwd=max_root)
+            assert validation_run.returncode == 2, (
+                validation_label,
+                validation_run.returncode,
+                validation_run.stderr,
+            )
+            assert validation_run.stdout == "", (
+                validation_label,
+                validation_run.stdout,
+            )
+            assert validation_run.stderr.startswith("error:"), (
+                validation_label,
+                validation_run.stderr,
+            )
+            assert "Usage: hyperfart-plot " in validation_run.stderr, (
+                validation_label,
+                validation_run.stderr,
+            )
+            for chart_path in chart_paths:
+                assert not chart_path.exists(), (validation_label, chart_path)
+        print(
+            "ok: --max/--t-max validation errors exit 2 without stdout or chart files"
         )
 
     print("passed: hyperfart-plot cli tests")

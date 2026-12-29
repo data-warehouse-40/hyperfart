@@ -574,7 +574,7 @@ parametrized errorbar chart. It uses only the Fortran runtime and libc; it does
 not invoke Python, gnuplot, shells, or other external commands.
 
 ```text
-hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--min VALUE] [--histogram] [--progression] [-w N] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--percentiles] [--svg FILE] [--html FILE] [--help] [--version] FILE...
+hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--min VALUE] [--max VALUE] [--histogram] [--progression] [-w N] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--percentiles] [--svg FILE] [--html FILE] [--help] [--version] FILE...
 ```
 
 - `--metric NAME`, `--metric=NAME`: select `NAME` from every measurement in
@@ -692,6 +692,32 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   sections and non-histogram chart output stay unchanged. Without
   `--min`/`--t-min`, histogram output, including all-equal one-bin behavior, is
   unchanged.
+- `--max VALUE`, `--max=VALUE`, `--t-max VALUE`, `--t-max=VALUE`: histogram
+  display upper bound, a finite decimal floating-point value with optional sign
+  and exponent. Missing, empty, invalid, `nan`, `inf`, `-inf`, other non-finite,
+  or duplicate values (including mixed aliases) exit 2 with a lowercase `error:`
+  diagnostic and usage line. Like `--bins` and `--min`, it requires `--histogram`
+  or a histogram `--svg` or `--html` output with none of `--progression`,
+  `--whisker`, `--comparison`, and `--parametrized`; otherwise it exits 2. After
+  all input files parse, every command in every input file must satisfy
+  `data minimum < VALUE` when `--min`/`--t-min` is absent, where the data minimum
+  is that command's minimum sample, or `--min < --max` when both bounds are set;
+  otherwise the program exits 2 with a lowercase `error:` diagnostic and usage
+  line, empty stdout, and no SVG or HTML file written. The upper-only effective
+  range is `[data minimum, VALUE]`; with both bounds it is
+  `[--min VALUE, --max VALUE]`. Equal-width bins span the effective range
+  (`--bins`, default 10), the first bin starts at the effective lower bound and
+  the last bin ends at the effective upper bound. Samples strictly outside the
+  effective range are excluded from counts; samples equal to either endpoint
+  are included; counts sum to the number of in-range samples while the
+  `samples=` header remains the total input sample count, and empty bins remain
+  with count 0. A range containing no samples is allowed and produces `N` bins
+  with all counts 0. The bound applies to terminal histograms and SVG/HTML
+  histogram output for every command, using each command's own data minimum or
+  maximum for any omitted bound. Progression, whisker, comparison, and
+  parametrized sections and non-histogram chart output stay unchanged. Without
+  `--min`/`--t-min` and `--max`/`--t-max`, histogram output, including all-equal
+  one-bin behavior, is unchanged.
 - `--svg FILE`, `--svg=FILE`: write a deterministic self-contained SVG chart to
   `FILE`. With `--comparison`, the file is a comparison chart; with
   `--parametrized`, the file is a parametrized errorbar chart; with
@@ -756,9 +782,9 @@ FILE`, or `--whisker --html FILE`, the terminal summary and that terminal chart
 are still printed. `--moving-average-width` and its `-w` aliases require
 `--progression`; `--no-moving-average` also requires `--progression` and
 suppresses the curve even when `--moving-average-width` or `-w` is also given.
-`--bins` and `--min`/`--t-min` are accepted with `--histogram`,
-or with `--svg` or `--html` when none of `--progression`, `--whisker`,
-`--comparison`, and `--parametrized` is set.
+`--bins`, `--min`/`--t-min`, and `--max`/`--t-max` are accepted with
+`--histogram`, or with `--svg` or `--html` when none of `--progression`,
+`--whisker`, `--comparison`, and `--parametrized` is set.
 
 ### Supported JSON scope
 
@@ -864,26 +890,49 @@ and range-line formatting remains a divergence.
 ### Histogram binning
 
 Histogram binning uses a fixed bin count `N` in 1..100, default 10. Without
-`--min`/`--t-min`, for a command with finite values and distinct minimum and
-maximum, the bins have equal width over `[min, max]` and each value goes to bin
+`--min`/`--t-min` and `--max`/`--t-max`, for a command with finite values and
+distinct minimum and maximum, the bins have equal width over `[min, max]` and
+each value goes to bin
 `min(N - 1, floor((value - min) / (max - min) * N))`, so the minimum lands in
 the first bin and the maximum in the last bin. When all values are equal the
 histogram has one bin containing every value with that value as its range. Bin
 counts always sum to the command's sample count. Empty bins remain present with
 count 0. Range labels use deterministic ASCII scientific notation.
 
-With `--min`/`--t-min`, the effective range is `[lower, data_max]` where `lower`
-is the supplied value and `data_max` is that command's maximum sample; the
-command must satisfy `lower < data_max`. Bins have equal width
+With `--min`/`--t-min` only, the effective range is `[lower, data_max]` where
+`lower` is the supplied value and `data_max` is that command's maximum sample;
+the command must satisfy `lower < data_max`. Bins have equal width
 `(data_max - lower) / N`, the first bin starts at `lower`, and the last bin ends
 at `data_max`. Each sample strictly below `lower` is excluded from counts;
 samples equal to `lower` or `data_max` are included, and each in-range sample
 goes to bin
 `min(N - 1, floor((value - lower) / (data_max - lower) * N))`. Counts sum to the
 number of in-range samples while the `samples=` header remains the total input
-sample count. Empty lower bins remain present with count 0. Range labels use
-deterministic ASCII scientific notation. Without `--min`/`--t-min`, binning and
-output bytes are unchanged, including the all-equal one-bin behavior.
+sample count. Empty lower bins remain present with count 0.
+
+With `--max`/`--t-max` only, the effective range is `[data_min, upper]` where
+`upper` is the supplied value and `data_min` is that command's minimum sample;
+the command must satisfy `data_min < upper`. Bins have equal width
+`(upper - data_min) / N`, the first bin starts at `data_min`, and the last bin
+ends at `upper`. Each sample strictly above `upper` is excluded from counts;
+samples equal to `data_min` or `upper` are included, and each in-range sample
+goes to bin
+`min(N - 1, floor((value - data_min) / (upper - data_min) * N))`. Counts sum to
+the number of in-range samples while the `samples=` header remains the total
+input sample count. Empty upper bins remain present with count 0. For all-equal
+data with `upper > value`, the effective range is `[value, upper]` with the
+requested bin count, and values at the lower endpoint enter the first bin.
+
+With both `--min`/`--t-min` and `--max`/`--t-max`, the effective range is
+`[lower, upper]` and the command must satisfy `lower < upper`. Bins have equal
+width `(upper - lower) / N`, the first bin starts at `lower`, and the last bin
+ends at `upper`. Each sample strictly below `lower` or strictly above `upper`
+is excluded from counts; samples equal to either endpoint are included. A range
+containing no samples is allowed and produces `N` bins with all counts 0, while
+the `samples=` header remains the total input sample count. Range labels use
+deterministic ASCII scientific notation. Without `--min`/`--t-min` and
+`--max`/`--t-max`, binning and output bytes are unchanged, including the
+all-equal one-bin behavior.
 
 ### Terminal histogram output
 
@@ -898,8 +947,8 @@ output bytes are unchanged, including the all-equal one-bin behavior.
 Each bin line has an ASCII range label, count, and a `#` bar scaled to at most
 40 characters by `max(1, floor(count * 40 / max_count))` for non-zero counts
 and an empty bar for count 0. The last bin closes with `]`; earlier bins close
-with `)`. With `--min`/`--t-min`, range labels and counts reflect
-`[lower, data_max]` and excluded samples as described in
+with `)`. With `--min`/`--t-min` or `--max`/`--t-max`, range labels and counts
+reflect the effective range and excluded samples as described in
 [Histogram binning](#histogram-binning). Output is ASCII-only and independent of
 locale, host, terminal width, and time. Repeating the same invocation produces
 byte-identical output.
@@ -914,9 +963,9 @@ a range/count label per bin. Text is escaped for `&`, `<`, `>`, `"`, and `'` in 
 attributes. The document contains no `<script>`, external links, external
 images, CSS imports, embedded or referenced fonts, runtime-generated IDs, or
 network references, and ends with a newline. Identical input and options produce
-byte-identical SVG bytes. With `--min`/`--t-min`, the SVG histogram uses the same
-`[lower, data_max]` bins, excluded samples, counts, and range labels as
-terminal histograms. `--svg FILE` without `--progression`, `--whisker`,
+byte-identical SVG bytes. With `--min`/`--t-min` or `--max`/`--t-max`, the SVG
+histogram uses the same effective-range bins, excluded samples, counts, and
+range labels as terminal histograms. `--svg FILE` without `--progression`, `--whisker`,
 `--comparison`, or `--parametrized`, with or without `--histogram`, writes this
 histogram chart for one input file.
 
@@ -1334,9 +1383,10 @@ The `<title>` text names the chart and selected metric:
 escaper. The inline chart is the exact selected `--svg` chart content after
 removing only its leading `<?xml version="1.0" encoding="UTF-8"?>` line and
 following newline; the `<svg>` element and all chart content match the
-corresponding `--svg` output byte for byte. With `--min`/`--t-min`, the embedded
-histogram SVG uses the same `[lower, data_max]` bins, excluded samples, counts,
-and range labels as terminal and SVG histograms. The document contains no `<script>`,
+corresponding `--svg` output byte for byte. With `--min`/`--t-min` or
+`--max`/`--t-max`, the embedded histogram SVG uses the same effective-range
+bins, excluded samples, counts, and range labels as terminal and SVG
+histograms. The document contains no `<script>`,
 `<link>`, `<img>`, `<iframe>`, external references beyond the SVG `xmlns` URL,
 CSS imports, `url(`, `font-family`, runtime IDs, timestamps, or random values,
 and ends with a newline. Identical input and options produce byte-identical
@@ -1365,7 +1415,11 @@ metric validation errors, or SVG or HTML file open, write, or close errors; and 
 on missing input files, unknown, duplicate, or incomplete options, invalid
 `--bins` values, invalid, missing, empty, non-finite, or duplicate `--min`/`--t-min`
 values, a `--min`/`--t-min` value greater than or equal to any command's data
-maximum, `--min`/`--t-min` without an allowed histogram chart, invalid
+maximum, `--min`/`--t-min` without an allowed histogram chart, invalid, missing,
+empty, non-finite, or duplicate `--max`/`--t-max` values, a `--max`/`--t-max`
+value less than or equal to any command's data minimum when no lower bound is
+set, a `--min` value greater than or equal to `--max` when both bounds are set,
+`--max`/`--t-max` without an allowed histogram chart, invalid
 `--moving-average-width` or `-w` values, invalid `--sort-by`
 values or `--sort-by` without `--whisker`, invalid, missing, empty, or duplicate
 `--time-unit` values or `--time-unit` with a selected metric that does not start
@@ -1379,7 +1433,7 @@ input files for histogram, progression, or whisker output, or zero input files
 for comparison or parametrized output. Exit status 1 prints an `Error:`
 diagnostic on stderr and no stdout output; exit status 2 prints a lowercase
 `error:` diagnostic and usage on stderr. Processing validates all input files,
-histogram lower-bound ranges when `--min`/`--t-min` is set, comparison and
+histogram bounds when `--min`/`--t-min` or `--max`/`--t-max` is set, comparison and
 parametrized constraints when requested, and writes any requested SVG or HTML
 file before printing, so a later file error, a histogram range failure, a
 comparison or parametrized mismatch, or a chart write error produces no partial
@@ -1398,7 +1452,7 @@ no Python or plotting-library runtime dependency. Reference hyperfine script
 options and behaviors that are absent or differ are the matplotlib interactive
 window and `plt.show()`, raster image output through `-o`/`--output`,
 `--title`, `--labels`, `--legend-location`, `--type`,
-`--max`/`--t-max`, `--log-count`, `--benchmark-names`, `--titles`,
+`--log-count`, `--benchmark-names`, `--titles`,
 `--log-x`, `--log-y`/`--log-time`, the deprecated `--parameter-name`,
 automatic histogram bins, the fixed
 reference metric label and unit table with MiB and counter display scaling,
@@ -1412,13 +1466,15 @@ reference versus `0.0`). The
 records each reference script, the matching behavior (including `--percentiles`
 type-7 percentile bands, `--sort-by median` whisker panel ordering,
 `--time-unit` summary conversion, `-w` aliases for `--moving-average-width`,
-and the `--min`/`--t-min` histogram lower bound), and the
+the `--min`/`--t-min` histogram lower bound, and the `--max`/`--t-max`
+histogram upper bound with combined `--min`/`--max` ranges), and the
 decision. Optional deterministic percentiles output (`P_05`, `P_25`, `P_75`,
 `P_95`, `IQR`) is implemented with `--percentiles`, optional stable ascending
 whisker median ordering is implemented with `--sort-by median`, optional
 `--time-unit second|millisecond` conversion for `time_*` metrics is implemented,
 the `-w N`, `-wN`, and `-w=N` aliases for `--moving-average-width` are
-implemented, and the `--min`/`--t-min` histogram lower bound is implemented;
+implemented, and the `--min`/`--t-min` histogram lower bound and `--max`/`--t-max`
+histogram upper bound with combined ranges are implemented;
 3-decimal/range-line reference formatting and 17-significant-digit scientific
 notation remain documented divergences. The
 ranked review of the phase 2 increment 1 divergences, including the implemented
