@@ -9,6 +9,7 @@ program test_progress
        progress_display_width, progress_estimator_t, progress_estimator_init, &
        progress_estimator_record, progress_estimator_average, &
        progress_estimator_eta
+  use display_width_mod, only: unicode_display_width
   implicit none
 
   integer :: failures
@@ -22,6 +23,7 @@ program test_progress
   call test_estimator()
   call test_visibility_table()
   call test_fraction_and_display_width()
+  call test_unicode_display_width()
 
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, ' progress assertion(s)'
@@ -298,6 +300,84 @@ contains
          'row count 26 CJK header and 48-column template at width 40 is 3 ' // &
          '(documented exception)')
   end subroutine test_fraction_and_display_width
+
+  subroutine test_unicode_display_width()
+    character(len=3) :: cjk, zwj, jamo_v1, jamo_v2, jamo_t
+    character(len=3) :: choseong_filler, khmer_vowel, khmer_beyyal, tifinagh_joiner
+    character(len=2) :: acute
+    character(len=4) :: member1, member2, member3, member4
+    character(len=:), allocatable :: family, complex_text
+    integer :: first_width
+
+    cjk = char(228) // char(184) // char(173)
+    acute = char(204) // char(129)
+    zwj = char(226) // char(128) // char(141)
+    jamo_v1 = char(225) // char(133) // char(160)
+    jamo_v2 = char(225) // char(133) // char(161)
+    jamo_t = char(225) // char(134) // char(168)
+    choseong_filler = char(225) // char(133) // char(159)
+    khmer_vowel = char(225) // char(158) // char(164)
+    khmer_beyyal = char(225) // char(159) // char(152)
+    tifinagh_joiner = char(226) // char(181) // char(191)
+    member1 = char(240) // char(159) // char(145) // char(168)
+    member2 = char(240) // char(159) // char(145) // char(169)
+    member3 = char(240) // char(159) // char(145) // char(167)
+    member4 = char(240) // char(159) // char(145) // char(166)
+    family = member1 // zwj // member2 // zwj // member3 // zwj // member4
+
+    call check_int(unicode_display_width(''), 0, 'unicode width empty')
+    call check_int(unicode_display_width('abc'), 3, 'unicode width ASCII')
+    call check_int(unicode_display_width(progress_spinner_glyph(3)), 1, &
+         'unicode width braille spinner U+280B')
+    call check_int(unicode_display_width(filled_glyph()), 1, &
+         'unicode width bar glyph U+2588')
+    call check_int(unicode_display_width(empty_glyph()), 1, &
+         'unicode width bar glyph U+2591')
+    call check_int(unicode_display_width(char(194) // char(181)), 1, &
+         'unicode width micro sign U+00B5')
+    call check_int(unicode_display_width(cjk), 2, &
+         'unicode width CJK U+4E2D')
+    call check_int(unicode_display_width(repeat(cjk, 26)), 52, &
+         'unicode width 26 CJK scalars')
+    call check_int(unicode_display_width(acute), 0, &
+         'unicode width combining acute U+0301')
+    call check_int(unicode_display_width(repeat(acute, 25)), 0, &
+         'unicode width 25 combining marks')
+    call check_int(unicode_display_width('a' // repeat(acute, 25)), 1, &
+         'unicode width a plus 25 combining marks')
+    call check_int(unicode_display_width(family), 2, &
+         'unicode width family ZWJ sequence')
+    call check_int(unicode_display_width(repeat(family, 5)), 10, &
+         'unicode width five family ZWJ sequences')
+    call check_int(unicode_display_width('a' // zwj // member1), 3, &
+         'unicode width a ZWJ family member')
+    call check_int(unicode_display_width('a' // zwj // 'b'), 2, &
+         'unicode width a ZWJ b')
+    call check_int(unicode_display_width(jamo_v1), 0, &
+         'unicode width Hangul Jamo V U+1160')
+    call check_int(unicode_display_width(jamo_v2), 0, &
+         'unicode width Hangul Jamo V U+1161')
+    call check_int(unicode_display_width(jamo_t), 0, &
+         'unicode width Hangul Jamo T U+11A8')
+    call check_int(unicode_display_width(choseong_filler), 2, &
+         'unicode width Hangul choseong filler U+115F')
+    call check_int(unicode_display_width(khmer_vowel), 2, &
+         'unicode width Khmer vowel QAA U+17A4')
+    call check_int(unicode_display_width(khmer_beyyal), 3, &
+         'unicode width Khmer sign BEYYAL U+17D8')
+    call check_int(unicode_display_width(tifinagh_joiner), 1, &
+         'unicode width Tifinagh consonant joiner U+2D7F')
+    call check_int(unicode_display_width(achar(1)), 0, &
+         'unicode width C0 control byte')
+    call check_int(unicode_display_width(char(255)), 1, &
+         'unicode width invalid byte')
+    call check_int(unicode_display_width(char(228) // char(184)), 2, &
+         'unicode width truncated UTF-8 sequence')
+    complex_text = 'a' // cjk // acute // family
+    first_width = unicode_display_width(complex_text)
+    call check_int(unicode_display_width(complex_text), first_width, &
+         'unicode width repeated call deterministic')
+  end subroutine test_unicode_display_width
 
   function filled_glyph() result(glyph)
     character(len=3) :: glyph

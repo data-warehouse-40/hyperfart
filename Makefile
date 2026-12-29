@@ -235,6 +235,10 @@ $(TEST_BUILD_DIR)/progress.o: src/progress.f90 $(TEST_BUILD_DIR)/cli.o $(TEST_BU
 	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
 	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) -c $< -o $@
 
+$(TEST_BUILD_DIR)/display_width.o: src/display_width.f90 src/display_width_tables.inc
+	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) -c $< -o $@
+
 $(TEST_BUILD_DIR)/report.o: src/report.f90 $(TEST_BUILD_DIR)/parameters.o $(TEST_BUILD_DIR)/metrics.o
 	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
 	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) -c $< -o $@
@@ -283,9 +287,9 @@ $(BIN_DIR)/test_spawn_actions: test/test_spawn_actions.c $(TEST_BUILD_DIR)/spawn
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) -Wall -Wextra $< $(TEST_BUILD_DIR)/spawn_actions.o $(PLATFORM_LDFLAGS) -o $@
 
-$(BIN_DIR)/test_progress: test/test_progress.f90 $(TEST_BUILD_DIR)/progress.o $(TEST_BUILD_DIR)/cli.o $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/parameters.o $(TEST_BUILD_DIR)/environment.o $(TEST_BUILD_DIR)/metrics.o $(TEST_BUILD_DIR)/posix.o $(TEST_BUILD_DIR)/$(OS_OBJECT) $(TEST_BUILD_DIR)/spawn_actions.o
+$(BIN_DIR)/test_progress: test/test_progress.f90 $(TEST_BUILD_DIR)/progress.o $(TEST_BUILD_DIR)/display_width.o $(TEST_BUILD_DIR)/cli.o $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/parameters.o $(TEST_BUILD_DIR)/environment.o $(TEST_BUILD_DIR)/metrics.o $(TEST_BUILD_DIR)/posix.o $(TEST_BUILD_DIR)/$(OS_OBJECT) $(TEST_BUILD_DIR)/spawn_actions.o
 	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
-	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) $< $(TEST_BUILD_DIR)/progress.o $(TEST_BUILD_DIR)/cli.o $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/parameters.o $(TEST_BUILD_DIR)/environment.o $(TEST_BUILD_DIR)/metrics.o $(TEST_BUILD_DIR)/posix.o $(TEST_BUILD_DIR)/$(OS_OBJECT) $(TEST_BUILD_DIR)/spawn_actions.o $(PLATFORM_LDFLAGS) -o $@
+	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) $< $(TEST_BUILD_DIR)/progress.o $(TEST_BUILD_DIR)/display_width.o $(TEST_BUILD_DIR)/cli.o $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/parameters.o $(TEST_BUILD_DIR)/environment.o $(TEST_BUILD_DIR)/metrics.o $(TEST_BUILD_DIR)/posix.o $(TEST_BUILD_DIR)/$(OS_OBJECT) $(TEST_BUILD_DIR)/spawn_actions.o $(PLATFORM_LDFLAGS) -o $@
 
 $(BIN_DIR)/test_export: test/test_export.f90 $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/parameters.o $(TEST_BUILD_DIR)/export.o $(TEST_BUILD_DIR)/report.o $(TEST_BUILD_DIR)/metrics.o $(TEST_BUILD_DIR)/string_builder.o $(TEST_BUILD_DIR)/posix.o $(TEST_BUILD_DIR)/$(OS_OBJECT) $(TEST_BUILD_DIR)/spawn_actions.o
 	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
