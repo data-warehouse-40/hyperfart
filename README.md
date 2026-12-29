@@ -40,6 +40,29 @@ The executable is `bin/hyperfart`; it is built with
 `-std=f2023 -Wall -Wextra -I src`. Tests include unit and integration checks;
 the Fortran test modules and programs are compiled with `-fcheck=all`.
 
+## Install
+
+```sh
+make install
+```
+
+`make install` installs under `/usr/local` by default. Set `PREFIX` to choose
+another prefix, such as `make install PREFIX=/opt/hyperfart`, and set `DESTDIR`
+to stage the installation into a target root, such as
+`make install DESTDIR=/tmp/stage PREFIX=/usr/local`. The target builds the
+binary when needed and installs:
+
+- `$(PREFIX)/bin/hyperfart`, mode 0755
+- `$(PREFIX)/share/man/man1/hyperfart.1`, mode 0644
+- `$(PREFIX)/share/bash-completion/completions/hyperfart`, mode 0644
+- `$(PREFIX)/share/zsh/site-functions/_hyperfart`, mode 0644
+- `$(PREFIX)/share/fish/vendor_completions.d/hyperfart.fish`, mode 0644
+
+The [man page](doc/hyperfart.1) is installed with the prefix; view it with
+`man hyperfart` after installation or `man -l doc/hyperfart.1` from the source
+tree. The install commands write only under the staged or target root, and
+staging under `DESTDIR` does not require root.
+
 ## Usage
 
 Pass each command as one argument. By default, hyperfart selects the recorded

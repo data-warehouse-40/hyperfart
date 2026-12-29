@@ -1,0 +1,153 @@
+#!/bin/sh
+set -u
+
+failures=0
+
+pass() {
+    printf 'ok: %s\n' "$1"
+}
+
+fail() {
+    printf 'FAIL: %s\n' "$1" >&2
+    failures=$((failures + 1))
+}
+
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+root=$(CDPATH= cd -- "$script_dir/.." && pwd)
+
+work=$(mktemp -d) || exit 1
+trap 'rm -rf "$work"' EXIT HUP INT TERM
+
+stage="$work/stage"
+prefix=/usr
+installed_bin="$stage$prefix/bin/hyperfart"
+installed_man="$stage$prefix/share/man/man1/hyperfart.1"
+installed_bash="$stage$prefix/share/bash-completion/completions/hyperfart"
+installed_zsh="$stage$prefix/share/zsh/site-functions/_hyperfart"
+installed_fish="$stage$prefix/share/fish/vendor_completions.d/hyperfart.fish"
+
+run_install() {
+    env -u MAKEFLAGS -u MFLAGS make -C "$root" install \
+        DESTDIR="$stage" PREFIX="$prefix" \
+        >"$work/install.out" 2>"$work/install.err"
+}
+
+if run_install; then
+    pass "make install exits 0 under DESTDIR/PREFIX"
+    install_ok=1
+else
+    rc=$?
+    fail "make install exited $rc"
+    sed -n '1,20p' "$work/install.err" >&2
+    install_ok=0
+fi
+
+if [ "$install_ok" -eq 1 ]; then
+    check_file() {
+        label=$1
+        path=$2
+        expected_mode=$3
+        if [ ! -f "$path" ]; then
+            fail "$label missing at $path"
+            return
+        fi
+        mode=$(stat -c '%a' "$path")
+        if [ "$mode" = "$expected_mode" ]; then
+            pass "$label installed with mode $expected_mode"
+        else
+            fail "$label mode is $mode (expected $expected_mode)"
+        fi
+    }
+
+    check_file "binary" "$installed_bin" 755
+    check_file "man page" "$installed_man" 644
+    check_file "bash completion" "$installed_bash" 644
+    check_file "zsh completion" "$installed_zsh" 644
+    check_file "fish completion" "$installed_fish" 644
+
+    compare_file() {
+        label=$1
+        source_path=$2
+        installed_path=$3
+        if [ -f "$installed_path" ] && cmp -s "$source_path" "$installed_path"; then
+            pass "$label matches source bytes"
+        else
+            fail "$label differs from $source_path"
+        fi
+    }
+
+    compare_file "binary" "$root/bin/hyperfart" "$installed_bin"
+    compare_file "man page" "$root/doc/hyperfart.1" "$installed_man"
+    compare_file "bash completion" "$root/doc/completions/hyperfart.bash" "$installed_bash"
+    compare_file "zsh completion" "$root/doc/completions/hyperfart.zsh" "$installed_zsh"
+    compare_file "fish completion" "$root/doc/completions/hyperfart.fish" "$installed_fish"
+
+    if [ -x "$installed_bin" ]; then
+        version_out=$("$installed_bin" --version 2>"$work/version.err")
+        version_rc=$?
+        if [ "$version_rc" -eq 0 ] && [ "$version_out" = "hyperfart 0.1.0" ]; then
+            pass "installed binary --version reports hyperfart 0.1.0"
+        else
+            fail "installed binary --version exited $version_rc with [$version_out]"
+        fi
+        "$installed_bin" --help >"$work/help.out" 2>"$work/help.err"
+        help_rc=$?
+        if [ "$help_rc" -eq 0 ] && grep -Fq 'Usage: hyperfart' "$work/help.out"; then
+            pass "installed binary --help exits 0 and prints usage"
+        else
+            fail "installed binary --help exited $help_rc or omitted usage"
+        fi
+    else
+        fail "installed binary is not executable"
+    fi
+
+    if run_install; then
+        if cmp -s "$root/bin/hyperfart" "$installed_bin"; then
+            pass "repeat install is idempotent"
+        else
+            fail "repeat install changed installed binary"
+        fi
+    else
+        rc=$?
+        fail "repeat make install exited $rc"
+    fi
+fi
+
+if command -v bash >/dev/null 2>&1; then
+    if bash -n "$root/doc/completions/hyperfart.bash" >/dev/null 2>"$work/bash-syntax.err"; then
+        pass "bash completion syntax (bash -n)"
+    else
+        fail "bash completion syntax failed"
+        sed -n '1,10p' "$work/bash-syntax.err" >&2
+    fi
+else
+    fail "bash is not installed"
+fi
+
+if command -v zsh >/dev/null 2>&1; then
+    if zsh -n "$root/doc/completions/hyperfart.zsh" >/dev/null 2>"$work/zsh-syntax.err"; then
+        pass "zsh completion syntax (zsh -n)"
+    else
+        fail "zsh completion syntax failed"
+        sed -n '1,10p' "$work/zsh-syntax.err" >&2
+    fi
+else
+    printf 'skip: zsh completion syntax (zsh not installed)\n'
+fi
+
+if command -v fish >/dev/null 2>&1; then
+    if fish -n "$root/doc/completions/hyperfart.fish" >/dev/null 2>"$work/fish-syntax.err"; then
+        pass "fish completion syntax (fish -n)"
+    else
+        fail "fish completion syntax failed"
+        sed -n '1,10p' "$work/fish-syntax.err" >&2
+    fi
+else
+    printf 'skip: fish completion syntax (fish not installed)\n'
+fi
+
+if [ "$failures" -gt 0 ]; then
+    printf 'FAILED: %s install target check(s)\n' "$failures" >&2
+    exit 1
+fi
+printf 'passed: install target checks\n'
