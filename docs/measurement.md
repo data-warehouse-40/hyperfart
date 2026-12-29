@@ -5810,3 +5810,105 @@ without UTF-8 validation, the plot binary remains Fortran/libc-only, hyperfart
 JSON exports without `parameters` are rejected in `--parametrized` mode, the
 reference `--log-x`, `--log-y`, `--titles`, and deprecated `--parameter-name`
 script options are not implemented, and `docs/FINDINGS.md` is unchanged.
+
+## Increment 16 record: phase 6 runtime dependency gates
+
+This increment runs on branch `increment-16-runtime-dependency-gates` from
+`main` at `7cc6ac1d3af5c13ef408b2c242fd496ea14a37dd`. Changed files:
+`test/test_runtime_dependencies.py` (new R1 gate script),
+`test/test_python_imports.py` (new R2 gate script), `Makefile` (two added
+recipe lines in the `test` target), `README.md` (one sentence in the build and
+test section), `docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No
+product source, binary, benchmark artifact, existing test file, workflow or
+job file, `doc/` file, `STATE.md`, `docs/FINDINGS.md`, `docs/compatibility.md`,
+or `docs/output.md` changed. The `Makefile` diff is the two added recipe lines
+`python3 test/test_runtime_dependencies.py ./$(BIN_DIR)/hyperfart
+./$(BIN_DIR)/hyperfart-plot` and `python3 test/test_python_imports.py`.
+
+The R1 gate accepts optional binary paths defaulting to `./bin/hyperfart` and
+`./bin/hyperfart-plot`. It walks `src/` and requires every file to have
+extension `.f90`, `.c`, `.h`, or `.inc`; checks that each binary exists, is a
+regular file, and begins with the ELF magic bytes `\x7fELF`; runs `ldd` with a
+10 s timeout and rejects a nonzero exit, `not a dynamic executable`, `not
+found`, or a dependency basename outside `linux-vdso.so.1`, `libc.so.6`,
+`libm.so.6`, `libgcc_s.so.*`, `libgfortran.so.*`, `libquadmath.so.*`, and
+`ld-linux-*.so.*`; and runs each binary with environment `{"PATH":
+"/nonexistent"}` and `--version` with a 10 s timeout, requiring exit 0, exact
+stdout `hyperfart 0.1.0\n` or `hyperfart-plot 0.1.0\n` for the executable
+basename, and empty stderr. The R1 gate checks product source extensions, ELF
+format, linked shared libraries, and empty-environment startup; it does not
+prove the absence of `dlopen` or statically linked third-party code.
+
+The R2 gate accepts optional file or directory paths defaulting to `test/` and
+`bench/`, discovers `.py` files in sorted order, parses each with `ast.parse`,
+and classifies every `import` and `from ... import` top-level module name as
+standard library, repository-local, or disallowed. It rejects syntax errors
+and relative imports, requires Python 3.10 or newer with
+`sys.stdlib_module_names`, and allows repository-local module stems found under
+`test/` and `bench/` for future R3 bench-helper consolidation. The current tree
+scan covers 17 Python files and 201 imports, all standard library; the gate
+scans its own file and `test/test_runtime_dependencies.py`.
+
+Positive gate evidence: `python3 test/test_runtime_dependencies.py
+./bin/hyperfart ./bin/hyperfart-plot` exited 0 in 0.02 s and printed `passed:
+runtime dependency gate (2 binaries, 23 product source files, dependencies:
+ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1, libgfortran.so.5, libm.so.6,
+linux-vdso.so.1)`; `python3 test/test_python_imports.py` exited 0 in 0.12 s and
+printed `passed: python standard-library import gate (17 files, 201 imports:
+201 stdlib, 0 local)`. `ldd bin/hyperfart` and `ldd bin/hyperfart-plot` listed
+only `linux-vdso.so.1`, `libgfortran.so.5`, `libm.so.6`, `libgcc_s.so.1`,
+`libc.so.6`, and `/usr/lib64/ld-linux-x86-64.so.2`; `env -i
+PATH=/nonexistent ./bin/hyperfart --version` printed `hyperfart 0.1.0` and
+`env -i PATH=/nonexistent ./bin/hyperfart-plot --version` printed
+`hyperfart-plot 0.1.0`, both exit 0. Negative evidence: `python3
+test/test_runtime_dependencies.py /tmp/inc16-check/not_elf` exited 1 with
+`FAIL: binary is not an ELF executable: /tmp/inc16-check/not_elf (starts with
+b'not ')`; a temporary script copy under `/tmp/inc16-check/copy/test` with
+`/tmp/inc16-check/copy/src/helper.py` exited 1 with `FAIL: product source
+src/helper.py has disallowed extension '.py'`; `python3
+test/test_python_imports.py /tmp/inc16-check/third_party.py` exited 1 with
+`FAIL: /tmp/inc16-check/third_party.py:1: disallowed module import 'numpy' (not
+standard library or repository-local)`; a temporary file importing `json` and
+`__future__` exited 0 with `passed: python standard-library import gate (1
+files, 2 imports: 2 stdlib, 0 local)`; a temporary file importing the
+repository-local stem `test_iteration` exited 0 with `passed: python
+standard-library import gate (1 files, 1 imports: 0 stdlib, 1 local)`; and a
+temporary file importing `not_a_local_module` exited 1 with `FAIL:
+/tmp/inc16-check/local_bad.py:1: disallowed module import 'not_a_local_module'
+(not standard library or repository-local)`.
+
+Baseline preservation: `bin/hyperfart` remains 394,320 bytes sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`;
+`bin/hyperfart-plot` remains 208,600 bytes sha256
+`bdafaaf055dd6c64138dbee66a5fd698312fee688da5c0e94941001a0ce0bb40`;
+`bench/scoreboard-linux-x86_64.json` remains sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`;
+`bench/accuracy-linux-x86_64.json` remains sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`;
+`bench/differential-linux-x86_64.json` remains sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`; and
+`bench/performance-profile-debug-report-linux-x86_64.json` remains sha256
+`6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`.
+
+Local gates: `make clean && make build && make test` exited 0 in 70.47 s with
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: leak audit (11
+cases)`, the PTY markers `ok: pty compact and wide layouts and style color
+selection` and `ok: pty progress rendering, phases, widths, and visibility`,
+`ok: differential report consistency: 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic)`, `passed: install target checks`, `passed:
+plot json, statistics, welch, and render tests`, `passed: hyperfart-plot cli
+tests`, `passed: runtime dependency gate (2 binaries, 23 product source files,
+dependencies: ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1,
+libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, and `passed: python
+standard-library import gate (17 files, 201 imports: 201 stdlib, 0 local)`.
+`sh test/test_install.sh ./bin/hyperfart` exited 0 in 0.04 s and printed
+`passed: install target checks`; `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 in 0.05 s with 7 files, 94 links, 74 anchors, 27 help
+options, 30 documented options, 3 documented exceptions, 27 long options, 17
+short options, 8 man sections, 3 completions, and the 318-probe differential
+line; `python3 test/test_probe_definitions.py` exited 0 in 0.04 s and printed
+`ok: automatic-unit report probes use stable sleep workloads`; `git diff
+--check` exited 0. Expected CI time change is about +0.5-1 s from the two short
+Python scans, with no workflow or job file changes; recent CI runs were
+104-154 s and post-merge PR #57 runs were 154 s and 131 s. `docs/FINDINGS.md`
+is unchanged.
