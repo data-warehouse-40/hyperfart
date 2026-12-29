@@ -25,12 +25,11 @@ flags, host, load, commands, sample counts, and variance.
 
 ## Build and test
 
-Supported platforms are Linux with glibc on x86-64 or AArch64, and macOS on
-x86-64 or arm64. Building requires Make, a C compiler, and GNU Fortran with
-Fortran 2023 support; tests also require Python 3. The build was tested with GNU
-Fortran (Solus) 15.2.1 20260604 on Linux and Homebrew GNU Fortran 16.2.0 on macOS.
-On macOS, install the Xcode command line tools and GNU Fortran, for example
-with `brew install gcc`.
+The supported platform is Linux with glibc on x86-64 or AArch64. macOS support
+code is retained in the tree while macOS is deferred: macOS is not supported,
+not built in CI, and not verified against the reference. Building requires Make,
+a C compiler, and GNU Fortran with Fortran 2023 support; tests also require
+Python 3. The build was tested with GNU Fortran (Solus) 15.2.1 20260604 on Linux.
 
 ```sh
 make build

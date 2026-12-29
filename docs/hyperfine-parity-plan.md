@@ -2,11 +2,13 @@
 
 ## Target and baseline
 
-The target is behavioral compatibility on Linux and macOS with hyperfine 2.0.0
-at commit `c5161524980522320c7d3425e714cc0965a869a5`, except for differences
-explicitly agreed upon. This plan records the completed reference audit run on
-the Linux host on 2026-12-20. The audit covers Linux x86_64 only. macOS and
-Windows behavior was not run against a built reference.
+The compatibility target for the supported platform is Linux with glibc and
+hyperfine 2.0.0 at commit `c5161524980522320c7d3425e714cc0965a869a5`, except
+for differences explicitly agreed upon. macOS is deferred: the macOS support
+code is retained in the tree and macOS is not verified against the reference.
+This plan records the completed reference audit run on the Linux host on
+2026-12-20. The audit covers Linux x86_64 only. macOS and Windows behavior was
+not run against a built reference.
 
 Hyperfine is the compatibility reference and an excellent tool. The audit
 measures hyperfine's behavior to define the compatibility target and makes no
@@ -826,13 +828,18 @@ metadata identity exception). Remaining divergences:
   `metrics_cache_references_darwin_unavailable` are marked unavailable. The
   macOS counter path (`cpu_cycles` and `instructions` from `waitid(WNOWAIT)`
   and `proc_pid_rusage`, zero omission, cache/branch absence) is source-derived
-  from the pinned reference and compile/test-covered on macOS CI, not measured
-  parity. macOS clock, `ru_maxrss` units, and `_NSGetEnviron` remain
-  source-derived expectations. Re-verified 2026-12-21: the host is
-  `Linux 7.3.8-378.current x86_64`; `/tmp/hf-ref-impl` is clean at pin
-  `c5161524980522320c7d3425e714cc0965a869a5`; the `/tmp/hf-ref-impl` and
-  `/tmp/hf-ref-audit` reference binaries are Linux x86-64 ELF and no macOS host
-  or macOS reference binary is present. F3 remains open.
+  from the pinned reference and was compile/test-covered by the macOS CI job
+  before it was deferred, not measured parity. macOS clock, `ru_maxrss` units,
+  and `_NSGetEnviron` remain source-derived expectations. Re-verified
+  2026-12-21: the host is `Linux 7.3.8-378.current x86_64`; `/tmp/hf-ref-impl`
+  is clean at pin `c5161524980522320c7d3425e714cc0965a869a5`; the
+  `/tmp/hf-ref-impl` and `/tmp/hf-ref-audit` reference binaries are Linux
+  x86-64 ELF and no macOS host or macOS reference binary is present. F3 is
+  deferred. Restore condition: a macOS host with the pinned reference built
+  (hyperfine 2.0.0, commit `c5161524980522320c7d3425e714cc0965a869a5`, Rust
+  `1.99.1`) becomes available, and the macOS CI job's zero-step cancellations
+  and timing failures observed on PRs #35, #37–#39, and #42 are resolved; then
+  restore `macos-26` to the CI matrix and run the differential probes.
 - Windows behavior is outside the target and was not probed
   (`platform_windows_reference_unprobed`). Architect decision recorded
   2026-12-21: Windows support is out of scope, and F5 remains
@@ -1404,19 +1411,19 @@ Workflow rule: `.github/workflows/ci.yml` keeps unfiltered `on: push:` and
 concurrency. Branch or path filters, `paths-ignore`, or `cancel-in-progress`
 concurrency can suppress the push run for the merge commit or the immediate
 ledger commit, so the workflow carries a comment warning against those
-additions.
+additions. The CI matrix is `os: [ubuntu-latest]` only; `macos-26` was removed
+and the macOS job is deferred (F3).
 
 Process rule: after every merge, the architect verifies with `gh run view` and
 `gh run view --log` that the merge commit and the ledger commit each received a
-push CI run, both green on `ubuntu-latest` and `macos-26`. A merge is not
-complete until both runs pass. Each green run must log:
+push CI run, both green on `ubuntu-latest`. A merge is not complete until both
+runs pass. Each green run must log:
 
-- Ubuntu: `passed: leak audit (11 cases)` with no `skip: leak audit` line.
-- macOS: `skip: leak audit (valgrind not installed)`.
-- Both platforms: `ok: pty progress rendering, phases, widths, and visibility`
-  and `ok: differential report consistency` for the active report (318 probes,
-  231 match, 83 diverge, 4 unavailable, 0 nondeterministic at this writing; PR
-  #37 runs before the PR #38 report refresh logged 316 probes).
+- `passed: leak audit (11 cases)` with no `skip: leak audit` line.
+- `ok: pty progress rendering, phases, widths, and visibility`.
+- `ok: differential report consistency` for the active report (318 probes, 231
+  match, 83 diverge, 4 unavailable, 0 nondeterministic at this writing; PR #37
+  runs before the PR #38 report refresh logged 316 probes).
 
 Limits: workflow code cannot enforce this process rule. Repository code cannot
 force GitHub to create a push run if the platform suppresses it, and the
@@ -1425,16 +1432,45 @@ run cannot verify the later ledger run. No temporary-branch workaround is
 allowed. Fallback: record a platform incident and do not accept; a maintainer
 may use GitHub's rerun path only if a run exists.
 
-Architect acceptance recorded 2026-12-21: accept the current process rules
-(workflow unfiltered `on: push:` and `on: pull_request:` triggers with no
-branch or path filters and no cancelling concurrency; post-merge verification of
-the merge and ledger push runs on `ubuntu-latest` and `macos-26`; manual
-pre-merge Linux x86_64 differential refresh with two full runs and the
-provenance flags below). The repository and platform limits stay recorded:
-workflow code cannot force GitHub to create push runs, the merge-commit run
-cannot verify the later ledger run, and refresh remains manual.
+Architect acceptance recorded 2026-12-21: accepted the process rules for the
+two-job matrix (workflow unfiltered `on: push:` and `on: pull_request:`
+triggers with no branch or path filters and no cancelling concurrency;
+post-merge verification of the merge and ledger push runs on `ubuntu-latest`
+and `macos-26`; manual pre-merge Linux x86_64 differential refresh with two
+full runs and the provenance flags below). The CI matrix change recorded below
+keeps the same unfiltered triggers, no cancelling concurrency, merge-plus-ledger
+requirement, manual refresh rule, and recorded limits, with post-merge
+verification on `ubuntu-latest` only. The repository and platform limits stay
+recorded: workflow code cannot force GitHub to create push runs, the
+merge-commit run cannot verify the later ledger run, and refresh remains
+manual.
 
-Evidence, PR #28 through #41 (push runs on `main`):
+CI matrix change and timing (increment 1, phase 1): `.github/workflows/ci.yml`
+removes `macos-26` from the matrix and the macOS compiler-install step and
+Darwin `sw_vers` branch, leaving the single `test (ubuntu-latest)` job with the
+Linux `gfortran python3 valgrind` install, `uname -a`, and `make clean && make
+build && make test`. Measured Linux job durations from PR #42 push runs:
+`50938743131` for merge commit
+`bd1a9a5e412e782607fce55dc9eb96e994c437c2` reported `test (ubuntu-latest)`
+success in 125 s (`2026-12-22T00:49:36Z` to `00:51:41Z`), and `50938753681`
+for ledger commit `9fb4e8996e65bf5271514e9968ad5af9fd65a90d` reported
+`test (ubuntu-latest)` success in 126 s (`2026-12-22T00:49:40Z` to
+`00:51:46Z`); those runs still ran the macOS job (199 s and 193 s). The Ubuntu
+job duration range recorded for PR #37 through PR #41 is 106–131 s. Derived
+expectation: each push and pull_request run removes one `test (macos-26)` job
+of 193–199 s and keeps one `test (ubuntu-latest)` job at about 106–131 s with
+no added steps, so total job time per run drops by about 193–199 s (roughly
+60%) and run completion no longer waits on the macOS job or its zero-step
+cancellations. The Ubuntu job remains far below the 1,440 s 80% threshold of
+the 30-minute timeout. F3 restore condition: a macOS host with the pinned
+reference built (hyperfine 2.0.0, commit
+`c5161524980522320c7d3425e714cc0965a869a5`, Rust `1.99.1`) becomes available,
+and the macOS CI job's zero-step cancellations and timing failures observed on
+PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
+matrix and run the differential probes.
+
+Historical evidence, PR #28 through #41 (push runs on `main` recorded while the
+matrix ran `ubuntu-latest` and `macos-26`):
 
 | PR | Merge commit | Merge run | Conclusion | Ledger commit | Ledger run | Conclusion |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1452,8 +1488,8 @@ Evidence, PR #28 through #41 (push runs on `main`):
 | #40 | `1fae1c6f` | 50922466547 | success | `bdb974ed` | 50922479521 | success |
 | #41 | `1de1796f` | 50929371287 | success | `c4c9f03c` | 50929383092 | success |
 
-PR #37 through PR #41 push-run evidence checked with `gh api` jobs and
-`gh run view --log`: all successful merge and ledger jobs report runner group
+Historical: PR #37 through PR #41 push-run evidence checked with `gh api` jobs
+and `gh run view --log`: all successful merge and ledger jobs report runner group
 `GitHub Actions`; Ubuntu logs show `passed: leak audit (11 cases)` with no
 `skip: leak audit` line, macOS logs show `skip: leak audit (valgrind not
 installed)`, and both platforms log `ok: pty progress rendering, phases,
@@ -1504,7 +1540,7 @@ for PR #37; 318 probes for PR #38 through PR #41).
   waited in the queue from run creation at `2026-12-21T23:52:16Z` until
   `2026-12-22T00:02:21Z`.
 
-Motivating incident: ledger commit
+Historical motivating incident (two-job matrix): ledger commit
 `e7b2ea1f6ee5c013e826a9434dd375cb89692eba` (run `50738161830`) failed on
 `macos-26` (144 s total, 118 s in build-and-test) while `ubuntu-latest` passed
 (126 s total, 113 s in build-and-test). The macOS log stopped before the
@@ -5974,19 +6010,25 @@ and baseline.
 ## Current findings and pending ledger entries
 
 The current findings register is [docs/FINDINGS.md](FINDINGS.md). F3 (macOS
-reference parity), F4 (permission-denied hardware-counter collection), F5
-(Windows `cmd.exe` handling and progress spinner/console behavior), F7
-(progress display-width exception), and F10 (`STATE.md` Decisions and
-Open-findings ledger reconciliation) are open. F1, F2, F6, F8, F9, and F11 are
-closed with recorded evidence.
+reference parity) is deferred with the restore condition: a macOS host with the
+pinned reference built (hyperfine 2.0.0, commit
+`c5161524980522320c7d3425e714cc0965a869a5`, Rust `1.99.1`) becomes available,
+and the macOS CI job's zero-step cancellations and timing failures observed on
+PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
+matrix and run the differential probes. F4 (permission-denied hardware-counter
+collection), F5 (Windows `cmd.exe` handling and progress spinner/console
+behavior), F7 (progress display-width exception), and F10 (`STATE.md`
+Decisions and Open-findings ledger reconciliation) are open. F1, F2, F6, F8,
+F9, and F11 are closed with recorded evidence.
 
-`STATE.md` merged increments table records PR #37 through PR #41 through merge
-`1de1796fcca5b60c621e294a6ea8c48e3819c75e` and ledger commit
-`c4c9f03c94e1cebdd3489ee4344f97a069034d50`. It still records `Decisions: None`
+`STATE.md` merged increments table records PR #37 through PR #42 through merge
+`bd1a9a5e412e782607fce55dc9eb96e994c437c2` and ledger commit
+`9fb4e8996e65bf5271514e9968ad5af9fd65a90d`. It still records `Decisions: None`
 and `Open findings: None`. The pending ledger entries are the settled decisions
-and explicit compatibility exceptions recorded in this plan, the open findings
-F3, F4, F5, F7, and F10, and the closed findings F1, F2, F6, F8, F9, and F11
-with their recorded evidence. `STATE.md` is not edited by this documentation
+and explicit compatibility exceptions recorded in this plan, the deferred
+finding F3 with its restore condition, the open findings F4, F5, F7, and F10,
+and the closed findings F1, F2, F6, F8, F9, and F11 with their recorded
+evidence. `STATE.md` is not edited by this documentation
 update, and F10 tracks this gap.
 
 Final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json` (sha256
@@ -6001,3 +6043,56 @@ differential report remains `bench/differential-linux-x86_64.json` (318 probes:
 `8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`), and probe
 definitions are unchanged at sha256
 `992eabaf67adb34502eabbf02592032191b53ae8768b7236b26cd68b9c49aaa6`.
+
+## Increment record: increment 1 phase 1 Linux-first scope and CI policy
+
+This increment ran on branch `increment-1-linux-ci-policy` from `main` at
+`9fb4e8996e65bf5271514e9968ad5af9fd65a90d`. Changed files:
+`.github/workflows/ci.yml`, `README.md`, `docs/usage.md`,
+`docs/FINDINGS.md`, `docs/hyperfine-parity-plan.md`, and
+`docs/measurement.md`. `STATE.md`, `bench/**`, `src/**`, `test/**`,
+`Makefile`, `docs/compatibility.md`, and `docs/output.md` are unchanged;
+`src/os_darwin.f90` remains in the tree. The matrix is `os: [ubuntu-latest]`
+only with unfiltered `on: push:` and `on: pull_request:`, no cancelling
+concurrency, the Linux `gfortran python3 valgrind` install, `uname -a`, and
+`make clean && make build && make test`; the macOS install step and Darwin
+`sw_vers` branch were removed. `README.md` and `docs/usage.md` state Linux with
+glibc as the supported platform and the retained macOS code as deferred and
+unverified. F3 is Deferred with the restore condition above; F4, F5, F7, and
+F10 remain open.
+
+Recorded evidence: PR #42 push run `50938743131` attempt 2 (attempt 1 had
+`test (macos-26)` cancelled) for merge commit
+`bd1a9a5e412e782607fce55dc9eb96e994c437c2` reported `test (ubuntu-latest)`
+success in 125 s and `test (macos-26)` 199 s; PR #42 ledger push run
+`50938753681` attempt 2 (attempt 1 had `test (macos-26)` cancelled) for ledger
+commit `9fb4e8996e65bf5271514e9968ad5af9fd65a90d` reported `test (ubuntu-latest)`
+success in 126 s and `test (macos-26)` 193 s;
+historical Ubuntu job durations for PR #37 through PR #41 range from 106 s to
+131 s. Derived expectation: each push and pull_request run removes one
+`test (macos-26)` job of 193–199 s and keeps the single `test (ubuntu-latest)`
+job at about 106–131 s with no added steps, so total job time per run drops by
+about 193–199 s (roughly 60%). Local gates: `make clean && make build && make
+test` exited 0 in 70 s with 0 log lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`, logging `passed: leak audit (11 cases)`
+with no `skip: leak audit` line, `ok: pty progress rendering, phases, widths,
+and visibility`, and `ok: differential report consistency: 318 probes (231
+match, 83 diverge, 4 unavailable, 0 nondeterministic)`; `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 with 7 files, 73 links,
+56 anchors; 27 help options, 30 documented options, 3 documented exceptions;
+318 probes; `python3 test/test_probe_definitions.py` exited 0. Unchanged
+artifact hashes: `bench/differential-linux-x86_64.json`
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`,
+`bench/baseline-final-tree-linux-x86_64.json`
+`3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`, and
+`STATE.md` `083505c99d9d75d47f6384659fb5b741e59c0b70aa5b6aa7de0e7b92a57e9e75`.
+
+Local branch cleanup: `git branch --merged main` listed `feature/macos-support`
+at `e14103e85d10f5390e13e72a29c291db170343f7` before deletion; it was deleted
+with `git branch -d`. Local branch count moved from 40 (39 baseline branches
+plus this increment branch) to 39 (main plus 38 branches not ancestry-contained
+in `main`). The remote-tracking count was 39 before pushing this branch and is
+40 after pushing `origin/increment-1-linux-ci-policy`; no existing remote
+branch was modified or deleted. All 38 kept branches are listed with the reason
+"not ancestry-contained in `main`" in the increment record in
+`docs/measurement.md`.
