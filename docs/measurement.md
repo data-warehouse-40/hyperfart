@@ -6855,3 +6855,96 @@ remaining; F10 remains open with the pointer updated to the PR #64, PR #65,
 and PR #66 rows and sha256
 `f8201a0949abc9d1050453fb5fdb0d18dae5eb4884a88c7001177a011eb0bb03`; F20 is
 unchanged.
+
+## Phase 1 increment 2d record: host metadata readers moved to bench_common
+
+This increment ran on branch `phase-1-increment-2d-bench-helpers` from `main`
+at `ab9e68c725c17d0b032cb23b8883c772babcb9b9`. Changed files:
+`bench/bench_common.py`, `bench/accuracy-linux-x86_64.py`,
+`bench/baseline-linux-x86_64.py`, `bench/scoreboard-linux-x86_64.py`,
+`bench/shell-cpu-separation-linux-x86_64.py`,
+`bench/tool-overhead-linux-x86_64.py`, `docs/FINDINGS.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No product source,
+test, workflow, artifact, binary, `STATE.md`, `bench/*.json`, or R2 gate
+change. Four helper names moved to `bench/bench_common.py`:
+`read_cpu_frequency`, `read_cpu_model`, `read_loadavg`, and `read_total_memory`.
+Progress is 20 of 38 helper names migrated and 18 remaining, with 61 duplicate
+helper occurrences left in the seven scripts. An AST scan of top-level
+functions and classes in the seven scripts finds 0 definitions of the moved
+names in the five editable scripts, imports of the original names from
+`bench_common` in each script namespace (four names in accuracy, baseline,
+scoreboard, and tool-overhead; `read_cpu_model`, `read_loadavg`, and
+`read_total_memory` in shell-cpu-separation, which does not define or import
+`read_cpu_frequency`), 18 remaining helper names with 61 occurrences, and only
+`main`, `parse_args`, and those 18 names repeated across scripts. No script-
+local wrapper definitions were added and no call sites or JSON/provenance
+fields changed.
+
+Variant preservation: `read_cpu_model` and `read_cpu_frequency` each had a
+nested condition form in baseline and a combined condition form in accuracy,
+scoreboard, shell-cpu-separation (model only), and tool-overhead. Both forms
+are behaviorally identical; the shared helpers keep the exact result keys,
+units, integer/float types, first-source preference for the cpufreq path, the
+`/proc/cpuinfo` fallback for frequency, and `None` on OSError or no parse.
+`read_total_memory` and `read_loadavg` had one identical implementation across
+the five scripts; the shared helpers keep the exact keys, `kib`/`bytes`
+integer relation, float load fields, optional `running_entities`,
+`total_entities`, and `last_pid`, partial-record return on numeric parse
+failure, and `None` on OSError.
+
+Equivalence: old-versus-new snapshots came from temporary copies of `main` at
+`ab9e68c7` under `/tmp`. On this host `read_cpu_model` returned the same string
+(`AMD Ryzen 9 9950X3D 16-Core Processor`, `str`) old and new for all five
+scripts, and the two source forms matched. `read_cpu_frequency` matched
+structurally for all four scripts (same keys, `source`, `raw`, `unit`, integer
+`khz`, float `mhz`, and volatile reading handled by structural comparison;
+host source was the cpufreq path in kHz). `read_total_memory` matched exactly
+for all five scripts, including `source`, `raw`, integer `kib`, and `bytes ==
+kib * 1024`. `read_loadavg` matched key sets, value types, and structure for
+all five scripts (volatile numeric loads and `last_pid` excluded from exact
+value comparison). Controlled fixtures matched old and new for missing
+`/proc/cpuinfo`, missing colon on a matching line, missing cpufreq fallback,
+non-numeric frequency lines, missing or short or non-integer `MemTotal`, full
+loadavg, bad numeric loadavg partial record, missing entities, bad entities,
+bad pid, and OSError returning `None` for all applicable scripts. `--help`
+stdout, stderr, and exit 0 matched the `ab9e68c7` baseline for all seven
+scripts after normalizing the temporary baseline and repository paths (the
+unchanged adopted-build script embeds the repository root in a default path,
+so both runs used equal-length root paths); representative `parse_args`
+namespaces matched for all ten cases on the five editable scripts. R2 scans
+exited 0: default `passed: python standard-library import gate (18 files, 207
+imports: 200 stdlib, 7 local)` and bench `passed: python standard-library
+import gate (8 files, 129 imports: 122 stdlib, 7 local)`.
+
+Artifact and ledger hashes are unchanged from the `ab9e68c7` baseline: all 19
+`bench/*.json` files, `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`bin/hyperfart-plot` 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`,
+scoreboard `264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`,
+accuracy `b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`,
+differential `a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`,
+performance profile
+`4ddd211375df70476cdf813aeccc1654420afd92ee9212c9baf5842ef64dabfd`, and
+`STATE.md` sha256
+`1f792db06b6196a96d9cd391711c1c1549b21179ee5c62f8c0a1f35ff22eff58`.
+`STATE.md` records the PR #64 through PR #67 rows (PR #67 merge
+`2de9b9c854732d55a855a0bc980ed61c9723044d`, reviewed
+`90ca205dff9e76abcc2ab0743c88252f16c85e43`), `Decisions: None`, and `Open
+findings: None`. No measurement workload reran.
+
+Gates: baseline `make clean && make build && make test` exited 0 in 72.12 s;
+the post-edit run exited 0 in 73.85 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact, including `passed:
+leak audit (11 cases)`, PTY, install, plot, R1, R2, the 318-probe differential
+(`231 match, 83 diverge, 4 unavailable, 0 nondeterministic`), and documentation
+verification. Expected CI change is about 0 s; observed post-merge `main` CI
+for PR #67 was 343 s run / 334 s job (201 s setup, about 128 s build/test) for
+merge commit `2de9b9c8` (run `52532516929`) and 166 s run / 159 s job for
+ledger commit `ab9e68c7` (run `52532529289`). F19 remains open with 20 of 38
+helper names migrated and 18 remaining; F10 remains open with the read-only
+`STATE.md` pointer updated to the PR #64 through PR #67 rows, merge
+`2de9b9c854732d55a855a0bc980ed61c9723044d` (reviewed
+`90ca205dff9e76abcc2ab0743c88252f16c85e43`), sha256
+`1f792db06b6196a96d9cd391711c1c1549b21179ee5c62f8c0a1f35ff22eff58`,
+`Decisions: None`, and `Open findings: None`; F20 is unchanged.

@@ -540,3 +540,99 @@ def version_record_conditional(run_command_fn, argv: list[str]) -> dict:
     if result.get("error"):
         record["error"] = result["error"]
     return record
+
+
+def read_cpu_model() -> str | None:
+    try:
+        text = Path("/proc/cpuinfo").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    for line in text.splitlines():
+        if line.startswith("model name") and ":" in line:
+            return line.split(":", 1)[1].strip()
+    return None
+
+
+def read_cpu_frequency() -> dict | None:
+    scaling_path = Path("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq")
+    try:
+        raw = scaling_path.read_text(encoding="utf-8").strip()
+        khz = int(raw)
+        return {
+            "source": str(scaling_path),
+            "raw": raw,
+            "unit": "kHz",
+            "khz": khz,
+            "mhz": khz / 1000.0,
+        }
+    except (OSError, ValueError):
+        pass
+    try:
+        text = Path("/proc/cpuinfo").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    for line in text.splitlines():
+        if line.startswith("cpu MHz") and ":" in line:
+            raw = line.split(":", 1)[1].strip()
+            try:
+                mhz = float(raw)
+            except ValueError:
+                continue
+            return {
+                "source": "/proc/cpuinfo",
+                "raw": raw,
+                "unit": "MHz",
+                "mhz": mhz,
+                "khz": int(round(mhz * 1000.0)),
+            }
+    return None
+
+
+def read_total_memory() -> dict | None:
+    try:
+        lines = Path("/proc/meminfo").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        if line.startswith("MemTotal:"):
+            parts = line.split()
+            if len(parts) >= 2:
+                try:
+                    kib = int(parts[1])
+                except ValueError:
+                    return None
+                return {
+                    "source": "/proc/meminfo",
+                    "raw": line.strip(),
+                    "kib": kib,
+                    "bytes": kib * 1024,
+                }
+    return None
+
+
+def read_loadavg() -> dict | None:
+    try:
+        raw = Path("/proc/loadavg").read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    parts = raw.split()
+    record = {"raw": raw}
+    try:
+        record["load_1min"] = float(parts[0])
+        record["load_5min"] = float(parts[1])
+        record["load_15min"] = float(parts[2])
+    except (IndexError, ValueError):
+        return record
+    if len(parts) > 3 and "/" in parts[3]:
+        running, total = parts[3].split("/", 1)
+        try:
+            record["running_entities"] = int(running)
+            record["total_entities"] = int(total)
+        except ValueError:
+            pass
+    if len(parts) > 4:
+        try:
+            record["last_pid"] = int(parts[4])
+        except ValueError:
+            pass
+    return record
