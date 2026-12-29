@@ -247,7 +247,8 @@ the console output style as described under Options.
   than once` diagnostics. A missing value or repeated `--metrics` exits 2.
 
   Hardware counters are collected only for recorded direct-mode benchmark runs
-  on supported platforms: Linux x86_64/AArch64 and macOS x86_64/arm64. They are
+  on the supported platform: Linux x86_64/AArch64. The retained macOS platform
+  code is deferred and is not verified against a macOS reference. They are
   not collected for warmup runs, lifecycle commands, shell calibration, or
   shell-mode benchmarks. Before any guard, export, or calibration action,
   explicit counter selections are rejected with exit 1 when unavailable:

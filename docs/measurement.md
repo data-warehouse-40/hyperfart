@@ -563,12 +563,16 @@ check.
 `test/leak_audit.sh` runs 11 representative cases when `command -v valgrind`
 succeeds and is invoked from `make test`. The script checks 0 bytes in 0 blocks
 for definitely lost, indirectly lost, and possibly lost, no new descriptor,
-the expected exit code, and `ERROR SUMMARY: 0 errors`. On ubuntu-latest,
-`.github/workflows/ci.yml` installs valgrind with the compiler and python
-packages, so `make test` runs the 11-case gate on Linux CI. On macos-26,
-valgrind is absent; `make test` prints
-`skip: leak audit (valgrind not installed)` and still runs the platform-neutral
-tests. CI runs `50717706660` (push) and `50717712482` (pull_request) at commit
+the expected exit code, and `ERROR SUMMARY: 0 errors`. CI runs the Linux
+`ubuntu-latest` job, where `.github/workflows/ci.yml` installs
+`gfortran python3 valgrind`, so `make test` runs the 11-case gate and logs
+`passed: leak audit (11 cases)` with no `skip: leak audit` line. The
+`skip: leak audit (valgrind not installed)` path remains in
+`test/leak_audit.sh` for environments without valgrind, such as the former
+macOS CI job, and still runs the platform-neutral tests.
+
+Historical (two-platform CI) evidence: runs `50717706660` (push) and
+`50717712482` (pull_request) at commit
 `a4a26667f85973c01502e787f8cc57afd89a7f03` passed on both platforms. Ubuntu
 installed valgrind 1:3.26.0-0ubuntu1, printed
 `passed: leak audit (11 cases)`, and contained no `skip: leak audit` line;
@@ -1739,37 +1743,63 @@ below.
 The workflow keeps unfiltered `on: push:` and `on: pull_request:` triggers with
 no branch or path filters and no cancelling concurrency; its comment warns that
 filters, `paths-ignore`, or `cancel-in-progress` concurrency can suppress the
-merge-commit or ledger-commit push runs. After every merge, post-merge
-verification checks with `gh run view` and `gh run view --log` that the merge
-commit and ledger commit each received a green push run on `ubuntu-latest` and
-`macos-26`, with Ubuntu `passed: leak audit (11 cases)` and no skip line, macOS
-`skip: leak audit (valgrind not installed)`, the PTY progress marker, and the
-active report consistency line (318 probes at this writing; PR #37 runs before
-the PR #38 report refresh logged 316 probes); a merge is not complete until
-both runs pass. Workflow code cannot enforce this rule: repository code cannot
-force GitHub to create a push run if the platform suppresses it, and the
-merge-commit run starts before the ledger commit exists; no temporary-branch
-workaround is allowed. Fallback: record a platform incident and do not accept;
-a maintainer may rerun only if a run exists. The full PR #28 through PR #41
-evidence, the `e7b2ea1f` ledger macOS failure, and the architect acceptance
-recorded on 2026-12-21 are recorded in `docs/hyperfine-parity-plan.md` under
-CI verification and refresh policy. The accepted process rules are unfiltered
-`on: push:` and `on: pull_request:` triggers with no branch or path filters and
-no cancelling concurrency; post-merge verification of merge and ledger push
-runs on `ubuntu-latest` and `macos-26`; and manual pre-merge Linux x86_64
+merge-commit or ledger-commit push runs. The CI matrix is `os: [ubuntu-latest]`
+only: `macos-26` was removed and the macOS job is deferred (F3). After every
+merge, post-merge verification checks with `gh run view` and `gh run view
+--log` that the merge commit and ledger commit each received a green push run
+on `ubuntu-latest`, with `passed: leak audit (11 cases)` and no `skip: leak
+audit` line, the PTY progress marker, and the active report consistency line
+(318 probes at this writing; PR #37 runs before the PR #38 report refresh
+logged 316 probes); a merge is not complete until both runs pass. Workflow
+code cannot enforce this rule: repository code cannot force GitHub to create a
+push run if the platform suppresses it, and the merge-commit run starts before
+the ledger commit exists; no temporary-branch workaround is allowed. Fallback:
+record a platform incident and do not accept; a maintainer may rerun only if a
+run exists. The full PR #28 through PR #41 evidence, the `e7b2ea1f` ledger
+macOS failure, and the architect acceptance recorded on 2026-12-21 are
+historical records from the two-job matrix in `docs/hyperfine-parity-plan.md`
+under CI verification and refresh policy. The accepted process rules remain
+unfiltered `on: push:` and `on: pull_request:` triggers with no branch or path
+filters and no cancelling concurrency; post-merge verification of merge and
+ledger push runs on `ubuntu-latest` only; and manual pre-merge Linux x86_64
 differential refresh with two full runs and provenance flags. The limits stay
 recorded: workflow code cannot force GitHub to create push runs, the
 merge-commit run cannot verify the later ledger run, and refresh remains
 manual.
 
+CI matrix change and timing: `.github/workflows/ci.yml` removes `macos-26` from
+the matrix and the macOS compiler-install step and Darwin `sw_vers` branch,
+keeping the single `test (ubuntu-latest)` job with the Linux
+`gfortran python3 valgrind` install, `uname -a`, and `make clean && make build
+&& make test`. Measured Linux job durations from PR #42 push runs:
+`50938743131` for merge commit
+`bd1a9a5e412e782607fce55dc9eb96e994c437c2` reported `test (ubuntu-latest)`
+success in 125 s (`2026-12-22T00:49:36Z` to `00:51:41Z`), and `50938753681`
+for ledger commit `9fb4e8996e65bf5271514e9968ad5af9fd65a90d` reported
+`test (ubuntu-latest)` success in 126 s (`2026-12-22T00:49:40Z` to
+`00:51:46Z`); those runs still ran the macOS job (199 s and 193 s). The Ubuntu
+job duration range recorded for PR #37 through PR #41 is 106–131 s. Derived
+expectation: each push and pull_request run removes one `test (macos-26)` job
+of 193–199 s and keeps one `test (ubuntu-latest)` job at about 106–131 s with
+no added steps, so total job time per run drops by about 193–199 s (roughly
+60%) and run completion no longer waits on the macOS job or its zero-step
+cancellations. The Ubuntu job remains far below the 1,440 s 80% threshold of
+the 30-minute timeout. F3 restore condition: a macOS host with the pinned
+reference built (hyperfine 2.0.0, commit
+`c5161524980522320c7d3425e714cc0965a869a5`, Rust `1.99.1`) becomes available,
+and the macOS CI job's zero-step cancellations and timing failures observed on
+PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
+matrix and run the differential probes.
+
 ### Recorded main CI evidence for PR #37 through PR #41
 
-All successful merge and ledger jobs report runner group `GitHub Actions`;
-Ubuntu logs show `passed: leak audit (11 cases)` with no `skip: leak audit`
-line, macOS logs show `skip: leak audit (valgrind not installed)`, and both
-platforms log `ok: pty progress rendering, phases, widths, and visibility` and
-`ok: differential report consistency` (316 probes for PR #37; 318 probes for
-PR #38 through PR #41).
+Historical evidence recorded while the CI matrix ran `ubuntu-latest` and
+`macos-26`. All successful merge and ledger jobs report runner group
+`GitHub Actions`; Ubuntu logs show `passed: leak audit (11 cases)` with no
+`skip: leak audit` line, macOS logs show `skip: leak audit (valgrind not
+installed)`, and both platforms log `ok: pty progress rendering, phases,
+widths, and visibility` and `ok: differential report consistency` (316 probes
+for PR #37; 318 probes for PR #38 through PR #41).
 
 | PR / commit | Run | Attempt | Job | Conclusion | Duration | Observed UTC | Runner |
 | --- | ---: | ---: | --- | --- | ---: | --- | --- |
@@ -2824,3 +2854,92 @@ Expected CI time change is approximately 0 s because the change is
 documentation and one new `bench/` artifact only. `STATE.md` was not edited;
 F10 remains open with the current pending ledger entries recorded in
 `docs/hyperfine-parity-plan.md`.
+
+## Increment record: increment 1 phase 1 Linux-first scope and CI policy
+
+This increment ran on branch `increment-1-linux-ci-policy` from `main` at
+`9fb4e8996e65bf5271514e9968ad5af9fd65a90d`. Changed files:
+`.github/workflows/ci.yml`, `README.md`, `docs/usage.md`,
+`docs/FINDINGS.md`, `docs/hyperfine-parity-plan.md`, and
+`docs/measurement.md`. `STATE.md`, `bench/**`, `src/**`, `test/**`,
+`Makefile`, `docs/compatibility.md`, and `docs/output.md` are unchanged.
+`src/os_darwin.f90` remains in the tree and is referenced by the `Makefile`.
+
+Workflow change: the matrix is `os: [ubuntu-latest]` only. The macOS
+compiler-install step and the Darwin `sw_vers` branch were removed. The
+workflow keeps unfiltered `on: push:` and `on: pull_request:`, no concurrency
+block, `timeout-minutes: 30`, the Linux `gfortran python3 valgrind` install,
+`uname -a`, and `make clean && make build && make test`. Scope text: `README.md`
+states that Linux with glibc on x86-64 or AArch64 is the supported platform and
+that retained macOS support code is deferred, not supported, not built in CI,
+and not verified; `docs/usage.md` states the same for hardware-counter
+collection; `docs/FINDINGS.md` records F3 as Deferred with owner, reproducer,
+trigger, closure criterion, and restore condition.
+
+Measured Linux-only job durations and source runs: PR #42 push run
+`50938743131` for merge commit
+`bd1a9a5e412e782607fce55dc9eb96e994c437c2` recorded `test (ubuntu-latest)`
+success in 125 s (`2026-12-22T00:49:36Z` to `00:51:41Z`) and `test (macos-26)`
+success in 199 s (`01:15:24Z` to `01:18:43Z`); PR #42 ledger push run
+`50938753681` for commit `9fb4e8996e65bf5271514e9968ad5af9fd65a90d` recorded
+`test (ubuntu-latest)` success in 126 s (`00:49:40Z` to `00:51:46Z`) and
+`test (macos-26)` success in 193 s (`01:15:24Z` to `01:18:37Z`). Historical
+Ubuntu job durations for PR #37 through PR #41 range from 106 s to 131 s.
+Expected CI time change (derived from those measurements): each push and
+pull_request run loses one `test (macos-26)` job of 193–199 s and keeps the
+single `test (ubuntu-latest)` job at about 106–131 s with no added steps, so
+total job time per run drops by about 193–199 s (roughly 60%) and run
+completion no longer waits on the macOS job or its zero-step cancellations. The
+Ubuntu job remains far below the 1,440 s 80% threshold of the 30-minute
+timeout. F3 restore condition: a macOS host with the pinned reference built
+(hyperfine 2.0.0, commit `c5161524980522320c7d3425e714cc0965a869a5`, Rust
+`1.99.1`) becomes available, and the macOS CI job's zero-step cancellations and
+timing failures observed on PRs #35, #37–#39, and #42 are resolved; then
+restore `macos-26` to the CI matrix and run the differential probes.
+
+Gates on the branch: `make clean && make build && make test` exited 0 in 70 s
+with 0 log lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`; the log contained
+`passed: leak audit (11 cases)` with no `skip: leak audit` line,
+`ok: pty progress rendering, phases, widths, and visibility`, and
+`ok: differential report consistency: 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic)`. `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 and reported 7 files, 73 links, 56 anchors; 27 help
+options, 30 documented options, 3 documented exceptions; and 318 probes (231
+match, 83 diverge, 4 unavailable, 0 nondeterministic). `python3
+test/test_probe_definitions.py` exited 0 and logged
+`ok: automatic-unit report probes use stable sleep workloads`. Unchanged
+artifact hashes: `bench/differential-linux-x86_64.json`
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`,
+`bench/baseline-final-tree-linux-x86_64.json`
+`3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`, and
+`STATE.md` `083505c99d9d75d47f6384659fb5b741e59c0b70aa5b6aa7de0e7b92a57e9e75`.
+
+Local branch cleanup: before deletion `git branch --merged main` listed
+`feature/macos-support` and `main`; `git branch --list | wc -l` reported 40
+(39 baseline branches plus this increment branch), and the remote-tracking
+count was 39. `feature/macos-support` at
+`e14103e85d10f5390e13e72a29c291db170343f7` was deleted with `git branch -d`.
+After deletion `git branch --merged main` prints only `main`,
+`git branch --list | wc -l` reports 39 (main plus 38 branches not
+ancestry-contained in `main`), and the remote-tracking count remains 39.
+Remote branches were not touched. Kept branches, all because not
+ancestry-contained in `main`: `adopt/optimized-production-build`,
+`audit/hyperfine-reference`, `code-overhaul-2-markup-integers`,
+`docs/user-docs-overhaul`, `experiment/build-variants-linux-x86_64`,
+`feat/increment-1-child-io`, `feat/increment-2-run-bounds`,
+`feat/increment-3a-cli-parity`, `feat/increment-3b-exports`,
+`feat/increment-4-hardware-counters`, `feat/increment-5-report-style`,
+`fix/debug-notation-probe-stability`, `fix/leak-resource-audit`,
+`fix/optimized-build-warnings`, `harden-timing-tests`,
+`increment-1-linux-ci-policy`, `increment-1-reference-baseline`,
+`increment-2-progress-parity`, `increment-3-findings-decisions`,
+`increment-4-format-shortest-decimal`, `increment-5-report-startup`,
+`increment-6-final-verification`, `increment-8-progress`,
+`increment-9-ci-policy`, `measurement-baseline-linux-x86_64`,
+`measure/shell-cpu-separation`, `measure/tool-overhead-linux-x86_64`,
+`perf/bulk-c-string`, `perf/export-numeric-formatting`,
+`perf/lazy-iteration-format`, `perf/statistics-followups`,
+`refactor/benchmark-loop`, `refactor/metric-formatting-cleanup`,
+`refactor/phase2a-posix-bindings`, `refactor/phase2b-parse-cli`,
+`refactor/phase2c-render-report`, `verification/pre-overhaul-baseline`, and
+`verify/ci-cleanup`.
