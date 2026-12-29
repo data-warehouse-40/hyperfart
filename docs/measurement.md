@@ -315,9 +315,11 @@ memory means 4,350,771.2 B to 4,370,022.4 B; reference wall means ranged
 Historical increment 2a record: the artifact hash, candidate hash, and tables
 below record the increment 2a run at `e5c0ab0`. The current-tree artifact is
 `bench/scoreboard-linux-x86_64.json` (sha256
-`416f03d9c5f7b59491ce13eb7008d176a98d73d4630999db5dea256b4fac0edf`,
-2,407,159 bytes) from the increment 3b refresh; its host, provenance, and
-before/after tables are in
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`,
+2,408,060 bytes) from the increment 7 refresh; its host, provenance, and
+ten-workload rows are in
+[Debug-report iteration-environment skip and artifact refresh](#debug-report-iteration-environment-skip-and-artifact-refresh).
+Historical increment 3b rows are in
 [Decimal formatting redesign and scoreboard refresh](#decimal-formatting-redesign-and-scoreboard-refresh).
 
 This section records the increment 2a scoreboard on branch
@@ -519,9 +521,21 @@ shared host. Raw calibration samples are in the artifact under
 
 ## Accuracy suite
 
+Historical increment 2b record: the artifact hash, candidate hash, host, and
+tables in this section record the increment 2b accuracy run at `4af7c78`. The
+current-tree artifact is `bench/accuracy-linux-x86_64.json` (sha256
+`79d1c71d102566ef7b06fc79245db59a38b61bcefc5cfba6eeeb0231ea0905e8`,
+759,481 bytes) from the increment 7 refresh with candidate `bin/hyperfart`
+394,320 bytes sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d` and
+scoreboard sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`; its
+provenance, corrected host-baseline check, and Phase 3 input are in
+[Debug-report iteration-environment skip and artifact refresh](#debug-report-iteration-environment-skip-and-artifact-refresh).
+
 This section records the increment 2b accuracy suite on branch
 `increment-2b-accuracy` from `main` at
-`4af7c782d02b3564cd2cfc5566b21ee0886e3b66`. The artifact is
+`4af7c782d02b3564cd2cfc5566b21ee0886e3b66`. The increment 2b artifact is
 `bench/accuracy-linux-x86_64.json` (sha256
 `d39f6aeb108d7d1b2b8597d1d3e080a5f94670546629cad8032565cd7db79d09`,
 758,875 bytes), produced by `python3 bench/accuracy-linux-x86_64.py --output
@@ -564,22 +578,18 @@ checks as passed.
 
 ### Host baseline status
 
-Increment 2a already satisfies the Phase 2 host baseline refresh with
+Historical increment 2b pointer: the increment 2b artifact recorded
 `bench/scoreboard-linux-x86_64.json` (sha256
-`3b4269ba086244b362529ee979362ec323f0ff4032a7d17756fe184825a5c596`). That
-artifact records host kernel, OS, libc, CPU, memory, `perf_event_paranoid`,
-load average before and after the run and per workload, toolchain versions,
-candidate provenance, and reference provenance with pin, clean checkout, size,
-sha256, stripped state, and version. The recorded scoreboard fields were
-measured on a tree whose source, build files, tests, and binary hash are
-unchanged at `4af7c782d02b3564cd2cfc5566b21ee0886e3b66`;
-`git diff --name-only e5c0ab0fd938ed29eae04ae0e5237370f3cfa6a0..HEAD -- src
-test Makefile .github` is empty and `bin/hyperfart` remains 390,192 bytes with
-sha256 `66b3a36a...`. No new baseline artifact was produced, and
-`bench/baseline-linux-x86_64.py` outputs and existing baseline artifacts are
-unchanged. The pointer is recorded in `host_baseline_status` in the accuracy
-artifact and in
-[Precision and host imprint scoreboard](#precision-and-host-imprint-scoreboard).
+`3b4269ba086244b362529ee979362ec323f0ff4032a7d17756fe184825a5c596`) and an
+empty `git diff` against the increment 2a base. That commit-interval assertion
+was obsolete after later source and scoreboard changes. The increment 7 refresh
+replaces it with the current-state check recorded in
+[Debug-report iteration-environment skip and artifact refresh](#debug-report-iteration-environment-skip-and-artifact-refresh);
+the current `host_baseline_status` records `artifact_sha256_matches: true`,
+`satisfies_phase_2_host_baseline_refresh: true`, all six checks true, and
+`current_head_commit` `f13739202ea78f8cbc43e2c61ec0a763403057d7` at run time.
+No new baseline artifact was produced, and `bench/baseline-linux-x86_64.py`
+outputs and existing baseline artifacts are unchanged.
 
 ### True-value definitions and validity conditions
 
@@ -809,11 +819,16 @@ that cross-check and the exact limitation is recorded in the artifact.
   counts and metric fields; a schema mismatch or failed invocation is recorded
   as a failure rather than substituted.
 
-### Phase 3 input and F12
+### Historical increment 2b Phase 3 input and F12
 
-The accuracy artifact records `phase3_input` from
-`bench/scoreboard-linux-x86_64.json` (sha256
-`3b4269ba086244b362529ee979362ec323f0ff4032a7d17756fe184825a5c596`). On
+Historical increment 2b input: the increment 2b accuracy artifact recorded
+`phase3_input` from the increment 2a scoreboard `bench/scoreboard-linux-x86_64.json`
+(sha256 `3b4269ba086244b362529ee979362ec323f0ff4032a7d17756fe184825a5c596`).
+The increment 7 refreshed accuracy artifact records `phase3_input` from the
+refreshed scoreboard sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`; F12 remains
+closed because the refreshed `export_json` and `export_csv` candidate parent
+instructions and wall remain below the reference means. On
 `export_json`, candidate parent instructions mean is 3,238,631.7 versus
 reference 763,553.0 (+2,475,078.7, ratio 4.24), candidate parent task-clock is
 0.000719883 s versus 0.000558389 s (+0.000161494 s), candidate wall mean is
@@ -4601,3 +4616,358 @@ instrument limit; no candidate-above-reference RSS gap was recorded in F12's
 refreshed scoreboard. Temporary debug builds, callgrind outputs, perf samples,
 and differential reports are removed after measurement; only the structured
 diagnosis artifact is committed.
+
+## Debug-report iteration-environment skip and artifact refresh
+
+This increment runs on branch `increment-7-debug-report-skip-iteration` from
+`main` at `f13739202ea78f8cbc43e2c61ec0a763403057d7`. The changed files are
+`src/main.f90`, `test/test_iteration.py`,
+`bench/scoreboard-linux-x86_64.py`, refreshed
+`bench/scoreboard-linux-x86_64.json`, `bench/accuracy-linux-x86_64.py`,
+refreshed `bench/accuracy-linux-x86_64.json`, `docs/measurement.md`,
+`docs/FINDINGS.md`, and `docs/hyperfine-parity-plan.md`. `STATE.md`,
+`bench/differential-linux-x86_64.json` (sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`),
+`test/differential_hyperfine.py` (sha256
+`992eabaf67adb34502eabbf02592032191b53ae8768b7236b26cd68b9c49aaa6`), the
+reference pin, `Makefile`, `.github/`, and all frozen historical artifacts are
+unchanged. The F13 diagnosis artifact remains 46,023 bytes, sha256
+`6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`.
+
+### Hypothesis, source change, and falsifier
+
+Hypothesis: in debug mode every setup, prepare, benchmark, conclude, and
+cleanup command runs through `run_mock_command` and spawns no child, so the
+per-iteration `HYPERFINE_ITERATION` environment updates observed by F13
+(285,855 callgrind Ir, 21.76%, 50 `set_process_environment` calls) are
+unobservable; gating them off in debug mode reduces `debug_report` parent
+instructions to at or below the reference mean while leaving output bytes and
+non-debug behavior unchanged. Reference evidence: the pinned reference
+`MockExecutor::run_command_and_measure` in
+`/tmp/hf-ref-impl/src/benchmark/executor.rs:352` takes `_iteration:
+BenchmarkIteration` and does not set or read the process environment. Source
+evidence: `src/main.f90` debug branches in `prepare_command_run`,
+`run_warmup_phase`, `measure_initial_run`, `collect_run_samples`, and
+`finish_command_cycle` call `run_mock_command` and skip every `prepare_child`
+and `run_prepared_command` call; no debug path reads `HYPERFINE_ITERATION`
+after the skipped updates.
+
+`src/main.f90` now gates the `set_iteration` calls in `run_warmup_phase`,
+`measure_initial_run`, and the `collect_run_samples` benchmark loop on
+`.not. cmd_opts%debug_mode`. The top-level `get_process_environment` save in
+`prepare_command_run` and `restore_iteration` call in `collect_run_samples` are
+also gated on `.not. cmd_opts%debug_mode`, with `saved_iteration_out = ''` and
+`iteration_present_out = .false.` in debug mode, because no debug path reads
+or restores the variable. Non-debug iteration values, warmup prefixes, save
+and restore behavior, lifecycle behavior, and `src/posix.f90` are unchanged.
+`test/test_iteration.py` adds exact byte assertions for
+`--debug-mode --warmup 0 --runs 50 --style full 'sleep 0.001'` (463 bytes,
+sha256 `19dbea86f4eb4d18969ae34eb4cd782f682063b3304abb31265c8d5a9d7f1816`),
+the invalid `badcmd` debug error (exit 1, empty stdout, exact stderr), and a
+debug lifecycle case with parent `HYPERFINE_ITERATION=parent-sentinel` (462
+bytes, sha256 `13f24afce452d147885a96b90c3653e6e027ad59c92b1065afc0ecd7fa5c472d`,
+exit 0).
+
+Falsifier: the optimization claim is refuted if the refreshed scoreboard
+`debug_report` candidate parent instruction mean is not at or below the
+reference mean under the recorded conditions, if callgrind does not show the
+`set_iteration` and `set_process_environment` removal, or if output bytes,
+differential statuses, or the leak audit change. All three checks passed.
+
+### Host, toolchain, builds, and environment policy
+
+Host: Solus 4.9 Serenity with `Linux 7.3.8-378.current x86_64 GNU/Linux`,
+AMD Ryzen 9 9950X3D 16-Core Processor, 32 logical CPUs, `MemTotal`
+195,455,324 kB, glibc 2.44, and `perf_event_paranoid = 2`. Toolchain: GNU
+Fortran and GCC 15.2.1 20260604, GNU Make 4.4.1, Python 3.14.11, GNU strip
+2.47.0, valgrind and callgrind_annotate 3.28.1, and perf 7.3.11. Callgrind and
+perf removed `LC_ALL` when present, set `LC_NUMERIC=C`, kept other environment
+variables inherited, ran from the repository root, and sent stdout to
+`/dev/null`; the host was shared and unpinned. Callgrind load average was
+`0.88 0.79 0.74 4/4620 4062` before and `0.88 0.79 0.74 1/4619 4147` after.
+Perf load average was `0.92 0.80 0.75 1/4623 4210` before and
+`1.25 0.87 0.77 1/4622 4414` after.
+
+Production baseline `make clean && make build` took 3.49 s with 0 warning or
+error lines and produced `bin/hyperfart` 394,320 bytes, sha256
+`b3fea464ee77f806f8a7325a7a8891cd126c714369167872253f9307d551a72a`. Candidate
+production `make clean && make build` took 3.52 s with 0 warning or error lines
+and produced 394,320 bytes, sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`. The
+recorded no-strip debug build flags were
+`FFLAGS='-std=f2023 -Wall -Wextra -I src -g -Os'`, `CFLAGS='-g -Os'`, and
+`PRODUCTION_LDFLAGS=`; the baseline debug build took 3.97 s with 0 warning or
+error lines at `/tmp/hf-inc7-baseline-debug/bin/hyperfart`, 694,792 bytes,
+sha256 `beb3a077bad2b0e39d52337d37371bb37e6fa6f101440642ab8a9219fda4efd9`;
+the candidate debug build took 4.07 s with 0 warning or error lines at
+`/tmp/hf-inc7-candidate-debug/bin/hyperfart`, 695,184 bytes, sha256
+`23ca725ca69540d320fc2b97aab456fa26e3ba8806374d54f7f1276ddcd1e967`. Debug
+binary hashes include the build path in DWARF data. The reference binary is
+`/tmp/hf-ref-impl/target/release/hyperfine`, 1,390,536 bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`.
+
+### Callgrind before and after
+
+Three repeats per workload and debug build produced identical totals within
+each tool and workload, so sample SD is 0 Ir for all four rows. Commands were
+`env -u LC_ALL LC_NUMERIC=C valgrind --tool=callgrind
+--callgrind-out-file=<out> <debug-binary> --debug-mode --warmup 0 --runs 50
+--style <full|none> 'sleep 0.001'` and `callgrind_annotate --inclusive=yes
+--auto=no --threshold=100 --tree=both <out>`.
+
+| Tool and workload | Repeats (Ir) | Total Ir | Change vs baseline |
+| --- | --- | ---: | ---: |
+| baseline `debug_report` | 1,315,758; 1,315,758; 1,315,758 | 1,315,758 | 0 |
+| candidate `debug_report` | 1,021,565; 1,021,565; 1,021,565 | 1,021,565 | -294,193 (-22.36%) |
+| baseline `--style none` | 1,102,074; 1,102,074; 1,102,074 | 1,102,074 | 0 |
+| candidate `--style none` | 807,554; 807,554; 807,554 | 807,554 | -294,520 (-26.73%) |
+
+Inclusive Ir and calls for the recorded targets:
+
+| Function | baseline `debug_report` | candidate `debug_report` | baseline `--style none` | candidate `--style none` |
+| --- | ---: | ---: | ---: | ---: |
+| `set_iteration` | 288,227 (50) | 0 (0) | 288,227 (50) | 0 (0) |
+| `set_process_environment` | 277,260 (50) | 0 (0) | 277,260 (50) | 0 (0) |
+| `collect_run_samples` | 542,201 (1) | 255,664 (1) | 542,201 (1) | 255,664 (1) |
+| `run_mock_command` | 229,721 (50) | 229,423 (50) | 229,721 (50) | 229,423 (50) |
+| `parse_mock_sleep` | 226,171 (50) | 225,873 (50) | 226,171 (50) | 225,873 (50) |
+| `parse_float_value` | 203,071 (50) | 202,773 (50) | 203,071 (50) | 202,773 (50) |
+| `median` | 84,238 (11) | 84,238 (11) | 84,393 (11) | 84,393 (11) |
+| `count_outliers` | 44,450 (5) | 44,450 (5) | 44,450 (5) | 44,450 (5) |
+| `assemble_command_result` | 105,805 (1) | 105,986 (1) | 105,805 (1) | 105,986 (1) |
+| `render_report` | 190,259 (1) | 190,586 (1) | 0 (0) | 0 (0) |
+| `render_report_table` | 73,594 (1) | 73,744 (1) | 0 (0) | 0 (0) |
+| `append_retained_report` | 34,032 (1) | 34,120 (1) | 0 (0) | 0 (0) |
+| `write_report_text` | 20,487 (1) | 20,487 (1) | 0 (0) | 0 (0) |
+| `format_metric_value` | 66,763 (8) | 66,832 (8) | 0 (0) | 0 (0) |
+| `_dl_start` | 328,184 (1) | 328,170 (1) | 328,184 (1) | 328,170 (1) |
+| `MAIN__` | 958,182 (1) | 664,003 (1) | 744,498 (1) | 449,992 (1) |
+
+`set_iteration` and `set_process_environment` drop from 50 calls to 0 on both
+workloads. The measured debug_report reduction of 294,193 Ir exceeds F13's
+285,855 Ir set_iteration attribution by 8,338 Ir, from removing the
+`get_process_environment` save, the `unset_process_environment` restore
+(4,905 Ir in F13), and small code-layout changes. Remaining debug_report
+attribution is `_dl_start` 328,170 Ir (32.12%), `MAIN__` 664,003 (65.00%),
+`collect_run_samples` 255,664 (25.03%), `run_mock_command` 229,423 (22.45%),
+`parse_mock_sleep` 225,873 (22.11%), `parse_float_value` 202,773 (19.85%),
+`render_report` 190,586 (18.66%), `assemble_command_result` 105,986 (10.37%),
+`median` 84,238 (8.25%), `count_outliers` 44,450 (4.35%), and
+`render_report_table` 73,744 (7.22%). The full-vs-none delta is 214,011 Ir
+(20.95%) after the change, versus 213,684 Ir (16.24%) before.
+
+### Native perf before and after
+
+Commands were `env -u LC_ALL LC_NUMERIC=C perf stat --no-inherit -x,
+-e task-clock:u,cycles:u,instructions:u -- <binary> --debug-mode --warmup 0
+--runs 50 --style <full|none> 'sleep 0.001'`, with stdout to `/dev/null`.
+Twelve alternating pairs were run for baseline versus candidate and twelve
+fresh alternating pairs for candidate versus reference per workload; even pairs
+ran the first listed binary first and odd pairs reversed the order. Values are
+mean ± sample SD [median; min, max] over 12 samples per binary. Task-clock is
+shown in milliseconds; perf emitted msec.
+
+| Workload | Binary | Task-clock ms | Cycles | Instructions |
+| --- | --- | ---: | ---: | ---: |
+| `debug_report` | baseline | 0.503 ± 0.067 [0.480; 0.450, 0.650] | 1,007,475.2 ± 78,147.7 [997,098.5; 883,345, 1,213,234] | 1,241,502.75 ± 1.48 [1,241,502; 1,241,501, 1,241,505] |
+| `debug_report` | candidate | 0.472 ± 0.052 [0.450; 0.430, 0.610] | 863,675.8 ± 80,133.8 [887,327.5; 761,686, 980,282] | 964,047.42 ± 8.75 [964,045; 964,044, 964,075] |
+| `debug_report` | candidate (reference pair) | 0.475 ± 0.043 [0.470; 0.420, 0.550] | 885,315.9 ± 84,315.4 [889,511; 757,693, 981,250] | 964,044.92 ± 0.79 [964,045; 964,044, 964,046] |
+| `debug_report` | reference | 0.544 ± 0.040 [0.530; 0.500, 0.620] | 970,145.1 ± 100,060.4 [997,465; 817,529, 1,111,373] | 993,182.33 ± 332.98 [993,161.5; 992,661, 993,649] |
+| `debug_report` `--style none` | baseline | 0.445 ± 0.028 [0.445; 0.420, 0.510] | 792,674.7 ± 59,170.0 [787,385.5; 724,239, 939,853] | 1,048,040.50 ± 0.90 [1,048,041; 1,048,039, 1,048,042] |
+| `debug_report` `--style none` | candidate | 0.463 ± 0.042 [0.465; 0.400, 0.520] | 672,770.5 ± 107,674.5 [625,167.5; 588,953, 947,929] | 770,294.67 ± 1.37 [770,294; 770,293, 770,297] |
+| `debug_report` `--style none` | candidate (reference pair) | 0.454 ± 0.060 [0.445; 0.380, 0.540] | 688,334.7 ± 78,151.2 [692,968; 579,923, 799,011] | 770,294.33 ± 1.44 [770,294.5; 770,292, 770,297] |
+| `debug_report` `--style none` | reference | 0.424 ± 0.041 [0.410; 0.380, 0.520] | 623,137.5 ± 60,254.7 [628,112.5; 534,287, 722,391] | 560,054.75 ± 310.28 [559,965; 559,661, 560,632] |
+
+Candidate `debug_report` parent instructions changed from 1,241,502.75 ± 1.48
+to 964,047.42 ± 8.75, a change of -277,455.33 (-22.35%). Candidate is
+29,134.92 instructions (-2.93%) below the fresh reference mean 993,182.33
+± 332.98 and 28,874.0 below the refreshed scoreboard reference mean 992,921.4.
+Candidate `--style none` instructions changed from 1,048,040.50 ± 0.90 to
+770,294.67 ± 1.37 (-277,745.83, -26.50%), still 210,239.9 above the reference
+control mean 560,054.75. The candidate full-vs-none instruction delta is
+193,752.75 (20.10% of candidate exact) versus reference 433,127.58 (43.61%).
+Task-clock sample dispersion is large on the shared host; the candidate mean
+is below the fresh reference mean on the full workload and within sample SD on
+the control, so task-clock is not used as the closure signal.
+
+### Output parity, gates, and differential runs
+
+Output parity between baseline `b3fea464...` and candidate `ce7b966c...`
+compared exit status, stdout, and stderr bytes for `debug_report`, `report1`,
+`report2`, `--version`, `--help`, debug `--metrics all`, invalid
+`badcmd` and `sleep nope` debug commands, and debug lifecycle commands with
+parent `HYPERFINE_ITERATION=parent-sentinel` and with `--metrics all`; all ten
+fixtures matched. Deterministic five-export files matched: CSV 346 bytes,
+Markdown 111, AsciiDoc 111, and org-mode 111 were byte-identical; JSON was
+equal after normalizing only top-level `start_time`. Baseline and candidate
+debug report bytes are 463 bytes sha256
+`19dbea86f4eb4d18969ae34eb4cd782f682063b3304abb31265c8d5a9d7f1816`; lifecycle
+report bytes are 462 bytes sha256
+`13f24afce452d147885a96b90c3653e6e027ad59c92b1065afc0ecd7fa5c472d`.
+
+`make clean && make build && make test` after the source and test change exited
+0 in 67.75 s with 0 lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`,
+`passed: leak audit (11 cases)` with no skip line, `ok: pty progress rendering,
+phases, widths, and visibility`, and `ok: differential report consistency: 318
+probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic)`. Existing
+iteration and lifecycle integration cases passed on the candidate. Two full
+differential runs used the recorded reference provenance flags into
+`/tmp/hf-inc7-diff-run1.json` and `/tmp/hf-inc7-diff-run2.json`:
+
+```sh
+python3 test/differential_hyperfine.py \
+  --reference /tmp/hf-ref-impl/target/release/hyperfine \
+  --candidate ./bin/hyperfart \
+  --report /tmp/hf-inc7-diff-run1.json \
+  --reference-commit c5161524980522320c7d3425e714cc0965a869a5 \
+  --reference-build-command "cargo +1.99.1 build --release --locked" \
+  --reference-toolchain "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
+```
+
+Run 1 exited 0 in 66.83 s (931,592 bytes, sha256
+`d4945030b6c4254b078bcb8c3c87aaed3c948a92635aa7a79bc14c11eb64cfb8`); run 2
+exited 0 in 66.71 s (930,600 bytes, sha256
+`44d4b4b2c532ac33d808e864640f4173346417da79ab170e2068990d520e81b4`). Both
+recorded 318 probes (231 match, 83 diverge, 4 unavailable, 0
+nondeterministic) with 0 per-probe differences against
+`bench/differential-linux-x86_64.json` on `status`, `effect`,
+`effect_numeric_formats`, and `repeat_consistent`; the temporary reports were
+removed after comparison. The committed report sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c` and probe
+definitions sha256
+`992eabaf67adb34502eabbf02592032191b53ae8768b7236b26cd68b9c49aaa6` are
+unchanged.
+
+### Refreshed scoreboard
+
+`bench/scoreboard-linux-x86_64.py` updated only `CANDIDATE_SHA256` to
+`ce7b966c...` and `CANDIDATE_SIZE_BYTES` to 394,320; `WORKLOADS` remains ten.
+`python3 bench/scoreboard-linux-x86_64.py --output
+bench/scoreboard-linux-x86_64.json` exited 0 in 97.28 s (bound 900 s) with
+`failures: []`, `aborted: false`,
+`temporary_directory_removed: true`, `exit_status: 0`, ten workloads, and all
+provenance checks true (`all_checks_passed: true`; candidate size, sha256, and
+version; reference size, sha256, version, source commit, clean checkout, and
+stripped state). The artifact is 2,408,060 bytes, sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`. Host load
+average was `1.25 1.07 0.88 2/4621 66515` before and `1.01 1.01 0.88 2/4619
+75524` after, captured 2026-12-29T07:57:16Z.
+
+| Workload | Tool | Wall mean (sd) s | Wall median s | Parent task-clock mean (sd) s | Parent instructions mean (sd) | GNU time RSS mean (sd) B |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `direct_true_r20` | candidate | 0.004106868 (0.000308739) | 0.004006135 | 0.001091408 (0.000221307) | 1,385,732.1 (35,943.7) | 3,196,518.4 (65,740.5) |
+| `direct_true_r20` | reference | 0.004328683 (0.000302958) | 0.004244705 | 0.001507179 (0.000300518) | 4,923,036.6 (9,688.9) | 3,595,468.8 (49,295.9) |
+| `direct_sleep005_r10` | candidate | 0.557020574 (0.000765700) | 0.557088986 | 0.001520495 (0.000197941) | 1,022,641.1 (26,947.1) | 4,372,480.0 (2,158.8) |
+| `direct_sleep005_r10` | reference | 0.558943718 (0.001835522) | 0.559291742 | 0.002110744 (0.000435319) | 3,085,638.8 (10,068.4) | 4,373,299.2 (1,978.6) |
+| `shell_sleep005_r10` | candidate | 0.592027737 (0.001227221) | 0.591897245 | 0.002167798 (0.000438083) | 2,468,295.1 (63,305.4) | 5,804,032.0 (10,033.1) |
+| `shell_sleep005_r10` | reference | 0.592537068 (0.001574707) | 0.592531742 | 0.003822447 (0.000569350) | 13,454,614.0 (25,066.4) | 5,804,441.6 (7,589.6) |
+| `parameter_scan_r2` | candidate | 0.062249921 (0.000157425) | 0.062227356 | 0.000733265 (0.000083606) | 1,001,793.2 (12,962.5) | 4,371,251.2 (1,727.0) |
+| `parameter_scan_r2` | reference | 0.062401066 (0.000180453) | 0.062430705 | 0.000909861 (0.000135208) | 1,772,840.7 (6,701.7) | 4,371,251.2 (1,727.0) |
+| `export_json` | candidate | 0.000687572 (0.000011129) | 0.000686121 | 0.000531554 (0.000067714) | 678,110.3 (10,167.1) | 3,126,476.8 (98,532.2) |
+| `export_json` | reference | 0.000742917 (0.000033836) | 0.000732262 | 0.000526983 (0.000050279) | 763,000.6 (2,939.1) | 3,594,240.0 (39,204.3) |
+| `export_csv` | candidate | 0.000692273 (0.000032626) | 0.000688317 | 0.000481276 (0.000059014) | 540,511.8 (7,067.5) | 2,990,489.6 (101,650.0) |
+| `export_csv` | reference | 0.000738251 (0.000027149) | 0.000733392 | 0.000524975 (0.000032228) | 725,585.9 (2,307.0) | 3,608,985.6 (44,302.9) |
+| `export_markdown` | candidate | 0.000681002 (0.000014098) | 0.000682657 | 0.000463634 (0.000035370) | 504,332.6 (6,264.0) | 3,239,116.8 (104,798.6) |
+| `export_markdown` | reference | 0.000717223 (0.000026706) | 0.000715597 | 0.000510118 (0.000038984) | 702,727.3 (2,077.4) | 3,597,107.2 (44,149.1) |
+| `export_asciidoc` | candidate | 0.000688646 (0.000016041) | 0.000685176 | 0.000523419 (0.000076268) | 504,859.6 (6,667.4) | 3,237,888.0 (70,767.2) |
+| `export_asciidoc` | reference | 0.000742042 (0.000018819) | 0.000738511 | 0.000570716 (0.000038163) | 701,094.3 (2,936.8) | 3,606,118.4 (26,134.6) |
+| `export_orgmode` | candidate | 0.000683012 (0.000044407) | 0.000670662 | 0.000509691 (0.000067901) | 510,127.2 (5,457.8) | 3,248,128.0 (96,079.1) |
+| `export_orgmode` | reference | 0.000738217 (0.000040984) | 0.000743211 | 0.000520021 (0.000063390) | 704,029.3 (2,524.7) | 3,599,155.2 (55,730.0) |
+| `debug_report` | candidate | 0.000448802 (0.000042517) | 0.000431838 | 0.000493053 (0.000059751) | 964,370.8 (13.1) | 3,264,102.4 (94,404.7) |
+| `debug_report` | reference | 0.000538335 (0.000032293) | 0.000523257 | 0.000592758 (0.000062244) | 992,921.4 (336.0) | 3,326,771.2 (49,710.1) |
+
+On `debug_report`, candidate parent instructions changed from 1,244,586.3
+(SD 8.0) to 964,370.8 (SD 13.1), a change of -280,215.5 (-22.51%); the
+refreshed reference mean is 992,921.4 (SD 336.0), so the candidate is 28,550.6
+instructions (-2.87%) below reference. Candidate wall fell from 0.000472253 s
+(SD 0.000045365) to 0.000448802 s (SD 0.000042517), below refreshed reference
+0.000538335 s (SD 0.000032293); candidate task-clock is 0.000493053 s (SD
+0.000059751) versus reference 0.000592758 s (SD 0.000062244), and candidate
+GNU-time RSS is 3,264,102.4 B versus reference 3,326,771.2 B. `export_json`
+candidate parent instructions are 678,110.3 (SD 10,167.1) versus reference
+763,000.6 (SD 2,939.1), and wall 0.000687572 s versus 0.000742917 s;
+`export_csv` candidate instructions are 540,511.8 (SD 7,067.5) versus
+reference 725,585.9 (SD 2,307.0), and wall 0.000692273 s versus 0.000738251 s.
+Both export rows remain at or below reference, so F12 closure evidence stands
+with the refreshed scoreboard pointer.
+
+### Refreshed accuracy and F14 script fix
+
+The pre-fix `bench/accuracy-linux-x86_64.py` failed on current `main` because
+`SCOREBOARD_SHA256` was pinned to the increment 2a scoreboard
+`3b4269ba...`, `CANDIDATE_SHA256`/`CANDIDATE_SIZE_BYTES` were pinned to the
+390,192-byte binary `66b3a36a...`, and the
+`git diff e5c0ab0..HEAD -- src test Makefile .github` empty assertion could
+not hold after increment 3b changed `src/export.f90` and increment 7 changes
+`src/main.f90` and tests. On `main` at `f137392`, the pre-fix
+`collect_host_baseline_status` recorded three failures:
+`host_baseline_status.sha256` (observed `416f03d9...` versus expected
+`3b4269ba...`), `host_baseline_status.git_diff` (`source/build tree differs
+from base: src/export.f90`), and `host_baseline_status.satisfied`. The script
+records `structure.host_baseline_status` failures when
+`artifact_sha256_matches` or `satisfies_phase_2_host_baseline_refresh` is not
+true and exits 1 when `failures` is nonempty; the reproducer was `python3
+bench/accuracy-linux-x86_64.py --output <tmp>` on current `main` with the
+pre-fix constants. This dev-tooling defect is recorded as finding F14.
+
+The bounded fix updates `SCOREBOARD_SHA256` to
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800` and the
+candidate constants to `ce7b966c...` / 394,320, removes
+`HOST_BASELINE_COMMIT`, `HOST_BASELINE_BASE_COMMIT`, the commit-interval
+`git diff` check, and `source_unchanged_from_base`, and replaces them in
+`collect_host_baseline_status` with a current-state check. That check requires
+the scoreboard on disk to match `SCOREBOARD_SHA256`; the scoreboard candidate
+provenance and metadata sha256 and size to match the candidate constants; the
+scoreboard `all_checks_passed` to be true; and the recorded host fields,
+candidate provenance, and reference provenance to be present. It records
+`current_head_commit` and keeps failure recording for every missing or
+mismatched condition and for an unsatisfied status. Measurement, Phase 3
+logic, workloads, and other script behavior are unchanged.
+
+`python3 bench/accuracy-linux-x86_64.py --output
+bench/accuracy-linux-x86_64.json` exited 0 in 45.20 s (artifact `harness`
+duration 45.16 s; bound 600 s) with `failures: []`, `aborted: false`,
+`temporary_directory_removed: true`, `exit_status: 0`, provenance
+`all_checks_passed: true` with candidate 394,320 bytes sha256
+`ce7b966c...`, and `phase3_input.source_artifact_sha256`
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800` equal to the
+refreshed scoreboard sha256. The `host_baseline_status` checks
+`host_fields_present`, `candidate_provenance_present`,
+`reference_provenance_present`, `candidate_sha256_matches`,
+`candidate_size_matches`, and `scoreboard_provenance_all_checks_passed` are all
+true, `artifact_sha256_matches` is true,
+`satisfies_phase_2_host_baseline_refresh` is true, and `current_head_commit`
+is `f13739202ea78f8cbc43e2c61ec0a763403057d7` at run time. Host kernel is
+`7.3.8-378.current`, load average was `0.97 1.00 0.88 2/4620 75564` before and
+`1.07 1.02 0.89 1/4625 76671` after, and the artifact is 759,481 bytes, sha256
+`79d1c71d102566ef7b06fc79245db59a38b61bcefc5cfba6eeeb0231ea0905e8`.
+
+### Findings, gates, and limits
+
+F13 is closed: the refreshed scoreboard `debug_report` candidate parent
+instruction mean 964,370.8 ± 13.1 is below the reference mean 992,921.4 ± 336.0
+under the recorded conditions, and the fresh perf candidate mean 964,047.42
+± 8.75 is below the fresh reference mean 993,182.33 ± 332.98. Output bytes,
+differential statuses, repeat consistency, and the leak audit are unchanged.
+F14 is closed by the bounded accuracy-script fix and refreshed run above.
+Remaining debug_report cost is dominated by loader startup, mock-command
+parsing (`run_mock_command`, `parse_mock_sleep`, `parse_float_value`),
+statistics and outliers, command assembly, and report rendering.
+
+Instrument limits: callgrind counts parent user-space instructions after VEX
+IR on the `-g -Os` debug builds, cannot see child execution or wall or CPU
+time, distorts syscalls, attributes inlined optimized code approximately, and
+shifts with environment, argv, and working-directory layout. Native perf
+counters are parent user-space only, exclude kernel time and waited
+descendants, have no call graph, use perf task-clock resolution 0.001 ms, and
+run unpinned on a shared host; task-clock rows show sample dispersion but
+instruction rows are stable. The scoreboard derives wall from spawn plus
+wait4, uses ten samples per tool, measures GNU-time RSS near the inherited
+floor, and does not include `--version` or `--help`. The accuracy suite remains
+manual and asserts no accuracy threshold. The new debug-mode regression test
+executes three invocations with no child spawns and adds under 0.01 s measured
+by `/usr/bin/time`; expected CI time change is near 0 s because no Makefile,
+CI job, or workflow file changed. Temporary debug builds, callgrind and perf
+outputs, parity files, differential reports, and temporary accuracy directories
+are removed; only the refreshed scoreboard and accuracy artifacts are
+committed.

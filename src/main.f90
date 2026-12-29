@@ -417,8 +417,13 @@ contains
     real(real64) :: step_wall
 
     call apply_command_environment(cmd_opts%commands(cmd_idx)%env, saved_env_out)
-    call get_process_environment('HYPERFINE_ITERATION', saved_iteration_out, &
-                                 iteration_present_out)
+    if (.not. cmd_opts%debug_mode) then
+       call get_process_environment('HYPERFINE_ITERATION', saved_iteration_out, &
+                                    iteration_present_out)
+    else
+       saved_iteration_out = ''
+       iteration_present_out = .false.
+    end if
     if (.not. cmd_opts%debug_mode) then
        if (cmd_opts%shell_mode) then
           call build_shell_command(cmd_opts%shell_argv, &
@@ -502,7 +507,7 @@ contains
        call progress_set_header(cmd_idx, cmd_opts%commands(cmd_idx)%display_text)
     end if
     do run_index = 1, cmd_opts%warmup
-       call set_iteration(run_index - 1, .true.)
+       if (.not. cmd_opts%debug_mode) call set_iteration(run_index - 1, .true.)
        if (has_prepare_in) then
           if (cmd_opts%debug_mode) then
              call run_mock_command(cmd_opts%commands(cmd_idx)%prepare_text, step_wall)
@@ -569,7 +574,7 @@ contains
        call progress_start_bar(int(cmd_opts%min_runs, int64), 'Initial run')
     end if
     call progress_set_header(cmd_idx, cmd_opts%commands(cmd_idx)%display_text)
-    call set_iteration(0, .false.)
+    if (.not. cmd_opts%debug_mode) call set_iteration(0, .false.)
     if (has_prepare_in) then
        if (cmd_opts%debug_mode) then
           call run_mock_command(cmd_opts%commands(cmd_idx)%prepare_text, prep_wall)
@@ -762,7 +767,7 @@ contains
           estimate_text = format_display_value(cmd_opts%metric_selection(1), primary_mean)
           call progress_set_estimate(estimate_text)
        end if
-       call set_iteration(run_index - 1, .false.)
+       if (.not. cmd_opts%debug_mode) call set_iteration(run_index - 1, .false.)
        if (has_prepare_in) then
           if (cmd_opts%debug_mode) then
              call run_mock_command(cmd_opts%commands(cmd_idx)%prepare_text, step_wall)
@@ -849,7 +854,7 @@ contains
        end if
     end do
     call progress_finish_clear()
-    call restore_iteration(saved_iteration, iteration_present)
+    if (.not. cmd_opts%debug_mode) call restore_iteration(saved_iteration, iteration_present)
   end subroutine collect_run_samples
 
   subroutine render_command_report(cmd_opts, cmd_idx, results, style_enabled_in, &
