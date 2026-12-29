@@ -9,6 +9,7 @@ program test_plot
                             regularized_incomplete_beta, cohens_d_effect, &
                             moving_average_width_min, moving_average_width_max, &
                             default_moving_average_width, compute_moving_average, &
+                            percentiles_t, compute_percentiles, &
                             whisker_t, compute_whisker, comparison_data_t, &
                             comparison_bar_width, comparison_svg_y, &
                             parametrized_data_t, &
@@ -47,6 +48,7 @@ program test_plot
   call test_moving_average()
   call test_progression_render()
   call test_whisker_stats()
+  call test_percentiles()
   call test_whisker_render()
   call test_comparison_render()
   call test_parametrized_json()
@@ -1410,6 +1412,144 @@ contains
                      'whisker fixture 6 upper whisker')
     call check_int(whisk%flier_count, 0, 'whisker fixture 6 flier count')
   end subroutine test_whisker_stats
+
+  subroutine test_percentiles()
+    type(percentiles_t) :: percentiles
+    real(real64) :: empty(0)
+
+    call compute_percentiles(empty, percentiles)
+    call check_int(percentiles%sample_count, 0, 'percentiles empty count')
+    call check_close(percentiles%p05, 0.0_real64, 1.0e-12_real64, &
+                     'percentiles empty p05')
+    call check_close(percentiles%p25, 0.0_real64, 1.0e-12_real64, &
+                     'percentiles empty p25')
+    call check_close(percentiles%p75, 0.0_real64, 1.0e-12_real64, &
+                     'percentiles empty p75')
+    call check_close(percentiles%p95, 0.0_real64, 1.0e-12_real64, &
+                     'percentiles empty p95')
+    call check_close(percentiles%iqr, 0.0_real64, 1.0e-12_real64, &
+                     'percentiles empty iqr')
+
+    call compute_percentiles([5.0_real64], percentiles)
+    call check_int(percentiles%sample_count, 1, 'percentiles single count')
+    call check_close(percentiles%p05, 5.0_real64, 1.0e-12_real64, &
+                     'percentiles single p05')
+    call check_close(percentiles%p25, 5.0_real64, 1.0e-12_real64, &
+                     'percentiles single p25')
+    call check_close(percentiles%p75, 5.0_real64, 1.0e-12_real64, &
+                     'percentiles single p75')
+    call check_close(percentiles%p95, 5.0_real64, 1.0e-12_real64, &
+                     'percentiles single p95')
+    call check_close(percentiles%iqr, 0.0_real64, 1.0e-12_real64, &
+                     'percentiles single iqr')
+
+    call compute_percentiles([1.0_real64, 2.0_real64], percentiles)
+    call check_int(percentiles%sample_count, 2, 'percentiles two count')
+    call check_close(percentiles%p05, 1.05_real64, 1.0e-12_real64, &
+                     'percentiles two p05')
+    call check_close(percentiles%p25, 1.25_real64, 1.0e-12_real64, &
+                     'percentiles two p25')
+    call check_close(percentiles%p75, 1.75_real64, 1.0e-12_real64, &
+                     'percentiles two p75')
+    call check_close(percentiles%p95, 1.95_real64, 1.0e-12_real64, &
+                     'percentiles two p95')
+    call check_close(percentiles%iqr, 0.5_real64, 1.0e-12_real64, &
+                     'percentiles two iqr')
+
+    call compute_percentiles([1.0_real64, 2.0_real64, 3.0_real64, &
+                              4.0_real64], percentiles)
+    call check_int(percentiles%sample_count, 4, 'percentiles four count')
+    call check_close(percentiles%p05, 1.15_real64, 1.0e-12_real64, &
+                     'percentiles four p05')
+    call check_close(percentiles%p25, 1.75_real64, 1.0e-12_real64, &
+                     'percentiles four p25')
+    call check_close(percentiles%p75, 3.25_real64, 1.0e-12_real64, &
+                     'percentiles four p75')
+    call check_close(percentiles%p95, 3.85_real64, 1.0e-12_real64, &
+                     'percentiles four p95')
+    call check_close(percentiles%iqr, 1.5_real64, 1.0e-12_real64, &
+                     'percentiles four iqr')
+
+    call compute_percentiles([1.0_real64, 2.0_real64, 3.0_real64, &
+                              4.0_real64, 5.0_real64], percentiles)
+    call check_int(percentiles%sample_count, 5, 'percentiles five count')
+    call check_close(percentiles%p05, 1.2_real64, 1.0e-12_real64, &
+                     'percentiles five p05 type7')
+    call check_close(percentiles%p25, 2.0_real64, 1.0e-12_real64, &
+                     'percentiles five p25 type7')
+    call check_close(percentiles%p75, 4.0_real64, 1.0e-12_real64, &
+                     'percentiles five p75 type7')
+    call check_close(percentiles%p95, 4.8_real64, 1.0e-12_real64, &
+                     'percentiles five p95 type7')
+    call check_close(percentiles%iqr, 2.0_real64, 1.0e-12_real64, &
+                     'percentiles five iqr')
+
+    call compute_percentiles([5.0_real64, 1.0_real64, 4.0_real64, &
+                              2.0_real64, 3.0_real64], percentiles)
+    call check_close(percentiles%p05, 1.2_real64, 1.0e-12_real64, &
+                     'percentiles unsorted p05')
+    call check_close(percentiles%p25, 2.0_real64, 1.0e-12_real64, &
+                     'percentiles unsorted p25')
+    call check_close(percentiles%p75, 4.0_real64, 1.0e-12_real64, &
+                     'percentiles unsorted p75')
+    call check_close(percentiles%p95, 4.8_real64, 1.0e-12_real64, &
+                     'percentiles unsorted p95')
+    call check_close(percentiles%iqr, 2.0_real64, 1.0e-12_real64, &
+                     'percentiles unsorted iqr')
+
+    call compute_percentiles([2.0_real64, 2.0_real64, 2.0_real64, &
+                              2.0_real64], percentiles)
+    call check_close(percentiles%p05, 2.0_real64, 1.0e-12_real64, &
+                     'percentiles all equal p05')
+    call check_close(percentiles%p25, 2.0_real64, 1.0e-12_real64, &
+                     'percentiles all equal p25')
+    call check_close(percentiles%p75, 2.0_real64, 1.0e-12_real64, &
+                     'percentiles all equal p75')
+    call check_close(percentiles%p95, 2.0_real64, 1.0e-12_real64, &
+                     'percentiles all equal p95')
+    call check_close(percentiles%iqr, 0.0_real64, 1.0e-12_real64, &
+                     'percentiles all equal iqr')
+
+    call compute_percentiles([1.0_real64, 1.0_real64, 2.0_real64, &
+                              2.0_real64], percentiles)
+    call check_close(percentiles%p05, 1.0_real64, 1.0e-12_real64, &
+                     'percentiles ties p05')
+    call check_close(percentiles%p25, 1.0_real64, 1.0e-12_real64, &
+                     'percentiles ties p25')
+    call check_close(percentiles%p75, 2.0_real64, 1.0e-12_real64, &
+                     'percentiles ties p75')
+    call check_close(percentiles%p95, 2.0_real64, 1.0e-12_real64, &
+                     'percentiles ties p95')
+    call check_close(percentiles%iqr, 1.0_real64, 1.0e-12_real64, &
+                     'percentiles ties iqr')
+
+    call compute_percentiles([-100.0_real64, -10.0_real64, 0.0_real64, &
+                              10.0_real64, 100.0_real64], percentiles)
+    call check_close(percentiles%p05, -82.0_real64, 1.0e-12_real64, &
+                     'percentiles negative p05')
+    call check_close(percentiles%p25, -10.0_real64, 1.0e-12_real64, &
+                     'percentiles negative p25')
+    call check_close(percentiles%p75, 10.0_real64, 1.0e-12_real64, &
+                     'percentiles negative p75')
+    call check_close(percentiles%p95, 82.0_real64, 1.0e-12_real64, &
+                     'percentiles negative p95')
+    call check_close(percentiles%iqr, 20.0_real64, 1.0e-12_real64, &
+                     'percentiles negative iqr')
+
+    call compute_percentiles([1.0e12_real64, 2.0e12_real64, &
+                              3.0e12_real64, 4.0e12_real64, &
+                              5.0e12_real64], percentiles)
+    call check_rel(percentiles%p05, 1.2e12_real64, 1.0e-12_real64, &
+                   'percentiles large p05')
+    call check_rel(percentiles%p25, 2.0e12_real64, 1.0e-12_real64, &
+                   'percentiles large p25')
+    call check_rel(percentiles%p75, 4.0e12_real64, 1.0e-12_real64, &
+                   'percentiles large p75')
+    call check_rel(percentiles%p95, 4.8e12_real64, 1.0e-12_real64, &
+                   'percentiles large p95')
+    call check_rel(percentiles%iqr, 2.0e12_real64, 1.0e-12_real64, &
+                   'percentiles large iqr')
+  end subroutine test_percentiles
 
   subroutine test_whisker_render()
     type(whisker_t) :: whisk

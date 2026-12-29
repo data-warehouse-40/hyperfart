@@ -16,6 +16,7 @@ module plot_stats_mod
             cohens_d_effect, beta_continued_fraction_max_iterations, &
             moving_average_width_min, moving_average_width_max, &
             default_moving_average_width, compute_moving_average, &
+            percentiles_t, compute_percentiles, &
             whisker_t, compute_whisker, comparison_data_t, &
             comparison_label_t, comparison_bar_width, comparison_svg_y, &
             parametrized_point_t, parametrized_file_t, &
@@ -47,6 +48,15 @@ module plot_stats_mod
     real(real64) :: df = 0.0_real64
     real(real64) :: p = 0.0_real64
   end type welch_result_t
+
+  type :: percentiles_t
+    integer :: sample_count = 0
+    real(real64) :: p05 = 0.0_real64
+    real(real64) :: p25 = 0.0_real64
+    real(real64) :: p75 = 0.0_real64
+    real(real64) :: p95 = 0.0_real64
+    real(real64) :: iqr = 0.0_real64
+  end type percentiles_t
 
   type :: whisker_t
     integer :: sample_count = 0
@@ -160,6 +170,26 @@ contains
        average(i) = total / real(effective_width, real64)
     end do
   end subroutine compute_moving_average
+
+  pure subroutine compute_percentiles(values, result)
+    real(real64), intent(in) :: values(:)
+    type(percentiles_t), intent(out) :: result
+    real(real64), allocatable :: sorted(:)
+    integer :: n
+
+    result = percentiles_t()
+    n = size(values)
+    if (n < 1) return
+    result%sample_count = n
+    allocate(sorted(n))
+    sorted = values
+    call sort_ascending_real(sorted)
+    call type7_quantile(sorted, 0.05_real64, result%p05)
+    call type7_quantile(sorted, 0.25_real64, result%p25)
+    call type7_quantile(sorted, 0.75_real64, result%p75)
+    call type7_quantile(sorted, 0.95_real64, result%p95)
+    result%iqr = result%p75 - result%p25
+  end subroutine compute_percentiles
 
   pure subroutine compute_whisker(values, whisk)
     real(real64), intent(in) :: values(:)

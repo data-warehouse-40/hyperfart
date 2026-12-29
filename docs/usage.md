@@ -574,7 +574,7 @@ parametrized errorbar chart. It uses only the Fortran runtime and libc; it does
 not invoke Python, gnuplot, shells, or other external commands.
 
 ```text
-hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--moving-average-width N] [--no-moving-average] [--whisker] [--comparison] [--parametrized] [--svg FILE] [--html FILE] [--help] [--version] FILE...
+hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--moving-average-width N] [--no-moving-average] [--whisker] [--comparison] [--parametrized] [--percentiles] [--svg FILE] [--html FILE] [--help] [--version] FILE...
 ```
 
 - `--metric NAME`, `--metric=NAME`: select `NAME` from every measurement in
@@ -609,6 +609,13 @@ hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--movin
   name. A missing or malformed parameter, parameter-name mismatch, or metric
   mismatch exits 1 with an `Error:` diagnostic, empty stdout, and no SVG or HTML
   file written. See [Parametrized data validation](#parametrized-data-validation).
+- `--percentiles`: print five deterministic ASCII-only percentile fields
+  immediately after each command's `Outliers` field and before any Welch,
+  Cohen's d, or chart output: `P_05`, `P_25`, `P_75`, `P_95`, and `IQR`.
+  Works with one or more input files, `--metric`, and every chart option; it
+  does not select a chart, does not count toward chart selector conflicts, and
+  does not change chart, SVG, or HTML bytes. Repeating the option exits 2 with
+  `error: option '--percentiles' specified more than once`.
 - `--moving-average-width N`, `--moving-average-width=N`: moving-average window
   width, an integer from 1 to 10000 inclusive. Duplicate, empty, non-integer, or
   out-of-range values exit 2. Requires `--progression`; using it without
@@ -754,6 +761,18 @@ the standard error or degrees-of-freedom denominator is zero. The p-value uses
 a regularized incomplete beta continued fraction bounded at 400 iterations.
 Positive Welch t and Cohen's d mean the later command has a larger selected
 metric value than the first command.
+
+With `--percentiles`, each command also prints `P_05`, `P_25`, `P_75`,
+`P_95`, and `IQR` immediately after `Outliers` and before the Welch and Cohen's
+d fields for commands after the first, and before any chart blocks. Quantiles
+use Hyndman-Fan type 7 linear interpolation on the sorted samples with
+`h = 1 + (n - 1) * p`, `k = floor(h)`, and linear interpolation between
+`sorted(k)` and `sorted(k + 1)`, or `sorted(n)` when `k >= n`; `IQR = P_75`
+minus `P_25`. Values use the same 17-significant-digit scientific notation and
+base units as the other summary fields. For `[1, 2, 3, 4, 5]`, the quantile
+values are `1.2`, `2`, `4`, `4.8`, and `2`; for `[1, 2]` they are `1.05`,
+`1.25`, `1.75`, `1.95`, and `0.5`; for `[5]` all four quantiles are `5` and
+`IQR` is `0`. Without `--percentiles`, no percentile field is printed.
 
 ### Histogram binning
 
@@ -1261,6 +1280,9 @@ integer), a Welch significance verdict and two-benchmark-only mode,
 display names versus raw `command` text), and parametrized one-sample standard
 deviation null handling (`float("nan")` in the reference versus `0.0`). The
 [compatibility matrix](compatibility.md#hyperfart-plot-reference-scripts)
-records each reference script, the matching behavior, and the decision.
-Optional deterministic percentiles output (`P_05`, `P_25`, `P_75`, `P_95`,
-IQR) is a tracked follow-up (F21).
+records each reference script, the matching behavior (including `--percentiles`
+type-7 percentile bands), and the decision. Optional deterministic percentiles
+output (`P_05`, `P_25`, `P_75`, `P_95`, `IQR`) is implemented with
+`--percentiles`; `--time-unit` display conversion, 3-decimal/range-line
+formatting, and 17-significant-digit scientific notation remain documented
+divergences.

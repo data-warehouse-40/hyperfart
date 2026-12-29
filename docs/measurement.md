@@ -152,6 +152,16 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
   `failures: []`, `aborted: false`, `temporary_directory_removed: true`,
   `exit_status: 0`.
 
+The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`) plus
+`bin/hyperfart-plot` (212,760 bytes, sha256
+`e4dd7c80123c37cd05bf581618849571842af0dc8e2dd0f1e819de326bb89fed`), totaling
+611,176 bytes, 43.95% of the 1,390,536-byte reference binary size; the plot
+binary grew 64 bytes from 212,696 and `bin/hyperfart` remains 28.65% of the
+reference (-71.35%). This supersedes the earlier 611,112-byte shipped-set
+measurement in historical increment records and the Phase 2 claims record;
+those records remain historical for their recorded commits.
+
 The historical artifacts `bench/baseline-final-tree-linux-x86_64.json` (commit
 `c4c9f03c94e1cebdd3489ee4344f97a069034d50`, candidate 390,192 bytes sha256
 `66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba`, sha256
@@ -9008,3 +9018,195 @@ is required.
 Falsifier: any reference script option or behavior absent from the matrix, or
 any help, man page, completion, or option-count drift, would make the feature
 review or the audit re-check incomplete.
+
+## Phase 4 increment 2 record: hyperfart-plot optional deterministic percentiles output and F21 closure
+
+This increment ran on branch `phase-4-increment-2-plot-percentiles` from `main`
+at `f0a76249dd626ff90924886db3329ce3d232cfad`. Changed files:
+`src/plot_stats.f90`, `src/hyperfart_plot.f90`, `test/test_plot.f90`,
+`test/test_hyperfart_plot.py`, `README.md`, `docs/usage.md`,
+`docs/compatibility.md`, `docs/FINDINGS.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No `doc/`, `Makefile`, `.github/`, `bench/`,
+`STATE.md`, `src/plot_render.f90`, `src/plot_json.f90`, `src/cli.f90`, or
+`src/main.f90` change occurred; no build artifact is committed.
+
+Starting-state verification and post-merge CI: `main` and `origin/main` were at
+`f0a76249dd626ff90924886db3329ce3d232cfad` with a clean worktree; `STATE.md`
+sha256 was `b321a369543902b12761e9b5c452a67aa5a433e419bea451b6135e9ad9a9119c`
+with merged-increment rows PR #64 through PR #82, `Decisions: None`, and
+`Open findings: None`. Post-merge `main` CI for PR #82 was verified green:
+merge commit `5bca34e5c379d348ba6618497ca3d62882b8df30` run `52581763813`
+success (created `18:05:40Z`, completed `18:07:44Z`, 124 s run; job
+`test (ubuntu-latest)` started `18:05:47Z`, completed `18:07:44Z`, 117 s job)
+and ledger commit `f0a76249dd626ff90924886db3329ce3d232cfad` run `52581781345`
+success (created `18:05:46Z`, completed `18:07:47Z`, 121 s run; job
+`test (ubuntu-latest)` started `18:05:52Z`, completed `18:07:46Z`, 114 s job).
+The active F10 pointer now cites PR #64 through PR #82 (PR #82 merge
+`5bca34e5c379d348ba6618497ca3d62882b8df30`, reviewed
+`d2fd00ea91e8d4d01767551c0f499ab0734c48b7`) and `STATE.md` sha256
+`b321a369543902b12761e9b5c452a67aa5a433e419bea451b6135e9ad9a9119c`;
+`STATE.md` was re-checked read-only in phase 4 increment 2 and was not edited.
+
+Implementation and exact output: `src/plot_stats.f90` adds public
+`percentiles_t` (`sample_count`, `p05`, `p25`, `p75`, `p95`, `iqr`) and pure
+`compute_percentiles(values, result)`, which sorts a copy of the values, calls
+the existing private `type7_quantile` at p=0.05, 0.25, 0.75, and 0.95, sets
+`iqr = p75 - p25`, and returns zeros without crashing for an empty input.
+`src/hyperfart_plot.f90` adds the long flag `--percentiles` with no value. It is
+allowed with any number of input files, `--metric`, and every chart flag; it
+does not count as a chart selector or alter selector, conflict, or `--bins`
+rules, and existing validation and exit statuses are unchanged. Repeating it
+exits 2 with `error: option '--percentiles' specified more than once` and the
+usage line; `--percentiles=...` remains an unknown-option exit 2. When set,
+`write_file_analysis` prints for every command in every file these lines
+immediately after `  Outliers: <n>`, before any Welch/Cohen fields and before
+any chart blocks:
+
+```text
+  P_05: <format_real>
+  P_25: <format_real>
+  P_75: <format_real>
+  P_95: <format_real>
+  IQR: <format_real>
+```
+
+The values use `format_real` (`ES24.16E3`, 17 significant digits) in base
+units, with no unit conversion, no range-line formatting, and no change to
+comparison or parametrized sections. For a command with samples
+`[1, 2, 3, 4, 5]`, `./bin/hyperfart-plot --percentiles` prints
+`  P_05: 1.2000000000000000E+000`, `  P_25: 2.0000000000000000E+000`,
+`  P_75: 4.0000000000000000E+000`, `  P_95: 4.7999999999999998E+000`, and
+`  IQR: 2.0000000000000000E+000`. Without `--percentiles`, no percentile field
+is printed. `print_help` and the `fail_cli` usage string add `[--percentiles]`
+after `[--parametrized]`; help adds the exact option line
+`  --percentiles  print deterministic ASCII percentiles per command`.
+`hyperfart-plot --help` is now 1,619 bytes sha256
+`996c323a2102f2830ee6d975689a6f0efc219032c3bacc0fd73089e0a230a7c1`
+(previously 1,536 bytes sha256
+`06600af3fd581b4dc79dcf62ffc58f6c627e3aaaf261c300e62bcd3dfb695ac6`). The
+`hyperfart` help text, man page, and completions are unchanged.
+
+Tests and fail-on-old-state: `test/test_plot.f90` imports `percentiles_t` and
+`compute_percentiles` and adds 55 `ok: percentiles` assertions covering n=0
+zeros, one sample all equal with IQR 0, `[1,2]`, `[1,2,3,4]`, `[1,2,3,4,5]`,
+unsorted input, all-equal and mixed ties, negative values, large values, and
+type-7 interpolation at p=5/25/75/95. `./bin/test_plot` exited 0 in 0.002 s with
+819 `ok:` lines including the 55 new percentile lines and
+`passed: plot json, statistics, welch, and render tests`. `test/test_hyperfart_plot.py`
+updates the exact `--help` usage and option assertions for `--percentiles` and
+adds a check group that runs `--percentiles` on one file and multiple files,
+all commands, default and explicit metrics, ties and small-sample fixtures,
+all terminal chart flags, comparison, parametrized, and single-file and
+multi-file SVG/HTML chart combinations; it parses `P_05`, `P_25`, `P_75`,
+`P_95`, and `IQR` with an independent Python type-7 reference, asserts exact
+labels, ordering after `Outliers` and before Welch/Cohen fields, fixed
+fixture values (`[1,2,3,4,5]` gives 1.2, 2, 4, 4.8, 2; `[1,2]` gives 1.05,
+1.25, 1.75, 1.95, 0.5; `[5]` gives all 5 and IQR 0), repeat-run byte
+determinism, no percentile fields in default output, byte-identical SVG/HTML
+files with and without the flag, and exact duplicate diagnostic, anonymous
+equals-form unknown option, help inclusion, and `--percentiles --help` exit 0.
+The new marker is `ok: deterministic percentiles, ordering, and chart
+invariance`; `python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0
+in 0.17 s with 30 `ok:` lines and `passed: hyperfart-plot cli tests`. Fail-on-old-state:
+the pre-change binary `/tmp/hyperfart-plot-pre-f21` (212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`) exits 2
+with `error: unknown option '--percentiles'` for `--percentiles x.json` and
+for repeated `--percentiles --percentiles x.json`, exits 2 with
+`error: unknown option '--percentiles=1'` for `--percentiles=1`, and the updated
+Python test exits 1 against that binary at the help usage assertion. Compiling
+the new `test/test_plot.f90` against the old `plot_stats_mod` fails with
+`Error: Symbol 'percentiles_t' referenced at (1) not found in module
+'plot_stats_mod'` and `Error: Symbol 'compute_percentiles' ... not found`.
+
+Acceptance gates: `make clean && make build && make test` exited 0 in 74 s with
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, all existing markers
+intact, and the new percentile unit and CLI markers present (`passed: plot json,
+statistics, welch, and render tests`, `passed: hyperfart-plot cli tests`,
+`passed: install target checks`, `passed: leak audit (11 cases)`,
+`passed: runtime dependency gate (2 binaries, 25 product source files,
+dependencies: ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1,
+libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, `passed: python
+standard-library import gate (20 files, 212 imports: 205 stdlib, 7 local)`, and
+the 318-probe differential marker). `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 in 0.05 s with 7 files, 156 links, 132 anchors; 27
+help options, 30 documented options, 3 documented exceptions; 27 long options,
+17 short options, 8 man sections, 3 completions; and 318 probes (231 match, 83
+diverge, 4 unavailable, 0 nondeterministic). `python3
+test/test_probe_definitions.py` exited 0 in 0.04 s with `ok:
+automatic-unit report probes use stable sleep workloads`; `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot` exited
+0 in 0.02 s; `sh test/test_install.sh ./bin/hyperfart` exited 0 in 0.04 s with
+`passed: install target checks` (the Makefile test target also ran the install
+target checks); `python3 test/test_python_imports.py` exited 0 in 0.13 s with
+`20 files, 212 imports: 205 stdlib, 7 local`; `python3
+test/test_python_imports.py bench` exited 0 in 0.07 s with `8 files, 124
+imports: 117 stdlib, 7 local`; and `git diff --check` exited 0 in 0.01 s.
+
+Size, hashes, and size-budget decision: `bin/hyperfart` remains 398,416 bytes
+sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`
+(28.65% of the reference, -71.35%) and `bin/hyperfart-plot` is 212,760 bytes
+sha256 `e4dd7c80123c37cd05bf581618849571842af0dc8e2dd0f1e819de326bb89fed`,
+64 bytes above the previous 212,696 bytes (+0.03%). The whole shipped binary
+set (`bin/hyperfart` plus `bin/hyperfart-plot`) is 611,176 bytes, 43.95% of
+the 1,390,536-byte reference binary size (611,176 / 1,390,536 =
+43.9525477945...%, rounded to the existing two-decimal style). No size ratchet
+or no-growth gate was added: the 64-byte growth is allowed because it implements
+the required F21 feature, `bin/hyperfart` is unchanged, the single-binary and
+whole-shipped comparisons cover their stated bases, and both remain below the
+reference.
+
+Artifact no-refresh determination: before and after the build,
+`grep -R -n -E "hyperfart-plot|755425ce|212696|212,696" bench/*.json` returned
+no matches; the scoreboard, accuracy, baseline, and differential artifacts track
+`bin/hyperfart` only and their provenance and JSON contain no `hyperfart-plot`
+size or hash reference. All `bench/*.json` hashes are unchanged, including
+scoreboard `bench/scoreboard-linux-x86_64.json` 2,405,268 bytes sha256
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`, accuracy
+`bench/accuracy-linux-x86_64.json` 760,301 bytes sha256
+`b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`,
+current-tree baseline `bench/baseline-phase-2-current-tree-linux-x86_64.json`
+173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`,
+differential `bench/differential-linux-x86_64.json` 931,424 bytes sha256
+`a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`, and the
+19 pre-existing `bench/*.json` files retain aggregate sha256
+`8acfd8e6f9a3977ed1e41b0f0f037dc74f85ab8293c6c0bbeee4f2c3f11d7444`. No
+measurement artifact refresh is required.
+
+Documentation and findings updates: `docs/compatibility.md` updates the
+`advanced_statistics.py` row for `--percentiles` and the exact fields and
+format, updates the output-model row to the new plot binary size and sha256,
+records the matrix decision counts as 11 match/extension items (adding type-7
+percentile bands), 23 deliberate divergences, and no open follow-up (0 items),
+states F21 is closed by this implementation, and keeps `--time-unit` display
+conversion, 3-decimal/range-line formatting, 17-significant-digit scientific
+notation, and result `name` field handling as documented divergences.
+`docs/usage.md` adds `--percentiles` to the synopsis and option list, documents
+the exact output lines, field order, type-7 definition, base-unit scientific
+notation, chart/SVG/HTML invariance, repeat-option error, and example values,
+and replaces the F21 follow-up sentence with the implemented state and updated
+matrix reference. `README.md` updates the current whole-shipped measurement and
+plot usage. `docs/measurement.md` updates the current-tree shipped-binary-set
+statement. `docs/FINDINGS.md` closes F21 with evidence, updates F10 to PR #64
+through PR #82 and `STATE.md` sha256
+`b321a369543902b12761e9b5c452a67aa5a433e419bea451b6135e9ad9a9119c`, and
+records open findings F4 and F10 with F3 deferred and F21 closed.
+`docs/hyperfine-parity-plan.md` updates its current findings and pending ledger
+paragraphs and adds this record. Historical increment records, including old
+plot hashes and the Phase 2 claims record, remain unchanged; the current-state
+measurements superseded by this increment are the README Measured record, the
+`docs/measurement.md` Current-tree measurement record, the
+`docs/compatibility.md` output-model row, and the new phase 4 increment 2
+records.
+
+Expected CI change: about 1-3 s from compiling the changed plot sources and
+running the additional unit and CLI tests, with no workflow or Makefile change.
+Recent Ubuntu CI jobs ran 114-149 s job time, below the 30-minute timeout and
+80% threshold. Remaining deferred items are F4 (open, unprobed
+permission-denied hardware-counter collection), F3 (deferred macOS reference
+parity with recorded restore condition), and F10 (open `STATE.md` ledger gap);
+no open `hyperfart-plot` follow-up remains. Falsifiers: any type-7 percentile
+value mismatch against the pinned reference fixtures, any default-output byte
+change without `--percentiles`, any SVG or HTML byte change with the flag, any
+accepted duplicate or equals form, or any documentation help/man/completion
+drift would refute the feature claims; no such mismatch was observed.

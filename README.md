@@ -39,9 +39,9 @@ built with `make clean && make build` and flags `-std=f2023 -Wall -Wextra -I src
 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5` built with
 `cargo +1.99.1 build --release --locked`. `bin/hyperfart` is 992,120 bytes
 smaller (28.65% of the reference binary size, -71.35%). The whole shipped
-binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (212,696 bytes, sha256
-`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`), is
-611,112 bytes, 43.95% of the reference binary size; this second comparison sums
+binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (212,760 bytes, sha256
+`e4dd7c80123c37cd05bf581618849571842af0dc8e2dd0f1e819de326bb89fed`), is
+611,176 bytes, 43.95% of the reference binary size; this second comparison sums
 two candidate binaries against the reference binary alone.
 
 The scoreboard artifact `bench/scoreboard-linux-x86_64.json` (2,405,268 bytes,
@@ -236,6 +236,7 @@ runtime tools:
 ./bin/hyperfart --runs 5 --export-json=results.json 'sleep 0.05'
 ./bin/hyperfart-plot results.json
 ./bin/hyperfart-plot --metric memory_peak_resident results.json
+./bin/hyperfart-plot --percentiles results.json
 ./bin/hyperfart-plot --histogram --bins 20 results.json
 ./bin/hyperfart-plot --progression results.json
 ./bin/hyperfart-plot --progression --moving-average-width 5 results.json
@@ -251,8 +252,10 @@ runtime tools:
 ```
 
 `hyperfart-plot` prints per-command summary statistics and two-sided Welch
-t-tests and Cohen's d against the first command in each file. It prints
-deterministic ASCII histograms with `--histogram`, deterministic ASCII
+t-tests and Cohen's d against the first command in each file, and optional
+type-7 percentile fields `P_05`, `P_25`, `P_75`, `P_95`, and `IQR` with
+`--percentiles`. It prints deterministic ASCII histograms with `--histogram`,
+deterministic ASCII
 progression charts with `--progression`, deterministic ASCII box-and-whisker
 charts with `--whisker`, a deterministic ASCII comparison of each command's
 selected metric mean across input files with `--comparison`, and a
