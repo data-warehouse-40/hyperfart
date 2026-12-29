@@ -7832,3 +7832,136 @@ the PR #64 through PR #74 rows, merge
 `3b036fe05d6b79ad1d788073906f1a24aa862a48`), sha256
 `27cbad4801251132f57d73bae101f4c99fac17513b1df61e63329088e22e6d76`,
 `Decisions: None`, and `Open findings: None`; F20 is unchanged.
+
+## Phase 1 increment 2l record: run_workload for tool-overhead moved to bench_common
+
+This increment ran on branch `phase-1-increment-2l-bench-helpers` from `main`
+at `35e8c06f1c80af9909cd3f92ec70e2116a23be02`. Changed files:
+`bench/bench_common.py`, `bench/tool-overhead-linux-x86_64.py`,
+`docs/FINDINGS.md`, `docs/measurement.md`, and `docs/hyperfine-parity-plan.md`.
+No product source, test, workflow, artifact, binary, `STATE.md`, `bench/*.json`,
+forbidden bench script, or R2 gate file changed. `bench/bench_common.py` added
+`run_workload_tool_overhead` and changed `describe_binary_adopted_build` to call
+shared `parse_stripped_state` because the baseline module no longer binds that
+attribute. Tool-overhead's script-visible `run_workload` is a
+`functools.partial` binding `make_direct_residual`,
+`make_shell_residual_record`, `parse_csv_report`, `parse_time_report`,
+`record_failure`, `run_bounded_invocation`, `summarize_metrics`,
+`EXTERNAL_METRICS`, `TOOL_PROCESS_METRICS`, `DIRECT_RESIDUAL_METRICS`,
+`GNU_TIME_PATH`, `RESIDUAL_LABEL`, and `SHELL_NON_SEPARABLE_REASON`, with
+`__doc__ = None`. No local `FunctionDef` or `ClassDef` named `run_workload`
+remains in tool-overhead, `main` and `parse_args` stay local, and tool-overhead
+pruned `order_for_index`, `order_name`, `read_loadavg`, and `workload_argv`
+after the move. `bench_common.py` added no imports; unused-import and
+unresolved-name scans find zero for `bench_common.py` and tool-overhead;
+`bench_common.py` ends with a trailing newline; no stdlib symbol was re-exported
+through `bench_common.py`.
+
+Exact tool-overhead shape preserved: `run_workload(workload: dict, tools:
+dict[str, Path], args: argparse.Namespace, environment: dict[str, str], tmpdir:
+Path, deadline: float, failures: list[dict], abort_state: dict) -> dict` with
+`__doc__` None. The implementation keeps the block and return key orders,
+policy and error strings, two-invocation external wait4/CSV and `/usr/bin/time`
+flow, failure entries, abort conditions and reasons, direct and shell residual
+callbacks, `summarize_metrics` and lambda extractors, and `loadavg_before` and
+`loadavg_after` wiring. The unchanged call site still passes eight positional
+arguments.
+
+Equivalence: old sources were extracted from `35e8c06f` with `git archive
+35e8c06f bench` into `/tmp/hf-old-2l/bench/` and compared with the branch
+modules. `python3 /tmp/check_2l.py` confirmed identical `inspect.signature` and
+`__doc__` None for the 8-parameter script-visible `run_workload`; the 13
+partial arguments are identical to tool-overhead's local callbacks/constants
+and tool-overhead-specific `bench_common` aliases in the recorded order;
+tool-overhead has no top-level `run_workload` definition; the old and new
+bodies match as ASTs after callback/constant renaming, including literal key
+orders, strings, failure entries, abort conditions, extractors, and provenance
+wiring; the call site AST matches with eight positional arguments; `--help`
+stdout, stderr, and exit 0 match (2,213 bytes stdout, 0 bytes stderr); and
+representative `parse_args` namespaces match. `python3 /tmp/dry_2l.py`
+compared old and new modules with spied or fixture-returning callbacks for
+`run_bounded_invocation`, `workload_argv`, `parse_csv_report`,
+`parse_time_report`, `record_failure`, `make_direct_residual`,
+`make_shell_residual_record`, `summarize_metrics`, `read_loadavg`,
+`order_for_index`, and `order_name`; it produced byte-identical JSON results
+(344,013 compared bytes), failure lists, abort states, and callback call logs
+across 18 scenarios: zero samples, pre-aborted, direct and shell success with
+two samples, external failure with and without abort, external timed-out and
+deadline branches, external CSV parse failure, time invocation failure and
+abort, time report exit-status/nonzero/ValueError/OSError/missing branches,
+time CSV parse failure, and direct/shell residual and summary extractor
+branches. No real perf, `/usr/bin/time`, valgrind, or benchmark workload ran.
+
+Final F19 closure checks: all 38 helper names are implemented in
+`bench/bench_common.py` (80 canonical or variant definitions across the
+inventory); 0 top-level `FunctionDef` or `ClassDef` occurrences of those 38
+names remain in the seven scripts; only `main` and `parse_args` are repeated
+top-level definitions across the seven scripts (2 names, 14 occurrences: 7
+each). Each of the seven scripts imports with `sys.dont_write_bytecode = True`,
+has zero unresolved free or call names, and every `from bench_common import
+...` name and every `partial` binding exists and is callable (accuracy 12
+imports/5 partials, adopted-build 9/2, baseline 13/6, build-variants 10/2,
+scoreboard 18/7, shell-cpu 18/8, tool-overhead 13/7). Baseline dynamic
+attributes `collect_host` and `collect_toolchain` resolve and work with zero
+arguments (returning 15-key and 2-key dicts), `collect_host_baseline`,
+`collect_toolchain_baseline`, `run_command`, `version_record`,
+`describe_binary`, and `collect_reference_provenance` resolve and work on
+controlled fixtures, and the adopted-build `describe_binary` wrapper works with
+the baseline module (12 keys). `--help` bytes and representative `parse_args`
+namespaces match the `5a376cf3` pre-F19 baseline for all seven scripts, and 17
+representative JSON/provenance fixture comparisons (`summarize`,
+`instrument_description`, `record_failure`, `collect_candidate_provenance`,
+and `collect_reference_provenance`) match old and new.
+
+Accepted migration consequences: helper names that became unused in a script
+after helper bodies moved to `bench_common.py` were pruned from script import
+lists; observed missing original names per script are accuracy 8, adopted-build
+0, baseline 8, build-variants 0, scoreboard 9, shell-cpu-separation 10, and
+tool-overhead 14 (the 14 include the four 2l prunes `order_for_index`,
+`order_name`, `read_loadavg`, and `workload_argv`, plus ten names pruned by
+earlier increments). `functools.partial` bindings expose bound keyword or
+positional parameters in `inspect.signature` (for `collect_reference_provenance`
+the keyword-bound `run_command_fn` and `expected_reference_version` appear),
+`collect_candidate_provenance` script aliases omit the `args` annotation, and
+partial objects' `__doc__` is the partial type docstring rather than the
+original function docstring; callable call forms, behavior, and `run_workload`
+`__doc__ = None` are preserved.
+
+Gates: `python3 -m py_compile bench/*.py` exited 0. `python3
+test/test_python_imports.py` exited 0 with `passed: python standard-library
+import gate (18 files, 202 imports: 195 stdlib, 7 local)`. `python3
+test/test_python_imports.py bench` exited 0 with `passed: python standard-library
+import gate (8 files, 124 imports: 117 stdlib, 7 local)`. `python3
+test/test_probe_definitions.py` exited 0 with `ok: automatic-unit report probes
+use stable sleep workloads`. `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 with 7 files, 128 links, 107 anchors; 27 help options,
+30 documented options, 3 documented exceptions; 27 long options, 17 short
+options, 8 man sections, 3 completions; and 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic). `git diff --check` exited 0. `make clean &&
+make build && make test` exited 0 in 75 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact, including `passed:
+leak audit (11 cases)`, PTY style and progress rendering, install, plot, runtime
+dependency, R2, the 318-probe differential (`231 match, 83 diverge, 4
+unavailable, 0 nondeterministic`), and documentation verification.
+
+Artifact, binary, and ledger hashes are unchanged from `35e8c06f`: all 19
+`bench/*.json` files (`sha256sum bench/*.json | sha256sum`
+`8acfd8e6f9a3977ed1e41b0f0f037dc74f85ab8293c6c0bbeee4f2c3f11d7444`);
+`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`; and
+`STATE.md` sha256
+`4d792c36e7e86f279db8e97f6e3a4e88a885ca49cb9639c7cc94c5035f024f51`.
+`STATE.md` records the PR #64 through PR #75 rows (PR #75 merge
+`03c0d4f2459bb6039afe5bec3816fcb901d98cbf`, reviewed
+`08ffcc953fc0d27f63fd93462407c89520f983de`), `Decisions: None`, and `Open
+findings: None`. No measurement workload reran. Expected CI change is about
+0 s; observed PR #75 post-merge `main` CI: merge run `52555612156` success 151 s
+run / 141 s job; ledger run `52555623977` success 151 s run / 142 s job. F19 is
+closed; open findings are F4, F10, and F20, F3 remains deferred, F10 remains
+open with the read-only `STATE.md` pointer updated to PR #64 through PR #75,
+merge `03c0d4f2459bb6039afe5bec3816fcb901d98cbf` (reviewed
+`08ffcc953fc0d27f63fd93462407c89520f983de`), sha256
+`4d792c36e7e86f279db8e97f6e3a4e88a885ca49cb9639c7cc94c5035f024f51`,
+`Decisions: None`, and `Open findings: None`; F20 and phase 2 are untouched.

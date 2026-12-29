@@ -1211,7 +1211,7 @@ def describe_binary_adopted_build(
     path: Path, version_label: str, module
 ) -> dict:
     record = module.describe_binary(path, version_label)
-    record["stripped_state"] = module.parse_stripped_state(
+    record["stripped_state"] = parse_stripped_state(
         record.get("file_output", "")
     )
     return record
@@ -3097,3 +3097,366 @@ def run_workload_scoreboard(
         "aborted": abort_state["abort"],
         "abort_reason": abort_state["reason"],
     }
+
+
+def run_workload_tool_overhead(
+    make_direct_residual_fn,
+    make_shell_residual_record_fn,
+    parse_csv_report_fn,
+    parse_time_report_fn,
+    record_failure_fn,
+    run_bounded_invocation_fn,
+    summarize_metrics_fn,
+    external_metrics,
+    tool_process_metrics,
+    direct_residual_metrics,
+    gnu_time_path,
+    residual_label,
+    shell_non_separable_reason,
+    workload: dict,
+    tools: dict[str, Path],
+    args: argparse.Namespace,
+    environment: dict[str, str],
+    tmpdir: Path,
+    deadline: float,
+    failures: list[dict],
+    abort_state: dict,
+) -> dict:
+    block = {
+        "id": workload["id"],
+        "description": workload["description"],
+        "mode": workload["mode"],
+        "args": workload["args"],
+        "recorded_runs": workload["runs"],
+        "samples_requested": args.samples,
+        "order_policy": (
+            "Alternating by sample index: candidate-first on even sample "
+            "indexes and reference-first on odd sample indexes."
+        ),
+        "two_invocation_policy": (
+            "Each sample runs two bounded invocations per tool with the same "
+            "tool/workload arguments and different temporary CSV paths: one "
+            "external wait4/CSV invocation and one /usr/bin/time tool-process "
+            "peak-RSS invocation."
+        ),
+        "direct_mode_tool_only_cpu_separable": workload["mode"] == "direct",
+        "tool_only_cpu_note": (
+            residual_label
+            if workload["mode"] == "direct"
+            else shell_non_separable_reason
+        ),
+        "loadavg_before": read_loadavg(),
+        "order_sequence": [],
+        "samples": {"candidate": [], "reference": []},
+        "summaries": {},
+        "failures": [],
+        "aborted": False,
+        "abort_reason": None,
+    }
+
+    for sample_index in range(args.samples):
+        if abort_state["abort"]:
+            break
+        order = order_for_index(sample_index)
+        block["order_sequence"].append(order)
+        for position, tool in enumerate(order):
+            if abort_state["abort"]:
+                break
+            tool_path = tools[tool]
+            external_csv = (
+                tmpdir / f"{workload['id']}-{tool}-s{sample_index}-external.csv"
+            )
+            time_csv = (
+                tmpdir / f"{workload['id']}-{tool}-s{sample_index}-time.csv"
+            )
+            time_report = (
+                tmpdir / f"{workload['id']}-{tool}-s{sample_index}.time"
+            )
+            external = run_bounded_invocation_fn(
+                workload_argv(tool_path, workload, external_csv),
+                args.timeout_seconds,
+                environment,
+                deadline,
+            )
+            csv_report, csv_failure, _ = parse_csv_report_fn(external_csv)
+            external_record = dict(external)
+            external_record.update(
+                {
+                    "csv_path": str(external_csv),
+                    "reported_csv": csv_report,
+                    "csv_parse_failure": csv_failure,
+                }
+            )
+            if external["failure"]:
+                record_failure_fn(
+                    failures,
+                    f"{workload['id']}.external_cpu",
+                    tool,
+                    sample_index,
+                    external["failure_detail"],
+                    external,
+                )
+                block["failures"].append(
+                    {
+                        "tool": tool,
+                        "sample_index": sample_index,
+                        "phase": "external_cpu",
+                        "failure_detail": external["failure_detail"],
+                    }
+                )
+                if (
+                    external.get("timed_out")
+                    or external.get("spawn_error")
+                    or external.get("wait_error")
+                    or external.get("deadline_exceeded")
+                ):
+                    abort_state["abort"] = True
+                    abort_state["reason"] = external["failure_detail"]
+            if csv_failure is not None:
+                record_failure_fn(
+                    failures,
+                    f"{workload['id']}.external_csv_parse",
+                    tool,
+                    sample_index,
+                    csv_failure,
+                    external,
+                )
+                block["failures"].append(
+                    {
+                        "tool": tool,
+                        "sample_index": sample_index,
+                        "phase": "external_csv_parse",
+                        "failure_detail": csv_failure,
+                    }
+                )
+
+            time_argv = [
+                gnu_time_path,
+                "-o",
+                str(time_report),
+                "-v",
+                *workload_argv(tool_path, workload, time_csv),
+            ]
+            time_external = run_bounded_invocation_fn(
+                time_argv,
+                args.timeout_seconds,
+                environment,
+                deadline,
+            )
+            time_parsed = None
+            time_parse_failure = None
+            if time_report.is_file():
+                try:
+                    time_parsed = parse_time_report_fn(
+                        time_report.read_text(encoding="utf-8")
+                    )
+                    if time_parsed["exit_status"] != 0:
+                        time_parse_failure = (
+                            "time report Exit status is "
+                            f"{time_parsed['exit_status']}"
+                        )
+                    elif (
+                        time_external["exit_code"] is not None
+                        and time_external["exit_code"] != 0
+                    ):
+                        time_parse_failure = (
+                            f"/usr/bin/time invocation exited with status "
+                            f"{time_external['exit_code']}"
+                        )
+                except (OSError, ValueError) as exc:
+                    time_parse_failure = f"time report parse failed: {exc}"
+            else:
+                time_parse_failure = "time report file was not created"
+
+            time_csv_report, time_csv_failure, _ = parse_csv_report_fn(time_csv)
+            time_record = dict(time_external)
+            time_record.update(
+                {
+                    "time_report_path": str(time_report),
+                    "parsed_time_report": time_parsed,
+                    "time_report_parse_failure": time_parse_failure,
+                    "csv_path": str(time_csv),
+                    "reported_csv": time_csv_report,
+                    "csv_parse_failure": time_csv_failure,
+                    "tool_reported_child_memory_peak_resident_mean": (
+                        time_csv_report["memory_peak_resident_mean"]
+                        if time_csv_report
+                        else None
+                    ),
+                    "tool_reported_child_memory_peak_resident_unit": (
+                        time_csv_report["memory_peak_resident_unit"]
+                        if time_csv_report
+                        else None
+                    ),
+                }
+            )
+            if time_external["failure"]:
+                record_failure_fn(
+                    failures,
+                    f"{workload['id']}.tool_process_rss",
+                    tool,
+                    sample_index,
+                    time_external["failure_detail"],
+                    time_external,
+                )
+                block["failures"].append(
+                    {
+                        "tool": tool,
+                        "sample_index": sample_index,
+                        "phase": "tool_process_rss",
+                        "failure_detail": time_external["failure_detail"],
+                    }
+                )
+                if (
+                    time_external.get("timed_out")
+                    or time_external.get("spawn_error")
+                    or time_external.get("wait_error")
+                    or time_external.get("deadline_exceeded")
+                ):
+                    abort_state["abort"] = True
+                    abort_state["reason"] = time_external["failure_detail"]
+            if time_parse_failure is not None:
+                record_failure_fn(
+                    failures,
+                    f"{workload['id']}.time_report_parse",
+                    tool,
+                    sample_index,
+                    time_parse_failure,
+                    time_external,
+                )
+                block["failures"].append(
+                    {
+                        "tool": tool,
+                        "sample_index": sample_index,
+                        "phase": "time_report_parse",
+                        "failure_detail": time_parse_failure,
+                    }
+                )
+            if time_csv_failure is not None:
+                record_failure_fn(
+                    failures,
+                    f"{workload['id']}.time_csv_parse",
+                    tool,
+                    sample_index,
+                    time_csv_failure,
+                    time_external,
+                )
+                block["failures"].append(
+                    {
+                        "tool": tool,
+                        "sample_index": sample_index,
+                        "phase": "time_csv_parse",
+                        "failure_detail": time_csv_failure,
+                    }
+                )
+
+            if workload["mode"] == "direct" and csv_report is not None:
+                residual = make_direct_residual_fn(
+                    external, csv_report, workload["runs"]
+                )
+            elif workload["mode"] == "shell" and csv_report is not None:
+                residual = make_shell_residual_record_fn(external, csv_report)
+            else:
+                residual = None
+
+            sample_failure_details = [
+                detail
+                for detail in (
+                    external["failure_detail"],
+                    time_external["failure_detail"],
+                    csv_failure,
+                    time_parse_failure,
+                    time_csv_failure,
+                )
+                if detail is not None
+            ]
+            sample = {
+                "sample_index": sample_index,
+                "tool": tool,
+                "position_in_pair": position,
+                "pair_order": order_name(order),
+                "external_cpu_invocation": external_record,
+                "direct_cpu_residual": residual,
+                "tool_process_rss_invocation": time_record,
+                "failure": bool(sample_failure_details),
+                "failure_detail": (
+                    "; ".join(sample_failure_details)
+                    if sample_failure_details
+                    else None
+                ),
+            }
+            block["samples"][tool].append(sample)
+
+    if abort_state["abort"]:
+        block["aborted"] = True
+        block["abort_reason"] = abort_state["reason"]
+
+    for tool in ("candidate", "reference"):
+        records = block["samples"][tool]
+        summaries = {
+            "external_wait4": summarize_metrics_fn(
+                records,
+                external_metrics,
+                extractor=lambda record, metric: record[
+                    "external_cpu_invocation"
+                ].get(metric),
+            ),
+            "reported_csv_external_invocation": summarize_metrics_fn(
+                records,
+                {
+                    "time_wall_clock_mean": "tool CSV unit",
+                    "time_cpu_mean": "tool CSV unit",
+                    "time_user_mean": "tool CSV unit",
+                    "time_system_mean": "tool CSV unit",
+                    "memory_peak_resident_mean": "tool CSV unit",
+                },
+                extractor=lambda record, metric: (
+                    (record["external_cpu_invocation"].get("reported_csv") or {})
+                    .get(metric)
+                ),
+            ),
+            "tool_process_rss_invocation": summarize_metrics_fn(
+                records,
+                {
+                    **tool_process_metrics,
+                    "tool_reported_child_memory_peak_resident_mean": "B",
+                },
+                extractor=lambda record, metric: (
+                    record["tool_process_rss_invocation"]["parsed_time_report"].get(
+                        metric
+                    )
+                    if metric in tool_process_metrics
+                    and record["tool_process_rss_invocation"].get(
+                        "parsed_time_report"
+                    )
+                    else record["tool_process_rss_invocation"].get(metric)
+                    if metric == "tool_reported_child_memory_peak_resident_mean"
+                    else None
+                ),
+            ),
+        }
+        if workload["mode"] == "direct":
+            summaries["direct_cpu_residuals"] = summarize_metrics_fn(
+                records,
+                direct_residual_metrics,
+                extractor=lambda record, metric: (
+                    (record.get("direct_cpu_residual") or {}).get(metric)
+                ),
+            )
+        else:
+            summaries["direct_cpu_residuals"] = None
+            summaries["shell_mode_reported_adjusted_cpu"] = summarize_metrics_fn(
+                records,
+                {
+                    "reported_adjusted_time_user_mean": "tool CSV unit",
+                    "reported_adjusted_time_system_mean": "tool CSV unit",
+                    "reported_adjusted_time_cpu_mean": "tool CSV unit",
+                },
+                extractor=lambda record, metric: (
+                    (record.get("direct_cpu_residual") or {}).get(metric)
+                ),
+            )
+        block["summaries"][tool] = summaries
+
+    block["loadavg_after"] = read_loadavg()
+    return block
