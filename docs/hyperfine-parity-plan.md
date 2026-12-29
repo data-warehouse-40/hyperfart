@@ -6066,15 +6066,15 @@ host-baseline check fix and the refreshed accuracy run at clean commit
 `d466031e34ec0372cbe37cbbdc961d9b45ef88f7`, artifact sha256
 `f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`.
 
-`STATE.md` merged increments table records PR #47 through PR #61 through merge
-`bdd55c92098488de3c0a3b1b90d622f1743424dd`. It still records `Decisions: None`
+`STATE.md` merged increments table records PR #47 through PR #62 through merge
+`3671cf05a74b4ddf6cce3bd4426b58df42ef97a2`. It still records `Decisions: None`
 and `Open findings: None`. The pending ledger entries are the settled decisions
 and explicit compatibility exceptions recorded in this plan, the deferred
 finding F3 with its restore condition, the open findings F4, F5, F10, F15,
 F16, F17, F19, and F20, and the closed findings F1, F2, F6, F7, F8, F9, F11,
 F12, F13, F14, and F18 with their recorded evidence. `STATE.md` is not edited by this
 documentation update, and F10 tracks this gap; the merge and ledger state was
-re-checked by reading `STATE.md` read-only in increment 20.
+re-checked by reading `STATE.md` read-only in increment 21.
 
 Final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json` (sha256
 `3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`) records the
@@ -7839,3 +7839,40 @@ exception removal from `docs/compatibility.md` and `docs/output.md`; F20
 records residual unported Unicode display-width sequence rules as an open
 documented limit. The register open set is F4, F5, F10, F15, F16, F17, F19,
 and F20; F3 remains deferred.
+
+## Increment 21 record: final help and error text audit, documentation consistency, and branch cleanup
+
+This increment ran on branch `increment-21-final-audit` from `main` at
+`97af151ae1d9719644832d9f876e4337774d6928`. Changed files:
+`docs/compatibility.md`, `docs/FINDINGS.md`, `docs/measurement.md`, and this
+record. No source, test, bench, binary, artifact, workflow, or `STATE.md`
+change. Binary and artifact hashes remain `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`bin/hyperfart-plot` 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`,
+scoreboard `264ac8d0...`, accuracy `b696c5b5...`, differential `a257e75b...`
+(318 probes: 231 match, 83 diverge, 4 unavailable, 0 nondeterministic),
+performance profile `6e680165...`, and display-width tables `433a3cfc...`.
+
+Help and error text audit: direct comparisons of candidate and reference help,
+version, parse, usage, conflict, and runtime diagnostics found exit status
+equality except the documented invalid `--debug-mode` diagnostic (candidate
+exit 1, reference panic exit 101), program-name and version identity in help,
+version, usage lines, and the guard example, shorter help prose, wrapping,
+blank-line whitespace, and example set, horizontal whitespace before clap
+`tip:` lines in unknown-option parse errors, retained console lines on export
+write output, and exact matches for metric, environment, shell, command,
+quote, export open, export write stderr, and `--reference` diagnostics. The
+matched probes stay matched in the committed report. `docs/compatibility.md`
+now states the raw horizontal-whitespace differences; no code or help-text
+change is needed. The audit table and probe IDs are recorded in
+[docs/measurement.md](measurement.md#increment-21-record-final-help-and-error-text-audit-documentation-consistency-and-branch-cleanup).
+
+Consistency: F10 active references in `docs/FINDINGS.md` and the current
+findings section above now point to PR #62 and merge
+`3671cf05a74b4ddf6cce3bd4426b58df42ef97a2`, with `Decisions: None`,
+`Open findings: None`, and a read-only `STATE.md` re-check in increment 21. The
+open set remains F4, F5, F10, F15, F16, F17, F19, and F20, F3 remains deferred,
+F7 and F18 remain closed, and no status changed. README, usage, output,
+compatibility, measurement, findings, and current findings statements match the
+current tree; no discrepancy outside the four allowed docs was found.
