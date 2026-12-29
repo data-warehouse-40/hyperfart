@@ -117,11 +117,15 @@ def main():
             exit_index = result.stderr.find(exit_marker)
             check(exit_index >= 0,
                   f"direct heredoc exit code text: {result.stderr!r}")
+            exit_start = exit_index + len(exit_marker)
             exit_end = result.stderr.find(
                 b" in the first benchmark run.",
-                exit_index + len(exit_marker),
+                exit_start,
             )
-            check(exit_end > exit_index + len(exit_marker),
+            check(exit_end > exit_start,
+                  f"direct heredoc exit code suffix: {result.stderr!r}")
+            exit_value = result.stderr[exit_start:exit_end]
+            check(exit_value.isdigit(),
                   f"direct heredoc exit code value: {result.stderr!r}")
 
         def check_none_bypass():
