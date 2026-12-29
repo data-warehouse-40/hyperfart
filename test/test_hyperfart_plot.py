@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
@@ -61,6 +62,20 @@ PERCENTILE_LINE_RE = re.compile(
 )
 T_CRITICAL_95_DF1 = 12.7062
 OUTLIER_THRESHOLD = 1.4826 * 10.0
+DEFAULT_WHISKER_TERMINAL_NORMALIZED_SHA256 = (
+    "966540c95bb524e5b18feba830d99899d2f598ae9f03c3015e3f80040ca576ac"
+)
+DEFAULT_WHISKER_TERMINAL_SIZE = 4863
+DEFAULT_WHISKER_TERMINAL_NORMALIZED_SIZE = 3779
+TERMINAL_FLOAT_RE = re.compile(rb"-?\d\.\d{16}E[+-]\d{3}")
+DEFAULT_WHISKER_SVG_SHA256 = (
+    "72529abf29955d41c0b9b6ca98b2cb516331f4da6e421624cd9d1f8382bd6c2e"
+)
+DEFAULT_WHISKER_SVG_SIZE = 7491
+DEFAULT_WHISKER_HTML_SHA256 = (
+    "51a9af0bcb0ece7e33ab6118f3cb94969d1d263206caf8a4e7782246dc8a2ccb"
+)
+DEFAULT_WHISKER_HTML_SIZE = 7601
 
 
 def resolve_binary(argument: str | None) -> Path:
@@ -964,12 +979,19 @@ def parse_output(text: str) -> list[dict]:
                 "rows": [],
             }
         elif line.startswith("  Whisker for Command "):
-            assert command is not None, line
+            assert current is not None, line
             assert all(ord(char) < 128 for char in line), line
             chart = "whisker"
             match = WHISK_HEADER_RE.match(line)
             assert match is not None, line
-            assert int(match.group(1)) == command["index"], line
+            whisker_index = int(match.group(1))
+            matching = [
+                item for item in current["commands"]
+                if item["index"] == whisker_index
+            ]
+            assert len(matching) == 1, line
+            command = matching[0]
+            assert "whisker" not in command, line
             command["whisker"] = {
                 "samples": int(match.group(2)),
                 "fliers": [],
@@ -1824,8 +1846,9 @@ def main() -> int:
         assert (
             "Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] "
             "[--progression] [--moving-average-width N] [--no-moving-average] "
-            "[--whisker] [--comparison] [--parametrized] [--percentiles] "
-            "[--svg FILE] [--html FILE] [--help] [--version] FILE..."
+            "[--whisker] [--sort-by median] [--comparison] [--parametrized] "
+            "[--percentiles] [--svg FILE] [--html FILE] [--help] [--version] "
+            "FILE..."
         ) in help_run.stdout
         for option in (
             "--metric",
@@ -1835,6 +1858,7 @@ def main() -> int:
             "--moving-average-width",
             "--no-moving-average",
             "--whisker",
+            "--sort-by",
             "--comparison",
             "--parametrized",
             "--percentiles",
@@ -1845,6 +1869,10 @@ def main() -> int:
         assert (
             "  --percentiles  print deterministic ASCII percentiles per command"
             in help_run.stdout
+        )
+        assert (
+            "  --sort-by median  sort whisker panels by median "
+            "(requires --whisker)" in help_run.stdout
         )
         assert help_run.stderr == "", help_run.stderr
 
@@ -2652,6 +2680,339 @@ def main() -> int:
             )
         print("ok: deterministic ASCII whisker charts, fixtures, fliers, "
               "multiple files, env -i")
+
+        sorted_whisker_commands = [
+            "whisker-6",
+            "whisker-7",
+            "whisker-3",
+            "whisker-1",
+            "whisker-2",
+            "whisker-4",
+            "whisker-5",
+        ]
+        sorted_whisker_indices = [6, 7, 3, 1, 2, 4, 5]
+        sorted_whisker_run = run_plot(
+            binary,
+            ["--whisker", "--sort-by", "median", str(whisker_path)],
+        )
+        assert sorted_whisker_run.returncode == 0, sorted_whisker_run.stderr
+        assert sorted_whisker_run.stderr == "", sorted_whisker_run.stderr
+        sorted_sections = parse_output(sorted_whisker_run.stdout)
+        assert len(sorted_sections) == 1, len(sorted_sections)
+        sorted_section = sorted_sections[0]
+        assert [command["command"] for command in sorted_section["commands"]] == (
+            whisker_commands
+        )
+        for index, command_text in enumerate(whisker_commands):
+            command = sorted_section["commands"][index]
+            assert command["index"] == index + 1, command["index"]
+            check_whisker(
+                command,
+                whisker_values[command_text],
+                "sorted whisker fixture %d" % (index + 1),
+            )
+        summary_lines = re.findall(
+            r"(?m)^Command (\d+): (.*)$", sorted_whisker_run.stdout
+        )
+        assert summary_lines == [
+            (str(index + 1), command_text)
+            for index, command_text in enumerate(whisker_commands)
+        ], summary_lines
+        sorted_whisker_headers = re.findall(
+            r"(?m)^  Whisker for Command (\d+) \(samples=(\d+)\):$",
+            sorted_whisker_run.stdout,
+        )
+        assert [int(index) for index, _ in sorted_whisker_headers] == (
+            sorted_whisker_indices
+        ), sorted_whisker_headers
+        assert [int(samples) for _, samples in sorted_whisker_headers] == [
+            len(whisker_values[whisker_commands[index - 1]])
+            for index in sorted_whisker_indices
+        ], sorted_whisker_headers
+        assert sorted_whisker_run.stdout.rfind("\nCommand ") < (
+            sorted_whisker_run.stdout.find("  Whisker for Command ")
+        )
+        equals_whisker_run = run_plot(
+            binary,
+            ["--whisker", "--sort-by=median", str(whisker_path)],
+        )
+        assert equals_whisker_run.returncode == 0, equals_whisker_run.stderr
+        assert equals_whisker_run.stderr == "", equals_whisker_run.stderr
+        assert equals_whisker_run.stdout == sorted_whisker_run.stdout
+        repeat_sorted_whisker = run_plot(
+            binary,
+            ["--whisker", "--sort-by", "median", str(whisker_path)],
+        )
+        assert repeat_sorted_whisker.returncode == 0, (
+            repeat_sorted_whisker.stderr
+        )
+        assert repeat_sorted_whisker.stdout == sorted_whisker_run.stdout
+
+        sorted_whisker_svg = root / "sorted-whisker.svg"
+        sorted_svg_run = run_plot(
+            binary,
+            ["--whisker", "--sort-by", "median", "--svg",
+             str(sorted_whisker_svg), str(whisker_path)],
+        )
+        assert sorted_svg_run.returncode == 0, sorted_svg_run.stderr
+        assert sorted_svg_run.stderr == "", sorted_svg_run.stderr
+        assert sorted_svg_run.stdout == sorted_whisker_run.stdout
+        check_whisker_svg(
+            sorted_whisker_svg,
+            "time_wall_clock",
+            sorted_whisker_commands,
+            whisker_values,
+            "sorted whisker svg",
+        )
+        sorted_whisker_svg_equals = root / "sorted-whisker-equals.svg"
+        sorted_svg_equals_run = run_plot(
+            binary,
+            ["--whisker", "--sort-by=median", "--svg",
+             str(sorted_whisker_svg_equals), str(whisker_path)],
+        )
+        assert sorted_svg_equals_run.returncode == 0, (
+            sorted_svg_equals_run.stderr
+        )
+        assert sorted_svg_equals_run.stderr == "", sorted_svg_equals_run.stderr
+        assert sorted_svg_equals_run.stdout == sorted_svg_run.stdout
+        assert (
+            sorted_whisker_svg_equals.read_bytes()
+            == sorted_whisker_svg.read_bytes()
+        )
+        sorted_whisker_svg_repeat = root / "sorted-whisker-repeat.svg"
+        sorted_svg_repeat_run = run_plot(
+            binary,
+            ["--whisker", "--sort-by", "median", "--svg",
+             str(sorted_whisker_svg_repeat), str(whisker_path)],
+        )
+        assert sorted_svg_repeat_run.returncode == 0, (
+            sorted_svg_repeat_run.stderr
+        )
+        assert sorted_svg_repeat_run.stdout == sorted_svg_run.stdout
+        assert (
+            sorted_whisker_svg_repeat.read_bytes()
+            == sorted_whisker_svg.read_bytes()
+        )
+
+        sorted_whisker_html = root / "sorted-whisker.html"
+        sorted_html_run = run_plot(
+            binary,
+            ["--whisker", "--sort-by", "median", "--html",
+             str(sorted_whisker_html), str(whisker_path)],
+        )
+        assert sorted_html_run.returncode == 0, sorted_html_run.stderr
+        assert sorted_html_run.stderr == "", sorted_html_run.stderr
+        assert sorted_html_run.stdout == sorted_whisker_run.stdout
+        check_html_file(
+            sorted_whisker_html,
+            sorted_whisker_svg,
+            "hyperfart-plot whisker: time_wall_clock",
+            "sorted whisker html",
+        )
+        sorted_whisker_html_equals = root / "sorted-whisker-equals.html"
+        sorted_html_equals_run = run_plot(
+            binary,
+            ["--whisker", "--sort-by=median", "--html",
+             str(sorted_whisker_html_equals), str(whisker_path)],
+        )
+        assert sorted_html_equals_run.returncode == 0, (
+            sorted_html_equals_run.stderr
+        )
+        assert sorted_html_equals_run.stderr == "", (
+            sorted_html_equals_run.stderr
+        )
+        assert sorted_html_equals_run.stdout == sorted_html_run.stdout
+        assert (
+            sorted_whisker_html_equals.read_bytes()
+            == sorted_whisker_html.read_bytes()
+        )
+        sorted_whisker_html_repeat = root / "sorted-whisker-repeat.html"
+        sorted_html_repeat_run = run_plot(
+            binary,
+            ["--whisker", "--sort-by", "median", "--html",
+             str(sorted_whisker_html_repeat), str(whisker_path)],
+        )
+        assert sorted_html_repeat_run.returncode == 0, (
+            sorted_html_repeat_run.stderr
+        )
+        assert sorted_html_repeat_run.stdout == sorted_html_run.stdout
+        assert (
+            sorted_whisker_html_repeat.read_bytes()
+            == sorted_whisker_html.read_bytes()
+        )
+        print("ok: --sort-by median orders whisker terminal, SVG, and HTML "
+              "panels stably with equals form and repeat determinism")
+
+        default_whisker_cases = (
+            (
+                ["--whisker", "whisker.json"],
+                None,
+                None,
+                None,
+                "default whisker terminal",
+            ),
+            (
+                ["--whisker", "--svg", "sort-default-whisker.svg",
+                 "whisker.json"],
+                root / "sort-default-whisker.svg",
+                DEFAULT_WHISKER_SVG_SHA256,
+                DEFAULT_WHISKER_SVG_SIZE,
+                "default whisker svg",
+            ),
+            (
+                ["--whisker", "--html", "sort-default-whisker.html",
+                 "whisker.json"],
+                root / "sort-default-whisker.html",
+                DEFAULT_WHISKER_HTML_SHA256,
+                DEFAULT_WHISKER_HTML_SIZE,
+                "default whisker html",
+            ),
+        )
+        for args, target, file_sha256, file_size, label in default_whisker_cases:
+            default_run = run_plot(binary, args, cwd=root)
+            assert default_run.returncode == 0, (label, default_run.stderr)
+            assert default_run.stderr == "", (label, default_run.stderr)
+            terminal_bytes = default_run.stdout.encode("utf-8")
+            assert len(terminal_bytes) == DEFAULT_WHISKER_TERMINAL_SIZE, label
+            normalized_terminal = TERMINAL_FLOAT_RE.sub(
+                b"<FLOAT>", terminal_bytes
+            )
+            assert len(normalized_terminal) == (
+                DEFAULT_WHISKER_TERMINAL_NORMALIZED_SIZE
+            ), label
+            assert (
+                hashlib.sha256(normalized_terminal).hexdigest()
+                == DEFAULT_WHISKER_TERMINAL_NORMALIZED_SHA256
+            ), label
+            if target is not None:
+                data = target.read_bytes()
+                assert len(data) == file_size, (label, len(data), file_size)
+                assert hashlib.sha256(data).hexdigest() == file_sha256, label
+        print("ok: default --whisker terminal layout, SVG, and HTML bytes "
+              "match pre-change reference")
+
+        sort_error_cases = (
+            (["--whisker", "--sort-by"], "sort missing", None),
+            (["--whisker", "--sort-by=", str(whisker_path)],
+             "sort empty", None),
+            (["--whisker", "--sort-by", "mean", str(whisker_path)],
+             "sort invalid", None),
+            (["--whisker", "--sort-by", "Median", str(whisker_path)],
+             "sort case sensitive", None),
+            (["--whisker", "--sort-by", "median", "--sort-by", "median",
+              str(whisker_path)], "sort duplicate", None),
+            (["--whisker", "--sort-by=median", "--sort-by", "median",
+              str(whisker_path)], "sort equals duplicate", None),
+            (["--sort-by", "median", str(whisker_path)],
+             "sort without whisker", None),
+            (["--sort-by=median", str(whisker_path)],
+             "sort equals without whisker", None),
+            (["--sort-by", "median", "--svg",
+              str(root / "sort-no-whisker.svg"), str(whisker_path)],
+             "sort svg without whisker", root / "sort-no-whisker.svg"),
+            (["--whisker", "--sort-by", "median", "--svg",
+              str(root / "sort-conflict.svg"), "--histogram",
+              str(whisker_path)],
+             "sort selector conflict", root / "sort-conflict.svg"),
+            (["--whisker", "--sort-by=", "--svg",
+              str(root / "sort-empty.svg"), str(whisker_path)],
+             "sort empty svg", root / "sort-empty.svg"),
+        )
+        for args, label, target in sort_error_cases:
+            failed = run_plot(binary, args, cwd=root)
+            assert failed.returncode == 2, (label, failed.returncode)
+            assert failed.stdout == "", (label, failed.stdout)
+            assert failed.stderr.startswith("error: "), (label, failed.stderr)
+            assert "Usage: " in failed.stderr, (label, failed.stderr)
+            if target is not None:
+                assert not target.exists(), (label, target)
+        print("ok: --sort-by validation errors exit 2 without output files")
+
+        sorted_hist_run = run_plot(
+            binary,
+            ["--histogram", "--whisker", "--sort-by", "median",
+             str(whisker_path)],
+        )
+        assert sorted_hist_run.returncode == 0, sorted_hist_run.stderr
+        assert sorted_hist_run.stderr == "", sorted_hist_run.stderr
+        sorted_hist_sections = parse_output(sorted_hist_run.stdout)
+        assert len(sorted_hist_sections) == 1
+        assert [command["command"] for command in
+                sorted_hist_sections[0]["commands"]] == whisker_commands
+        for index, command_text in enumerate(whisker_commands):
+            command = sorted_hist_sections[0]["commands"][index]
+            check_histogram(
+                command,
+                whisker_values[command_text],
+                10,
+                "sorted whisker histogram %d" % (index + 1),
+            )
+            check_whisker(
+                command,
+                whisker_values[command_text],
+                "sorted hist whisker %d" % (index + 1),
+            )
+        sorted_hist_headers = re.findall(
+            r"(?m)^  Histogram for Command (\d+) "
+            r"\(bins=\d+, samples=\d+\):$",
+            sorted_hist_run.stdout,
+        )
+        assert [int(index) for index in sorted_hist_headers] == list(
+            range(1, len(whisker_commands) + 1)
+        ), sorted_hist_headers
+        sorted_hist_whisker_headers = re.findall(
+            r"(?m)^  Whisker for Command (\d+) \(samples=\d+\):$",
+            sorted_hist_run.stdout,
+        )
+        assert [int(index) for index in sorted_hist_whisker_headers] == (
+            sorted_whisker_indices
+        )
+        assert sorted_hist_run.stdout.rfind("  Histogram for Command ") < (
+            sorted_hist_run.stdout.find("  Whisker for Command ")
+        )
+
+        comparison_sorted_run = run_plot(
+            binary,
+            ["--whisker", "--comparison", "--sort-by", "median",
+             str(whisker_path), str(whisker_path)],
+        )
+        assert comparison_sorted_run.returncode == 0, (
+            comparison_sorted_run.stderr
+        )
+        assert comparison_sorted_run.stderr == "", (
+            comparison_sorted_run.stderr
+        )
+        comparison_default_run = run_plot(
+            binary,
+            ["--comparison", str(whisker_path), str(whisker_path)],
+        )
+        assert comparison_default_run.returncode == 0, (
+            comparison_default_run.stderr
+        )
+        sorted_file_part, sorted_comp_text, _ = split_comparison_output(
+            comparison_sorted_run.stdout
+        )
+        _, default_comp_text, _ = split_comparison_output(
+            comparison_default_run.stdout
+        )
+        assert sorted_comp_text == default_comp_text
+        sorted_comparison_sections = parse_output(sorted_file_part)
+        assert len(sorted_comparison_sections) == 2
+        for section in sorted_comparison_sections:
+            assert [command["command"] for command in section["commands"]] == (
+                whisker_commands
+            )
+            for index, command_text in enumerate(whisker_commands):
+                check_whisker(
+                    section["commands"][index],
+                    whisker_values[command_text],
+                    "sorted comparison whisker %d" % (index + 1),
+                )
+        assert comparison_sorted_run.stdout.rfind(
+            "  Whisker for Command "
+        ) < comparison_sorted_run.stdout.index("\nComparison (metric: ")
+        print("ok: --sort-by median preserves histogram order and comparison "
+              "output outside whisker order")
 
         both_run = run_plot(
             binary,

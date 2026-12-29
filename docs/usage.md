@@ -574,7 +574,7 @@ parametrized errorbar chart. It uses only the Fortran runtime and libc; it does
 not invoke Python, gnuplot, shells, or other external commands.
 
 ```text
-hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--moving-average-width N] [--no-moving-average] [--whisker] [--comparison] [--parametrized] [--percentiles] [--svg FILE] [--html FILE] [--help] [--version] FILE...
+hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--percentiles] [--svg FILE] [--html FILE] [--help] [--version] FILE...
 ```
 
 - `--metric NAME`, `--metric=NAME`: select `NAME` from every measurement in
@@ -588,9 +588,23 @@ hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--movin
   `--histogram` is also set. Works with one or more input files. Repeating the
   option exits 2.
 - `--whisker`: print one deterministic ASCII-only box-and-whisker chart per
-  command after that command's summary fields and after its histogram and
-  progression charts when those are also set. Works with one or more input
-  files. Repeating the option exits 2.
+  command. Without `--sort-by`, each chart follows that command's summary fields
+  and optional histogram and progression charts. With `--sort-by median`,
+  summary fields and histogram and progression charts stay in input result
+  order, and each file's whisker panels print after them in stable ascending
+  median order. Works with one or more input files. Repeating the option exits 2.
+- `--sort-by median`, `--sort-by=median`: sort whisker panels by each command's
+  computed type-7 median in stable ascending order; equal medians preserve input
+  result order. The only accepted value is `median`, case-sensitive, and the
+  default is no sorting. Requires `--whisker`; missing, empty, unsupported, or
+  duplicate values and use without `--whisker` exit 2 with a lowercase `error:`
+  diagnostic and usage line. It does not select a chart and does not alter
+  chart-selector conflict rules. It works with terminal `--whisker`, `--whisker
+  --svg FILE`, `--whisker --html FILE`, and combined terminal chart options that
+  include `--whisker`; comparison and parametrized output stay unchanged. See
+  [Whisker statistics](#whisker-statistics), [Terminal whisker
+  output](#terminal-whisker-output), and [SVG whisker
+  output](#svg-whisker-output).
 - `--comparison`: print one deterministic ASCII-only comparison section after
   all per-file sections, comparing each command's selected metric mean across
   the input files in argument order. Works with one or more input files.
@@ -678,19 +692,24 @@ fields first, then its histogram when `--histogram` is set, then its progression
 chart when `--progression` is set, then its whisker chart when `--whisker` is
 set; after all per-file sections, `--comparison` prints one blank line and the
 comparison section, then `--parametrized` prints one blank line and the
-parametrized section in that order when both are set. With `--svg` or `--html`,
-the chart type is histogram when no selector is set, progression when only
-`--progression` is set, whisker when only `--whisker` is set, comparison when
-only `--comparison` is set, and parametrized when only `--parametrized` is set;
-two or more of `--histogram`, `--progression`, `--whisker`, `--comparison`, and
-`--parametrized` with `--svg` or `--html` exit 2. With `--comparison --svg FILE`
-or `--comparison --html FILE`, the per-file terminal summaries and the terminal
-comparison section are still printed; with `--parametrized --svg FILE` or
-`--parametrized --html FILE`, the per-file terminal summaries and the terminal
-parametrized section are still printed. With `--progression --svg FILE`,
-`--progression --html FILE`, `--whisker --svg FILE`, or
-`--whisker --html FILE`, the terminal summary and that terminal chart are still
-printed. `--moving-average-width` and `--no-moving-average` require
+parametrized section in that order when both are set. With `--sort-by median`,
+summary fields and optional histogram and progression charts remain in input
+result order, each file's terminal whisker panels print after that file's
+summaries and non-whisker charts in stable ascending type-7 median order with
+each panel's original input command index in its `Whisker for Command N` header,
+and SVG/HTML whisker panels follow the same stable ascending median order. With
+`--svg` or `--html`, the chart type is histogram when no selector is set,
+progression when only `--progression` is set, whisker when only `--whisker` is
+set, comparison when only `--comparison` is set, and parametrized when only
+`--parametrized` is set; two or more of `--histogram`, `--progression`,
+`--whisker`, `--comparison`, and `--parametrized` with `--svg` or `--html` exit
+2. With `--comparison --svg FILE` or `--comparison --html FILE`, the per-file
+terminal summaries and the terminal comparison section are still printed; with
+`--parametrized --svg FILE` or `--parametrized --html FILE`, the per-file
+terminal summaries and the terminal parametrized section are still printed.
+With `--progression --svg FILE`, `--progression --html FILE`, `--whisker --svg
+FILE`, or `--whisker --html FILE`, the terminal summary and that terminal chart
+are still printed. `--moving-average-width` and `--no-moving-average` require
 `--progression`; `--no-moving-average` suppresses the curve even when
 `--moving-average-width` is also given. `--bins` is accepted with `--histogram`,
 or with `--svg` or `--html` when none of `--progression`, `--whisker`,
@@ -910,8 +929,11 @@ Terminal and SVG values use the same ASCII scientific notation as the rest of
 
 ### Terminal whisker output
 
-`--whisker` prints, after each command's summary fields and optional histogram
-and progression charts:
+Without `--sort-by`, `--whisker` prints after each command's summary fields and
+optional histogram and progression charts. With `--sort-by median`, each file
+prints summaries and non-whisker charts in input result order, then its whisker
+sections in stable ascending type-7 median order; each header retains the
+original input command index. A panel contains:
 
 ```text
   Whisker for Command 1 (samples=5):
@@ -945,7 +967,10 @@ host, terminal width, and time; repeated runs produce byte-identical output.
 
 `--whisker --svg FILE` writes one SVG document with an XML declaration,
 `xmlns`, explicit `width`, `height`, and `viewBox`, a `<title>`, a background
-rectangle, and one stacked `<g>` panel per command. Each panel contains the
+rectangle, and one stacked `<g>` panel per command. Panels follow input result
+order by default and stable ascending type-7 median order with `--sort-by
+median`; each panel's command number is its 1-based panel position in output
+order. Each panel contains the
 command text, the metric label, a subtitle with sample count, `min`, `q1`,
 `median`, `q3`, `max`, `lower_whisker`, `upper_whisker`, `iqr`, flier count, and
 `flier_values` when fliers exist, an axis baseline `<line>`, a box `<rect>`
@@ -1241,7 +1266,8 @@ schema, missing metrics, non-numeric values, other document errors, comparison
 metric or command-list mismatches, parametrized parameter, parameter-name, and
 metric validation errors, or SVG or HTML file open, write, or close errors; and 2
 on missing input files, unknown, duplicate, or incomplete options, invalid
-`--bins` values, invalid `--moving-average-width` values,
+`--bins` values, invalid `--moving-average-width` values, invalid `--sort-by`
+values or `--sort-by` without `--whisker`,
 `--moving-average-width` or `--no-moving-average` without `--progression`,
 `--bins` without an allowed histogram chart, combining `--svg` and `--html`,
 combining `--svg` or `--html` with two or more of `--histogram`,
@@ -1268,7 +1294,7 @@ no Python or plotting-library runtime dependency. Reference hyperfine script
 options and behaviors that are absent or differ are the matplotlib interactive
 window and `plt.show()`, raster image output through `-o`/`--output`,
 `--title`, `--labels`, `--legend-location`, `--type`, `--min`/`--t-min`,
-`--max`/`--t-max`, `--log-count`, `--sort-by`, `--benchmark-names`, `--titles`,
+`--max`/`--t-max`, `--log-count`, `--benchmark-names`, `--titles`,
 `--log-x`, `--log-y`/`--log-time`, the deprecated `--parameter-name`, the `-w`
 short form for `--moving-average-width`, automatic histogram bins, the fixed
 reference metric label and unit table with MiB and counter display scaling,
@@ -1281,11 +1307,12 @@ display names versus raw `command` text), and parametrized one-sample standard
 deviation null handling (`float("nan")` in the reference versus `0.0`). The
 [compatibility matrix](compatibility.md#hyperfart-plot-reference-scripts)
 records each reference script, the matching behavior (including `--percentiles`
-type-7 percentile bands), and the decision. Optional deterministic percentiles
-output (`P_05`, `P_25`, `P_75`, `P_95`, `IQR`) is implemented with
-`--percentiles`; `--time-unit` display conversion, 3-decimal/range-line
-formatting, and 17-significant-digit scientific notation remain documented
-divergences. The ranked review of these 23 divergences, including reference
-script lines, current source and test evidence, boundedness, test surface, and
-the recommended first extension, is in
+type-7 percentile bands and `--sort-by median` whisker panel ordering), and the
+decision. Optional deterministic percentiles output (`P_05`, `P_25`, `P_75`,
+`P_95`, `IQR`) is implemented with `--percentiles`, and optional stable ascending
+whisker median ordering is implemented with `--sort-by median`; `--time-unit`
+display conversion, 3-decimal/range-line formatting, and
+17-significant-digit scientific notation remain documented divergences. The
+ranked review of the phase 2 increment 1 divergences, including the implemented
+`--sort-by median` first extension, is in
 [Measurement](measurement.md#phase-2-increment-1-record-hyperfart-plot-divergence-ranking).

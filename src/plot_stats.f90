@@ -17,7 +17,8 @@ module plot_stats_mod
             moving_average_width_min, moving_average_width_max, &
             default_moving_average_width, compute_moving_average, &
             percentiles_t, compute_percentiles, &
-            whisker_t, compute_whisker, comparison_data_t, &
+            whisker_t, compute_whisker, stable_median_order, &
+            comparison_data_t, &
             comparison_label_t, comparison_bar_width, comparison_svg_y, &
             parametrized_point_t, parametrized_file_t, &
             parametrized_data_t, parametrized_terminal_column, &
@@ -538,5 +539,26 @@ contains
     if (offset > 100) offset = 100
     y = baseline - offset
   end function parametrized_svg_y
+
+  pure subroutine stable_median_order(medians, order)
+    real(real64), intent(in) :: medians(:)
+    integer, allocatable, intent(out) :: order(:)
+    integer :: i, j, key
+
+    allocate(order(size(medians)))
+    do i = 1, size(medians)
+       order(i) = i
+    end do
+    do i = 2, size(medians)
+       key = order(i)
+       j = i - 1
+       do while (j >= 1)
+          if (medians(order(j)) <= medians(key)) exit
+          order(j + 1) = order(j)
+          j = j - 1
+       end do
+       order(j + 1) = key
+    end do
+  end subroutine stable_median_order
 
 end module plot_stats_mod
