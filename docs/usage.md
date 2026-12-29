@@ -574,7 +574,7 @@ parametrized errorbar chart. It uses only the Fortran runtime and libc; it does
 not invoke Python, gnuplot, shells, or other external commands.
 
 ```text
-hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--histogram] [--progression] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--percentiles] [--svg FILE] [--html FILE] [--help] [--version] FILE...
+hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--histogram] [--progression] [-w N] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--percentiles] [--svg FILE] [--html FILE] [--help] [--version] FILE...
 ```
 
 - `--metric NAME`, `--metric=NAME`: select `NAME` from every measurement in
@@ -651,15 +651,16 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--hi
   does not select a chart, does not count toward chart selector conflicts, and
   does not change chart, SVG, or HTML bytes. Repeating the option exits 2 with
   `error: option '--percentiles' specified more than once`.
-- `--moving-average-width N`, `--moving-average-width=N`: moving-average window
-  width, an integer from 1 to 10000 inclusive. Duplicate, empty, non-integer, or
-  out-of-range values exit 2. Requires `--progression`; using it without
-  `--progression` exits 2. The default for each command is `max(1, N / 5)` with
-  integer division, where `N` is that command's sample count.
+- `--moving-average-width N`, `--moving-average-width=N`, `-w N`, `-wN`,
+  `-w=N`: moving-average window width, an integer from 1 to 10000 inclusive.
+  Missing, duplicate (across any of these forms), empty, non-integer, or
+  out-of-range values exit 2. Requires `--progression`; using any form without
+  `--progression` exits 2. The default for each command is `max(1, N / 5)`
+  with integer division, where `N` is that command's sample count.
 - `--no-moving-average`: omit the moving-average curve from terminal and SVG
   progression charts. Repeating the option exits 2. Requires `--progression`.
-  Combined with `--moving-average-width`, the width value is still validated and
-  the curve is not rendered; the chart header reports
+  Combined with `--moving-average-width` or `-w`, the width value is still
+  validated and the curve is not rendered; the chart header reports
   `moving_average_width=none`.
 - `--bins N`, `--bins=N`: histogram bin count, an integer from 1 to 100
   inclusive, default 10. Duplicate, empty, non-integer, or out-of-range values
@@ -730,9 +731,10 @@ terminal summaries and the terminal comparison section are still printed; with
 terminal summaries and the terminal parametrized section are still printed.
 With `--progression --svg FILE`, `--progression --html FILE`, `--whisker --svg
 FILE`, or `--whisker --html FILE`, the terminal summary and that terminal chart
-are still printed. `--moving-average-width` and `--no-moving-average` require
-`--progression`; `--no-moving-average` suppresses the curve even when
-`--moving-average-width` is also given. `--bins` is accepted with `--histogram`,
+are still printed. `--moving-average-width` and its `-w` aliases require
+`--progression`; `--no-moving-average` also requires `--progression` and
+suppresses the curve even when `--moving-average-width` or `-w` is also given.
+`--bins` is accepted with `--histogram`,
 or with `--svg` or `--html` when none of `--progression`, `--whisker`,
 `--comparison`, and `--parametrized` is set.
 
@@ -887,7 +889,10 @@ moving-average value at sample index `i` is
 clips to `[1, N]` and `floor(W / 2)` is integer division. Edge values repeat
 outside the sample range, so widths larger than `N` still produce `N` values.
 This matches the edge-padded convolution in hyperfine 2.0.0 `scripts/plot_progression.py`
-at commit `c5161524980522320c7d3425e714cc0965a869a5`. For `[1,2,3,4,5]`, width 3
+at commit `c5161524980522320c7d3425e714cc0965a869a5`. The width can be given as
+`--moving-average-width N`, `--moving-average-width=N`, `-w N`, `-wN`, or
+`-w=N`; all forms parse and validate the same integer and produce identical
+output. For `[1,2,3,4,5]`, width 3
 gives `[4/3, 2, 3, 4, 14/3]`, width 2 gives `[1, 1.5, 2.5, 3.5, 4.5]`, and
 width 1 returns the input. For sample counts 1, 4, 5, 9, and 10, the default
 widths are 1, 1, 1, 1, and 2.
@@ -1316,11 +1321,11 @@ other document errors, comparison metric or display-name mismatches,
 parametrized parameter, parameter-name, and
 metric validation errors, or SVG or HTML file open, write, or close errors; and 2
 on missing input files, unknown, duplicate, or incomplete options, invalid
-`--bins` values, invalid `--moving-average-width` values, invalid `--sort-by`
+`--bins` values, invalid `--moving-average-width` or `-w` values, invalid `--sort-by`
 values or `--sort-by` without `--whisker`, invalid, missing, empty, or duplicate
 `--time-unit` values or `--time-unit` with a selected metric that does not start
 with `time_`,
-`--moving-average-width` or `--no-moving-average` without `--progression`,
+`--moving-average-width`, `-w`, or `--no-moving-average` without `--progression`,
 `--bins` without an allowed histogram chart, combining `--svg` and `--html`,
 combining `--svg` or `--html` with two or more of `--histogram`,
 `--progression`, `--whisker`, `--comparison`, and `--parametrized`, `--svg -`,
@@ -1347,8 +1352,8 @@ options and behaviors that are absent or differ are the matplotlib interactive
 window and `plt.show()`, raster image output through `-o`/`--output`,
 `--title`, `--labels`, `--legend-location`, `--type`, `--min`/`--t-min`,
 `--max`/`--t-max`, `--log-count`, `--benchmark-names`, `--titles`,
-`--log-x`, `--log-y`/`--log-time`, the deprecated `--parameter-name`, the `-w`
-short form for `--moving-average-width`, automatic histogram bins, the fixed
+`--log-x`, `--log-y`/`--log-time`, the deprecated `--parameter-name`,
+automatic histogram bins, the fixed
 reference metric label and unit table with MiB and counter display scaling,
 reference argparse diagnostics and exit behavior with JSON schema strictness
 differences and integer option bounds (`--bins` 1..100 versus unrestricted
@@ -1358,12 +1363,15 @@ parametrized one-sample standard deviation null handling (`float("nan")` in the
 reference versus `0.0`). The
 [compatibility matrix](compatibility.md#hyperfart-plot-reference-scripts)
 records each reference script, the matching behavior (including `--percentiles`
-type-7 percentile bands, `--sort-by median` whisker panel ordering, and
-`--time-unit` summary conversion), and the
+type-7 percentile bands, `--sort-by median` whisker panel ordering,
+`--time-unit` summary conversion, and `-w` aliases for
+`--moving-average-width`), and the
 decision. Optional deterministic percentiles output (`P_05`, `P_25`, `P_75`,
 `P_95`, `IQR`) is implemented with `--percentiles`, optional stable ascending
-whisker median ordering is implemented with `--sort-by median`, and optional
-`--time-unit second|millisecond` conversion for `time_*` metrics is implemented;
+whisker median ordering is implemented with `--sort-by median`, optional
+`--time-unit second|millisecond` conversion for `time_*` metrics is implemented,
+and the `-w N`, `-wN`, and `-w=N` aliases for `--moving-average-width` are
+implemented;
 3-decimal/range-line reference formatting and 17-significant-digit scientific
 notation remain documented divergences. The
 ranked review of the phase 2 increment 1 divergences, including the implemented

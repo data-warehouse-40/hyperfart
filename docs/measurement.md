@@ -155,11 +155,11 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
 The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`) plus
 `bin/hyperfart-plot` (225,048 bytes, sha256
-`21a0ad9dcb23001082e6217264c85b5ac60cb53ecdacdc68292d65b4381af7a3`), totaling
+`8fec8a7592c7355e306f18216c023ae67b7e05e45a2b9f5bc85ef4f4c60a5bc9`), totaling
 623,464 bytes, 44.84% of the 1,390,536-byte reference binary size; the plot
 binary is 225,048 bytes, 8,192 bytes above the 216,856-byte Phase 2 increment 3
-baseline, with an updated sha256 from the Phase 2 increment 4 `--time-unit`
-conversion change, and `bin/hyperfart` remains 28.65% of the reference
+baseline, with an updated sha256 from the Phase 2 increment 5 `-w` short-form
+alias change, and `bin/hyperfart` remains 28.65% of the reference
 (-71.35%). This supersedes the earlier 611,176-byte shipped-set measurement in
 historical increment records and the Phase 2 claims record; those records
 remain historical for their recorded commits.
@@ -10078,3 +10078,162 @@ terminal-chart, comparison, parametrized, SVG, or HTML byte change without
 `--time-unit`, any wrong scaling or suffix, any accepted invalid or non-time
 invocation, or any help, usage, compatibility, or current-size drift would
 refute the behavior and documentation claims; no such mismatch was observed.
+
+## Phase 2 increment 5 record: hyperfart-plot `-w` short form for `--moving-average-width`
+
+This increment ran on branch `phase-2-increment-5-plot-short-width` from `main`
+at `7212191704f4c726429e09e8b08e9c03084232b7` and changed
+`src/hyperfart_plot.f90`, `test/test_hyperfart_plot.py`, `README.md`,
+`docs/usage.md`, `docs/compatibility.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No `src/plot_render.f90`, other `src/**`,
+other `test/**`, `Makefile`, `.github/**`, `doc/**`, `bin/**` tracked content,
+`bench/**`, `STATE.md`, or `docs/FINDINGS.md` edit occurred, and no branch was
+deleted or merged.
+
+Reference behavior: pinned `/tmp/hf-ref-impl/scripts/plot_progression.py` at
+`c5161524980522320c7d3425e714cc0965a869a5` lines 38-44 register
+`-w`/`--moving-average-width` with `type=int` and `metavar="num_runs"`, and
+lines 66-74 use `max(1, num // 5)` when absent and
+`args.moving_average_width` otherwise. A standard-library `argparse` probe
+accepts `-w 3`, `-w3`, and `-w=3` as integer `3` and exits 2 for non-integer,
+empty, and missing values. `hyperfart-plot` reuses
+`parse_moving_average_width_value` for the 1..10000 integer bounds, default
+`max(1, N/5)`, and progression-only requirement across all short forms.
+
+Baseline verification before edits: `main` head
+`7212191704f4c726429e09e8b08e9c03084232b7` with clean worktree; candidate
+`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`; plot binary
+`bin/hyperfart-plot` 225,048 bytes sha256
+`21a0ad9dcb23001082e6217264c85b5ac60cb53ecdacdc68292d65b4381af7a3`; shipped
+set 623,464 bytes, 44.84% of the 1,390,536-byte reference; reference
+`/tmp/hf-ref-impl/target/release/hyperfine` 1,390,536 bytes sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, `hyperfine
+2.0.0` at pin `c5161524980522320c7d3425e714cc0965a869a5`; canonical scoreboard
+`bench/scoreboard-linux-x86_64.json` 2,405,268 bytes sha256
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`; accuracy
+`bench/accuracy-linux-x86_64.json` 760,301 bytes sha256
+`b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`;
+differential `bench/differential-linux-x86_64.json` 931,424 bytes sha256
+`a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`;
+current-tree baseline
+`bench/baseline-phase-2-current-tree-linux-x86_64.json` 173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`; repeat
+artifacts scoreboard repeat 2 `d1a9d6b5...` 2,406,579 B, repeat 3 `96b34bcf...`
+2,408,274 B, accuracy repeat 2 `f7c999ed...` 759,335 B, repeat 3 `95702d5c...`
+760,542 B; `STATE.md` 710 bytes sha256
+`3c12c436a8d7c116fb3ea21f7e87a648fbae2deb2a93967875bf77ba096e37e3`; and
+`docs/FINDINGS.md` sha256
+`f941f1fc934cdb1b8ae060c6ef279c2c05e2303615604df17e5b8e3f166d9ca4`.
+
+Implementation: `src/hyperfart_plot.f90` treats `-w` as the same separate-form
+branch as `--moving-average-width`, keeps the long equals branch unchanged, and
+adds an attached/equals branch for `len(arg) >= 3` and `arg(1:2) == '-w'` that
+passes `arg(4:)` for `-w=N`, an empty token for `-w=`, and `arg(3:)` for `-wN`
+to the existing `parse_moving_average_width_value`. Missing values, empty
+values, non-integers, negatives, zero, values above 10000, duplicate forms
+across `-w` and `--moving-average-width`, and use without `--progression` exit
+2 with a lowercase `error:` diagnostic and the existing usage line.
+`--progression --no-moving-average -w 3` still validates the width and
+suppresses the curve. Help and `fail_cli` usage lines add `[-w N]` before
+`[--moving-average-width N]`, and the option list adds a `-w N` line with the
+same description as the preserved `--moving-average-width N` line. No renderer
+change was needed and `src/plot_render.f90` was not modified.
+
+Pre-change fail evidence: the saved pre-change binary
+`/tmp/hf-plot-inc5/hyperfart-plot-pre` (225,048 bytes sha256 `21a0ad9d...`)
+exited 2 on `--progression -w 3`, `--progression -w3`, and
+`--progression -w=3` with `error: unknown option '-w'`, `error: unknown option
+'-w3'`, and `error: unknown option '-w=3'` plus the pre-change usage line. The
+updated `test/test_hyperfart_plot.py` exited 1 against that binary at the
+updated `--help` usage assertion (`test/test_hyperfart_plot.py:1956`).
+
+Default and long-form invariance: direct `cmp` against the pre-change binary
+confirmed identical default progression output for `progression.json`
+(terminal 4,701 bytes sha256
+`c6571abf62f3e6da3e7f836bffc864bd27ebadc69e7a6d0dc99e86ea0ec07a8b`, SVG 4,133
+bytes sha256
+`230ca16e83c3ef738409b2b17f9fb916def3fafd6737b0d8fd5a92aada2780c9`, HTML 4,247
+bytes sha256
+`6ec0925dca634073c99ff599ea37270cb21b15f17023de5d2bf7c7c399451080`) and
+identical long-form `--moving-average-width 3` output (terminal 4,701 bytes
+sha256
+`163cfd32df77654db3ac6d8733082eaa282d9dbb3caead041e98a9d673423176`, SVG 4,133
+bytes sha256
+`32c664a1c6081e182efa4a1ea9945614b9881569acffe7a2b4968a9100c5b9db`, HTML 4,247
+bytes sha256
+`b15b43a4a7152eaa7e134de29f564017ca05478b658866c9c5af24cea4314968`).
+
+Post-change behavior: `-w 3`, `-w3`, and `-w=3` terminated progression output
+matches `--moving-average-width 3` byte-for-byte, and their SVG and HTML files
+match the long-form files byte-for-byte; repeated terminal, SVG, and HTML runs
+are byte-identical. `--progression --no-moving-average -w 3` matches the long
+form byte-for-byte and prints `moving_average_width=none`. Error cases for
+missing value, empty `-w=`, non-integer separate and attached values, negative,
+zero, `10001`, duplicate `-w`, mixed `-w` and `--moving-average-width`
+duplicates, `-w` without `--progression` alone and with `--whisker` or
+`--histogram`, and `--no-moving-average -w 0` all exited 2 with empty stdout,
+a lowercase `error:` prefix, and the usage line.
+
+Tests and gates: `test/test_hyperfart_plot.py` updates the help usage and
+option assertions and adds four `ok:` groups covering alias equivalence,
+repeat determinism, SVG and HTML equivalence, `--no-moving-average`
+interaction, pinned default pre-change bytes, and validation errors; `python3
+test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in 0.28 s with 50
+`ok:` lines and `passed: hyperfart-plot cli tests`. `./bin/test_plot` exited 0
+in 0.00 s with 866 `ok:` lines and `passed: plot json, statistics, welch, and
+render tests`. `make clean && make build && make test` exited 0 in 77.12 s with
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all existing markers
+intact, including `passed: leak audit (11 cases)`, `ok: pty progress rendering,
+phases, widths, and visibility`, `passed: install target checks`, `passed:
+hyperfart-plot cli tests`, `passed: runtime dependency gate (2 binaries, 25
+product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
+libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, `passed: python
+standard-library import gate (20 files, 213 imports: 206 stdlib, 7 local)`, and
+`ok: differential report consistency: 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic)`. `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 in 0.05 s with 7 files, 163 links, 139 anchors; 27
+help options, 30 documented options, 3 documented exceptions; 27 long options,
+17 short options, 8 man sections, 3 completions; and 318 probes. `python3
+test/test_probe_definitions.py` exited 0 in 0.04 s; `python3
+test/test_python_imports.py` exited 0 in 0.13 s with 20 files, 213 imports: 206
+stdlib, 7 local; `python3 test/test_python_imports.py bench` exited 0 in 0.07 s
+with 8 files, 124 imports: 117 stdlib, 7 local; `sh test/test_install.sh
+./bin/hyperfart` exited 0 in 0.04 s; and `git diff --check` exited 0 in 0.01 s.
+
+After-state size, hashes, and compatibility: `bin/hyperfart` remains 398,416
+bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` is 225,048 bytes sha256
+`8fec8a7592c7355e306f18216c023ae67b7e05e45a2b9f5bc85ef4f4c60a5bc9`, unchanged in
+size from the 225,048-byte baseline with a changed hash from `21a0ad9d...`. The
+whole shipped set is 623,464 bytes, 44.84% of the 1,390,536-byte reference
+(623,464 / 1,390,536 = 44.8362358112...%). `docs/compatibility.md` moves the
+`-w` short forms out of the `plot_progression.py` divergence list into
+match/extension for `-w N`, `-wN`, and `-w=N` aliases with the same 1..10000
+bounds, default `max(1, N/5)`, progression-only requirement, and unchanged
+output, while keeping reference argparse diagnostics and integer bounds
+recorded separately; `Matrix decisions` records 15 match/extension items and 20
+deliberate documented divergences, and the phase 2 increment 1 ranking and
+increment 2 through 4 records remain unchanged. `docs/usage.md` and `README.md`
+document the aliases, validation, exit status, and example, and remove the
+`-w` short form from the deferred divergence list. `docs/FINDINGS.md` was not
+edited; F3 remains deferred, F4 and F10 remain open, and F21 remains closed.
+
+Artifact no-refresh determination: all 24 `bench/*.json` hashes are unchanged,
+including scoreboard `264ac8d...`, accuracy `b696c5b...`, differential
+`a257e75...`, current-tree baseline `80be620...`, and the four repeat
+artifacts; `STATE.md` 710 bytes sha256 `3c12c436...` and `docs/FINDINGS.md`
+sha256 `f941f1fc...` are unchanged. The literal grep command `grep -R -n -E
+"hyperfart-plot|21a0ad9d|8fec8a75|225048|225,048" bench/*.json` returned no
+matches (exit 1), so no measurement artifact refresh was required or performed.
+This increment changes plot source, tests, and docs only with no workflow,
+Makefile, gate, job, or dependency change; expected CI duration change is small
+test-run overhead only within the observed 108-150 s host variance for the
+single `test (ubuntu-latest)` job, which remains far below the 30-minute
+timeout, and the observed PR CI job duration is recorded in the PR report.
+Falsifiers: any non-identical `-w` alias terminal, SVG, or HTML byte, any
+accepted invalid, duplicate, or progression-less alias, any change to default
+or long-form output, or any help, usage, compatibility, or current-hash drift
+would refute the behavior and documentation claims; no such mismatch was
+observed.

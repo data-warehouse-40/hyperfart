@@ -1956,7 +1956,8 @@ def main() -> int:
         assert (
             "Usage: hyperfart-plot [--metric NAME] "
             "[--time-unit second|millisecond] [--bins N] [--histogram] "
-            "[--progression] [--moving-average-width N] [--no-moving-average] "
+            "[--progression] [-w N] [--moving-average-width N] "
+            "[--no-moving-average] "
             "[--whisker] [--sort-by median] [--comparison] [--parametrized] "
             "[--percentiles] [--svg FILE] [--html FILE] [--help] [--version] "
             "FILE..."
@@ -1967,6 +1968,7 @@ def main() -> int:
             "--bins",
             "--histogram",
             "--progression",
+            "-w N",
             "--moving-average-width",
             "--no-moving-average",
             "--whisker",
@@ -1978,6 +1980,14 @@ def main() -> int:
             "--html",
         ):
             assert option in help_run.stdout, option
+        assert (
+            "  -w N           moving-average window width, 1..10000 "
+            "(default: samples/5)" in help_run.stdout
+        )
+        assert (
+            "  --moving-average-width N  moving-average window width, "
+            "1..10000 (default: samples/5)" in help_run.stdout
+        )
         assert (
             "  --percentiles  print deterministic ASCII percentiles per command"
             in help_run.stdout
@@ -2746,6 +2756,229 @@ def main() -> int:
                 "no moving average overrides width %d" % (index + 1),
             )
         print("ok: moving-average defaults, widths, and --no-moving-average")
+
+        short_long_terminal = run_plot(
+            binary,
+            ["--progression", "--moving-average-width", "3",
+             str(progression_path)],
+        )
+        assert short_long_terminal.returncode == 0, (
+            short_long_terminal.stderr
+        )
+        assert short_long_terminal.stdout == width_run.stdout
+        short_forms = (
+            (["-w", "3"], "separate"),
+            (["-w3"], "attached"),
+            (["-w=3"], "equals"),
+        )
+        for short_args, label in short_forms:
+            short_terminal = run_plot(
+                binary,
+                ["--progression", *short_args, str(progression_path)],
+            )
+            assert short_terminal.returncode == 0, (
+                label,
+                short_terminal.stderr,
+            )
+            assert short_terminal.stderr == "", (label, short_terminal.stderr)
+            assert short_terminal.stdout == short_long_terminal.stdout, label
+            short_repeat = run_plot(
+                binary,
+                ["--progression", *short_args, str(progression_path)],
+            )
+            assert short_repeat.returncode == 0, (label, short_repeat.stderr)
+            assert short_repeat.stdout == short_terminal.stdout, label
+            short_sections = parse_output(short_terminal.stdout)
+            for index, command_text in enumerate(progression_commands):
+                check_progression(
+                    short_sections[0]["commands"][index],
+                    progression_values[command_text],
+                    3,
+                    "%s -w width 3 progression %d" % (label, index + 1),
+                )
+
+        short_long_svg = root / "short-long-width3.svg"
+        short_long_html = root / "short-long-width3.html"
+        short_long_svg_run = run_plot(
+            binary,
+            ["--progression", "--moving-average-width", "3", "--svg",
+             str(short_long_svg), str(progression_path)],
+        )
+        assert short_long_svg_run.returncode == 0, short_long_svg_run.stderr
+        short_long_html_run = run_plot(
+            binary,
+            ["--progression", "--moving-average-width", "3", "--html",
+             str(short_long_html), str(progression_path)],
+        )
+        assert short_long_html_run.returncode == 0, short_long_html_run.stderr
+        for short_args, label in short_forms:
+            short_svg = root / ("short-%s-width3.svg" % label)
+            short_svg_run = run_plot(
+                binary,
+                ["--progression", *short_args, "--svg", str(short_svg),
+                 str(progression_path)],
+            )
+            assert short_svg_run.returncode == 0, (label, short_svg_run.stderr)
+            assert short_svg_run.stderr == "", (label, short_svg_run.stderr)
+            assert short_svg_run.stdout == short_long_svg_run.stdout, label
+            assert short_svg.read_bytes() == short_long_svg.read_bytes(), label
+            short_svg_repeat = root / ("short-%s-width3-repeat.svg" % label)
+            short_svg_repeat_run = run_plot(
+                binary,
+                ["--progression", *short_args, "--svg",
+                 str(short_svg_repeat), str(progression_path)],
+            )
+            assert short_svg_repeat_run.returncode == 0, (
+                label,
+                short_svg_repeat_run.stderr,
+            )
+            assert short_svg_repeat.read_bytes() == short_svg.read_bytes(), label
+            short_html = root / ("short-%s-width3.html" % label)
+            short_html_run = run_plot(
+                binary,
+                ["--progression", *short_args, "--html", str(short_html),
+                 str(progression_path)],
+            )
+            assert short_html_run.returncode == 0, (
+                label,
+                short_html_run.stderr,
+            )
+            assert short_html_run.stderr == "", (label, short_html_run.stderr)
+            assert short_html_run.stdout == short_long_html_run.stdout, label
+            assert short_html.read_bytes() == short_long_html.read_bytes(), label
+            short_html_repeat = root / (
+                "short-%s-width3-repeat.html" % label
+            )
+            short_html_repeat_run = run_plot(
+                binary,
+                ["--progression", *short_args, "--html",
+                 str(short_html_repeat), str(progression_path)],
+            )
+            assert short_html_repeat_run.returncode == 0, (
+                label,
+                short_html_repeat_run.stderr,
+            )
+            assert short_html_repeat.read_bytes() == short_html.read_bytes(), label
+        print("ok: -w short forms match --moving-average-width terminal, SVG, and HTML")
+
+        no_average_long = run_plot(
+            binary,
+            ["--progression", "--no-moving-average",
+             "--moving-average-width", "3", str(progression_path)],
+        )
+        assert no_average_long.returncode == 0, no_average_long.stderr
+        for short_args, label in short_forms:
+            no_average_short = run_plot(
+                binary,
+                ["--progression", "--no-moving-average", *short_args,
+                 str(progression_path)],
+            )
+            assert no_average_short.returncode == 0, (
+                label,
+                no_average_short.stderr,
+            )
+            assert no_average_short.stdout == no_average_long.stdout, label
+            no_average_sections = parse_output(no_average_short.stdout)
+            for index, command_text in enumerate(progression_commands):
+                check_progression(
+                    no_average_sections[0]["commands"][index],
+                    progression_values[command_text],
+                    None,
+                    "%s no-average width 3 progression %d"
+                    % (label, index + 1),
+                )
+        print("ok: -w validates width and suppresses curve with --no-moving-average")
+
+        default_short_terminal = run_plot(
+            binary, ["--progression", "progression.json"], cwd=root
+        )
+        assert default_short_terminal.returncode == 0, (
+            default_short_terminal.stderr
+        )
+        assert default_short_terminal.stderr == "", (
+            default_short_terminal.stderr
+        )
+        default_short_bytes = default_short_terminal.stdout.encode("utf-8")
+        assert len(default_short_bytes) == 4701, len(default_short_bytes)
+        assert hashlib.sha256(default_short_bytes).hexdigest() == (
+            "c6571abf62f3e6da3e7f836bffc864bd27ebadc69e7a6d0dc99e86ea0ec07a8b"
+        )
+        default_short_svg = root / "inc5-default-progression.svg"
+        default_short_svg_run = run_plot(
+            binary,
+            ["--progression", "--svg", str(default_short_svg),
+             str(progression_path)],
+        )
+        assert default_short_svg_run.returncode == 0, (
+            default_short_svg_run.stderr
+        )
+        default_short_svg_bytes = default_short_svg.read_bytes()
+        assert len(default_short_svg_bytes) == 4133, len(default_short_svg_bytes)
+        assert hashlib.sha256(default_short_svg_bytes).hexdigest() == (
+            "230ca16e83c3ef738409b2b17f9fb916def3fafd6737b0d8fd5a92aada2780c9"
+        )
+        default_short_html = root / "inc5-default-progression.html"
+        default_short_html_run = run_plot(
+            binary,
+            ["--progression", "--html", str(default_short_html),
+             str(progression_path)],
+        )
+        assert default_short_html_run.returncode == 0, (
+            default_short_html_run.stderr
+        )
+        default_short_html_bytes = default_short_html.read_bytes()
+        assert len(default_short_html_bytes) == 4247, (
+            len(default_short_html_bytes)
+        )
+        assert hashlib.sha256(default_short_html_bytes).hexdigest() == (
+            "6ec0925dca634073c99ff599ea37270cb21b15f17023de5d2bf7c7c399451080"
+        )
+        print("ok: default progression terminal, SVG, and HTML bytes match pre-change output")
+
+        short_error_cases = (
+            (["-w", "3", str(progression_path)],
+             "-w without progression"),
+            (["--whisker", "-w", "3", str(hyperfine_path)],
+             "-w with whisker without progression"),
+            (["--histogram", "-w3", str(hyperfine_path)],
+             "-w attached with histogram without progression"),
+            (["--progression", "-w"], "-w missing value"),
+            (["--progression", "-w=", str(progression_path)],
+             "-w empty equals value"),
+            (["--progression", "-w", "abc", str(progression_path)],
+             "-w non-integer"),
+            (["--progression", "-w3x", str(progression_path)],
+             "-w attached non-integer"),
+            (["--progression", "-w", "-1", str(progression_path)],
+             "-w negative"),
+            (["--progression", "-w=0", str(progression_path)],
+             "-w equals zero"),
+            (["--progression", "-w", "10001", str(progression_path)],
+             "-w over 10000"),
+            (["--progression", "-w3", "-w4", str(progression_path)],
+             "-w duplicate"),
+            (["--progression", "-w", "3", "--moving-average-width", "4",
+              str(progression_path)], "-w mixed duplicate long"),
+            (["--progression", "--moving-average-width", "3", "-w=4",
+              str(progression_path)], "long mixed duplicate -w"),
+            (["--progression", "--no-moving-average", "-w", "0",
+              str(progression_path)],
+             "no-moving-average -w still validates width"),
+        )
+        for args, label in short_error_cases:
+            short_error = run_plot(binary, args)
+            assert short_error.returncode == 2, (
+                label,
+                short_error.returncode,
+                short_error.stderr,
+            )
+            assert short_error.stdout == "", (label, short_error.stdout)
+            assert short_error.stderr.startswith("error:"), (
+                label,
+                short_error.stderr,
+            )
+            assert "Usage:" in short_error.stderr, (label, short_error.stderr)
+        print("ok: -w validation and progression requirement errors exit 2")
 
         whisker_run = run_plot(binary, ["--whisker", str(whisker_path)])
         assert whisker_run.returncode == 0, whisker_run.stderr
