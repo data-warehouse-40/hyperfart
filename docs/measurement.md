@@ -6391,3 +6391,103 @@ change; recent CI runs were 107-154 s and the post-merge PR #60 runs were
 tests and `docs/compatibility.md` and `docs/output.md`, refreshes the
 differential, scoreboard, and accuracy artifacts, then closes F7 if evidence
 supports it.
+
+## Increment 20 record: F7 progress display width integration and artifact refresh
+
+This increment ran on branch `increment-20-f7-integration` from `main` at
+`78db6d8d235c9903f5cfd0383f713d1c7cbd15e1`. Changed files:
+`src/progress.f90` (ANSI CSI stripping preserved, width returned from
+`unicode_display_width`), `src/display_width.f90` (U+A8FA zero width and
+residual header list), `Makefile` (`display_width.o` product rule,
+`progress.o` prerequisite, `APP_OBJS`, and test `progress.o` prerequisite),
+`test/test_progress.f90` (wide, combining, ZWJ, ANSI-stripped, U+A8FA, and
+row-clear checks), `bench/scoreboard-linux-x86_64.py` and
+`bench/accuracy-linux-x86_64.py` (candidate constants and scoreboard hash),
+the refreshed `bench/scoreboard-linux-x86_64.json`,
+`bench/accuracy-linux-x86_64.json`, and
+`bench/differential-linux-x86_64.json`, `docs/compatibility.md`,
+`docs/output.md`, `docs/usage.md`, `docs/FINDINGS.md`, this record, and the
+parity plan record. `src/display_width_tables.inc` remains unchanged at sha256
+`433a3cfc455ac68148a795070cefc7131eba37b4c5b2a38253da11991f8025c2`;
+`bin/hyperfart-plot` remains 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`;
+`bench/performance-profile-debug-report-linux-x86_64.json` remains 46,023
+bytes sha256 `6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`;
+all other historical and frozen bench artifacts are unchanged.
+
+Integration: `progress_display_width` strips ANSI CSI sequences and standalone
+`ESC` bytes into a cleaned string and returns `unicode_display_width`. It
+stays pure, preserves existing ASCII, template, and ANSI behavior, and
+replaces scalar counting and continuation-byte skipping. New `bin/hyperfart`
+is 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+reproduced by two clean builds.
+
+Width tests: `test_unicode_display_width` retains its prior checks and adds
+U+A8FA width 0. `test_fraction_and_display_width` pins CJK U+4E2D width 2,
+ANSI-stripped CJK width 2, 25 combining `a\u0301` pairs width 25, five family
+ZWJ sequences width 10, and row counts at 40 columns for `Benchmark 1: ` plus
+each name with the 48-column template: 4 for 26 CJK, 3 for 25 combining pairs,
+and 3 for five family-ZWJ sequences. Existing ASCII, template, ANSI, bar,
+spinner, and micro-sign checks are unchanged. The test binary prints `passed:
+progress rendering helpers`.
+
+PTY verification used a temporary Python harness (not committed) attaching
+stderr to a 40-column PTY with `--style nocolor -r 1 -w 0 -n <name> 'sleep
+0.25'` against `/tmp/hf-ref-impl/target/release/hyperfine` and
+`./bin/hyperfart`:
+
+| Case | Reference clear rows | Candidate clear rows | Both exit |
+| --- | --- | --- | --- |
+| 26 CJK characters | 4 | 4 | 0 |
+| 25 `a\u0301` pairs | 3 | 3 | 0 |
+| Five family-ZWJ sequences | 3 | 3 | 0 |
+
+Artifact refresh on clean worktrees: `bench/scoreboard-linux-x86_64.py` exited
+0 in 97.26 s with `failures: []`, `aborted: false`,
+`temporary_directory_removed: true`, provenance `all_checks_passed: true`, all
+nine provenance checks true, and candidate provenance matching 398,416 bytes
+sha256 `395e9f09...`; artifact 2,405,268 bytes sha256
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`. The
+accuracy script exited 0 in 45.29 s with `failures: []`, `aborted: false`,
+`temporary_directory_removed: true`, provenance `all_checks_passed: true`, all
+six `host_baseline_status` checks true,
+`repo_worktree_clean_at_run_time: true`, and
+`phase3_input.source_artifact_sha256` matching the refreshed scoreboard hash;
+artifact 760,301 bytes sha256
+`b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`. Two
+differential runs exited 0 in 66.78 s and 66.84 s against the pinned reference
+with candidate provenance 398,416 bytes sha256 `395e9f09...`; both recorded
+318 probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic) with
+identical per-probe statuses. The committed report is run 1: 931,424 bytes
+sha256 `a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`.
+Falsifier: a candidate PTY clear count differing from 4, 3, or 3, a nonzero
+nondeterministic probe count, changed probe statuses, or a changed
+`bin/hyperfart-plot` or frozen artifact hash would refute the claims above.
+
+Gates: baseline before edits `make clean && make build && make test` exited 0
+in 71.66 s; the gate after code and test edits exited 0 in 72.21 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: progress rendering
+helpers`, `passed: leak audit (11 cases)`, PTY markers `ok: pty compact and
+wide layouts and style color selection` and `ok: pty progress rendering,
+phases, widths, and visibility`, `passed: install target checks`, plot markers
+`passed: plot json, statistics, welch, and render tests` and `passed:
+hyperfart-plot cli tests`, `passed: runtime dependency gate (2 binaries, 25
+product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
+libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, `passed: python
+standard-library import gate (17 files, 201 imports: 201 stdlib, 0 local)`, and
+`ok: differential report consistency: 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic)`. Expected CI time change is about +1-2 s for
+the additional display-width code and tests, with no workflow change; the
+post-merge PR #61 CI runs were 147 s and 152 s.
+
+Findings: F7 is closed with the integration, width and PTY evidence, refreshed
+artifact provenance, and removal of the wide/combining exception from
+`docs/compatibility.md` and `docs/output.md`. F20 records residual unported
+`unicode-width 0.2.2` sequence rules (CRLF, VS16 and emoji presentation, keycap
+and emoji modifier sequences, punctuation variation-selector pairs, script
+ligatures, `Prepend` characters outside the five prepended marks, and
+unassigned-property edge cases) as an open documented limit with owner
+implementation, pointer, trigger, reproducer, and closure criterion. The
+register open set is F4, F5, F10, F15, F16, F17, F19, and F20; F3 remains
+deferred, and F7 joins the closed set.
