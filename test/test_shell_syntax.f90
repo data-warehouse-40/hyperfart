@@ -88,6 +88,50 @@ program test_shell_syntax
   call expect_operator('\' // nl // '# comment' // nl // 'echo', '')
   call expect_operator('echo' // tab // '&&', '&&')
 
+  ! Shell-syntax edge cases: assignments across continuations and quotes
+  call expect_assignment('\' // nl // ' A=1 command', .true.)
+  call expect_assignment('A=' // "'hello" // nl // "world'" // ' command', .true.)
+  call expect_assignment('A=1' // nl // 'B=2 command', .true.)
+  call expect_assignment('A' // nl // '=1 command', .false.)
+  call expect_assignment('A' // tab // '=1 command', .false.)
+  call expect_assignment(char(195) // char(169) // '=1 command', .false.)
+
+  ! Command substitution and arithmetic substitution
+  call expect_operator('echo $(echo a && echo b)', '&&')
+  call expect_operator('echo $(echo a || echo b)', '||')
+  call expect_operator('echo $(echo a | cat)', '|')
+  call expect_operator('echo $(echo a > out)', '>')
+  call expect_operator('echo $(echo $(echo a && echo b))', '&&')
+  call expect_operator('echo $(echo "a && b")', '')
+  call expect_operator("echo $(echo 'a && b')", '')
+  call expect_operator('echo $(echo a \&\& b)', '')
+  call expect_operator('echo $((1 + 2))', '')
+  call expect_operator('echo $((1 && 2))', '&&')
+  call expect_operator('echo $(echo a; echo b)', '')
+
+  ! Backticks
+  call expect_operator('echo `true && false`', '&&')
+  call expect_operator('echo `true || false`', '||')
+  call expect_operator('echo `echo "a && b"`', '')
+  call expect_operator("echo `echo 'a && b'`", '')
+  call expect_operator('echo `echo \&\&`', '')
+
+  ! Heredocs
+  call expect_operator('cat <<EOF' // nl // 'hello && echo bad' // nl // 'EOF', '&&')
+  call expect_operator('cat <<EOF' // nl // 'hello | grep h' // nl // 'EOF', '|')
+  call expect_operator("cat <<'EOF'" // nl // 'hello' // nl // 'EOF', '')
+
+  ! Subshell and brace groups
+  call expect_operator('(echo a && echo b)', '&&')
+  call expect_operator('{ echo a && echo b; }', '&&')
+  call expect_operator('{ echo a; echo b; }', '')
+
+  ! Nesting, quotes, and line continuations
+  call expect_operator('echo "$(printf ''%s'' ''a && b'')"', '')
+  call expect_operator('echo "$(echo "a && b")"', '&&')
+  call expect_operator('echo a \' // nl // '\' // nl // ' && b', '&&')
+  call expect_operator('echo a' // cr // nl // '&& b', '&&')
+
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, ' shell syntax assertion(s)'
      stop 1

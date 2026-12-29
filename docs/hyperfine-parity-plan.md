@@ -6214,8 +6214,10 @@ commit `cfd6d1f9a3810296e43c57bc059929729be21c1b`, reviewed commit
 `bff0369a4a54af6fd4a0fb0e56bd673059e49c91`, reviewed commit
 `33a05c77917398cb3d03a5b01ade911e0886096d`), and the PR #79 row (merge commit
 `7e0d1713e95b0e0bc53515153772cce370c1411a`, reviewed commit
-`f0a0b647bbf926ad0c1ba6450c8cff296866939a`; `STATE.md` sha256
-`aa85bb851b7ede02a4c142fc9be4071e9397a952dc2102e60fd970f5b9bf9249`). It
+`f0a0b647bbf926ad0c1ba6450c8cff296866939a`), and the PR #80 row (merge
+commit `1fe8662061368144a3bab51ff8cb77f3bb99b8c5`, reviewed commit
+`afb810a9665479ad655453ccacb50baebbade964`; `STATE.md` sha256
+`147fddcb312b39b2040db5bc1a42dfec290db9e12f78ee2a372b1e5a080c9dcf`). It
 still records `Decisions: None` and `Open findings: None`. The pending ledger
 entries are the settled decisions and explicit compatibility exceptions
 recorded in this plan, the deferred finding F3 with its restore condition, the
@@ -6223,7 +6225,7 @@ open findings F4 and F10, and the closed findings F1, F2, F5, F6, F7,
 F8, F9, F11, F12, F13, F14, F15, F16, F17, F18, F19, and F20 with their recorded
 evidence. `STATE.md` is not edited by this documentation update, and F10 tracks
 this gap; the merge and ledger state was re-checked by reading `STATE.md`
-read-only in phase 3 increment 2.
+read-only in phase 3 increment 3.
 
 Historical final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json`
 (sha256 `3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`)
@@ -9254,10 +9256,9 @@ used. The LCG is
   all-zero, and constant fixtures check count bounds, zscore lengths, and
   agreement with an in-test reference insertion sorter, median, MAD with
   epsilon replacement, and threshold `1.4826 * 10.0`; translation 3.5 and
-  scale 2.25 leave counts,
-  initial flags, and zscores invariant on non-degenerate MAD fixtures; the
-  signed threshold formula, optional precomputed median calls, and bitwise
-  unchanged inputs are checked.
+  scale 2.25 leave counts, initial flags, and zscores invariant on
+  non-degenerate MAD fixtures; the signed threshold formula, optional
+  precomputed median calls, and bitwise unchanged inputs are checked.
 
 `test/test_plot.f90` adds `test_welch_properties`, `test_beta_properties`, and
 `test_summary_properties` with fixed integer(int64) LCG seeds and no
@@ -9269,13 +9270,13 @@ environment or clock dependence.
   (3.25) and positive scaling (2.5) invariance; equal-mean fixtures give t=0
   and p=1; empty, constant, NaN, and infinite inputs keep the invalid or
   zero-p behavior asserted by these assertions. Student-t grid values
-  t=0.1..5.0 and df=0.5..30 check bounds, symmetry, strict decrease with |t|, non-increase with df at fixed
-  positive |t|, p(0,df)=1, closed forms for df=1 (`1 - (2/pi) atan t`), df=2
-  (`1 - t / sqrt(t^2 + 2)`), and df=4 (`1 - 1.5 s + 0.5 s^3` with
-  `s = t / sqrt(4 + t^2)`), and five additional references computed from a
-  standalone Python incomplete-beta implementation; 64 seeded positive t/df
-  pairs from seed `777001337 + 91` check the same symmetry and monotonicity
-  directions.
+  t=0.1..5.0 and df=0.5..30 check bounds, symmetry, strict decrease with |t|,
+  non-increase with df at fixed positive |t|, p(0,df)=1, closed forms for
+  df=1 (`1 - (2/pi) atan t`), df=2 (`1 - t / sqrt(t^2 + 2)`), and df=4
+  (`1 - 1.5 s + 0.5 s^3` with `s = t / sqrt(4 + t^2)`), and five additional
+  references computed from a standalone Python incomplete-beta implementation;
+  64 seeded positive t/df pairs from seed `777001337 + 91` check the same
+  symmetry and monotonicity directions.
 - Incomplete beta: a deterministic grid of seven x values in (0,1) and eight
   positive (a,b) pairs including half-integers and (25,15) and (100,50) check
   values in [0,1], the symmetry `I_x(a,b) + I_{1-x}(b,a) = 1` within `1e-9`,
@@ -9488,3 +9489,180 @@ merged as `7e0d1713e95b0e0bc53515153772cce370c1411a`; post-merge `main` CI for
 that merge and the ledger commit `b07346a5ac7c4c1f5b1f7a871eadb7ae5d60b66b`
 was success. The active F10 pointers were updated to record the PR #79 row and
 `STATE.md` sha256 `aa85bb851b7ede02a4c142fc9be4071e9397a952dc2102e60fd970f5b9bf9249`.
+
+## Phase 3 increment 3 record: shell-syntax edge cases and match decisions
+
+This increment ran on branch `phase-3-increment-3-shell-syntax-edge` from
+`main` at `2626268f5eb79432beb62de19b6bdf38da274164`. Changed files:
+`test/test_shell_syntax.f90`, `test/test_shell_syntax_edge.py`, `Makefile`,
+`docs/FINDINGS.md`, `docs/compatibility.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No product source, workflow, other test file,
+`bench/`, `bin/`, `doc/`, historical artifact, or `STATE.md` change occurred;
+all existing assertions in `test/test_shell_syntax.f90` are unchanged.
+
+`test/test_shell_syntax.f90` adds 32 vectors (6 assignment and 26 operator)
+before the existing failure check, for 99 assertions total. Notation below:
+`nl` is line feed, `tab` is tab, and `cr` is carriage return.
+
+- Assignment vectors: `'\' + nl + ' A=1 command'` true;
+  `A='hello` + nl + `world' command` true; `A=1` + nl + `B=2 command` true;
+  `A` + nl + `=1 command` false; `A` + tab + `=1 command` false;
+  `char(195) // char(169) // '=1 command'` false.
+- Command substitution and arithmetic vectors:
+  `echo $(echo a && echo b)` -> `&&`; `echo $(echo a || echo b)` -> `||`;
+  `echo $(echo a | cat)` -> `|`; `echo $(echo a > out)` -> `>`;
+  `echo $(echo $(echo a && echo b))` -> `&&`;
+  `echo $(echo "a && b")` -> none; `echo $(echo 'a && b')` -> none;
+  `echo $(echo a \&\& b)` -> none; `echo $((1 + 2))` -> none;
+  `echo $((1 && 2))` -> `&&`; `echo $(echo a; echo b)` -> none.
+- Backtick vectors: `` echo `true && false` `` -> `&&`;
+  `` echo `true || false` `` -> `||`; `` echo `echo "a && b"` `` -> none;
+  `` echo `echo 'a && b'` `` -> none; `` echo `echo \&\&` `` -> none.
+- Heredoc vectors: `cat <<EOF` + nl + `hello && echo bad` + nl + `EOF` -> `&&`;
+  `cat <<EOF` + nl + `hello | grep h` + nl + `EOF` -> `|`;
+  `cat <<'EOF'` + nl + `hello` + nl + `EOF` -> none.
+- Subshell and brace group vectors: `(echo a && echo b)` -> `&&`;
+  `{ echo a && echo b; }` -> `&&`; `{ echo a; echo b; }` -> none.
+- Nesting, quote, and continuation vectors:
+  `echo "$(printf '%s' 'a && b')"` -> none;
+  `echo "$(echo "a && b")"` -> `&&`;
+  `echo a \` + nl + `\` + nl + ` && b` -> `&&`;
+  `echo a` + cr + nl + `&& b` -> `&&`.
+
+`test/test_shell_syntax_edge.py` uses only the standard-library imports
+`pathlib`, `subprocess`, `sys`, and `tempfile`, accepts the binary path as its
+one argument, runs in a temporary directory with `timeout=30`, defines
+`run(args)` and `child_lines(...)`, makes 35 subprocess calls with `-r 1 -w
+0`, sleeps nowhere, and makes no timing or memory assertions. It prints one
+`ok:` line per group and exited 0 in 0.36 s. The groups and exact cases are:
+
+- Guard rejection (12 cases): for each `(command, operator)` pair, exit 1,
+  empty stdout, and stderr equal to `Error: Command '<command>' contains
+  unquoted shell syntax ('<operator>').\nExplicitly choose how to execute
+  it:\n  -S / --shell=default  Interpret shell syntax.\n  -N / --shell=none
+  Run directly, passing '<operator>' as a literal argument.\n`; the pairs are
+  (`echo $(echo a && echo b)`, `&&`), (`echo $(echo a || echo b)`, `||`),
+  (`echo $(echo a | cat)`, `|`), (`echo $(echo a > out)`, `>`),
+  (`echo $(echo $(echo a && echo b))`, `&&`),
+  (`` echo `echo a && echo b` ``, `&&`),
+  (`` echo `true || false` ``, `||`), (`(echo a && echo b)`, `&&`),
+  (`{ echo a && echo b; }`, `&&`),
+  (`cat <<EOF` + nl + `hello && echo bad` + nl + `EOF`, `&&`),
+  (`cat <<EOF` + nl + `hello | grep h` + nl + `EOF`, `|`), and
+  (`echo "$(echo "a && b")"`, `&&`); the redirect target `out` does not exist
+  after the runs.
+- Direct-mode literal and no-guard cases (7 cases): exit 0 with no guard for
+  `echo $(printf hi)` -> `$(printf hi)`; `` echo `printf hi` `` ->
+  `` `printf hi` ``; `echo $((1+2))` -> `$((1+2))`;
+  `echo $(echo a; echo b)` -> `$(echo a; echo b)`;
+  `echo $(echo "a && b")` -> `$(echo a && b)`; and
+  `` echo `echo "a && b"` `` -> `` `echo a && b` ``. For
+  `cat <<'EOF'` + nl + `hello` + nl + `EOF`, exit 1, nonempty stderr, no
+  `Benchmark` in stdout, a nonempty child-error prefix before `Error: Command
+  'cat <<'EOF'\nhello\nEOF'`, and the `terminated with non-zero exit code
+  <N> in the first benchmark run.` diagnostic in stderr.
+- `-N` and `--shell=none` bypass (4 cases): exit 0 with literal output for
+  `-N` with `echo $(echo a && echo b)` -> `$(echo a && echo b)`, `-N` with
+  `` echo `echo a && echo b` `` -> `` `echo a && echo b` ``, `--shell=none`
+  with `echo $(printf hi)` -> `$(printf hi)`, and `--shell=none` with
+  `` echo `printf hi` `` -> `` `printf hi` ``.
+- `-S` shell execution (11 cases): exit 0 with child lines before
+  `Benchmark 1:` equal to: `` echo `printf hi` `` -> `hi`;
+  `echo $(printf hi)` -> `hi`; `echo $((1+2))` -> `3`;
+  `cat <<EOF` + nl + `heredoc-line` + nl + `EOF` -> `heredoc-line`;
+  `cat <<EOF` + nl + `hello && echo bad` + nl + `EOF` -> `hello && echo bad`;
+  `cat <<'EOF'` + nl + `quoted && $(literal)` + nl + `EOF` ->
+  `quoted && $(literal)`; `(echo left; echo right)` -> lines `left` and
+  `right`; `{ echo a && echo b; }` -> lines `a` and `b`;
+  `echo "$(printf '%s' "$(printf nested)")"` -> `nested`;
+  `echo "$(printf '%s' 'a && b')"` -> `a && b`; and
+  `echo 'a` + nl + `&&` + nl + `b'` -> lines `a`, `&&`, and `b`.
+- `--shell=default` alias (1 case): `echo $(printf alias)` -> `alias`.
+
+Measured runtime and gates: `python3 test/test_shell_syntax_edge.py
+./bin/hyperfart` exited 0 in 0.36 s and printed five `ok:` lines covering 35
+cases. `./bin/test_shell_syntax` exited 0 with 99 `ok:` assertions and
+`passed: shell syntax guard`. `make clean && make build && make test` exited
+0 in 71.82 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and
+all existing markers intact, including `passed: statistics and outliers`,
+`passed: plot json, statistics, welch, and render tests`, the six locale
+`ok:` lines, `passed: progress rendering helpers`, `ok: pty progress
+rendering, phases, widths, and visibility`, `passed: leak audit (11 cases)`,
+`passed: install target checks`, `passed: hyperfart-plot cli tests`,
+`passed: runtime dependency gate (2 binaries, 25 product source files,
+dependencies: ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1,
+libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, `passed: python
+standard-library import gate (20 files, 212 imports: 205 stdlib, 7 local)`,
+the 318-probe differential (`231 match, 83 diverge, 4 unavailable, 0
+nondeterministic`), and documentation verification. `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 with 7 files, 155
+links, 131 anchors; 27 help options, 30 documented options, 3 documented
+exceptions; 27 long options, 17 short options, 8 man sections, 3 completions;
+and 318 probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic).
+`python3 test/test_python_imports.py` exited 0 with `20 files, 212 imports:
+205 stdlib, 7 local`; `python3 test/test_python_imports.py bench` exited 0
+with `8 files, 124 imports: 117 stdlib, 7 local`; `python3
+test/test_probe_definitions.py` exited 0; and `git diff --check` exited 0.
+
+Unchanged hashes remain `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`bin/hyperfart-plot` 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`, the 19
+pre-existing `bench/*.json` files (`sha256sum bench/*.json` excluding
+`bench/baseline-phase-2-current-tree-linux-x86_64.json` piped to `sha256sum`
+`8acfd8e6f9a3977ed1e41b0f0f037dc74f85ab8293c6c0bbeee4f2c3f11d7444`), the
+phase 2 baseline `bench/baseline-phase-2-current-tree-linux-x86_64.json`
+`80be6206...`, scoreboard `264ac8d...`, accuracy `b696c5b5...`, differential
+`a257e75b...`, and `STATE.md` sha256
+`147fddcb312b39b2040db5bc1a42dfec290db9e12f78ee2a372b1e5a080c9dcf`.
+`git diff --name-only` lists only the seven changed files. No probe or
+differential artifact refresh was required because no product behavior or
+source changed.
+
+Read-only F10 pointer: `STATE.md` at `main`
+`2626268f5eb79432beb62de19b6bdf38da274164` records the PR #64 through PR #80
+rows (PR #80 merge `1fe8662061368144a3bab51ff8cb77f3bb99b8c5`, reviewed
+`afb810a9665479ad655453ccacb50baebbade964`), `Decisions: None`, and `Open
+findings: None`, with sha256
+`147fddcb312b39b2040db5bc1a42dfec290db9e12f78ee2a372b1e5a080c9dcf`; re-checked
+read-only in phase 3 increment 3. F10 remains open, F4 remains open, F3
+remains deferred, and all other finding statuses are unchanged; `STATE.md` is
+not edited.
+
+Match decisions: the scanner and shell-mode cases match the pinned hyperfine
+2.0.0 reference binary on every checked case; no beat decisions were
+recorded. The same script exited 0 against
+`/tmp/hf-ref-impl/target/release/hyperfine`. The differential report was not
+refreshed and no probe changed because no product behavior or probe changed.
+
+`docs/compatibility.md` adds the shell-syntax scanner scope and match-decision
+entry under `Parameters, names, shells, and guards` with no new links or
+anchors; documentation verification counts are unchanged. The PR #80 review
+reflow is applied to the phase 3 increment 1 record in both documents: the
+outlier fixture sentence no longer orphans `scale 2.25 leave counts,`, and the
+Welch input sentence wraps the overlong Student-t grid line, with wording
+unchanged.
+
+PR #80 merged as `1fe8662061368144a3bab51ff8cb77f3bb99b8c5`; post-merge
+`main` CI was success for the merge commit run `52572646543` (created
+`17:15:33Z`, completed `17:18:09Z`, 156 s run; job `test (ubuntu-latest)`
+started `17:15:51Z`, completed `17:18:09Z`, 138 s job) and the ledger commit
+`2626268f5eb79432beb62de19b6bdf38da274164` run `52572660793` (created
+`17:15:38Z`, completed `17:18:10Z`, 152 s run; job `test (ubuntu-latest)`
+started `17:15:46Z`, completed `17:18:10Z`, 144 s job). The active F10
+pointers were updated to record the PR #80 row and `STATE.md` sha256
+`147fddcb312b39b2040db5bc1a42dfec290db9e12f78ee2a372b1e5a080c9dcf`.
+
+Deferred: the PR #80 review noted a theoretical locale export-loop path-reuse
+gap in `test/test_locale_independence.py`; that file is out of scope for this
+increment and is not edited. Remaining phase 3 categories are malformed-input
+and error-diagnostic matrices, export and console round-trip paths,
+parent-process signal tests, and differential reference-defect decisions.
+Expected CI change is about 1-3 s added to the Linux job from the new Python
+script and unit vectors; recent Ubuntu CI jobs ran 137-144 s job time, below
+the 30-minute timeout and 80% threshold. The first PR CI run failed on Ubuntu
+because the system `cat` returned child exit code 3 for the three missing file
+arguments while the local system `cat` returned 1, and the script initially
+pinned `1` in the reference diagnostic; the script now asserts a nonempty
+numeric child exit code in that diagnostic while keeping the hyperfart process
+exit 1 and the diagnostic wording, and the local rerun passed.
