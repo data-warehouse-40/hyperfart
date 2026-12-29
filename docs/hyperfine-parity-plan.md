@@ -7626,3 +7626,134 @@ implemented, raw non-ASCII bytes remain preserved without UTF-8 validation, the
 plot binary remains Fortran/libc-only, and the reference `--log-x`, `--log-y`,
 `--titles`, and deprecated `--parameter-name` script options are not
 implemented.
+
+## Increment 19 record: F7 Unicode display-width core and range tables
+
+This increment runs on branch `increment-19-f7-width-core` from `main` at
+`d01c32b1e3f8fd967b7b093d77f8d9039b87d040`. Changed files:
+`src/display_width.f90` (new `display_width_mod` with pure
+`unicode_display_width`), `src/display_width_tables.inc` (new generated
+Unicode 16 range tables), `test/test_progress.f90` (new
+`test_unicode_display_width` subroutine with 26 unit checks; existing tests and
+comments unchanged), `Makefile` (test-only `$(TEST_BUILD_DIR)/display_width.o`
+rule and `$(BIN_DIR)/test_progress` prerequisite and link addition),
+`docs/FINDINGS.md` (F7 pointer and evidence update), `docs/measurement.md`,
+and `docs/hyperfine-parity-plan.md`. `src/progress.f90`, all other `src/`
+files, product binaries, existing test assertions, all other docs, and bench
+artifacts are unchanged. The module is not linked into `bin/hyperfart` or
+`bin/hyperfart-plot`; `progress_display_width` still strips ANSI escapes and
+counts each non-escape scalar as one column, so the documented F7 compatibility
+exception remains and F7 stays Open.
+
+Module behavior: `unicode_display_width` decodes valid UTF-8 greedily, counts
+each invalid or truncated byte as one column and advances one byte, and applies
+width precedence for printable ASCII, C0 and C1 controls, explicit U+2D7F,
+U+115F, U+17A4, and U+17D8, zero-width Mn/Me/Cf and Hangul V/T and prepended
+mark ranges, East Asian W/F width 2, and wide emoji ZWJ clusters where joined
+wide emoji add 0 and intervening zero-width marks preserve the pending join.
+The module header lists unported sequence rules (CRLF, VS16 and emoji
+presentation, keycaps, modifiers, punctuation variation selectors, script
+ligatures, and unassigned-property edge cases) as part of the F7 integration
+decision. The module uses only Fortran intrinsics and the included table and
+adds no runtime dependency.
+
+Tables: generated from Python 3.14 `unicodedata.unidata_version` 16.0.0 with
+the standard library only; the file has 122 East Asian W/F ranges and 368
+Mn/Me/Cf ranges, 134 lines, 8,015 bytes, and sha256
+`433a3cfc455ac68148a795070cefc7131eba37b4c5b2a38253da11991f8025c2`.
+Generator command (run from the repository root; `cmp` exits 0 when rerun to a
+temporary file):
+
+```sh
+python3 - > /tmp/display_width_tables.inc <<'PY'
+import unicodedata
+
+def collect(predicate):
+    ranges = []
+    start = None
+    previous = None
+    for code in range(0x110000):
+        if predicate(code):
+            if start is None:
+                start = code
+            elif code != previous + 1:
+                ranges.append((start, previous))
+                start = code
+            previous = code
+    if start is not None:
+        ranges.append((start, previous))
+    return ranges
+
+def emit_array(target, values):
+    lines = [f"  integer, parameter :: {target} = [ &"]
+    width = 8
+    for index in range(0, len(values), width):
+        chunk = values[index:index + width]
+        body = ", ".join(str(value) for value in chunk)
+        if index + width < len(values):
+            lines.append(f"    {body}, &")
+        else:
+            lines.append(f"    {body} ]")
+    return lines
+
+wide = collect(lambda code: unicodedata.east_asian_width(chr(code)) in ("W", "F"))
+zero = collect(lambda code: unicodedata.category(chr(code)) in ("Mn", "Me", "Cf"))
+
+lines = []
+lines.append("! Generated Unicode 16 display-width range tables.")
+lines.append(f"! Source: Unicode {unicodedata.unidata_version} data via Python standard-library unicodedata.")
+lines.append(f"! East Asian Wide/Fullwidth ranges: {len(wide)}; General_Category Mn/Me/Cf ranges: {len(zero)}.")
+lines.append("! Regenerate with the command recorded in docs/measurement.md; do not edit by hand.")
+lines.append(f"  integer, parameter :: wide_range_count = {len(wide)}")
+lines.extend(emit_array("wide_range_low(wide_range_count)", [low for low, _ in wide]))
+lines.extend(emit_array("wide_range_high(wide_range_count)", [high for _, high in wide]))
+lines.append(f"  integer, parameter :: zero_range_count = {len(zero)}")
+lines.extend(emit_array("zero_range_low(zero_range_count)", [low for low, _ in zero]))
+lines.extend(emit_array("zero_range_high(zero_range_count)", [high for _, high in zero]))
+print("\n".join(lines))
+PY
+cmp /tmp/display_width_tables.inc src/display_width_tables.inc
+```
+
+Width evidence: `test/test_progress.f90` adds 26 checks in
+`test_unicode_display_width` and keeps every existing assertion and comment.
+Checks pin empty 0, ASCII `abc` 3, single-column braille/bar/micro glyphs 1,
+U+4E2D 2 and 26 CJK scalars 52, U+0301 and 25 combining marks 0, `a` plus 25
+combining marks 1, one family ZWJ sequence 2 and five family sequences 10,
+`a` plus ZWJ plus U+1F468 3, `a` plus ZWJ plus `b` 2, Hangul V/T U+1160,
+U+1161, and U+11A8 0, U+115F 2, U+17A4 2, U+17D8 3, U+2D7F 1, C0 byte 0,
+invalid byte 0xFF 1, truncated E4 B8 2, and repeated-call determinism. The
+test binary prints `passed: progress rendering helpers`.
+
+Makefile wiring is test-only: it adds the `$(TEST_BUILD_DIR)/display_width.o`
+rule and adds that object only to the `$(BIN_DIR)/test_progress` prerequisite
+and link command. `LIB_SRCS`, `APP_OBJS`, `build`, and product targets are
+unchanged.
+
+Unchanged artifacts: `bin/hyperfart` remains 394,320 bytes sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`;
+`bin/hyperfart-plot` remains 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`; the four
+bench artifacts remain byte-identical with sha256 `3bdaf18d...`,
+`f2b14fdb...`, `8ce1eab4...`, and `6e680165...`. Falsifier: a changed binary
+or bench hash, a changed `src/progress.f90`, or a Makefile change outside the
+test rule would refute the staged test-only slice claim.
+
+Gates: `make clean && make build && make test` exited 0 in 72 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: progress rendering
+helpers`, `passed: leak audit (11 cases)`, the PTY style and progress markers,
+`passed: install target checks`, plot markers, `passed: runtime dependency
+gate (2 binaries, 25 product source files)`, `passed: python standard-library
+import gate (17 files, 201 imports: 201 stdlib, 0 local)`, and `ok:
+differential report consistency: 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic)`. `sh test/test_install.sh ./bin/hyperfart`
+exited 0 in 0.03 s; `python3 test/verify_documentation.py ./bin/hyperfart`
+exited 0 in 0.04 s with 7 files, 96 links, and 76 anchors; `python3
+test/test_probe_definitions.py` exited 0 in 0.03 s; `git diff --check` exited
+0. Expected CI time change is about +0.5-1 s from compiling the module and
+running the added unit checks, with no workflow change; recent CI runs were
+107-154 s and the post-merge PR #60 runs were 147 s and 146 s. F7 remains
+open; the planned next integration step wires `unicode_display_width` into
+`progress_display_width`, updates progress/PTY tests and compatibility/output
+docs, refreshes the differential, scoreboard, and accuracy artifacts, then
+closes F7 if evidence supports it.
