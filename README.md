@@ -41,8 +41,8 @@ The executable is `bin/hyperfart`; `make build` also builds the companion
 `-std=f2023 -Wall -Wextra -I src`. `hyperfart-plot` reads hyperfine 2.0 and
 hyperfart schema-version-2 JSON exports, computes summary statistics and
 Welch t-tests against the first command in each file, prints a deterministic
-terminal summary, and can print ASCII terminal histograms or write a
-self-contained SVG histogram; see
+terminal summary, and can print ASCII terminal histograms and progression
+charts or write a self-contained SVG histogram or progression chart; see
 [usage](docs/usage.md#hyperfart-plot). Tests include unit and integration
 checks; the Fortran test modules and programs are compiled with `-fcheck=all`.
 
@@ -106,15 +106,20 @@ runtime tools:
 ./bin/hyperfart-plot results.json
 ./bin/hyperfart-plot --metric memory_peak_resident results.json
 ./bin/hyperfart-plot --histogram --bins 20 results.json
+./bin/hyperfart-plot --progression results.json
+./bin/hyperfart-plot --progression --moving-average-width 5 results.json
 ./bin/hyperfart-plot --svg histogram.svg results.json
+./bin/hyperfart-plot --progression --svg progression.svg results.json
 ```
 
 `hyperfart-plot` prints per-command summary statistics and two-sided Welch
 t-tests and Cohen's d against the first command in each file. It prints
-deterministic ASCII histograms with `--histogram` and writes a self-contained,
-deterministic SVG histogram with `--svg FILE` for one input file; see
-[usage](docs/usage.md#hyperfart-plot) for binning, output limits, and exit
-statuses.
+deterministic ASCII histograms with `--histogram`, deterministic ASCII
+progression charts with `--progression`, and writes a self-contained,
+deterministic SVG histogram or progression chart with `--svg FILE` for one
+input file; see
+[usage](docs/usage.md#hyperfart-plot) for binning, progression semantics,
+output limits, and exit statuses.
 
 ## Reference
 

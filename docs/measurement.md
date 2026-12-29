@@ -5426,3 +5426,80 @@ change. Deferred work remains whisker, progression, parametrized, and
 benchmark-comparison plots, HTML output, any gnuplot-over-CSV fallback
 decision, and F7 Unicode width parity; no gnuplot fallback is introduced, and
 F7 and `docs/FINDINGS.md` are unchanged.
+
+## Increment 12 record: progression charts and SVG output hardening
+
+This increment runs on branch `increment-12-plot-progression` from `main` at
+`ddbb2a2f07d45b4c21d437611fab8a5d27e52dc3`. Changed files:
+`src/hyperfart_plot.f90` (progression options, width validation, progression
+SVG selection, and `--svg -` rejection), `src/plot_render.f90` (progression
+terminal and SVG renderers and XML control-character replacement),
+`src/plot_stats.f90` (moving-average computation and default width),
+`test/test_plot.f90` (moving-average, terminal progression, SVG progression,
+and control-character unit checks), `test/test_hyperfart_plot.py`
+(progression CLI, SVG, control-byte, `--svg -`, and option-error integration
+checks), `README.md`, `docs/usage.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No new source file was added and `Makefile`,
+all non-plot `src/` files, `src/plot_json.f90`, `bench/` artifacts, `doc/`
+files, `.github/`, `STATE.md`, `docs/FINDINGS.md`, `docs/output.md`,
+`docs/compatibility.md`, and non-plot test files are unchanged. `bin/hyperfart`
+remains 394,320 bytes sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`;
+bench/scoreboard-linux-x86_64.json remains sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`;
+bench/accuracy-linux-x86_64.json remains sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`;
+bench/differential-linux-x86_64.json remains sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`; and
+bench/performance-profile-debug-report-linux-x86_64.json remains sha256
+`6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`.
+
+`bin/hyperfart-plot` is 109,848 bytes sha256
+`09442d1756088b58be86f44d42e89b7dd2c8132dfc71555b444b5581395960e0`. The
+moving average for `N` samples and width `W` uses edge-padded clamping,
+`(1 / W) * sum_{k=0..W-1} v(clamp(i + k - floor(W / 2), 1, N))`, matching the
+hyperfine 2.0.0 reference script; unit checks cover widths 1, 2, 3, and 10 on
+`[1,2,3,4,5]` or three samples and default widths 1, 1, 1, 1, and 2 for sample
+counts 1, 4, 5, 9, and 10. Terminal progression output is ASCII-only, lines are
+at most 80 columns, the exact layout is pinned in unit and CLI tests, sample
+markers are `*`, moving-average markers are `o` with `*` precedence on
+collision, and the header reports the moving-average width or `none`. SVG
+progression output has one `<g>` panel per command, one `<circle>` per sample,
+an axis `<line>`, and a `<polyline>` when the moving average is enabled;
+`--no-moving-average` omits it. `xml_escape` replaces XML-disallowed ASCII
+control bytes with UTF-8 U+FFFD (`EF BF BD`) and preserves tab, line feed, and
+carriage return. Unit and CLI tests parse the control-character fixture with
+`xml.etree.ElementTree` and find no raw disallowed C0 byte in either SVG chart
+type. Integration tests also check `--svg -` and `--svg=-` exit 2 with no file
+and no stdout, and all option-interaction exit-2 cases.
+
+Deterministic repeat evidence: two `--progression` runs on the
+`/tmp/hf-hyperfine.json` fixture compared with `cmp` exited 0 with byte-identical
+stdout; two `--progression --svg` runs produced byte-identical SVG files sha256
+`536ee34732103ced3143def803805dc5eb38bf4c9f9645eb8093e3974b8ed806` and
+byte-identical stdout. On the same fixture, the default summary,
+`--histogram --bins 3`, `--svg` histogram, and `--histogram --bins 5 --svg`
+outputs were byte-identical to the pre-change binary (captured output files
+compared with `cmp`, all exited 0).
+
+Local gates: `make clean && make build && make test` exited 0 in 69.68 s with
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: leak audit (11
+cases)`, `pty progress rendering ok`, `ok: pty progress rendering, phases,
+widths, and visibility`, the 318-probe differential marker (231 match, 83
+diverge, 4 unavailable, 0 nondeterministic), `passed: install target checks`,
+`passed: plot json, statistics, welch, and render tests`, and `passed:
+hyperfart-plot cli tests`. The Fortran plot unit test took 0.00 s and the Python
+CLI test took 0.06 s, 0.06 s combined against the 2 s bound.
+`sh test/test_install.sh ./bin/hyperfart` exited 0 in 0.03 s; `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.04 s with 7 files,
+92 links, 72 anchors, 27 help options, 30 documented options, 3 documented
+exceptions; `python3 test/test_probe_definitions.py` exited 0 in 0.03 s; `git
+diff --check` exited 0. Expected CI time change is about +1-2 s from compiling
+the extended plot modules and tests, with no workflow or job file changes;
+the recent CI baseline is 104-131 s and post-merge PR #53 runs measured 116 s
+and 145 s. The local gate total changed by -4.04 s from the 73.72 s baseline,
+within run-to-run variation. Deferred work remains whisker, parametrized, and
+benchmark-comparison plots, HTML output, any gnuplot-over-CSV fallback
+decision, and F7 Unicode width parity; raw non-ASCII bytes remain preserved
+without UTF-8 validation, the plot binary remains Fortran/libc-only, and
+`docs/FINDINGS.md` is unchanged.

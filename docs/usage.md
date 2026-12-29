@@ -563,12 +563,13 @@ in [output](output.md#export).
 files produced by hyperfine 2.0.0 or hyperfart schema version 2, computes
 summary statistics and two-sided Welch t-tests against the first command in each
 file, and prints a deterministic terminal summary. It can also print
-deterministic ASCII terminal histograms and write a self-contained SVG
-histogram. It uses only the Fortran runtime and libc; it does not invoke Python,
-gnuplot, shells, or other external commands.
+deterministic ASCII terminal histograms and progression charts and write a
+self-contained SVG histogram or progression chart. It uses only the Fortran
+runtime and libc; it does not invoke Python, gnuplot, shells, or other external
+commands.
 
 ```text
-hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--svg FILE] [--help] [--version] FILE...
+hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--moving-average-width N] [--no-moving-average] [--svg FILE] [--help] [--version] FILE...
 ```
 
 - `--metric NAME`, `--metric=NAME`: select `NAME` from every measurement in
@@ -577,20 +578,50 @@ hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--svg FILE] [--help] [-
 - `--histogram`: print deterministic ASCII-only histograms after each command's
   summary fields. Works with one or more input files. Repeating the option
   exits 2.
+- `--progression`: print one deterministic ASCII-only progression chart per
+  command after that command's summary fields and after its histogram when
+  `--histogram` is also set. Works with one or more input files. Repeating the
+  option exits 2.
+- `--moving-average-width N`, `--moving-average-width=N`: moving-average window
+  width, an integer from 1 to 10000 inclusive. Duplicate, empty, non-integer, or
+  out-of-range values exit 2. Requires `--progression`; using it without
+  `--progression` exits 2. The default for each command is `max(1, N / 5)` with
+  integer division, where `N` is that command's sample count.
+- `--no-moving-average`: omit the moving-average curve from terminal and SVG
+  progression charts. Repeating the option exits 2. Requires `--progression`.
+  Combined with `--moving-average-width`, the width value is still validated and
+  the curve is not rendered; the chart header reports
+  `moving_average_width=none`.
 - `--bins N`, `--bins=N`: histogram bin count, an integer from 1 to 100
   inclusive, default 10. Duplicate, empty, non-integer, or out-of-range values
-  exit 2. `--bins` without `--histogram` or `--svg` exits 2.
-- `--svg FILE`, `--svg=FILE`: write a deterministic self-contained SVG
-  histogram to `FILE`. Requires exactly one input file; zero or multiple input
-  files exit 2. The terminal summary is still printed on stdout. `FILE` is
+  exit 2. `--bins` requires `--histogram` or a histogram `--svg` output
+  (`--svg` without `--progression`); it exits 2 with progression-only output or
+  progression SVG output.
+- `--svg FILE`, `--svg=FILE`: write a deterministic self-contained SVG chart to
+  `FILE`. With `--progression`, the file is a progression chart; without
+  `--progression`, with or without `--histogram`, the file is the existing
+  histogram chart. Requires exactly one input file; zero or multiple input
+  files exit 2. The terminal summary is still printed on stdout, and with
+  `--progression` the terminal progression chart is also printed. `FILE` is
   written only after every input file validates and analysis completes; if
   `FILE` cannot be opened, written, or closed, the program exits 1 with an
-  `Error:` diagnostic and prints no stdout summary. Mixing SVG output into
-  stdout with `--svg -` is not supported in this slice.
+  `Error:` diagnostic and prints no stdout summary. `--svg -` and `--svg=-` exit
+  2 with an `error:` diagnostic and usage on stderr, print no stdout, and create
+  no file named `-`. Redirecting SVG output to stdout is unsupported; a literal
+  file named `-` requires an explicit path such as `./-`.
 - `--help`: print usage and exit 0.
 - `--version`: print `hyperfart-plot 0.1.0` and exit 0.
 - `FILE...`: one or more input paths, processed in argument order. Each file
   produces its own section, and commands are never compared across files.
+
+Option interactions: `--histogram` and `--progression` without `--svg` print,
+per command, the summary fields first, then the histogram, then the progression
+chart. Combining `--histogram`, `--progression`, and `--svg` exits 2. With
+`--progression --svg FILE`, the terminal summary and terminal progression chart
+are still printed. `--moving-average-width` and `--no-moving-average` require
+`--progression`; `--no-moving-average` suppresses the curve even when
+`--moving-average-width` is also given. `--bins` is accepted with `--histogram`
+or with `--svg` when `--progression` is absent.
 
 ### Supported JSON scope
 
@@ -677,23 +708,102 @@ label per bin. Text is escaped for `&`, `<`, `>`, `"`, and `'` in XML text and
 attributes. The document contains no `<script>`, external links, external
 images, CSS imports, embedded or referenced fonts, runtime-generated IDs, or
 network references, and ends with a newline. Identical input and options produce
-byte-identical SVG bytes. SVG output is limited to this one histogram chart
-type for one input file.
+byte-identical SVG bytes. `--svg FILE` without `--progression`, with or without
+`--histogram`, writes this histogram chart for one input file.
+
+### Moving-average semantics
+
+For a command with `N` samples `v(1..N)` in measurement order and window width
+`W` in 1..10000 (default `max(1, N / 5)` with integer division), the
+moving-average value at sample index `i` is
+`(1 / W) * sum_{k=0..W-1} v(clamp(i + k - floor(W / 2), 1, N))`, where `clamp`
+clips to `[1, N]` and `floor(W / 2)` is integer division. Edge values repeat
+outside the sample range, so widths larger than `N` still produce `N` values.
+This matches the edge-padded convolution in hyperfine 2.0.0 `scripts/plot_progression.py`
+at commit `c5161524980522320c7d3425e714cc0965a869a5`. For `[1,2,3,4,5]`, width 3
+gives `[4/3, 2, 3, 4, 14/3]`, width 2 gives `[1, 1.5, 2.5, 3.5, 4.5]`, and
+width 1 returns the input. For sample counts 1, 4, 5, 9, and 10, the default
+widths are 1, 1, 1, 1, and 2.
+
+### Terminal progression output
+
+`--progression` prints, after each command's summary fields, a chart with this
+exact layout for `[1,2,3,4,5]` and width 3:
+
+```text
+  Progression for Command 1:
+    samples=5 moving_average_width=3
+    min=1.000000E+000 max=5.000000E+000
+     index          sample      moving_avg |plot
+         1   1.000000E+000   1.333333E+000 |*.o.............................
+         2   2.000000E+000   2.000000E+000 |.......*........................
+         3   3.000000E+000   3.000000E+000 |...............*................
+         4   4.000000E+000   4.000000E+000 |.......................*........
+         5   5.000000E+000   4.666667E+000 |............................o..*
+```
+
+The header lines name the command index, sample count, moving-average width or
+`none`, and the series minimum and maximum in ASCII scientific notation. Each
+sample in run order has one row with the 1-based index, sample value, optional
+moving-average value, and a 32-column plot. The plot column for a value is 0
+when `max <= min`, otherwise
+`min(31, max(0, floor((value - min) / (max - min) * 31)))`. The sample marker is
+`*` and the moving-average marker is `o`; when both land in the same column,
+`*` is printed. `--no-moving-average` omits the `moving_avg` column and uses
+`samples=N moving_average_width=none`. Every line is at most 80 columns, output
+is ASCII-only, and repeated runs produce byte-identical output independent of
+locale, host, and terminal width.
+
+### SVG progression output
+
+`--progression --svg FILE` writes one SVG document with an XML declaration,
+`xmlns`, explicit `width`, `height`, and `viewBox`, a `<title>`, a background
+rectangle, and one stacked `<g>` panel per command. Each panel contains the
+command text, the metric label, a subtitle with sample count, moving-average
+width or `none`, and minimum and maximum values, an axis baseline `<line>`, one
+`<circle>` sample marker per sample in run order, and one `<polyline>` for the
+moving average when enabled. `--no-moving-average` omits the `<polyline>`. Panel
+height is 220 units with the first panel top at 50, plot left at 40, plot right
+at 760, plot height 100, and baseline at top + 170. Sample x coordinates use
+integer arithmetic: the midpoint 400 for one sample, otherwise
+`40 + ((i - 1) * 720) / (N - 1)`; y coordinates map the value range onto the
+100-unit plot height with integer truncation, using the vertical midpoint when
+`max <= min`. Palette and stroke values are fixed constants (`#ffffff`
+background, `#4c72b0` samples and histogram bars, `#dd8452` moving average,
+`#333333` axes, `#000000` command text). The document contains no `<script>`,
+external links, external images, CSS imports, embedded or referenced fonts,
+runtime-generated IDs, timestamps, or random values, and ends with a newline.
+Identical input and options produce byte-identical SVG bytes.
+
+### XML escaping and control characters
+
+SVG text in both histogram and progression output escapes `&`, `<`, `>`, `"`,
+and `'` as `&amp;`, `&lt;`, `&gt;`, `&quot;`, and `&apos;`. ASCII control bytes
+`0x00`-`0x08`, `0x0B`, `0x0C`, and `0x0E`-`0x1F` are replaced with U+FFFD encoded
+as UTF-8 bytes `EF BF BD`; tab (`0x09`), line feed (`0x0A`), and carriage return
+(`0x0D`) are preserved. This filtering applies to every SVG text field that
+uses the escaper, including histogram and progression command and metric text.
+Raw non-ASCII bytes are preserved without UTF-8 validation; that remains a known
+limit.
 
 ### Exit status and deferred work
 
 Exit status is 0 on success; 1 on file read errors, malformed JSON, unsupported
 schema, missing metrics, non-numeric values, other document errors, or SVG file
 open, write, or close errors; and 2 on missing input files, unknown, duplicate,
-or incomplete options, invalid `--bins` values, `--bins` without a chart option,
-or `--svg` with zero or multiple input files. Exit status 1 prints an `Error:`
-diagnostic on stderr and no stdout output; exit status 2 prints a lowercase
-`error:` diagnostic and usage on stderr. Processing validates all input files
-and writes any requested SVG file before printing, so a later file error or an
-SVG write error produces no partial summary.
+or incomplete options, invalid `--bins` values, invalid `--moving-average-width`
+values, `--moving-average-width` or `--no-moving-average` without
+`--progression`, `--bins` without an allowed histogram chart, combining
+`--histogram`, `--progression`, and `--svg`, `--svg -` or `--svg=-`, or `--svg`
+with zero or multiple input files. Exit status 1 prints an `Error:` diagnostic
+on stderr and no stdout output; exit status 2 prints a lowercase `error:`
+diagnostic and usage on stderr. Processing validates all input files and writes
+any requested SVG file before printing, so a later file error or an SVG write
+error produces no partial summary.
 
-Terminal histograms and the self-contained SVG histogram are implemented in
-this slice. Whisker, progression, parametrized, and benchmark-comparison plots,
-HTML output, and any gnuplot-over-CSV fallback decision remain follow-up work;
-no gnuplot fallback is introduced here. F7 Unicode width parity also remains a
-separate follow-up.
+Terminal histograms, terminal progression charts, the self-contained SVG
+histogram, and the self-contained SVG progression chart are implemented in this
+slice. Whisker, parametrized, and benchmark-comparison plots, HTML output, and
+any gnuplot-over-CSV fallback decision remain follow-up work; no gnuplot
+fallback is introduced here. F7 Unicode width parity also remains a separate
+follow-up.

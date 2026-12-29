@@ -20,6 +20,15 @@ HIST_HEADER_RE = re.compile(
     r"^  Histogram for Command (\d+) \(bins=(\d+), samples=(\d+)\):$"
 )
 HIST_BIN_RE = re.compile(r"^    bin (\d+) (\[[^\]]*[\)\]]) count=(-?\d+) \|(#*)$")
+PROG_HEADER_RE = re.compile(r"^  Progression for Command (\d+):$")
+PROG_META_RE = re.compile(
+    r"^    samples=(\d+) moving_average_width=(none|\d+)$"
+)
+PROG_RANGE_RE = re.compile(r"^    min=([^ ]+) max=([^ ]+)$")
+PROG_COLS_RE = re.compile(r"^ +index +sample(?: +moving_avg)? \|plot$")
+PROG_ROW_RE = re.compile(
+    r"^ +(\d+) +([^ ]+)(?: +([^ ]+))? \|([.*o]+)$"
+)
 T_CRITICAL_95_DF1 = 12.7062
 OUTLIER_THRESHOLD = 1.4826 * 10.0
 
@@ -35,13 +44,16 @@ def resolve_binary(argument: str | None) -> Path:
     return (ROOT / candidate).resolve()
 
 
-def run_plot(binary: Path, args: list[str]) -> subprocess.CompletedProcess:
+def run_plot(
+    binary: Path, args: list[str], cwd: Path | None = None
+) -> subprocess.CompletedProcess:
     return subprocess.run(
         [str(binary), *args],
         capture_output=True,
         text=True,
         timeout=10,
         env=PLOT_ENV,
+        cwd=cwd,
     )
 
 
@@ -284,6 +296,99 @@ def expected_bar_length(count: int, max_count: int) -> int:
     return min(40, max(1, count * 40 // max_count))
 
 
+def default_moving_average_width(sample_count: int) -> int:
+    return max(1, sample_count // 5)
+
+
+def expected_moving_average(values: list[float], width: int) -> list[float]:
+    n = len(values)
+    result = []
+    for index in range(1, n + 1):
+        total = 0.0
+        for k in range(width):
+            source = max(1, min(n, index + k - width // 2))
+            total += values[source - 1]
+        result.append(total / width)
+    return result
+
+
+def expected_progression_plot(
+    values: list[float], average: list[float] | None
+) -> list[str]:
+    minimum = min(values)
+    maximum = max(values)
+
+    def column(value: float) -> int:
+        if not maximum > minimum:
+            return 0
+        position = math.floor((value - minimum) / (maximum - minimum) * 31)
+        return max(0, min(31, position))
+
+    rows = []
+    for index, value in enumerate(values):
+        chars = ["."] * 32
+        chars[column(value)] = "*"
+        if average is not None:
+            avg_column = column(average[index])
+            if chars[avg_column] != "*":
+                chars[avg_column] = "o"
+        rows.append("".join(chars))
+    return rows
+
+
+def check_progression(
+    command: dict,
+    values: list[float],
+    width: int | None,
+    label: str,
+) -> None:
+    def close_printed(actual: float, expected: float, what: str) -> None:
+        tolerance = max(1.0e-6, 1.0e-6 * abs(expected))
+        assert abs(actual - expected) <= tolerance, (
+            "%s %s: actual %.17g expected %.17g"
+            % (label, what, actual, expected)
+        )
+
+    assert "progression" in command, label
+    progression = command["progression"]
+    assert progression["samples"] == len(values), label
+    assert progression["moving_average_width"] == width, (
+        label,
+        progression["moving_average_width"],
+        width,
+    )
+    close_printed(float(progression["min"]), min(values), "min")
+    close_printed(float(progression["max"]), max(values), "max")
+    has_average = width is not None
+    assert progression["has_average_column"] == has_average, label
+    rows = progression["rows"]
+    assert len(rows) == len(values), (label, len(rows), len(values))
+    average = (
+        expected_moving_average(values, width) if has_average else None
+    )
+    expected_plots = expected_progression_plot(values, average)
+    for index, row in enumerate(rows):
+        assert row["index"] == index + 1, (label, row["index"])
+        close_printed(
+            float(row["sample"]), values[index], "sample %d" % (index + 1)
+        )
+        if has_average:
+            assert row["moving_avg"] is not None, label
+            close_printed(
+                float(row["moving_avg"]),
+                average[index],
+                "moving average %d" % (index + 1),
+            )
+        else:
+            assert row["moving_avg"] is None, label
+        assert row["plot"] == expected_plots[index], (
+            label,
+            index + 1,
+            row["plot"],
+            expected_plots[index],
+        )
+
+
 def check_histogram(
     command: dict,
     values: list[float],
@@ -379,6 +484,81 @@ def check_svg(
     return text
 
 
+def assert_xml_without_control_bytes(data: bytes, label: str) -> ET.Element:
+    assert data.endswith(b"\n"), label
+    assert b"\x01" not in data, label
+    for byte in data:
+        if byte < 32:
+            assert byte in (9, 10, 13), (label, byte)
+    text = data.decode("utf-8")
+    assert text.startswith('<?xml version="1.0" encoding="UTF-8"?>'), label
+    return ET.fromstring(text)
+
+
+def check_progression_svg(
+    svg_path: Path,
+    metric: str,
+    commands: list[str],
+    values: dict[str, list[float]],
+    widths: list[int | None],
+    label: str,
+) -> str:
+    data = svg_path.read_bytes()
+    assert data.endswith(b"\n"), label
+    text = data.decode("utf-8")
+    assert text.startswith('<?xml version="1.0" encoding="UTF-8"?>'), label
+    assert text.count("http") == 1, label
+    for forbidden in (
+        "<script",
+        "xlink",
+        "<image",
+        "@import",
+        "url(",
+        "font-family",
+        "<foreignObject",
+    ):
+        assert forbidden not in text, (label, forbidden)
+    root = ET.fromstring(text)
+    namespace = "{http://www.w3.org/2000/svg}"
+    assert root.tag == namespace + "svg", root.tag
+    assert root.attrib["width"].isdigit(), root.attrib
+    assert root.attrib["height"].isdigit(), root.attrib
+    assert root.attrib["viewBox"].startswith("0 0 "), root.attrib
+    titles = root.findall(namespace + "title")
+    assert len(titles) == 1 and metric in (titles[0].text or ""), label
+    groups = root.findall(namespace + "g")
+    assert len(groups) == len(commands), (label, len(groups))
+    circles = root.findall(".//" + namespace + "circle")
+    assert len(circles) == sum(len(values[command]) for command in commands), (
+        label,
+        len(circles),
+    )
+    lines = root.findall(".//" + namespace + "line")
+    assert len(lines) == len(commands), (label, len(lines))
+    polylines = root.findall(".//" + namespace + "polyline")
+    expected_polylines = sum(1 for width in widths if width is not None)
+    assert len(polylines) == expected_polylines, (
+        label,
+        len(polylines),
+        expected_polylines,
+    )
+    texts = [element.text or "" for element in root.iter(namespace + "text")]
+    joined = "\n".join(texts)
+    assert metric in joined, (label, metric)
+    for index, command in enumerate(commands):
+        assert "Command %d: %s" % (index + 1, command) in joined, (
+            label,
+            command,
+        )
+        width_text = "none" if widths[index] is None else str(widths[index])
+        expected_label = "samples=%d moving_average_width=%s" % (
+            len(values[command]),
+            width_text,
+        )
+        assert expected_label in joined, (label, expected_label)
+    return text
+
+
 def parse_output(text: str) -> list[dict]:
     sections: list[dict] = []
     current = None
@@ -434,6 +614,60 @@ def parse_output(text: str) -> list[dict]:
                     "range": match.group(2),
                     "count": int(match.group(3)),
                     "bar": match.group(4),
+                }
+            )
+        elif line.startswith("  Progression for Command "):
+            assert command is not None, line
+            assert all(ord(char) < 128 for char in line), line
+            match = PROG_HEADER_RE.match(line)
+            assert match is not None, line
+            assert int(match.group(1)) == command["index"], line
+            command["progression"] = {
+                "samples": None,
+                "moving_average_width": None,
+                "min": None,
+                "max": None,
+                "has_average_column": False,
+                "rows": [],
+            }
+        elif line.startswith("    samples="):
+            assert command is not None and "progression" in command, line
+            assert all(ord(char) < 128 for char in line), line
+            match = PROG_META_RE.match(line)
+            assert match is not None, line
+            progression = command["progression"]
+            assert progression["samples"] is None, line
+            progression["samples"] = int(match.group(1))
+            progression["moving_average_width"] = (
+                None if match.group(2) == "none" else int(match.group(2))
+            )
+        elif line.startswith("    min="):
+            assert command is not None and "progression" in command, line
+            assert all(ord(char) < 128 for char in line), line
+            match = PROG_RANGE_RE.match(line)
+            assert match is not None, line
+            progression = command["progression"]
+            assert progression["min"] is None, line
+            progression["min"] = match.group(1)
+            progression["max"] = match.group(2)
+        elif line.startswith("     index"):
+            assert command is not None and "progression" in command, line
+            assert all(ord(char) < 128 for char in line), line
+            assert PROG_COLS_RE.match(line) is not None, line
+            command["progression"]["has_average_column"] = (
+                "moving_avg" in line
+            )
+        elif "|" in line:
+            assert command is not None and "progression" in command, line
+            assert all(ord(char) < 128 for char in line), line
+            match = PROG_ROW_RE.match(line)
+            assert match is not None, line
+            command["progression"]["rows"].append(
+                {
+                    "index": int(match.group(1)),
+                    "sample": match.group(2),
+                    "moving_avg": match.group(3),
+                    "plot": match.group(4),
                 }
             )
         elif line.startswith("  ") and ": " in line:
@@ -557,6 +791,39 @@ def main() -> int:
             json.dumps(hyperfart_doc, indent=2), encoding="utf-8"
         )
 
+        progression_counts = [1, 4, 5, 9, 10]
+        progression_commands = [
+            "progress-%d" % count for count in progression_counts
+        ]
+        progression_values = {
+            command: [float(((index * 3) % 7) + 1) for index in range(count)]
+            for command, count in zip(progression_commands, progression_counts)
+        }
+        progression_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": command,
+                    "measurements": [
+                        {
+                            "time_wall_clock": {
+                                "value": value,
+                                "unit": "second",
+                            }
+                        }
+                        for value in progression_values[command]
+                    ],
+                }
+                for command in progression_commands
+            ],
+        }
+        progression_path = root / "progression.json"
+        progression_path.write_text(
+            json.dumps(progression_doc, indent=2), encoding="utf-8"
+        )
+
         version_run = run_plot(binary, ["--version"])
         assert version_run.returncode == 0, version_run.stderr
         assert version_run.stdout == "hyperfart-plot 0.1.0\n", version_run.stdout
@@ -566,9 +833,18 @@ def main() -> int:
         assert help_run.returncode == 0, help_run.stderr
         assert (
             "Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] "
+            "[--progression] [--moving-average-width N] [--no-moving-average] "
             "[--svg FILE] [--help] [--version] FILE..."
         ) in help_run.stdout
-        for option in ("--metric", "--bins", "--histogram", "--svg"):
+        for option in (
+            "--metric",
+            "--bins",
+            "--histogram",
+            "--progression",
+            "--moving-average-width",
+            "--no-moving-average",
+            "--svg",
+        ):
             assert option in help_run.stdout, option
         assert help_run.stderr == "", help_run.stderr
 
@@ -740,6 +1016,167 @@ def main() -> int:
             )
         print("ok: deterministic ASCII terminal histograms and --bins")
 
+        progression_run = run_plot(
+            binary, ["--progression", str(hyperfine_path)]
+        )
+        assert progression_run.returncode == 0, progression_run.stderr
+        assert progression_run.stderr == "", progression_run.stderr
+        progression_sections = parse_output(progression_run.stdout)
+        assert len(progression_sections) == 1
+        for index, command_text in enumerate(hyperfine_commands):
+            values = hyperfine_values["time_wall_clock"][command_text]
+            check_progression(
+                progression_sections[0]["commands"][index],
+                values,
+                default_moving_average_width(len(values)),
+                "hyperfine progression %d" % (index + 1),
+            )
+        repeat_progression = run_plot(
+            binary, ["--progression", str(hyperfine_path)]
+        )
+        assert repeat_progression.returncode == 0, repeat_progression.stderr
+        assert repeat_progression.stdout == progression_run.stdout
+        env_progression = subprocess.run(
+            [
+                "env",
+                "-i",
+                "PATH=/nonexistent",
+                str(binary),
+                "--progression",
+                str(hyperfine_path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        assert env_progression.returncode == 0, env_progression.stderr
+        assert env_progression.stdout == progression_run.stdout
+        assert env_progression.stderr == "", env_progression.stderr
+        multi_progression = run_plot(
+            binary,
+            ["--progression", str(hyperfine_path), str(hyperfart_path)],
+        )
+        assert multi_progression.returncode == 0, multi_progression.stderr
+        multi_progression_sections = parse_output(multi_progression.stdout)
+        assert len(multi_progression_sections) == 2
+        for index, command_text in enumerate(hyperfart_commands):
+            values = hyperfart_values["memory_peak_resident"][command_text]
+            check_progression(
+                multi_progression_sections[1]["commands"][index],
+                values,
+                default_moving_average_width(len(values)),
+                "hyperfart progression %d" % (index + 1),
+            )
+        print("ok: deterministic ASCII progression charts, multiple files, env -i")
+
+        default_width_run = run_plot(
+            binary, ["--progression", str(progression_path)]
+        )
+        assert default_width_run.returncode == 0, default_width_run.stderr
+        default_width_sections = parse_output(default_width_run.stdout)
+        expected_default_widths = [
+            default_moving_average_width(count)
+            for count in progression_counts
+        ]
+        assert expected_default_widths == [1, 1, 1, 1, 2], expected_default_widths
+        for index, command_text in enumerate(progression_commands):
+            check_progression(
+                default_width_sections[0]["commands"][index],
+                progression_values[command_text],
+                expected_default_widths[index],
+                "default progression width %d" % (index + 1),
+            )
+        width_run = run_plot(
+            binary,
+            ["--progression", "--moving-average-width", "3",
+             str(progression_path)],
+        )
+        assert width_run.returncode == 0, width_run.stderr
+        width_sections = parse_output(width_run.stdout)
+        for index, command_text in enumerate(progression_commands):
+            check_progression(
+                width_sections[0]["commands"][index],
+                progression_values[command_text],
+                3,
+                "width 3 progression %d" % (index + 1),
+            )
+        width_equals_run = run_plot(
+            binary,
+            ["--progression", "--moving-average-width=1",
+             str(progression_path)],
+        )
+        assert width_equals_run.returncode == 0, width_equals_run.stderr
+        width_equals_sections = parse_output(width_equals_run.stdout)
+        for index, command_text in enumerate(progression_commands):
+            check_progression(
+                width_equals_sections[0]["commands"][index],
+                progression_values[command_text],
+                1,
+                "width=1 progression %d" % (index + 1),
+            )
+        no_average_run = run_plot(
+            binary, ["--progression", "--no-moving-average",
+                     str(progression_path)]
+        )
+        assert no_average_run.returncode == 0, no_average_run.stderr
+        no_average_sections = parse_output(no_average_run.stdout)
+        for index, command_text in enumerate(progression_commands):
+            check_progression(
+                no_average_sections[0]["commands"][index],
+                progression_values[command_text],
+                None,
+                "no moving average progression %d" % (index + 1),
+            )
+        override_run = run_plot(
+            binary,
+            ["--progression", "--no-moving-average",
+             "--moving-average-width", "10000", str(progression_path)],
+        )
+        assert override_run.returncode == 0, override_run.stderr
+        override_sections = parse_output(override_run.stdout)
+        for index, command_text in enumerate(progression_commands):
+            check_progression(
+                override_sections[0]["commands"][index],
+                progression_values[command_text],
+                None,
+                "no moving average overrides width %d" % (index + 1),
+            )
+        print("ok: moving-average defaults, widths, and --no-moving-average")
+
+        both_run = run_plot(
+            binary,
+            ["--histogram", "--progression", "--bins", "3",
+             str(hyperfine_path)],
+        )
+        assert both_run.returncode == 0, both_run.stderr
+        both_sections = parse_output(both_run.stdout)
+        assert len(both_sections) == 1
+        for index, command_text in enumerate(hyperfine_commands):
+            values = hyperfine_values["time_wall_clock"][command_text]
+            check_histogram(
+                both_sections[0]["commands"][index],
+                values,
+                3,
+                "combined histogram %d" % (index + 1),
+            )
+            check_progression(
+                both_sections[0]["commands"][index],
+                values,
+                default_moving_average_width(len(values)),
+                "combined progression %d" % (index + 1),
+            )
+            hist_marker = "  Histogram for Command %d " % (index + 1)
+            prog_marker = "  Progression for Command %d:" % (index + 1)
+            assert both_run.stdout.index(hist_marker) < both_run.stdout.index(
+                prog_marker
+            )
+            if index + 1 < len(hyperfine_commands):
+                next_command = "\nCommand %d: " % (index + 2)
+                assert both_run.stdout.index(prog_marker) < both_run.stdout.index(
+                    next_command
+                )
+        print("ok: histogram prints before progression per command")
+
         svg_path = root / "histogram.svg"
         svg_run = run_plot(
             binary, ["--svg", str(svg_path), str(hyperfine_path)]
@@ -818,6 +1255,138 @@ def main() -> int:
         )
         print("ok: self-contained deterministic SVG histogram and XML escaping")
 
+        progression_svg_path = root / "progression.svg"
+        progression_svg_run = run_plot(
+            binary,
+            ["--progression", "--svg", str(progression_svg_path),
+             str(hyperfine_path)],
+        )
+        assert progression_svg_run.returncode == 0, progression_svg_run.stderr
+        assert progression_svg_run.stderr == "", progression_svg_run.stderr
+        progression_svg_terminal = parse_output(progression_svg_run.stdout)
+        assert len(progression_svg_terminal) == 1
+        for index, command_text in enumerate(hyperfine_commands):
+            values = hyperfine_values["time_wall_clock"][command_text]
+            check_progression(
+                progression_svg_terminal[0]["commands"][index],
+                values,
+                default_moving_average_width(len(values)),
+                "progression svg terminal %d" % (index + 1),
+            )
+        progression_svg_widths = [
+            default_moving_average_width(
+                len(hyperfine_values["time_wall_clock"][command])
+            )
+            for command in hyperfine_commands
+        ]
+        check_progression_svg(
+            progression_svg_path,
+            "time_wall_clock",
+            hyperfine_commands,
+            hyperfine_values["time_wall_clock"],
+            progression_svg_widths,
+            "hyperfine progression svg",
+        )
+        progression_svg_repeat = root / "progression-repeat.svg"
+        progression_svg_repeat_run = run_plot(
+            binary,
+            ["--progression", "--svg", str(progression_svg_repeat),
+             str(hyperfine_path)],
+        )
+        assert progression_svg_repeat_run.returncode == 0, (
+            progression_svg_repeat_run.stderr
+        )
+        assert (
+            progression_svg_repeat.read_bytes()
+            == progression_svg_path.read_bytes()
+        )
+        progression_svg_no_average = root / "progression-no-average.svg"
+        no_average_svg_run = run_plot(
+            binary,
+            ["--progression", "--no-moving-average", "--svg",
+             str(progression_svg_no_average), str(hyperfine_path)],
+        )
+        assert no_average_svg_run.returncode == 0, no_average_svg_run.stderr
+        no_average_svg_text = check_progression_svg(
+            progression_svg_no_average,
+            "time_wall_clock",
+            hyperfine_commands,
+            hyperfine_values["time_wall_clock"],
+            [None] * len(hyperfine_commands),
+            "hyperfine progression svg no average",
+        )
+        assert "<polyline" not in no_average_svg_text
+        special_progression_svg = root / "special-progression.svg"
+        special_progression_run = run_plot(
+            binary,
+            ["--progression", "--svg", str(special_progression_svg),
+             str(special_path)],
+        )
+        assert special_progression_run.returncode == 0, (
+            special_progression_run.stderr
+        )
+        special_progression_text = check_progression_svg(
+            special_progression_svg,
+            "time_wall_clock",
+            ["echo 'a' & <b> \"c\""],
+            {"echo 'a' & <b> \"c\"": [1.0, 2.0]},
+            [1],
+            "special progression svg",
+        )
+        for escaped in ("&amp;", "&lt;", "&gt;", "&quot;", "&apos;"):
+            assert escaped in special_progression_text, escaped
+        print("ok: self-contained deterministic SVG progression and escaping")
+
+        control_command = "ctl \u0001 & <x> \"q\" 's'\u001f"
+        control_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": control_command,
+                    "measurements": [
+                        {"time_wall_clock": {"value": 1.0, "unit": "second"}},
+                        {"time_wall_clock": {"value": 2.0, "unit": "second"}},
+                    ],
+                }
+            ],
+        }
+        control_path = root / "control.json"
+        control_path.write_text(
+            json.dumps(control_doc), encoding="utf-8"
+        )
+        control_hist_svg = root / "control-histogram.svg"
+        control_hist_run = run_plot(
+            binary, ["--svg", str(control_hist_svg), str(control_path)]
+        )
+        assert control_hist_run.returncode == 0, control_hist_run.stderr
+        control_prog_svg = root / "control-progression.svg"
+        control_prog_run = run_plot(
+            binary,
+            ["--progression", "--svg", str(control_prog_svg),
+             str(control_path)],
+        )
+        assert control_prog_run.returncode == 0, control_prog_run.stderr
+        for control_svg, control_label in (
+            (control_hist_svg, "control histogram svg"),
+            (control_prog_svg, "control progression svg"),
+        ):
+            control_data = control_svg.read_bytes()
+            control_root = assert_xml_without_control_bytes(
+                control_data, control_label
+            )
+            namespace = "{http://www.w3.org/2000/svg}"
+            joined = "\n".join(
+                element.text or ""
+                for element in control_root.iter(namespace + "text")
+            )
+            assert "\ufffd" in joined, control_label
+            control_text = control_data.decode("utf-8")
+            for escaped in ("&amp;", "&lt;", "&gt;", "&quot;", "&apos;"):
+                assert escaped in control_text, (control_label, escaped)
+        print("ok: SVG replaces disallowed control bytes and stays valid XML")
+
         for args, label in (
             (["--bins", "0", str(hyperfine_path)], "bins zero"),
             (["--bins", "101", str(hyperfine_path)], "bins over 100"),
@@ -839,13 +1408,61 @@ def main() -> int:
             (["--svg", str(root / "dup.svg"), "--svg",
               str(root / "dup2.svg"), str(hyperfine_path)],
              "svg duplicate"),
+            (["--progression", "--progression", str(hyperfine_path)],
+             "progression duplicate"),
+            (["--progression", "--moving-average-width", "0",
+              str(hyperfine_path)], "width zero"),
+            (["--progression", "--moving-average-width", "10001",
+              str(hyperfine_path)], "width over 10000"),
+            (["--progression", "--moving-average-width=0",
+              str(hyperfine_path)], "width equals zero"),
+            (["--progression", "--moving-average-width=abc",
+              str(hyperfine_path)], "width non integer"),
+            (["--progression", "--moving-average-width=",
+              str(hyperfine_path)], "width empty"),
+            (["--progression", "--moving-average-width"],
+             "width missing value"),
+            (["--moving-average-width", "3", str(hyperfine_path)],
+             "width without progression"),
+            (["--progression", "--moving-average-width", "3",
+              "--moving-average-width", "4", str(hyperfine_path)],
+             "width duplicate"),
+            (["--progression", "--moving-average-width=3",
+              "--moving-average-width=4", str(hyperfine_path)],
+             "width equals duplicate"),
+            (["--no-moving-average", str(hyperfine_path)],
+             "no-moving-average without progression"),
+            (["--progression", "--no-moving-average", "--no-moving-average",
+              str(hyperfine_path)], "no-moving-average duplicate"),
+            (["--progression", "--no-moving-average",
+              "--moving-average-width", "0", str(hyperfine_path)],
+             "no-moving-average still validates width"),
+            (["--histogram", "--progression", "--svg",
+              str(root / "both-charts.svg"), str(hyperfine_path)],
+             "histogram progression svg combination"),
+            (["--progression", "--bins", "3", str(hyperfine_path)],
+             "bins with progression only"),
+            (["--progression", "--svg", str(root / "prog-bins.svg"),
+              "--bins", "3", str(hyperfine_path)],
+             "bins with progression svg"),
+            (["--progression", "--svg", str(root / "prog-multi.svg"),
+              str(hyperfine_path), str(hyperfart_path)],
+             "progression svg multiple files"),
+            (["--progression", "--svg", str(root / "prog-zero.svg")],
+             "progression svg zero files"),
+            (["--svg", "-", str(hyperfine_path)], "svg dash"),
+            (["--svg=-", str(hyperfine_path)], "svg equals dash"),
         ):
-            chart_error = run_plot(binary, args)
+            chart_error = run_plot(binary, args, cwd=root)
             assert chart_error.returncode == 2, (label, chart_error.returncode)
             assert chart_error.stdout == "", (label, chart_error.stdout)
             assert "error:" in chart_error.stderr, (label, chart_error.stderr)
             assert "Usage:" in chart_error.stderr, (label, chart_error.stderr)
+        assert not (root / "-").exists()
+        assert not (root / "both-charts.svg").exists()
+        assert not (root / "prog-bins.svg").exists()
         print("ok: --bins and --svg usage errors exit 2")
+        print("ok: progression usage errors exit 2")
 
         unwritable = root / "missing-dir" / "out.svg"
         unwritable_run = run_plot(
