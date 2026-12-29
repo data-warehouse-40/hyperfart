@@ -10465,3 +10465,105 @@ edited; F3 remains deferred, F4 and F10 remain open, and F21 remains closed. No
 workflow, Makefile, gate, job, or dependency changed; expected CI duration change
 is small test-run overhead only within the observed 108-150 s host variance, and
 the observed PR CI job duration is recorded in the PR report.
+
+## Phase 2 increment 4 record: hyperfart-plot `--time-unit` summary conversion
+
+This increment ran on branch `phase-2-increment-4-plot-time-unit` from `main`
+at `fca9ca36ead83e1e8cc57f2747aae28cb008c2d1` and changed
+`src/hyperfart_plot.f90`, `src/plot_stats.f90`, `test/test_plot.f90`,
+`test/test_hyperfart_plot.py`, `README.md`, `docs/usage.md`,
+`docs/compatibility.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No `src/plot_render.f90`, other `src/**`,
+other `test/**`, `Makefile`, `.github/**`, `doc/**`, `bin/**` tracked content,
+`bench/**`, `STATE.md`, or `docs/FINDINGS.md` edit occurred, and no branch was
+deleted or merged. The pinned reference
+`scripts/advanced_statistics.py:20-34,36-60` defines `--time-unit` with
+`second` and `millisecond`, rejects a non-`time_` selected metric with exit 2,
+and formats with 3-decimal unit suffixes and range lines.
+
+Baseline verification before edits: `main` head
+`fca9ca36ead83e1e8cc57f2747aae28cb008c2d1` with a clean worktree; candidate
+`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`; plot binary
+`bin/hyperfart-plot` 216,856 bytes sha256
+`38aa3f581db4e7cb665044e7619b2a507c59f39aebc7e84935f317a96f5ebf00`; shipped
+set 615,272 bytes, 44.25% of the 1,390,536-byte reference; reference
+1,390,536 bytes sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, `hyperfine
+2.0.0` at pin `c5161524980522320c7d3425e714cc0965a869a5`; canonical scoreboard
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`, accuracy
+`b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`,
+differential `a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`,
+and current-tree baseline
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`; repeat
+artifacts scoreboard repeat 2 `d1a9d6b5...` 2,406,579 B, repeat 3 `96b34bcf...`
+2,408,274 B, accuracy repeat 2 `f7c999ed...` 759,335 B, repeat 3 `95702d5c...`
+760,542 B; `STATE.md` 609 bytes sha256
+`bcaad5ca33a4b3bca16150e86ca8c04541856def874a888a4746c33bfcfb0fe2`; and
+`docs/FINDINGS.md` sha256
+`f941f1fc934cdb1b8ae060c6ef279c2c05e2303615604df17e5b8e3f166d9ca4`.
+
+Implementation: `src/plot_stats.f90` exports pure `is_time_metric` and
+`convert_time_value` helpers; `src/hyperfart_plot.f90` parses
+`--time-unit second|millisecond` in separate and equals forms, rejects missing,
+empty, unsupported, case-mismatched, and duplicate values with exit 2 and
+lowercase `error:` plus usage, validates every selected metric starts with
+`time_` after files parse (exit 2 with empty stdout and no chart file
+otherwise), and appends ` s` or ` ms` with millisecond 1000 scaling to per-file
+terminal summary time fields and optional percentiles while preserving `N/A`
+and all non-time fields, terminal charts, comparison and parametrized sections,
+and SVG and HTML bytes. Help and usage synopsis add `[--time-unit
+second|millisecond]` and the option line; `src/plot_render.f90` is unchanged.
+
+Pre-change fail evidence with saved `/tmp/hf-plot-inc4/hyperfart-plot-pre`
+(216,856 bytes sha256 `38aa3f58...`): old binary exited 2 on `--time-unit` with
+`error: unknown option '--time-unit'`; compiling updated `test/test_plot.f90`
+against the old `plot_stats_mod` failed with missing `is_time_metric` and
+`convert_time_value`; and updated `test/test_hyperfart_plot.py` against the old
+binary exited 1 at the help usage assertion. Direct `cmp` confirmed identical
+pre-change and post-change default outputs for `time-unnamed.json` (terminal
+1,090 bytes sha256 `ac1fa6d9...`, SVG 4,301 bytes sha256 `05e9dffc...`, HTML
+4,413 bytes sha256 `94e1bcf6...`) and `non-time.json` (terminal 368 bytes
+sha256 `036d0b5a...`, SVG 2,089 bytes sha256 `6fd7c980...`, HTML 2,206 bytes
+sha256 `808007b7...`). Conversion tests cover separate and equals forms,
+seconds and millisecond scaling and suffixes for summary and percentile fields,
+`N/A` preservation, unchanged non-time fields and display names, non-time
+metric exit 2 with no chart file, repeat determinism, multi-file conversion,
+and byte-identical terminal charts, comparison, parametrized, SVG, and HTML
+output with and without `--time-unit`.
+
+Gates and after-state: `make clean && make build && make test` exited 0 in
+73 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all markers
+intact, including `passed: plot json, statistics, welch, and render tests` (866
+`ok:` lines), `passed: leak audit (11 cases)`, `passed: install target
+checks`, `passed: hyperfart-plot cli tests` (46 `ok:` lines, 0.255 s
+standalone), the runtime dependency gate (2 binaries, 25 product source files),
+the Python standard-library import gates (20 files, 213 imports: 206 stdlib, 7
+local; `bench` 8 files, 124 imports: 117 stdlib, 7 local), and the 318-probe
+differential marker. `python3 test/verify_documentation.py ./bin/hyperfart`
+exited 0 in 0.051 s (7 files, 163 links, 139 anchors); `python3
+test/test_probe_definitions.py` exited 0 in 0.038 s; `python3
+test/test_python_imports.py` exited 0 in 0.136 s; `python3
+test/test_python_imports.py bench` exited 0 in 0.072 s; `sh
+test/test_install.sh ./bin/hyperfart` exited 0 in 0.036 s; and `git diff
+--check` exited 0. After the build `bin/hyperfart` remains 398,416 bytes sha256
+`395e9f09...` and `bin/hyperfart-plot` is 225,048 bytes sha256
+`21a0ad9dcb23001082e6217264c85b5ac60cb53ecdacdc68292d65b4381af7a3`, 8,192 bytes
+above the 216,856-byte baseline. The whole shipped set is 623,464 bytes, 44.84%
+of the 1,390,536-byte reference.
+
+Compatibility and findings: `docs/compatibility.md` updates the
+`advanced_statistics.py` row, records 14 match/extension items with
+`--time-unit` conversion added and 21 deliberate documented divergences with
+the remaining 3-decimal/range-line and 17-significant-digit scientific notation
+formatting difference retained, and notes this increment covers the
+`--time-unit` conversion subpart; historical phase 2 increment 1 ranking and
+increment 2 and 3 records remain unchanged. `docs/usage.md` and `README.md`
+document the option and current plot size and hash. All 24 `bench/*.json` hashes
+are unchanged; the grep `hyperfart-plot|38aa3f58|21a0ad9d|216856|216,856|225048|225,048`
+over `bench/*.json` returned no matches (exit 1), so no artifact refresh was
+required or performed. `STATE.md` and `docs/FINDINGS.md` were not edited; F3
+remains deferred, F4 and F10 remain open, and F21 remains closed. No workflow,
+Makefile, gate, job, or dependency changed; expected CI duration change is
+small test-run overhead only within the observed 108-150 s host variance, and
+the observed PR CI job duration is recorded in the PR report.

@@ -7,6 +7,7 @@ program test_plot
   use plot_stats_mod, only: summary_stats_t, welch_result_t, compute_summary, &
                             welch_t_test, student_t_two_sided_p, &
                             regularized_incomplete_beta, cohens_d_effect, &
+                            is_time_metric, convert_time_value, &
                             moving_average_width_min, moving_average_width_max, &
                             default_moving_average_width, compute_moving_average, &
                             percentiles_t, compute_percentiles, &
@@ -52,6 +53,7 @@ program test_plot
   call test_whisker_stats()
   call test_percentiles()
   call test_median_order()
+  call test_time_unit_helpers()
   call test_whisker_render()
   call test_comparison_render()
   call test_parametrized_json()
@@ -2705,6 +2707,32 @@ contains
          '{"time_wall_clock": {"value": 1.0}}]}], ' // &
          '"extra": ' // extra_value // '}'
   end function minimal_export_with_extra
+
+  subroutine test_time_unit_helpers()
+    call check_true(is_time_metric('time_wall_clock'), &
+                    'time metric wall clock accepted')
+    call check_true(is_time_metric('time_'), &
+                    'time metric exact prefix accepted')
+    call check_true(.not. is_time_metric('memory_peak_resident'), &
+                    'non-time metric rejected')
+    call check_true(.not. is_time_metric(''), 'empty metric rejected')
+    call check_true(.not. is_time_metric('tim'), 'short metric rejected')
+    call check_true(.not. is_time_metric('TIME_WALL_CLOCK'), &
+                    'case-mismatched time metric rejected')
+    call check_close(convert_time_value(1.25_real64, .false.), 1.25_real64, &
+                     0.0_real64, 'seconds identity positive')
+    call check_close(convert_time_value(0.0_real64, .false.), 0.0_real64, &
+                     0.0_real64, 'seconds identity zero')
+    call check_close(convert_time_value(-0.25_real64, .false.), &
+                     -0.25_real64, 0.0_real64, 'seconds identity negative')
+    call check_close(convert_time_value(1.25_real64, .true.), 1250.0_real64, &
+                     0.0_real64, 'millisecond scaling positive')
+    call check_close(convert_time_value(0.0_real64, .true.), 0.0_real64, &
+                     0.0_real64, 'millisecond scaling zero')
+    call check_close(convert_time_value(-0.25_real64, .true.), &
+                     -250.0_real64, 0.0_real64, &
+                     'millisecond scaling negative')
+  end subroutine test_time_unit_helpers
 
   subroutine check_close(actual, expected, tolerance, label)
     real(real64), intent(in) :: actual, expected, tolerance

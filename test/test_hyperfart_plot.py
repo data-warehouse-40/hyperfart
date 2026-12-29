@@ -1747,6 +1747,85 @@ def without_percentile_lines(text: str) -> str:
     return PERCENTILE_LINE_RE.sub("", text)
 
 
+TIME_SUMMARY_LINE_RE = re.compile(
+    r"(?m)^  (?:Mean|StdDev|Median|Min|Max|Ci95Lower|Ci95Upper|"
+    r"P_05|P_25|P_75|P_95|IQR): [^\n]*\n"
+)
+TIME_FIELD_NUMBER_RE = re.compile(r"-?[0-9]\.[0-9]{16}E[+-][0-9]{3}")
+
+
+def strip_time_summary_lines(text: str) -> str:
+    return TIME_SUMMARY_LINE_RE.sub("", text)
+
+
+def parse_time_field(fields: dict, key: str, suffix: str) -> float:
+    assert key in fields, key
+    value = fields[key]
+    assert value.endswith(suffix), (key, value, suffix)
+    number_text = value[: -len(suffix)]
+    assert TIME_FIELD_NUMBER_RE.fullmatch(number_text), (key, value)
+    number = float(number_text)
+    assert math.isfinite(number), (key, value)
+    return number
+
+
+def check_time_unit_command(
+    command: dict,
+    values: list[float],
+    milliseconds: bool,
+    label: str,
+    percentiles: bool = False,
+) -> None:
+    suffix = " ms" if milliseconds else " s"
+    scale = 1000.0 if milliseconds else 1.0
+    summary = expected_summary(values)
+    fields = command["fields"]
+    for field, summary_key in (
+        ("Mean", "mean"),
+        ("StdDev", "stddev"),
+        ("Median", "median"),
+        ("Min", "min"),
+        ("Max", "max"),
+    ):
+        assert_close(
+            parse_time_field(fields, field, suffix),
+            summary[summary_key] * scale,
+            "%s %s" % (label, field),
+        )
+    if summary["ci_lower"] is None:
+        assert fields["Ci95Lower"] == "N/A", (label, fields["Ci95Lower"])
+        assert fields["Ci95Upper"] == "N/A", (label, fields["Ci95Upper"])
+    else:
+        assert_close(
+            parse_time_field(fields, "Ci95Lower", suffix),
+            summary["ci_lower"] * scale,
+            "%s Ci95Lower" % label,
+        )
+        assert_close(
+            parse_time_field(fields, "Ci95Upper", suffix),
+            summary["ci_upper"] * scale,
+            "%s Ci95Upper" % label,
+        )
+    if percentiles:
+        expected = expected_percentiles(values)
+        for field in PERCENTILE_FIELDS:
+            assert_close(
+                parse_time_field(fields, field, suffix),
+                expected[field] * scale,
+                "%s %s" % (label, field),
+            )
+
+
+def file_summary_part(text: str) -> str:
+    for marker in (
+        "\nComparison (metric: ",
+        "\nParametrized (parameter: ",
+    ):
+        if marker in text:
+            return text.split(marker, 1)[0]
+    return text
+
+
 def main() -> int:
     binary = resolve_binary(sys.argv[1] if len(sys.argv) > 1 else None)
     assert binary.is_file(), "missing binary %s" % binary
@@ -1875,7 +1954,8 @@ def main() -> int:
         help_run = run_plot(binary, ["--help"])
         assert help_run.returncode == 0, help_run.stderr
         assert (
-            "Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] "
+            "Usage: hyperfart-plot [--metric NAME] "
+            "[--time-unit second|millisecond] [--bins N] [--histogram] "
             "[--progression] [--moving-average-width N] [--no-moving-average] "
             "[--whisker] [--sort-by median] [--comparison] [--parametrized] "
             "[--percentiles] [--svg FILE] [--html FILE] [--help] [--version] "
@@ -1883,6 +1963,7 @@ def main() -> int:
         ) in help_run.stdout
         for option in (
             "--metric",
+            "--time-unit",
             "--bins",
             "--histogram",
             "--progression",
@@ -1900,6 +1981,10 @@ def main() -> int:
         assert (
             "  --percentiles  print deterministic ASCII percentiles per command"
             in help_run.stdout
+        )
+        assert (
+            "  --time-unit second|millisecond  convert time_* summary fields "
+            "to seconds or milliseconds" in help_run.stdout
         )
         assert (
             "  --sort-by median  sort whisker panels by median "
@@ -5676,6 +5761,633 @@ def main() -> int:
             "21e3662aa1bc20ca7c5e428e4fcb40632fa69afc39a66ac156727d627d2306a4"
         )
         print("ok: unnamed terminal, SVG, and HTML bytes match pre-change output")
+
+        time_unit_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "echo alpha",
+                    "measurements": [
+                        {
+                            "time_wall_clock": {
+                                "value": value,
+                                "unit": "second",
+                            }
+                        }
+                        for value in (1.0, 3.0)
+                    ],
+                },
+                {
+                    "command": "echo beta",
+                    "measurements": [
+                        {
+                            "time_wall_clock": {
+                                "value": value,
+                                "unit": "second",
+                            }
+                        }
+                        for value in (2.0, 4.0)
+                    ],
+                },
+                {
+                    "command": "echo single",
+                    "measurements": [
+                        {
+                            "time_wall_clock": {
+                                "value": 0.5,
+                                "unit": "second",
+                            }
+                        }
+                    ],
+                },
+            ],
+        }
+        time_unit_path = root / "time-unnamed.json"
+        time_unit_path.write_text(
+            json.dumps(time_unit_doc), encoding="utf-8"
+        )
+        time_unit_commands = ["echo alpha", "echo beta", "echo single"]
+        time_unit_values = {
+            "echo alpha": [1.0, 3.0],
+            "echo beta": [2.0, 4.0],
+            "echo single": [0.5],
+        }
+        time_unit_default = run_plot(
+            binary, ["time-unnamed.json"], cwd=root
+        )
+        assert time_unit_default.returncode == 0, time_unit_default.stderr
+        assert time_unit_default.stderr == "", time_unit_default.stderr
+        time_unit_default_bytes = time_unit_default.stdout.encode("utf-8")
+        assert len(time_unit_default_bytes) == 1090
+        assert hashlib.sha256(time_unit_default_bytes).hexdigest() == (
+            "ac1fa6d9b20d79d47e46e9a76d699ea71bffbfdbce3db6c29aa49f910b4c38b1"
+        )
+        time_unit_default_svg = root / "tu-default.svg"
+        time_unit_default_svg_run = run_plot(
+            binary,
+            ["--svg", "tu-default.svg", "time-unnamed.json"],
+            cwd=root,
+        )
+        assert time_unit_default_svg_run.returncode == 0, (
+            time_unit_default_svg_run.stderr
+        )
+        time_unit_default_svg_bytes = time_unit_default_svg.read_bytes()
+        assert len(time_unit_default_svg_bytes) == 4301
+        assert hashlib.sha256(time_unit_default_svg_bytes).hexdigest() == (
+            "05e9dffc702fd6cc39f80aeb807933089480053d20b3b16588e8d3a8feec33b3"
+        )
+        time_unit_default_html = root / "tu-default.html"
+        time_unit_default_html_run = run_plot(
+            binary,
+            ["--html", "tu-default.html", "time-unnamed.json"],
+            cwd=root,
+        )
+        assert time_unit_default_html_run.returncode == 0, (
+            time_unit_default_html_run.stderr
+        )
+        time_unit_default_html_bytes = time_unit_default_html.read_bytes()
+        assert len(time_unit_default_html_bytes) == 4413
+        assert hashlib.sha256(time_unit_default_html_bytes).hexdigest() == (
+            "94e1bcf6e9fae266556ea5a5c0a662e6ec9f2ce7d30728ce1852db4993dc7dcb"
+        )
+        time_unit_default_sections = parse_output(time_unit_default.stdout)
+
+        for option_args, milliseconds, label in (
+            (["--time-unit", "second"], False, "time-unit second separate"),
+            (["--time-unit=second"], False, "time-unit second equals"),
+            (
+                ["--time-unit", "millisecond"],
+                True,
+                "time-unit millisecond separate",
+            ),
+            (
+                ["--time-unit=millisecond"],
+                True,
+                "time-unit millisecond equals",
+            ),
+        ):
+            converted = run_plot(
+                binary,
+                [*option_args, "time-unnamed.json"],
+                cwd=root,
+            )
+            assert converted.returncode == 0, (label, converted.stderr)
+            assert converted.stderr == "", (label, converted.stderr)
+            suffix = " ms" if milliseconds else " s"
+            scale = 1000.0 if milliseconds else 1.0
+            sections_conv = parse_output(converted.stdout)
+            assert len(sections_conv) == 1, label
+            assert sections_conv[0]["file"] == "time-unnamed.json", label
+            assert sections_conv[0]["schema"] == 2, label
+            assert sections_conv[0]["version"] == "hyperfine 2.0.0", label
+            assert sections_conv[0]["metric"] == "time_wall_clock", label
+            for index, command_text in enumerate(time_unit_commands):
+                command = sections_conv[0]["commands"][index]
+                assert command["command"] == command_text, (label, command)
+                check_time_unit_command(
+                    command,
+                    time_unit_values[command_text],
+                    milliseconds,
+                    "%s command %d" % (label, index + 1),
+                )
+                default_command = time_unit_default_sections[0]["commands"][
+                    index
+                ]
+                for field in ("Count", "Outliers"):
+                    assert command["fields"][field] == (
+                        default_command["fields"][field]
+                    ), (label, field)
+                for field in WELCH_FIELD_ORDER:
+                    if field in default_command["fields"]:
+                        assert command["fields"][field] == (
+                            default_command["fields"][field]
+                        ), (label, field)
+                assert (
+                    command["fields"]["Ci95Lower"] == "N/A"
+                ) == (default_command["fields"]["Ci95Lower"] == "N/A"), (
+                    label,
+                    "Ci95Lower N/A",
+                )
+            first_fields = sections_conv[0]["commands"][0]["fields"]
+            for field, base_value in (
+                ("Mean", 2.0),
+                ("Median", 2.0),
+                ("Min", 1.0),
+                ("Max", 3.0),
+            ):
+                expected_text = (
+                    _format_comparison_float(base_value * scale) + suffix
+                )
+                assert first_fields[field] == expected_text, (
+                    label,
+                    field,
+                    first_fields[field],
+                    expected_text,
+                )
+            assert (
+                strip_time_summary_lines(converted.stdout)
+                == strip_time_summary_lines(time_unit_default.stdout)
+            ), label
+            repeat = run_plot(
+                binary,
+                [*option_args, "time-unnamed.json"],
+                cwd=root,
+            )
+            assert repeat.returncode == 0, (label, repeat.stderr)
+            assert repeat.stdout == converted.stdout, label
+        print("ok: --time-unit converts time_* summary fields and is deterministic")
+
+        pct_default_run = run_plot(
+            binary, ["--percentiles", "time-unnamed.json"], cwd=root
+        )
+        assert pct_default_run.returncode == 0, pct_default_run.stderr
+        for option_args, milliseconds, label in (
+            (
+                ["--time-unit", "second", "--percentiles"],
+                False,
+                "second percentiles",
+            ),
+            (
+                ["--time-unit=millisecond", "--percentiles"],
+                True,
+                "millisecond percentiles",
+            ),
+        ):
+            pct_run = run_plot(
+                binary,
+                [*option_args, "time-unnamed.json"],
+                cwd=root,
+            )
+            assert pct_run.returncode == 0, (label, pct_run.stderr)
+            assert pct_run.stderr == "", (label, pct_run.stderr)
+            pct_sections = parse_output(pct_run.stdout)
+            assert len(pct_sections) == 1, label
+            for index, command_text in enumerate(time_unit_commands):
+                command = pct_sections[0]["commands"][index]
+                check_time_unit_command(
+                    command,
+                    time_unit_values[command_text],
+                    milliseconds,
+                    "%s command %d" % (label, index + 1),
+                    percentiles=True,
+                )
+                default_command = parse_output(
+                    pct_default_run.stdout
+                )[0]["commands"][index]
+                for field in ("Count", "Outliers"):
+                    assert command["fields"][field] == (
+                        default_command["fields"][field]
+                    ), (label, field)
+                for field in WELCH_FIELD_ORDER:
+                    if field in default_command["fields"]:
+                        assert command["fields"][field] == (
+                            default_command["fields"][field]
+                        ), (label, field)
+            assert (
+                strip_time_summary_lines(pct_run.stdout)
+                == strip_time_summary_lines(pct_default_run.stdout)
+            ), label
+        print("ok: --time-unit converts optional percentile fields")
+
+        invalid_time_unit_cases = (
+            (["--time-unit"], "missing at end"),
+            (["--time-unit=", "time-unnamed.json"], "empty equals"),
+            (["--time-unit", "minutes", "time-unnamed.json"], "invalid separate"),
+            (["--time-unit=nanosecond", "time-unnamed.json"], "invalid equals"),
+            (["--time-unit", "Second", "time-unnamed.json"], "case Second"),
+            (
+                ["--time-unit=MILLISECOND", "time-unnamed.json"],
+                "case MILLISECOND",
+            ),
+            (
+                [
+                    "--time-unit",
+                    "second",
+                    "--time-unit",
+                    "millisecond",
+                    "time-unnamed.json",
+                ],
+                "duplicate separate",
+            ),
+            (
+                [
+                    "--time-unit=second",
+                    "--time-unit=millisecond",
+                    "time-unnamed.json",
+                ],
+                "duplicate equals",
+            ),
+            (
+                [
+                    "--time-unit",
+                    "second",
+                    "--time-unit",
+                    "time-unnamed.json",
+                ],
+                "duplicate with trailing file",
+            ),
+        )
+        for args, label in invalid_time_unit_cases:
+            failed = run_plot(binary, args, cwd=root)
+            assert failed.returncode == 2, (label, failed.returncode)
+            assert failed.stdout == "", (label, failed.stdout)
+            assert failed.stderr.startswith("error: "), (label, failed.stderr)
+            assert "Usage: hyperfart-plot " in failed.stderr, (
+                label,
+                failed.stderr,
+            )
+        print("ok: --time-unit invalid, missing, empty, duplicate, and case errors exit 2")
+
+        instructions_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "instructions",
+            "results": [
+                {
+                    "command": "echo instructions",
+                    "measurements": [
+                        {"instructions": {"value": 100.0}},
+                        {"instructions": {"value": 200.0}},
+                    ],
+                }
+            ],
+        }
+        (root / "time-unit-instructions.json").write_text(
+            json.dumps(instructions_doc), encoding="utf-8"
+        )
+        non_time_cases = (
+            (
+                ["--time-unit", "second", "time-unnamed.json", "hyperfart.json"],
+                "multi-file one non-time",
+                None,
+            ),
+            (
+                [
+                    "--time-unit=millisecond",
+                    "--metric",
+                    "memory_peak_resident",
+                    "hyperfine.json",
+                ],
+                "explicit non-time metric",
+                None,
+            ),
+            (
+                ["--time-unit", "second", "time-unit-instructions.json"],
+                "instructions metric",
+                None,
+            ),
+            (
+                [
+                    "--time-unit",
+                    "second",
+                    "--svg",
+                    "tu-non-time.svg",
+                    "hyperfart.json",
+                ],
+                "non-time svg",
+                root / "tu-non-time.svg",
+            ),
+            (
+                [
+                    "--time-unit",
+                    "second",
+                    "--html",
+                    "tu-non-time.html",
+                    "hyperfart.json",
+                ],
+                "non-time html",
+                root / "tu-non-time.html",
+            ),
+        )
+        for args, label, target in non_time_cases:
+            failed = run_plot(binary, args, cwd=root)
+            assert failed.returncode == 2, (label, failed.returncode)
+            assert failed.stdout == "", (label, failed.stdout)
+            assert failed.stderr.startswith("error: "), (label, failed.stderr)
+            assert "Usage: hyperfart-plot " in failed.stderr, (
+                label,
+                failed.stderr,
+            )
+            if target is not None:
+                assert not target.exists(), (label, target)
+        explicit_time = run_plot(
+            binary,
+            [
+                "--time-unit",
+                "millisecond",
+                "--metric",
+                "time_wall_clock",
+                "hyperfart.json",
+            ],
+            cwd=root,
+        )
+        assert explicit_time.returncode == 0, explicit_time.stderr
+        explicit_time_sections = parse_output(explicit_time.stdout)
+        assert explicit_time_sections[0]["metric"] == "time_wall_clock"
+        check_time_unit_command(
+            explicit_time_sections[0]["commands"][0],
+            hyperfart_values["time_wall_clock"][hyperfart_commands[0]],
+            True,
+            "explicit time metric override",
+        )
+        print("ok: --time-unit rejects non-time metrics with exit 2 and no chart file")
+
+        time_unit_b_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_cpu",
+            "results": [
+                {
+                    "command": "echo gamma",
+                    "measurements": [
+                        {"time_cpu": {"value": value, "unit": "second"}}
+                        for value in (0.2, 0.6)
+                    ],
+                }
+            ],
+        }
+        (root / "time-unit-b.json").write_text(
+            json.dumps(time_unit_b_doc), encoding="utf-8"
+        )
+        multi_unit_default = run_plot(
+            binary,
+            ["time-unnamed.json", "time-unit-b.json"],
+            cwd=root,
+        )
+        assert multi_unit_default.returncode == 0, multi_unit_default.stderr
+        multi_unit = run_plot(
+            binary,
+            [
+                "--time-unit",
+                "millisecond",
+                "time-unnamed.json",
+                "time-unit-b.json",
+            ],
+            cwd=root,
+        )
+        assert multi_unit.returncode == 0, multi_unit.stderr
+        multi_unit_sections = parse_output(multi_unit.stdout)
+        assert len(multi_unit_sections) == 2, multi_unit_sections
+        assert multi_unit_sections[0]["file"] == "time-unnamed.json"
+        assert multi_unit_sections[1]["file"] == "time-unit-b.json"
+        assert multi_unit_sections[0]["metric"] == "time_wall_clock"
+        assert multi_unit_sections[1]["metric"] == "time_cpu"
+        for index, command_text in enumerate(time_unit_commands):
+            check_time_unit_command(
+                multi_unit_sections[0]["commands"][index],
+                time_unit_values[command_text],
+                True,
+                "multi-file section 1 command %d" % (index + 1),
+            )
+        check_time_unit_command(
+            multi_unit_sections[1]["commands"][0],
+            [0.2, 0.6],
+            True,
+            "multi-file section 2 command 1",
+        )
+        assert (
+            strip_time_summary_lines(multi_unit.stdout)
+            == strip_time_summary_lines(multi_unit_default.stdout)
+        )
+        print("ok: --time-unit converts each time-metric input file")
+
+        charts_default = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--progression",
+                "--whisker",
+                "--percentiles",
+                "time-unnamed.json",
+            ],
+            cwd=root,
+        )
+        assert charts_default.returncode == 0, charts_default.stderr
+        charts_unit = run_plot(
+            binary,
+            [
+                "--time-unit",
+                "millisecond",
+                "--histogram",
+                "--progression",
+                "--whisker",
+                "--percentiles",
+                "time-unnamed.json",
+            ],
+            cwd=root,
+        )
+        assert charts_unit.returncode == 0, charts_unit.stderr
+        for marker in (
+            "  Histogram for Command ",
+            "  Progression for Command ",
+            "  Whisker for Command ",
+        ):
+            assert marker in charts_default.stdout, marker
+            assert marker in charts_unit.stdout, marker
+        assert (
+            strip_time_summary_lines(charts_unit.stdout)
+            == strip_time_summary_lines(charts_default.stdout)
+        )
+        comparison_default_run = run_plot(
+            binary,
+            ["--comparison", "time-unnamed.json", "time-unnamed.json"],
+            cwd=root,
+        )
+        assert comparison_default_run.returncode == 0, (
+            comparison_default_run.stderr
+        )
+        comparison_unit_run = run_plot(
+            binary,
+            [
+                "--time-unit",
+                "second",
+                "--comparison",
+                "time-unnamed.json",
+                "time-unnamed.json",
+            ],
+            cwd=root,
+        )
+        assert comparison_unit_run.returncode == 0, comparison_unit_run.stderr
+        comparison_default_file, comparison_default_text, _ = (
+            split_comparison_output(comparison_default_run.stdout)
+        )
+        comparison_unit_file, comparison_unit_text, _ = split_comparison_output(
+            comparison_unit_run.stdout
+        )
+        assert comparison_unit_text == comparison_default_text
+        assert strip_time_summary_lines(comparison_unit_file) == (
+            strip_time_summary_lines(comparison_default_file)
+        )
+        param_unit_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "echo alpha",
+                    "parameters": {"mode": {"value": 1.0}},
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in (1.0, 3.0)
+                    ],
+                },
+                {
+                    "command": "echo beta",
+                    "parameters": {"mode": {"value": 2.0}},
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in (2.0, 4.0)
+                    ],
+                },
+            ],
+        }
+        (root / "time-unit-param.json").write_text(
+            json.dumps(param_unit_doc), encoding="utf-8"
+        )
+        param_default_run = run_plot(
+            binary, ["--parametrized", "time-unit-param.json"], cwd=root
+        )
+        assert param_default_run.returncode == 0, param_default_run.stderr
+        param_unit_run = run_plot(
+            binary,
+            [
+                "--time-unit",
+                "millisecond",
+                "--parametrized",
+                "time-unit-param.json",
+            ],
+            cwd=root,
+        )
+        assert param_unit_run.returncode == 0, param_unit_run.stderr
+        param_default_file, param_default_text = split_parametrized_output(
+            param_default_run.stdout
+        )
+        param_unit_file, param_unit_text = split_parametrized_output(
+            param_unit_run.stdout
+        )
+        assert param_unit_text == param_default_text
+        assert strip_time_summary_lines(param_unit_file) == (
+            strip_time_summary_lines(param_default_file)
+        )
+        print("ok: terminal charts, comparison, and parametrized sections stay "
+              "identical with --time-unit")
+
+        chart_cases = (
+            ("histogram", [], ["time-unnamed.json"]),
+            ("progression", ["--progression"], ["time-unnamed.json"]),
+            ("whisker", ["--whisker"], ["time-unnamed.json"]),
+            (
+                "comparison",
+                ["--comparison"],
+                ["time-unnamed.json", "time-unnamed.json"],
+            ),
+            (
+                "parametrized",
+                ["--parametrized"],
+                ["time-unit-param.json"],
+            ),
+        )
+        for chart_name, selectors, inputs in chart_cases:
+            for format_flag, extension in (("--svg", "svg"), ("--html", "html")):
+                default_path = root / (
+                    "tu-%s-default.%s" % (chart_name, extension)
+                )
+                unit_path = root / ("tu-%s-unit.%s" % (chart_name, extension))
+                default_run = run_plot(
+                    binary,
+                    [
+                        *selectors,
+                        format_flag,
+                        default_path.name,
+                        *inputs,
+                    ],
+                    cwd=root,
+                )
+                assert default_run.returncode == 0, (
+                    chart_name,
+                    format_flag,
+                    default_run.stderr,
+                )
+                unit_run = run_plot(
+                    binary,
+                    [
+                        *selectors,
+                        format_flag,
+                        unit_path.name,
+                        "--time-unit",
+                        "millisecond",
+                        *inputs,
+                    ],
+                    cwd=root,
+                )
+                assert unit_run.returncode == 0, (
+                    chart_name,
+                    format_flag,
+                    unit_run.stderr,
+                )
+                assert default_path.read_bytes() == unit_path.read_bytes(), (
+                    chart_name,
+                    format_flag,
+                )
+                assert strip_time_summary_lines(unit_run.stdout) == (
+                    strip_time_summary_lines(default_run.stdout)
+                ), (chart_name, format_flag)
+                unit_sections = parse_output(
+                    file_summary_part(unit_run.stdout)
+                )
+                assert " ms" in unit_sections[0]["commands"][0]["fields"][
+                    "Mean"
+                ], (chart_name, format_flag)
+                default_sections = parse_output(
+                    file_summary_part(default_run.stdout)
+                )
+                assert " ms" not in default_sections[0]["commands"][0][
+                    "fields"
+                ]["Mean"], (chart_name, format_flag)
+        print("ok: SVG and HTML chart bytes and terminal charts match with and "
+              "without --time-unit")
 
     print("passed: hyperfart-plot cli tests")
     return 0

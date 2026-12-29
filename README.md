@@ -39,9 +39,9 @@ built with `make clean && make build` and flags `-std=f2023 -Wall -Wextra -I src
 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5` built with
 `cargo +1.99.1 build --release --locked`. `bin/hyperfart` is 992,120 bytes
 smaller (28.65% of the reference binary size, -71.35%). The whole shipped
-binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (216,856 bytes, sha256
-`38aa3f581db4e7cb665044e7619b2a507c59f39aebc7e84935f317a96f5ebf00`), is
-615,272 bytes, 44.25% of the reference binary size; this second comparison sums
+binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (225,048 bytes, sha256
+`21a0ad9dcb23001082e6217264c85b5ac60cb53ecdacdc68292d65b4381af7a3`), is
+623,464 bytes, 44.84% of the reference binary size; this second comparison sums
 two candidate binaries against the reference binary alone.
 
 The scoreboard artifact `bench/scoreboard-linux-x86_64.json` (2,405,268 bytes,
@@ -243,6 +243,7 @@ runtime tools:
 ./bin/hyperfart --runs 5 --export-json=results.json 'sleep 0.05'
 ./bin/hyperfart-plot results.json
 ./bin/hyperfart-plot --metric memory_peak_resident results.json
+./bin/hyperfart-plot --time-unit millisecond results.json
 ./bin/hyperfart-plot --percentiles results.json
 ./bin/hyperfart-plot --histogram --bins 20 results.json
 ./bin/hyperfart-plot --progression results.json
@@ -264,7 +265,11 @@ runtime tools:
 `hyperfart-plot` prints per-command summary statistics and two-sided Welch
 t-tests and Cohen's d against the first command in each file, and optional
 type-7 percentile fields `P_05`, `P_25`, `P_75`, `P_95`, and `IQR` with
-`--percentiles`. An exported result's optional string `name` is used as its
+`--percentiles`. With `--time-unit second|millisecond`, per-file terminal
+summary time fields for `time_*` metrics append ` s` or ` ms` (millisecond values
+are multiplied by 1000) while keeping 17-significant-digit scientific notation;
+a non-time selected metric exits 2, and charts, comparison, parametrized, SVG,
+and HTML output remain unchanged. An exported result's optional string `name` is used as its
 display name in terminal summary, comparison, and parametrized headings, SVG
 and HTML chart labels, and comparison matching; when `name` is absent the
 display name is `command`, and a non-string `name` exits 1 with an `Error:`
