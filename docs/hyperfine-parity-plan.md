@@ -7221,3 +7221,63 @@ the Python CLI test took 0.09 s. `test/test_install.sh ./bin/hyperfart`,
 test/test_probe_definitions.py`, and `git diff --check` exited 0. Expected CI
 time change is about +1-2 s from compiling the extended plot modules and tests,
 with no workflow or job file changes.
+
+## Increment 14 record: benchmark-comparison chart and Makefile prerequisite fix
+
+This increment runs on branch `increment-14-plot-comparison` from `main` at
+`1cef809ff01436649c9c3f706d8ee5a7fc775733`. Changed files: `Makefile` (the
+two-line plot prerequisite fix adding the corresponding `plot_stats.o` to both
+`plot_render.o` rules), `src/plot_stats.f90`, `src/plot_render.f90`,
+`src/hyperfart_plot.f90`, `test/test_plot.f90`,
+`test/test_hyperfart_plot.py`, `README.md`, `docs/usage.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No new source file
+was added and all non-plot `src/` files, `src/plot_json.f90`, `bench/`
+artifacts, `doc/` files, `.github/`, `STATE.md`, `docs/FINDINGS.md`,
+`docs/output.md`, `docs/compatibility.md`, and non-plot test files are
+unchanged. `bin/hyperfart` remains 394,320 bytes sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`;
+bench/scoreboard-linux-x86_64.json remains sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`;
+bench/accuracy-linux-x86_64.json remains sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`;
+bench/differential-linux-x86_64.json remains sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`; and
+bench/performance-profile-debug-report-linux-x86_64.json remains sha256
+`6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`.
+
+`bin/hyperfart-plot` is 171,544 bytes sha256
+`e82d4f0a361f6c75d2f3c1e7255b704c555d52ded839a8c3a8bfd2a37e9df837`. It adds
+the `--comparison` option, deterministic ASCII terminal comparison charts with
+global-maximum 40-column bar scaling, and a self-contained SVG comparison chart
+with one shared value scale across commands and files. Comparison validates that
+all input files resolve to the same selected metric and contain the same
+commands in the same order before any SVG write or stdout, rejects repeat and
+invalid option combinations with exit 2, and keeps existing file, JSON, schema,
+metric, and value errors at exit 1. The two-line Makefile prerequisite fix makes
+`make clean && make -j8 build` exit 0. Default summary, histogram, progression,
+whisker, and existing SVG outputs remain byte-identical to the pre-change
+binary on the same fixture, and repeated comparison and comparison SVG runs
+produce byte-identical stdout and SVG bytes. The plot binary remains
+Fortran/libc-only and runs under `env -i PATH=/nonexistent`; SVG output reuses
+`xml_escape` with C0 replacement and contains no scripts, external links,
+images, CSS imports, or fonts. Deferred phase 5 plotting work remains
+parametrized plots, HTML output, any gnuplot-over-CSV fallback decision, and F7
+Unicode width parity; no gnuplot fallback is introduced, raw non-ASCII command
+and path bytes remain preserved without UTF-8 validation, the reference
+`--benchmark-names`, `--title`, and `-o` script options are not implemented,
+and `docs/FINDINGS.md` is unchanged.
+
+Local gates: `make clean && make build && make test` exited 0 in 70 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: leak audit (11
+cases)`, the PTY progress markers, the 318-probe differential marker (231
+match, 83 diverge, 4 unavailable, 0 nondeterministic), `passed: install target
+checks`, `passed: plot json, statistics, welch, and render tests`, and
+`passed: hyperfart-plot cli tests`. The Fortran plot unit test took 2 ms and the
+Python CLI test took 107 ms. `test/test_install.sh ./bin/hyperfart` exited 0 in
+36 ms; `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 43 ms
+with 7 files, 92 links, 72 anchors, 27 help options, 30 documented options, and
+3 documented exceptions; `python3 test/test_probe_definitions.py` exited 0 in
+35 ms; `git diff --check` exited 0. `make clean && make -j8 build` exited 0 in
+2 s after the two-line prerequisite fix. Expected CI time change is about +1-2
+s from compiling the extended plot modules and tests and the prerequisite fix,
+with no workflow or job file changes.

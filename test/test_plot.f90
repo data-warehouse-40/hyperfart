@@ -7,14 +7,17 @@ program test_plot
                             regularized_incomplete_beta, cohens_d_effect, &
                             moving_average_width_min, moving_average_width_max, &
                             default_moving_average_width, compute_moving_average, &
-                            whisker_t, compute_whisker
+                            whisker_t, compute_whisker, comparison_data_t, &
+                            comparison_bar_width, comparison_svg_y
   use plot_render_mod, only: histogram_t, command_histogram_t, &
                              compute_histogram, render_terminal_histogram, &
                              render_svg_histogram, xml_escape, progression_t, &
                              command_progression_t, &
                              render_terminal_progression, &
                              render_svg_progression, command_whisker_t, &
-                             render_terminal_whisker, render_svg_whisker
+                             render_terminal_whisker, render_svg_whisker, &
+                             render_terminal_comparison, &
+                             render_svg_comparison
   implicit none
 
   integer :: failures
@@ -31,6 +34,7 @@ program test_plot
   call test_progression_render()
   call test_whisker_stats()
   call test_whisker_render()
+  call test_comparison_render()
 
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, &
@@ -988,6 +992,219 @@ contains
     call check_int(count_substring(svg, '<circle '), 0, &
                    'whisker svg all-equal no fliers')
   end subroutine test_whisker_render
+
+  subroutine test_comparison_render()
+    type(comparison_data_t) :: data
+    character(len=:), allocatable :: text, svg, expected, replacement
+    character(len=1), parameter :: nl = achar(10)
+    character(len=8) :: commands(2)
+    character(len=12) :: paths(2)
+    real(real64) :: means(2, 2)
+    integer :: i
+
+    replacement = char(239) // char(191) // char(189)
+    commands = ['echo one', 'echo two']
+    paths = ['/tmp/c1.json', '/tmp/c2.json']
+    means = reshape([2.0_real64, 20.0_real64, 4.0_real64, 40.0_real64], &
+                    [2, 2])
+    call fill_comparison(data, 'time_wall_clock', commands, paths, means)
+
+    call check_int(comparison_bar_width(2.0_real64, 40.0_real64), 2, &
+                   'comparison bar width 2 of 40')
+    call check_int(comparison_bar_width(4.0_real64, 40.0_real64), 4, &
+                   'comparison bar width 4 of 40')
+    call check_int(comparison_bar_width(20.0_real64, 40.0_real64), 20, &
+                   'comparison bar width 20 of 40')
+    call check_int(comparison_bar_width(40.0_real64, 40.0_real64), 40, &
+                   'comparison bar width global max')
+    call check_int(comparison_bar_width(0.0_real64, 40.0_real64), 0, &
+                   'comparison bar width zero mean')
+    call check_int(comparison_bar_width(-5.0_real64, 40.0_real64), 0, &
+                   'comparison bar width negative mean')
+    call check_int(comparison_bar_width(1.0_real64, 1000000.0_real64), 1, &
+                   'comparison bar width minimum one')
+    call check_int(comparison_bar_width(5.0_real64, 0.0_real64), 0, &
+                   'comparison bar width non-positive global max')
+    call check_int(comparison_bar_width(-1.0_real64, -1.0_real64), 0, &
+                   'comparison bar width negative global max')
+    call check_int(comparison_bar_width(41.0_real64, 40.0_real64), 40, &
+                   'comparison bar width clamped at 40')
+
+    call check_int(comparison_svg_y(0.0_real64, 0.0_real64, 40.0_real64, &
+                                    256), 256, 'comparison svg y zero')
+    call check_int(comparison_svg_y(2.0_real64, 0.0_real64, 40.0_real64, &
+                                    256), 251, 'comparison svg y positive')
+    call check_int(comparison_svg_y(-3.0_real64, -3.0_real64, 3.0_real64, &
+                                    256), 256, 'comparison svg y negative min')
+    call check_int(comparison_svg_y(0.0_real64, -3.0_real64, 3.0_real64, &
+                                    256), 156, 'comparison svg y zero in signed')
+    call check_int(comparison_svg_y(1.0_real64, 0.0_real64, 0.0_real64, &
+                                    256), 256, 'comparison svg y zero span')
+
+    text = render_terminal_comparison(data)
+    expected = &
+         'Comparison (metric: time_wall_clock):' // nl // &
+         '  Command 1: echo one' // nl // &
+         '    /tmp/c1.json  2.0000000000000000E+000 |##......................................' // nl // &
+         '    /tmp/c2.json  4.0000000000000000E+000 |####....................................' // nl // &
+         '  Command 2: echo two' // nl // &
+         '    /tmp/c1.json  2.0000000000000000E+001 |####################....................' // nl // &
+         '    /tmp/c2.json  4.0000000000000000E+001 |########################################'
+    call check_text(text, expected, 'terminal comparison exact layout')
+    call check_true(all_ascii(text), 'terminal comparison is ASCII only')
+    call check_text(render_terminal_comparison(data), text, &
+                    'terminal comparison deterministic')
+
+    svg = render_svg_comparison(data)
+    call check_true(index(svg, '<?xml version="1.0" encoding="UTF-8"?>') == 1, &
+                    'comparison svg xml declaration')
+    call check_true(index(svg, '<svg xmlns="http://www.w3.org/2000/svg"') > 0, &
+                    'comparison svg namespace')
+    call check_true(index(svg, &
+         'width="800" height="530" viewBox="0 0 800 530"') > 0, &
+         'comparison svg dimensions')
+    call check_true(index(svg, &
+         '<title>hyperfart-plot comparison: time_wall_clock</title>') > 0, &
+         'comparison svg title')
+    call check_true(index(svg, &
+         '<rect x="0" y="0" width="800" height="530" fill="#ffffff"/>') > 0, &
+         'comparison svg background')
+    call check_int(count_substring(svg, '<g>'), 2, &
+                   'comparison svg two command panels')
+    call check_int(count_substring(svg, '<line '), 2, &
+                   'comparison svg one axis per command')
+    call check_int(count_substring(svg, 'fill="#4c72b0"'), 4, &
+                   'comparison svg bar count')
+    call check_int(count_substring(svg, 'fill="#000000"'), 14, &
+                   'comparison svg text count')
+    call check_int(count_substring(svg, 'stroke="#333333"'), 2, &
+                   'comparison svg axis stroke count')
+    call check_true(index(svg, 'Command 1: echo one') > 0, &
+                    'comparison svg command 1 text')
+    call check_true(index(svg, 'Command 2: echo two') > 0, &
+                    'comparison svg command 2 text')
+    call check_true(index(svg, 'Metric: time_wall_clock') > 0, &
+                    'comparison svg metric label')
+    call check_true(index(svg, 'files=2 metric=time_wall_clock') > 0, &
+                    'comparison svg subtitle')
+    call check_true(index(svg, '1: /tmp/c1.json') > 0, &
+                    'comparison svg file mapping 1')
+    call check_true(index(svg, '2: /tmp/c2.json') > 0, &
+                    'comparison svg file mapping 2')
+    call check_true(index(svg, '1: 2.0000000000000000E+000') > 0, &
+                    'comparison svg bar label 1')
+    call check_true(index(svg, '2: 4.0000000000000000E+001') > 0, &
+                    'comparison svg bar label 2')
+    call check_true(index(svg, &
+         '<rect x="85" y="251" width="270" height="5" fill="#4c72b0"/>') > 0, &
+         'comparison svg shared scale panel 1 bar 1')
+    call check_true(index(svg, &
+         '<rect x="445" y="246" width="270" height="10" fill="#4c72b0"/>') > 0, &
+         'comparison svg shared scale panel 1 bar 2')
+    call check_true(index(svg, &
+         '<rect x="85" y="436" width="270" height="50" fill="#4c72b0"/>') > 0, &
+         'comparison svg shared scale panel 2 bar 1')
+    call check_true(index(svg, &
+         '<rect x="445" y="386" width="270" height="100" fill="#4c72b0"/>') > 0, &
+         'comparison svg shared scale panel 2 bar 2')
+    call check_true(index(svg, '<rect x="85" y="206"') == 0, &
+                    'comparison svg is not per-command scaled')
+    call check_true(index(svg, '<script') == 0, 'comparison svg no script')
+    call check_true(index(svg, 'xlink') == 0, 'comparison svg no xlink')
+    call check_true(index(svg, '<image') == 0, 'comparison svg no image')
+    call check_true(index(svg, '@import') == 0, 'comparison svg no css import')
+    call check_true(index(svg, 'url(') == 0, 'comparison svg no css url')
+    call check_true(index(svg, 'font-family') == 0, &
+                    'comparison svg no font reference')
+    call check_true(svg(len(svg):len(svg)) == nl, &
+                    'comparison svg ends with newline')
+    call check_text(render_svg_comparison(data), svg, &
+                    'comparison svg deterministic')
+
+    data = comparison_data_t()
+    data%metric = 'time & <metric>'
+    data%command_count = 1
+    data%file_count = 1
+    allocate(data%commands(1))
+    allocate(data%paths(1))
+    allocate(data%means(1, 1))
+    data%commands(1)%text = 'a & <b> "c" ''d''' // achar(1)
+    data%paths(1)%text = 'p & <q>' // achar(1)
+    data%means(1, 1) = 2.0_real64
+    data%global_min_mean = 2.0_real64
+    data%global_max_mean = 2.0_real64
+    svg = render_svg_comparison(data)
+    call check_true(index(svg, &
+         'a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;' // replacement) > 0, &
+         'comparison svg escaped command with replacement')
+    call check_true(index(svg, 'Metric: time &amp; &lt;metric&gt;') > 0, &
+                    'comparison svg escaped metric')
+    call check_true(index(svg, &
+         '1: p &amp; &lt;q&gt;' // replacement) > 0, &
+         'comparison svg escaped path with replacement')
+    call check_true(index(svg, achar(1)) == 0, &
+                    'comparison svg no raw control byte')
+
+    data = comparison_data_t()
+    data%metric = 'time_wall_clock'
+    data%command_count = 1
+    data%file_count = 2
+    allocate(data%commands(1))
+    allocate(data%paths(2))
+    allocate(data%means(1, 2))
+    data%commands(1)%text = 'signed'
+    data%paths(1)%text = '/tmp/n1.json'
+    data%paths(2)%text = '/tmp/z1.json'
+    data%means(1, 1) = -3.0_real64
+    data%means(1, 2) = 0.0_real64
+    data%global_min_mean = -3.0_real64
+    data%global_max_mean = 0.0_real64
+    svg = render_svg_comparison(data)
+    call check_true(index(svg, &
+         '<rect x="85" y="156" width="270" height="100" fill="#4c72b0"/>') > 0, &
+         'comparison svg negative mean rect')
+    call check_true(index(svg, &
+         '<rect x="445" y="156" width="270" height="0" fill="#4c72b0"/>') > 0, &
+         'comparison svg zero mean rect under signed scale')
+
+    data%means(1, 1) = 0.0_real64
+    data%means(1, 2) = 0.0_real64
+    data%global_min_mean = 0.0_real64
+    data%global_max_mean = 0.0_real64
+    svg = render_svg_comparison(data)
+    call check_int(count_substring(svg, &
+         '<rect x="85" y="256" width="270" height="0" fill="#4c72b0"/>'), 1, &
+         'comparison svg zero span bar 1 at baseline')
+    call check_int(count_substring(svg, &
+         '<rect x="445" y="256" width="270" height="0" fill="#4c72b0"/>'), 1, &
+         'comparison svg zero span bar 2 at baseline')
+    i = 1
+    call check_true(i == 1, 'comparison test completed')
+  end subroutine test_comparison_render
+
+  subroutine fill_comparison(data, metric, commands, paths, means)
+    type(comparison_data_t), intent(out) :: data
+    character(len=*), intent(in) :: metric
+    character(len=*), intent(in) :: commands(:), paths(:)
+    real(real64), intent(in) :: means(:,:)
+    integer :: c, f
+
+    data%metric = metric
+    data%command_count = size(commands)
+    data%file_count = size(paths)
+    allocate(data%commands(data%command_count))
+    allocate(data%paths(data%file_count))
+    allocate(data%means(data%command_count, data%file_count))
+    do c = 1, data%command_count
+       data%commands(c)%text = trim(commands(c))
+    end do
+    do f = 1, data%file_count
+       data%paths(f)%text = trim(paths(f))
+    end do
+    data%means = means
+    data%global_min_mean = minval(means)
+    data%global_max_mean = maxval(means)
+  end subroutine fill_comparison
 
   subroutine build_progression(prog, values, width, enabled)
     type(progression_t), intent(out) :: prog
