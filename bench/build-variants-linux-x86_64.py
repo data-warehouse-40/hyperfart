@@ -34,7 +34,12 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from bench_common import parse_stripped_state, sha256_file, utc_now
+from bench_common import (
+    describe_binary_build_variants as describe_binary,
+    parse_stripped_state,
+    sha256_file,
+    utc_now,
+)
 
 
 sys.dont_write_bytecode = True
@@ -315,12 +320,6 @@ def parse_elf_sections(path: Path) -> dict | None:
         "symbol_sections": symbol_sections,
         "section_count": len(sections),
     }
-
-
-def describe_binary(path: Path, version_label: str, module) -> dict:
-    record = module.describe_binary(path, version_label)
-    record["stripped_state"] = parse_stripped_state(record.get("file_output", ""))
-    return record
 
 
 def copy_and_strip(source: Path, destination: Path, module) -> dict:

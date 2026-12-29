@@ -6025,15 +6025,19 @@ matrix and run the differential probes. F4 (permission-denied hardware-counter
 collection), F10 (`STATE.md` Decisions and Open-findings ledger
 reconciliation), F19 (bench-helper duplication and consolidation deferral),
 and F20 (residual unported Unicode display-width sequence rules) are open. F19
-has partial progress from phase 1 increments 2a, 2b, 2c, and 2d: 20 of 38
+has partial progress from phase 1 increments 2a, 2b, 2c, 2d, and 2e: 25 of 38
 helper names migrated to `bench/bench_common.py` (`utc_now`, `sha256_file`,
 `parse_stripped_state`, `locale_snapshot`, `build_effective_environment`,
 `order_for_index`, `order_name`, `parse_elapsed`, `parse_perf_stderr`,
 `parse_time_report`, `workload_argv`, `parse_os_release`, `summarize`,
 `summarize_metrics`, `record_failure`, `version_record`, `read_cpu_frequency`,
-`read_cpu_model`, `read_loadavg`, `read_total_memory`) with 18 remaining, and
-the R2 gate allows only the explicit `bench_common` local module; F19 remains
-open. F1,
+`read_cpu_model`, `read_loadavg`, `read_total_memory`,
+`read_perf_event_paranoid`, `read_self_status_memory`, `describe_binary`,
+`collect_locale_record`, `collect_candidate_provenance`) with 13 remaining, and
+the R2 gate allows only the explicit `bench_common` local module; increment 2e
+preserved per-script `describe_binary` field sets and dynamic-module wrappers,
+locale call, newline, and rationale variants, candidate provenance key sets,
+and perf and memory reader behavior; F19 remains open. F1,
 F2, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16, F17, and F18 are closed
 with recorded evidence; F5 is closed by the 2026-12-29 architect decision that
 Windows support is out of scope, with the platform exception removed from
@@ -6112,10 +6116,12 @@ host-baseline check fix and the refreshed accuracy run at clean commit
 `0690196f5d4dd02a1155975b95bce80e9e92cf96`, reviewed commit
 `2fd0f05ab971be6799a327664d30106b17d28415`), the PR #66 row (merge commit
 `26c77e21d9001b1b3ac904e1b14f9a794a07b821`, reviewed commit
-`94ffe5ab92ab3283056915006e95d0c104f8e13c`), and the PR #67 row (merge
+`94ffe5ab92ab3283056915006e95d0c104f8e13c`), the PR #67 row (merge
 commit `2de9b9c854732d55a855a0bc980ed61c9723044d`, reviewed commit
-`90ca205dff9e76abcc2ab0743c88252f16c85e43`; `STATE.md` sha256
-`1f792db06b6196a96d9cd391711c1c1549b21179ee5c62f8c0a1f35ff22eff58`). It
+`90ca205dff9e76abcc2ab0743c88252f16c85e43`), and the PR #68 row (merge
+commit `b18a2659509780f2cd9a85b06f93565f937ed710`, reviewed commit
+`a97038a83d43261f0853a7d83c2ef137ad304a67`; `STATE.md` sha256
+`0061950aaf871281947583d172696d930bd9626500871dc730d832293eb78cb6`). It
 still records `Decisions: None` and `Open findings: None`. The pending ledger
 entries are the settled decisions and explicit compatibility exceptions
 recorded in this plan, the deferred finding F3 with its restore condition, the
@@ -6123,7 +6129,7 @@ open findings F4, F10, F19, and F20, and the closed findings F1, F2, F5, F6, F7,
 F8, F9, F11, F12, F13, F14, F15, F16, F17, and F18 with their recorded
 evidence. `STATE.md` is not edited by this documentation update, and F10 tracks
 this gap; the merge and ledger state was re-checked by reading `STATE.md`
-read-only in phase 1 increment 2d.
+read-only in phase 1 increment 2e.
 
 Final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json` (sha256
 `3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`) records the
@@ -8082,3 +8088,58 @@ pointer updated to the PR #64 through PR #67 rows, merge
 `Decisions: None`, and `Open findings: None`. Equivalence commands, variant
 results, and gate evidence are in
 [docs/measurement.md](measurement.md#phase-1-increment-2d-record-host-metadata-readers-moved-to-bench_common).
+
+## Phase 1 increment 2e record: provenance and metadata helpers moved to bench_common
+
+This increment ran on branch `phase-1-increment-2e-bench-helpers` from `main`
+at `b488b7e85af4ba2910781e78b4b7bb26512347d4`. Changed files:
+`bench/bench_common.py`, all seven bench scripts (`accuracy`,
+`adopted-build`, `baseline`, `build-variants`, `scoreboard`,
+`shell-cpu-separation`, and `tool-overhead`), `docs/FINDINGS.md`,
+`docs/measurement.md`, and this record. Five helper names moved to
+`bench/bench_common.py`: `read_perf_event_paranoid`,
+`read_self_status_memory`, `describe_binary`, `collect_locale_record`, and
+`collect_candidate_provenance`, bringing F19 progress to 25 of 38 helper names
+migrated with 13 remaining and 40 duplicate helper occurrences left. The
+shared `describe_binary` variants keep accuracy's 10 fields and `timeout=15.0`
+file call, shell-cpu-separation's 11 fields with no `version_command`,
+baseline, scoreboard, and tool-overhead's 12 fields with their distinct
+`version_command` sources, and the adopted-build and build-variants wrappers
+continue to call the dynamic module and reset `stripped_state`; baseline keeps
+`describe_binary` and `parse_stripped_state` module attributes. The shared
+`collect_locale_record` variants keep accuracy's timeout and original-environment
+call with unstripped output and no paths or rationale, and keep scoreboard and
+shell-cpu-separation's environment calls, newline stripping, paths, and
+distinct rationale strings. `collect_candidate_provenance` keeps 8 keys for
+scoreboard and 6 keys for shell-cpu-separation. Script bindings use direct
+imports for pure helpers and `functools.partial` with each script's runner and
+`version_record` callables for runner-dependent helpers, preserving old call
+signatures without local wrappers. An AST scan finds 0 top-level definitions of
+the five moved names, 13 remaining helper names with 40 occurrences, and only
+`main`, `parse_args`, and those 13 names repeated across the seven scripts.
+Old-versus-new comparisons matched exactly for perf metadata on all five
+scripts, `describe_binary` dictionaries on `bin/hyperfart` for all five direct
+variants and both wrappers, locale dictionaries on a fixed environment for all
+three variants, and candidate provenance dictionaries for both variants;
+memory reader key sets, integer types, and `kib * 1024 == bytes` matched for
+all four scripts, and controlled fixtures matched invalid-input and OSError
+behavior. `--help` bytes and exit 0 matched the `b488b7e8` baseline for all
+seven scripts, and representative `parse_args` namespaces matched. R2 scans
+exited 0 with 18 files, 207 imports: 200 stdlib, 7 local and 8 files, 129
+imports: 122 stdlib, 7 local. All 19 `bench/*.json` files, both binaries, and
+`STATE.md` sha256 `0061950aaf871281947583d172696d930bd9626500871dc730d832293eb78cb6`
+are unchanged, and no measurement workload reran. `make clean && make build &&
+make test` exited 0 in 72.03 s at baseline, 74.75 s after code edits, and
+76.57 s after documentation edits, with zero warning or error lines and all
+markers intact. Expected CI change is about 0 s;
+observed post-merge `main` CI for PR #68 was 142 s run / 133 s job for merge
+`b18a2659` (run `52535234225`) and 158 s run / 149 s job for ledger commit
+`b488b7e8` (run `52535246976`). F19 remains open with 25 of 38 helper names
+migrated and 13 remaining; F10 remains open with the read-only `STATE.md`
+pointer updated to the PR #64 through PR #68 rows, merge
+`b18a2659509780f2cd9a85b06f93565f937ed710` (reviewed
+`a97038a83d43261f0853a7d83c2ef137ad304a67`), sha256
+`0061950aaf871281947583d172696d930bd9626500871dc730d832293eb78cb6`,
+`Decisions: None`, and `Open findings: None`; F20 is unchanged. Equivalence
+commands, variant results, and gate evidence are in
+[docs/measurement.md](measurement.md#phase-1-increment-2e-record-provenance-and-metadata-helpers-moved-to-bench_common).

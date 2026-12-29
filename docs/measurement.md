@@ -6948,3 +6948,115 @@ helper names migrated and 18 remaining; F10 remains open with the read-only
 `90ca205dff9e76abcc2ab0743c88252f16c85e43`), sha256
 `1f792db06b6196a96d9cd391711c1c1549b21179ee5c62f8c0a1f35ff22eff58`,
 `Decisions: None`, and `Open findings: None`; F20 is unchanged.
+
+## Phase 1 increment 2e record: provenance and metadata helpers moved to bench_common
+
+This increment ran on branch `phase-1-increment-2e-bench-helpers` from `main`
+at `b488b7e85af4ba2910781e78b4b7bb26512347d4`. Changed files:
+`bench/bench_common.py`, all seven bench scripts (`accuracy`,
+`adopted-build`, `baseline`, `build-variants`, `scoreboard`,
+`shell-cpu-separation`, and `tool-overhead`), `docs/FINDINGS.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No product source,
+test, workflow, artifact, binary, `STATE.md`, `bench/*.json`, or R2 gate
+change. Five helper names moved to `bench/bench_common.py`:
+`read_perf_event_paranoid`, `read_self_status_memory`, `describe_binary`,
+`collect_locale_record`, and `collect_candidate_provenance`. Progress is 25 of
+38 helper names migrated and 13 remaining, with 40 duplicate helper occurrences
+left in the seven scripts. An AST scan of top-level functions and classes in
+the seven scripts finds 0 definitions of the five moved names, no local
+`FunctionDef` or `ClassDef` wrappers for them, the expected `bench_common`
+imports in each script namespace, 13 remaining helper names with 40
+occurrences, and only `main`, `parse_args`, and those 13 names repeated across
+scripts. `read_perf_event_paranoid` binds directly in accuracy, baseline,
+scoreboard, shell-cpu-separation, and tool-overhead; `read_self_status_memory`
+binds directly in accuracy, baseline, scoreboard, and tool-overhead and is not
+imported by shell-cpu-separation. `describe_binary` and
+`collect_locale_record` bind through `functools.partial` with each script's
+`run_command` and `version_record` callables so the old call signatures stay
+unchanged; `collect_candidate_provenance` binds through a direct variant alias.
+No call sites, CLI options, JSON fields, or provenance values changed.
+
+Variant preservation: `describe_binary` keeps six script variants and two
+wrappers. Accuracy keeps 10 fields and calls `run_command(["file", ...],
+timeout=15.0)` with `version_command` from `version.get("command")`. Baseline
+keeps 12 fields, calls `version_record("version", ...)` and
+`run_command(["file", ...])`, takes `version_stdout` from `full_output`,
+`version_stderr` from `stderr`, and `version_command` from the passed
+argument. Scoreboard keeps 12 fields with `version_command` from
+`version.get("command")`. Shell-cpu-separation keeps 11 fields with
+`version_stdout` and `version_stderr` and no `version_command`. Tool-overhead
+keeps 12 fields with `version_record([...])` and `version_command` from the
+passed argument. The adopted-build wrapper calls `module.describe_binary` and
+resets `stripped_state` through `module.parse_stripped_state`; the
+build-variants wrapper calls `module.describe_binary` and resets
+`stripped_state` through the shared `parse_stripped_state`; the baseline module
+keeps both `describe_binary` and `parse_stripped_state` attributes.
+`collect_locale_record` keeps accuracy's `timeout=15.0` calls, original
+`locale` call without an environment argument, unstripped stdout and stderr,
+and omission of paths and rationale; scoreboard and shell-cpu-separation keep
+environment arguments and default timeouts, paths, trailing-newline stripping,
+and their distinct rationale strings. `collect_candidate_provenance` keeps 8
+keys for scoreboard, including `expected_version` and
+`version_matches_expected`, and 6 keys for shell-cpu-separation, omitting those
+2 keys while keeping `candidate_version`. `read_perf_event_paranoid` and
+`read_self_status_memory` keep their single implementations, exact keys, types,
+and `None` behavior.
+
+Equivalence: old-versus-new snapshots came from a temporary copy of `main` at
+`b488b7e8` under `/tmp` with an equal-length root path for the adopted-build
+`--help` comparison. `read_perf_event_paranoid` matched exactly on this host
+for all five scripts (`path` `/proc/sys/kernel/perf_event_paranoid`, `raw`
+`2`, integer `value` `2`), and controlled fixtures matched for valid, negative,
+invalid, empty, and OSError inputs. `read_self_status_memory` matched key sets
+`vmrss_kib`, `vmrss_bytes`, `vmhwm_kib`, `vmhwm_bytes`, integer types, and
+`kib * 1024 == bytes` for all four scripts; controlled fixtures matched sample,
+reversed, missing-line, invalid, mixed, and OSError inputs. `describe_binary`
+old-versus-new dictionaries matched exactly on `bin/hyperfart` for all five
+direct variants and both dynamic-module wrappers, with the field counts above,
+and spy modules confirmed the wrappers call the dynamic module rather than a
+directly imported baseline function. `collect_locale_record` old-versus-new
+dictionaries matched exactly on a fixed environment for accuracy, scoreboard,
+and shell-cpu-separation, including accuracy's unstripped output and original
+environment call, newline handling, paths, and the distinct rationale strings.
+`collect_candidate_provenance` old-versus-new dictionaries matched exactly on a
+fixed namespace and candidate dictionary for scoreboard (8 keys) and
+shell-cpu-separation (6 keys), including match booleans. `--help` stdout,
+stderr, and exit 0 matched the `b488b7e8` baseline for all seven scripts, and
+representative `parse_args` namespaces matched for all seven. R2 scans exited
+0: default `passed: python standard-library import gate (18 files, 207 imports:
+200 stdlib, 7 local)` and bench `passed: python standard-library import gate
+(8 files, 129 imports: 122 stdlib, 7 local)`.
+
+Artifact and ledger hashes are unchanged from the `b488b7e8` baseline: all 19
+`bench/*.json` files, `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`bin/hyperfart-plot` 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`,
+scoreboard `264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`,
+accuracy `b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`,
+differential `a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`,
+performance profile
+`4ddd211375df70476cdf813aeccc1654420afd92ee9212c9baf5842ef64dabfd`, and
+`STATE.md` sha256
+`0061950aaf871281947583d172696d930bd9626500871dc730d832293eb78cb6`.
+`STATE.md` records the PR #64 through PR #68 rows (PR #68 merge
+`b18a2659509780f2cd9a85b06f93565f937ed710`, reviewed
+`a97038a83d43261f0853a7d83c2ef137ad304a67`), `Decisions: None`, and `Open
+findings: None`. No measurement workload reran.
+
+Gates: baseline `make clean && make build && make test` exited 0 in 72.03 s;
+the post-edit runs exited 0 in 74.75 s before documentation edits and 76.57 s
+after documentation edits with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact, including `passed:
+leak audit (11 cases)`, PTY, install, plot, R1, R2, the 318-probe differential
+(`231 match, 83 diverge, 4 unavailable, 0 nondeterministic`), and documentation
+verification. Expected CI change is about 0 s; observed post-merge `main` CI
+for PR #68 was 142 s run / 133 s job for merge commit `b18a2659` (run
+`52535234225`) and 158 s run / 149 s job for ledger commit `b488b7e8` (run
+`52535246976`). F19 remains open with 25 of 38 helper names migrated and 13
+remaining; F10 remains open with the read-only `STATE.md` pointer updated to
+the PR #64 through PR #68 rows, merge
+`b18a2659509780f2cd9a85b06f93565f937ed710` (reviewed
+`a97038a83d43261f0853a7d83c2ef137ad304a67`), sha256
+`0061950aaf871281947583d172696d930bd9626500871dc730d832293eb78cb6`,
+`Decisions: None`, and `Open findings: None`; F20 is unchanged.

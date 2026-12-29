@@ -32,7 +32,11 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from bench_common import sha256_file, utc_now
+from bench_common import (
+    describe_binary_adopted_build as describe_binary,
+    sha256_file,
+    utc_now,
+)
 
 
 sys.dont_write_bytecode = True
@@ -212,14 +216,6 @@ def combine_output(result: dict) -> str:
     if stdout and stderr and not stdout.endswith("\n"):
         return stdout + "\n" + stderr
     return stdout + stderr
-
-
-def describe_binary(path: Path, version_label: str, module) -> dict:
-    record = module.describe_binary(path, version_label)
-    record["stripped_state"] = module.parse_stripped_state(
-        record.get("file_output", "")
-    )
-    return record
 
 
 def describe_test_binaries(module) -> dict:
