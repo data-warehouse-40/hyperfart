@@ -5346,3 +5346,83 @@ stated +2-5 s window from compiling the plot sources and tests with no workflow
 or job change. Deferred work remains SVG and HTML plots, terminal histograms,
 whisker/progression/parametrized plots, the gnuplot-over-CSV fallback decision,
 and F7 Unicode width parity; F7 and `docs/FINDINGS.md` are unchanged.
+
+## Increment 11 record: hyperfart-plot terminal and SVG histograms
+
+This increment runs on branch `increment-11-plot-histogram` from `main` at
+`dd052052a9dc7e62269deed8d07afc7e977839e5`. Changed files: new
+`src/plot_render.f90`, `src/hyperfart_plot.f90`, `test/test_plot.f90`,
+`test/test_hyperfart_plot.py`, `Makefile`, `README.md`, `docs/usage.md`,
+`docs/hyperfine-parity-plan.md`, and `docs/measurement.md`. Existing hyperfart
+`src/` files, `src/plot_json.f90`, `src/plot_stats.f90`, `bench/` artifacts,
+`doc/` files, `.github/`, `STATE.md`, `docs/FINDINGS.md`, `docs/output.md`,
+`docs/compatibility.md`, and existing tests other than the extended plot tests
+are unchanged. `bin/hyperfart` remains 394,320 bytes sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`;
+bench/scoreboard-linux-x86_64.json remains sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`;
+bench/accuracy-linux-x86_64.json remains sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`;
+bench/differential-linux-x86_64.json remains sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`; and
+bench/performance-profile-debug-report-linux-x86_64.json remains sha256
+`6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`.
+
+`bin/hyperfart-plot` is 89,240 bytes sha256
+`cdea418442fa79b5872ad3bf57a17c8e0e3ad931aa0f9dd2141045a37be8e339`. The
+Makefile adds `plot_render.o` build and test rules and links it into
+`bin/hyperfart-plot` and `bin/test_plot` without adding it to `LIB_SRCS` or
+`APP_OBJS`; the hyperfart link line, install list, and existing test commands
+are unchanged.
+
+Histogram binning and terminal rendering evidence: `src/plot_render.f90`
+computes 1..100 equal-width bins over `[min, max]` with
+`min(N-1, floor((value-min)/(max-min)*N))`, puts all-equal values into one bin
+with that value as its range, and keeps bin counts summing to the sample count.
+Unit fixtures check `[0,1,2,3]` with 2 bins gives `[2,2]`; `[0,10]` with 5 bins
+puts endpoints in the first and last bins with count 1 and an empty middle bin;
+`[-10,-5,0,5,10]` with 2 bins gives `[2,3]`; all-equal `[3,3,3]` gives one bin
+count 3; 1 bin gives count 3; and 100 bins sum to 3. Terminal output has an
+ASCII header with command index, bin count, and sample count, and per-bin range,
+count, and `#` bar scaled to 40 characters by `max(1, floor(count*40/max))`;
+empty bins print `count=0` with an empty bar. The unit test checks ASCII-only
+output and byte-identical repeated rendering. Integration tests check the same
+counts and bars against independently computed fixtures for hyperfine 2.0 and
+hyperfart schema-2 files, default and `--bins` 3 and 1, multiple files, and
+deterministic repeated output.
+
+SVG and escaping evidence: `xml_escape` replaces `&`, `<`, `>`, `"`, and `'`
+with `&amp;`, `&lt;`, `&gt;`, `&quot;`, and `&apos;`; unit fixtures verify all
+five and the empty string. `render_svg_histogram` emits an XML declaration,
+`xmlns="http://www.w3.org/2000/svg"`, explicit `width`, `height`, and `viewBox`,
+a `<title>`, a background rectangle, one `<g>` panel per command with command
+text, metric label, axis `<line>`, one `<rect>` bar per bin, and range/count
+labels, ending with a newline. It emits no `<script>`, xlink, image, CSS import,
+CSS url, or font-family reference. Integration tests parse the output with
+`xml.etree.ElementTree`, check the SVG root and attributes, panel count, axis
+line count, bar count equal to the expected bin count, escaped command and
+metric text, XML-special command round-trip, byte-identical repeated SVG, and
+stdout summary retention. `--svg` with zero or multiple files, invalid or
+missing `--bins`, duplicate options, and `--bins` without a chart option exit 2
+with lowercase `error:` and usage; unwritable SVG paths and invalid input with
+`--svg` exit 1 with `Error:` and no stdout. All integration invocations run with
+`PATH=/nonexistent`.
+
+Local gates after the documentation update: `make clean && make build && make
+test` exited 0 in 68.92 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: leak audit (11 cases)` with no skip
+line, `pty progress rendering ok`, `ok: pty progress rendering, phases, widths,
+and visibility`, the 318-probe differential marker (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic), `passed: install target checks` with six
+installed files, and the new plot test markers. The Fortran plot unit test took
+0.00 s and the Python CLI test took 0.04
+s, 0.04 s combined against the 2 s bound.
+`test/test_install.sh ./bin/hyperfart`, `python3
+test/verify_documentation.py ./bin/hyperfart`, `python3
+test/test_probe_definitions.py`, and `git diff --check` exited 0. Expected CI
+time change is about +1-2 s from the 110-129 s baseline from compiling
+`plot_render` and running the deterministic plot tests, with no workflow or job
+change. Deferred work remains whisker, progression, parametrized, and
+benchmark-comparison plots, HTML output, any gnuplot-over-CSV fallback
+decision, and F7 Unicode width parity; no gnuplot fallback is introduced, and
+F7 and `docs/FINDINGS.md` are unchanged.

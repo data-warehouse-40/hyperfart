@@ -5,6 +5,9 @@ program test_plot
   use plot_stats_mod, only: summary_stats_t, welch_result_t, compute_summary, &
                             welch_t_test, student_t_two_sided_p, &
                             regularized_incomplete_beta, cohens_d_effect
+  use plot_render_mod, only: histogram_t, command_histogram_t, &
+                             compute_histogram, render_terminal_histogram, &
+                             render_svg_histogram, xml_escape
   implicit none
 
   integer :: failures
@@ -16,13 +19,15 @@ program test_plot
   call test_json_rejections()
   call test_statistics()
   call test_welch()
+  call test_render()
 
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, &
           ' plot assertion(s)'
      stop 1
   end if
-  write(output_unit, '(A)') 'passed: plot json, statistics, and welch tests'
+  write(output_unit, '(A)') &
+       'passed: plot json, statistics, welch, and render tests'
 
 contains
 
@@ -408,6 +413,146 @@ contains
     call student_t_two_sided_p(1.0_real64, 0.0_real64, valid, p)
     call check_true(.not. valid, 'Welch non-positive df unavailable')
   end subroutine test_welch
+
+  subroutine test_render()
+    type(histogram_t) :: hist
+    type(command_histogram_t) :: items(2)
+    character(len=:), allocatable :: text, svg
+    integer :: i, total
+
+    call compute_histogram([0.0_real64, 1.0_real64, 2.0_real64, 3.0_real64], &
+                           2, hist)
+    call check_int(hist%bin_count, 2, 'render bins 2')
+    call check_int(hist%sample_count, 4, 'render sample count 4')
+    call check_int(hist%counts(1), 2, 'render first bin count 2')
+    call check_int(hist%counts(2), 2, 'render second bin count 2')
+    call check_int(sum(hist%counts), 4, 'render counts sum 4')
+
+    call compute_histogram([0.0_real64, 10.0_real64], 5, hist)
+    call check_int(hist%bin_count, 5, 'render bins 5')
+    call check_int(sum(hist%counts), 2, 'render min max counts sum 2')
+    call check_int(hist%counts(1), 1, 'render min assigned to first bin')
+    call check_int(hist%counts(5), 1, 'render max assigned to last bin')
+    call check_int(hist%counts(3), 0, 'render middle bin empty')
+
+    call compute_histogram([-10.0_real64, -5.0_real64, 0.0_real64, &
+                            5.0_real64, 10.0_real64], 2, hist)
+    call check_int(hist%counts(1), 2, 'render negative first bin count')
+    call check_int(hist%counts(2), 3, 'render negative second bin count')
+    call check_int(sum(hist%counts), 5, 'render negative counts sum 5')
+
+    call compute_histogram([3.0_real64, 3.0_real64, 3.0_real64], 10, hist)
+    call check_true(hist%all_equal, 'render all-equal flagged')
+    call check_int(hist%bin_count, 1, 'render all-equal one bin')
+    call check_int(hist%counts(1), 3, 'render all-equal count 3')
+    call check_close(hist%lows(1), 3.0_real64, 1.0e-12_real64, &
+                     'render all-equal low')
+    call check_close(hist%highs(1), 3.0_real64, 1.0e-12_real64, &
+                     'render all-equal high')
+
+    call compute_histogram([-1.0_real64, 0.0_real64, 1.0_real64], 1, hist)
+    call check_int(hist%bin_count, 1, 'render bins 1')
+    call check_int(hist%counts(1), 3, 'render bins 1 count 3')
+
+    call compute_histogram([1.0_real64, 2.0_real64, 3.0_real64], 100, hist)
+    call check_int(hist%bin_count, 100, 'render bins 100')
+    call check_int(sum(hist%counts), 3, 'render bins 100 counts sum 3')
+
+    call compute_histogram([0.0_real64, 1.0_real64, 2.0_real64, 3.0_real64], &
+                           2, hist)
+    text = render_terminal_histogram(1, hist)
+    call check_true(index(text, 'Histogram for Command 1') > 0, &
+                    'terminal histogram command label')
+    call check_true(index(text, 'bins=2') > 0, 'terminal histogram bins label')
+    call check_true(index(text, 'samples=4') > 0, &
+                    'terminal histogram samples label')
+    call check_true(index(text, 'count=2 |') > 0, &
+                    'terminal histogram bin count')
+    call check_true(all_ascii(text), 'terminal histogram is ASCII only')
+    call check_text(render_terminal_histogram(1, hist), text, &
+                    'terminal histogram deterministic')
+
+    call compute_histogram([0.0_real64, 10.0_real64], 5, hist)
+    text = render_terminal_histogram(2, hist)
+    call check_true(index(text, 'count=0 |') > 0, &
+                    'terminal histogram empty bin count zero')
+    call check_true(index(text, 'bin 5 ') > 0, &
+                    'terminal histogram prints last bin')
+
+    call check_text(xml_escape('a & b < c > d " e '' f'), &
+         'a &amp; b &lt; c &gt; d &quot; e &apos; f', 'xml escape five chars')
+    call check_text(xml_escape(''), '', 'xml escape empty')
+
+    items(1)%command = 'a & <b> "c" ''d'''
+    call compute_histogram([0.0_real64, 1.0_real64, 2.0_real64, 3.0_real64], &
+                           2, items(1)%hist)
+    items(2)%command = 'plain'
+    call compute_histogram([5.0_real64, 5.0_real64, 5.0_real64], 2, &
+                           items(2)%hist)
+    svg = render_svg_histogram('time & <metric>', items)
+    call check_true(index(svg, '<?xml version="1.0" encoding="UTF-8"?>') == 1, &
+                    'svg xml declaration')
+    call check_true(index(svg, '<svg xmlns="http://www.w3.org/2000/svg"') > 0, &
+                    'svg namespace')
+    call check_true(index(svg, 'viewBox="0 0 ') > 0, 'svg viewBox')
+    call check_true(index(svg, '<title>') > 0, 'svg title')
+    call check_true(index(svg, &
+         'a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;') > 0, &
+         'svg escaped command')
+    call check_true(index(svg, 'time &amp; &lt;metric&gt;') > 0, &
+                    'svg escaped metric')
+    call check_int(count_substring(svg, '<g>'), 2, 'svg two command panels')
+    call check_int(count_substring(svg, '<line '), 2, 'svg two axis lines')
+    call check_int(count_substring(svg, 'fill="#4c72b0"'), 3, &
+                   'svg bar count equals bin count')
+    call check_int(count_substring(svg, 'count='), 3, 'svg bin labels')
+    call check_true(index(svg, '<script') == 0, 'svg no script')
+    call check_true(index(svg, 'xlink') == 0, 'svg no xlink')
+    call check_true(index(svg, '<image') == 0, 'svg no image')
+    call check_true(index(svg, '@import') == 0, 'svg no css import')
+    call check_true(index(svg, 'url(') == 0, 'svg no css url')
+    call check_true(index(svg, 'font-family') == 0, 'svg no font reference')
+    call check_true(svg(len(svg):len(svg)) == achar(10), &
+                    'svg ends with newline')
+    call check_text(render_svg_histogram('time & <metric>', items), svg, &
+                    'svg deterministic')
+
+    total = 0
+    do i = 1, size(items(1)%hist%counts)
+       total = total + items(1)%hist%counts(i)
+    end do
+    call check_int(total, 4, 'svg fixture counts sum')
+  end subroutine test_render
+
+  pure logical function all_ascii(text)
+    character(len=*), intent(in) :: text
+    integer :: i, code
+
+    all_ascii = .true.
+    do i = 1, len(text)
+       code = ichar(text(i:i))
+       if (code == 10) cycle
+       if (code < 32 .or. code > 126) then
+          all_ascii = .false.
+          return
+       end if
+    end do
+  end function all_ascii
+
+  pure function count_substring(text, needle) result(count)
+    character(len=*), intent(in) :: text, needle
+    integer :: count, start, pos
+
+    count = 0
+    if (len(needle) == 0) return
+    pos = 1
+    do
+       start = index(text(pos:), needle)
+       if (start == 0) exit
+       count = count + 1
+       pos = pos + start + len(needle) - 1
+    end do
+  end function count_substring
 
   function hyperfine_fixture() result(text)
     character(len=:), allocatable :: text

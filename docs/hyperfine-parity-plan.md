@@ -7070,3 +7070,52 @@ property, and install path. Deferred phase 5 work remains SVG and HTML plots,
 terminal histograms, whisker/progression/parametrized plots, the gnuplot-over-CSV
 fallback decision, and F7 Unicode width parity; F7 and `docs/FINDINGS.md` are
 unchanged.
+
+## Increment 11 record: hyperfart-plot terminal and SVG histograms
+
+This increment runs on branch `increment-11-plot-histogram` from `main` at
+`dd052052a9dc7e62269deed8d07afc7e977839e5`. Changed files: new
+`src/plot_render.f90`, `src/hyperfart_plot.f90` (new options and SVG output),
+`test/test_plot.f90` (binning, terminal, XML escaping, and SVG unit tests),
+`test/test_hyperfart_plot.py` (histogram and SVG integration tests), `Makefile`
+(`plot_render.o` rules and links for the plot binary and `test_plot`),
+`README.md`, `docs/usage.md`, `docs/hyperfine-parity-plan.md`, and
+`docs/measurement.md`. No existing hyperfart `src/` file, `src/plot_json.f90`,
+`src/plot_stats.f90`, `bench/` artifact, `doc/` file, `.github/` file,
+`STATE.md`, `docs/FINDINGS.md`, `docs/output.md`, `docs/compatibility.md`,
+`test/differential_hyperfine.py`, or existing test file other than the extended
+plot tests changed. `LIB_SRCS`, `APP_OBJS`, the hyperfart link line, `install`,
+and existing test commands are unchanged. `bin/hyperfart` remains 394,320 bytes
+sha256 `ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`;
+bench/scoreboard-linux-x86_64.json remains sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`;
+bench/accuracy-linux-x86_64.json remains sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`;
+bench/differential-linux-x86_64.json remains sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`; and
+bench/performance-profile-debug-report-linux-x86_64.json remains sha256
+`6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`.
+
+`bin/hyperfart-plot` is 89,240 bytes sha256
+`cdea418442fa79b5872ad3bf57a17c8e0e3ad931aa0f9dd2141045a37be8e339`. It adds
+deterministic histogram binning for 1..100 bins (default 10), ASCII-only
+terminal histograms with 40-character maximum bars, and a self-contained SVG
+histogram with escaped command and metric text. It uses only the Fortran runtime
+and libc and runs under `env -i PATH=/nonexistent`. Default summary output and
+existing exit behavior are unchanged when no new option is given. Deferred
+phase 5 work remains whisker, progression, parametrized, and
+benchmark-comparison plots, HTML output, any gnuplot-over-CSV fallback
+decision, and F7 Unicode width parity; no gnuplot fallback is introduced. F7 and
+`docs/FINDINGS.md` are unchanged.
+
+Local gates after the documentation update: `make clean && make build && make
+test` exited 0 in 68.92 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: leak audit (11 cases)` with no skip
+line, the PTY progress markers, the 318-probe differential marker (231 match,
+83 diverge, 4 unavailable, 0 nondeterministic), `passed: install target checks`
+with six installed files, `passed: plot json, statistics, welch, and render
+tests`, and `passed: hyperfart-plot cli tests`. `test/test_install.sh
+./bin/hyperfart`, `python3 test/verify_documentation.py ./bin/hyperfart`,
+`python3 test/test_probe_definitions.py`, and `git diff --check` exited 0.
+Expected CI time change is about +1-2 s from the 110-129 s baseline because the
+new plot source and tests are small and no workflow or job file changed.
