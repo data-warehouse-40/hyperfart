@@ -38,6 +38,30 @@ module export_mod
        metric_branch_misses, metric_cache_misses, metric_cache_references, &
        metric_cpu_cycles, metric_instructions, metric_memory_peak_resident, &
        metric_cpu, metric_system, metric_user, metric_wall_clock]
+  integer, parameter :: int128 = selected_int_kind(38)
+  integer(int128), parameter :: pow2_52 = 4503599627370496_int128
+  integer(int128), parameter :: two53_minus_1 = 9007199254740991_int128
+  integer(int128), parameter :: pow5_table(0:34) = [ &
+      1_int128, 5_int128, 25_int128, 125_int128, 625_int128, &
+      3125_int128, 15625_int128, 78125_int128, 390625_int128, &
+      1953125_int128, 9765625_int128, 48828125_int128, &
+      244140625_int128, 1220703125_int128, 6103515625_int128, &
+      30517578125_int128, 152587890625_int128, 762939453125_int128, &
+      3814697265625_int128, 19073486328125_int128, 95367431640625_int128, &
+      476837158203125_int128, 2384185791015625_int128, &
+      11920928955078125_int128, 59604644775390625_int128, &
+      298023223876953125_int128, 1490116119384765625_int128, &
+      7450580596923828125_int128, 37252902984619140625_int128, &
+      186264514923095703125_int128, 931322574615478515625_int128, &
+      4656612873077392578125_int128, 23283064365386962890625_int128, &
+      116415321826934814453125_int128, 582076609134674072265625_int128]
+  integer(int128), parameter :: pow10_table(0:17) = [ &
+      1_int128, 10_int128, 100_int128, 1000_int128, 10000_int128, &
+      100000_int128, 1000000_int128, 10000000_int128, 100000000_int128, &
+      1000000000_int128, 10000000000_int128, 100000000000_int128, &
+      1000000000000_int128, 10000000000000_int128, 100000000000000_int128, &
+      1000000000000000_int128, 10000000000000000_int128, &
+      100000000000000000_int128]
   character(len=11), parameter :: precision_formats(17) = [character(len=11) :: &
        '(ES40.0E3)', '(ES40.1E3)', '(ES40.2E3)', '(ES40.3E3)', &
        '(ES40.4E3)', '(ES40.5E3)', '(ES40.6E3)', '(ES40.7E3)', &
@@ -200,6 +224,329 @@ contains
     equal = transfer(a, 0_int64) == transfer(b, 0_int64)
   end function same_real
 
+  pure function mul_i128_checked(a, b) result(v)
+    integer(int128), intent(in) :: a, b
+    integer(int128) :: v
+
+    v = -1_int128
+    if (a < 0_int128 .or. b < 0_int128) return
+    if (a == 0_int128 .or. b == 0_int128) then
+       v = 0_int128
+       return
+    end if
+    if (a > huge(0_int128) / b) return
+    v = a * b
+  end function mul_i128_checked
+
+  pure function shift_i128_checked(a, n) result(v)
+    integer(int128), intent(in) :: a
+    integer, intent(in) :: n
+    integer(int128) :: v
+
+    v = -1_int128
+    if (n < 0 .or. a < 0_int128) return
+    if (n == 0 .or. a == 0_int128) then
+       v = a
+       return
+    end if
+    if (n > 126) return
+    if (a > ishft(huge(0_int128), -n)) return
+    v = ishft(a, n)
+  end function shift_i128_checked
+
+  pure function pow5_i128(n) result(v)
+    integer, intent(in) :: n
+    integer(int128) :: v
+
+    if (n < 0 .or. n > 34) then
+       v = -1_int128
+    else
+       v = pow5_table(n)
+    end if
+  end function pow5_i128
+
+  pure function cmp_decimal_dyadic(d, q, m, e) result(cmp)
+    ! Compare d * 10**q with m * 2**e for positive d, m. 2 means invalid.
+    integer(int128), intent(in) :: d, m
+    integer, intent(in) :: q, e
+    integer :: cmp, r
+    integer(int128) :: lhs, rhs, v
+
+    cmp = 2
+    if (d <= 0_int128 .or. m <= 0_int128) return
+    if (q >= 0) then
+       v = pow5_i128(q)
+       if (v < 0_int128) return
+       v = mul_i128_checked(d, v)
+       if (v < 0_int128) return
+       if (q >= e) then
+          lhs = shift_i128_checked(v, q - e)
+          rhs = m
+       else
+          lhs = v
+          rhs = shift_i128_checked(m, e - q)
+       end if
+    else
+       r = -q
+       v = pow5_i128(r)
+       if (v < 0_int128) return
+       v = mul_i128_checked(m, v)
+       if (v < 0_int128) return
+       if (e + r >= 0) then
+          lhs = d
+          rhs = shift_i128_checked(v, e + r)
+       else
+          lhs = shift_i128_checked(d, -(e + r))
+          rhs = v
+       end if
+    end if
+    if (lhs < 0_int128 .or. rhs < 0_int128) return
+    if (lhs < rhs) then
+       cmp = -1
+    else if (lhs > rhs) then
+       cmp = 1
+    else
+       cmp = 0
+    end if
+  end function cmp_decimal_dyadic
+
+  pure subroutine precision_candidate(m, e, k, p, d, q, ok)
+    integer(int128), intent(in) :: m
+    integer, intent(in) :: e, k, p
+    integer(int128), intent(out) :: d
+    integer, intent(out) :: q
+    logical, intent(out) :: ok
+    integer :: r
+    integer(int128) :: num, den, rem, twice, p5
+
+    d = 0_int128
+    q = k - p + 1
+    ok = .true.
+    if (p < 1 .or. p > 17) then
+       ok = .false.
+       return
+    end if
+    if (q >= 0) then
+       num = m
+       den = pow5_i128(q)
+       if (den < 0_int128) then
+          ok = .false.
+          return
+       end if
+       if (e - q >= 0) then
+          num = shift_i128_checked(num, e - q)
+       else
+          den = shift_i128_checked(den, q - e)
+       end if
+    else
+       r = -q
+       p5 = pow5_i128(r)
+       if (p5 < 0_int128) then
+          ok = .false.
+          return
+       end if
+       num = mul_i128_checked(m, p5)
+       if (num < 0_int128) then
+          ok = .false.
+          return
+       end if
+       if (e + r >= 0) then
+          num = shift_i128_checked(num, e + r)
+          den = 1_int128
+       else
+          den = shift_i128_checked(1_int128, -(e + r))
+       end if
+    end if
+    if (num < 0_int128 .or. den <= 0_int128) then
+       ok = .false.
+       return
+    end if
+    d = num / den
+    rem = num - d * den
+    if (den > ishft(huge(0_int128), -1)) then
+       ok = .false.
+       return
+    end if
+    twice = rem + rem
+    if (twice > den .or. (twice == den .and. mod(d, 2_int128) /= 0_int128)) then
+       d = d + 1_int128
+    end if
+    if (d == pow10_table(p)) then
+       d = pow10_table(p - 1)
+       q = q + 1
+    end if
+    if (d < pow10_table(p - 1) .or. d >= pow10_table(p)) then
+       ok = .false.
+       return
+    end if
+  end subroutine precision_candidate
+
+  pure subroutine precision_roundtrips(m, e, k, p, d, q, ok, roundtrips)
+    integer(int128), intent(in) :: m
+    integer, intent(in) :: e, k, p
+    integer(int128), intent(out) :: d
+    integer, intent(out) :: q
+    logical, intent(out) :: ok, roundtrips
+    logical :: even_sig
+    integer(int128) :: lnum, unum
+    integer :: lexp, uexp, cmpl, cmpu
+
+    roundtrips = .false.
+    d = 0_int128
+    q = 0
+    call precision_candidate(m, e, k, p, d, q, ok)
+    if (.not. ok) return
+    if (m == pow2_52) then
+       lnum = 2_int128 * m + two53_minus_1
+       lexp = e - 2
+       unum = 2_int128 * m + 1_int128
+       uexp = e - 1
+    else
+       lnum = 2_int128 * m - 1_int128
+       lexp = e - 1
+       unum = 2_int128 * m + 1_int128
+       uexp = e - 1
+    end if
+    even_sig = mod(m, 2_int128) == 0_int128
+    cmpl = cmp_decimal_dyadic(d, q, lnum, lexp)
+    if (cmpl == 2) then
+       ok = .false.
+       return
+    end if
+    cmpu = cmp_decimal_dyadic(d, q, unum, uexp)
+    if (cmpu == 2) then
+       ok = .false.
+       return
+    end if
+    roundtrips = cmpl > 0 .and. cmpu < 0
+    if (even_sig) then
+       roundtrips = roundtrips .or. cmpl == 0 .or. cmpu == 0
+    end if
+  end subroutine precision_roundtrips
+
+  pure subroutine try_fast_decimal(magnitude, digits, dlen, exp10, found)
+    real(real64), intent(in) :: magnitude
+    character(len=32), intent(out) :: digits
+    integer, intent(out) :: dlen, exp10
+    logical, intent(out) :: found
+    integer(int64) :: bits, frac_bits
+    integer(int128) :: m, selected_d, tmp, d
+    integer :: exp_bits, e, k, p, q, selected_p, selected_q
+    integer :: low, high, mid, false_mask, cmpv
+    logical :: ok, hit, found_mid
+
+    found = .false.
+    digits = ''
+    dlen = 0
+    exp10 = 0
+    bits = transfer(magnitude, 0_int64)
+    exp_bits = int(ibits(bits, 52, 11))
+    frac_bits = ibits(bits, 0, 52)
+    if (exp_bits <= 1 .or. exp_bits >= 2046) return
+    m = int(frac_bits, int128) + pow2_52
+    if (m <= 0_int128) return
+    e = exp_bits - 1075
+    k = int(floor(real(e + 52, real64) * 0.3010299956639812_real64))
+    do
+       cmpv = cmp_decimal_dyadic(1_int128, k, m, e)
+       if (cmpv == 2) return
+       if (cmpv > 0) then
+          k = k - 1
+          cycle
+       end if
+       cmpv = cmp_decimal_dyadic(1_int128, k + 1, m, e)
+       if (cmpv == 2) return
+       if (cmpv <= 0) then
+          k = k + 1
+          cycle
+       end if
+       exit
+    end do
+    if (k < -15 .or. k > 15) return
+
+    false_mask = 0
+    selected_p = 17
+    selected_q = 0
+    selected_d = 0_int128
+    call precision_roundtrips(m, e, k, 1, d, q, ok, hit)
+    if (.not. ok) return
+    if (hit) then
+       selected_p = 1
+       selected_q = q
+       selected_d = d
+       found = .true.
+    else
+       false_mask = 1
+       low = 2
+       high = 15
+       found_mid = .false.
+       do while (low <= high)
+          mid = (low + high) / 2
+          call precision_roundtrips(m, e, k, mid, d, q, ok, hit)
+          if (.not. ok) return
+          if (hit) then
+             selected_p = mid
+             selected_q = q
+             selected_d = d
+             found_mid = .true.
+             high = mid - 1
+          else
+             false_mask = ior(false_mask, ishft(1, mid - 1))
+             low = mid + 1
+          end if
+       end do
+       if (.not. found_mid) then
+          call precision_roundtrips(m, e, k, 16, d, q, ok, hit)
+          if (.not. ok) return
+          if (hit) then
+             selected_p = 16
+             selected_q = q
+             selected_d = d
+          else
+             call precision_roundtrips(m, e, k, 17, d, q, ok, hit)
+             if (.not. ok .or. .not. hit) return
+             selected_p = 17
+             selected_q = q
+             selected_d = d
+          end if
+          found = .true.
+       else
+          found = .true.
+       end if
+       if (found .and. selected_p > 2 .and. selected_p <= 15) then
+          if (.not. btest(false_mask, selected_p - 2)) then
+             call precision_roundtrips(m, e, k, selected_p - 1, d, q, ok, hit)
+             if (.not. ok) return
+             if (hit) then
+                found = .false.
+                do p = 1, 17
+                   call precision_roundtrips(m, e, k, p, d, q, ok, hit)
+                   if (.not. ok) return
+                   if (hit) then
+                      selected_p = p
+                      selected_q = q
+                      selected_d = d
+                      found = .true.
+                      exit
+                   end if
+                end do
+                if (.not. found) return
+             end if
+          end if
+       end if
+    end if
+    if (.not. found) return
+
+    tmp = selected_d
+    dlen = selected_p
+    do p = dlen, 1, -1
+       digits(p:p) = achar(48 + int(mod(tmp, 10_int128)))
+       tmp = tmp / 10_int128
+    end do
+    exp10 = selected_q + selected_p - 1
+    found = .true.
+  end subroutine try_fast_decimal
+
   pure subroutine probe_decimal_precision(magnitude, precision, buffer, first, last, ok)
     real(real64), intent(in) :: magnitude
     integer, intent(in) :: precision
@@ -333,19 +680,117 @@ contains
     text = format_shortest_decimal(value, .false.)
   end function format_display_number
 
+  pure function build_shortest_text(digits_in, dlen_in, exp10, negative, json_style) result(text)
+    character(len=*), intent(in) :: digits_in
+    integer, intent(in) :: dlen_in, exp10
+    logical, intent(in) :: negative, json_style
+    character(len=:), allocatable :: text
+    character(len=32) :: digits
+    character(len=400) :: out
+    character(len=:), allocatable :: exp_text
+    integer :: i, k, dlen, pos, frac_start, frac_len, lead_zeros
+
+    digits = digits_in
+    dlen = dlen_in
+    do while (dlen > 1)
+       if (digits(dlen:dlen) /= '0') exit
+       dlen = dlen - 1
+    end do
+
+    pos = 1
+    if (negative) then
+       out(pos:pos) = '-'
+       pos = pos + 1
+    end if
+    if (json_style .and. (exp10 < -5 .or. exp10 >= 16)) then
+       out(pos:pos) = digits(1:1)
+       pos = pos + 1
+       if (dlen > 1) then
+          out(pos:pos) = '.'
+          pos = pos + 1
+          out(pos:pos + dlen - 2) = digits(2:dlen)
+          pos = pos + dlen - 1
+       end if
+       if (exp10 >= 0) then
+          out(pos:pos + 1) = 'e+'
+          exp_text = integer_to_text(exp10)
+       else
+          out(pos:pos + 1) = 'e-'
+          exp_text = integer_to_text(-exp10)
+       end if
+       pos = pos + 2
+       k = len(exp_text)
+       out(pos:pos + k - 1) = exp_text
+       pos = pos + k
+       text = out(1:pos - 1)
+       return
+    end if
+
+    frac_start = 0
+    frac_len = 0
+    lead_zeros = 0
+    if (exp10 >= 0) then
+       if (exp10 + 1 >= dlen) then
+          out(pos:pos + dlen - 1) = digits(1:dlen)
+          pos = pos + dlen
+          do i = 1, exp10 + 1 - dlen
+             out(pos:pos) = '0'
+             pos = pos + 1
+          end do
+       else
+          k = exp10 + 1
+          out(pos:pos + k - 1) = digits(1:k)
+          pos = pos + k
+          frac_start = k + 1
+          frac_len = dlen - k
+       end if
+    else
+       out(pos:pos) = '0'
+       pos = pos + 1
+       frac_start = 1
+       frac_len = dlen
+       lead_zeros = -exp10 - 1
+    end if
+    if (json_style) then
+       out(pos:pos) = '.'
+       pos = pos + 1
+       do i = 1, lead_zeros
+          out(pos:pos) = '0'
+          pos = pos + 1
+       end do
+       if (frac_len > 0) then
+          out(pos:pos + frac_len - 1) = digits(frac_start:frac_start + frac_len - 1)
+          pos = pos + frac_len
+       else
+          out(pos:pos) = '0'
+          pos = pos + 1
+       end if
+    else if (frac_len > 0 .or. lead_zeros > 0) then
+       out(pos:pos) = '.'
+       pos = pos + 1
+       do i = 1, lead_zeros
+          out(pos:pos) = '0'
+          pos = pos + 1
+       end do
+       if (frac_len > 0) then
+          out(pos:pos + frac_len - 1) = digits(frac_start:frac_start + frac_len - 1)
+          pos = pos + frac_len
+       end if
+    end if
+    text = out(1:pos - 1)
+  end function build_shortest_text
+
   pure function format_shortest_decimal(value, json_style) result(text)
     real(real64), intent(in) :: value
     logical, intent(in) :: json_style
     character(len=:), allocatable :: text
     character(len=64) :: buffer, selected_buffer, trimmed
     character(len=32) :: digits
-    character(len=400) :: out
-    character(len=:), allocatable :: exp_text
     character(len=1) :: exp_sign
     real(real64) :: magnitude
     integer :: low, high, mid, selected, first, last, best_first, best_last
-    integer :: epos, i, exp10, digit, j, dlen, pos, k, slen
-    integer :: frac_start, frac_len, lead_zeros, false_mask
+    integer :: epos, i, exp10, digit, j, dlen, k, slen
+    integer :: false_mask
     logical :: negative, ok, found, fallback
 
     if (is_zero(value)) then
@@ -383,6 +828,14 @@ contains
        else
           text = ''
        end if
+       return
+    end if
+
+    dlen = 0
+    exp10 = 0
+    call try_fast_decimal(magnitude, digits, dlen, exp10, found)
+    if (found) then
+       text = build_shortest_text(digits(1:dlen), dlen, exp10, negative, json_style)
        return
     end if
 
@@ -509,92 +962,7 @@ contains
     end do
     if (exp_sign == '-') exp10 = -exp10
 
-    do while (dlen > 1)
-       if (digits(dlen:dlen) /= '0') exit
-       dlen = dlen - 1
-    end do
-
-    pos = 1
-    if (negative) then
-       out(pos:pos) = '-'
-       pos = pos + 1
-    end if
-    if (json_style .and. (exp10 < -5 .or. exp10 >= 16)) then
-       out(pos:pos) = digits(1:1)
-       pos = pos + 1
-       if (dlen > 1) then
-          out(pos:pos) = '.'
-          pos = pos + 1
-          out(pos:pos + dlen - 2) = digits(2:dlen)
-          pos = pos + dlen - 1
-       end if
-       if (exp10 >= 0) then
-          out(pos:pos + 1) = 'e+'
-          exp_text = integer_to_text(exp10)
-       else
-          out(pos:pos + 1) = 'e-'
-          exp_text = integer_to_text(-exp10)
-       end if
-       pos = pos + 2
-       k = len(exp_text)
-       out(pos:pos + k - 1) = exp_text
-       pos = pos + k
-       text = out(1:pos - 1)
-       return
-    end if
-
-    frac_start = 0
-    frac_len = 0
-    lead_zeros = 0
-    if (exp10 >= 0) then
-       if (exp10 + 1 >= dlen) then
-          out(pos:pos + dlen - 1) = digits(1:dlen)
-          pos = pos + dlen
-          do i = 1, exp10 + 1 - dlen
-             out(pos:pos) = '0'
-             pos = pos + 1
-          end do
-       else
-          k = exp10 + 1
-          out(pos:pos + k - 1) = digits(1:k)
-          pos = pos + k
-          frac_start = k + 1
-          frac_len = dlen - k
-       end if
-    else
-       out(pos:pos) = '0'
-       pos = pos + 1
-       frac_start = 1
-       frac_len = dlen
-       lead_zeros = -exp10 - 1
-    end if
-    if (json_style) then
-       out(pos:pos) = '.'
-       pos = pos + 1
-       do i = 1, lead_zeros
-          out(pos:pos) = '0'
-          pos = pos + 1
-       end do
-       if (frac_len > 0) then
-          out(pos:pos + frac_len - 1) = digits(frac_start:frac_start + frac_len - 1)
-          pos = pos + frac_len
-       else
-          out(pos:pos) = '0'
-          pos = pos + 1
-       end if
-    else if (frac_len > 0 .or. lead_zeros > 0) then
-       out(pos:pos) = '.'
-       pos = pos + 1
-       do i = 1, lead_zeros
-          out(pos:pos) = '0'
-          pos = pos + 1
-       end do
-       if (frac_len > 0) then
-          out(pos:pos + frac_len - 1) = digits(frac_start:frac_start + frac_len - 1)
-          pos = pos + frac_len
-       end if
-    end if
-    text = out(1:pos - 1)
+    text = build_shortest_text(digits(1:dlen), dlen, exp10, negative, json_style)
   end function format_shortest_decimal
 
   pure function floor_div_i64(a, b) result(q)

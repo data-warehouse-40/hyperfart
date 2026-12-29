@@ -6017,18 +6017,19 @@ and the macOS CI job's zero-step cancellations and timing failures observed on
 PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
 matrix and run the differential probes. F4 (permission-denied hardware-counter
 collection), F5 (Windows `cmd.exe` handling and progress spinner/console
-behavior), F7 (progress display-width exception), F10 (`STATE.md`
-Decisions and Open-findings ledger reconciliation), and F12 (JSON export
-parent instruction and wall gap) are open. F1, F2, F6, F8, F9, and F11 are
-closed with recorded evidence.
+behavior), F7 (progress display-width exception), and F10 (`STATE.md`
+Decisions and Open-findings ledger reconciliation) are open. F1, F2, F6, F8,
+F9, F11, and F12 are closed with recorded evidence; F12 closed with the
+increment 3b decimal formatting redesign and refreshed scoreboard artifact
+(sha256 `416f03d9c5f7b59491ce13eb7008d176a98d73d4630999db5dea256b4fac0edf`).
 
 `STATE.md` merged increments table records PR #37 through PR #42 through merge
 `bd1a9a5e412e782607fce55dc9eb96e994c437c2` and ledger commit
 `9fb4e8996e65bf5271514e9968ad5af9fd65a90d`. It still records `Decisions: None`
 and `Open findings: None`. The pending ledger entries are the settled decisions
 and explicit compatibility exceptions recorded in this plan, the deferred
-finding F3 with its restore condition, the open findings F4, F5, F7, F10, and
-F12, and the closed findings F1, F2, F6, F8, F9, and F11 with their recorded
+finding F3 with its restore condition, the open findings F4, F5, F7, and F10,
+and the closed findings F1, F2, F6, F8, F9, F11, and F12 with their recorded
 evidence. `STATE.md` is not edited by this documentation
 update, and F10 tracks this gap.
 
@@ -6358,3 +6359,126 @@ decision or charter. Expected CI time change is 0 s because no Makefile, test,
 or workflow file changed. Temporary debug builds, counterfactual sources, old
 source build, parity outputs, differential reports, and scoreboard captures
 were removed after measurement.
+
+## Increment record: increment 3b decimal formatting redesign
+
+This increment runs on branch `increment-3b-decimal-format` from `main` at
+`b2117d1fd8feb445c873c9ca7c090ddf85db0bf3`. Commits are diagnosis `419d443`
+(`docs/measurement.md` only, no `src/` change) and production source
+`0ee7b36` (`src/export.f90`). The documentation and artifact commit changes
+`docs/measurement.md`, `docs/hyperfine-parity-plan.md`, `docs/FINDINGS.md`,
+`bench/scoreboard-linux-x86_64.py` (expected candidate sha256 and size
+constants only; `WORKLOADS` remains ten), and the refreshed
+`bench/scoreboard-linux-x86_64.json`. `STATE.md` (sha256
+`55db64bb91fe49a9ffdbde47c44abcbaa0e09aced53bb2d8925260373114d4ca`),
+`bench/differential-linux-x86_64.json` (sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`),
+`bench/accuracy-linux-x86_64.json` (sha256
+`d39f6aeb108d7d1b2b8597d1d3e080a5f94670546629cad8032565cd7db79d09`),
+`bench/baseline-final-tree-linux-x86_64.json` (sha256
+`3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`),
+`bench/performance-profile-report-startup-linux-x86_64.json`, all historical
+`bench/` artifacts, `Makefile`, `.github/`, tests, and the reference pin are
+unchanged.
+
+The diagnosis used a `-g -Os` no-strip debug build (685,424 bytes, sha256
+`39cd5689d5c151c22df5907322b2e582b3a9b708512de61ccacf56faf53f3d54`) and
+callgrind on the exact scoreboard `export_json` workload, with comparison runs
+for `export_csv` and no export. The detailed run recorded 1,658,630 total
+parent instructions on `export_json`, 1,120,164 on `export_csv`, and 494,513
+with no export. On `export_json`, `format_number` was 1,022,845 inclusive Ir
+(61.67%) over 15 calls, `format_shortest_decimal` 1,021,012 (61.56%, self
+8,701), and `probe_decimal_precision` 1,009,800 (60.88%, self 72,506) over 79
+probes; the probe write path was 549,468 Ir including self (54.41%), the read
+path 340,910 Ir (33.76%), and the blank scans 116,736 Ir (11.56%). On
+`export_csv`, `format_display_number` was 604,513 inclusive Ir (53.97%) over 8
+calls and `probe_decimal_precision` 596,677 (53.27%) over 44 probes. A
+temporary pure-Fortran prototype under `/tmp/hf-3b-proto-src` used checked
+`int128` rounding and exact binary64 rounding-interval checks to select the
+same shortest precision in the same search order for guarded decimal exponents
+in `[-15, 15]`, with the unchanged probe path as fallback outside the guard,
+overflow, or the precision-16/17 boundary. Three alternating baseline/prototype
+callgrind pairs recorded `export_json` 1,657,644.3 ± 147,412.6 to 731,405.7 ±
+4,749.7 Ir (-55.88%) with probes 67/79/87 to 0/0/0, and `export_csv`
+1,180,022.7 ± 7,011.5 to 571,160.0 ± 2,991.0 Ir (-51.60%) with probes 48/48/48
+to 0/0/0. The prototype formatted 1,288,025 corpus values (explicit edges
+including negative zero, subnormal, maximum double, notation boundaries,
+`9.6`, `9.999999999999998`, `2^-645`; every power of two exponent with ±200
+ulp neighbours; 200,000 random bit patterns; 200,000 guarded-range samples;
+50,000 decimal-derived values) into 2,576,050 strings with zero mismatches and
+identical sha256 `bd80f8df72d80ab3a498e1d2cac499625ab86bdb3e15b8cfd1b56a89410dc6eb`,
+and matched the baseline on 39 deterministic fixture files including console
+confidence-interval and Cohen's d reports; the sorted fixture manifest is
+sha256 `4a102d1f2c44d28743ab017e9048428fb4839982fe4739cd12600efd8bdcd5d5`.
+Falsifiers were disproportional Ir reduction, failure to cover the measured
+workloads, or any changed formatted string; none fired.
+
+The production change in `src/export.f90` adds the guarded pure-Fortran fast
+path and shared `build_shortest_text`, keeps the existing probe search as the
+fallback, and leaves all formatting policies, emitted bytes, public interfaces,
+confidence intervals, Cohen's d, outliers, console reports, and
+`src/string_builder.f90` unchanged. No new regression test was added because
+existing tests pin the edge cases and output bytes and the corpus comparison
+covers the new fast path; expected CI time change is 0 s. The production debug
+build (694,816 bytes, sha256
+`126a8f904bea30b675770c1fd88cde34f1a8f947e1aa3092f2adbf58ec752ec3`)
+recorded 740,696 Ir on `export_json` with 0 probe calls and 573,172 Ir on
+`export_csv` with 0 probe calls. `make clean && make build && make test` exited
+0 in 66.80 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`,
+`passed: leak audit (11 cases)` with no skip line,
+`ok: pty progress rendering, phases, widths, and visibility`,
+`ok: differential report consistency: 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic)`, `ok: markdown links and anchors: 7 files, 83
+links, 64 anchors`, `ok: option list matches --help: 27 help options, 30
+documented options, 3 documented exceptions`, and `ok: automatic-unit report
+probes use stable sleep workloads`. The production binary is 394,320 bytes
+(+4,128 B), sha256
+`b3fea464ee77f806f8a7325a7a8891cd126c714369167872253f9307d551a72a`.
+Output parity compared the rebuilt baseline binary
+`287e770bff140f6d8b191b4d28c6e5d631fd5ac030ac350e0a6a2bb0e571f0a7` with the
+new binary on seven deterministic debug workloads covering all five formats
+and two console debug reports: all 39 files matched (28 non-JSON and 4 console
+files byte-identical; 7 JSON files equal after replacing only top-level
+`start_time` with `NORMALIZED`), with the same manifest sha256
+`4a102d1f2c44d28743ab017e9048428fb4839982fe4739cd12600efd8bdcd5d5`. The
+production corpus dump matched baseline at 1,288,025 lines and sha256
+`bd80f8df72d80ab3a498e1d2cac499625ab86bdb3e15b8cfd1b56a89410dc6eb` with zero
+mismatches. Two full differential runs into temporary reports exited 0 in
+66.80 s (928,456 bytes, sha256
+`9abe1d656666654c64876f49bcafa6677c9c182636f4cbb279f1e53efab92f68`) and
+66.88 s (932,158 bytes, sha256
+`c1e1157f09ceb1e67e793205e12ac006c1c5e31b76ad776e9652546ff85ae54c`), both
+recording 318 probes (231 match, 83 diverge, 4 unavailable, 0
+nondeterministic) with 0 per-probe status, candidate-effect, numeric-format,
+or repeat-consistency differences and `param_scan_decimal_12_places` still
+`diverge`.
+
+The refreshed scoreboard command `python3 bench/scoreboard-linux-x86_64.py
+--output bench/scoreboard-linux-x86_64.json` exited 0 in 97.34 s (bound
+900 s) with `failures: []`, `aborted: false`,
+`temporary_directory_removed: true`, temporary directory
+`/tmp/hyperfart-scoreboard-hlczds6c` removed, all provenance checks true, and
+ten workloads. The artifact is 2,407,159 bytes, sha256
+`416f03d9c5f7b59491ce13eb7008d176a98d73d4630999db5dea256b4fac0edf`.
+`export_json` candidate parent instructions fell from 1,480,298.0 (SD
+64,398.7) to 671,913.0 (SD 9,498.9), -808,385.0 (-54.61%), against refreshed
+reference 762,012.9 (SD 2,949.8); wall fell from 0.000701318 s (SD 0.000052868)
+to 0.000671768 s (SD 0.000081486), -0.000029550 s (-4.21%), against refreshed
+reference 0.000728367 s (SD 0.000084053); task-clock fell from 0.000618833 s to
+0.000512687 s against refreshed reference 0.000636588 s; GNU-time RSS changed
+from 3,399,270.4 B to 3,182,592.0 B against refreshed reference 3,538,534.4 B.
+`export_csv` candidate parent instructions fell from 1,090,669.1 (SD 32,716.0)
+to 541,506.8 (SD 6,923.7), -549,162.3 (-50.35%), against refreshed reference
+725,190.1 (SD 2,862.2); wall fell from 0.000695580 s (SD 0.000057796) to
+0.000644280 s (SD 0.000079047), -0.000051300 s (-7.38%), against refreshed
+reference 0.000695858 s (SD 0.000042102). The ten-workload scoreboard set was
+unchanged; `--version` and `--help` remain covered by F2's
+`bench/performance-profile-report-startup-linux-x86_64.json`, not the
+scoreboard. F12 is closed in `docs/FINDINGS.md` because candidate `export_json`
+parent instructions and wall are below the refreshed reference under the
+recorded conditions, and the shared `export_csv` gap is also closed. The
+diagnosis, refreshed scoreboard tables, and instrument limits are in
+[Decimal formatting redesign and scoreboard refresh](measurement.md#decimal-formatting-redesign-and-scoreboard-refresh).
+Temporary debug builds, prototype sources, baseline source build, dump
+programs, corpus file, parity outputs, differential reports, and scoreboard
+captures were removed after measurement.
