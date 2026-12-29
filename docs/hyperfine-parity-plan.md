@@ -6210,8 +6210,10 @@ commit `cfd6d1f9a3810296e43c57bc059929729be21c1b`, reviewed commit
 `cbccfc75c892fb5ee6ea9c6f99bd8bcb9bb8a120`, reviewed commit
 `f2500d24849c798a531423cfc6c5e883f4040b52`), and the PR #77 row (merge commit
 `accb5ec3ffe9f16e173a5939487ed367d22344e1`, reviewed commit
-`a873b3c061e8a5f993cf5ebf13e18b387aa27691`; `STATE.md` sha256
-`3bee6391471156d956f0a0e717489655835b42c4254a86a2ea5c6f530d13a0ed`). It
+`a873b3c061e8a5f993cf5ebf13e18b387aa27691`), and the PR #78 row (merge commit
+`bff0369a4a54af6fd4a0fb0e56bd673059e49c91`, reviewed commit
+`33a05c77917398cb3d03a5b01ade911e0886096d`; `STATE.md` sha256
+`8eeb24a1eacc907e8e5e16327b8f4b973d88e6061f1224eaed29c3dc6abace9e`). It
 still records `Decisions: None` and `Open findings: None`. The pending ledger
 entries are the settled decisions and explicit compatibility exceptions
 recorded in this plan, the deferred finding F3 with its restore condition, the
@@ -6219,7 +6221,7 @@ open findings F4 and F10, and the closed findings F1, F2, F5, F6, F7,
 F8, F9, F11, F12, F13, F14, F15, F16, F17, F18, F19, and F20 with their recorded
 evidence. `STATE.md` is not edited by this documentation update, and F10 tracks
 this gap; the merge and ledger state was re-checked by reading `STATE.md`
-read-only in phase 2 claims increment.
+read-only in phase 3 increment 1.
 
 Historical final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json`
 (sha256 `3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`)
@@ -9213,3 +9215,130 @@ change. `STATE.md` remains read-only and records the PR #64 through PR #77 rows
 `a873b3c061e8a5f993cf5ebf13e18b387aa27691`), `Decisions: None`, and `Open
 findings: None`; F10 remains open, F4 remains open, F3 remains deferred, and all
 other findings statuses are unchanged.
+
+## Phase 3 increment 1 record: statistics property tests
+
+This increment ran on branch `phase-3-increment-1-statistics-properties` from
+`main` at `1d7b18d1468054332727040e08b71683ef84814a`. Changed files:
+`test/test_statistics.f90`, `test/test_plot.f90`, `docs/FINDINGS.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No product source,
+Makefile, workflow, other test file, `bench/*.py`, `bench/*.json`, `bin/`,
+`doc/`, or `STATE.md` change occurred; all existing assertions in the two test
+programs are unchanged.
+
+`test/test_statistics.f90` adds `test_statistics_properties` with four helper
+checks using fixed integer(int64) LCG seeds and explicit `mod`; no intrinsic
+random seed, clock, date, environment, file, subprocess, or network call is
+used. The LCG is
+`seed = mod(1103515245_int64 * seed + 12345_int64, 2147483648_int64)`.
+
+- Confidence intervals and `t_critical_95`: 126 seeded samples across seeds
+  `123456789` and `987654321` for n=2..64 check validity, `lower <= mean <=
+  upper`, midpoint equals mean, and width `2 * t_critical_95(n-1) *
+  sample_stddev / sqrt(n)`; width scales by 2.5 under sample scale 2.5 and
+  bounds shift by 3.5 under sample translation 3.5; n=0 and n=1 remain invalid
+  with zero bounds. The df 1..30 table strictly decreases and stays above the
+  normal 95% critical value `1.959963984540054`; the df grid 31, 40, 60, 120,
+  300 strictly decreases and stays above that value; df=300 matches the
+  independent Student-t critical value `1.967903011261107` within `1e-3`; and
+  df=1000000 converges to the normal value within `1e-5`.
+- Cohen's d: 64 seeded pairs with sizes 2..32 check validity, anti-symmetry,
+  translation invariance with shift 4.25, positive scale invariance with
+  factor 2.75, sign agreement with the mean difference, and increased
+  magnitude after a 2.0 separation shift; empty, n<2, and zero pooled-variance
+  cases remain invalid with d=0.
+- Outlier detection: seeded samples of sizes 0..128 for seeds `135791357` and
+  `246802468` plus deterministic ties, zeros, mixed negative/large, all-zero,
+  and constant fixtures check count bounds, zscore lengths, and agreement with
+  an in-test reference insertion sorter, median, MAD with epsilon replacement,
+  and threshold `1.4826 * 10.0`; translation 3.5 and scale 2.25 leave counts,
+  initial flags, and zscores invariant on non-degenerate MAD fixtures; the
+  signed threshold formula, optional precomputed median calls, and bitwise
+  unchanged inputs are checked.
+
+`test/test_plot.f90` adds `test_welch_properties`, `test_beta_properties`, and
+`test_summary_properties` with fixed integer(int64) LCG seeds and no
+environment or clock dependence.
+
+- Welch and Student-t: 128 seeded pairs from seed `777001337` with n1,n2=2..40
+  check validity, `t(A,B) = -t(B,A)`, symmetric df and p, df bounds
+  `min(n1-1,n2-1) <= df <= n1+n2-2`, `0 <= p <= 1`, and common translation
+  (3.25) and positive scaling (2.5) invariance; equal-mean fixtures give t=0
+  and p=1; empty, constant, NaN, and infinite inputs keep documented invalid
+  or zero-p behavior. Student-t grid values t=0.1..5.0 and df=0.5..30 check
+  bounds, symmetry, strict decrease with |t|, non-increase with df at fixed
+  positive |t|, p(0,df)=1, closed forms for df=1 (`1 - (2/pi) atan t`), df=2
+  (`1 - t / sqrt(t^2 + 2)`), and df=4 (`1 - 1.5 s + 0.5 s^3` with
+  `s = t / sqrt(4 + t^2)`), and five additional references computed from a
+  standalone Python incomplete-beta implementation; 64 seeded positive t/df
+  pairs from seed `777001337 + 91` check the same symmetry and monotonicity
+  directions.
+- Incomplete beta: a deterministic grid of seven x values in (0,1) and eight
+  positive (a,b) pairs including half-integers and (25,15) and (100,50) check
+  values in [0,1], the symmetry `I_x(a,b) + I_{1-x}(b,a) = 1` within `1e-9`,
+  and nondecreasing values in x; x<=0 returns 0, x>=1 returns 1, and invalid
+  a/b values return 0.
+- Summary: 32 seeded samples from seed `864200975` with sizes 2..32 check
+  translation (7.5) and positive scale (2.5) invariants for count, ci_valid,
+  outliers, mean, median, stddev, minimum, maximum, and CI bounds.
+
+Measured runtime and gates: before the test edits, `make clean && make build &&
+make test` exited 0 in 74.21 s; after the test edits it exited 0 in 71.28 s
+with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all existing
+markers intact, including `passed: statistics and outliers`, `passed: plot
+json, statistics, welch, and render tests`, `passed: leak audit (11 cases)`,
+PTY progress rendering, install checks, `passed: hyperfart-plot cli tests`,
+`passed: runtime dependency gate (2 binaries, 25 product source files, ...)`,
+`passed: python standard-library import gate (18 files, 202 imports: 195
+stdlib, 7 local)`, the 318-probe differential (`231 match, 83 diverge, 4
+unavailable, 0 nondeterministic`), and documentation verification. Ten-run
+subprocess timing gave test_statistics mean 0.008798 s versus 0.000680 s before
+and test_plot mean 0.001806 s versus 0.001506 s before, an added mean runtime
+of 8.4 ms, below the run-to-run variation of the full suite.
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 with 7 files,
+155 links, 131 anchors; 27 help options, 30 documented options, 3 documented
+exceptions; 27 long options, 17 short options, 8 man sections, 3 completions;
+and 318 probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic).
+`python3 test/test_python_imports.py` exited 0 with `18 files, 202 imports: 195
+stdlib, 7 local`; `python3 test/test_python_imports.py bench` exited 0 with `8
+files, 124 imports: 117 stdlib, 7 local`;
+`python3 test/test_probe_definitions.py` exited 0; and `git diff --check`
+exited 0.
+
+Unchanged hashes remain `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`bin/hyperfart-plot` 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`, the 19
+pre-existing `bench/*.json` files (`sha256sum bench/*.json` excluding
+`bench/baseline-phase-2-current-tree-linux-x86_64.json` piped to `sha256sum`
+`8acfd8e6f9a3977ed1e41b0f0f037dc74f85ab8293c6c0bbeee4f2c3f11d7444`), the
+phase 2 baseline `bench/baseline-phase-2-current-tree-linux-x86_64.json`
+`80be6206...`, scoreboard `264ac8d...`, accuracy `b696c5b5...`, differential
+`a257e75b...`, and `STATE.md` sha256
+`8eeb24a1eacc907e8e5e16327b8f4b973d88e6061f1224eaed29c3dc6abace9e`.
+`git diff --name-only` lists only the five changed files. No probe or
+differential artifact refresh was required because no product behavior or
+source changed.
+
+Read-only F10 pointer: `STATE.md` at `main`
+`1d7b18d1468054332727040e08b71683ef84814a` records the PR #64 through PR #78
+rows (PR #78 merge `bff0369a4a54af6fd4a0fb0e56bd673059e49c91`, reviewed
+`33a05c77917398cb3d03a5b01ade911e0886096d`), `Decisions: None`, and `Open
+findings: None`, with sha256
+`8eeb24a1eacc907e8e5e16327b8f4b973d88e6061f1224eaed29c3dc6abace9e`; re-checked
+read-only in phase 3 increment 1. F10 remains open, F4 remains open, F3 remains
+deferred, and all other finding statuses are unchanged; `STATE.md` is not
+edited.
+
+Deferred to later phase 3 increments: signal handling and exit codes beyond
+the existing child-signal, `--ignore-failure`, and CLI cases; environment and
+locale independence across `LANG`, `LC_ALL`, and `LC_NUMERIC`; additional
+shell-syntax edge cases such as heredocs, backticks, command substitutions, and
+deeper nesting; additional malformed-input and error-diagnostic matrices for
+CLI parameters, exports, plot JSON, invalid bytes or paths, and very large
+inputs; remaining export and console round-trip paths including styles,
+multi-command parameter exports, debug-mode console/export, and error paths;
+and differential reference-defect or quirk decisions and probe changes.
+Expected CI change is about 0-2 s from adding checks to existing test binaries
+with no source or workflow change; recent Ubuntu CI jobs ran 127-149 s against
+the 30-minute timeout.
