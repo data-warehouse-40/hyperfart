@@ -33,6 +33,7 @@ import sys
 import tempfile
 import threading
 import time
+from functools import partial
 from pathlib import Path
 from bench_common import (
     build_effective_environment,
@@ -42,8 +43,12 @@ from bench_common import (
     parse_os_release,
     parse_perf_stderr,
     parse_stripped_state,
+    record_failure_block as record_failure,
     sha256_file,
+    summarize_metrics_shell_cpu as summarize_metrics,
+    summarize_shell_cpu as summarize,
     utc_now,
+    version_record_conditional,
     workload_argv,
 )
 
@@ -197,25 +202,7 @@ def run_command(
         }
 
 
-def version_record(argv: list[str]) -> dict:
-    result = run_command(argv)
-    stdout = result.get("stdout", "")
-    stderr = result.get("stderr", "")
-    combined = (stdout or stderr).strip()
-    lines = combined.splitlines()
-    record = {
-        "command": " ".join(shlex.quote(arg) for arg in argv),
-        "exit_code": result.get("exit_code"),
-        "first_line": lines[0].strip() if lines else None,
-        "full_output": combined,
-    }
-    if stdout:
-        record["stdout"] = stdout.rstrip("\n")
-    if stderr:
-        record["stderr"] = stderr.rstrip("\n")
-    if result.get("error"):
-        record["error"] = result["error"]
-    return record
+version_record = partial(version_record_conditional, run_command)
 
 
 def describe_binary(path: Path) -> dict:
@@ -582,39 +569,6 @@ def instrument_description(args: argparse.Namespace) -> dict:
     }
 
 
-def summarize(values: list[float | None]) -> dict:
-    clean = [float(value) for value in values if value is not None]
-    n = len(clean)
-    result = {
-        "n": n,
-        "mean": statistics.fmean(clean) if n else None,
-        "median": statistics.median(clean) if n else None,
-        "stdev": statistics.stdev(clean) if n >= 2 else None,
-        "stdev_definition": "sample standard deviation, divisor n - 1",
-        "min": min(clean) if n else None,
-        "max": max(clean) if n else None,
-    }
-    if n < 2:
-        result["stdev_note"] = (
-            "null because fewer than 2 numeric samples; sample standard "
-            "deviation requires n - 1 > 0"
-        )
-    return result
-
-
-def summarize_metrics(records: list[dict], metrics: dict[str, str]) -> dict:
-    result = {}
-    for metric, unit in metrics.items():
-        values = [
-            record.get("summary_values", {}).get(metric)
-            for record in records
-        ]
-        summary = summarize(values)
-        summary["unit"] = unit
-        result[metric] = summary
-    return result
-
-
 def paired_comparison(
     candidate: list[float | None],
     reference: list[float | None],
@@ -875,26 +829,6 @@ def parse_perf_result(
     result["cycles"] = cycles
     result["instructions"] = instructions
     return result
-
-
-def record_failure(
-    failures: list[dict],
-    block: str,
-    tool: str,
-    index: int | None,
-    detail: str,
-    invocation: dict | None = None,
-) -> None:
-    failures.append(
-        {
-            "phase": block,
-            "tool": tool,
-            "index": index,
-            "timed_out": invocation.get("timed_out") if invocation else None,
-            "exit_code": invocation.get("exit_code") if invocation else None,
-            "failure_detail": detail,
-        }
-    )
 
 
 def workload_template(tool_label: str, workload: dict) -> dict:

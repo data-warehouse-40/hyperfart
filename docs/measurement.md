@@ -6745,3 +6745,113 @@ names migrated and 26 remaining; F10 remains open, and the `STATE.md` pointer
 in `docs/FINDINGS.md` and the parity plan current findings section records the
 PR #64 and PR #65 rows and sha256
 `730ee021858b137f9cdab00013ded39f5189501ee32824a405e17b92a9c59323`.
+
+## Phase 1 increment 2c record: summarization and version helpers moved to bench_common
+
+This increment ran on branch `phase-1-increment-2c-bench-helpers` from `main`
+at `a086b8bb43c6f30becd4b77ac298995fe5ab7995`. Changed files:
+`bench/bench_common.py`, `bench/accuracy-linux-x86_64.py`,
+`bench/baseline-linux-x86_64.py`, `bench/scoreboard-linux-x86_64.py`,
+`bench/shell-cpu-separation-linux-x86_64.py`,
+`bench/tool-overhead-linux-x86_64.py`, `docs/FINDINGS.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No product source,
+test, workflow, artifact, binary, `STATE.md`, `bench/*.json`, or R2 gate
+change. Four helper names moved to `bench/bench_common.py`: `summarize`,
+`summarize_metrics`, `record_failure`, and `version_record`. Progress is 16 of
+38 helper names migrated and 22 remaining, with 80 duplicate helper
+occurrences left in the seven scripts. An AST scan of top-level functions and
+classes in the seven scripts finds 0 definitions of the 16 migrated names, 22
+remaining helper names with 80 occurrences, and only `main`, `parse_args`, and
+those 22 names repeated across scripts. Each of the five editable scripts
+imports the appropriate `bench_common` bindings; `version_record` is bound to
+the script-local `run_command` with `functools.partial`, preserving the
+`(argv)` call signature in accuracy, scoreboard, shell-cpu, and tool-overhead
+and the `(name, argv)` signature in baseline. `run_command` remains local to
+each script. The unused `statistics` import was removed from baseline and
+scoreboard after their only remaining use left with `summarize`; other script
+imports remain referenced.
+
+Variant preservation: `summarize` keeps four distinct shapes and value-type
+rules (`summarize_accuracy`, `summarize_scoreboard`, `summarize_shell_cpu`, and
+`summarize_baseline`, with baseline and tool-overhead sharing the no-cast
+variant); `summarize_metrics` keeps the direct-record lookup with optional
+extractor for scoreboard and tool-overhead paired with each script's
+`summarize` variant and the nested `summary_values` lookup for shell-cpu;
+`record_failure` keeps accuracy's `case` field, scoreboard's `workload` field,
+the shell-cpu and tool-overhead `block` parameter mapped to `phase`, and
+tool-overhead's `index: int` annotation; `version_record` keeps the four result
+shapes, including accuracy's `command_string` and always-present keys,
+baseline's `(name, argv)` convention, `shlex.quote` joining, stdout-only output,
+and conditional `stderr`/`error`, scoreboard's `shlex.join` and combined output
+with always-present keys, and shell-cpu/tool-overhead combined output with
+conditional `stdout`/`stderr`/`error`.
+
+Equivalence: `bench/*.json`, binary, and `STATE.md` hashes were captured
+before edits; old-versus-new snapshots came from temporary copies of `main` at
+`a086b8bb` under `/tmp`. Exact recursive type and value comparisons matched for
+all five scripts:
+
+- `summarize`: old and new dicts matched on `[]`, `[5]`, `[1, 2, 3]`, and
+  `[None, 1, 2]`, including accuracy's `count`, `variance`,
+  `variance_definition`, `range`, and `variance_note`, scoreboard's `count`,
+  `range`, and `stdev_note`, shell-cpu's `n` and float casting, and
+  baseline/tool-overhead's `n` with int `min`/`max` types preserved.
+- `summarize_metrics`: exact dict matched for scoreboard and tool-overhead on
+  direct records with and without the optional extractor, and for shell-cpu on
+  records with nested `summary_values`; each script retained its own
+  `summarize` shape.
+- `record_failure`: exact appended failure dicts matched for accuracy
+  (`case`), scoreboard (`workload`), shell-cpu and tool-overhead (`block`
+  mapped to `phase`), with `invocation=None` and a dict invocation, including
+  `index` and `failure_detail`.
+- `version_record`: exact dict matched on `["python3", "-c",
+  "print('bench-version')"]`, a stderr-only command, and a missing command
+  path for all five script bindings, including command quoting,
+  `first_line`/`full_output`, conditional `stdout`/`stderr`/`error` keys,
+  baseline's `(name, argv)` compatibility, and accuracy's error entry.
+
+Helper call signatures also matched old versus new for all five scripts.
+`--help` stdout, stderr, and exit 0 matched the `a086b8bb` baseline for all
+seven scripts; for `adopted-build-linux-x86_64.py` the baseline was run with
+its old source against the repository bench `__file__` because its default
+output path is derived from `__file__`. Representative `parse_args` namespaces
+matched for the five editable scripts. R2 scans exited 0: default `passed:
+python standard-library import gate (18 files, 207 imports: 200 stdlib, 7
+local)` and bench `passed: python standard-library import gate (8 files, 129
+imports: 122 stdlib, 7 local)`. The baseline counts were 202 imports (195
+stdlib, 7 local) and 124 imports (117 stdlib, 7 local); the increase is the two
+standard-library imports added to `bench_common.py` and the five `functools`
+imports in the editable scripts, minus the two removed unused `statistics`
+imports. `python3 test/verify_documentation.py ./bin/hyperfart`,
+`python3 test/test_probe_definitions.py`, and `git diff --check` exited 0.
+
+Artifact and ledger hashes are unchanged from the `a086b8bb` baseline: all 19
+`bench/*.json` files, `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`bin/hyperfart-plot` 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`,
+scoreboard `264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`,
+accuracy `b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`,
+differential `a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`,
+performance profile
+`4ddd211375df70476cdf813aeccc1654420afd92ee9212c9baf5842ef64dabfd`, and
+`STATE.md` sha256
+`f8201a0949abc9d1050453fb5fdb0d18dae5eb4884a88c7001177a011eb0bb03`.
+`STATE.md` records the PR #64, PR #65, and PR #66 rows (PR #66 merge
+`26c77e21d9001b1b3ac904e1b14f9a794a07b821`, reviewed
+`94ffe5ab92ab3283056915006e95d0c104f8e13c`), `Decisions: None`, and `Open
+findings: None`. No measurement workload reran.
+
+Gates: baseline `make clean && make build && make test` exited 0 in 71 s; the
+post-edit run exited 0 in 72 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact, including `passed:
+leak audit (11 cases)`, PTY, install, plot, R1, R2, the 318-probe differential
+(`231 match, 83 diverge, 4 unavailable, 0 nondeterministic`), and documentation
+verification. Expected CI change is about 0 s; observed post-merge `main` CI
+for PR #66 was 143 s run / 134 s job for merge commit `26c77e21` (run
+`52530354049`) and 139 s run / 131 s job for ledger commit `a086b8bb` (run
+`52530367932`). F19 remains open with 16 of 38 helper names migrated and 22
+remaining; F10 remains open with the pointer updated to the PR #64, PR #65,
+and PR #66 rows and sha256
+`f8201a0949abc9d1050453fb5fdb0d18dae5eb4884a88c7001177a011eb0bb03`; F20 is
+unchanged.

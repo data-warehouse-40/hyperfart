@@ -46,13 +46,13 @@ import re
 import shlex
 import shutil
 import signal
-import statistics
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 from collections import Counter, defaultdict, deque
+from functools import partial
 from pathlib import Path
 from bench_common import (
     build_effective_environment,
@@ -62,8 +62,12 @@ from bench_common import (
     parse_perf_stderr,
     parse_stripped_state,
     parse_time_report_scoreboard as parse_time_report,
+    record_failure_scoreboard as record_failure,
     sha256_file,
+    summarize_metrics_scoreboard as summarize_metrics,
+    summarize_scoreboard as summarize,
     utc_now,
+    version_record_scoreboard,
 )
 
 
@@ -385,21 +389,7 @@ def run_command(
         }
 
 
-def version_record(argv: list[str]) -> dict:
-    result = run_command(argv)
-    stdout = result.get("stdout", "")
-    stderr = result.get("stderr", "")
-    combined = (stdout or stderr).strip()
-    lines = combined.splitlines()
-    return {
-        "command": shlex.join(argv),
-        "exit_code": result.get("exit_code"),
-        "first_line": lines[0].strip() if lines else None,
-        "full_output": combined,
-        "stdout": stdout.rstrip("\n"),
-        "stderr": stderr.rstrip("\n"),
-        "error": result.get("error"),
-    }
+version_record = partial(version_record_scoreboard, run_command)
 
 
 def describe_binary(path: Path) -> dict:
@@ -659,28 +649,6 @@ def materialize_args(workload: dict, export_path: Path | None) -> list[str]:
 
 def workload_argv_template(tool_label: str, workload: dict) -> list[str]:
     return [f"<{tool_label} path>", *workload["args"]]
-
-
-def record_failure(
-    failures: list[dict],
-    phase: str,
-    tool: str | None,
-    workload_id: str | None,
-    index: int | None,
-    detail: str,
-    invocation: dict | None = None,
-) -> None:
-    failures.append(
-        {
-            "phase": phase,
-            "tool": tool,
-            "workload": workload_id,
-            "index": index,
-            "timed_out": invocation.get("timed_out") if invocation else None,
-            "exit_code": invocation.get("exit_code") if invocation else None,
-            "failure_detail": detail,
-        }
-    )
 
 
 def run_process(
@@ -1067,45 +1035,6 @@ def provenance_checks(
             "passed": reference_prov["stripped_matches_expected"],
         },
     ]
-
-
-def summarize(values: list[float | int | None]) -> dict:
-    clean = [float(value) for value in values if value is not None]
-    count = len(clean)
-    result = {
-        "count": count,
-        "n": count,
-        "mean": statistics.fmean(clean) if count else None,
-        "median": statistics.median(clean) if count else None,
-        "stdev": statistics.stdev(clean) if count >= 2 else None,
-        "stdev_definition": "sample standard deviation, divisor n - 1",
-        "min": min(clean) if count else None,
-        "max": max(clean) if count else None,
-        "range": (max(clean) - min(clean)) if count else None,
-    }
-    if count < 2:
-        result["stdev_note"] = (
-            "null because fewer than 2 numeric samples; sample standard "
-            "deviation requires n - 1 > 0"
-        )
-    return result
-
-
-def summarize_metrics(
-    records: list[dict],
-    metrics: dict[str, str],
-    extractor=None,
-) -> dict:
-    result = {}
-    for metric, unit in metrics.items():
-        if extractor is None:
-            values = [record.get(metric) for record in records]
-        else:
-            values = [extractor(record, metric) for record in records]
-        summary = summarize(values)
-        summary["unit"] = unit
-        result[metric] = summary
-    return result
 
 
 def summary_deltas(
