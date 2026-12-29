@@ -3856,3 +3856,185 @@ floor, and differences within sample SD are not resolved. Callgrind
 measurements use the debug build and are subject to the diagnosis limits
 above; this section makes no superiority claim beyond the recorded
 conditions.
+
+## Decimal formatting redesign diagnosis
+
+This diagnosis runs on branch `increment-3b-decimal-format` from `main` at
+`b2117d1fd8feb445c873c9ca7c090ddf85db0bf3` before any production `src/` change
+for increment 3b. It attributes the shared per-value decimal formatting cost
+visible in `export_json` and `export_csv` and evaluates a guarded prototype
+outside the tree. The baseline production binary is `bin/hyperfart`,
+390,192 bytes, sha256
+`287e770bff140f6d8b191b4d28c6e5d631fd5ac030ac350e0a6a2bb0e571f0a7`. The
+baseline gate `make clean && make build && make test` exited 0 in 68.70 s with
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and produced that binary.
+
+A debug build with symbols used the recorded F1/F2/3a method:
+
+```sh
+make BUILD_DIR=/tmp/hf-3b-dbg-build BIN_DIR=/tmp/hf-3b-dbg-bin \
+  FFLAGS='-std=f2023 -Wall -Wextra -I src -g -Os' CFLAGS='-g -Os' \
+  PRODUCTION_LDFLAGS= build
+```
+
+The debug build completed in 4.20 s with zero warning/error lines and produced
+`/tmp/hf-3b-dbg-bin/hyperfart`, 685,424 bytes, sha256
+`39cd5689d5c151c22df5907322b2e582b3a9b708512de61ccacf56faf53f3d54`.
+Callgrind ran the exact scoreboard `export_json` and `export_csv` workloads and
+the same workload with no export:
+
+```sh
+valgrind --tool=callgrind --callgrind-out-file=/tmp/hf3b-cg-json.out \
+  /tmp/hf-3b-dbg-bin/hyperfart --warmup 0 --runs 1 --style none \
+  --export-json /tmp/hf3b-cg/out.json true
+valgrind --tool=callgrind --callgrind-out-file=/tmp/hf3b-cg-csv.out \
+  /tmp/hf-3b-dbg-bin/hyperfart --warmup 0 --runs 1 --style none \
+  --export-csv /tmp/hf3b-cg/out.csv true
+valgrind --tool=callgrind --callgrind-out-file=/tmp/hf3b-cg-none.out \
+  /tmp/hf-3b-dbg-bin/hyperfart --warmup 0 --runs 1 --style none true
+```
+
+The single detailed run recorded 1,658,630 parent instructions for
+`export_json`, 1,120,164 for `export_csv`, and 494,513 for no export. The
+`export_json` path adds 1,164,117 instructions over no export.
+`format_number` contributes 1,022,845 inclusive Ir (61.67% of total, 87.86% of
+the added path) over 15 calls; `format_shortest_decimal` contributes 1,021,012
+inclusive Ir (61.56%, self 8,701, 0.52%) and calls `probe_decimal_precision` 79
+times for 1,009,800 inclusive Ir (60.88%, self 72,506, 4.37%). The 79 probes
+come from 15 calls: precision 1 was probed 15 times, binary-search midpoints
+60 times, precision 16 twice, precision 17 twice, and the lower guard and
+linear fallback zero times.
+
+| Function or path | `export_json` inclusive Ir | Share of 1,658,630 | Self Ir | Calls |
+| --- | ---: | ---: | ---: | ---: |
+| `write_json_export` | 1,159,055 | 69.88% | | 1 |
+| `append_json_result_end` | 735,838 | 44.36% | 3,317 | 1 |
+| `append_json_measurement` | 390,635 | 23.55% | | 1 |
+| `format_number` | 1,022,845 | 61.67% | | 15 |
+| `format_shortest_decimal` | 1,021,012 | 61.56% | 8,701 | 15 |
+| `probe_decimal_precision` | 1,009,800 | 60.88% | 72,506 | 79 |
+| `_gfortran_transfer_real_write` | 275,699 | 16.62% | | 79 |
+| `_gfortran_st_write` | 208,303 | 12.56% | | 79 |
+| `_gfortran_st_write_done` | 62,331 | 3.76% | | 79 |
+| `_gfortran_transfer_real` | 230,198 | 13.88% | | 79 |
+| `_gfortran_st_read` | 70,466 | 4.25% | | 79 |
+| `_gfortran_st_read_done` | 35,471 | 2.14% | | 79 |
+| `_gfortran_string_len_trim` | 54,629 | 3.29% | | 4,306 |
+| `snprintf` | 188,318 | 11.35% | | 158 |
+| `strtod` | 56,277 | 3.39% | | 79 |
+| `string_builder` functions (all self) | | | 26,430 | |
+
+The probe source-line self and direct-call costs in `src/export.f90` are:
+
+| Probe source line | Self Ir | Direct call Ir | Call counts |
+| --- | ---: | ---: | --- |
+| 212 `write(buffer, precision_formats(precision)) magnitude` | 2,295 | 547,173 | `transfer_real_write` 79, `st_write` 79, `st_write_done` 79 |
+| 213-222 blank scans for `first` and `last` | 65,064 | 51,672 | `_gfortran_string_len_trim` 4,306 |
+| 225 `read(buffer(first:last), *, iostat=ios) parsed` | 2,461 | 338,449 | `transfer_real` 79, `st_read` 79, `st_read_done` 79 |
+| 203-208, 223-224, 226-227 entry, predicate, and return | 2,844 | | |
+
+Line 212 contributes 549,468 Ir including self (54.41% of probe cost), line
+225 contributes 340,910 Ir (33.76%), and the blank scans on lines 213-222
+contribute 116,736 Ir (11.56%). The line-attributed sum is within 0.02% of the
+probe inclusive total.
+
+On `export_csv`, the single detailed run recorded 604,513 inclusive Ir in
+`format_display_number` (53.97% of 1,120,164) over 8 calls, 603,537 in
+`format_shortest_decimal`, and 596,677 in `probe_decimal_precision` (53.27%)
+over 44 calls. The probe's write path contributed 161,490 + 120,413 + 35,359 =
+317,262 Ir (53.16%), its read path contributed 149,585 + 39,631 + 19,756 =
+209,000 Ir (35.02%), and `snprintf` ran 88 times for 112,132 Ir and `strtod`
+44 times for 35,424 Ir.
+
+### Prototype, counterfactual, and falsifier
+
+Hypothesis: the current per-value cost is dominated by the libgfortran
+formatted write and list-directed read inside `probe_decimal_precision`, one
+pair per precision searched; replacing the probe search with exact integer
+rounding and round-trip interval arithmetic in the same pure Fortran style
+removes that cost without changing any formatted bytes.
+
+Prototype design: for positive finite normal magnitudes with decimal exponent
+in `[-15, 15]`, decompose the binary64 value as `m * 2**e` with `int128`
+arithmetic, compute the exact decimal exponent, round `x / 10**q` to the
+nearest decimal with ties to even at each precision using checked `int128`
+multiplies and shifts, and accept a precision when the candidate decimal lies
+inside `x`'s binary64 rounding interval, with ties accepted only when the
+significand is even. The search order replicates the current precision-1 fast
+path, binary search over 2..15, precision 16 and 17 checks, and lower-bound
+guard. Values that leave the guarded range, overflow a checked `int128`
+operation, or hit the precision-16/17 boundary fall back to the unchanged
+current probe path. The prototype is a temporary debug edit in a copy of the
+tree under `/tmp/hf-3b-proto-src`, built at
+`/tmp/hf-3b-proto-dbg-bin/hyperfart`, 695,768 bytes, sha256
+`090b1585e7f399132079e6e50eb47b0deb7bb212aa7b5a35d00169712df61c3d`
+(no production source file was changed).
+
+Counterfactual callgrind runs used the same `export_json` and `export_csv`
+commands as above. Three alternating baseline/prototype pairs recorded:
+
+| Workload | Baseline total Ir mean ± SD | Baseline probes | Prototype total Ir mean ± SD | Prototype probes | Reduction |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `export_json` | 1,657,644.3 ± 147,412.6 | 67, 79, 87 | 731,405.7 ± 4,749.7 | 0, 0, 0 | -55.88% |
+| `export_csv` | 1,180,022.7 ± 7,011.5 | 48, 48, 48 | 571,160.0 ± 2,991.0 | 0, 0, 0 | -51.60% |
+
+The prototype `export_json` single detailed run recorded 732,565 total Ir
+(compared with 1,658,630 baseline), `format_shortest_decimal` 82,304 inclusive
+Ir over 15 calls, zero `probe_decimal_precision` calls, 79
+`precision_roundtrips` calls, and no libgfortran probe write/read path. The
+prototype `export_csv` run recorded 570,439 total Ir, `format_shortest_decimal`
+52,352 inclusive Ir over 8 calls, zero probe calls, and 48
+`precision_roundtrips` calls. The observed reductions of 926,238.7 Ir
+(`export_json`) and 608,862.7 Ir (`export_csv`) match the eliminated probe cost
+minus the exact-precision path cost.
+
+Value-corpus comparison read 1,288,025 finite and non-finite edge samples from
+`/tmp/hf-3b-corpus.bin` (sha256
+`f943d7f403009ece2116db76748a03c22abf0a6f7af68fefe0ddba7704f4a7ac`): the
+explicit edge list including negative zero, positive zero, `5e-324`, minimum
+normal, maximum double, notation boundaries `1e-7` and `1e16`, `9.6`,
+`9.999999999999998`, `0.9999999999999999`, `6.84940421565126e-195`, and
+`2^-645`; every power of two exponent with +/-200 ulp neighbours; 200,000
+random finite bit patterns; 200,000 random samples with binary exponents
+spanning the guarded range; and 50,000 decimal-derived values in
+`1e-15..1e15`. Baseline and prototype dump programs produced 1,288,025 lines
+each, 2,576,050 formatted strings, with identical sha256
+`bd80f8df72d80ab3a498e1d2cac499625ab86bdb3e15b8cfd1b56a89410dc6eb` and zero
+mismatches for both `json_style` true and false. Deterministic fixture
+comparison on the seven debug export workloads and two console debug reports
+(39 files) matched with zero differences; the normalized JSON files (top-level
+`start_time` replaced by the literal `NORMALIZED`) and console hashes are:
+
+| Fixture | sha256 |
+| --- | --- |
+| `debug_report10.json` | `f905c0524c45212ff7b4d4d656cc05d8733a7a3f6e93a408399107890b32cf04` |
+| `negzero.json` | `833b4010a657894d9fba7334bc2142acfa1c0895660dc44342a3308a1553526c` |
+| `subnormal.json` | `187e4725846e01aa3059410e008d0aab70b2261dd8b5d4d46d3d7f3ed089234b` |
+| `maxdouble.json` | `5c07ac08e63577f735fd22e7e6e8fa02fc89e7d2f38de6d9bff6b56d407da953` |
+| `multi_command.json` | `67a1c52cbbc3e7360602e50f4d5edf43888908f34b9a70f4040bd4e3bd15f02c` |
+| `decimal12.json` | `d3b6c1f62e365d0318daab8822c2900273de340bafb8e8db89d8892ca2869cc4` |
+| `precise_scan.json` | `0f30f92680e3664e2f905fafea46d879677845d564501353395ba0dbfb3265fc` |
+| `console_ci.stdout` | `19dbea86f4eb4d18969ae34eb4cd782f682063b3304abb31265c8d5a9d7f1816` |
+| `console_two.stdout` | `0147e1ab06d9b0a40cc43eabd7e8d9709b89b567bebbc8b44a23804ed4eb3917` |
+
+The sorted 39-line fixture hash manifest has sha256
+`4a102d1f2c44d28743ab017e9048428fb4839982fe4739cd12600efd8bdcd5d5`.
+
+Falsifier: if total Ir had not fallen roughly in proportion to the eliminated
+native probe cost, if the exact-precision path had not covered the measured
+workloads, or if any formatted string differed on the 1,288,025-value corpus or
+the 39 fixture files including negative zero, subnormal, maximum double, the
+12-decimal scan, and both console reports, the hypothesis would be refuted. The
+paired totals, zero probe calls on both measured workloads, and zero corpus
+mismatches are consistent with the mechanism. The guarded fallback keeps
+unchanged behavior for values outside the prototype range.
+
+Instrument limits: callgrind counts parent user-space instructions after VEX
+IR on the `-g -Os` debug build, cannot see child execution or wall time, and
+distorts syscalls; line attribution approximates inlined optimized code;
+libgfortran internal functions are counted by dynamic symbol and call edge.
+The exact scoreboard workloads include nondeterministic measured values, so
+baseline probe counts and total Ir vary across runs; three alternating pairs
+and the single detailed run bound that variation. Prototype source edits,
+debug builds, and temporary dump programs lived only under `/tmp` and were
+removed before the production change.
