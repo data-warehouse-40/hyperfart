@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import importlib.util
 import json
 import os
 import platform
@@ -11,8 +12,15 @@ import re
 import shlex
 import shutil
 import statistics
+import subprocess
 import sys
+import tempfile
+import time
+from functools import partial
 from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+BASELINE_SCRIPT = REPO_ROOT / "bench" / "baseline-linux-x86_64.py"
 
 LOCALE_VARIABLES = (
     "LANG",
@@ -1396,3 +1404,337 @@ def collect_reference_provenance_shell_cpu(
         "stripped_matches_expected": reference.get("stripped_state")
         == "stripped",
     }
+
+
+class ExperimentError(RuntimeError):
+    pass
+
+
+def extract_link_command(output: str) -> str | None:
+    lines = [
+        line.strip()
+        for line in output.splitlines()
+        if " -o bin/hyperfart" in line and not line.strip().startswith("make")
+    ]
+    return lines[-1] if lines else None
+
+
+def load_baseline_module(module_name: str, error_prefix: str):
+    spec = importlib.util.spec_from_file_location(module_name, BASELINE_SCRIPT)
+    if spec is None or spec.loader is None:
+        raise ExperimentError(f"{error_prefix}{BASELINE_SCRIPT}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _run_read_command(
+    argv: list[str], timeout: float, timeout_message: bool
+) -> dict:
+    try:
+        completed = subprocess.run(
+            argv,
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        return {
+            "command": argv,
+            "exit_code": completed.returncode,
+            "stdout": completed.stdout,
+            "stderr": completed.stderr,
+        }
+    except subprocess.TimeoutExpired as exc:
+        error = (
+            f"command timed out after {timeout} seconds"
+            if timeout_message
+            else str(exc)
+        )
+        return {
+            "command": argv,
+            "exit_code": None,
+            "stdout": "",
+            "stderr": "",
+            "error": error,
+        }
+    except OSError as exc:
+        return {
+            "command": argv,
+            "exit_code": None,
+            "stdout": "",
+            "stderr": "",
+            "error": str(exc),
+        }
+
+
+def run_read_command_adopted(argv: list[str], timeout: float = 30.0) -> dict:
+    return _run_read_command(argv, timeout, False)
+
+
+def run_read_command_build_variants(
+    argv: list[str], timeout: float = 30.0
+) -> dict:
+    return _run_read_command(argv, timeout, True)
+
+
+def run_shell_adopted(command: str, timeout: float) -> dict:
+    started = time.monotonic()
+    try:
+        completed = subprocess.run(
+            ["bash", "-c", command],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        return {
+            "command": command,
+            "exit_code": completed.returncode,
+            "stdout": completed.stdout,
+            "stderr": completed.stderr,
+            "timed_out": False,
+            "duration_seconds": time.monotonic() - started,
+        }
+    except subprocess.TimeoutExpired as exc:
+        stdout = exc.stdout or ""
+        if isinstance(stdout, bytes):
+            stdout = stdout.decode("utf-8", errors="replace")
+        stderr = exc.stderr or ""
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode("utf-8", errors="replace")
+        return {
+            "command": command,
+            "exit_code": None,
+            "stdout": stdout,
+            "stderr": stderr,
+            "timed_out": True,
+            "duration_seconds": time.monotonic() - started,
+        }
+
+
+def run_shell_build_variants(command: str, timeout: float) -> dict:
+    started = time.monotonic()
+    try:
+        completed = subprocess.run(
+            ["bash", "-c", command],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        return {
+            "command": command,
+            "exit_code": completed.returncode,
+            "output": completed.stdout + completed.stderr,
+            "timed_out": False,
+            "duration_seconds": time.monotonic() - started,
+        }
+    except subprocess.TimeoutExpired as exc:
+        output = exc.stdout or ""
+        if isinstance(output, bytes):
+            output = output.decode("utf-8", errors="replace")
+        error = exc.stderr or ""
+        if isinstance(error, bytes):
+            error = error.decode("utf-8", errors="replace")
+        return {
+            "command": command,
+            "exit_code": None,
+            "output": output + error,
+            "timed_out": True,
+            "duration_seconds": time.monotonic() - started,
+        }
+
+
+def run_measurement_pass_adopted(
+    baseline_script: Path,
+    measurement_timeout_seconds: float,
+    reference_pin: str,
+    reference_build_command: str,
+    reference_toolchain: str,
+    reference_sha256: str,
+    reference_size_bytes: int,
+    effective_makefile_variables_fn,
+    state_name: str,
+    pass_index: int,
+    spec: dict,
+    args: argparse.Namespace,
+    module,
+    build_record: dict,
+) -> dict:
+    with tempfile.TemporaryDirectory(
+        prefix=f"hyperfart-adopted-{state_name}-pass{pass_index}-"
+    ) as tmp:
+        pass_output = Path(tmp) / "pass.json"
+        gate_summary = (
+            f"build exit {build_record['build_exit_code']}, "
+            f"gate exit {build_record['gate']['exit_code']}, "
+            f"build warnings "
+            f"{build_record['build_compiler_diagnostics']['warning_line_count']}, "
+            f"gate warnings "
+            f"{build_record['gate']['compiler_diagnostics']['warning_line_count']}"
+        )
+        argv = [
+            sys.executable,
+            str(baseline_script),
+            "--candidate",
+            "./bin/hyperfart",
+            "--reference",
+            str(args.reference),
+            "--output",
+            str(pass_output),
+            "--samples",
+            str(args.samples),
+            "--warmup-invocations",
+            str(args.warmup_invocations),
+            "--timeout-seconds",
+            str(args.timeout_seconds),
+            "--max-total-seconds",
+            str(args.max_total_seconds),
+            "--build-command",
+            build_record["build_command"],
+            "--build-gate-result",
+            gate_summary,
+            "--reference-pin",
+            reference_pin,
+            "--reference-build-command",
+            reference_build_command,
+            "--reference-toolchain",
+            reference_toolchain,
+            "--expected-reference-sha256",
+            reference_sha256,
+            "--expected-reference-size",
+            str(reference_size_bytes),
+        ]
+        started = time.monotonic()
+        completed = subprocess.run(
+            argv,
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=measurement_timeout_seconds,
+            check=False,
+        )
+        duration = time.monotonic() - started
+        if completed.returncode != 0:
+            raise ExperimentError(
+                f"baseline measurement pass failed for {state_name} pass "
+                f"{pass_index}: exit {completed.returncode}: "
+                f"{completed.stderr.strip()}"
+            )
+        evidence = json.loads(pass_output.read_text(encoding="utf-8"))
+    makefile_snapshot = evidence.get("build")
+    evidence["build"] = {
+        "script_runs_build": False,
+        "state": state_name,
+        "state_flags": spec["flags"],
+        "fflags_override_used": spec["override_fflags"],
+        "build_command": build_record["build_command"],
+        "build_gate_result": gate_summary,
+        "variables": effective_makefile_variables_fn(
+            module, spec["flags"], spec["override_fflags"]
+        ),
+        "makefile_snapshot_as_read_by_baseline_script": makefile_snapshot,
+        "notes": (
+            "The wrapper builds and gates the state before starting this "
+            "pass. The baseline script measures the candidate path without "
+            "rebuilding it."
+        ),
+    }
+    evidence["wrapper"] = {
+        "script": "bench/adopted-build-linux-x86_64.py",
+        "state": state_name,
+        "pass_index": pass_index,
+        "measurement_argv": argv,
+        "measurement_duration_seconds": duration,
+        "measurement_stderr": completed.stderr,
+        "measurement_exit_code": completed.returncode,
+    }
+    return evidence
+
+
+def run_measurement_pass_build_variants(
+    reference_path: str,
+    measurement_timeout_seconds: float,
+    state: dict,
+    binary_path: Path,
+    output_path: Path,
+    build_command_text: str,
+    gate_result_text: str,
+) -> dict:
+    argv = [
+        sys.executable,
+        "bench/baseline-linux-x86_64.py",
+        "--candidate",
+        str(binary_path),
+        "--reference",
+        reference_path,
+        "--output",
+        str(output_path),
+        "--samples",
+        "15",
+        "--warmup-invocations",
+        "2",
+        "--timeout-seconds",
+        "30",
+        "--max-total-seconds",
+        "300",
+        "--build-command",
+        build_command_text,
+        "--build-gate-result",
+        gate_result_text,
+    ]
+    started = time.monotonic()
+    try:
+        completed = subprocess.run(
+            argv,
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=measurement_timeout_seconds,
+            check=False,
+        )
+        exit_code = completed.returncode
+        stdout = completed.stdout
+        stderr = completed.stderr
+        timed_out = False
+    except subprocess.TimeoutExpired as exc:
+        exit_code = None
+        stdout = exc.stdout or ""
+        stderr = exc.stderr or ""
+        if isinstance(stdout, bytes):
+            stdout = stdout.decode("utf-8", errors="replace")
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode("utf-8", errors="replace")
+        timed_out = True
+    duration = time.monotonic() - started
+    record = {
+        "state": state["id"],
+        "variant": state["variant"],
+        "stripping_state": state["stripping_state"],
+        "candidate_path": str(binary_path),
+        "candidate_size_bytes": binary_path.stat().st_size
+        if binary_path.is_file()
+        else None,
+        "candidate_sha256": sha256_file(binary_path)
+        if binary_path.is_file()
+        else None,
+        "command": shlex.join(argv),
+        "exit_code": exit_code,
+        "timed_out": timed_out,
+        "duration_seconds": duration,
+        "stdout": stdout,
+        "stderr": stderr,
+        "build_command_text": build_command_text,
+        "build_gate_result_text": gate_result_text,
+        "evidence": None,
+    }
+    if output_path.is_file():
+        try:
+            record["evidence"] = json.loads(output_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            record["parse_error"] = str(exc)
+    return record

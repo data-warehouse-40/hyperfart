@@ -22,18 +22,21 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib.util
 import json
 import os
 import re
 import shlex
-import subprocess
 import sys
-import tempfile
-import time
 from pathlib import Path
 from bench_common import (
+    ExperimentError,
     describe_binary_adopted_build as describe_binary,
+    extract_link_command,
+    load_baseline_module as load_baseline_module_impl,
+    partial,
+    run_measurement_pass_adopted,
+    run_read_command_adopted as run_read_command,
+    run_shell_adopted as run_shell,
     sha256_file,
     utc_now,
 )
@@ -88,81 +91,11 @@ GATE_TIMEOUT_SECONDS = 300.0
 MEASUREMENT_TIMEOUT_SECONDS = 360.0
 
 
-class ExperimentError(RuntimeError):
-    pass
-
-
-def load_baseline_module():
-    spec = importlib.util.spec_from_file_location(
-        "hyperfart_baseline_measure_adopted", BASELINE_SCRIPT
-    )
-    if spec is None or spec.loader is None:
-        raise ExperimentError(f"cannot load baseline script: {BASELINE_SCRIPT}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def run_shell(command: str, timeout: float) -> dict:
-    started = time.monotonic()
-    try:
-        completed = subprocess.run(
-            ["bash", "-c", command],
-            cwd=REPO_ROOT,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
-        return {
-            "command": command,
-            "exit_code": completed.returncode,
-            "stdout": completed.stdout,
-            "stderr": completed.stderr,
-            "timed_out": False,
-            "duration_seconds": time.monotonic() - started,
-        }
-    except subprocess.TimeoutExpired as exc:
-        stdout = exc.stdout or ""
-        if isinstance(stdout, bytes):
-            stdout = stdout.decode("utf-8", errors="replace")
-        stderr = exc.stderr or ""
-        if isinstance(stderr, bytes):
-            stderr = stderr.decode("utf-8", errors="replace")
-        return {
-            "command": command,
-            "exit_code": None,
-            "stdout": stdout,
-            "stderr": stderr,
-            "timed_out": True,
-            "duration_seconds": time.monotonic() - started,
-        }
-
-
-def run_read_command(argv: list[str], timeout: float = 30.0) -> dict:
-    try:
-        completed = subprocess.run(
-            argv,
-            cwd=REPO_ROOT,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
-        return {
-            "command": argv,
-            "exit_code": completed.returncode,
-            "stdout": completed.stdout,
-            "stderr": completed.stderr,
-        }
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        return {
-            "command": argv,
-            "exit_code": None,
-            "stdout": "",
-            "stderr": "",
-            "error": str(exc),
-        }
+load_baseline_module = partial(
+    load_baseline_module_impl,
+    "hyperfart_baseline_measure_adopted",
+    "cannot load baseline script: ",
+)
 
 
 def is_compiler_diagnostic(line: str) -> bool:
@@ -233,15 +166,6 @@ def describe_test_binaries(module) -> dict:
         ),
         "binaries": records,
     }
-
-
-def extract_link_command(output: str) -> str | None:
-    lines = [
-        line.strip()
-        for line in output.splitlines()
-        if " -o bin/hyperfart" in line and not line.strip().startswith("make")
-    ]
-    return lines[-1] if lines else None
 
 
 def effective_makefile_variables(module, flags: str, override: bool) -> dict:
@@ -367,103 +291,17 @@ def build_and_gate(state_name: str, spec: dict, module) -> dict:
     return build_record
 
 
-def run_measurement_pass(
-    state_name: str,
-    pass_index: int,
-    spec: dict,
-    args: argparse.Namespace,
-    module,
-    build_record: dict,
-) -> dict:
-    with tempfile.TemporaryDirectory(
-        prefix=f"hyperfart-adopted-{state_name}-pass{pass_index}-"
-    ) as tmp:
-        pass_output = Path(tmp) / "pass.json"
-        gate_summary = (
-            f"build exit {build_record['build_exit_code']}, "
-            f"gate exit {build_record['gate']['exit_code']}, "
-            f"build warnings "
-            f"{build_record['build_compiler_diagnostics']['warning_line_count']}, "
-            f"gate warnings "
-            f"{build_record['gate']['compiler_diagnostics']['warning_line_count']}"
-        )
-        argv = [
-            sys.executable,
-            str(BASELINE_SCRIPT),
-            "--candidate",
-            "./bin/hyperfart",
-            "--reference",
-            str(args.reference),
-            "--output",
-            str(pass_output),
-            "--samples",
-            str(args.samples),
-            "--warmup-invocations",
-            str(args.warmup_invocations),
-            "--timeout-seconds",
-            str(args.timeout_seconds),
-            "--max-total-seconds",
-            str(args.max_total_seconds),
-            "--build-command",
-            build_record["build_command"],
-            "--build-gate-result",
-            gate_summary,
-            "--reference-pin",
-            REFERENCE_PIN,
-            "--reference-build-command",
-            REFERENCE_BUILD_COMMAND,
-            "--reference-toolchain",
-            REFERENCE_TOOLCHAIN,
-            "--expected-reference-sha256",
-            REFERENCE_SHA256,
-            "--expected-reference-size",
-            str(REFERENCE_SIZE_BYTES),
-        ]
-        started = time.monotonic()
-        completed = subprocess.run(
-            argv,
-            cwd=REPO_ROOT,
-            capture_output=True,
-            text=True,
-            timeout=MEASUREMENT_TIMEOUT_SECONDS,
-            check=False,
-        )
-        duration = time.monotonic() - started
-        if completed.returncode != 0:
-            raise ExperimentError(
-                f"baseline measurement pass failed for {state_name} pass "
-                f"{pass_index}: exit {completed.returncode}: "
-                f"{completed.stderr.strip()}"
-            )
-        evidence = json.loads(pass_output.read_text(encoding="utf-8"))
-    makefile_snapshot = evidence.get("build")
-    evidence["build"] = {
-        "script_runs_build": False,
-        "state": state_name,
-        "state_flags": spec["flags"],
-        "fflags_override_used": spec["override_fflags"],
-        "build_command": build_record["build_command"],
-        "build_gate_result": gate_summary,
-        "variables": effective_makefile_variables(
-            module, spec["flags"], spec["override_fflags"]
-        ),
-        "makefile_snapshot_as_read_by_baseline_script": makefile_snapshot,
-        "notes": (
-            "The wrapper builds and gates the state before starting this "
-            "pass. The baseline script measures the candidate path without "
-            "rebuilding it."
-        ),
-    }
-    evidence["wrapper"] = {
-        "script": "bench/adopted-build-linux-x86_64.py",
-        "state": state_name,
-        "pass_index": pass_index,
-        "measurement_argv": argv,
-        "measurement_duration_seconds": duration,
-        "measurement_stderr": completed.stderr,
-        "measurement_exit_code": completed.returncode,
-    }
-    return evidence
+run_measurement_pass = partial(
+    run_measurement_pass_adopted,
+    BASELINE_SCRIPT,
+    MEASUREMENT_TIMEOUT_SECONDS,
+    REFERENCE_PIN,
+    REFERENCE_BUILD_COMMAND,
+    REFERENCE_TOOLCHAIN,
+    REFERENCE_SHA256,
+    REFERENCE_SIZE_BYTES,
+    effective_makefile_variables,
+)
 
 
 def verify_reference(reference: str, module) -> dict:

@@ -7200,3 +7200,148 @@ helper names migrated and 10 remaining; F10 remains open with the read-only
 `260fa059dbdf5ae48506abd82034b71e6d63985a`), sha256
 `45ba27f54e79f8c45a56020f28a1183f8a3956490f0c67a44542a2826fb67b66`,
 `Decisions: None`, and `Open findings: None`; F20 is unchanged.
+
+## Phase 1 increment 2g record: build-wrapper helpers moved to bench_common
+
+This increment ran on branch `phase-1-increment-2g-bench-helpers` from `main`
+at `ca4b66ac94f550307ca5751423d9b390d53ff623`. Changed files:
+`bench/bench_common.py`, `bench/adopted-build-linux-x86_64.py`,
+`bench/build-variants-linux-x86_64.py`, `docs/FINDINGS.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No product source,
+test, workflow, artifact, binary, `STATE.md`, `bench/*.json`, forbidden bench
+script, or R2 gate file changed. Six helper names moved to
+`bench/bench_common.py`: `ExperimentError`, `extract_link_command`,
+`load_baseline_module`, `run_measurement_pass`, `run_read_command`, and
+`run_shell`; F19 progress is 34 of 38 helper names migrated and 4 remaining
+(`instrument_description`, `run_bounded_invocation`, `run_command`,
+`run_workload`) with 14 duplicate occurrences (3, 2, 5, and 4). Scripts bind
+the helpers with direct imports, aliases, or `functools.partial`, preserving
+call forms and zero-argument module attributes; no local `FunctionDef` or
+`ClassDef` with the six moved names remains in the two scripts, and `main` and
+`parse_args` stay local. `partial` is re-exported from `bench_common.py` so the
+R2 import counts stay unchanged.
+
+Variant differences preserved: `ExperimentError` is the shared
+`bench_common.ExperimentError` class in both scripts, subclasses
+`RuntimeError`, and keeps `str(ExperimentError("msg")) == "msg"` with
+raise/except behavior. `extract_link_command` keeps the identical last-match
+logic: stripped lines containing ` -o bin/hyperfart` that do not start with
+`make`, else `None`. `load_baseline_module` keeps zero-argument bindings with
+adopted-build module name `hyperfart_baseline_measure_adopted` and error
+`cannot load baseline script: <path>`, and build-variants module name
+`hyperfart_baseline_measure` and error `cannot load <path>`; both expose
+baseline attributes including `collect_host`, `collect_toolchain`,
+`run_command`, `version_record`, and `collect_reference_provenance`.
+`run_read_command` keeps `cwd=REPO_ROOT`, default `timeout=30.0`, success keys
+`command`, `exit_code`, `stdout`, `stderr`, error keys `command`,
+`exit_code`, `stdout`, `stderr`, `error`, adopted-build `error = str(exc)` for
+`OSError` and `TimeoutExpired`, and build-variants
+`command timed out after <timeout> seconds` for timeout with `str(exc)` for
+`OSError`. `run_shell` keeps `["bash", "-c", command]`, `cwd=REPO_ROOT`,
+`time.monotonic()` duration measurement, adopted-build success keys `command`,
+`exit_code`, `stdout`, `stderr`, `timed_out`, `duration_seconds`,
+build-variants success keys `command`, `exit_code`, `output`, `timed_out`,
+`duration_seconds` with `stdout + stderr`, and byte `errors="replace"`
+decoding on timeout into `stdout`/`stderr` for adopted-build or concatenated
+`output` for build-variants. `run_measurement_pass` keeps two signatures and
+result shapes: adopted-build builds the temporary pass output, passes the
+exact argv order including reference pin, build command, toolchain, sha256,
+size, build command, and gate summary, uses timeout 360.0 s and
+`cwd=REPO_ROOT`, raises `ExperimentError` with the exact
+`baseline measurement pass failed for <state> pass <index>: exit <code>:
+<stderr stripped>` message on nonzero exit, removes the temporary directory,
+rewrites `evidence["build"]` with the exact keys, `notes` text, and
+`effective_makefile_variables` callback values, and sets
+`evidence["wrapper"]` with the exact keys; build-variants passes the exact
+argv without reference pin fields, uses timeout 360 s and `cwd=REPO_ROOT`,
+records nonzero exit and `TimeoutExpired` without raising, keeps exact record
+key order, records candidate size and sha256 when the binary exists and `None`
+otherwise, loads output JSON when the file exists, and records `parse_error`
+only for `OSError` or `JSONDecodeError`.
+
+Equivalence: old sources were extracted from `ca4b66ac` with `git show` and
+loaded alongside the branch modules in a temporary verification script; the
+command `python3 /tmp/verify_2g.py` exited 0 with `PASS: 2g equivalence
+checks`. Verified: signatures of `extract_link_command`,
+`load_baseline_module`, `run_measurement_pass`, `run_read_command`, and
+`run_shell` match for both scripts; `ExperimentError` identity via
+`bench_common`, `issubclass(..., RuntimeError)`, `str`, and raise/except in
+both scripts; four `extract_link_command` fixtures (single link line, last of
+multiple, ignored `make` lines, no match, whitespace stripped);
+`load_baseline_module` module names, baseline attributes, and exact
+missing-path `ExperimentError` messages in both scripts with a nonexistent
+no-suffix fixture path; `run_read_command` old/new exact dicts, key order, and
+values for `true`, `/usr/bin/printf x`, a nonexistent executable `OSError`,
+and timeout `sleep 5` at `0.1` s, including adopted-build `str(exc)` versus
+build-variants `command timed out after 0.1 seconds`; spy checks confirming
+`run_read_command` `cwd=REPO_ROOT` and default `timeout=30.0`; `run_shell`
+old/new exact dicts for `printf x`, combined stdout and stderr, nonzero exit,
+and timeout `sleep 5` at `0.1` s, key-order differences, and timeout byte
+decoding; spy checks confirming `run_shell` argv, `cwd=REPO_ROOT`, and timeout
+forwarding; both `run_measurement_pass` variants with spied `subprocess.run`
+and fixtures, verifying exact argv lists/order, timeout, `cwd=REPO_ROOT`,
+result key order, adopted gate summary and notes rewrite, fixture JSON,
+temporary-directory cleanup, exact nonzero-exit `ExperimentError`, and
+build-variants nonzero exit recorded without raise, timeout recorded with
+`timed_out: True` and decoded `stdout`/`stderr`, invalid JSON giving
+`evidence: None` plus `parse_error`, missing output giving `evidence: None`,
+and missing or present candidate size and sha256; `--help` stdout, stderr, and
+exit 0 byte-equality; representative `parse_args` namespace equality for both
+scripts. An AST scan of the seven scripts finds 0 top-level definitions of the
+six moved names and 0 of the 28 previously migrated names, 4 remaining names
+with 14 occurrences (`instrument_description` 3, `run_bounded_invocation` 2,
+`run_command` 5, `run_workload` 4), and only `main`, `parse_args`, and those 4
+names repeated across scripts. `python3 -m py_compile bench/*.py` exited 0,
+and no unused imports remain; adopted-build pruned `importlib.util`,
+`subprocess`, `tempfile`, and `time`, build-variants pruned `importlib.util`,
+and all still-used imports remain. R2 scans exited 0 with `passed: python
+standard-library import gate (18 files, 208 imports: 201 stdlib, 7 local)` and
+`passed: python standard-library import gate (8 files, 130 imports: 123
+stdlib, 7 local)`.
+
+Artifact, binary, and ledger hashes are unchanged from `ca4b66ac`: all 19
+`bench/*.json` files, including scoreboard
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`, accuracy
+`b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`,
+differential `a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`,
+and performance profile
+`4ddd211375df70476cdf813aeccc1654420afd92ee9212c9baf5842ef64dabfd`;
+`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`; and
+`STATE.md` sha256
+`0700b0234c3722506d26d6574fae627fed7c467c63bd8c25d2b0e790660981f6`.
+`STATE.md` records the PR #64 through PR #70 rows (PR #70 merge
+`cfd6d1f9a3810296e43c57bc059929729be21c1b`, reviewed
+`3e75ba1c3fdcd4b7e79ac57c950322de23bc0c4e`), `Decisions: None`, and `Open
+findings: None`. No measurement workload reran. Expected CI change is about
+0 s; observed PR #70 post-merge `main` CI was merge run `52540653121` success
+145 s run / 136 s job and ledger run `52540671851` success 120 s run / 113 s
+job. F19 remains open with 34 of 38 helper names migrated and 4 remaining; F10
+remains open with the read-only `STATE.md` pointer updated to the PR #64
+through PR #70 rows, merge
+`cfd6d1f9a3810296e43c57bc059929729be21c1b` (reviewed
+`3e75ba1c3fdcd4b7e79ac57c950322de23bc0c4e`), sha256
+`0700b0234c3722506d26d6574fae627fed7c467c63bd8c25d2b0e790660981f6`,
+`Decisions: None`, and `Open findings: None`; F20 is unchanged.
+
+Gates: `python3 -m py_compile bench/*.py` exited 0; `python3
+test/test_python_imports.py` exited 0 with `passed: python standard-library
+import gate (18 files, 208 imports: 201 stdlib, 7 local)`; `python3
+test/test_python_imports.py bench` exited 0 with `passed: python
+standard-library import gate (8 files, 130 imports: 123 stdlib, 7 local)`;
+`python3 test/test_probe_definitions.py` exited 0; `git diff --check` exited
+0; and `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 with 7
+files, 117 links, 96 anchors; 27 help options, 30 documented options, 3
+documented exceptions; 27 long options, 17 short options, 8 man sections, 3
+completions; and 318 probes (231 match, 83 diverge, 4 unavailable, 0
+nondeterministic). `make clean && make build && make test` exited 0 in 75.14 s
+with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all markers
+intact, including `passed: leak audit (11 cases)`, `pty style layouts ok`,
+`pty progress rendering ok`, `passed: install target checks`, `passed:
+hyperfart-plot cli tests`, `passed: runtime dependency gate (2 binaries, 25
+product source files, ...)`, `passed: python standard-library import gate (18
+files, 208 imports: 201 stdlib, 7 local)`, the 318-probe differential marker
+(`231 match, 83 diverge, 4 unavailable, 0 nondeterministic`), and
+documentation verification.
