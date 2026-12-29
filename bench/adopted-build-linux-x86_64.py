@@ -21,7 +21,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import datetime
 import hashlib
 import importlib.util
 import json
@@ -33,6 +32,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from bench_common import sha256_file, utc_now
 
 
 sys.dont_write_bytecode = True
@@ -88,14 +88,6 @@ class ExperimentError(RuntimeError):
     pass
 
 
-def utc_now() -> str:
-    return (
-        datetime.datetime.now(datetime.timezone.utc)
-        .isoformat(timespec="seconds")
-        .replace("+00:00", "Z")
-    )
-
-
 def load_baseline_module():
     spec = importlib.util.spec_from_file_location(
         "hyperfart_baseline_measure_adopted", BASELINE_SCRIPT
@@ -105,14 +97,6 @@ def load_baseline_module():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def run_shell(command: str, timeout: float) -> dict:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify dev-side Python scripts import only standard-library or local modules."""
+"""Verify dev-side Python scripts import only standard-library or allowlisted local modules."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SCAN_PATHS = ("test", "bench")
 LOCAL_MODULE_DIRS = ("test", "bench")
+ALLOWED_LOCAL_MODULES = frozenset({"bench_common"})
 MIN_PYTHON = (3, 10)
 
 
@@ -38,7 +39,7 @@ def collect_local_modules():
         for path in directory.rglob("*.py"):
             if path.is_file():
                 stems.add(path.stem)
-    return stems
+    return stems & ALLOWED_LOCAL_MODULES
 
 
 def collect_python_files(arguments):
@@ -70,7 +71,7 @@ def classify_module(module, line, label, stdlib_names, local_modules, failures):
         return "local"
     failures.append(
         "%s:%d: disallowed module import '%s' "
-        "(not standard library or repository-local)"
+        "(not standard library or an allowlisted repository-local module)"
         % (label, line, module)
     )
     return None

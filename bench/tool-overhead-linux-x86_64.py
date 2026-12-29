@@ -24,8 +24,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import datetime
-import hashlib
 import json
 import os
 import platform
@@ -40,6 +38,13 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from bench_common import (
+    order_for_index,
+    order_name,
+    parse_stripped_state,
+    sha256_file,
+    utc_now,
+)
 
 
 REFERENCE_SHA256 = "81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf"
@@ -136,14 +141,6 @@ SHELL_NON_SEPARABLE_REASON = (
 )
 
 
-def utc_now() -> str:
-    return (
-        datetime.datetime.now(datetime.timezone.utc)
-        .isoformat(timespec="seconds")
-        .replace("+00:00", "Z")
-    )
-
-
 def run_command(argv: list[str], timeout: float = 15.0) -> dict:
     """Run a short read-only system command and capture its result."""
     try:
@@ -205,23 +202,6 @@ def version_record(argv: list[str]) -> dict:
     if result.get("error"):
         record["error"] = result["error"]
     return record
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def parse_stripped_state(file_output: str) -> str:
-    lowered = file_output.lower()
-    if "not stripped" in lowered:
-        return "not stripped"
-    if "stripped" in lowered:
-        return "stripped"
-    return "unknown"
 
 
 def describe_binary(path: Path, version_command: str) -> dict:
@@ -1048,16 +1028,6 @@ def make_shell_residual_record(external: dict, reported_csv: dict) -> dict:
         "reported_adjusted_time_cpu_mean": reported_csv["time_cpu_mean"],
         "residuals": None,
     }
-
-
-def order_for_index(index: int) -> list[str]:
-    if index % 2 == 0:
-        return ["candidate", "reference"]
-    return ["reference", "candidate"]
-
-
-def order_name(order: list[str]) -> str:
-    return "candidate_first" if order[0] == "candidate" else "reference_first"
 
 
 def run_workload(
