@@ -1,5 +1,7 @@
 program test_plot
-  use, intrinsic :: iso_fortran_env, only: real64, output_unit, error_unit
+  use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit, error_unit
+  use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, &
+                                          ieee_positive_inf
   use plot_json_mod, only: plot_document_t, parse_export_json, &
                            read_text_file, json_max_depth
   use plot_stats_mod, only: summary_stats_t, welch_result_t, compute_summary, &
@@ -37,6 +39,9 @@ program test_plot
   call test_json_rejections()
   call test_statistics()
   call test_welch()
+  call test_welch_properties()
+  call test_beta_properties()
+  call test_summary_properties()
   call test_render()
   call test_html_render()
   call test_moving_average()
@@ -448,6 +453,521 @@ contains
     call student_t_two_sided_p(1.0_real64, 0.0_real64, valid, p)
     call check_true(.not. valid, 'Welch non-positive df unavailable')
   end subroutine test_welch
+
+  subroutine test_welch_properties()
+    integer(int64), parameter :: seed_start = 777001337_int64
+    real(real64), parameter :: sample_shift = 0.5_real64
+    real(real64), parameter :: translation = 3.25_real64
+    real(real64), parameter :: scale = 2.5_real64
+    real(real64), parameter :: relative_tolerance = 1.0e-9_real64
+    real(real64), parameter :: p_absolute_tolerance = 1.0e-14_real64
+    real(real64), parameter :: t_grid(8) = [0.1_real64, 0.25_real64, 0.5_real64, &
+         1.0_real64, 1.5_real64, 2.0_real64, 3.0_real64, 5.0_real64]
+    real(real64), parameter :: df_grid(8) = [0.5_real64, 1.0_real64, 1.5_real64, &
+         2.0_real64, 3.0_real64, 5.0_real64, 10.0_real64, 30.0_real64]
+    real(real64), parameter :: t_ref(5) = [1.5_real64, 0.75_real64, 4.0_real64, &
+         2.5_real64, 1.25_real64]
+    real(real64), parameter :: df_ref(5) = [3.0_real64, 5.0_real64, 12.0_real64, &
+         25.0_real64, 50.0_real64]
+    real(real64), parameter :: p_ref(5) = [0.23058386524482302_real64, &
+         0.48702424805930977_real64, 0.0017616962443950193_real64, &
+         0.019343127569942626_real64, 0.21711863845255486_real64]
+    integer :: k, n1, n2, i, j
+    integer :: violations_valid, violations_anti, violations_df_equal
+    integer :: violations_p_symmetry, violations_df_bounds, violations_p_range
+    integer :: violations_translate, violations_scale
+    integer :: violations_grid_bounds, violations_grid_symmetry
+    integer :: violations_t_monotonic, violations_df_monotonic
+    integer :: violations_zero, violations_closed_df1
+    integer :: violations_closed_df2, violations_closed_df4
+    integer :: violations_additional_ref, violations_seeded_bounds
+    integer :: violations_seeded_symmetry, violations_seeded_t
+    integer :: violations_seeded_df
+    integer(int64) :: seed
+    real(real64), allocatable :: a(:), b(:), a_t(:), b_t(:), a_s(:), b_s(:), empty(:)
+    real(real64) :: p, p_neg, p_prev, p_prev_df, p2, p3, expected, pi
+    real(real64) :: t_value, df_value, u, df_tolerance
+    real(real64) :: nan_value, inf_value
+    logical :: valid, valid_neg, valid2, valid3
+    type(welch_result_t) :: forward, reverse, translated, scaled, equal_result
+
+    violations_valid = 0
+    violations_anti = 0
+    violations_df_equal = 0
+    violations_p_symmetry = 0
+    violations_df_bounds = 0
+    violations_p_range = 0
+    violations_translate = 0
+    violations_scale = 0
+    seed = seed_start
+    do k = 1, 128
+       n1 = 2 + mod(k - 1, 39)
+       n2 = 2 + mod(3 * k + 5, 39)
+       allocate(a(n1), b(n2))
+       call fill_seeded_plot(a, seed)
+       call fill_seeded_plot(b, seed)
+       b = b + sample_shift
+       call welch_t_test(a, b, forward)
+       call welch_t_test(b, a, reverse)
+       if (.not. (forward%valid .and. reverse%valid)) &
+            violations_valid = violations_valid + 1
+       if (abs(forward%t + reverse%t) > &
+            relative_tolerance * max(1.0_real64, abs(forward%t))) &
+            violations_anti = violations_anti + 1
+       if (abs(forward%df - reverse%df) > &
+            relative_tolerance * max(1.0_real64, abs(forward%df))) &
+            violations_df_equal = violations_df_equal + 1
+       if (abs(forward%p - reverse%p) > &
+            relative_tolerance * max(abs(forward%p), abs(reverse%p)) + &
+            p_absolute_tolerance) &
+            violations_p_symmetry = violations_p_symmetry + 1
+       df_tolerance = relative_tolerance * max(1.0_real64, abs(forward%df))
+       if (forward%df <= 0.0_real64 .or. &
+           forward%df < real(min(n1 - 1, n2 - 1), real64) - df_tolerance .or. &
+           forward%df > real(n1 + n2 - 2, real64) + df_tolerance) &
+            violations_df_bounds = violations_df_bounds + 1
+       if (forward%p < 0.0_real64 .or. forward%p > 1.0_real64) &
+            violations_p_range = violations_p_range + 1
+
+       allocate(a_t(n1), b_t(n2), a_s(n1), b_s(n2))
+       a_t = a + translation
+       b_t = b + translation
+       call welch_t_test(a_t, b_t, translated)
+       if (.not. translated%valid) violations_valid = violations_valid + 1
+       if (abs(translated%t - forward%t) > &
+            relative_tolerance * max(1.0_real64, abs(forward%t))) &
+            violations_translate = violations_translate + 1
+       if (abs(translated%df - forward%df) > &
+            relative_tolerance * max(1.0_real64, abs(forward%df))) &
+            violations_translate = violations_translate + 1
+       if (abs(translated%p - forward%p) > &
+            relative_tolerance * max(abs(forward%p), abs(translated%p)) + &
+            p_absolute_tolerance) &
+            violations_translate = violations_translate + 1
+       a_s = a * scale
+       b_s = b * scale
+       call welch_t_test(a_s, b_s, scaled)
+       if (.not. scaled%valid) violations_valid = violations_valid + 1
+       if (abs(scaled%t - forward%t) > &
+            relative_tolerance * max(1.0_real64, abs(forward%t))) &
+            violations_scale = violations_scale + 1
+       if (abs(scaled%df - forward%df) > &
+            relative_tolerance * max(1.0_real64, abs(forward%df))) &
+            violations_scale = violations_scale + 1
+       if (abs(scaled%p - forward%p) > &
+            relative_tolerance * max(abs(forward%p), abs(scaled%p)) + &
+            p_absolute_tolerance) &
+            violations_scale = violations_scale + 1
+       deallocate(a, b, a_t, b_t, a_s, b_s)
+    end do
+    call check_true(violations_valid == 0, &
+         'Welch property: 128 seeded pairs valid')
+    call check_true(violations_anti == 0, &
+         'Welch property: t(A,B) == -t(B,A) for 128 seeded pairs')
+    call check_true(violations_df_equal == 0, &
+         'Welch property: df symmetric for 128 seeded pairs')
+    call check_true(violations_p_symmetry == 0, &
+         'Welch property: p symmetric for 128 seeded pairs')
+    call check_true(violations_df_bounds == 0, &
+         'Welch property: df bounds hold for 128 seeded pairs')
+    call check_true(violations_p_range == 0, &
+         'Welch property: p in [0,1] for 128 seeded pairs')
+    call check_true(violations_translate == 0, &
+         'Welch property: t, df, p invariant under common translation')
+    call check_true(violations_scale == 0, &
+         'Welch property: t, df, p invariant under common positive scale')
+
+    call welch_t_test([0.0_real64, 2.0_real64], [0.5_real64, 1.5_real64], &
+         equal_result)
+    call check_true(equal_result%valid, 'Welch property: equal-mean fixture 1 valid')
+    call check_close(equal_result%t, 0.0_real64, 1.0e-15_real64, &
+         'Welch property: equal-mean fixture 1 t zero')
+    call check_close(equal_result%p, 1.0_real64, 1.0e-14_real64, &
+         'Welch property: equal-mean fixture 1 p one')
+    call welch_t_test([1.0_real64, 3.0_real64, 5.0_real64], &
+         [2.0_real64, 3.0_real64, 4.0_real64], equal_result)
+    call check_true(equal_result%valid, 'Welch property: equal-mean fixture 2 valid')
+    call check_close(equal_result%t, 0.0_real64, 1.0e-15_real64, &
+         'Welch property: equal-mean fixture 2 t zero')
+    call check_close(equal_result%p, 1.0_real64, 1.0e-14_real64, &
+         'Welch property: equal-mean fixture 2 p one')
+    allocate(a(9))
+    seed = seed_start + 17_int64
+    call fill_seeded_plot(a, seed)
+    call welch_t_test(a, a, equal_result)
+    call check_true(equal_result%valid, 'Welch property: seeded identical pair valid')
+    call check_close(equal_result%t, 0.0_real64, 1.0e-15_real64, &
+         'Welch property: seeded identical pair t zero')
+    call check_close(equal_result%p, 1.0_real64, 1.0e-14_real64, &
+         'Welch property: seeded identical pair p one')
+    deallocate(a)
+
+    nan_value = ieee_value(0.0_real64, ieee_quiet_nan)
+    inf_value = ieee_value(0.0_real64, ieee_positive_inf)
+    allocate(empty(0))
+    call welch_t_test(empty, [1.0_real64, 2.0_real64], forward)
+    call check_true(.not. forward%valid, 'Welch property: empty sample invalid')
+    call check_close(forward%t, 0.0_real64, 1.0e-12_real64, &
+         'Welch property: empty sample t zero')
+    call check_close(forward%df, 0.0_real64, 1.0e-12_real64, &
+         'Welch property: empty sample df zero')
+    call check_close(forward%p, 0.0_real64, 1.0e-12_real64, &
+         'Welch property: empty sample p zero')
+    call welch_t_test([1.0_real64, 2.0_real64], empty, forward)
+    call check_true(.not. forward%valid, 'Welch property: empty reference invalid')
+    call check_close(forward%t, 0.0_real64, 1.0e-12_real64, &
+         'Welch property: empty reference t zero')
+    call check_close(forward%df, 0.0_real64, 1.0e-12_real64, &
+         'Welch property: empty reference df zero')
+    call check_close(forward%p, 0.0_real64, 1.0e-12_real64, &
+         'Welch property: empty reference p zero')
+    call welch_t_test([1.0_real64, 1.0_real64, 1.0_real64], &
+         [2.0_real64, 2.0_real64, 2.0_real64], forward)
+    call check_true(.not. forward%valid, 'Welch property: constant samples invalid')
+    call welch_t_test([nan_value, 1.0_real64], [1.0_real64, 2.0_real64], &
+         forward)
+    call check_true(.not. forward%valid, 'Welch property: NaN sample invalid')
+    call check_close(forward%t, 0.0_real64, 1.0e-12_real64, &
+         'Welch property: NaN sample t zero')
+    call check_close(forward%df, 0.0_real64, 1.0e-12_real64, &
+         'Welch property: NaN sample df zero')
+    call check_close(forward%p, 0.0_real64, 1.0e-12_real64, &
+         'Welch property: NaN sample p zero')
+    call welch_t_test([1.0_real64, 2.0_real64], [inf_value, 1.0_real64], &
+         forward)
+    call check_true(.not. forward%valid, &
+         'Welch property: infinite reference invalid')
+    call check_close(forward%p, 0.0_real64, 1.0e-12_real64, &
+         'Welch property: infinite reference p zero')
+    deallocate(empty)
+
+    violations_grid_bounds = 0
+    violations_grid_symmetry = 0
+    violations_t_monotonic = 0
+    violations_df_monotonic = 0
+    violations_zero = 0
+    do j = 1, size(df_grid)
+       call student_t_two_sided_p(0.0_real64, df_grid(j), valid, p)
+       if (.not. valid .or. abs(p - 1.0_real64) > 1.0e-14_real64) &
+            violations_zero = violations_zero + 1
+       do i = 1, size(t_grid)
+          call student_t_two_sided_p(t_grid(i), df_grid(j), valid, p)
+          call student_t_two_sided_p(-t_grid(i), df_grid(j), valid_neg, p_neg)
+          if (.not. (valid .and. valid_neg)) &
+               violations_grid_bounds = violations_grid_bounds + 1
+          if (p < 0.0_real64 .or. p > 1.0_real64) &
+               violations_grid_bounds = violations_grid_bounds + 1
+          if (abs(p - p_neg) > 1.0e-14_real64) &
+               violations_grid_symmetry = violations_grid_symmetry + 1
+          if (i > 1) then
+             if (.not. (p < p_prev)) &
+                  violations_t_monotonic = violations_t_monotonic + 1
+          end if
+          p_prev = p
+       end do
+    end do
+    do i = 1, size(t_grid)
+       do j = 1, size(df_grid)
+          call student_t_two_sided_p(t_grid(i), df_grid(j), valid, p)
+          if (.not. valid) violations_grid_bounds = violations_grid_bounds + 1
+          if (j > 1) then
+             if (p > p_prev_df + 1.0e-12_real64) &
+                  violations_df_monotonic = violations_df_monotonic + 1
+          end if
+          p_prev_df = p
+       end do
+    end do
+
+    violations_closed_df1 = 0
+    violations_closed_df2 = 0
+    violations_closed_df4 = 0
+    pi = acos(-1.0_real64)
+    do i = 1, size(t_grid)
+       call student_t_two_sided_p(t_grid(i), 1.0_real64, valid, p)
+       expected = 1.0_real64 - (2.0_real64 / pi) * atan(t_grid(i))
+       if (.not. valid .or. abs(p - expected) > 1.0e-9_real64) &
+            violations_closed_df1 = violations_closed_df1 + 1
+       call student_t_two_sided_p(t_grid(i), 2.0_real64, valid, p)
+       expected = 1.0_real64 - t_grid(i) / &
+            sqrt(t_grid(i) * t_grid(i) + 2.0_real64)
+       if (.not. valid .or. abs(p - expected) > 1.0e-9_real64) &
+            violations_closed_df2 = violations_closed_df2 + 1
+       call student_t_two_sided_p(t_grid(i), 4.0_real64, valid, p)
+       expected = t_grid(i) / sqrt(4.0_real64 + t_grid(i) * t_grid(i))
+       expected = 1.0_real64 - 1.5_real64 * expected + &
+            0.5_real64 * expected * expected * expected
+       if (.not. valid .or. abs(p - expected) > 1.0e-9_real64) &
+            violations_closed_df4 = violations_closed_df4 + 1
+    end do
+
+    violations_additional_ref = 0
+    do i = 1, size(t_ref)
+       call student_t_two_sided_p(t_ref(i), df_ref(i), valid, p)
+       if (.not. valid .or. abs(p - p_ref(i)) > 1.0e-6_real64) then
+          violations_additional_ref = violations_additional_ref + 1
+          write(error_unit, '(A,ES16.8,A,ES16.8)') &
+               'FAIL: student t additional reference actual=', p, &
+               ' expected=', p_ref(i)
+       end if
+    end do
+
+    seed = seed_start + 91_int64
+    violations_seeded_bounds = 0
+    violations_seeded_symmetry = 0
+    violations_seeded_t = 0
+    violations_seeded_df = 0
+    do k = 1, 64
+       call next_seeded_value(seed, u)
+       t_value = 0.25_real64 + abs(u - 0.5_real64) * 6.0_real64
+       call next_seeded_value(seed, u)
+       df_value = 0.5_real64 + u * 30.0_real64
+       call student_t_two_sided_p(t_value, df_value, valid, p)
+       call student_t_two_sided_p(-t_value, df_value, valid_neg, p_neg)
+       call student_t_two_sided_p(2.0_real64 * t_value, df_value, valid2, p2)
+       call student_t_two_sided_p(t_value, 2.0_real64 * df_value, valid3, p3)
+       if (.not. (valid .and. valid_neg .and. valid2 .and. valid3)) &
+            violations_seeded_bounds = violations_seeded_bounds + 1
+       if (p < 0.0_real64 .or. p > 1.0_real64) &
+            violations_seeded_bounds = violations_seeded_bounds + 1
+       if (abs(p - p_neg) > 1.0e-14_real64) &
+            violations_seeded_symmetry = violations_seeded_symmetry + 1
+       if (.not. (p2 < p)) violations_seeded_t = violations_seeded_t + 1
+       if (p3 > p + 1.0e-12_real64) &
+            violations_seeded_df = violations_seeded_df + 1
+    end do
+
+    call check_true(violations_grid_bounds == 0, &
+         'student t property: grid p in [0,1] and valid')
+    call check_true(violations_grid_symmetry == 0, &
+         'student t property: grid symmetry p(t,df) = p(-t,df)')
+    call check_true(violations_t_monotonic == 0, &
+         'student t property: grid p strictly decreases with |t|')
+    call check_true(violations_df_monotonic == 0, &
+         'student t property: grid p does not increase with df at fixed |t|')
+    call check_true(violations_zero == 0, &
+         'student t property: p(0,df) = 1 across df grid')
+    call check_true(violations_closed_df1 == 0, &
+         'student t property: df=1 closed form matches across t grid')
+    call check_true(violations_closed_df2 == 0, &
+         'student t property: df=2 closed form matches across t grid')
+    call check_true(violations_closed_df4 == 0, &
+         'student t property: df=4 closed form matches across t grid')
+    call check_true(violations_additional_ref == 0, &
+         'student t property: additional independent references match')
+    call check_true(violations_seeded_bounds == 0, &
+         'student t property: seeded pairs valid with p in [0,1]')
+    call check_true(violations_seeded_symmetry == 0, &
+         'student t property: seeded pairs symmetric')
+    call check_true(violations_seeded_t == 0, &
+         'student t property: seeded p strictly decreases with |t|')
+    call check_true(violations_seeded_df == 0, &
+         'student t property: seeded p does not increase with df')
+
+    call student_t_two_sided_p(1.0_real64, -1.0_real64, valid, p)
+    call check_true(.not. valid, 'student t property: negative df invalid')
+    call check_close(p, 0.0_real64, 1.0e-12_real64, &
+         'student t property: negative df p zero')
+    call student_t_two_sided_p(1.0_real64, nan_value, valid, p)
+    call check_true(.not. valid, 'student t property: NaN df invalid')
+    call check_close(p, 0.0_real64, 1.0e-12_real64, &
+         'student t property: NaN df p zero')
+    call student_t_two_sided_p(1.0_real64, inf_value, valid, p)
+    call check_true(.not. valid, 'student t property: infinite df invalid')
+    call check_close(p, 0.0_real64, 1.0e-12_real64, &
+         'student t property: infinite df p zero')
+    call student_t_two_sided_p(nan_value, 5.0_real64, valid, p)
+    call check_true(.not. valid, 'student t property: NaN t invalid')
+    call check_close(p, 0.0_real64, 1.0e-12_real64, &
+         'student t property: NaN t p zero')
+    call student_t_two_sided_p(inf_value, 5.0_real64, valid, p)
+    call check_true(valid, 'student t property: infinite t valid')
+    call check_close(p, 0.0_real64, 1.0e-12_real64, &
+         'student t property: infinite t p zero')
+    call student_t_two_sided_p(-inf_value, 5.0_real64, valid, p)
+    call check_true(valid, 'student t property: negative infinite t valid')
+    call check_close(p, 0.0_real64, 1.0e-12_real64, &
+         'student t property: negative infinite t p zero')
+  end subroutine test_welch_properties
+
+  subroutine test_beta_properties()
+    real(real64), parameter :: x_grid(7) = [0.01_real64, 0.1_real64, &
+         0.25_real64, 0.5_real64, 0.75_real64, 0.9_real64, 0.99_real64]
+    real(real64), parameter :: a_grid(8) = [0.5_real64, 1.5_real64, &
+         2.5_real64, 0.5_real64, 10.5_real64, 5.5_real64, 25.0_real64, &
+         100.0_real64]
+    real(real64), parameter :: b_grid(8) = [0.5_real64, 2.5_real64, &
+         4.5_real64, 10.5_real64, 0.5_real64, 0.25_real64, 15.0_real64, &
+         50.0_real64]
+    real(real64), parameter :: symmetry_tolerance = 1.0e-9_real64
+    integer :: i, j, violations_range, violations_symmetry
+    integer :: violations_monotonic
+    real(real64) :: value, mirrored, previous
+
+    violations_range = 0
+    violations_symmetry = 0
+    violations_monotonic = 0
+    do j = 1, size(a_grid)
+       previous = -1.0_real64
+       do i = 1, size(x_grid)
+          value = regularized_incomplete_beta(x_grid(i), a_grid(j), b_grid(j))
+          mirrored = regularized_incomplete_beta(1.0_real64 - x_grid(i), &
+               b_grid(j), a_grid(j))
+          if (value < 0.0_real64 .or. value > 1.0_real64) &
+               violations_range = violations_range + 1
+          if (abs(value + mirrored - 1.0_real64) > symmetry_tolerance) &
+               violations_symmetry = violations_symmetry + 1
+          if (i > 1 .and. value < previous - 1.0e-12_real64) &
+               violations_monotonic = violations_monotonic + 1
+          previous = value
+       end do
+    end do
+    call check_true(violations_range == 0, &
+         'incomplete beta property: grid values in [0,1]')
+    call check_true(violations_symmetry == 0, &
+         'incomplete beta property: symmetry I_x(a,b) + I_1-x(b,a) = 1')
+    call check_true(violations_monotonic == 0, &
+         'incomplete beta property: grid is nondecreasing in x')
+    call check_close(regularized_incomplete_beta(0.0_real64, &
+         0.5_real64, 0.5_real64), 0.0_real64, 1.0e-12_real64, &
+         'incomplete beta property: x=0 gives zero')
+    call check_close(regularized_incomplete_beta(-0.5_real64, &
+         0.5_real64, 0.5_real64), 0.0_real64, 1.0e-12_real64, &
+         'incomplete beta property: x<0 gives zero')
+    call check_close(regularized_incomplete_beta(1.0_real64, &
+         0.5_real64, 0.5_real64), 1.0_real64, 1.0e-12_real64, &
+         'incomplete beta property: x=1 gives one')
+    call check_close(regularized_incomplete_beta(1.5_real64, &
+         0.5_real64, 0.5_real64), 1.0_real64, 1.0e-12_real64, &
+         'incomplete beta property: x>1 gives one')
+    call check_close(regularized_incomplete_beta(0.5_real64, &
+         0.0_real64, 1.0_real64), 0.0_real64, 1.0e-12_real64, &
+         'incomplete beta property: a=0 gives zero')
+    call check_close(regularized_incomplete_beta(0.5_real64, &
+         -1.0_real64, 2.0_real64), 0.0_real64, 1.0e-12_real64, &
+         'incomplete beta property: a<0 gives zero')
+    call check_close(regularized_incomplete_beta(0.5_real64, &
+         1.0_real64, 0.0_real64), 0.0_real64, 1.0e-12_real64, &
+         'incomplete beta property: b=0 gives zero')
+    call check_close(regularized_incomplete_beta(0.5_real64, &
+         2.0_real64, -1.0_real64), 0.0_real64, 1.0e-12_real64, &
+         'incomplete beta property: b<0 gives zero')
+  end subroutine test_beta_properties
+
+  subroutine test_summary_properties()
+    integer(int64), parameter :: seed_start = 864200975_int64
+    real(real64), parameter :: translation = 7.5_real64
+    real(real64), parameter :: scale = 2.5_real64
+    integer :: k, n, violations_translation, violations_scale
+    integer(int64) :: seed
+    real(real64), allocatable :: values(:), translated(:), scaled(:)
+    type(summary_stats_t) :: base, shifted, rescaled
+
+    violations_translation = 0
+    violations_scale = 0
+    seed = seed_start
+    do k = 1, 32
+       n = 2 + mod(5 * k, 31)
+       allocate(values(n), translated(n), scaled(n))
+       call fill_seeded_plot(values, seed)
+       translated = values + translation
+       scaled = values * scale
+       call compute_summary(values, base)
+       call compute_summary(translated, shifted)
+       call compute_summary(scaled, rescaled)
+       call compare_summary_shift(base, shifted, translation, &
+            violations_translation)
+       call compare_summary_scale(base, rescaled, scale, violations_scale)
+       deallocate(values, translated, scaled)
+    end do
+    call check_true(violations_translation == 0, &
+         'summary property: translation invariants for 32 seeded samples')
+    call check_true(violations_scale == 0, &
+         'summary property: positive scale invariants for 32 seeded samples')
+  end subroutine test_summary_properties
+
+  subroutine compare_summary_shift(base, shifted, shift, violations)
+    type(summary_stats_t), intent(in) :: base, shifted
+    real(real64), intent(in) :: shift
+    integer, intent(inout) :: violations
+    real(real64), parameter :: tol = 1.0e-9_real64
+    real(real64) :: tolerance
+
+    if (base%count /= shifted%count) violations = violations + 1
+    if (base%ci_valid .neqv. shifted%ci_valid) violations = violations + 1
+    if (base%outliers /= shifted%outliers) violations = violations + 1
+    if (abs(shifted%stddev - base%stddev) > &
+         tol * max(1.0_real64, abs(base%stddev))) &
+         violations = violations + 1
+    tolerance = tol * max(1.0_real64, abs(base%mean + shift))
+    if (abs(shifted%mean - (base%mean + shift)) > tolerance) &
+         violations = violations + 1
+    tolerance = tol * max(1.0_real64, abs(base%median + shift))
+    if (abs(shifted%median - (base%median + shift)) > tolerance) &
+         violations = violations + 1
+    tolerance = tol * max(1.0_real64, abs(base%minimum + shift))
+    if (abs(shifted%minimum - (base%minimum + shift)) > tolerance) &
+         violations = violations + 1
+    tolerance = tol * max(1.0_real64, abs(base%maximum + shift))
+    if (abs(shifted%maximum - (base%maximum + shift)) > tolerance) &
+         violations = violations + 1
+    tolerance = tol * max(1.0_real64, abs(base%ci_lower + shift))
+    if (abs(shifted%ci_lower - (base%ci_lower + shift)) > tolerance) &
+         violations = violations + 1
+    tolerance = tol * max(1.0_real64, abs(base%ci_upper + shift))
+    if (abs(shifted%ci_upper - (base%ci_upper + shift)) > tolerance) &
+         violations = violations + 1
+  end subroutine compare_summary_shift
+
+  subroutine compare_summary_scale(base, scaled, factor, violations)
+    type(summary_stats_t), intent(in) :: base, scaled
+    real(real64), intent(in) :: factor
+    integer, intent(inout) :: violations
+    real(real64), parameter :: tol = 1.0e-9_real64
+    real(real64) :: tolerance
+
+    if (base%count /= scaled%count) violations = violations + 1
+    if (base%ci_valid .neqv. scaled%ci_valid) violations = violations + 1
+    if (base%outliers /= scaled%outliers) violations = violations + 1
+    tolerance = tol * max(1.0_real64, abs(base%mean * factor))
+    if (abs(scaled%mean - base%mean * factor) > tolerance) &
+         violations = violations + 1
+    tolerance = tol * max(1.0_real64, abs(base%median * factor))
+    if (abs(scaled%median - base%median * factor) > tolerance) &
+         violations = violations + 1
+    tolerance = tol * max(1.0_real64, abs(base%stddev * factor))
+    if (abs(scaled%stddev - base%stddev * factor) > tolerance) &
+         violations = violations + 1
+    tolerance = tol * max(1.0_real64, abs(base%minimum * factor))
+    if (abs(scaled%minimum - base%minimum * factor) > tolerance) &
+         violations = violations + 1
+    tolerance = tol * max(1.0_real64, abs(base%maximum * factor))
+    if (abs(scaled%maximum - base%maximum * factor) > tolerance) &
+         violations = violations + 1
+    tolerance = tol * max(1.0_real64, abs(base%ci_lower * factor))
+    if (abs(scaled%ci_lower - base%ci_lower * factor) > tolerance) &
+         violations = violations + 1
+    tolerance = tol * max(1.0_real64, abs(base%ci_upper * factor))
+    if (abs(scaled%ci_upper - base%ci_upper * factor) > tolerance) &
+         violations = violations + 1
+  end subroutine compare_summary_scale
+
+  subroutine next_seeded_value(seed, value)
+    integer(int64), intent(inout) :: seed
+    real(real64), intent(out) :: value
+    seed = mod(1103515245_int64 * seed + 12345_int64, 2147483648_int64)
+    value = real(seed, real64) / 2147483648.0_real64
+  end subroutine next_seeded_value
+
+  subroutine fill_seeded_plot(values, seed)
+    real(real64), intent(out) :: values(:)
+    integer(int64), intent(inout) :: seed
+    real(real64) :: u
+    integer :: i
+    do i = 1, size(values)
+       call next_seeded_value(seed, u)
+       values(i) = 4.0_real64 * u - 2.0_real64
+    end do
+  end subroutine fill_seeded_plot
 
   subroutine test_render()
     type(histogram_t) :: hist
