@@ -12,10 +12,12 @@ import platform
 import re
 import shlex
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -2148,3 +2150,208 @@ def run_measurement_pass_build_variants(
         except (OSError, json.JSONDecodeError) as exc:
             record["parse_error"] = str(exc)
     return record
+
+
+def _run_bounded_invocation(
+    argv: list[str],
+    timeout_seconds: float,
+    environment: dict[str, str],
+    deadline: float,
+    stderr_path: Path | None,
+    include_captured_stderr_path: bool,
+) -> dict:
+    base = {
+        "argv": argv,
+        "argv_string": shlex.join(argv),
+        "started_utc": utc_now(),
+        "timed_out": False,
+        "failure": False,
+        "failure_detail": None,
+    }
+    if include_captured_stderr_path:
+        base["captured_stderr_path"] = str(stderr_path) if stderr_path else None
+    if time.monotonic() > deadline:
+        base.update(
+            {
+                "wall_seconds": None,
+                "wall_ns": None,
+                "user_seconds": None,
+                "system_seconds": None,
+                "cpu_total_seconds": None,
+                "peak_rss_bytes": None,
+                "ru_maxrss_kib": None,
+                "exit_code": None,
+                "failure": True,
+                "deadline_exceeded": True,
+                "failure_detail": "global time budget exceeded before spawn",
+            }
+        )
+        return base
+
+    wall_start_ns = time.monotonic_ns()
+    devnull_fd = os.open(os.devnull, os.O_WRONLY)
+    stderr_fd = devnull_fd
+    if stderr_path is not None:
+        stderr_fd = os.open(
+            stderr_path,
+            os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+            0o600,
+        )
+    file_actions = [
+        (os.POSIX_SPAWN_DUP2, devnull_fd, 1),
+        (os.POSIX_SPAWN_DUP2, stderr_fd, 2),
+    ]
+    try:
+        pid = os.posix_spawn(
+            argv[0],
+            argv,
+            environment,
+            file_actions=file_actions,
+            setsid=True,
+        )
+    except OSError as exc:
+        wall_end_ns = time.monotonic_ns()
+        os.close(devnull_fd)
+        if stderr_fd != devnull_fd:
+            os.close(stderr_fd)
+        base.update(
+            {
+                "wall_seconds": (wall_end_ns - wall_start_ns) / 1e9,
+                "wall_ns": wall_end_ns - wall_start_ns,
+                "user_seconds": None,
+                "system_seconds": None,
+                "cpu_total_seconds": None,
+                "peak_rss_bytes": None,
+                "ru_maxrss_kib": None,
+                "exit_code": None,
+                "spawn_error": str(exc),
+                "failure": True,
+                "failure_detail": f"spawn failed: {exc}",
+            }
+        )
+        return base
+    os.close(devnull_fd)
+    if stderr_fd != devnull_fd:
+        os.close(stderr_fd)
+
+    state = {"done": False, "timed_out": False}
+    lock = threading.Lock()
+
+    def on_timeout() -> None:
+        with lock:
+            if state["done"]:
+                return
+            state["timed_out"] = True
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+
+    timer = threading.Timer(timeout_seconds, on_timeout)
+    timer.daemon = True
+    timer.start()
+    try:
+        while True:
+            try:
+                _, status, usage = os.wait4(pid, 0)
+                break
+            except InterruptedError:
+                continue
+    except OSError as exc:
+        wall_end_ns = time.monotonic_ns()
+        with lock:
+            state["done"] = True
+            timed_out = state["timed_out"]
+        timer.cancel()
+        base.update(
+            {
+                "wall_seconds": (wall_end_ns - wall_start_ns) / 1e9,
+                "wall_ns": wall_end_ns - wall_start_ns,
+                "user_seconds": None,
+                "system_seconds": None,
+                "cpu_total_seconds": None,
+                "peak_rss_bytes": None,
+                "ru_maxrss_kib": None,
+                "exit_code": None,
+                "timed_out": timed_out,
+                "wait_error": str(exc),
+                "failure": True,
+                "failure_detail": f"wait4 failed: {exc}",
+            }
+        )
+        return base
+    wall_end_ns = time.monotonic_ns()
+    with lock:
+        state["done"] = True
+        timed_out = state["timed_out"]
+    timer.cancel()
+
+    exit_code = os.waitstatus_to_exitcode(status)
+    exited = os.WIFEXITED(status)
+    signaled = os.WIFSIGNALED(status)
+    failure = bool(timed_out or exit_code != 0)
+    failure_detail = None
+    if timed_out:
+        failure_detail = f"invocation timed out after {timeout_seconds} seconds"
+    elif signaled:
+        failure_detail = f"terminated by signal {os.WTERMSIG(status)}"
+    elif exit_code != 0:
+        failure_detail = f"exited with status {exit_code}"
+
+    base.update(
+        {
+            "wall_seconds": (wall_end_ns - wall_start_ns) / 1e9,
+            "wall_ns": wall_end_ns - wall_start_ns,
+            "user_seconds": float(usage.ru_utime),
+            "system_seconds": float(usage.ru_stime),
+            "cpu_total_seconds": float(usage.ru_utime + usage.ru_stime),
+            "peak_rss_bytes": int(usage.ru_maxrss) * 1024,
+            "ru_maxrss_kib": int(usage.ru_maxrss),
+            "wait_status_raw": int(status),
+            "exit_code": int(exit_code),
+            "exited": exited,
+            "exit_status": os.WEXITSTATUS(status) if exited else None,
+            "terminated_by_signal": signaled,
+            "signal": os.WTERMSIG(status) if signaled else None,
+            "timed_out": timed_out,
+            "failure": failure,
+            "failure_detail": failure_detail,
+            "completed_utc": utc_now(),
+        }
+    )
+    return base
+
+
+def run_bounded_invocation_shell_cpu(
+    argv: list[str],
+    timeout_seconds: float,
+    environment: dict[str, str],
+    deadline: float,
+    stderr_path: Path | None = None,
+) -> dict:
+    """Spawn argv, redirect streams, and reap with wait4."""
+    return _run_bounded_invocation(
+        argv,
+        timeout_seconds,
+        environment,
+        deadline,
+        stderr_path,
+        True,
+    )
+
+
+def run_bounded_invocation_tool_overhead(
+    argv: list[str],
+    timeout_seconds: float,
+    environment: dict[str, str],
+    deadline: float,
+) -> dict:
+    """Spawn argv, redirect stdout/stderr to /dev/null, and reap with wait4."""
+    return _run_bounded_invocation(
+        argv,
+        timeout_seconds,
+        environment,
+        deadline,
+        None,
+        False,
+    )
