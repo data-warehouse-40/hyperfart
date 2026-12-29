@@ -6572,3 +6572,96 @@ area table in the parity plan remains historical.
 Branch cleanup: `gh pr list --state merged --limit 200 --json headRefName,headRefOid` returned 62 merged pull requests. Pre-cleanup local branch count was 59 (58 before creating `increment-21-final-audit`); 57 local branches had a tip SHA equal to the matching merged PR `headRefOid` and branch name, and were deleted with `git branch -D`. `main` and the current branch `increment-21-final-audit` were not deleted. Post-cleanup local branch count is 2, deleted count is 57, and remaining unmatched count is 0. Remote refs were unchanged (`git for-each-ref refs/remotes/` before and after identical, 61 refs including `origin/HEAD`), the current branch remained `increment-21-final-audit`, and `git status` was clean.
 
 Final acceptance on the documentation tree: `make clean && make build && make test` exited 0 in 71.90 s (build 5.14 s, test 66.77 s) with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all baseline markers intact; `sh test/test_install.sh ./bin/hyperfart`, `python3 test/verify_documentation.py ./bin/hyperfart`, `python3 test/test_probe_definitions.py`, and `git diff --check` exited 0. Expected CI time change is about 0 s because the change is documentation only; recent CI runs were 105-301 s and post-merge PR #62 runs were 125 s and 115 s. Remaining deferred items are F3, F4, F5, F10, F15, F16, F17, F19, F20, and the gnuplot-over-CSV decision.
+
+## Phase 1 increment 2a record: bench_common bootstrap and R2 allowlist
+
+This increment ran on branch `phase-1-increment-2a-bench-helpers` from `main`
+at `b65b8d756768a2d76c14bfbf2492a85ac8b3a90b`. Changed files:
+`bench/bench_common.py` (new), the seven `bench/*.py` scripts
+(`accuracy-linux-x86_64.py`, `adopted-build-linux-x86_64.py`,
+`baseline-linux-x86_64.py`, `build-variants-linux-x86_64.py`,
+`scoreboard-linux-x86_64.py`, `shell-cpu-separation-linux-x86_64.py`, and
+`tool-overhead-linux-x86_64.py`), `test/test_python_imports.py`,
+`docs/FINDINGS.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No `src/`, `bench/*.json`, workflow, binary,
+other `test/`, or `STATE.md` change.
+
+Helpers migrated: 7 of 38 helper names migrated and 31 remaining. The migrated
+names are `utc_now`, `sha256_file`, `parse_stripped_state`,
+`locale_snapshot`, `build_effective_environment`, `order_for_index`, and
+`order_name`; each of the seven scripts imports its former helper names from
+`bench_common` and keeps `main` and `parse_args` local. The remaining 31 names
+are `collect_candidate_provenance`, `collect_host`, `collect_locale_record`,
+`collect_reference_provenance`, `collect_toolchain`, `describe_binary`,
+`parse_os_release`, `read_cpu_frequency`, `read_cpu_model`, `read_loadavg`,
+`read_perf_event_paranoid`, `read_self_status_memory`, `read_total_memory`,
+`version_record`, `instrument_description`, `parse_elapsed`,
+`parse_perf_stderr`, `parse_time_report`, `record_failure`,
+`run_bounded_invocation`, `run_command`, `run_workload`, `summarize`,
+`summarize_metrics`, `workload_argv`, `ExperimentError`,
+`extract_link_command`, `load_baseline_module`, `run_measurement_pass`,
+`run_read_command`, and `run_shell`. An AST scan of top-level `FunctionDef`
+and `ClassDef` nodes in the seven scripts finds 0 occurrences of the seven
+migrated names and leaves `main` and `parse_args` local.
+
+R2 allowlist: `test/test_python_imports.py` defines
+`ALLOWED_LOCAL_MODULES = frozenset({"bench_common"})` and classifies a module
+as local only when its stem is in that explicit allowlist and exists under
+`test/` or `bench/`; other repository-local stems, third-party modules, and
+relative imports fail. `python3 -B test/test_python_imports.py` exited 0 with
+`passed: python standard-library import gate (18 files, 201 imports: 194
+stdlib, 7 local)`, and `python3 -B test/test_python_imports.py bench` exited 0
+with `passed: python standard-library import gate (8 files, 123 imports: 116
+stdlib, 7 local)`. Temporary-file checks: importing `bench_common` exited 0;
+importing `test_iteration`, importing `other_local`, importing `numpy`, and a
+relative import each exited 1 with the disallowed-import or relative-import
+diagnostic; temporary files were removed.
+
+Equivalence: before edits, `sha256sum bench/*.json bin/hyperfart
+bin/hyperfart-plot STATE.md` and `python3 -B` AST parses of the seven scripts
+recorded the baseline, and `--help` stdout, stderr, and exit status snapshots
+were captured from temporary `b65b8d7` copies under `/tmp`. After edits,
+`python3 -B` parses of all eight bench Python files succeeded; `--help` stdout,
+stderr, and exit 0 were byte-identical for all seven scripts; representative
+`parse_args` namespaces matched old versus new for all seven scripts with
+repository-root path normalization for the `/tmp` old copies; helper
+signatures and `__module__` bindings matched `bench_common`; `utc_now()`
+returned an ISO-Z string; `sha256_file` matched the baseline digest on a known
+temporary fixture; `parse_stripped_state` matched on six `stripped`,
+`not stripped`, unknown, and mixed-case fixtures; `locale_snapshot` matched
+on a fixed environment dict with the script `LOCALE_VARIABLES` tuples (14
+keys); `build_effective_environment` matched on three environment dicts
+including `LC_ALL` removal and `LC_NUMERIC=C`; `order_for_index` matched for
+0 through 3; `order_name` matched for both orders; and the baseline module
+attributes read by `adopted-build-linux-x86_64.py` and
+`build-variants-linux-x86_64.py` remained present. The old scripts are
+`/tmp` copies of `b65b8d7`; the comparison harness was temporary and removed.
+
+Artifact and ledger hashes remain unchanged from the baseline: all 19
+`bench/*.json` files, `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`bin/hyperfart-plot` 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`,
+scoreboard `264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`,
+accuracy `b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`,
+differential `a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`,
+performance profile
+`4ddd211375df70476cdf813aeccc1654420afd92ee9212c9baf5842ef64dabfd`, and
+`STATE.md` sha256
+`fadf132eb1db1e15675913c41bfbbf2a5815ba3c129d2c6a4deaa8ffa7b98df1`.
+`STATE.md` records only the PR #64 row (merge commit
+`fab725da7acf602a87a6dc94b54e759ffd4ca5d5`, reviewed commit
+`549836b6cabab6f01da048fafa70bb44aa19e916`), `Decisions: None`, and `Open
+findings: None`; F10 remains open and `STATE.md` was read only.
+
+Gates: baseline `make clean && make build && make test` exited 0 in 72 s and
+the post-edit run exited 0 in 70 s, both with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact, including
+`passed: leak audit (11 cases)`, `passed: runtime dependency gate`, the R2
+gate, and `ok: differential report consistency: 318 probes (231 match, 83
+diverge, 4 unavailable, 0 nondeterministic)`. Expected CI change is about 0 to
+1 s because the R2 scan reads one new file and seven local import nodes with no
+workflow or product change; observed `main` CI runs were 138-149 s overall and
+129-140 s for the Linux test job. F19 remains open with 7 of 38 helper names
+migrated; the current findings section in `docs/hyperfine-parity-plan.md` and
+`docs/FINDINGS.md` carry the partial progress and the F10 pointer.

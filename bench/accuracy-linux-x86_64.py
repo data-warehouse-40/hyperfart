@@ -32,8 +32,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import datetime
-import hashlib
 import json
 import os
 import platform
@@ -48,6 +46,13 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from bench_common import (
+    build_effective_environment,
+    locale_snapshot,
+    parse_stripped_state,
+    sha256_file,
+    utc_now,
+)
 
 
 CANDIDATE_SHA256 = "395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f"
@@ -95,14 +100,6 @@ LOCALE_VARIABLES = (
     "LC_MEASUREMENT",
     "LC_IDENTIFICATION",
 )
-
-
-def utc_now() -> str:
-    return (
-        datetime.datetime.now(datetime.timezone.utc)
-        .isoformat(timespec="seconds")
-        .replace("+00:00", "Z")
-    )
 
 
 def run_command(
@@ -170,23 +167,6 @@ def version_record(argv: list[str]) -> dict:
         "stderr": stderr.rstrip("\n"),
         "error": result.get("error"),
     }
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def parse_stripped_state(file_output: str) -> str:
-    lowered = file_output.lower()
-    if "not stripped" in lowered:
-        return "not stripped"
-    if "stripped" in lowered:
-        return "stripped"
-    return "unknown"
 
 
 def describe_binary(path: Path) -> dict:
@@ -450,20 +430,6 @@ def collect_toolchain() -> dict:
         if hasattr(os, "sysconf")
         else None,
     }
-
-
-def locale_snapshot(environment: dict[str, str]) -> dict:
-    return {
-        name: {"present": name in environment, "value": environment.get(name)}
-        for name in LOCALE_VARIABLES
-    }
-
-
-def build_effective_environment(original: dict[str, str]) -> dict[str, str]:
-    environment = dict(original)
-    environment.pop("LC_ALL", None)
-    environment["LC_NUMERIC"] = "C"
-    return environment
 
 
 def collect_locale_record(

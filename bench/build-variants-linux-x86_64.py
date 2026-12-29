@@ -21,7 +21,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import datetime
 import hashlib
 import importlib.util
 import json
@@ -35,6 +34,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from bench_common import parse_stripped_state, sha256_file, utc_now
 
 
 sys.dont_write_bytecode = True
@@ -168,14 +168,6 @@ class ExperimentError(RuntimeError):
     pass
 
 
-def utc_now() -> str:
-    return (
-        datetime.datetime.now(datetime.timezone.utc)
-        .isoformat(timespec="seconds")
-        .replace("+00:00", "Z")
-    )
-
-
 def load_baseline_module():
     spec = importlib.util.spec_from_file_location(
         "hyperfart_baseline_measure", BASELINE_SCRIPT
@@ -185,14 +177,6 @@ def load_baseline_module():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def run_read_command(argv: list[str], timeout: float = 30.0) -> dict:
@@ -331,15 +315,6 @@ def parse_elf_sections(path: Path) -> dict | None:
         "symbol_sections": symbol_sections,
         "section_count": len(sections),
     }
-
-
-def parse_stripped_state(file_output: str) -> str:
-    lowered = file_output.lower()
-    if "not stripped" in lowered:
-        return "not stripped"
-    if "stripped" in lowered:
-        return "stripped"
-    return "unknown"
 
 
 def describe_binary(path: Path, version_label: str, module) -> dict:

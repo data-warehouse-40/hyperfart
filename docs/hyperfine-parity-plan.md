@@ -6024,7 +6024,10 @@ PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
 matrix and run the differential probes. F4 (permission-denied hardware-counter
 collection), F10 (`STATE.md` Decisions and Open-findings ledger
 reconciliation), F19 (bench-helper duplication and consolidation deferral),
-and F20 (residual unported Unicode display-width sequence rules) are open. F1,
+and F20 (residual unported Unicode display-width sequence rules) are open. F19
+has partial progress from phase 1 increment 2a: 7 of 38 helper names migrated
+to `bench/bench_common.py` with 31 remaining, and the R2 gate allows only the
+explicit `bench_common` local module; F19 remains open. F1,
 F2, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16, F17, and F18 are closed
 with recorded evidence; F5 is closed by the 2026-12-29 architect decision that
 Windows support is out of scope, with the platform exception removed from
@@ -6097,9 +6100,10 @@ host-baseline check fix and the refreshed accuracy run at clean commit
 `d466031e34ec0372cbe37cbbdc961d9b45ef88f7`, artifact sha256
 `f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`.
 
-`STATE.md` merged increments table records PR #47 through PR #63 through merge
-`33c6edd45dd7ba97b4fbb34af865a4a4e5209bc0` (`STATE.md` sha256
-`002426267a53fbb0d5ddf1a98e607570c182c45e6af327ea8ce9c2ccd3b8b155`). It
+`STATE.md` merged increments table records the PR #64 row (merge commit
+`fab725da7acf602a87a6dc94b54e759ffd4ca5d5`, reviewed commit
+`549836b6cabab6f01da048fafa70bb44aa19e916`; `STATE.md` sha256
+`fadf132eb1db1e15675913c41bfbbf2a5815ba3c129d2c6a4deaa8ffa7b98df1`). It
 still records `Decisions: None` and `Open findings: None`. The pending ledger
 entries are the settled decisions and explicit compatibility exceptions
 recorded in this plan, the deferred finding F3 with its restore condition, the
@@ -6107,7 +6111,7 @@ open findings F4, F10, F19, and F20, and the closed findings F1, F2, F5, F6, F7,
 F8, F9, F11, F12, F13, F14, F15, F16, F17, and F18 with their recorded
 evidence. `STATE.md` is not edited by this documentation update, and F10 tracks
 this gap; the merge and ledger state was re-checked by reading `STATE.md`
-read-only in phase 1 increment 1.
+read-only in phase 1 increment 2a.
 
 Final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json` (sha256
 `3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`) records the
@@ -7911,3 +7915,40 @@ compatibility, measurement, findings, and current findings statements match the
 current tree; no discrepancy outside the four allowed docs was found.
 
 Branch cleanup: the merged-PR query returned 62 pull requests. Pre-cleanup local branch count was 59 (58 before creating this branch); 57 branches matched a merged PR `headRefOid` and branch name and were deleted with `git branch -D`, leaving 2 local branches (`main` and `increment-21-final-audit`) with 0 remaining unmatched branches. Remote refs were unchanged (61 refs including `origin/HEAD`), the current branch was unchanged, and the worktree was clean. Final acceptance: `make clean && make build && make test` exited 0 in 71.90 s (build 5.14 s, test 66.77 s) with zero warning or error lines and all markers intact; `sh test/test_install.sh ./bin/hyperfart`, `python3 test/verify_documentation.py ./bin/hyperfart`, `python3 test/test_probe_definitions.py`, and `git diff --check` exited 0. Remaining deferred items are F3, F4, F5, F10, F15, F16, F17, F19, F20, and the gnuplot-over-CSV decision.
+
+## Phase 1 increment 2a record: bench_common bootstrap and R2 allowlist
+
+This increment ran on branch `phase-1-increment-2a-bench-helpers` from `main`
+at `b65b8d756768a2d76c14bfbf2492a85ac8b3a90b`. Changed files:
+`bench/bench_common.py` (new), the seven bench scripts,
+`test/test_python_imports.py`, `docs/FINDINGS.md`, `docs/measurement.md`, and
+this record. No product source, other test, workflow, artifact, binary, or
+`STATE.md` change. 7 of 38 helper names migrated to `bench/bench_common.py`:
+`utc_now`, `sha256_file`, `parse_stripped_state`, `locale_snapshot`,
+`build_effective_environment`, `order_for_index`, and `order_name`; 31 helper
+names remain in the seven scripts and are listed in the measurement record.
+The seven scripts import the migrated names from `bench_common` and keep
+`main` and `parse_args` local; an AST scan finds 0 top-level definitions of the
+migrated names in the seven scripts.
+
+The R2 gate defines `ALLOWED_LOCAL_MODULES = frozenset({"bench_common"})`,
+classifies a local module only when its stem is allowlisted and exists, and
+rejects other repository-local stems, third-party modules, and relative
+imports. Default and bench scans exited 0 with 18 files, 201 imports: 194
+stdlib, 7 local, and 8 files, 123 imports: 116 stdlib, 7 local; positive
+`bench_common` and negative `test_iteration`, `other_local`, `numpy`, and
+relative-import temporary checks behaved as specified. `--help` bytes and
+exit status, representative `parse_args` namespaces, helper signatures, and
+helper outputs on fixed fixtures matched the `b65b8d7` baseline; all 19
+`bench/*.json` artifacts, both binaries, and `STATE.md` sha256
+`fadf132eb1db1e15675913c41bfbbf2a5815ba3c129d2c6a4deaa8ffa7b98df1` are
+unchanged. Baseline and post-edit `make clean && make build && make test`
+exited 0 in 72 s and 70 s with zero warning or error lines and all markers
+intact. Expected CI change is about 0 to 1 s; observed `main` CI runs were
+138-149 s overall and 129-140 s for the Linux test job. F19 remains open with
+7 of 38 helper names migrated; F10 remains open and the read-only `STATE.md`
+pointer records the PR #64 row (merge `fab725da7acf602a87a6dc94b54e759ffd4ca5d5`,
+reviewed `549836b6cabab6f01da048fafa70bb44aa19e916`), `Decisions: None`, and
+`Open findings: None`. Equivalence commands, helper list, and full remaining
+names are in
+[docs/measurement.md](measurement.md#phase-1-increment-2a-record-bench_common-bootstrap-and-r2-allowlist).
