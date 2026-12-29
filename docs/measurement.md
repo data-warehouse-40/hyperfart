@@ -154,12 +154,12 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
 
 The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`) plus
-`bin/hyperfart-plot` (225,048 bytes, sha256
-`3dec4e862f4c459cab2c010ebd5d05fb3f396d3062feb7c706c7963fa9c8dfa1`), totaling
-623,464 bytes, 44.84% of the 1,390,536-byte reference binary size; the plot
-binary is 225,048 bytes, 8,192 bytes above the 216,856-byte Phase 2 increment 3
-baseline, with an updated sha256 from the Phase 2 increment 7
-`--max`/`--t-max` histogram upper-bound change, and `bin/hyperfart` remains
+`bin/hyperfart-plot` (229,144 bytes, sha256
+`6753409d33e89ede1dc1157dada81d98b58c246ec2f2681c0b1a6d302cc5711c`), totaling
+627,560 bytes, 45.13% of the 1,390,536-byte reference binary size; the plot
+binary is 229,144 bytes, 12,288 bytes above the 216,856-byte Phase 2 increment 3
+baseline, with an updated sha256 from the Phase 2 increment 8 `--title` chart
+title change, and `bin/hyperfart` remains
 28.65% of the reference
 (-71.35%). This supersedes the earlier 611,176-byte shipped-set measurement in
 historical increment records and the Phase 2 claims record; those records
@@ -10624,3 +10624,178 @@ exclusion, count, label, or all-equal behavior, any accepted invalid, duplicate,
 non-finite, `upper <= data_min`, `min >= upper`, or histogram-less invocation,
 or any help, usage, compatibility, current-hash, or artifact drift would refute
 the behavior and documentation claims; no such mismatch was observed.
+
+## Phase 2 increment 8 record: hyperfart-plot `--title` chart title
+
+This increment ran on branch `phase-2-increment-8-plot-title` from `main` at
+`e26f9c4f169f1e733b4647d55371bd5c1f90180b` and changed
+`src/plot_render.f90`, `src/hyperfart_plot.f90`, `test/test_plot.f90`,
+`test/test_hyperfart_plot.py`, `README.md`, `docs/usage.md`,
+`docs/compatibility.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No other `src/**`, other `test/**`,
+`Makefile`, `.github/**`, `doc/**`, `bench/**`, `STATE.md`, or
+`docs/FINDINGS.md` change occurred, and no branch was deleted or merged.
+Pinned `/tmp/hf-ref-impl/scripts` at
+`c5161524980522320c7d3425e714cc0965a869a5` register `--title` in
+`plot_histogram.py:25,116-117`, `plot_whisker.py:29,63-64`,
+`plot_progression.py:36,76-77`, and `plot_benchmark_comparison.py:31,78-79`
+and call `plt.title(args.title)` only when the value is truthy;
+`plot_parametrized.py` has no `--title` option (its title-like option is
+`--titles` at line 42). Reference argparse accepts `--title TEXT`,
+`--title=TEXT`, an empty string with no title applied, and duplicate values
+with the last winning; each script always renders a chart and has no terminal
+title. This increment matches the reference title role for histogram,
+progression, whisker, and comparison charts, with hyperfart's SVG `<title>` and
+HTML `<title>` output form, stricter validation, and no terminal title recorded
+as the match/extension decision in `docs/compatibility.md`.
+
+Implementation: `src/plot_render.f90` adds an optional `title` argument after
+the chart data to `render_svg_histogram`, `render_svg_progression`,
+`render_svg_whisker`, and `render_svg_comparison`. When the argument is present,
+the SVG `<title>` is exactly `xml_escape(title)` with no prefix; when absent,
+all four fixed titles remain `hyperfart-plot histogram: <metric>`,
+`hyperfart-plot progression: <metric>`, `hyperfart-plot whisker: <metric>`, and
+`hyperfart-plot comparison: <metric>` with the same escaping as before.
+`render_html_document` continues to escape its raw `title` argument, so the
+HTML document `<title>` matches the escaped SVG `<title>` without
+double-escaping and the inline SVG matches the corresponding `--svg` bytes
+apart from XML declaration removal. `src/hyperfart_plot.f90` parses `--title
+TEXT` and `--title=TEXT` verbatim without trimming, stores the value, rejects
+missing, empty, and duplicate same or mixed forms with exit 2 and lowercase
+`error:` plus the usage line before reading inputs or writing output, requires
+`--svg` or `--html`, and rejects `--title` with `--parametrized` with or without
+`--svg` or `--html`. It passes the raw title to SVG renderers (which escape
+once) and to `render_html_document` (which escapes once) only for histogram
+(including default chart), progression, whisker, and comparison output; default
+SVG/HTML bytes, terminal summary and terminal chart output, and parametrized
+output are unchanged. `print_help` and `fail_cli` add `[--title TEXT]` to the
+usage line, and help adds `  --title TEXT   set the SVG and HTML chart title
+(requires --svg or --html)`.
+
+Baseline and pre-change evidence: before edits `main` was clean at
+`e26f9c4f169f1e733b4647d55371bd5c1f90180b`; `bin/hyperfart` was 398,416 bytes
+sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` was 225,048 bytes sha256
+`3dec4e862f4c459cab2c010ebd5d05fb3f396d3062feb7c706c7963fa9c8dfa1`; shipped
+set was 623,464 bytes, 44.84% of the 1,390,536-byte reference; reference
+1,390,536 bytes sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, `hyperfine
+2.0.0` at pin `c5161524980522320c7d3425e714cc0965a869a5`; canonical scoreboard
+`264ac8d...`, accuracy `b696c5b...`, differential `a257e75...`, and current-tree
+baseline `80be620...`; repeat artifacts scoreboard repeat 2 `d1a9d6b5...`
+2,406,579 B, repeat 3 `96b34bcf...` 2,408,274 B, accuracy repeat 2 `f7c999ed...`
+759,335 B, repeat 3 `95702d5c...` 760,542 B; `STATE.md` 1,013 bytes sha256
+`8bc373c12fda254d0ad752fa70d916e5436397ff15d6e5c3cf71737164b70367` and
+`docs/FINDINGS.md` sha256
+`f941f1fc934cdb1b8ae060c6ef279c2c05e2303615604df17e5b8e3f166d9ca4`. The saved
+pre-change binary `/tmp/hf-plot-inc8/hyperfart-plot-pre` (225,048 bytes sha256
+`3dec4e862f4c459cab2c010ebd5d05fb3f396d3062feb7c706c7963fa9c8dfa1`) exited 2
+with empty stdout on `--title "x" results.json` and `--title=x results.json`
+with `error: unknown option '--title'` and
+`error: unknown option '--title=x'`; `--svg out.svg --title x results.json`
+also exited 2 with `error: unknown option '--title'` and created no file.
+Compiling updated `test/test_plot.f90` against saved pre-change plot modules
+exited 2 with `Error: More actual than formal arguments in procedure call` on
+the added title renderer calls, and the updated `test/test_hyperfart_plot.py`
+against the pre-change binary exited 1 at the updated `--help` usage assertion.
+
+Default-byte invariance and title behavior: direct comparison against the saved
+pre-change binary confirmed identical default terminal, SVG, and HTML bytes for
+all five chart types with `equal=True` for each pair. For histogram
+(`hyperfine.json`): terminal 3,030 bytes sha256 `eb0b3f8b...`, SVG 4,689 bytes
+sha256 `409af0eb...`, HTML 4,801 bytes sha256 `023ed1e6...`. For progression
+(`progression.json`): terminal 4,701 bytes sha256 `c6571abf...`, SVG 4,133
+bytes sha256 `230ca16e...`, HTML 4,247 bytes sha256 `6ec0925d...`. For whisker
+(`whisker.json`): terminal 4,863 bytes sha256 `7895b998...`, SVG 7,491 bytes
+sha256 `72529abf...`, HTML 7,601 bytes sha256 `51a9af0b...`. For comparison
+(`c1.json c2.json`): terminal 1,950 bytes sha256 `35131bc5...`, SVG 1,784 bytes
+sha256 `7365a04d...`, HTML 1,897 bytes sha256 `db5fbda3...`. For parametrized
+(`pa.json pb.json`): terminal 2,170 bytes sha256 `d4b352c4...`, SVG 2,726 bytes
+sha256 `2cb36433...`, HTML 2,846 bytes sha256 `7cc405d3...`. The Python title
+group pins the default SVG and HTML sizes and hashes and the terminal sizes and
+hashes after replacing terminal floats with `<FLOAT>` by the existing regex
+(histogram 2,482 bytes sha256 `d45ecba2...`, progression 4,172 bytes
+`c066507f...`, whisker 3,779 bytes `966540c9...`, comparison 1,306 bytes
+`03ab5f8f...`, parametrized 1,594 bytes `4ba3ab57...`), verifies `--title TEXT` and `--title=TEXT`
+for histogram default `--svg`/`--html`, progression, whisker, and comparison,
+checks the escaped title `a &amp; b &lt; c &gt; d &quot; e &apos; f` plus U+FFFD
+replacement for a control byte, one `<title>` per SVG and two per HTML, XML
+parsing, HTML inline SVG equality, byte-identical repeats, title SVG/HTML bytes
+that differ from default only on the title line, and unchanged terminal summary
+and terminal chart bytes. The Fortran `test_title_render` group checks the four
+SVG renderers and `render_html_document` with and without a title, the same
+escaping and control replacement, fixed-title equality when absent, single
+`<title>` in SVG, and deterministic repeated bytes. Validation tests check
+missing, empty separate, empty equals, duplicate separate, duplicate equals,
+duplicate mixed values, `--title` without `--svg`/`--html`, `--title` with
+`--parametrized --svg`, `--title` with `--parametrized --html`, and `--title`
+with `--parametrized` terminal output all exit 2 with empty stdout, lowercase
+`error:`, usage line, and no chart file.
+
+Tests and gates: `./bin/test_plot` exited 0 in 0.00 s with 1,004 `ok:` lines
+and `passed: plot json, statistics, welch, and render tests`; `python3
+test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in 0.35 s with 67
+`ok:` lines and `passed: hyperfart-plot cli tests`. `make clean && make build &&
+make test` exited 0 in 76.39 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact, including `passed:
+leak audit (11 cases)`, `ok: pty progress rendering, phases, widths, and
+visibility`, `passed: install target checks`, `passed: hyperfart-plot cli
+tests`, `passed: runtime dependency gate (2 binaries, 25 product source files,
+dependencies: ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1,
+libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, `passed: python
+standard-library import gate (20 files, 213 imports: 206 stdlib, 7 local)`, and
+`ok: differential report consistency: 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic)`. `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 in 0.05 s with 7 files, 164 links, 140 anchors; 27
+help options, 30 documented options, 3 documented exceptions; 27 long options,
+17 short options, 8 man sections, 3 completions; and 318 probes (231 match, 83
+diverge, 4 unavailable, 0 nondeterministic). `python3
+test/test_probe_definitions.py` exited 0 in 0.03 s; `python3
+test/test_python_imports.py` exited 0 in 0.15 s with 20 files, 213 imports: 206
+stdlib, 7 local; `python3 test/test_python_imports.py bench` exited 0 in 0.07 s
+with 8 files, 124 imports: 117 stdlib, 7 local; `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot` exited
+0 in 0.02 s; `sh test/test_install.sh ./bin/hyperfart` exited 0 in 0.03 s; and
+`git diff --check` exited 0 in 0.01 s.
+
+After-state size, hashes, and compatibility: `bin/hyperfart` remains 398,416
+bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` is 229,144 bytes sha256
+`6753409d33e89ede1dc1157dada81d98b58c246ec2f2681c0b1a6d302cc5711c`, 4,096 bytes
+above the 225,048-byte baseline and 12,288 bytes above the 216,856-byte Phase 2
+increment 3 baseline. The whole shipped set is 627,560 bytes, 45.13% of the
+1,390,536-byte reference (627,560 / 1,390,536 = 45.1307984834...%).
+`docs/compatibility.md` adds `--title` to the `plot_histogram.py`,
+`plot_whisker.py`, `plot_progression.py`, and `plot_benchmark_comparison.py`
+current-behavior and match/extension columns with escaped SVG/HTML title text,
+no fixed prefix, unchanged default and terminal bytes, and stricter validation
+(missing, empty, duplicate, requiring `--svg` or `--html`, rejecting
+parametrized); `plot_parametrized.py` stays without `--title`; `Matrix
+decisions` records 18 match/extension items and 17 deliberate documented
+divergences, removes `--title` from the divergence list, notes phase 2
+increment 8 covers `--title`, and updates the current plot hash; the 9 accepted
+non-goals are unchanged. `docs/usage.md`, `README.md`, and the current-tree
+record document the title option, validation, escaping, examples, and current
+plot hash.
+
+Artifact no-refresh determination: all 24 `bench/*.json` hashes are unchanged,
+including scoreboard `264ac8d...`, accuracy `b696c5b...`, differential
+`a257e75...`, current-tree baseline `80be620...`, and the four repeat
+artifacts; `STATE.md` 1,013 bytes sha256 `8bc373c1...` and `docs/FINDINGS.md`
+sha256 `f941f1fc...` are unchanged. The literal grep command `grep -R -n -E
+"hyperfart-plot|6753409d|3dec4e86|229144|229,144" bench/*.json` returned no
+matches (exit 1), so no measurement artifact refresh was required or performed.
+This increment changes plot source, tests, and docs only with no workflow,
+Makefile, gate, job, or dependency change; expected CI duration change is about
+0-5 s from added Fortran and Python tests, within the observed 107-146 s host
+variance for the single `test (ubuntu-latest)` job, which remains far below the
+1,800 s timeout and the 1,440 s 80% threshold; the observed PR CI job duration
+is recorded in the PR report. Falsifiers: any default terminal, SVG, or HTML
+byte change in any of the five chart types, any change to terminal summary or
+terminal chart bytes with `--title`, any fixed-title prefix left in an SVG or
+HTML title, any double-escaping, any wrong escaped special character or control
+replacement, any accepted missing, empty, duplicate, chart-less, or
+parametrized `--title` invocation, any help, usage, compatibility, current-hash,
+or artifact drift would refute the behavior and documentation claims; no such
+mismatch was observed.

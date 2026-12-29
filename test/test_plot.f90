@@ -61,6 +61,7 @@ program test_plot
   call test_time_unit_helpers()
   call test_whisker_render()
   call test_comparison_render()
+  call test_title_render()
   call test_parametrized_json()
   call test_parametrized_render()
 
@@ -2228,6 +2229,141 @@ contains
     i = 1
     call check_true(i == 1, 'comparison test completed')
   end subroutine test_comparison_render
+
+  subroutine test_title_render()
+    type(command_histogram_t) :: hist_items(1)
+    type(command_progression_t) :: prog_items(1)
+    type(command_whisker_t) :: whisk_items(1)
+    type(comparison_data_t) :: comp_data
+    character(len=:), allocatable :: title, escaped, svg, html, plain_svg
+    character(len=1), parameter :: nl = achar(10)
+    character(len=8) :: commands(1)
+    character(len=12) :: paths(1)
+    real(real64) :: means(1, 1)
+
+    escaped = 'a &amp; b &lt; c &gt; d &quot; e &apos; f' // &
+              char(239) // char(191) // char(189)
+    title = 'a & b < c > d " e '' f' // achar(1)
+
+    hist_items(1)%command = 'cmd'
+    call compute_histogram([0.0_real64, 1.0_real64, 2.0_real64], 2, &
+                            hist_items(1)%hist)
+    plain_svg = render_svg_histogram('metric', hist_items)
+    call check_true(index(plain_svg, &
+         '<title>hyperfart-plot histogram: metric</title>') > 0, &
+         'title absent histogram fixed title')
+    call check_text(plain_svg, &
+         render_svg_histogram('metric', hist_items, &
+                              'hyperfart-plot histogram: metric'), &
+         'title absent histogram equals fixed title')
+    svg = render_svg_histogram('metric', hist_items, title)
+    call check_true(index(svg, '<title>' // escaped // '</title>' // nl) > 0, &
+                    'title histogram escaped title')
+    call check_int(count_substring(svg, '<title>'), 1, &
+                   'title histogram single title')
+    call check_true(index(svg, 'hyperfart-plot histogram:') == 0, &
+                    'title histogram omits fixed prefix')
+    call check_true(index(svg, achar(1)) == 0, &
+                    'title histogram no raw control byte')
+    call check_text(render_svg_histogram('metric', hist_items, title), svg, &
+                    'title histogram deterministic')
+    html = render_html_document(title, svg)
+    call check_true(index(html, &
+         '<title>' // escaped // '</title>' // nl) > 0, &
+         'title histogram html escaped title')
+    call check_true(index(html, '<title>hyperfart-plot histogram:') == 0, &
+                    'title histogram html omits fixed title')
+    call check_text(render_html_document(title, svg), html, &
+                    'title histogram html deterministic')
+
+    prog_items(1)%command = 'cmd'
+    call build_progression(prog_items(1)%prog, &
+                           [1.0_real64, 2.0_real64], 1, .true.)
+    plain_svg = render_svg_progression('metric', prog_items)
+    call check_true(index(plain_svg, &
+         '<title>hyperfart-plot progression: metric</title>') > 0, &
+         'title absent progression fixed title')
+    call check_text(plain_svg, &
+         render_svg_progression('metric', prog_items, &
+                                'hyperfart-plot progression: metric'), &
+         'title absent progression equals fixed title')
+    svg = render_svg_progression('metric', prog_items, title)
+    call check_true(index(svg, '<title>' // escaped // '</title>' // nl) > 0, &
+                    'title progression escaped title')
+    call check_int(count_substring(svg, '<title>'), 1, &
+                   'title progression single title')
+    call check_true(index(svg, 'hyperfart-plot progression:') == 0, &
+                    'title progression omits fixed prefix')
+    call check_true(index(svg, achar(1)) == 0, &
+                    'title progression no raw control byte')
+    call check_text(render_svg_progression('metric', prog_items, title), svg, &
+                    'title progression deterministic')
+    html = render_html_document(title, svg)
+    call check_true(index(html, &
+         '<title>' // escaped // '</title>' // nl) > 0, &
+         'title progression html escaped title')
+    call check_text(render_html_document(title, svg), html, &
+                    'title progression html deterministic')
+
+    whisk_items(1)%command = 'cmd'
+    call compute_whisker([1.0_real64, 2.0_real64, 3.0_real64, &
+                          4.0_real64, 5.0_real64], whisk_items(1)%whisk)
+    plain_svg = render_svg_whisker('metric', whisk_items)
+    call check_true(index(plain_svg, &
+         '<title>hyperfart-plot whisker: metric</title>') > 0, &
+         'title absent whisker fixed title')
+    call check_text(plain_svg, &
+         render_svg_whisker('metric', whisk_items, &
+                            'hyperfart-plot whisker: metric'), &
+         'title absent whisker equals fixed title')
+    svg = render_svg_whisker('metric', whisk_items, title)
+    call check_true(index(svg, '<title>' // escaped // '</title>' // nl) > 0, &
+                    'title whisker escaped title')
+    call check_int(count_substring(svg, '<title>'), 1, &
+                   'title whisker single title')
+    call check_true(index(svg, 'hyperfart-plot whisker:') == 0, &
+                    'title whisker omits fixed prefix')
+    call check_true(index(svg, achar(1)) == 0, &
+                    'title whisker no raw control byte')
+    call check_text(render_svg_whisker('metric', whisk_items, title), svg, &
+                    'title whisker deterministic')
+    html = render_html_document(title, svg)
+    call check_true(index(html, &
+         '<title>' // escaped // '</title>' // nl) > 0, &
+         'title whisker html escaped title')
+    call check_text(render_html_document(title, svg), html, &
+                    'title whisker html deterministic')
+
+    commands(1) = 'cmd'
+    paths(1) = '/tmp/a.json'
+    means(1, 1) = 1.0_real64
+    call fill_comparison(comp_data, 'metric', commands, paths, means)
+    plain_svg = render_svg_comparison(comp_data)
+    call check_true(index(plain_svg, &
+         '<title>hyperfart-plot comparison: metric</title>') > 0, &
+         'title absent comparison fixed title')
+    call check_text(plain_svg, &
+         render_svg_comparison(comp_data, &
+                               'hyperfart-plot comparison: metric'), &
+         'title absent comparison equals fixed title')
+    svg = render_svg_comparison(comp_data, title)
+    call check_true(index(svg, '<title>' // escaped // '</title>' // nl) > 0, &
+                    'title comparison escaped title')
+    call check_int(count_substring(svg, '<title>'), 1, &
+                   'title comparison single title')
+    call check_true(index(svg, 'hyperfart-plot comparison:') == 0, &
+                    'title comparison omits fixed prefix')
+    call check_true(index(svg, achar(1)) == 0, &
+                    'title comparison no raw control byte')
+    call check_text(render_svg_comparison(comp_data, title), svg, &
+                    'title comparison deterministic')
+    html = render_html_document(title, svg)
+    call check_true(index(html, &
+         '<title>' // escaped // '</title>' // nl) > 0, &
+         'title comparison html escaped title')
+    call check_text(render_html_document(title, svg), html, &
+                    'title comparison html deterministic')
+  end subroutine test_title_render
 
   subroutine test_parametrized_json()
     type(plot_document_t) :: doc

@@ -58,7 +58,7 @@ program hyperfart_plot
   character(len=:), allocatable :: arg, metric, errmsg, text
   logical :: arg_ok, metric_set, ok, d_valid
   logical :: histogram_requested, bins_set, min_value_set, max_value_set
-  logical :: svg_set, html_set
+  logical :: svg_set, html_set, title_set
   logical :: progression_requested, moving_average_width_set, no_moving_average
   logical :: whisker_requested, comparison_requested, parametrized_requested
   logical :: sort_by_median
@@ -67,7 +67,7 @@ program hyperfart_plot
   logical :: chart_output_set
   integer :: svg_selector_count
   integer :: bins_count, moving_average_width
-  character(len=:), allocatable :: svg_path, html_path, chart_option
+  character(len=:), allocatable :: svg_path, html_path, chart_option, title
   character(len=:), allocatable :: chart_path
   type(path_arg_t), allocatable :: files(:)
   type(file_analysis_t), allocatable :: analyses(:)
@@ -102,6 +102,8 @@ program hyperfart_plot
   svg_path = ''
   html_set = .false.
   html_path = ''
+  title_set = .false.
+  title = ''
 
   i = 1
   do while (i <= argc)
@@ -389,6 +391,28 @@ program hyperfart_plot
            call fail_cli("option '--html' does not accept '-' as a file path")
         end if
         html_set = .true.
+     else if (arg == '--title') then
+        if (title_set) call fail_cli("option '--title' specified more than once")
+        if (i == argc) call fail_cli("option '--title' requires a value")
+        i = i + 1
+        call get_argument(i, arg, arg_ok)
+        if (.not. arg_ok) call fail_cli('could not read command-line argument')
+        title = arg
+        title_set = .true.
+        if (len(title) == 0) then
+           call fail_cli("option '--title' requires a non-empty value")
+        end if
+     else if (len(arg) >= 8 .and. arg(1:8) == '--title=') then
+        if (title_set) call fail_cli("option '--title' specified more than once")
+        if (len(arg) > 8) then
+           title = arg(9:)
+        else
+           title = ''
+        end if
+        title_set = .true.
+        if (len(title) == 0) then
+           call fail_cli("option '--title' requires a non-empty value")
+        end if
      else if (len(arg) > 0 .and. arg(1:1) == '-') then
         call fail_cli("unknown option '" // arg // "'")
      else
@@ -408,6 +432,12 @@ program hyperfart_plot
      chart_option = '--html'
   else
      chart_option = ''
+  end if
+  if (title_set .and. parametrized_requested) then
+     call fail_cli("option '--title' cannot be combined with '--parametrized'")
+  end if
+  if (title_set .and. .not. chart_output_set) then
+     call fail_cli("option '--title' requires '--svg' or '--html'")
   end if
   if (moving_average_width_set .and. .not. progression_requested) then
      call fail_cli( &
@@ -926,9 +956,14 @@ contains
     logical, intent(in) :: html_mode
     character(len=:), allocatable :: svg
 
-    svg = render_svg_comparison(data)
-    call write_chart_output(path, svg, &
-         'hyperfart-plot comparison: ' // data%metric, html_mode)
+    if (title_set) then
+       svg = render_svg_comparison(data, title)
+       call write_chart_output(path, svg, title, html_mode)
+    else
+       svg = render_svg_comparison(data)
+       call write_chart_output(path, svg, &
+            'hyperfart-plot comparison: ' // data%metric, html_mode)
+    end if
   end subroutine write_comparison_output
 
   subroutine write_progression_output(analysis, path, html_mode)
@@ -944,9 +979,14 @@ contains
        items(idx)%command = result_display_name(analysis%doc%results(idx))
        call fill_progression(analysis%doc%results(idx)%values, items(idx)%prog)
     end do
-    svg = render_svg_progression(analysis%doc%metric, items)
-    call write_chart_output(path, svg, &
-         'hyperfart-plot progression: ' // analysis%doc%metric, html_mode)
+    if (title_set) then
+       svg = render_svg_progression(analysis%doc%metric, items, title)
+       call write_chart_output(path, svg, title, html_mode)
+    else
+       svg = render_svg_progression(analysis%doc%metric, items)
+       call write_chart_output(path, svg, &
+            'hyperfart-plot progression: ' // analysis%doc%metric, html_mode)
+    end if
   end subroutine write_progression_output
 
   subroutine write_whisker_output(analysis, path, html_mode)
@@ -981,9 +1021,14 @@ contains
                                items(idx)%whisk)
        end do
     end if
-    svg = render_svg_whisker(analysis%doc%metric, items)
-    call write_chart_output(path, svg, &
-         'hyperfart-plot whisker: ' // analysis%doc%metric, html_mode)
+    if (title_set) then
+       svg = render_svg_whisker(analysis%doc%metric, items, title)
+       call write_chart_output(path, svg, title, html_mode)
+    else
+       svg = render_svg_whisker(analysis%doc%metric, items)
+       call write_chart_output(path, svg, &
+            'hyperfart-plot whisker: ' // analysis%doc%metric, html_mode)
+    end if
   end subroutine write_whisker_output
 
   subroutine write_histogram_output(analysis, n_bins, path, html_mode)
@@ -1012,9 +1057,14 @@ contains
                                  items(idx)%hist)
        end if
     end do
-    svg = render_svg_histogram(analysis%doc%metric, items)
-    call write_chart_output(path, svg, &
-         'hyperfart-plot histogram: ' // analysis%doc%metric, html_mode)
+    if (title_set) then
+       svg = render_svg_histogram(analysis%doc%metric, items, title)
+       call write_chart_output(path, svg, title, html_mode)
+    else
+       svg = render_svg_histogram(analysis%doc%metric, items)
+       call write_chart_output(path, svg, &
+            'hyperfart-plot histogram: ' // analysis%doc%metric, html_mode)
+    end if
   end subroutine write_histogram_output
 
   subroutine write_parametrized_output(data, path, html_mode)
@@ -1315,8 +1365,8 @@ contains
          '[--moving-average-width N] ' // &
          '[--no-moving-average] ' // &
          '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
-         '[--percentiles] [--svg FILE] [--html FILE] [--help] [--version] ' // &
-         'FILE...'
+         '[--percentiles] [--title TEXT] [--svg FILE] [--html FILE] ' // &
+         '[--help] [--version] FILE...'
     write(output_unit, '(A)') ''
     write(output_unit, '(A)') &
          'Read hyperfine 2.0 or hyperfart schema-version-2 JSON exports and print'
@@ -1371,6 +1421,9 @@ contains
     write(output_unit, '(A)') &
          '  --html FILE    write a self-contained HTML chart to FILE'
     write(output_unit, '(A)') &
+         '  --title TEXT   set the SVG and HTML chart title ' // &
+         '(requires --svg or --html)'
+    write(output_unit, '(A)') &
          '  --help         print this help and exit 0'
     write(output_unit, '(A)') &
          '  --version      print hyperfart-plot 0.1.0 and exit 0'
@@ -1388,8 +1441,8 @@ contains
          '[--moving-average-width N] ' // &
          '[--no-moving-average] ' // &
          '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
-         '[--percentiles] [--svg FILE] [--html FILE] [--help] [--version] ' // &
-         'FILE...'
+         '[--percentiles] [--title TEXT] [--svg FILE] [--html FILE] ' // &
+         '[--help] [--version] FILE...'
     flush(error_unit)
     flush(output_unit)
     call exit_with_code(2)

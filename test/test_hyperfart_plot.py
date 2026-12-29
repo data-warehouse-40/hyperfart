@@ -1991,8 +1991,8 @@ def main() -> int:
             "[--max VALUE] [--histogram] [--progression] [-w N] "
             "[--moving-average-width N] [--no-moving-average] "
             "[--whisker] [--sort-by median] [--comparison] [--parametrized] "
-            "[--percentiles] [--svg FILE] [--html FILE] [--help] [--version] "
-            "FILE..."
+            "[--percentiles] [--title TEXT] [--svg FILE] [--html FILE] "
+            "[--help] [--version] FILE..."
         ) in help_run.stdout
         for option in (
             "--metric",
@@ -2012,6 +2012,7 @@ def main() -> int:
             "--comparison",
             "--parametrized",
             "--percentiles",
+            "--title TEXT",
             "--svg",
             "--html",
         ):
@@ -2045,6 +2046,10 @@ def main() -> int:
         assert (
             "  --sort-by median  sort whisker panels by median "
             "(requires --whisker)" in help_run.stdout
+        )
+        assert (
+            "  --title TEXT   set the SVG and HTML chart title "
+            "(requires --svg or --html)" in help_run.stdout
         )
         assert help_run.stderr == "", help_run.stderr
 
@@ -8449,6 +8454,403 @@ def main() -> int:
                 assert not chart_path.exists(), (validation_label, chart_path)
         print(
             "ok: --max/--t-max validation errors exit 2 without stdout or chart files"
+        )
+
+    with tempfile.TemporaryDirectory() as title_temp_dir:
+        title_root = Path(title_temp_dir)
+        (title_root / "hyperfine.json").write_text(
+            json.dumps(hyperfine_doc, indent=2), encoding="utf-8"
+        )
+        (title_root / "progression.json").write_text(
+            json.dumps(progression_doc, indent=2), encoding="utf-8"
+        )
+        (title_root / "whisker.json").write_text(
+            json.dumps(whisker_doc, indent=2), encoding="utf-8"
+        )
+        (title_root / "c1.json").write_text(
+            json.dumps(comp1_doc), encoding="utf-8"
+        )
+        (title_root / "c2.json").write_text(
+            json.dumps(comp2_doc), encoding="utf-8"
+        )
+        (title_root / "pa.json").write_text(
+            json.dumps(param_a_doc, indent=2), encoding="utf-8"
+        )
+        (title_root / "pb.json").write_text(
+            json.dumps(param_b_doc, indent=2), encoding="utf-8"
+        )
+        title_special = "a & b < c > d \" e ' f\u0001"
+        title_special_escaped = (
+            "a &amp; b &lt; c &gt; d &quot; e &apos; f\ufffd"
+        )
+        title_special_parsed = title_special.replace("\u0001", "\ufffd")
+        title_plain = "baseline vs candidate"
+        default_chart_cases = (
+            (
+                "histogram",
+                [],
+                ["--histogram"],
+                ["hyperfine.json"],
+                "<title>hyperfart-plot histogram: time_wall_clock</title>",
+                2482,
+                "d45ecba267eab0f4a77832f8e9542b71e843d3f48227daa4b90f2e71512d0538",
+                4689,
+                "409af0eb0c365003d8f144ae389efe42774b234cce67b06ced60578662151ef0",
+                4801,
+                "023ed1e61bf00d5c4b5b3f125dff90955f71fd1b7bb5fc7a410f6983cf89ad41",
+            ),
+            (
+                "progression",
+                ["--progression"],
+                ["--progression"],
+                ["progression.json"],
+                "<title>hyperfart-plot progression: time_wall_clock</title>",
+                4172,
+                "c066507f54ddeb434950a4cad3e1574e2c1b85936843c30c9c4fbf5b28d4a2df",
+                4133,
+                "230ca16e83c3ef738409b2b17f9fb916def3fafd6737b0d8fd5a92aada2780c9",
+                4247,
+                "6ec0925dca634073c99ff599ea37270cb21b15f17023de5d2bf7c7c399451080",
+            ),
+            (
+                "whisker",
+                ["--whisker"],
+                ["--whisker"],
+                ["whisker.json"],
+                "<title>hyperfart-plot whisker: time_wall_clock</title>",
+                3779,
+                "966540c95bb524e5b18feba830d99899d2f598ae9f03c3015e3f80040ca576ac",
+                7491,
+                "72529abf29955d41c0b9b6ca98b2cb516331f4da6e421624cd9d1f8382bd6c2e",
+                7601,
+                "51a9af0bcb0ece7e33ab6118f3cb94969d1d263206caf8a4e7782246dc8a2ccb",
+            ),
+            (
+                "comparison",
+                ["--comparison"],
+                ["--comparison"],
+                ["c1.json", "c2.json"],
+                "<title>hyperfart-plot comparison: time_wall_clock</title>",
+                1306,
+                "03ab5f8fcfe4c3f6b4fe3d9a2e8cb3c32677b146504f1a539cb0721fd0bb0255",
+                1784,
+                "7365a04d9e89692d0667a1719eba163b7acf99a1bb76e090c3b9f63ac9229a72",
+                1897,
+                "db5fbda30f39cd09607844d73086b72411e08645959ea748af28533216fabd26",
+            ),
+            (
+                "parametrized",
+                ["--parametrized"],
+                ["--parametrized"],
+                ["pa.json", "pb.json"],
+                "<title>hyperfart-plot parametrized: p vs time_wall_clock</title>",
+                1594,
+                "4ba3ab574fe0ddbd6b9fb4db20fceb72d2e42398040517724df9112b65ccb85b",
+                2726,
+                "2cb3643380e9188f7e2d16debecfb2e53068adb0e705de90e28b99e5d4ee0156",
+                2846,
+                "7cc405d3ca8a01988307d700ed3225210b544f1005474037b356901140d9107b",
+            ),
+        )
+        default_outputs = {}
+        for (
+            chart_name,
+            chart_opts,
+            terminal_chart_opts,
+            chart_inputs,
+            default_title,
+            term_size,
+            term_sha,
+            svg_size,
+            svg_sha,
+            html_size,
+            html_sha,
+        ) in default_chart_cases:
+            terminal_run = run_plot(
+                binary, terminal_chart_opts + chart_inputs, cwd=title_root
+            )
+            assert terminal_run.returncode == 0, (
+                chart_name,
+                terminal_run.stderr,
+            )
+            assert terminal_run.stderr == "", (chart_name, terminal_run.stderr)
+            terminal_bytes = terminal_run.stdout.encode("utf-8")
+            normalized_terminal = TERMINAL_FLOAT_RE.sub(
+                b"<FLOAT>", terminal_bytes
+            )
+            assert len(normalized_terminal) == term_size, (
+                chart_name,
+                len(normalized_terminal),
+            )
+            assert (
+                hashlib.sha256(normalized_terminal).hexdigest() == term_sha
+            ), chart_name
+            default_svg = title_root / ("title-default-" + chart_name + ".svg")
+            svg_run = run_plot(
+                binary,
+                chart_opts + ["--svg", str(default_svg)] + chart_inputs,
+                cwd=title_root,
+            )
+            assert svg_run.returncode == 0, (chart_name, svg_run.stderr)
+            assert svg_run.stderr == "", (chart_name, svg_run.stderr)
+            svg_bytes = default_svg.read_bytes()
+            assert len(svg_bytes) == svg_size, (chart_name, len(svg_bytes))
+            assert hashlib.sha256(svg_bytes).hexdigest() == svg_sha, chart_name
+            assert default_title.encode("utf-8") in svg_bytes, chart_name
+            default_html = title_root / ("title-default-" + chart_name + ".html")
+            html_run = run_plot(
+                binary,
+                chart_opts + ["--html", str(default_html)] + chart_inputs,
+                cwd=title_root,
+            )
+            assert html_run.returncode == 0, (chart_name, html_run.stderr)
+            assert html_run.stderr == "", (chart_name, html_run.stderr)
+            html_bytes = default_html.read_bytes()
+            assert len(html_bytes) == html_size, (chart_name, len(html_bytes))
+            assert hashlib.sha256(html_bytes).hexdigest() == html_sha, chart_name
+            assert html_bytes.count(default_title.encode("utf-8")) == 2, (
+                chart_name
+            )
+            default_outputs[chart_name] = (
+                terminal_bytes,
+                svg_bytes,
+                html_bytes,
+                default_title,
+            )
+        print(
+            "ok: default terminal, SVG, and HTML bytes for all five chart types "
+            "match pre-change output"
+        )
+
+        for (
+            chart_name,
+            chart_opts,
+            terminal_chart_opts,
+            chart_inputs,
+            default_title,
+            _term_size,
+            _term_sha,
+            _svg_size,
+            _svg_sha,
+            _html_size,
+            _html_sha,
+        ) in default_chart_cases[:4]:
+            terminal_bytes, default_svg_bytes, default_html_bytes, _ = (
+                default_outputs[chart_name]
+            )
+            for title_value, title_parsed, title_form in (
+                (title_plain, title_plain, "separate"),
+                (title_special, title_special_parsed, "equals"),
+            ):
+                if title_form == "separate":
+                    title_args = ["--title", title_value]
+                else:
+                    title_args = ["--title=" + title_value]
+                label = "%s title %s" % (chart_name, title_form)
+                if title_parsed == title_plain:
+                    expected_escaped = title_plain
+                else:
+                    expected_escaped = title_special_escaped
+                expected_title_line = (
+                    "<title>" + expected_escaped + "</title>"
+                )
+                svg_path = title_root / ("title-%s-%s.svg" % (
+                    chart_name, title_form
+                ))
+                svg_run = run_plot(
+                    binary,
+                    chart_opts + ["--svg", str(svg_path)] + title_args
+                    + chart_inputs,
+                    cwd=title_root,
+                )
+                assert svg_run.returncode == 0, (label, svg_run.stderr)
+                assert svg_run.stderr == "", (label, svg_run.stderr)
+                svg_bytes = svg_path.read_bytes()
+                assert svg_bytes.count(b"<title>") == 1, label
+                assert (
+                    expected_title_line.encode("utf-8") + b"\n"
+                ) in svg_bytes, label
+                assert (
+                    "hyperfart-plot " + chart_name + ":"
+                ).encode("utf-8") not in svg_bytes, label
+                assert b"\x01" not in svg_bytes, label
+                svg_root = ET.fromstring(svg_bytes.decode("utf-8"))
+                svg_titles = svg_root.findall(ns + "title")
+                assert len(svg_titles) == 1, label
+                assert (svg_titles[0].text or "") == title_parsed, label
+                assert default_svg_bytes.replace(
+                    default_title.encode("utf-8"),
+                    expected_title_line.encode("utf-8"),
+                ) == svg_bytes, label
+
+                svg_repeat = title_root / ("title-%s-%s-repeat.svg" % (
+                    chart_name, title_form
+                ))
+                svg_repeat_run = run_plot(
+                    binary,
+                    chart_opts + ["--svg", str(svg_repeat)] + title_args
+                    + chart_inputs,
+                    cwd=title_root,
+                )
+                assert svg_repeat_run.returncode == 0, (
+                    label,
+                    svg_repeat_run.stderr,
+                )
+                assert svg_repeat.read_bytes() == svg_bytes, label
+                assert svg_repeat_run.stdout == svg_run.stdout, label
+
+                html_path = title_root / ("title-%s-%s.html" % (
+                    chart_name, title_form
+                ))
+                html_run = run_plot(
+                    binary,
+                    chart_opts + ["--html", str(html_path)] + title_args
+                    + chart_inputs,
+                    cwd=title_root,
+                )
+                assert html_run.returncode == 0, (label, html_run.stderr)
+                assert html_run.stderr == "", (label, html_run.stderr)
+                check_html_file(
+                    html_path,
+                    svg_path,
+                    expected_escaped,
+                    label + " html",
+                )
+                html_bytes = html_path.read_bytes()
+                assert html_bytes.count(b"<title>") == 2, label
+                assert default_html_bytes.replace(
+                    default_title.encode("utf-8"),
+                    expected_title_line.encode("utf-8"),
+                ) == html_bytes, label
+                html_repeat = title_root / ("title-%s-%s-repeat.html" % (
+                    chart_name, title_form
+                ))
+                html_repeat_run = run_plot(
+                    binary,
+                    chart_opts + ["--html", str(html_repeat)] + title_args
+                    + chart_inputs,
+                    cwd=title_root,
+                )
+                assert html_repeat_run.returncode == 0, (
+                    label,
+                    html_repeat_run.stderr,
+                )
+                assert html_repeat.read_bytes() == html_bytes, label
+                assert html_repeat_run.stdout == html_run.stdout, label
+
+                terminal_svg = title_root / ("title-%s-%s-terminal.svg" % (
+                    chart_name, title_form
+                ))
+                terminal_title_run = run_plot(
+                    binary,
+                    terminal_chart_opts
+                    + ["--svg", str(terminal_svg)]
+                    + title_args
+                    + chart_inputs,
+                    cwd=title_root,
+                )
+                assert terminal_title_run.returncode == 0, (
+                    label,
+                    terminal_title_run.stderr,
+                )
+                assert terminal_title_run.stderr == "", (
+                    label,
+                    terminal_title_run.stderr,
+                )
+                assert terminal_title_run.stdout.encode("utf-8") == (
+                    terminal_bytes
+                ), label
+        print(
+            "ok: --title sets escaped SVG and HTML titles for all four chart "
+            "types with unchanged terminal output"
+        )
+
+        title_error_cases = [
+            (
+                ["--svg", "title-invalid-missing.svg", "hyperfine.json",
+                 "--title"],
+                "missing --title value",
+                title_root / "title-invalid-missing.svg",
+            ),
+            (
+                ["--svg", "title-invalid-empty.svg", "--title", "",
+                 "hyperfine.json"],
+                "empty separate --title value",
+                title_root / "title-invalid-empty.svg",
+            ),
+            (
+                ["--svg", "title-invalid-empty-eq.svg", "--title=",
+                 "hyperfine.json"],
+                "empty equals --title value",
+                title_root / "title-invalid-empty-eq.svg",
+            ),
+            (
+                ["--svg", "title-invalid-dup.svg", "--title", "a",
+                 "--title", "b", "hyperfine.json"],
+                "duplicate separate --title",
+                title_root / "title-invalid-dup.svg",
+            ),
+            (
+                ["--svg", "title-invalid-dup-eq.svg", "--title=a",
+                 "--title=b", "hyperfine.json"],
+                "duplicate equals --title",
+                title_root / "title-invalid-dup-eq.svg",
+            ),
+            (
+                ["--svg", "title-invalid-dup-mixed.svg", "--title", "a",
+                 "--title=b", "hyperfine.json"],
+                "duplicate mixed --title",
+                title_root / "title-invalid-dup-mixed.svg",
+            ),
+            (
+                ["--svg", "title-invalid-dup-mixed2.svg", "--title=a",
+                 "--title", "b", "hyperfine.json"],
+                "duplicate mixed --title equals first",
+                title_root / "title-invalid-dup-mixed2.svg",
+            ),
+            (
+                ["--title", "x", "hyperfine.json"],
+                "--title without svg or html",
+                None,
+            ),
+            (
+                ["--histogram", "--title=x", "hyperfine.json"],
+                "--title equals without svg or html",
+                None,
+            ),
+            (
+                ["--parametrized", "--svg", "title-invalid-param.svg",
+                 "--title", "x", "pa.json"],
+                "--title with parametrized svg",
+                title_root / "title-invalid-param.svg",
+            ),
+            (
+                ["--parametrized", "--html", "title-invalid-param.html",
+                 "--title=x", "pa.json"],
+                "--title with parametrized html",
+                title_root / "title-invalid-param.html",
+            ),
+            (
+                ["--parametrized", "--title", "x", "pa.json"],
+                "--title with parametrized terminal",
+                None,
+            ),
+        ]
+        for args, label, target in title_error_cases:
+            failed = run_plot(binary, args, cwd=title_root)
+            assert failed.returncode == 2, (label, failed.returncode)
+            assert failed.stdout == "", (label, failed.stdout)
+            assert failed.stderr.startswith("error:"), (label, failed.stderr)
+            assert "Usage: hyperfart-plot " in failed.stderr, (
+                label,
+                failed.stderr,
+            )
+            assert not (title_root / "title-invalid-param.svg").exists(), label
+            assert not (title_root / "title-invalid-param.html").exists(), label
+            if target is not None:
+                assert not target.exists(), (label, target)
+        print(
+            "ok: --title validation errors exit 2 without stdout or chart files"
         )
 
     print("passed: hyperfart-plot cli tests")

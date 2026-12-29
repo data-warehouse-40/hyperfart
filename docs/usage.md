@@ -574,7 +574,7 @@ parametrized errorbar chart. It uses only the Fortran runtime and libc; it does
 not invoke Python, gnuplot, shells, or other external commands.
 
 ```text
-hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--min VALUE] [--max VALUE] [--histogram] [--progression] [-w N] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--percentiles] [--svg FILE] [--html FILE] [--help] [--version] FILE...
+hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--min VALUE] [--max VALUE] [--histogram] [--progression] [-w N] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--percentiles] [--title TEXT] [--svg FILE] [--html FILE] [--help] [--version] FILE...
 ```
 
 - `--metric NAME`, `--metric=NAME`: select `NAME` from every measurement in
@@ -752,6 +752,24 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   completes; open, write, or close failures exit 1 with an `Error:` diagnostic
   and no stdout summary. Identical input and options produce byte-identical
   HTML bytes. See [HTML chart output](#html-chart-output).
+- `--title TEXT`, `--title=TEXT`: set the SVG or HTML chart title to `TEXT`
+  verbatim without trimming. It applies to histogram output (including the
+  default chart with no selector or with `--histogram`), progression, whisker,
+  and comparison SVG and HTML charts. The SVG `<title>` and HTML document
+  `<title>` contain the XML-escaped title with no fixed prefix, and the inline
+  SVG inside HTML matches the corresponding `--svg` output byte for byte apart
+  from the XML declaration removal. Missing, empty, or duplicate values
+  (including mixed separate and equals forms) exit 2 with a lowercase `error:`
+  diagnostic and usage line before input files are read or output is written.
+  `--title` requires `--svg` or `--html`; using it without either exits 2, and
+  combining it with `--parametrized` exits 2 with or without `--svg` or
+  `--html`. Without `--title`, default SVG and HTML bytes are unchanged;
+  terminal summary, terminal chart, and parametrized SVG and HTML bytes are
+  unchanged with or without `--title`. Title text uses the XML escaper,
+  including U+FFFD replacement of disallowed C0 control bytes, and raw non-ASCII
+  bytes are preserved without UTF-8 validation. For example,
+  `hyperfart-plot --whisker --svg whisker.svg --title "baseline vs candidate" results.json`
+  writes that title into the SVG `<title>`.
 - `--help`: print usage and exit 0.
 - `--version`: print `hyperfart-plot 0.1.0` and exit 0.
 - `FILE...`: one or more input paths, processed in argument order. Each file
@@ -1195,7 +1213,8 @@ order. Each panel contains the command display name, the metric label, a subtitl
 order, an axis baseline `<line>`, one `<rect>` bar per input file in argument
 order, and one text label `f: <mean>` per bar with the 1-based file index and
 the mean in ASCII scientific notation. The title is
-`hyperfart-plot comparison: <metric>`.
+`hyperfart-plot comparison: <metric>` by default, or the escaped `--title`
+text when `--title` is set.
 
 All panels share one vertical value scale computed from all command means across
 all files. For global minimum mean `gmin` and global maximum mean `gmax`, define
@@ -1376,10 +1395,13 @@ lines use no indentation and are:
 </html>
 ```
 
-The `<title>` text names the chart and selected metric:
+The `<title>` text names the chart and selected metric by default:
 `hyperfart-plot histogram: <metric>`, `hyperfart-plot progression: <metric>`,
 `hyperfart-plot whisker: <metric>`, `hyperfart-plot comparison: <metric>`, or
-`hyperfart-plot parametrized: <parameter> vs <metric>`. Title text uses the XML
+`hyperfart-plot parametrized: <parameter> vs <metric>`. With `--title TEXT` on
+histogram, progression, whisker, or comparison output, both the HTML document
+`<title>` and the inline SVG `<title>` contain the escaped `TEXT` with no
+prefix; parametrized output has no `--title` option. Title text uses the XML
 escaper. The inline chart is the exact selected `--svg` chart content after
 removing only its leading `<?xml version="1.0" encoding="UTF-8"?>` line and
 following newline; the `<svg>` element and all chart content match the
@@ -1401,7 +1423,8 @@ are replaced with U+FFFD encoded as UTF-8 bytes `EF BF BD`; tab (`0x09`), line
 feed (`0x0A`), and carriage return (`0x0D`) are preserved. This filtering applies
 to every SVG text field that uses the escaper, including histogram,
 progression, whisker, comparison, and parametrized display-name (or `command`
-fallback), metric, path, parameter name, and subtitle and label text. HTML `<title>` text uses the same
+fallback), metric, path, parameter name, subtitle and label text, and
+`--title` text. HTML `<title>` text uses the same
 escaper, and the inline SVG preserves the escaped chart bytes. Raw non-ASCII
 bytes are preserved without UTF-8 validation; that remains a known limit.
 
@@ -1425,7 +1448,9 @@ values or `--sort-by` without `--whisker`, invalid, missing, empty, or duplicate
 `--time-unit` values or `--time-unit` with a selected metric that does not start
 with `time_`,
 `--moving-average-width`, `-w`, or `--no-moving-average` without `--progression`,
-`--bins` without an allowed histogram chart, combining `--svg` and `--html`,
+`--bins` without an allowed histogram chart, invalid, missing, empty, or duplicate
+`--title` values, `--title` without `--svg` or `--html`, `--title` with
+`--parametrized`, combining `--svg` and `--html`,
 combining `--svg` or `--html` with two or more of `--histogram`,
 `--progression`, `--whisker`, `--comparison`, and `--parametrized`, `--svg -`,
 `--svg=-`, `--html -`, `--html=-`, or `--svg` or `--html` with zero or multiple
@@ -1451,7 +1476,7 @@ are implemented, and no gnuplot-over-CSV fallback is implemented.
 no Python or plotting-library runtime dependency. Reference hyperfine script
 options and behaviors that are absent or differ are the matplotlib interactive
 window and `plt.show()`, raster image output through `-o`/`--output`,
-`--title`, `--labels`, `--legend-location`, `--type`,
+`--labels`, `--legend-location`, `--type`,
 `--log-count`, `--benchmark-names`, `--titles`,
 `--log-x`, `--log-y`/`--log-time`, the deprecated `--parameter-name`,
 automatic histogram bins, the fixed
@@ -1466,15 +1491,18 @@ reference versus `0.0`). The
 records each reference script, the matching behavior (including `--percentiles`
 type-7 percentile bands, `--sort-by median` whisker panel ordering,
 `--time-unit` summary conversion, `-w` aliases for `--moving-average-width`,
-the `--min`/`--t-min` histogram lower bound, and the `--max`/`--t-max`
-histogram upper bound with combined `--min`/`--max` ranges), and the
+the `--min`/`--t-min` histogram lower bound, the `--max`/`--t-max`
+histogram upper bound with combined `--min`/`--max` ranges, and `--title`
+SVG/HTML chart titles for histogram, progression, whisker, and comparison
+output with stricter validation), and the
 decision. Optional deterministic percentiles output (`P_05`, `P_25`, `P_75`,
 `P_95`, `IQR`) is implemented with `--percentiles`, optional stable ascending
 whisker median ordering is implemented with `--sort-by median`, optional
 `--time-unit second|millisecond` conversion for `time_*` metrics is implemented,
 the `-w N`, `-wN`, and `-w=N` aliases for `--moving-average-width` are
-implemented, and the `--min`/`--t-min` histogram lower bound and `--max`/`--t-max`
-histogram upper bound with combined ranges are implemented;
+implemented, the `--min`/`--t-min` histogram lower bound and `--max`/`--t-max`
+histogram upper bound with combined ranges are implemented, and the `--title`
+chart title is implemented for SVG and HTML output;
 3-decimal/range-line reference formatting and 17-significant-digit scientific
 notation remain documented divergences. The
 ranked review of the phase 2 increment 1 divergences, including the implemented
