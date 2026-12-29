@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import json
+import re
 from pathlib import Path
 
 LOCALE_VARIABLES = (
@@ -71,3 +73,174 @@ def order_for_index(index: int) -> list[str]:
 
 def order_name(order: list[str]) -> str:
     return "candidate_first" if order[0] == "candidate" else "reference_first"
+
+
+def parse_elapsed(raw: str) -> float:
+    parts = raw.strip().split(":")
+    if len(parts) == 2:
+        minutes, seconds = parts
+        return int(minutes) * 60.0 + float(seconds)
+    if len(parts) == 3:
+        hours, minutes, seconds = parts
+        return int(hours) * 3600.0 + int(minutes) * 60.0 + float(seconds)
+    raise ValueError(f"unrecognized elapsed time format: {raw!r}")
+
+
+def parse_perf_stderr(text: str) -> dict:
+    warnings: list[str] = []
+    json_errors: list[str] = []
+    events: dict[str, dict] = {}
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if not line.startswith("{"):
+            warnings.append(raw_line.rstrip("\n"))
+            continue
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError as exc:
+            json_errors.append(f"JSON decode error: {exc}: {line[:200]}")
+            continue
+        if not isinstance(obj, dict):
+            json_errors.append(f"JSON line is not an object: {line[:200]}")
+            continue
+        event = obj.get("event")
+        counter_value = obj.get("counter-value")
+        if not isinstance(event, str) or counter_value is None:
+            json_errors.append(
+                f"JSON line lacks event or counter-value: {line[:200]}"
+            )
+            continue
+        if event in events:
+            json_errors.append(f"duplicate perf event line: {event}")
+            continue
+        events[event] = obj
+    return {
+        "events": events,
+        "json_errors": json_errors,
+        "non_json_lines": warnings,
+    }
+
+
+def _extract_time_fields(text: str, patterns: dict[str, str]) -> dict[str, str]:
+    fields: dict[str, str] = {}
+    for line in text.splitlines():
+        for name, pattern in patterns.items():
+            if name in fields:
+                continue
+            match = re.match(pattern, line)
+            if match:
+                fields[name] = match.group(1).strip()
+    missing = [name for name in patterns if name not in fields]
+    if missing:
+        raise ValueError(
+            "time report missing field(s): " + ", ".join(sorted(missing))
+        )
+    return fields
+
+
+def parse_time_report_scoreboard(text: str) -> dict:
+    patterns = {
+        "user_seconds": r"^\s*User time \(seconds\):\s*([0-9.+-eE]+)\s*$",
+        "system_seconds": r"^\s*System time \(seconds\):\s*([0-9.+-eE]+)\s*$",
+        "elapsed_raw": (
+            r"^\s*Elapsed \(wall clock\) time \(h:mm:ss or m:ss\):\s*(\S+)\s*$"
+        ),
+        "max_rss_kib": r"^\s*Maximum resident set size \(kbytes\):\s*(\d+)\s*$",
+        "major_faults": (
+            r"^\s*Major \(requiring I/O\) page faults:\s*(\d+)\s*$"
+        ),
+        "minor_faults": (
+            r"^\s*Minor \(reclaiming a frame\) page faults:\s*(\d+)\s*$"
+        ),
+        "voluntary_context_switches": (
+            r"^\s*Voluntary context switches:\s*(\d+)\s*$"
+        ),
+        "involuntary_context_switches": (
+            r"^\s*Involuntary context switches:\s*(\d+)\s*$"
+        ),
+        "file_system_inputs": r"^\s*File system inputs:\s*(\d+)\s*$",
+        "file_system_outputs": r"^\s*File system outputs:\s*(\d+)\s*$",
+        "exit_status": r"^\s*Exit status:\s*(-?\d+)\s*$",
+    }
+    fields = _extract_time_fields(text, patterns)
+    return {
+        "user_seconds": float(fields["user_seconds"]),
+        "system_seconds": float(fields["system_seconds"]),
+        "elapsed_raw": fields["elapsed_raw"],
+        "elapsed_seconds": parse_elapsed(fields["elapsed_raw"]),
+        "max_rss_kib": int(fields["max_rss_kib"]),
+        "max_rss_bytes": int(fields["max_rss_kib"]) * 1024,
+        "major_faults": int(fields["major_faults"]),
+        "minor_faults": int(fields["minor_faults"]),
+        "voluntary_context_switches": int(
+            fields["voluntary_context_switches"]
+        ),
+        "involuntary_context_switches": int(
+            fields["involuntary_context_switches"]
+        ),
+        "file_system_inputs": int(fields["file_system_inputs"]),
+        "file_system_outputs": int(fields["file_system_outputs"]),
+        "exit_status": int(fields["exit_status"]),
+    }
+
+
+def parse_time_report_tool_overhead(text: str) -> dict:
+    patterns = {
+        "user_seconds": r"^\s*User time \(seconds\):\s*([0-9.+-eE]+)\s*$",
+        "system_seconds": r"^\s*System time \(seconds\):\s*([0-9.+-eE]+)\s*$",
+        "elapsed_raw": (
+            r"^\s*Elapsed \(wall clock\) time \(h:mm:ss or m:ss\):\s*(\S+)\s*$"
+        ),
+        "max_rss_kib": r"^\s*Maximum resident set size \(kbytes\):\s*(\d+)\s*$",
+        "exit_status": r"^\s*Exit status:\s*(-?\d+)\s*$",
+    }
+    fields = _extract_time_fields(text, patterns)
+    return {
+        "user_seconds": float(fields["user_seconds"]),
+        "system_seconds": float(fields["system_seconds"]),
+        "elapsed_raw": fields["elapsed_raw"],
+        "elapsed_seconds": parse_elapsed(fields["elapsed_raw"]),
+        "max_rss_kib": int(fields["max_rss_kib"]),
+        "max_rss_bytes": int(fields["max_rss_kib"]) * 1024,
+        "exit_status": int(fields["exit_status"]),
+    }
+
+
+WORKLOAD_METRICS_LIST = (
+    "time_wall_clock,time_cpu,time_user,time_system,memory_peak_resident"
+)
+
+
+def workload_argv(
+    tool_path: Path,
+    workload: dict,
+    csv_path: Path | None,
+) -> list[str]:
+    args = list(workload["args"])
+    command = args[-1:]
+    leading = args[:-1]
+    argv = [str(tool_path), "--style", "none", "--metrics", WORKLOAD_METRICS_LIST]
+    argv.extend(leading)
+    if csv_path is not None:
+        argv.extend(["--export-csv", str(csv_path)])
+    argv.extend(command)
+    return argv
+
+
+def parse_os_release() -> dict | None:
+    try:
+        lines = Path("/etc/os-release").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    values = {}
+    for line in lines:
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        values[key.strip()] = value
+    return values

@@ -27,7 +27,6 @@ import csv
 import json
 import os
 import platform
-import re
 import shlex
 import shutil
 import signal
@@ -41,9 +40,13 @@ from pathlib import Path
 from bench_common import (
     order_for_index,
     order_name,
+    parse_elapsed,
+    parse_os_release,
     parse_stripped_state,
+    parse_time_report_tool_overhead as parse_time_report,
     sha256_file,
     utc_now,
+    workload_argv,
 )
 
 
@@ -224,24 +227,6 @@ def describe_binary(path: Path, version_command: str) -> dict:
         "version_stderr": version.get("stderr"),
         "version_command": version_command,
     }
-
-
-def parse_os_release() -> dict | None:
-    path = Path("/etc/os-release")
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return None
-    values = {}
-    for line in lines:
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-            value = value[1:-1]
-        values[key.strip()] = value
-    return values
 
 
 def read_cpu_model() -> str | None:
@@ -448,51 +433,6 @@ def check_platform_and_time() -> dict:
         "resolved_path": str(time_path.resolve()),
         "version": version,
         "version_first_line": version.get("first_line"),
-    }
-
-
-def parse_elapsed(raw: str) -> float:
-    parts = raw.strip().split(":")
-    if len(parts) == 2:
-        minutes, seconds = parts
-        return int(minutes) * 60.0 + float(seconds)
-    if len(parts) == 3:
-        hours, minutes, seconds = parts
-        return int(hours) * 3600.0 + int(minutes) * 60.0 + float(seconds)
-    raise ValueError(f"unrecognized elapsed time format: {raw!r}")
-
-
-def parse_time_report(text: str) -> dict:
-    fields: dict[str, str] = {}
-    patterns = {
-        "user_seconds": r"^\s*User time \(seconds\):\s*([0-9.+-eE]+)\s*$",
-        "system_seconds": r"^\s*System time \(seconds\):\s*([0-9.+-eE]+)\s*$",
-        "elapsed_raw": (
-            r"^\s*Elapsed \(wall clock\) time \(h:mm:ss or m:ss\):\s*(\S+)\s*$"
-        ),
-        "max_rss_kib": r"^\s*Maximum resident set size \(kbytes\):\s*(\d+)\s*$",
-        "exit_status": r"^\s*Exit status:\s*(-?\d+)\s*$",
-    }
-    for line in text.splitlines():
-        for name, pattern in patterns.items():
-            if name in fields:
-                continue
-            match = re.match(pattern, line)
-            if match:
-                fields[name] = match.group(1).strip()
-    missing = [name for name in patterns if name not in fields]
-    if missing:
-        raise ValueError(
-            "time report missing field(s): " + ", ".join(sorted(missing))
-        )
-    return {
-        "user_seconds": float(fields["user_seconds"]),
-        "system_seconds": float(fields["system_seconds"]),
-        "elapsed_raw": fields["elapsed_raw"],
-        "elapsed_seconds": parse_elapsed(fields["elapsed_raw"]),
-        "max_rss_kib": int(fields["max_rss_kib"]),
-        "max_rss_bytes": int(fields["max_rss_kib"]) * 1024,
-        "exit_status": int(fields["exit_status"]),
     }
 
 
@@ -870,23 +810,6 @@ def parse_csv_report(csv_path: Path) -> tuple[dict | None, str | None, str | Non
         )
     except (OSError, ValueError, csv.Error) as exc:
         return None, f"CSV parse failed: {exc}", None
-
-
-def workload_argv(
-    tool_path: Path,
-    workload: dict,
-    csv_path: Path | None,
-) -> list[str]:
-    args = list(workload["args"])
-    # The final argument is the single positional command in each workload.
-    command = args[-1:]
-    leading = args[:-1]
-    argv = [str(tool_path), "--style", "none", "--metrics", METRICS_LIST]
-    argv.extend(leading)
-    if csv_path is not None:
-        argv.extend(["--export-csv", str(csv_path)])
-    argv.extend(command)
-    return argv
 
 
 def measure_spawner_floor(

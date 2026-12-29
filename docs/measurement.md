@@ -6665,3 +6665,83 @@ workflow or product change; observed `main` CI runs were 138-149 s overall and
 129-140 s for the Linux test job. F19 remains open with 7 of 38 helper names
 migrated; the current findings section in `docs/hyperfine-parity-plan.md` and
 `docs/FINDINGS.md` carry the partial progress and the F10 pointer.
+
+## Phase 1 increment 2b record: parsing helpers moved to bench_common
+
+This increment ran on branch `phase-1-increment-2b-bench-helpers` from `main`
+at `8d1fd198c4a194d9f55b1320e4cf67564b9ed868`. Changed files:
+`bench/bench_common.py`, `bench/accuracy-linux-x86_64.py`,
+`bench/baseline-linux-x86_64.py`, `bench/scoreboard-linux-x86_64.py`,
+`bench/shell-cpu-separation-linux-x86_64.py`,
+`bench/tool-overhead-linux-x86_64.py`, `docs/FINDINGS.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No product source,
+other test, workflow, artifact, binary, `STATE.md`, `bench/*.json`, or R2 gate
+change. Five helper names moved to `bench/bench_common.py`:
+`parse_elapsed`, `parse_perf_stderr`, `parse_time_report`, `workload_argv`, and
+`parse_os_release`. Progress is 12 of 38 helper names migrated and 26
+remaining, with 97 duplicate helper occurrences left in the seven scripts. An
+AST scan of top-level functions and classes in the seven scripts finds 0
+definitions of the five moved names, 26 remaining helper names with 97
+occurrences, and only `main`, `parse_args`, and those 26 names repeated across
+scripts. `parse_time_report` preserves the 13-field scoreboard schema and the
+5-field tool-overhead schema as `parse_time_report_scoreboard` and
+`parse_time_report_tool_overhead`, imported as `parse_time_report` in the
+respective script; `parse_os_release` has one implementation matching both
+source forms; `workload_argv` uses `WORKLOAD_METRICS_LIST` in `bench_common`,
+equal to the unchanged script-visible `METRICS_LIST` constants. The unused
+`re` import in `bench/tool-overhead-linux-x86_64.py` was removed after its only
+reference left with `parse_time_report`; other script imports remain
+referenced.
+
+Equivalence: `bench/*.json`, binary, and `STATE.md` hashes were captured
+before edits; old-versus-new output snapshots came from a temporary detached
+worktree at `8d1fd198` under `/tmp`. `parse_elapsed` matched both scripts for
+`0:01.50` (1.5), `1:02:03.25` (3723.25), ` 2:03.5 ` (123.5), and the `ValueError`
+message for `bad`; both old and new also reject `1.5` with the same
+`unrecognized elapsed time format` error. `parse_perf_stderr` matched on the
+fixture with two event lines, one non-JSON warning, one malformed JSON line,
+one non-object JSON line, one missing counter-value line, and one duplicate
+event line for both scripts. `parse_time_report` matched the full 13-field
+report and the 5-field report for both scripts, including the sorted
+missing-field `ValueError` messages; the scoreboard schema keeps the extra
+fields and the tool-overhead schema keeps its shorter schema. `workload_argv`
+matched exact argv lists for `csv_path=None` and a `Path` csv path on both
+workloads for both scripts, and the metrics value equals `METRICS_LIST`.
+`parse_os_release` matched on `/etc/os-release` for all five scripts and both
+source forms equal. `--help` stdout, stderr, and exit 0 matched byte-for-byte
+for all seven scripts, and representative `parse_args` namespaces matched for
+the five editable scripts. R2 scans exited 0: default `passed: python
+standard-library import gate (18 files, 202 imports: 195 stdlib, 7 local)` and
+bench `passed: python standard-library import gate (8 files, 124 imports: 117
+stdlib, 7 local)`. `python3 test/verify_documentation.py ./bin/hyperfart`,
+`python3 test/test_probe_definitions.py`, and `git diff --check` exited 0.
+
+Artifact and ledger hashes are unchanged from the `8d1fd198` baseline: all 19
+`bench/*.json` files, `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`bin/hyperfart-plot` 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`,
+scoreboard `264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`,
+accuracy `b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`,
+differential `a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`,
+performance profile
+`4ddd211375df70476cdf813aeccc1654420afd92ee9212c9baf5842ef64dabfd`, and
+`STATE.md` sha256
+`730ee021858b137f9cdab00013ded39f5189501ee32824a405e17b92a9c59323`.
+`STATE.md` records the PR #64 and PR #65 rows (PR #65 merge
+`0690196f5d4dd02a1155975b95bce80e9e92cf96`, reviewed
+`2fd0f05ab971be6799a327664d30106b17d28415`), `Decisions: None`, and `Open
+findings: None`. No measurement workload reran.
+
+Gates: baseline `make clean && make build && make test` exited 0 in 71.60 s and
+the post-edit run exited 0 in 71.01 s, both with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact, including `passed:
+leak audit (11 cases)`, PTY, install, plot, R1, R2, the 318-probe differential
+(`231 match, 83 diverge, 4 unavailable, 0 nondeterministic`), and documentation
+verification. Expected CI change is about 0 s; observed post-merge `main` CI for
+PR #65 was 116 s run / 109 s job for merge commit `0690196f` and 143 s run /
+134 s job for ledger commit `8d1fd198`. F19 remains open with 12 of 38 helper
+names migrated and 26 remaining; F10 remains open, and the `STATE.md` pointer
+in `docs/FINDINGS.md` and the parity plan current findings section records the
+PR #64 and PR #65 rows and sha256
+`730ee021858b137f9cdab00013ded39f5189501ee32824a405e17b92a9c59323`.
