@@ -2680,14 +2680,26 @@ def collect_host_baseline_status(
         "observed_artifact_sha256": None,
         "artifact_sha256_matches": False,
         "no_new_baseline_artifact_needed": True,
-        "current_head_commit": None,
+        "repo_head_commit_at_run_time": None,
+        "repo_branch_at_run_time": None,
+        "repo_worktree_status_at_run_time": None,
+        "repo_worktree_clean_at_run_time": None,
+        "candidate_source_commit_note": (
+            "Candidate identity is established by expected size "
+            f"{CANDIDATE_SIZE_BYTES} bytes and sha256 {CANDIDATE_SHA256}; "
+            "repo_head_commit_at_run_time is the repository HEAD at run time "
+            "and is not the candidate source commit when the worktree is dirty. "
+            "The worktree status is recorded in repo_worktree_status_at_run_time."
+        ),
         "condition": (
             "Current-state check: the refreshed scoreboard artifact matches "
             f"SCOREBOARD_SHA256, its recorded candidate provenance sha256 and "
             f"size match the candidate constants ({CANDIDATE_SIZE_BYTES} bytes, "
             f"{CANDIDATE_SHA256}), its provenance all_checks_passed is true, and "
             "the recorded host fields, candidate provenance, and reference "
-            "provenance are present."
+            "provenance are present. Candidate identity is established by size "
+            "and sha256; repo_head_commit_at_run_time is not the candidate "
+            "source commit when the worktree is dirty."
         ),
         "checks": {},
         "recorded_artifact_fields": None,
@@ -2768,7 +2780,25 @@ def collect_host_baseline_status(
             timeout=15.0,
         )
         if result.get("exit_code") == 0:
-            status["current_head_commit"] = result.get("stdout", "").strip()
+            status["repo_head_commit_at_run_time"] = result.get(
+                "stdout", ""
+            ).strip()
+        branch_result = run_command(
+            ["git", "-C", str(repo_root), "rev-parse", "--abbrev-ref", "HEAD"],
+            timeout=15.0,
+        )
+        if branch_result.get("exit_code") == 0:
+            status["repo_branch_at_run_time"] = branch_result.get(
+                "stdout", ""
+            ).strip()
+        status_result = run_command(
+            ["git", "-C", str(repo_root), "status", "--porcelain"],
+            timeout=15.0,
+        )
+        if status_result.get("exit_code") == 0:
+            porcelain = status_result.get("stdout", "")
+            status["repo_worktree_status_at_run_time"] = porcelain
+            status["repo_worktree_clean_at_run_time"] = porcelain.strip() == ""
     fields = status.get("recorded_artifact_fields") or {}
     candidate_provenance = fields.get("candidate_provenance") or {}
     candidate_metadata = fields.get("candidate_metadata") or {}
