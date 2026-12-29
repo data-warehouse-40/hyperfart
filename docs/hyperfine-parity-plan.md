@@ -6017,16 +6017,34 @@ and the macOS CI job's zero-step cancellations and timing failures observed on
 PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
 matrix and run the differential probes. F4 (permission-denied hardware-counter
 collection), F5 (Windows `cmd.exe` handling and progress spinner/console
-behavior), F7 (progress display-width exception), and F10 (`STATE.md`
-Decisions and Open-findings ledger reconciliation) are open. F1, F2, F6, F8,
-F9, F11, F12, F13, and F14 are closed with recorded evidence; F12 closed with
-the increment 3b decimal formatting redesign and remains supported by the
-refreshed increment 7 scoreboard artifact (sha256
+behavior), F7 (progress display-width exception), F10 (`STATE.md` Decisions and
+Open-findings ledger reconciliation), F15 (export workload parent syscall
+counts above reference), F16 (startup and loader-dominated paths accepted
+limit), and F17 (GNU time tool-process peak RSS instrument floor) are open. F1,
+F2, F6, F8, F9, F11, F12, F13, F14, and F18 are closed with recorded evidence;
+F12 closed with the increment 3b decimal formatting redesign and remains
+supported by the refreshed increment 7 scoreboard artifact (sha256
 `3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`), where
 `export_json` candidate parent instructions are 678,110.3 versus reference
 763,000.6 and wall 0.000687572 s versus 0.000742917 s, and `export_csv`
 candidate instructions are 540,511.8 versus reference 725,585.9 and wall
 0.000692273 s versus 0.000738251 s.
+
+F15, F16, and F17 were dispositioned in increment 8 and remain open with
+accepted dispositions recorded in the register. F15 records candidate parent
+syscall counts above reference on all five export workloads in `3bdaf18d...`
+(`export_json` 126 versus 120, `export_csv` 125 versus 118, `export_markdown`
+traces 126 and 125 versus 118, `export_asciidoc` 125 versus 118, and
+`export_orgmode` traces 125 and 126 versus 118), with candidate wall below
+reference on all five and the valgrind lackey cost-distortion limit. F16 records
+`--version` `_dl_start` inclusive 81.45% and `--help` loader inclusive 77.69%
+as an accepted limit. F17 records the GNU time tool-process peak RSS
+inherited-parent floor as an accepted instrument limit, with candidate mean at
+or below reference on all ten workloads in `3bdaf18d...`. F18 is closed because
+the refreshed artifact records `parameter_scan_r2` candidate wall 0.062249921
+± 0.000157425 s versus reference 0.062401066 ± 0.000180453 s and candidate
+median 0.062227356 s versus reference 0.062430705 s, so the earlier
+single-sample outlier was not reproduced.
 
 F13 is closed with the increment 7 evidence. The increment 6 diagnosis artifact
 `bench/performance-profile-debug-report-linux-x86_64.json` (46,023 bytes,
@@ -6042,15 +6060,15 @@ host-baseline check fix and the refreshed accuracy run at clean commit
 `d466031e34ec0372cbe37cbbdc961d9b45ef88f7`, artifact sha256
 `f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`.
 
-`STATE.md` merged increments table records PR #37 through PR #42 through merge
-`bd1a9a5e412e782607fce55dc9eb96e994c437c2` and ledger commit
-`9fb4e8996e65bf5271514e9968ad5af9fd65a90d`. It still records `Decisions: None`
+`STATE.md` merged increments table records PR #37 through PR #49 through merge
+`9bd3d5526c74f9a07b5f46a1affa924fdd24fd11` and ledger commit
+`ec31f983d7bcfdee811edaa4384cb52f80aa5217`. It still records `Decisions: None`
 and `Open findings: None`. The pending ledger entries are the settled decisions
 and explicit compatibility exceptions recorded in this plan, the deferred
-finding F3 with its restore condition, the open findings F4, F5, F7, and F10,
-and the closed findings F1, F2, F6, F8, F9, F11, F12, F13, and F14 with their
-recorded evidence. `STATE.md` is not edited by this documentation
-update, and F10 tracks this gap.
+finding F3 with its restore condition, the open findings F4, F5, F7, F10, F15,
+F16, and F17, and the closed findings F1, F2, F6, F8, F9, F11, F12, F13, F14,
+and F18 with their recorded evidence. `STATE.md` is not edited by this
+documentation update, and F10 tracks this gap.
 
 Final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json` (sha256
 `3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`) records the
@@ -6834,3 +6852,64 @@ Ranked follow-up bottlenecks (proposals, not implemented in this increment):
    F10 (`STATE.md` reconciliation) remain open with their recorded owners,
    reproducers, triggers, and closure criteria. F3 remains deferred with its
    restore condition.
+
+## Increment record: increment 8 phase 3 dispositions and decimal property and round-trip tests
+
+This increment runs on branch `increment-8-phase3-dispositions-roundtrip-tests`
+from `main` at `ec31f983d7bcfdee811edaa4384cb52f80aa5217`. Changed files:
+`test/test_export.f90`, new `test/test_export_roundtrip.py`, `Makefile` (one
+new `python3 test/test_export_roundtrip.py ./$(BIN_DIR)/hyperfart` invocation
+in the `test` target), `docs/measurement.md`, `docs/FINDINGS.md`, and
+`docs/hyperfine-parity-plan.md`. `src/`, `bench/`, `.github/`, `STATE.md`,
+`README.md`, `docs/usage.md`, `docs/output.md`, and `docs/compatibility.md`
+are unchanged; `bin/hyperfart` remains 394,320 bytes sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`, and the
+scoreboard, accuracy, differential, and debug-report profile artifact hashes
+are unchanged from the baseline recorded in the increment 7 record.
+
+Post-merge CI verification on `main`: run `52479355305` succeeded for merge
+commit `9bd3d5526c74f9a07b5f46a1affa924fdd24fd11` (121 s), and run
+`52479368108` succeeded for ledger commit
+`ec31f983d7bcfdee811edaa4384cb52f80aa5217` (117 s).
+
+Phase 3 dispositions are recorded as F15 through F18 in `docs/FINDINGS.md`:
+F15 records export workload parent syscall counts above reference on all five
+export workloads with candidate wall below reference and the valgrind lackey
+cost-distortion limit, status open with accepted-tradeoff disposition; F16
+records startup and loader-dominated `--version` and `--help` paths as an
+accepted limit, status open; F17 records the GNU time tool-process peak RSS
+inherited-parent floor as an accepted instrument limit with candidate mean at
+or below reference on all ten scoreboard workloads, status open; and F18
+closes the `parameter_scan_r2` wall outlier as not reproduced, with candidate
+wall 0.062249921 ± 0.000157425 s versus reference 0.062401066 ± 0.000180453 s
+and candidate median 0.062227356 s versus reference 0.062430705 s. F3 remains
+deferred, F4, F5, F7, F10, F15, F16, and F17 are open, and F18 joins F1, F2,
+F6, F8, F9, F11, F12, F13, and F14 as closed.
+
+The Fortran property test in `test/test_export.f90` uses xorshift64 with shifts
+13, 7, and 17 and fixed seed `88172645463325252` over 32 explicit edges and
+2,048 pseudo-random finite binary64 bit patterns (2,080 values total, 994
+negative random values), checking exact-bit round-trip and JSON/display grammar
+and notation policies; it took 0.04 s. The new
+`test/test_export_roundtrip.py` runs three bounded debug-mode invocations over
+42 values (negative zero, smallest subnormal, minimum normal, maximum double,
+`9.6`, `9.999999999999998`, `0.9999999999999999`, notation-threshold
+neighbours around `1e-5` and `1e16`, 12-decimal values, `2^-645`, and 16
+pseudo-random six-decimal values from seed `20261229`) exporting JSON, CSV,
+Markdown, AsciiDoc, and org-mode together, checking exact-bit JSON and CSV
+round-trips, signed zero, single-run empty/null stddev policy, table shape,
+command cells, units, cross-format mean matching, and fixed display formatting;
+it took 0.02 s. No production defect was exposed by either test.
+
+Local gates: `make clean && make build && make test` exited 0 in 68.85 s with
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: leak audit (11
+cases)` with no skip line, the PTY progress markers, the 318-probe differential
+marker (231 match, 83 diverge, 4 unavailable, 0 nondeterministic), and the new
+property and round-trip lines. `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 with 7 files, 88 links, 69 anchors; 27 help options,
+30 documented options, 3 documented exceptions; and the 318-probe differential
+line. `python3 test/test_probe_definitions.py` and `git diff --check` exited 0.
+Measured added test time is 0.06 s combined, so expected CI time change is
+about 0.1 s with no workflow or job change. The detailed evidence, explicit
+edge list, and test protocol are in `docs/measurement.md` section "Increment 8
+record: phase 3 dispositions and decimal property and round-trip tests".
