@@ -56,6 +56,7 @@ from bench_common import (
     order_name,
     read_loadavg,
     run_command,
+    run_workload_baseline,
     summarize_baseline as summarize,
     utc_now,
     version_record_baseline,
@@ -364,129 +365,13 @@ def record_invocation_failure(
     )
 
 
-def run_workload(
-    workload: dict,
-    tools: dict[str, Path],
-    args: argparse.Namespace,
-    environment: dict[str, str],
-    deadline: float,
-    failures: list[dict],
-    abort_state: dict,
-) -> dict:
-    block = {
-        "id": workload["id"],
-        "description": workload["description"],
-        "args": workload["args"],
-        "samples_requested": args.samples,
-        "warmup_invocations_requested": args.warmup_invocations,
-        "loadavg_before": read_loadavg(),
-        "warmup": {
-            "order_policy": (
-                "Alternating by warmup index: candidate-first on even indexes, "
-                "reference-first on odd indexes."
-            ),
-            "order_sequence": [],
-            "invocations": [],
-            "failures": [],
-        },
-        "timed": {
-            "sample_count_requested": args.samples,
-            "order_policy": (
-                "Alternating by sample index: candidate-first on even indexes, "
-                "reference-first on odd indexes."
-            ),
-            "order_sequence": [],
-            "invocations": {"candidate": [], "reference": []},
-            "summaries": {},
-            "failures": [],
-            "aborted": False,
-            "abort_reason": None,
-        },
-    }
-
-    for warmup_index in range(args.warmup_invocations):
-        if abort_state["abort"]:
-            break
-        order = order_for_index(warmup_index)
-        block["warmup"]["order_sequence"].append(order)
-        for position, tool in enumerate(order):
-            if abort_state["abort"]:
-                break
-            invocation = run_timed_invocation(
-                tools[tool],
-                workload["args"],
-                args.timeout_seconds,
-                environment,
-                deadline,
-            )
-            invocation["tool"] = tool
-            invocation["warmup_index"] = warmup_index
-            invocation["position_in_pair"] = position
-            invocation["pair_order"] = order_name(order)
-            block["warmup"]["invocations"].append(invocation)
-            if invocation["failure"]:
-                record_invocation_failure(
-                    failures, f"{workload['id']}.warmup", tool, warmup_index, invocation
-                )
-                block["warmup"]["failures"].append(
-                    {
-                        "tool": tool,
-                        "warmup_index": warmup_index,
-                        "failure_detail": invocation["failure_detail"],
-                    }
-                )
-                if invocation.get("timed_out") or invocation.get("spawn_error") or invocation.get("wait_error") or invocation.get("deadline_exceeded"):
-                    abort_state["abort"] = True
-                    abort_state["reason"] = invocation["failure_detail"]
-
-    for sample_index in range(args.samples):
-        if abort_state["abort"]:
-            break
-        order = order_for_index(sample_index)
-        block["timed"]["order_sequence"].append(order)
-        for position, tool in enumerate(order):
-            if abort_state["abort"]:
-                break
-            invocation = run_timed_invocation(
-                tools[tool],
-                workload["args"],
-                args.timeout_seconds,
-                environment,
-                deadline,
-            )
-            invocation["tool"] = tool
-            invocation["sample_index"] = sample_index
-            invocation["position_in_pair"] = position
-            invocation["pair_order"] = order_name(order)
-            block["timed"]["invocations"][tool].append(invocation)
-            if invocation["failure"]:
-                record_invocation_failure(
-                    failures,
-                    f"{workload['id']}.timed",
-                    tool,
-                    sample_index,
-                    invocation,
-                )
-                block["timed"]["failures"].append(
-                    {
-                        "tool": tool,
-                        "sample_index": sample_index,
-                        "failure_detail": invocation["failure_detail"],
-                    }
-                )
-                if invocation.get("timed_out") or invocation.get("spawn_error") or invocation.get("wait_error") or invocation.get("deadline_exceeded"):
-                    abort_state["abort"] = True
-                    abort_state["reason"] = invocation["failure_detail"]
-
-    if abort_state["abort"]:
-        block["timed"]["aborted"] = True
-        block["timed"]["abort_reason"] = abort_state["reason"]
-
-    for tool in ("candidate", "reference"):
-        invocations = block["timed"]["invocations"][tool]
-        block["timed"]["summaries"][tool] = summarize_invocations(invocations)
-    block["loadavg_after"] = read_loadavg()
-    return block
+run_workload = partial(
+    run_workload_baseline,
+    run_timed_invocation,
+    record_invocation_failure,
+    summarize_invocations,
+)
+run_workload.__doc__ = None
 
 
 def run_csv_observation(

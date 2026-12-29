@@ -6026,7 +6026,7 @@ collection), F10 (`STATE.md` Decisions and Open-findings ledger
 reconciliation), F19 (bench-helper duplication and consolidation deferral),
 and F20 (residual unported Unicode display-width sequence rules) are open. F19
 has partial progress from phase 1 increments 2a, 2b, 2c, 2d, 2e, 2f, 2g,
-2h, and 2i: 37 of 38 helper names migrated to `bench/bench_common.py` (`utc_now`,
+2h, 2i, and 2j: 37 of 38 helper names migrated to `bench/bench_common.py` (`utc_now`,
 `sha256_file`, `parse_stripped_state`, `locale_snapshot`,
 `build_effective_environment`, `order_for_index`, `order_name`,
 `parse_elapsed`, `parse_perf_stderr`, `parse_time_report`, `workload_argv`,
@@ -6037,8 +6037,9 @@ has partial progress from phase 1 increments 2a, 2b, 2c, 2d, 2e, 2f, 2g,
 `collect_reference_provenance`, `collect_host`, `collect_toolchain`,
 `ExperimentError`, `extract_link_command`, `load_baseline_module`,
 `run_measurement_pass`, `run_read_command`, `run_shell`, `run_command`,
-`instrument_description`, `run_bounded_invocation`) with 1 remaining
-(`run_workload`) and 4 duplicate occurrences, and the R2 gate allows only the
+`instrument_description`, `run_bounded_invocation`) with `run_workload` partially migrated
+(2 of 4 occurrences moved: baseline, shell-cpu-separation; 2 remaining
+occurrences in scoreboard, tool-overhead), and the R2 gate allows only the
 explicit `bench_common` local module; increment 2e preserved per-script
 `describe_binary` field sets and dynamic-module wrappers, locale call,
 newline, and rationale variants, candidate provenance key sets, and perf and
@@ -6066,7 +6067,10 @@ optional `stderr_path` capture adding `captured_stderr_path` as the seventh
 `base` key; tool-overhead with the 4-parameter signature and no stderr
 capture), both 6-key base orders, devnull and dup2 fd handling, deadline,
 spawn-OSError, wait4-OSError, timeout `killpg`, and success key orders and
-error strings; F19 remains open. F1,
+error strings; increment 2j preserved the baseline 7-parameter and
+shell-cpu-separation 9-parameter `run_workload` signatures, both with
+`__doc__` None, literal block key orders, and callback and constant wiring, with
+exact old-versus-new comparisons against `d6afc4b3`; F19 remains open. F1,
 F2, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16, F17, and F18 are closed
 with recorded evidence; F5 is closed by the 2026-12-29 architect decision that
 Windows support is out of scope, with the platform exception removed from
@@ -6155,10 +6159,12 @@ commit `6eda62e157cf023f0a6dabb04eaf08849a817a22`, reviewed commit
 commit `cfd6d1f9a3810296e43c57bc059929729be21c1b`, reviewed commit
 `3e75ba1c3fdcd4b7e79ac57c950322de23bc0c4e`), the PR #71 row (merge commit
 `3a18e19382c6f093d95454b5ded23a95ce887b30`, reviewed commit
-`b5abb1d94dbb5a32453b077b1912df56f457a956`), and the PR #72 row (merge commit
+`b5abb1d94dbb5a32453b077b1912df56f457a956`), the PR #72 row (merge commit
 `5479a86209dd9a4d62e9aa9f3e73057c51a63337`, reviewed commit
-`5b91b846d7a706bdb73eb5d22fbb3c4dbaf1346d`; `STATE.md` sha256
-`3ba1c91e7800b47b1fc26d2389a0a6f927d07b43517964910c612b81e5e7c10a`). It
+`5b91b846d7a706bdb73eb5d22fbb3c4dbaf1346d`), and the PR #73 row (merge commit
+`bedf97a7087a11b43929f7431546b0b80a12f6b8`, reviewed commit
+`085d8caa00cf9a4faa45a38f7b1c9663931caaf3`; `STATE.md` sha256
+`eec76c330937b31d03d017ee1734e6b39e6cb76dc7c57c142e7133c03db64fac`). It
 still records `Decisions: None` and `Open findings: None`. The pending ledger
 entries are the settled decisions and explicit compatibility exceptions
 recorded in this plan, the deferred finding F3 with its restore condition, the
@@ -6166,7 +6172,7 @@ open findings F4, F10, F19, and F20, and the closed findings F1, F2, F5, F6, F7,
 F8, F9, F11, F12, F13, F14, F15, F16, F17, and F18 with their recorded
 evidence. `STATE.md` is not edited by this documentation update, and F10 tracks
 this gap; the merge and ledger state was re-checked by reading `STATE.md`
-read-only in phase 1 increment 2i.
+read-only in phase 1 increment 2j.
 
 Final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json` (sha256
 `3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`) records the
@@ -8607,4 +8613,124 @@ through PR #72 rows, merge
 `5479a86209dd9a4d62e9aa9f3e73057c51a63337` (reviewed
 `5b91b846d7a706bdb73eb5d22fbb3c4dbaf1346d`), sha256
 `3ba1c91e7800b47b1fc26d2389a0a6f927d07b43517964910c612b81e5e7c10a`,
+`Decisions: None`, and `Open findings: None`; F20 is unchanged.
+
+## Phase 1 increment 2j record: run_workload for baseline and shell-cpu-separation moved to bench_common
+
+This increment ran on branch `phase-1-increment-2j-bench-helpers` from `main`
+at `d6afc4b389996abcfee416634e6f2f6335059b9d`. Changed files:
+`bench/bench_common.py`, `bench/baseline-linux-x86_64.py`,
+`bench/shell-cpu-separation-linux-x86_64.py`, `docs/FINDINGS.md`,
+`docs/measurement.md`, and this record. No product source, test, workflow,
+artifact, binary, `STATE.md`, `bench/*.json`, forbidden bench script, or R2 gate
+file changed. F19 progress is 37 of 38 helper names migrated with `run_workload`
+partially migrated (2 of 4 occurrences moved: baseline, shell-cpu-separation;
+2 remaining occurrences in scoreboard, tool-overhead). `bench/bench_common.py`
+added `run_workload_baseline` and `run_workload_shell_cpu`; `run_workload` in
+baseline binds `run_timed_invocation`, `record_invocation_failure`, and
+`summarize_invocations`, and `run_workload` in shell-cpu-separation binds
+`METRICS_LIST`, `PERF_EVENT_SPEC`, `workload_template`, `DERIVED_CHILD_LABEL`,
+`parse_perf_result`, `record_failure`, `run_bounded_invocation`,
+`summarize_samples`, and `paired_comparisons`. Both script bindings use
+`functools.partial` and set `__doc__ = None`; no local `FunctionDef` or
+`ClassDef` named `run_workload` remains in the two scripts, `main` and
+`parse_args` stay local, and scoreboard and tool-overhead are untouched.
+Shell-cpu-separation pruned the four imports that became unused,
+`order_for_index`, `order_name`, `read_loadavg`, and `workload_argv`; the shared
+implementation calls `bench_common`'s `workload_argv`, `order_for_index`,
+`order_name`, and `read_loadavg` directly. `bench_common.py` added no imports,
+and unused-import and unresolved-annotation scans find zero for
+`bench_common.py` and the two edited scripts.
+
+Variant differences preserved: baseline keeps `run_workload(workload: dict,
+tools: dict[str, Path], args: argparse.Namespace, environment: dict[str, str],
+deadline: float, failures: list[dict], abort_state: dict) -> dict` with
+`__doc__` None and the block key order `id`, `description`, `args`,
+`samples_requested`, `warmup_invocations_requested`, `loadavg_before`,
+`warmup`, `timed`; its warmup and timed loops keep order sequence, invocation
+annotations, failure records, the four abort keys `timed_out`, `spawn_error`,
+`wait_error`, and `deadline_exceeded`, and summaries over `candidate` and
+`reference`. Shell-cpu-separation keeps `run_workload(workload: dict,
+tools: dict[str, Path], args: argparse.Namespace, environment: dict[str, str],
+perf_path: str, tmpdir: Path, deadline: float, failures: list[dict],
+abort_state: dict) -> dict` with `__doc__` None and the block key order `id`,
+`description`, `mode`, `recorded_runs`, `args`, `metrics_list`,
+`perf_event_spec`, `argv_templates`, `samples_requested`, `order_policy`,
+`two_invocation_policy`, `loadavg_before`, `order_sequence`, `samples`,
+`summaries`, `paired_comparisons`, `acceptance`, `failures`, `aborted`,
+`abort_reason`; its sample loop keeps the two-invocation bounded calls, stderr
+path and `parse_perf_result` call, `record_failure` calls for `external_cpu`,
+`parent_perf`, and `perf_parse`, derived child CPU calculation, summary value
+key order, sample key order, abort conditions and reason order, summaries,
+paired comparisons, and acceptance fields.
+
+Equivalence: old sources were extracted from `d6afc4b3` with `git archive
+d6afc4b3 bench` into `/tmp/hf-old-2j/bench/` and compared with the branch
+modules. `python3 /tmp/sig_2j.py` printed identical signatures and `__doc__`
+`None` for the baseline 7-parameter and shell-cpu 9-parameter script-visible
+`run_workload` bindings; the only differences were the new `functools.partial`
+bindings. An AST body comparison after callback and constant renaming matched
+both old bodies, including literal block key orders and referenced names; the
+baseline binding wires `run_timed_invocation`, `record_invocation_failure`, and
+`summarize_invocations`; the shell-cpu binding wires the nine names listed
+above. `python3 /tmp/dry_2j.py` produced byte-identical 165,080-byte JSON output
+for old and new modules across 12 scenarios: baseline zero samples, pre-aborted
+state, warmup candidate timeout, timed candidate nonzero exit, and timed
+reference wait error; shell-cpu zero samples, pre-aborted state, one successful
+sample, external candidate failure, perf failure plus parse failure, perf
+timeout, and derived child `None`. The harness used spied or fixture-returning
+callbacks for `run_timed_invocation`, `record_invocation_failure`,
+`summarize_invocations`, `run_bounded_invocation`, `parse_perf_result`,
+`record_failure`, and `read_loadavg`, and did not run real perf,
+`/usr/bin/time`, valgrind, or benchmark workloads. `python3
+/tmp/binding_args_2j.py` confirmed the binding identity and equal representative
+`parse_args` namespaces; `--help` stdout, stderr, and exit 0 were byte-identical
+to `d6afc4b3` for baseline (2,785 bytes) and shell-cpu (2,884 bytes). An AST
+scan of the seven scripts finds 0 top-level definitions of the 37 migrated
+names, 2 top-level definitions of `run_workload` (scoreboard and
+tool-overhead), and no repeated top-level names beyond `main`, `parse_args`,
+and `run_workload`.
+
+Gates: `python3 -m py_compile bench/*.py` exited 0. `python3
+test/test_python_imports.py` exited 0 with `passed: python standard-library
+import gate (18 files, 202 imports: 195 stdlib, 7 local)`. `python3
+test/test_python_imports.py bench` exited 0 with `passed: python
+standard-library import gate (8 files, 124 imports: 117 stdlib, 7 local)`.
+`python3 test/test_probe_definitions.py` exited 0. `git diff --check` exited 0.
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 with
+7 files, 124 links, 103 anchors; 27 help options, 30 documented options,
+3 documented exceptions; 27 long options, 17 short options, 8 man sections,
+3 completions; and 318 probes (231 match, 83 diverge, 4 unavailable,
+0 nondeterministic). `make clean && make build && make test` exited 0 in
+70.86 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and
+all markers intact, including `passed: leak audit (11 cases)`, PTY style and
+progress rendering, install, plot, runtime dependency, R2, the 318-probe
+differential (`231 match, 83 diverge, 4 unavailable, 0 nondeterministic`), and
+documentation verification.
+
+Artifact, binary, and ledger hashes are unchanged from `d6afc4b3`: all 19
+`bench/*.json` files (`sha256sum bench/*.json | sha256sum`
+`8acfd8e6f9a3977ed1e41b0f0f037dc74f85ab8293c6c0bbeee4f2c3f11d7444`), including
+scoreboard `264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`,
+accuracy `b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`,
+differential `a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`,
+and performance profile
+`4ddd211375df70476cdf813aeccc1654420afd92ee9212c9baf5842ef64dabfd`;
+`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`; and
+`STATE.md` sha256
+`eec76c330937b31d03d017ee1734e6b39e6cb76dc7c57c142e7133c03db64fac`.
+`STATE.md` records the PR #64 through PR #73 rows (PR #73 merge
+`bedf97a7087a11b43929f7431546b0b80a12f6b8`, reviewed
+`085d8caa00cf9a4faa45a38f7b1c9663931caaf3`), `Decisions: None`, and `Open
+findings: None`. No measurement workload reran. Expected CI change is about
+0 s; observed PR #73 post-merge `main` CI: merge CI success 138 s run / 129 s
+job; ledger CI success 128 s run / 119 s job. F19 remains open with 37 of 38 helper names migrated and `run_workload`
+partially migrated (2 of 4 occurrences); F10 remains open with the read-only
+`STATE.md` pointer updated to the PR #64 through PR #73 rows, merge
+`bedf97a7087a11b43929f7431546b0b80a12f6b8` (reviewed
+`085d8caa00cf9a4faa45a38f7b1c9663931caaf3`), sha256
+`eec76c330937b31d03d017ee1734e6b39e6cb76dc7c57c142e7133c03db64fac`,
 `Decisions: None`, and `Open findings: None`; F20 is unchanged.

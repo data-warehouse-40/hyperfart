@@ -41,19 +41,16 @@ from bench_common import (
     collect_toolchain_shell_cpu,
     describe_binary_shell_cpu,
     instrument_description_shell_cpu,
-    order_for_index,
-    order_name,
     parse_perf_stderr,
-    read_loadavg,
     read_perf_event_paranoid,
     record_failure_block as record_failure,
     run_bounded_invocation_shell_cpu as run_bounded_invocation,
     run_command_with_environment as run_command,
+    run_workload_shell_cpu,
     summarize_metrics_shell_cpu as summarize_metrics,
     summarize_shell_cpu as summarize,
     utc_now,
     version_record_conditional,
-    workload_argv,
 )
 
 
@@ -875,255 +872,19 @@ def paired_comparisons(samples: dict[str, list[dict]]) -> dict:
     return result
 
 
-def run_workload(
-    workload: dict,
-    tools: dict[str, Path],
-    args: argparse.Namespace,
-    environment: dict[str, str],
-    perf_path: str,
-    tmpdir: Path,
-    deadline: float,
-    failures: list[dict],
-    abort_state: dict,
-) -> dict:
-    block = {
-        "id": workload["id"],
-        "description": workload["description"],
-        "mode": workload["mode"],
-        "recorded_runs": workload["runs"],
-        "args": workload["args"],
-        "metrics_list": METRICS_LIST,
-        "perf_event_spec": PERF_EVENT_SPEC,
-        "argv_templates": {
-            "candidate": workload_template("candidate", workload),
-            "reference": workload_template("reference", workload),
-        },
-        "samples_requested": args.samples,
-        "order_policy": (
-            "Alternating by sample index: candidate-first on even sample "
-            "indexes and reference-first on odd sample indexes."
-        ),
-        "two_invocation_policy": (
-            "Each sample runs two bounded invocations per tool: an external "
-            "posix_spawn/wait4 invocation and a perf stat --no-inherit "
-            "invocation, each with its own fresh temporary CSV path and the "
-            "same tool/workload arguments."
-        ),
-        "loadavg_before": read_loadavg(),
-        "order_sequence": [],
-        "samples": {"candidate": [], "reference": []},
-        "summaries": {},
-        "paired_comparisons": {},
-        "acceptance": None,
-        "failures": [],
-        "aborted": False,
-        "abort_reason": None,
-    }
-
-    for sample_index in range(args.samples):
-        if abort_state["abort"]:
-            break
-        order = order_for_index(sample_index)
-        block["order_sequence"].append(order)
-        for position, tool in enumerate(order):
-            if abort_state["abort"]:
-                break
-            tool_path = tools[tool]
-            external_csv = (
-                tmpdir / f"{workload['id']}-{tool}-s{sample_index}-external.csv"
-            )
-            perf_csv = (
-                tmpdir / f"{workload['id']}-{tool}-s{sample_index}-perf.csv"
-            )
-            external_argv = workload_argv(tool_path, workload, external_csv)
-            perf_argv = [
-                perf_path,
-                "stat",
-                "-j",
-                "--no-inherit",
-                "-e",
-                PERF_EVENT_SPEC,
-                *workload_argv(tool_path, workload, perf_csv),
-            ]
-            external = run_bounded_invocation(
-                external_argv,
-                args.timeout_seconds,
-                environment,
-                deadline,
-            )
-            stderr_path = (
-                tmpdir
-                / f"{workload['id']}-{tool}-s{sample_index}-perf.stderr"
-            )
-            perf_external = run_bounded_invocation(
-                perf_argv,
-                args.timeout_seconds,
-                environment,
-                deadline,
-                stderr_path,
-            )
-            stderr_text = (
-                stderr_path.read_text(encoding="utf-8", errors="replace")
-                if stderr_path.is_file()
-                else ""
-            )
-            perf_result = parse_perf_result(
-                perf_external, stderr_text, stderr_path
-            )
-            perf_record = dict(perf_external)
-            perf_record.update(perf_result)
-            external_record = dict(external)
-            external_record["csv_path"] = str(external_csv)
-            external_record["csv_export_created"] = external_csv.is_file()
-
-            failure_details = []
-            if external["failure"]:
-                failure_details.append(external["failure_detail"])
-                record_failure(
-                    failures,
-                    f"{workload['id']}.external_cpu",
-                    tool,
-                    sample_index,
-                    external["failure_detail"],
-                    external,
-                )
-                block["failures"].append(
-                    {
-                        "tool": tool,
-                        "sample_index": sample_index,
-                        "phase": "external_cpu",
-                        "failure_detail": external["failure_detail"],
-                    }
-                )
-            if perf_external["failure"]:
-                failure_details.append(perf_external["failure_detail"])
-                record_failure(
-                    failures,
-                    f"{workload['id']}.parent_perf",
-                    tool,
-                    sample_index,
-                    perf_external["failure_detail"],
-                    perf_external,
-                )
-                block["failures"].append(
-                    {
-                        "tool": tool,
-                        "sample_index": sample_index,
-                        "phase": "parent_perf",
-                        "failure_detail": perf_external["failure_detail"],
-                    }
-                )
-            if perf_result["parse_failure"] is not None:
-                failure_details.append(perf_result["parse_failure"])
-                record_failure(
-                    failures,
-                    f"{workload['id']}.perf_parse",
-                    tool,
-                    sample_index,
-                    perf_result["parse_failure"],
-                    perf_external,
-                )
-                block["failures"].append(
-                    {
-                        "tool": tool,
-                        "sample_index": sample_index,
-                        "phase": "perf_parse",
-                        "failure_detail": perf_result["parse_failure"],
-                    }
-                )
-            if perf_result["parse_failure"] is not None or any(
-                perf_external.get(key)
-                for key in (
-                    "timed_out",
-                    "spawn_error",
-                    "wait_error",
-                    "deadline_exceeded",
-                )
-            ):
-                abort_state["abort"] = True
-                abort_state["reason"] = (
-                    perf_result["parse_failure"]
-                    or perf_external.get("failure_detail")
-                )
-            if external["failure"]:
-                abort_state["abort"] = True
-                abort_state["reason"] = (
-                    abort_state["reason"] or external.get("failure_detail")
-                )
-
-            derived_child = None
-            if (
-                external.get("cpu_total_seconds") is not None
-                and perf_result["task_clock_seconds"] is not None
-            ):
-                derived_child = (
-                    external["cpu_total_seconds"]
-                    - perf_result["task_clock_seconds"]
-                )
-            summary_values = {
-                "wall_seconds": external.get("wall_seconds"),
-                "external_user_seconds": external.get("user_seconds"),
-                "external_system_seconds": external.get("system_seconds"),
-                "external_total_cpu_seconds": external.get("cpu_total_seconds"),
-                "parent_task_clock_seconds": perf_result[
-                    "task_clock_seconds"
-                ],
-                "parent_cycles": perf_result["cycles"],
-                "parent_instructions": perf_result["instructions"],
-                "derived_child_cpu_seconds": derived_child,
-            }
-            sample = {
-                "sample_index": sample_index,
-                "tool": tool,
-                "position_in_pair": position,
-                "pair_order": order_name(order),
-                "external_invocation": external_record,
-                "perf_invocation": perf_record,
-                "derived_child_cpu_seconds": derived_child,
-                "derived_child_cpu_label": DERIVED_CHILD_LABEL,
-                "summary_values": summary_values,
-                "failure": bool(failure_details),
-                "failure_detail": (
-                    "; ".join(failure_details) if failure_details else None
-                ),
-            }
-            block["samples"][tool].append(sample)
-
-    if abort_state["abort"]:
-        block["aborted"] = True
-        block["abort_reason"] = abort_state["reason"]
-
-    for tool in ("candidate", "reference"):
-        records = block["samples"][tool]
-        block["summaries"][tool] = summarize_samples(records)
-    block["paired_comparisons"] = paired_comparisons(block["samples"])
-    acceptance = {}
-    for tool in ("candidate", "reference"):
-        records = block["samples"][tool]
-        external_ok = bool(records) and all(
-            record["external_invocation"].get("exit_code") == 0
-            and not record["external_invocation"].get("failure")
-            for record in records
-        )
-        perf_ok = bool(records) and all(
-            record["perf_invocation"].get("exit_code") == 0
-            and record["perf_invocation"].get("parse_failure") is None
-            and not record["perf_invocation"].get("failure")
-            for record in records
-        )
-        acceptance[tool] = {
-            "sample_count": len(records),
-            "external_invocations_exit_zero": external_ok,
-            "perf_invocations_exit_zero_and_parsed": perf_ok,
-        }
-    acceptance["accepted_by_both"] = all(
-        acceptance[tool]["external_invocations_exit_zero"]
-        and acceptance[tool]["perf_invocations_exit_zero_and_parsed"]
-        for tool in ("candidate", "reference")
-    )
-    block["acceptance"] = acceptance
-    block["loadavg_after"] = read_loadavg()
-    return block
+run_workload = partial(
+    run_workload_shell_cpu,
+    METRICS_LIST,
+    PERF_EVENT_SPEC,
+    workload_template,
+    DERIVED_CHILD_LABEL,
+    parse_perf_result,
+    record_failure,
+    run_bounded_invocation,
+    summarize_samples,
+    paired_comparisons,
+)
+run_workload.__doc__ = None
 
 
 def comparison_for(workload_result: dict, metric: str) -> dict:

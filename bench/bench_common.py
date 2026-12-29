@@ -2355,3 +2355,391 @@ def run_bounded_invocation_tool_overhead(
         None,
         False,
     )
+
+
+def run_workload_baseline(
+    run_timed_invocation_fn,
+    record_invocation_failure_fn,
+    summarize_invocations_fn,
+    workload: dict,
+    tools: dict[str, Path],
+    args: argparse.Namespace,
+    environment: dict[str, str],
+    deadline: float,
+    failures: list[dict],
+    abort_state: dict,
+) -> dict:
+    block = {
+        "id": workload["id"],
+        "description": workload["description"],
+        "args": workload["args"],
+        "samples_requested": args.samples,
+        "warmup_invocations_requested": args.warmup_invocations,
+        "loadavg_before": read_loadavg(),
+        "warmup": {
+            "order_policy": (
+                "Alternating by warmup index: candidate-first on even indexes, "
+                "reference-first on odd indexes."
+            ),
+            "order_sequence": [],
+            "invocations": [],
+            "failures": [],
+        },
+        "timed": {
+            "sample_count_requested": args.samples,
+            "order_policy": (
+                "Alternating by sample index: candidate-first on even indexes, "
+                "reference-first on odd indexes."
+            ),
+            "order_sequence": [],
+            "invocations": {"candidate": [], "reference": []},
+            "summaries": {},
+            "failures": [],
+            "aborted": False,
+            "abort_reason": None,
+        },
+    }
+
+    for warmup_index in range(args.warmup_invocations):
+        if abort_state["abort"]:
+            break
+        order = order_for_index(warmup_index)
+        block["warmup"]["order_sequence"].append(order)
+        for position, tool in enumerate(order):
+            if abort_state["abort"]:
+                break
+            invocation = run_timed_invocation_fn(
+                tools[tool],
+                workload["args"],
+                args.timeout_seconds,
+                environment,
+                deadline,
+            )
+            invocation["tool"] = tool
+            invocation["warmup_index"] = warmup_index
+            invocation["position_in_pair"] = position
+            invocation["pair_order"] = order_name(order)
+            block["warmup"]["invocations"].append(invocation)
+            if invocation["failure"]:
+                record_invocation_failure_fn(
+                    failures, f"{workload['id']}.warmup", tool, warmup_index, invocation
+                )
+                block["warmup"]["failures"].append(
+                    {
+                        "tool": tool,
+                        "warmup_index": warmup_index,
+                        "failure_detail": invocation["failure_detail"],
+                    }
+                )
+                if invocation.get("timed_out") or invocation.get("spawn_error") or invocation.get("wait_error") or invocation.get("deadline_exceeded"):
+                    abort_state["abort"] = True
+                    abort_state["reason"] = invocation["failure_detail"]
+
+    for sample_index in range(args.samples):
+        if abort_state["abort"]:
+            break
+        order = order_for_index(sample_index)
+        block["timed"]["order_sequence"].append(order)
+        for position, tool in enumerate(order):
+            if abort_state["abort"]:
+                break
+            invocation = run_timed_invocation_fn(
+                tools[tool],
+                workload["args"],
+                args.timeout_seconds,
+                environment,
+                deadline,
+            )
+            invocation["tool"] = tool
+            invocation["sample_index"] = sample_index
+            invocation["position_in_pair"] = position
+            invocation["pair_order"] = order_name(order)
+            block["timed"]["invocations"][tool].append(invocation)
+            if invocation["failure"]:
+                record_invocation_failure_fn(
+                    failures,
+                    f"{workload['id']}.timed",
+                    tool,
+                    sample_index,
+                    invocation,
+                )
+                block["timed"]["failures"].append(
+                    {
+                        "tool": tool,
+                        "sample_index": sample_index,
+                        "failure_detail": invocation["failure_detail"],
+                    }
+                )
+                if invocation.get("timed_out") or invocation.get("spawn_error") or invocation.get("wait_error") or invocation.get("deadline_exceeded"):
+                    abort_state["abort"] = True
+                    abort_state["reason"] = invocation["failure_detail"]
+
+    if abort_state["abort"]:
+        block["timed"]["aborted"] = True
+        block["timed"]["abort_reason"] = abort_state["reason"]
+
+    for tool in ("candidate", "reference"):
+        invocations = block["timed"]["invocations"][tool]
+        block["timed"]["summaries"][tool] = summarize_invocations_fn(invocations)
+    block["loadavg_after"] = read_loadavg()
+    return block
+
+
+def run_workload_shell_cpu(
+    metrics_list,
+    perf_event_spec,
+    workload_template_fn,
+    derived_child_label,
+    parse_perf_result_fn,
+    record_failure_fn,
+    run_bounded_invocation_fn,
+    summarize_samples_fn,
+    paired_comparisons_fn,
+    workload: dict,
+    tools: dict[str, Path],
+    args: argparse.Namespace,
+    environment: dict[str, str],
+    perf_path: str,
+    tmpdir: Path,
+    deadline: float,
+    failures: list[dict],
+    abort_state: dict,
+) -> dict:
+    block = {
+        "id": workload["id"],
+        "description": workload["description"],
+        "mode": workload["mode"],
+        "recorded_runs": workload["runs"],
+        "args": workload["args"],
+        "metrics_list": metrics_list,
+        "perf_event_spec": perf_event_spec,
+        "argv_templates": {
+            "candidate": workload_template_fn("candidate", workload),
+            "reference": workload_template_fn("reference", workload),
+        },
+        "samples_requested": args.samples,
+        "order_policy": (
+            "Alternating by sample index: candidate-first on even sample "
+            "indexes and reference-first on odd sample indexes."
+        ),
+        "two_invocation_policy": (
+            "Each sample runs two bounded invocations per tool: an external "
+            "posix_spawn/wait4 invocation and a perf stat --no-inherit "
+            "invocation, each with its own fresh temporary CSV path and the "
+            "same tool/workload arguments."
+        ),
+        "loadavg_before": read_loadavg(),
+        "order_sequence": [],
+        "samples": {"candidate": [], "reference": []},
+        "summaries": {},
+        "paired_comparisons": {},
+        "acceptance": None,
+        "failures": [],
+        "aborted": False,
+        "abort_reason": None,
+    }
+
+    for sample_index in range(args.samples):
+        if abort_state["abort"]:
+            break
+        order = order_for_index(sample_index)
+        block["order_sequence"].append(order)
+        for position, tool in enumerate(order):
+            if abort_state["abort"]:
+                break
+            tool_path = tools[tool]
+            external_csv = (
+                tmpdir / f"{workload['id']}-{tool}-s{sample_index}-external.csv"
+            )
+            perf_csv = (
+                tmpdir / f"{workload['id']}-{tool}-s{sample_index}-perf.csv"
+            )
+            external_argv = workload_argv(tool_path, workload, external_csv)
+            perf_argv = [
+                perf_path,
+                "stat",
+                "-j",
+                "--no-inherit",
+                "-e",
+                perf_event_spec,
+                *workload_argv(tool_path, workload, perf_csv),
+            ]
+            external = run_bounded_invocation_fn(
+                external_argv,
+                args.timeout_seconds,
+                environment,
+                deadline,
+            )
+            stderr_path = (
+                tmpdir
+                / f"{workload['id']}-{tool}-s{sample_index}-perf.stderr"
+            )
+            perf_external = run_bounded_invocation_fn(
+                perf_argv,
+                args.timeout_seconds,
+                environment,
+                deadline,
+                stderr_path,
+            )
+            stderr_text = (
+                stderr_path.read_text(encoding="utf-8", errors="replace")
+                if stderr_path.is_file()
+                else ""
+            )
+            perf_result = parse_perf_result_fn(
+                perf_external, stderr_text, stderr_path
+            )
+            perf_record = dict(perf_external)
+            perf_record.update(perf_result)
+            external_record = dict(external)
+            external_record["csv_path"] = str(external_csv)
+            external_record["csv_export_created"] = external_csv.is_file()
+
+            failure_details = []
+            if external["failure"]:
+                failure_details.append(external["failure_detail"])
+                record_failure_fn(
+                    failures,
+                    f"{workload['id']}.external_cpu",
+                    tool,
+                    sample_index,
+                    external["failure_detail"],
+                    external,
+                )
+                block["failures"].append(
+                    {
+                        "tool": tool,
+                        "sample_index": sample_index,
+                        "phase": "external_cpu",
+                        "failure_detail": external["failure_detail"],
+                    }
+                )
+            if perf_external["failure"]:
+                failure_details.append(perf_external["failure_detail"])
+                record_failure_fn(
+                    failures,
+                    f"{workload['id']}.parent_perf",
+                    tool,
+                    sample_index,
+                    perf_external["failure_detail"],
+                    perf_external,
+                )
+                block["failures"].append(
+                    {
+                        "tool": tool,
+                        "sample_index": sample_index,
+                        "phase": "parent_perf",
+                        "failure_detail": perf_external["failure_detail"],
+                    }
+                )
+            if perf_result["parse_failure"] is not None:
+                failure_details.append(perf_result["parse_failure"])
+                record_failure_fn(
+                    failures,
+                    f"{workload['id']}.perf_parse",
+                    tool,
+                    sample_index,
+                    perf_result["parse_failure"],
+                    perf_external,
+                )
+                block["failures"].append(
+                    {
+                        "tool": tool,
+                        "sample_index": sample_index,
+                        "phase": "perf_parse",
+                        "failure_detail": perf_result["parse_failure"],
+                    }
+                )
+            if perf_result["parse_failure"] is not None or any(
+                perf_external.get(key)
+                for key in (
+                    "timed_out",
+                    "spawn_error",
+                    "wait_error",
+                    "deadline_exceeded",
+                )
+            ):
+                abort_state["abort"] = True
+                abort_state["reason"] = (
+                    perf_result["parse_failure"]
+                    or perf_external.get("failure_detail")
+                )
+            if external["failure"]:
+                abort_state["abort"] = True
+                abort_state["reason"] = (
+                    abort_state["reason"] or external.get("failure_detail")
+                )
+
+            derived_child = None
+            if (
+                external.get("cpu_total_seconds") is not None
+                and perf_result["task_clock_seconds"] is not None
+            ):
+                derived_child = (
+                    external["cpu_total_seconds"]
+                    - perf_result["task_clock_seconds"]
+                )
+            summary_values = {
+                "wall_seconds": external.get("wall_seconds"),
+                "external_user_seconds": external.get("user_seconds"),
+                "external_system_seconds": external.get("system_seconds"),
+                "external_total_cpu_seconds": external.get("cpu_total_seconds"),
+                "parent_task_clock_seconds": perf_result[
+                    "task_clock_seconds"
+                ],
+                "parent_cycles": perf_result["cycles"],
+                "parent_instructions": perf_result["instructions"],
+                "derived_child_cpu_seconds": derived_child,
+            }
+            sample = {
+                "sample_index": sample_index,
+                "tool": tool,
+                "position_in_pair": position,
+                "pair_order": order_name(order),
+                "external_invocation": external_record,
+                "perf_invocation": perf_record,
+                "derived_child_cpu_seconds": derived_child,
+                "derived_child_cpu_label": derived_child_label,
+                "summary_values": summary_values,
+                "failure": bool(failure_details),
+                "failure_detail": (
+                    "; ".join(failure_details) if failure_details else None
+                ),
+            }
+            block["samples"][tool].append(sample)
+
+    if abort_state["abort"]:
+        block["aborted"] = True
+        block["abort_reason"] = abort_state["reason"]
+
+    for tool in ("candidate", "reference"):
+        records = block["samples"][tool]
+        block["summaries"][tool] = summarize_samples_fn(records)
+    block["paired_comparisons"] = paired_comparisons_fn(block["samples"])
+    acceptance = {}
+    for tool in ("candidate", "reference"):
+        records = block["samples"][tool]
+        external_ok = bool(records) and all(
+            record["external_invocation"].get("exit_code") == 0
+            and not record["external_invocation"].get("failure")
+            for record in records
+        )
+        perf_ok = bool(records) and all(
+            record["perf_invocation"].get("exit_code") == 0
+            and record["perf_invocation"].get("parse_failure") is None
+            and not record["perf_invocation"].get("failure")
+            for record in records
+        )
+        acceptance[tool] = {
+            "sample_count": len(records),
+            "external_invocations_exit_zero": external_ok,
+            "perf_invocations_exit_zero_and_parsed": perf_ok,
+        }
+    acceptance["accepted_by_both"] = all(
+        acceptance[tool]["external_invocations_exit_zero"]
+        and acceptance[tool]["perf_invocations_exit_zero_and_parsed"]
+        for tool in ("candidate", "reference")
+    )
+    block["acceptance"] = acceptance
+    block["loadavg_after"] = read_loadavg()
+    return block
