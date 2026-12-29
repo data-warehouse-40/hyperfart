@@ -533,17 +533,39 @@ contains
   end function parametrized_terminal_column
 
   pure integer function parametrized_svg_x(value, minimum, maximum, left, &
-                                           width) result(x)
+                                           width, log_x) result(x)
     real(real64), intent(in) :: value, minimum, maximum
     integer, intent(in) :: left, width
+    logical, intent(in), optional :: log_x
     integer :: offset
+    logical :: use_log
+    real(real64) :: log_value, log_minimum, log_maximum, log_span
 
     if (.not. (maximum > minimum)) then
        x = left + width / 2
        return
     end if
-    offset = int(floor((value - minimum) / (maximum - minimum) * &
-                       real(width, real64)))
+    use_log = .false.
+    if (present(log_x)) use_log = log_x
+    if (use_log .and. ieee_is_finite(value) .and. &
+        ieee_is_finite(minimum) .and. ieee_is_finite(maximum) .and. &
+        value > 0.0_real64 .and. minimum > 0.0_real64 .and. &
+        maximum > 0.0_real64) then
+       log_minimum = log(minimum)
+       log_maximum = log(maximum)
+       log_value = log(value)
+       log_span = log_maximum - log_minimum
+       if (log_span > 0.0_real64 .and. ieee_is_finite(log_value)) then
+          offset = int(floor((log_value - log_minimum) / log_span * &
+                             real(width, real64)))
+       else
+          offset = int(floor((value - minimum) / (maximum - minimum) * &
+                             real(width, real64)))
+       end if
+    else
+       offset = int(floor((value - minimum) / (maximum - minimum) * &
+                          real(width, real64)))
+    end if
     if (offset < 0) offset = 0
     if (offset > width) offset = width
     x = left + offset

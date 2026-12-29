@@ -574,7 +574,7 @@ parametrized errorbar chart. It uses only the Fortran runtime and libc; it does
 not invoke Python, gnuplot, shells, or other external commands.
 
 ```text
-hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--min VALUE] [--max VALUE] [--histogram] [--log-count] [--progression] [-w N] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--percentiles] [--title TEXT] [--svg FILE] [--html FILE] [--help] [--version] FILE...
+hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--min VALUE] [--max VALUE] [--histogram] [--log-count] [--progression] [-w N] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--log-x] [--percentiles] [--title TEXT] [--svg FILE] [--html FILE] [--help] [--version] FILE...
 ```
 
 - `--metric NAME`, `--metric=NAME`: select `NAME` from every measurement in
@@ -671,6 +671,34 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   name. A missing or malformed parameter, parameter-name mismatch, or metric
   mismatch exits 1 with an `Error:` diagnostic, empty stdout, and no SVG or HTML
   file written. See [Parametrized data validation](#parametrized-data-validation).
+- `--log-x`: use a logarithmic parameter x axis for parametrized SVG and HTML
+  output. Only the exact flag form `--log-x` is accepted; `--log-x=1` remains an
+  unknown option and exits 2, and repeating `--log-x` exits 2 with
+  `error: option '--log-x' specified more than once`. It requires
+  `--parametrized`; using `--log-x` without `--parametrized` (alone or with
+  `--histogram`, `--svg`, `--html`, `--whisker`, `--progression`, or
+  `--comparison`) exits 2 with a lowercase `error:` diagnostic and usage line
+  before input files are read and before any output is written. After all input
+  files parse and before parametrized data construction, chart writing, or
+  stdout output, every result parameter in every input file must be finite and
+  strictly greater than zero; a zero, negative, or non-finite parameter exits 1
+  with an uppercase `Error:` diagnostic naming the result, file, and parameter,
+  empty stdout, and no SVG or HTML file written. Without `--log-x`, zero and
+  negative parameter values remain accepted with the existing linear x mapping.
+  With positive parameters, `--log-x` changes only the x coordinates of
+  parametrized SVG/HTML circles, vertical error bars, and error-bar caps, using
+  the shared global `x_min`/`x_max` across all files and the formula under SVG
+  parametrized output; the y mapping, cap y
+  coordinates, subtitle `x_min`/`x_max` text, labels, title, geometry, colors,
+  and XML structure stay unchanged, and HTML embeds the same log-mapped SVG as
+  `--svg`. Terminal parametrized output stays byte-identical with and without
+  `--log-x` because its columns use the shared metric mean ± stddev scale and
+  parameter values appear only as text; `--parametrized --log-x` without
+  `--svg`/`--html` is accepted when the parameters are positive and validates
+  without changing terminal output. `--log-x` does not enable `--title` with
+  parametrized output. Without `--log-x`, default terminal, SVG, and HTML bytes
+  are unchanged. For example,
+  `hyperfart-plot --parametrized --log-x --svg parametrized.svg results-a.json results-b.json`.
 - `--percentiles`: print five deterministic ASCII-only percentile fields
   immediately after each command's `Outliers` field and before any Welch,
   Cohen's d, or chart output: `P_05`, `P_25`, `P_75`, `P_95`, and `IQR`.
@@ -1302,7 +1330,12 @@ parameter member and a finite numeric value in the accepted grammar described
 under [Supported JSON scope](#supported-json-scope), and every result must use
 the same parameter name. A metric mismatch or parameter-name mismatch exits 1
 with an `Error:` diagnostic on stderr, empty stdout, and no SVG or HTML file
-written. Each result becomes one point: its parameter value, the selected
+written. With `--log-x`, every parameter value in every result of every file
+must also be finite and strictly greater than zero; otherwise the program exits
+1 with an `Error:` diagnostic naming the result, file, and parameter, empty
+stdout, and no SVG or HTML file written. Without `--log-x`, zero and negative
+parameter values are accepted with the linear x mapping. Each result becomes
+one point: its parameter value, the selected
 metric mean, and the selected metric standard deviation matching the summary
 `Mean` and `StdDev` (`0.0` for one sample). The reference script passes a null
 summary standard deviation as `float("nan")` to the errorbar plot;
@@ -1355,6 +1388,11 @@ stddev` through the column of `mean + stddev`, then `*` at the column of `mean`
 labels are ASCII and deterministic across repeated runs, locale, host, and
 terminal width. Paths and display names are printed verbatim, so lines containing long paths or
 raw non-ASCII display-name or path bytes are not capped at 80 columns.
+`--log-x` leaves terminal parametrized output byte-identical: the 32-column plot
+is the shared metric mean ± stddev scale described above, which has no parameter
+x axis, and parameter values are printed as text. With `--log-x`,
+`--parametrized` still validates that every parameter is positive before any
+output.
 
 ### SVG parametrized output
 
@@ -1375,7 +1413,22 @@ All panels share one horizontal scale across all files: `x_min` and `x_max` are
 the minimum and maximum parameter values across all results. With `plot_left =
 40`, `plot_right = 760`, and `plot_width = 720`, a parameter `p` maps to
 `x = 40 + clamp(floor((p - x_min) / (x_max - x_min) * 720), 0, 720)` when `x_max
-> x_min`, and to the horizontal midpoint `400` when `x_max <= x_min`. All panels
+> x_min`, and to the horizontal midpoint `400` when `x_max <= x_min`. With
+`--log-x`, the same shared global `x_min` and `x_max` are used and a positive
+parameter `p` maps to
+`x = 40 + clamp(floor((log(p) - log(x_min)) / (log(x_max) - log(x_min)) * 720), 0, 720)`
+when `x_max > x_min` and `p`, `x_min`, and `x_max` are positive, using the
+natural-log intrinsic (the ratio is base-independent); when `x_max <= x_min` it
+keeps the midpoint `400`. If the renderer receives a non-positive `p`,
+`x_min`, or `x_max`, it avoids evaluating `log` of a non-positive value and
+falls back to the linear clamped mapping; the CLI already rejects non-positive
+parameters with exit 1 before rendering. With `--log-x`, only the circle `cx`,
+vertical error bar `x1`/`x2`, and cap `x1`/`x2` coordinates change: for `x_min=1`
+and `x_max=100`, `p=1`, `10`, and `100` map to x `40`, `400`, and `760`. The y
+mapping, cap y coordinates, subtitle `x_min`/`x_max` text, labels, title,
+geometry, colors, and XML structure remain unchanged, default SVG and HTML bytes
+without `--log-x` are unchanged, and HTML embeds the same log-mapped SVG as
+`--svg`. All panels
 share one vertical scale across all files: `y_min` is the minimum of `mean -
 stddev` and `y_max` is the maximum of `mean + stddev` across all results. A
 value `v` maps to `offset = clamp(floor((v - y_min) / (y_max - y_min) * 100), 0,
@@ -1471,7 +1524,8 @@ Exit status is 0 on success; 1 on file read errors, malformed JSON, unsupported
 schema, missing metrics, non-numeric values, non-string result `name` fields,
 other document errors, comparison metric or display-name mismatches,
 parametrized parameter, parameter-name, and
-metric validation errors, or SVG or HTML file open, write, or close errors; and 2
+metric validation errors, non-positive or non-finite parametrized parameters
+with `--log-x`, or SVG or HTML file open, write, or close errors; and 2
 on missing input files, unknown, duplicate, or incomplete options, invalid
 `--bins` values, invalid, missing, empty, non-finite, or duplicate `--min`/`--t-min`
 values, a `--min`/`--t-min` value greater than or equal to any command's data
@@ -1486,7 +1540,8 @@ values or `--sort-by` without `--whisker`, invalid, missing, empty, or duplicate
 with `time_`,
 `--moving-average-width`, `-w`, or `--no-moving-average` without `--progression`,
 `--bins` without an allowed histogram chart, duplicate `--log-count` or
-`--log-count` without an allowed histogram chart, invalid, missing, empty, or
+`--log-count` without an allowed histogram chart, duplicate `--log-x` or
+`--log-x` without `--parametrized`, invalid, missing, empty, or
 duplicate `--title` values, `--title` without `--svg` or `--html`, `--title` with
 `--parametrized`, combining `--svg` and `--html`,
 combining `--svg` or `--html` with two or more of `--histogram`,
@@ -1498,10 +1553,12 @@ diagnostic on stderr and no stdout output; exit status 2 prints a lowercase
 `error:` diagnostic and usage on stderr. Processing validates all input files,
 histogram bounds when `--min`/`--t-min` or `--max`/`--t-max` is set,
 log-count chart eligibility before reading inputs, comparison and
-parametrized constraints when requested, and writes any requested SVG or HTML
-file before printing, so a later file error, a histogram range failure, a
-comparison or parametrized mismatch, or a chart write error produces no partial
-summary.
+parametrized constraints when requested, `--log-x` positive-parameter
+validation after all inputs parse and before parametrized data construction or
+chart writes, and writes any requested SVG or HTML file before printing, so a
+later file error, a histogram range failure, a comparison or parametrized
+mismatch, a non-positive `--log-x` parameter, or a chart write error produces no
+partial summary.
 
 Terminal histograms, terminal progression charts, terminal whisker charts,
 terminal comparison charts, terminal parametrized errorbar charts, the
@@ -1517,7 +1574,7 @@ options and behaviors that are absent or differ are the matplotlib interactive
 window and `plt.show()`, raster image output through `-o`/`--output`,
 `--labels`, `--legend-location`, `--type`,
 `--benchmark-names`, `--titles`,
-`--log-x`, `--log-y`/`--log-time`, the deprecated `--parameter-name`,
+`--log-y`/`--log-time`, the deprecated `--parameter-name`,
 automatic histogram bins, the fixed
 reference metric label and unit table with MiB and counter display scaling,
 reference argparse diagnostics and exit behavior with JSON schema strictness
@@ -1533,7 +1590,11 @@ type-7 percentile bands, `--sort-by median` whisker panel ordering,
 the `--min`/`--t-min` histogram lower bound, the `--max`/`--t-max`
 histogram upper bound with combined `--min`/`--max` ranges, `--log-count`
 logarithmic histogram bar scaling with per-command maximum normalization and
-stricter validation (duplicate rejected and histogram output required), and
+stricter validation (duplicate rejected and histogram output required),
+`--log-x` logarithmic parametrized parameter x mapping for SVG/HTML with
+unchanged terminal output, y mapping, labels, and default bytes and stricter
+validation (requires `--parametrized`, duplicate rejected, and non-positive
+parameters exit 1), and
 `--title` SVG/HTML chart titles for histogram, progression, whisker, and
 comparison output with stricter validation), and the
 decision. Optional deterministic percentiles output (`P_05`, `P_25`, `P_75`,
@@ -1543,8 +1604,9 @@ whisker median ordering is implemented with `--sort-by median`, optional
 the `-w N`, `-wN`, and `-w=N` aliases for `--moving-average-width` are
 implemented, the `--min`/`--t-min` histogram lower bound and `--max`/`--t-max`
 histogram upper bound with combined ranges are implemented, the `--log-count`
-logarithmic histogram bar scaling is implemented, and the `--title` chart title
-is implemented for SVG and HTML output;
+logarithmic histogram bar scaling is implemented, the `--log-x` logarithmic
+parametrized parameter x mapping for SVG and HTML is implemented, and the
+`--title` chart title is implemented for SVG and HTML output;
 3-decimal/range-line reference formatting and 17-significant-digit scientific
 notation remain documented divergences. The
 ranked review of the phase 2 increment 1 divergences, including the implemented

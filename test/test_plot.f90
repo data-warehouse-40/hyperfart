@@ -66,6 +66,7 @@ program test_plot
   call test_histogram_log_count()
   call test_parametrized_json()
   call test_parametrized_render()
+  call test_parametrized_log_x()
 
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, &
@@ -2941,6 +2942,164 @@ contains
     call check_true(index(svg, achar(1)) == 0, &
                     'parametrized svg escaped output has no control byte')
   end subroutine test_parametrized_render
+
+  subroutine test_parametrized_log_x()
+    type(parametrized_data_t) :: data, linear_data
+    character(len=:), allocatable :: text, svg, linear_svg, &
+         log_svg, explicit_false_svg
+    integer :: previous, current, i
+
+    call check_int(parametrized_svg_x(1.0_real64, 1.0_real64, &
+                                      100.0_real64, 40, 720, .true.), &
+                   40, 'log parametrized SVG x minimum')
+    call check_int(parametrized_svg_x(10.0_real64, 1.0_real64, &
+                                      100.0_real64, 40, 720, .true.), &
+                   400, 'log parametrized SVG x decade midpoint')
+    call check_int(parametrized_svg_x(100.0_real64, 1.0_real64, &
+                                      100.0_real64, 40, 720, .true.), &
+                   760, 'log parametrized SVG x maximum')
+    call check_int(parametrized_svg_x(10.0_real64, 10.0_real64, &
+                                      10.0_real64, 40, 720, .true.), &
+                   400, 'log parametrized SVG x zero span midpoint')
+    call check_int(parametrized_svg_x(10.0_real64, 5.0_real64, &
+                                      5.0_real64, 40, 720, .true.), &
+                   400, 'log parametrized SVG x positive equal bounds midpoint')
+    call check_int(parametrized_svg_x(1.0_real64, 1.0_real64, 4.0_real64, &
+                                      40, 720), &
+                   parametrized_svg_x(1.0_real64, 1.0_real64, 4.0_real64, &
+                                      40, 720, .false.), &
+                   'log absent equals explicit false minimum')
+    call check_int(parametrized_svg_x(2.0_real64, 1.0_real64, 4.0_real64, &
+                                      40, 720), 280, &
+                   'log absent keeps linear shared middle')
+    call check_int(parametrized_svg_x(100.0_real64, 1.0_real64, &
+                                      100.0_real64, 40, 720, .false.), &
+                   760, 'log false keeps linear maximum')
+    previous = parametrized_svg_x(1.0_real64, 1.0_real64, 100.0_real64, &
+                                  40, 720, .true.)
+    do i = 2, 99
+       current = parametrized_svg_x(real(i, real64), 1.0_real64, &
+                                    100.0_real64, 40, 720, .true.)
+       call check_true(current >= previous, &
+                        'log parametrized SVG x monotonic')
+       previous = current
+    end do
+    call check_int(parametrized_svg_x(-50.0_real64, -100.0_real64, &
+                                      100.0_real64, 40, 720, .true.), &
+                   220, 'log parametrized non-positive value linear fallback')
+    call check_int(parametrized_svg_x(1.0_real64, 0.0_real64, &
+                                      10.0_real64, 40, 720, .true.), &
+                   112, 'log parametrized zero minimum linear fallback')
+    call check_int(parametrized_svg_x(0.0_real64, 0.0_real64, &
+                                      10.0_real64, 40, 720, .true.), &
+                   40, 'log parametrized zero value linear fallback')
+    call check_true(parametrized_svg_x(-1.0_real64, -5.0_real64, &
+                                       5.0_real64, 40, 720, .true.) >= 40, &
+                    'log fallback clamps low')
+    call check_true(parametrized_svg_x(50.0_real64, -5.0_real64, &
+                                       5.0_real64, 40, 720, .true.) <= 760, &
+                    'log fallback clamps high')
+    call check_int(parametrized_svg_x(-1.0_real64, 1.0_real64, &
+                                      100.0_real64, 40, 720, .true.), &
+                   40, 'log parametrized negative value fallback clamps low')
+
+    call build_parametrized_fixture(data)
+    data%files(1)%points(1)%parameter = 1.0_real64
+    data%files(1)%points(2)%parameter = 10.0_real64
+    data%files(2)%points(1)%parameter = 10.0_real64
+    data%files(2)%points(2)%parameter = 100.0_real64
+    data%x_min = 1.0_real64
+    data%x_max = 100.0_real64
+    linear_data = data
+    text = render_terminal_parametrized(data)
+    call check_text(text, render_terminal_parametrized(linear_data), &
+                    'log parametrized terminal unchanged by flag data')
+    call check_true(index(text, &
+         'parameter=1.000000E+000 mean=1.000000E+001 stddev=1.000000E+000') > 0, &
+         'log parametrized terminal labels unchanged')
+    call check_true(index(text, '      plot [*-') > 0, &
+                    'log parametrized terminal plot unchanged')
+    linear_svg = render_svg_parametrized(data)
+    svg = render_svg_parametrized(data, log_x=.false.)
+    call check_text(linear_svg, svg, &
+                    'log parametrized SVG absent equals explicit false')
+    explicit_false_svg = render_svg_parametrized(data, .false.)
+    call check_text(linear_svg, explicit_false_svg, &
+                    'log parametrized SVG positional false equals linear')
+    log_svg = render_svg_parametrized(data, log_x=.true.)
+    call check_true(log_svg /= linear_svg, &
+                    'log parametrized SVG x positions differ from linear')
+    call check_int(count_substring(log_svg, '<g>'), &
+                   count_substring(linear_svg, '<g>'), &
+                   'log parametrized SVG group count unchanged')
+    call check_int(count_substring(log_svg, '<line '), &
+                   count_substring(linear_svg, '<line '), &
+                   'log parametrized SVG line count unchanged')
+    call check_int(count_substring(log_svg, '<circle '), &
+                   count_substring(linear_svg, '<circle '), &
+                   'log parametrized SVG circle count unchanged')
+    call check_int(count_substring(log_svg, '<text '), &
+                   count_substring(linear_svg, '<text '), &
+                   'log parametrized SVG text count unchanged')
+    call check_int(count_substring(log_svg, '<rect '), &
+                   count_substring(linear_svg, '<rect '), &
+                   'log parametrized SVG rect count unchanged')
+    call check_true(index(log_svg, &
+         'points=2 x_min=1.000000E+000 x_max=1.000000E+002 ' // &
+         'y_min=9.000000E+000 y_max=4.400000E+001') > 0, &
+         'log parametrized SVG subtitle unchanged')
+    call check_true(index(log_svg, &
+         'parameter=1.000000E+000 mean=1.000000E+001 ' // &
+         'stddev=1.000000E+000 command=a-one') > 0, &
+         'log parametrized SVG first label unchanged')
+    call check_true(index(log_svg, &
+         'parameter=1.000000E+002 mean=4.000000E+001 ' // &
+         'stddev=4.000000E+000 command=b-two') > 0, &
+         'log parametrized SVG last label unchanged')
+    call check_true(index(log_svg, &
+         '<line x1="40" y1="220" x2="40" y2="215" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'log parametrized SVG first errorbar x unchanged')
+    call check_true(index(log_svg, &
+         '<line x1="400" y1="195" x2="400" y2="183" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'log parametrized SVG second errorbar x midpoint')
+    call check_true(index(log_svg, &
+         '<line x1="395" y1="195" x2="405" y2="195" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'log parametrized SVG second low cap midpoint')
+    call check_true(index(log_svg, &
+         '<circle cx="400" cy="189" r="3" fill="#4c72b0"/>') > 0, &
+         'log parametrized SVG second point y unchanged')
+    call check_true(index(log_svg, &
+         '<line x1="400" y1="389" x2="400" y2="372" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'log parametrized SVG third errorbar x midpoint')
+    call check_true(index(log_svg, &
+         '<circle cx="400" cy="380" r="3" fill="#4c72b0"/>') > 0, &
+         'log parametrized SVG third point y unchanged')
+    call check_true(index(log_svg, &
+         '<line x1="760" y1="363" x2="760" y2="340" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'log parametrized SVG fourth errorbar x unchanged')
+    call check_true(index(log_svg, &
+         '<line x1="755" y1="340" x2="760" y2="340" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'log parametrized SVG fourth high cap unchanged')
+    call check_true(index(log_svg, &
+         '<circle cx="760" cy="352" r="3" fill="#4c72b0"/>') > 0, &
+         'log parametrized SVG fourth point unchanged')
+    call check_int(count_substring(log_svg, 'cx="400"'), 2, &
+                   'log parametrized SVG shared x for equal parameter 10')
+    call check_true(index(log_svg, 'cx="280"') == 0, &
+                    'log parametrized SVG linear midpoint replaced')
+    call check_true(index(log_svg, 'y1="195"') > 0, &
+                    'log parametrized SVG errorbar y positions unchanged')
+    call check_true(index(log_svg, 'y1="389"') > 0, &
+                    'log parametrized SVG baseline y positions unchanged')
+    call check_text(render_svg_parametrized(data, log_x=.true.), log_svg, &
+                    'log parametrized SVG deterministic')
+  end subroutine test_parametrized_log_x
 
   subroutine build_parametrized_fixture(data)
     type(parametrized_data_t), intent(out) :: data

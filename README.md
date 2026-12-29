@@ -39,9 +39,9 @@ built with `make clean && make build` and flags `-std=f2023 -Wall -Wextra -I src
 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5` built with
 `cargo +1.99.1 build --release --locked`. `bin/hyperfart` is 992,120 bytes
 smaller (28.65% of the reference binary size, -71.35%). The whole shipped
-binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (229,144 bytes, sha256
-`bc8a4d31fbd7ef4e8b4ddfe043c990ba2d055790671b93f0d11eb1f97631049c`), is
-627,560 bytes, 45.13% of the reference binary size; this second comparison sums
+binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (233,240 bytes, sha256
+`6ccb868f813cd388a3c7d1ab9c39d75575fe5713e6583e1642a93528f9b91056`), is
+631,656 bytes, 45.43% of the reference binary size; this second comparison sums
 two candidate binaries against the reference binary alone.
 
 The scoreboard artifact `bench/scoreboard-linux-x86_64.json` (2,405,268 bytes,
@@ -262,6 +262,7 @@ runtime tools:
 ./bin/hyperfart-plot --whisker --svg whisker.svg results.json
 ./bin/hyperfart-plot --comparison --svg comparison.svg results-a.json results-b.json
 ./bin/hyperfart-plot --parametrized --svg parametrized.svg results-a.json results-b.json
+./bin/hyperfart-plot --parametrized --log-x --svg parametrized-log.svg results-a.json results-b.json
 ./bin/hyperfart-plot --html histogram.html results.json
 ./bin/hyperfart-plot --whisker --svg whisker.svg --title "baseline vs candidate" results.json
 ./bin/hyperfart-plot --html histogram.html --title "Baseline" results.json
@@ -297,7 +298,15 @@ aliases for `--moving-average-width N`), deterministic ASCII box-and-whisker
 charts with `--whisker` (optionally median-ordered across panels with
 `--sort-by median`), a deterministic ASCII comparison of each command's
 selected metric mean across input files with `--comparison`, and a
-deterministic ASCII parametrized errorbar chart with `--parametrized`. It writes
+deterministic ASCII parametrized errorbar chart with `--parametrized`. With
+`--log-x`, parametrized SVG and HTML output maps positive parameter values to
+the shared global `x_min`/`x_max` scale by
+`x = 40 + clamp(floor((log(p) - log(x_min)) / (log(x_max) - log(x_min)) * 720), 0, 720)`
+when `x_max > x_min`, changing only circle, errorbar, and cap x coordinates
+while keeping the y mapping, subtitle, labels, title, geometry, default bytes,
+and terminal parametrized output unchanged; `--log-x` requires `--parametrized`,
+rejects duplicates and `--log-x=1`, and exits 1 with `Error:` for zero or
+negative parameter values because log is undefined. It writes
 a self-contained, deterministic SVG or HTML histogram, progression, or whisker
 chart with `--svg FILE` or `--html FILE` for one input file, or a comparison or
 parametrized errorbar chart for one or more input files. `--title TEXT` and
