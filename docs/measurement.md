@@ -524,8 +524,8 @@ shared host. Raw calibration samples are in the artifact under
 Historical increment 2b record: the artifact hash, candidate hash, host, and
 tables in this section record the increment 2b accuracy run at `4af7c78`. The
 current-tree artifact is `bench/accuracy-linux-x86_64.json` (sha256
-`79d1c71d102566ef7b06fc79245db59a38b61bcefc5cfba6eeeb0231ea0905e8`,
-759,481 bytes) from the increment 7 refresh with candidate `bin/hyperfart`
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`,
+760,214 bytes) from the increment 7 refresh with candidate `bin/hyperfart`
 394,320 bytes sha256
 `ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d` and
 scoreboard sha256
@@ -586,10 +586,14 @@ was obsolete after later source and scoreboard changes. The increment 7 refresh
 replaces it with the current-state check recorded in
 [Debug-report iteration-environment skip and artifact refresh](#debug-report-iteration-environment-skip-and-artifact-refresh);
 the current `host_baseline_status` records `artifact_sha256_matches: true`,
-`satisfies_phase_2_host_baseline_refresh: true`, all six checks true, and
-`current_head_commit` `f13739202ea78f8cbc43e2c61ec0a763403057d7` at run time.
-No new baseline artifact was produced, and `bench/baseline-linux-x86_64.py`
-outputs and existing baseline artifacts are unchanged.
+`satisfies_phase_2_host_baseline_refresh: true`, all six checks true,
+`repo_head_commit_at_run_time` `d466031e34ec0372cbe37cbbdc961d9b45ef88f7`, `repo_branch_at_run_time`
+`increment-7-debug-report-skip-iteration`, `repo_worktree_clean_at_run_time: true`, and
+`repo_worktree_status_at_run_time: ""`. Candidate identity is established by
+the 394,320-byte size and sha256 `ce7b966c...`, not by the HEAD field when the
+worktree is dirty. No new baseline artifact was produced, and
+`bench/baseline-linux-x86_64.py` outputs and existing baseline artifacts are
+unchanged.
 
 ### True-value definitions and validity conditions
 
@@ -4666,7 +4670,10 @@ sha256 `19dbea86f4eb4d18969ae34eb4cd782f682063b3304abb31265c8d5a9d7f1816`),
 the invalid `badcmd` debug error (exit 1, empty stdout, exact stderr), and a
 debug lifecycle case with parent `HYPERFINE_ITERATION=parent-sentinel` (462
 bytes, sha256 `13f24afce452d147885a96b90c3653e6e027ad59c92b1065afc0ecd7fa5c472d`,
-exit 0).
+exit 0). The new `test/test_iteration.py`
+cases pin exact output, error, and lifecycle bytes and exit status; the
+absence of the 50 `set_iteration`/`set_process_environment` calls is shown by
+callgrind attribution and source audit, not by the test.
 
 Falsifier: the optimization claim is refuted if the refreshed scoreboard
 `debug_report` candidate parent instruction mean is not at or below the
@@ -4920,13 +4927,15 @@ the scoreboard on disk to match `SCOREBOARD_SHA256`; the scoreboard candidate
 provenance and metadata sha256 and size to match the candidate constants; the
 scoreboard `all_checks_passed` to be true; and the recorded host fields,
 candidate provenance, and reference provenance to be present. It records
-`current_head_commit` and keeps failure recording for every missing or
-mismatched condition and for an unsatisfied status. Measurement, Phase 3
+`repo_head_commit_at_run_time`, `repo_branch_at_run_time`,
+`repo_worktree_status_at_run_time`, `repo_worktree_clean_at_run_time`, and
+`candidate_source_commit_note`, and keeps failure recording for every missing
+or mismatched condition and for an unsatisfied status. Measurement, Phase 3
 logic, workloads, and other script behavior are unchanged.
 
 `python3 bench/accuracy-linux-x86_64.py --output
-bench/accuracy-linux-x86_64.json` exited 0 in 45.20 s (artifact `harness`
-duration 45.16 s; bound 600 s) with `failures: []`, `aborted: false`,
+bench/accuracy-linux-x86_64.json` exited 0 in 45.23 s (artifact `harness`
+duration 45.19 s; bound 600 s) with `failures: []`, `aborted: false`,
 `temporary_directory_removed: true`, `exit_status: 0`, provenance
 `all_checks_passed: true` with candidate 394,320 bytes sha256
 `ce7b966c...`, and `phase3_input.source_artifact_sha256`
@@ -4936,11 +4945,37 @@ refreshed scoreboard sha256. The `host_baseline_status` checks
 `reference_provenance_present`, `candidate_sha256_matches`,
 `candidate_size_matches`, and `scoreboard_provenance_all_checks_passed` are all
 true, `artifact_sha256_matches` is true,
-`satisfies_phase_2_host_baseline_refresh` is true, and `current_head_commit`
-is `f13739202ea78f8cbc43e2c61ec0a763403057d7` at run time. Host kernel is
-`7.3.8-378.current`, load average was `0.97 1.00 0.88 2/4620 75564` before and
-`1.07 1.02 0.89 1/4625 76671` after, and the artifact is 759,481 bytes, sha256
-`79d1c71d102566ef7b06fc79245db59a38b61bcefc5cfba6eeeb0231ea0905e8`.
+`satisfies_phase_2_host_baseline_refresh` is true,
+`repo_head_commit_at_run_time` is
+`d466031e34ec0372cbe37cbbdc961d9b45ef88f7`, `repo_branch_at_run_time` is
+`increment-7-debug-report-skip-iteration`,
+`repo_worktree_status_at_run_time` is empty, and
+`repo_worktree_clean_at_run_time` is true. The artifact records
+`candidate_source_commit_note`: candidate identity is established by expected
+size 394,320 bytes and sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`, and
+`repo_head_commit_at_run_time` is not the candidate source commit when the
+worktree is dirty. Host kernel is `7.3.8-378.current`, load average was
+`3.57 2.33 1.47 4/4673 120` before and `2.42 2.21 1.46 3/4663 1229` after,
+and the artifact is 760,214 bytes, sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`.
+
+Correction record: the initial increment 7 accuracy run recorded HEAD
+`f13739202ea78f8cbc43e2c61ec0a763403057d7` because it ran before the source
+and test changes were committed, so that HEAD was the branch base and not the
+candidate source commit. Commit `76a2eb77b118ec833dd439a5d2c45ae49a6bd0e2`
+added `src/main.f90` and `test/test_iteration.py`; the accuracy script was then
+updated to record `repo_head_commit_at_run_time`, `repo_branch_at_run_time`,
+`repo_worktree_status_at_run_time`, `repo_worktree_clean_at_run_time`, and
+`candidate_source_commit_note` in commit
+`d466031e34ec0372cbe37cbbdc961d9b45ef88f7`. `bin/hyperfart` was rebuilt from
+the clean commit `d466031e34ec0372cbe37cbbdc961d9b45ef88f7` with
+`make clean && make build`, produced 394,320 bytes sha256 `ce7b966c...`,
+and the accuracy script was rerun on that clean tree in 45.23 s (artifact
+duration 45.19 s; bound 600 s). The corrected artifact therefore records HEAD
+`d466031e34ec0372cbe37cbbdc961d9b45ef88f7`, which contains the candidate
+source, a clean worktree, and candidate identity by size and sha256; the docs
+and artifact commit that follows changes no source, test, or binary file.
 
 ### Findings, gates, and limits
 

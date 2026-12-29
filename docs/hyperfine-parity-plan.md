@@ -6038,8 +6038,9 @@ refreshed scoreboard records `debug_report` candidate parent instructions
 by 28,550.6, -2.87%) with unchanged output bytes, differential statuses, and
 leak audit. F14 (stale accuracy-script constants and impossible commit-interval
 host-baseline assertion) is closed by the bounded `bench/accuracy-linux-x86_64.py`
-host-baseline check fix and the refreshed accuracy run, artifact sha256
-`79d1c71d102566ef7b06fc79245db59a38b61bcefc5cfba6eeeb0231ea0905e8`.
+host-baseline check fix and the refreshed accuracy run at clean commit
+`d466031e34ec0372cbe37cbbdc961d9b45ef88f7`, artifact sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`.
 
 `STATE.md` merged increments table records PR #37 through PR #42 through merge
 `bd1a9a5e412e782607fce55dc9eb96e994c437c2` and ledger commit
@@ -6777,16 +6778,24 @@ constants to the new binary, removes `HOST_BASELINE_COMMIT`,
 `source_unchanged_from_base`, and checks the on-disk scoreboard hash, candidate
 provenance and metadata sha256/size, `all_checks_passed`, and presence of host
 fields, candidate provenance, and reference provenance; it records
-`current_head_commit` and preserves failure recording. `python3
-bench/accuracy-linux-x86_64.py --output bench/accuracy-linux-x86_64.json`
-exited 0 in 45.20 s (bound 600 s) with `failures: []`, `aborted: false`,
-`temporary_directory_removed: true`, provenance all true, six host-baseline
-checks true, `satisfies_phase_2_host_baseline_refresh: true`,
-`current_head_commit` `f13739202ea78f8cbc43e2c61ec0a763403057d7`,
+`repo_head_commit_at_run_time`, `repo_branch_at_run_time`,
+`repo_worktree_status_at_run_time`, `repo_worktree_clean_at_run_time`, and
+`candidate_source_commit_note`, and preserves failure recording. The initial
+run recorded HEAD `f137392` before source/test commit; the corrected run used
+clean commit `d466031e34ec0372cbe37cbbdc961d9b45ef88f7` containing the
+candidate source and script label, with `bin/hyperfart` rebuilt to 394,320
+bytes sha256 `ce7b966c...`. `python3 bench/accuracy-linux-x86_64.py --output
+bench/accuracy-linux-x86_64.json` exited 0 in 45.23 s (bound 600 s) with
+`failures: []`, `aborted: false`, `temporary_directory_removed: true`,
+provenance all true, six host-baseline checks true,
+`satisfies_phase_2_host_baseline_refresh: true`,
+`repo_head_commit_at_run_time` `d466031e34ec0372cbe37cbbdc961d9b45ef88f7`,
+`repo_branch_at_run_time` `increment-7-debug-report-skip-iteration`, empty
+`repo_worktree_status_at_run_time`, `repo_worktree_clean_at_run_time: true`,
 `phase3_input.source_artifact_sha256`
 `3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`, and artifact
-759,481 bytes sha256
-`79d1c71d102566ef7b06fc79245db59a38b61bcefc5cfba6eeeb0231ea0905e8`. F14 is
+760,214 bytes sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`. F14 is
 closed; the accuracy suite remains manual and asserts no accuracy threshold.
 
 Final local gates after documentation edits and `git diff --check` are recorded
