@@ -13,6 +13,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 USAGE_PATH = ROOT / "docs" / "usage.md"
 REPORT_PATH = ROOT / "bench" / "differential-linux-x86_64.json"
+MAN_PAGE_PATH = ROOT / "doc" / "hyperfart.1"
+COMPLETION_PATHS = (
+    ROOT / "doc" / "completions" / "hyperfart.bash",
+    ROOT / "doc" / "completions" / "hyperfart.zsh",
+    ROOT / "doc" / "completions" / "hyperfart.fish",
+)
 
 EXPECTED_REFERENCE = {
     "commit": "c5161524980522320c7d3425e714cc0965a869a5",
@@ -26,10 +32,23 @@ DOCUMENTED_ONLY_OPTIONS = (
     "--min-benchmarking-time",
     "--reference",
 )
+FORBIDDEN_OPTIONS = DOCUMENTED_ONLY_OPTIONS
+REQUIRED_MAN_SECTIONS = (
+    "NAME",
+    "SYNOPSIS",
+    "DESCRIPTION",
+    "OPTIONS",
+    "EXIT STATUS",
+    "ENVIRONMENT",
+    "EXAMPLES",
+    "SEE ALSO",
+)
+SHELL_ALIASES = ("-S", "-N")
 REQUIRED_TOP_LEVEL = ("harness", "reference", "candidate", "host", "summary")
 LINK_RE = re.compile(r"\[[^\[\]]*\]\(([^)\n]+)\)", re.DOTALL)
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 HELP_OPTION_RE = re.compile(r"^ {2,6}(?:-[A-Za-z0-9],\s+)?--([a-z][a-z0-9-]*)")
+SHORT_OPTION_HELP_RE = re.compile(r"^  (-[A-Za-z0-9])(?:,|\s|$)")
 LONG_OPTION_RE = re.compile(r"--[a-z][a-z0-9-]*")
 
 
@@ -227,6 +246,118 @@ def check_option_list(binary_argument):
     return summary, failures
 
 
+def extract_help_short_options(help_text):
+    options = set()
+    for line in help_text.splitlines():
+        match = SHORT_OPTION_HELP_RE.match(line)
+        if match:
+            options.add(match.group(1))
+    return options
+
+
+def normalize_roff(text):
+    text = text.replace("\\-", "-")
+    return re.sub(r"\\f(?:\[[^\]]*\]|.)", "", text)
+
+
+def normalize_fish_completions(text):
+    text = re.sub(
+        r"(-l|--long-option)(?:=|\s+)([A-Za-z0-9-]+)", r"--\2", text
+    )
+    return re.sub(r"(-s)(?:=|\s+)([A-Za-z0-9])", r"-\2", text)
+
+
+def contains_option(text, option):
+    pattern = r"(?<![A-Za-z0-9-])%s(?![A-Za-z0-9-])" % re.escape(option)
+    return re.search(pattern, text) is not None
+
+
+def check_man_and_completions(binary_argument):
+    failures = []
+    binary = resolve_binary(binary_argument)
+    help_text = ""
+    try:
+        result = subprocess.run(
+            [str(binary), "--help"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if result.returncode != 0:
+            failures.append("%s --help exited %d" % (binary, result.returncode))
+        help_text = result.stdout
+    except (OSError, subprocess.SubprocessError) as error:
+        failures.append("could not run %s --help: %s" % (binary, error))
+
+    long_options = sorted(extract_help_options(help_text))
+    short_options = sorted(extract_help_short_options(help_text))
+    for alias in SHELL_ALIASES:
+        if alias not in short_options:
+            failures.append("help output does not expose %s" % alias)
+
+    if not MAN_PAGE_PATH.is_file():
+        failures.append("missing man page doc/hyperfart.1")
+    else:
+        man_text = MAN_PAGE_PATH.read_text(encoding="utf-8")
+        if not man_text.strip():
+            failures.append("empty man page doc/hyperfart.1")
+        else:
+            normalized_man = normalize_roff(man_text)
+            if not re.search(r"^\.TH\s+HYPERFART\s+1\b", man_text, re.M):
+                failures.append("man page missing .TH HYPERFART 1")
+            present_sections = set()
+            for line in man_text.splitlines():
+                stripped = line.strip()
+                if stripped.startswith(".SH "):
+                    present_sections.add(
+                        stripped[4:].strip().strip('"\'')
+                    )
+            for section in REQUIRED_MAN_SECTIONS:
+                if section not in present_sections:
+                    failures.append("man page missing section %s" % section)
+            for option in long_options + list(SHELL_ALIASES):
+                if not contains_option(normalized_man, option):
+                    failures.append("man page does not document %s" % option)
+            for option in FORBIDDEN_OPTIONS:
+                if contains_option(normalized_man, option):
+                    failures.append(
+                        "man page lists unsupported option %s" % option
+                    )
+
+    completion_count = 0
+    for path in COMPLETION_PATHS:
+        rel = path.relative_to(ROOT).as_posix()
+        if not path.is_file():
+            failures.append("missing completion %s" % rel)
+            continue
+        text = path.read_text(encoding="utf-8")
+        if not text.strip():
+            failures.append("empty completion %s" % rel)
+            continue
+        completion_count += 1
+        check_text = normalize_fish_completions(text) if path.suffix == ".fish" else text
+        for option in long_options + short_options:
+            if not contains_option(check_text, option):
+                failures.append("%s does not complete %s" % (rel, option))
+        for option in FORBIDDEN_OPTIONS:
+            if contains_option(check_text, option) or contains_option(text, option):
+                failures.append(
+                    "%s includes unsupported option %s" % (rel, option)
+                )
+
+    summary = (
+        "man page and completions match --help: %d long options, %d short options, "
+        "%d man sections, %d completions"
+        % (
+            len(long_options),
+            len(short_options),
+            len(REQUIRED_MAN_SECTIONS),
+            completion_count,
+        )
+    )
+    return summary, failures
+
+
 def normalized_counts(counts):
     return {key: value for key, value in counts.items() if value}
 
@@ -366,6 +497,7 @@ def main(argv):
     checks = [
         check_markdown_links(),
         check_option_list(binary_argument),
+        check_man_and_completions(binary_argument),
         check_differential_report(),
     ]
     failed = False

@@ -6913,3 +6913,83 @@ Measured added test time is 0.06 s combined, so expected CI time change is
 about 0.1 s with no workflow or job change. The detailed evidence, explicit
 edge list, and test protocol are in `docs/measurement.md` section "Increment 8
 record: phase 3 dispositions and decimal property and round-trip tests".
+
+## Increment record: increment 9 phase 5 ergonomics (man page, completions, install)
+
+This increment runs on branch `increment-9-phase5-ergonomics` from `main` at
+`6bb048ca5be0edfbe1f877fb305e0454c7607bab`. Changed files: new
+`doc/hyperfart.1`, new `doc/completions/hyperfart.bash`,
+`doc/completions/hyperfart.zsh`, and `doc/completions/hyperfart.fish`,
+`Makefile` (`PREFIX ?= /usr/local`, `DESTDIR ?=`, an `install` target, and one
+`sh test/test_install.sh ./$(BIN_DIR)/hyperfart` invocation in the `test`
+target), `test/verify_documentation.py` (new man-page and completion
+consistency check with existing checks unchanged), new `test/test_install.sh`,
+`README.md` (Install section), `docs/hyperfine-parity-plan.md`, and
+`docs/measurement.md`. `src/`, `bench/`, `.github/`, `STATE.md`,
+`docs/usage.md`, `docs/output.md`, `docs/compatibility.md`, `docs/FINDINGS.md`,
+`test/differential_hyperfine.py`, and all existing test files except the
+extended `test/verify_documentation.py` are unchanged. `bin/hyperfart` remains
+394,320 bytes sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`;
+`bench/scoreboard-linux-x86_64.json` remains 2,408,060 bytes sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`;
+`bench/accuracy-linux-x86_64.json` remains 760,214 bytes sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`;
+`bench/differential-linux-x86_64.json` remains sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`; and
+`bench/performance-profile-debug-report-linux-x86_64.json` remains sha256
+`6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`. No
+artifact refresh was run.
+
+Post-merge CI verification on `main`: `gh run view 52481252201` reported
+`conclusion: success` for merge commit
+`6e11d6b223c307a708408079cb75c252bc2bba11` (118 s), and `gh run view
+52481262593` reported `conclusion: success` for ledger commit
+`6bb048ca5be0edfbe1f877fb305e0454c7607bab` (124 s).
+
+Phase 5 first slice artifacts: `doc/hyperfart.1` is roff man-page source with
+`.TH HYPERFART 1` and sections NAME, SYNOPSIS, DESCRIPTION, OPTIONS, EXIT
+STATUS, ENVIRONMENT, EXAMPLES, and SEE ALSO. It documents all 27 public long
+options from `--help`, the `-S` and `-N` shell aliases, direct and shell
+execution, parameter scan and list, lifecycle commands, ignored failures,
+automatic run selection, metrics and units, export formats, exit statuses
+0/1/2, `HYPERFINE_ITERATION`, and `HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET`. It
+omits hidden and removed options. The bash, zsh (`#compdef hyperfart`), and
+fish completions cover all 27 public long options and 17 public short options
+and omit hidden and removed options. `bash -n` and `zsh -n` passed; fish is not
+installed on the host and the test prints
+`skip: fish completion syntax (fish not installed)`.
+
+`make install` defaults to `PREFIX=/usr/local` and empty `DESTDIR`, depends on
+`build`, and installs `$(DESTDIR)$(PREFIX)/bin/hyperfart` mode 0755,
+`$(DESTDIR)$(PREFIX)/share/man/man1/hyperfart.1` mode 0644,
+`$(DESTDIR)$(PREFIX)/share/bash-completion/completions/hyperfart` mode 0644,
+`$(DESTDIR)$(PREFIX)/share/zsh/site-functions/_hyperfart` mode 0644, and
+`$(DESTDIR)$(PREFIX)/share/fish/vendor_completions.d/hyperfart.fish` mode 0644.
+`test/test_install.sh` staged `make install DESTDIR="$stage" PREFIX=/usr` in a
+temporary directory with trap cleanup and verified exit 0, all five paths and
+modes, byte identity with the source files, installed `--version` output
+`hyperfart 0.1.0`, installed `--help` exit 0 with usage, repeat-install
+idempotence, and completion syntax markers; it exited 0 in 0.03 s (bound 1 s).
+A separate staged invocation with `PREFIX=/opt/hyperfart` installed the same
+five files and its binary reported `hyperfart 0.1.0`. `test/verify_documentation.py` adds the
+`ok: man page and completions match --help: 27 long options, 17 short options,
+8 man sections, 3 completions` summary while keeping the existing link, option
+list, and differential summaries. `README.md` adds an Install section covering
+`make install`, `PREFIX`, `DESTDIR`, install paths, and `man hyperfart` with a
+link to `doc/hyperfart.1`.
+
+Phase 5 remaining slices are F7 Unicode width (status unchanged and open), the
+`hyperfart-plot`/statistics companion (including the Welch t-test mention),
+and the help/error audit. Local gates after the documentation update:
+`make clean && make build && make test` exited 0 in 69.29 s with
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: leak audit (11
+cases)` with no skip line, `pty progress rendering ok` and `ok: pty progress
+rendering, phases, widths, and visibility`, the 318-probe differential marker
+(231 match, 83 diverge, 4 unavailable, 0 nondeterministic), the install marker
+and completion markers, and the extended documentation summary with 7 files,
+89 links, 69 anchors; 27 help options, 30 documented options, 3 documented
+exceptions. `python3 test/test_probe_definitions.py` and `git diff --check`
+exited 0. Expected CI time change is about 0-2 s from the 117-121 s baseline
+because the new checks are local file and syntax operations and no workflow or
+job file changed.

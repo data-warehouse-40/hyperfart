@@ -7,6 +7,8 @@ TEST_BUILD_DIR = build-test
 BIN_DIR = bin
 MOD_DIR = $(BUILD_DIR)/mod
 TEST_MOD_DIR = $(TEST_BUILD_DIR)/mod
+PREFIX ?= /usr/local
+DESTDIR ?=
 
 HOST_OS := $(shell uname -s)
 HOST_ARCH := $(shell uname -m)
@@ -44,7 +46,7 @@ TEST_BINS = $(BIN_DIR)/test_statistics $(BIN_DIR)/test_tokenizer \
             $(BIN_DIR)/test_export $(BIN_DIR)/test_spawn_actions \
             $(BIN_DIR)/test_progress
 
-.PHONY: build test clean
+.PHONY: build test clean install
 
 build: $(BIN_DIR)/hyperfart
 
@@ -66,11 +68,24 @@ test: build $(TEST_BINS)
 		printf 'skip: leak audit (valgrind not installed)\n'; \
 	fi
 	sh test/cli_tests.sh ./$(BIN_DIR)/hyperfart
+	sh test/test_install.sh ./$(BIN_DIR)/hyperfart
 	python3 test/test_iteration.py ./$(BIN_DIR)/hyperfart
 	python3 test/test_streams.py ./$(BIN_DIR)/hyperfart
 	python3 test/test_export_roundtrip.py ./$(BIN_DIR)/hyperfart
 	python3 test/verify_documentation.py ./$(BIN_DIR)/hyperfart
 	python3 test/test_probe_definitions.py
+
+install: build
+	install -d "$(DESTDIR)$(PREFIX)/bin" \
+		"$(DESTDIR)$(PREFIX)/share/man/man1" \
+		"$(DESTDIR)$(PREFIX)/share/bash-completion/completions" \
+		"$(DESTDIR)$(PREFIX)/share/zsh/site-functions" \
+		"$(DESTDIR)$(PREFIX)/share/fish/vendor_completions.d"
+	install -m 0755 "$(BIN_DIR)/hyperfart" "$(DESTDIR)$(PREFIX)/bin/hyperfart"
+	install -m 0644 doc/hyperfart.1 "$(DESTDIR)$(PREFIX)/share/man/man1/hyperfart.1"
+	install -m 0644 doc/completions/hyperfart.bash "$(DESTDIR)$(PREFIX)/share/bash-completion/completions/hyperfart"
+	install -m 0644 doc/completions/hyperfart.zsh "$(DESTDIR)$(PREFIX)/share/zsh/site-functions/_hyperfart"
+	install -m 0644 doc/completions/hyperfart.fish "$(DESTDIR)$(PREFIX)/share/fish/vendor_completions.d/hyperfart.fish"
 
 clean:
 	rm -rf $(BUILD_DIR) $(TEST_BUILD_DIR) $(BIN_DIR)

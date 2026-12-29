@@ -1,0 +1,291 @@
+.TH HYPERFART 1 "2026-12-29" "hyperfart 0.1.0" "User Commands"
+.SH NAME
+hyperfart \- command\-line benchmarking tool
+.SH SYNOPSIS
+.B hyperfart
+[\fIOPTIONS\fR] \fICOMMAND\fR...
+.SH DESCRIPTION
+.B hyperfart
+benchmarks one or more commands by direct execution or through a shell. It
+reports summary statistics for wall\-clock time, child CPU time, user time,
+system time, peak resident memory, and hardware counters where available. The
+default report shows wall\-clock time and peak resident memory.
+.PP
+Each positional argument is one command. Commands run sequentially in expanded
+order, and each command completes its warmup runs before its recorded runs. The
+option
+.B \-\-
+ends option parsing, so commands beginning with a hyphen can follow it.
+Multiple commands produce a comparison with the first command as the reference.
+.PP
+Direct execution splits each command into argv without invoking a shell. Single
+quotes preserve enclosed text literally, double quotes group text, and a
+backslash escapes the next character outside single quotes. When no shell
+selector is given, direct mode rejects a first token that is a variable
+assignment and unquoted standalone shell operators.
+.PP
+Shell execution passes the command text unchanged to the selected shell with
+\fB\-c\fR. Lifecycle commands always use a shell: the selected shell, or the
+platform shell when no shell selector is given or the selector is
+\fBnone\fR.
+.PP
+Without
+.BR \-\-runs ,
+hyperfart selects the recorded run count automatically with a minimum of 10
+runs, an unbounded maximum, and a 3.0 s minimum benchmarking time. Parameter
+options expand each command into one benchmark per parameter combination by
+replacing braces such as {name} in command and lifecycle text.
+.PP
+For each expanded benchmark, hyperfart applies its
+.B \-\-env
+overrides, runs setup once, runs prepare, benchmark, and conclude for each
+warmup and recorded run, then runs cleanup once and restores the environment.
+Setup, prepare, conclude, cleanup, and shell calibration are outside the timer
+bracket. A spawn failure, an unaccepted non\-zero exit, or a signal termination
+stops execution with an
+.B Error:
+diagnostic on standard error unless the exit code is ignored by
+.BR \-\-ignore\-failure .
+.PP
+The console report and markup exports use the first selected metric as the
+primary metric. CSV exports all selected metrics, and JSON exports all
+collected metrics and individual runs. Values in JSON always use base units
+(seconds, bytes, counts). Export files are created and truncated during option
+handling and rewritten after each completed benchmark.
+.PP
+Hidden debugging options are not part of the supported command\-line interface
+and are not documented here.
+.SH OPTIONS
+.TP
+.BR \-\-metrics " " \fIPRESET\fR|\fIMETRIC\fR[:\fIUNIT\fR],...
+Select metrics for the report, CSV, and markup exports, in order. A preset is
+used on its own: \fBdefault\fR selects wall\-clock time and peak resident
+memory, \fBtime\fR selects wall\-clock, CPU, user, and system time, and
+\fBall\fR selects all available metrics with automatic units.
+.PP
+Metrics are \fBtime_wall_clock\fR, \fBtime_cpu\fR, \fBtime_user\fR,
+\fBtime_system\fR, \fBmemory_peak_resident\fR, \fBcpu_cycles\fR,
+\fBinstructions\fR, \fBcache_references\fR, \fBcache_misses\fR, and
+\fBbranch_misses\fR. Time units are \fBns\fR, \fBus\fR, \fBms\fR, \fBs\fR,
+\fBmin\fR, and \fBh\fR. Memory units are \fBB\fR, \fBkB\fR, \fBMB\fR,
+\fBGB\fR, \fBTB\fR, \fBKiB\fR, \fBMiB\fR, \fBGiB\fR, and \fBTiB\fR.
+Counter units are \fBcount\fR, \fBk\fR, \fBM\fR, and \fBB\fR. Hardware
+counters are collected only for recorded direct\-mode benchmark runs on
+supported Linux platforms.
+.TP
+.BR \-w ", " \-\-warmup " " \fIN\fR
+Perform \fIN\fR warmup runs before the recorded runs. The default is 0.
+.TP
+.BR \-m ", " \-\-min\-runs " " \fIN\fR
+Perform at least \fIN\fR recorded runs for each command. The default is 10.
+.TP
+.BR \-M ", " \-\-max\-runs " " \fIN\fR
+Perform at most \fIN\fR recorded runs for each command. The default is
+unbounded. Alone it lowers the default minimum to \fBmin\fR(10, \fIN\fR).
+.TP
+.BR \-r ", " \-\-runs " " \fIN\fR
+Perform exactly \fIN\fR recorded runs for each command. This option conflicts
+with
+.BR \-m
+and
+.BR \-M .
+Without it, the run count is selected automatically.
+.TP
+.BR \-\-env " " \fIASSIGNMENTS\fR
+Set environment variables for benchmark commands and their setup, prepare,
+conclude, and cleanup commands. Assignments are space\-separated and support
+shell\-style quoting, but no shell expansion. Supply one occurrence for all
+expanded benchmarks or one per expanded benchmark. An empty value applies no
+overrides. Overrides are restored before the next benchmark.
+.TP
+.BR \-s ", " \-\-setup " " \fICMD\fR
+Execute \fICMD\fR once per expanded benchmark before warmup and prepare.
+.TP
+.BR \-p ", " \-\-prepare " " \fICMD\fR
+Execute \fICMD\fR before each warmup and recorded run, outside the timer
+bracket. The option is repeatable.
+.TP
+.BR \-C ", " \-\-conclude " " \fICMD\fR
+Execute \fICMD\fR after each warmup and recorded run, outside the timer
+bracket. The option is repeatable.
+.TP
+.BR \-c ", " \-\-cleanup " " \fICMD\fR
+Execute \fICMD\fR once per expanded benchmark after the recorded runs and
+before restoring the environment.
+.TP
+.BR \-P ", " \-\-parameter\-scan " " \fIVAR MIN MAX\fR
+Run benchmarks for each value in the inclusive range \fIMIN\fR..\fIMAX\fR,
+replacing the string {VAR} in each command by the current parameter value.
+Only one scan is allowed.
+.TP
+.BR \-D ", " \-\-parameter\-step\-size " " \fIDELTA\fR
+Traverse a
+.B \-\-parameter\-scan
+range in steps of \fIDELTA\fR. \fIDELTA\fR must be positive. This option
+requires
+.B \-\-parameter\-scan
+and conflicts with
+.BR \-\-parameter\-list .
+.TP
+.BR \-L ", " \-\-parameter\-list " " \fIVAR VALUES\fR
+Run benchmarks for each value in the comma\-separated list \fIVALUES\fR,
+replacing {VAR} in each command. The option may be specified multiple times to
+run benchmarks for all parameter combinations. Conflicts with
+.B \-\-parameter\-scan
+and
+.BR \-\-parameter\-step\-size .
+.TP
+.BR \-\-shell " " \fISHELL\fR
+Set the shell used for benchmarked commands, including warmup runs. The value
+is the shell name or path, a full command line such as \fBbash \-\-norc\fR,
+\fBdefault\fR for the platform shell, or \fBnone\fR for direct execution
+(the default). Shell calibration still uses the shell in shell mode.
+.TP
+.B \-S
+An alias for \fB\-\-shell=default\fR (sh on Unix).
+.TP
+.B \-N
+An alias for \fB\-\-shell=none\fR.
+.TP
+.BR \-i ", " \-\-ignore\-failure "[=\fIMODE\fR]"
+Ignore failures of the benchmarked programs. With no value or with
+\fBall\-non\-zero\fR, all non\-zero exit codes and signal terminations are
+ignored. \fIMODE\fR may instead be a comma\-separated list of exit codes to
+ignore; signals count as \fB128 + signal\fR. Spawn and wait errors and
+lifecycle command failures are not ignored. Ignored recorded failures remain
+in measurements and are reported with a warning on standard error.
+.TP
+.BR \-\-style " " \fITYPE\fR
+Set the console output style. \fITYPE\fR is one of \fBauto\fR (default),
+\fBbasic\fR, \fBfull\fR, \fBnocolor\fR, \fBcolor\fR, or \fBnone\fR.
+\fBbasic\fR disables output coloring and interactive elements, \fBfull\fR
+enables all effects even when no interactive terminal is detected,
+\fBnocolor\fR keeps interactive output without colors, \fBcolor\fR keeps
+colors without interactive output, and \fBnone\fR disables the console report.
+This option conflicts with
+.BR \-\-show\-output .
+.TP
+.BR \-\-export\-asciidoc " " \fIFILE\fR
+Export the primary metric summary statistics as an AsciiDoc table to
+\fIFILE\fR. The unit can be set with
+.BR \-\-metrics " " \fIMETRIC\fR:\fIUNIT\fR.
+.TP
+.BR \-\-export\-csv " " \fIFILE\fR
+Export summary statistics for all selected metrics as CSV to \fIFILE\fR.
+Column names are prefixed with the metric name. Explicitly selected units are
+used, or base units when unspecified.
+.TP
+.BR \-\-export\-json " " \fIFILE\fR
+Export all collected metrics and individual runs as JSON to \fIFILE\fR.
+Values always use base units.
+.TP
+.BR \-\-export\-markdown " " \fIFILE\fR
+Export the primary metric summary statistics as a Markdown table to
+\fIFILE\fR. The unit can be set with
+.BR \-\-metrics " " \fIMETRIC\fR:\fIUNIT\fR.
+.TP
+.BR \-\-export\-orgmode " " \fIFILE\fR
+Export the primary metric summary statistics as an Emacs org\-mode table to
+\fIFILE\fR. The unit can be set with
+.BR \-\-metrics " " \fIMETRIC\fR:\fIUNIT\fR.
+.PP
+All five export options accept the target \fB\-\fR to write to standard
+output. Repeating an export option is a parse error.
+.TP
+.B \-\-show\-output
+Print the standard output and standard error of the benchmark instead of
+suppressing it. This sets the output policy to \fBinherit\fR and conflicts
+with
+.B \-\-output
+and
+.BR \-\-style .
+.TP
+.BR \-\-output " " \fIWHERE\fR
+Control where the output of the benchmark is redirected. \fIWHERE\fR is
+\fBnull\fR to redirect to /dev/null (the default), \fBpipe\fR to feed output
+through a pipe before discarding it, \fBinherit\fR to keep the output, or a
+file path with more than one path component to write standard output to that
+file. The option may be specified once for all commands or once per command.
+.TP
+.BR \-\-input " " \fIWHERE\fR
+Control where the input of the benchmark comes from. \fIWHERE\fR is
+\fBnull\fR to read from /dev/null (the default) or the path of an existing
+file to read as input for each launch.
+.TP
+.BR \-n ", " \-\-command\-name " " \fINAME\fR
+Give a meaningful name to a command. The option may be specified multiple
+times when several commands are benchmarked.
+.TP
+.BR \-h ", " \-\-help
+Print help and exit 0.
+.TP
+.BR \-V ", " \-\-version
+Print the version and exit 0.
+.SH "EXIT STATUS"
+.TP
+.B 0
+Success.
+.TP
+.B 1
+Post\-parse validation, shell\-syntax guard, parameter, environment, metric,
+export\-path, and runtime errors, including setup, prepare, conclude, cleanup,
+spawn, wait, and unaccepted benchmark failures.
+.TP
+.B 2
+Parse, syntax, missing\-value, repeated\-option, and conflict errors.
+.SH ENVIRONMENT
+.TP
+.B HYPERFINE_ITERATION
+For each expanded benchmark, warmup runs receive \fBwarmup\-0\fR,
+\fBwarmup\-1\fR, and so on. Recorded runs receive \fB0\fR, \fB1\fR, and so on.
+The prepare command, benchmark child, and conclude command for a run receive
+the same value. Setup and cleanup see the inherited value or the benchmark's
+\fB\-\-env\fR assignment. Numbering restarts for each expanded benchmark.
+.TP
+.B HYPERFINE_RANDOMIZED_ENVIRONMENT_OFFSET
+Every child launch sets this variable to a fresh string of \fBX\fR characters
+whose length is in 0..4095. It overrides inherited and \fB\-\-env\fR
+assignments for that launch and does not remain changed in the parent
+environment.
+.PP
+Variables assigned with
+.B \-\-env
+are process\-wide for the duration of each expanded benchmark and are restored
+before the next benchmark. The
+.B auto
+style resolves from terminal detection, \fBTERM\fR, \fBNO_COLOR\fR,
+\fBCLICOLOR\fR, and \fBCLICOLOR_FORCE\fR as documented in the usage reference.
+.SH EXAMPLES
+Run a command and compare two sleep durations:
+.PP
+.RS
+.nf
+hyperfart 'sleep 0.05'
+hyperfart \-\-warmup 2 \-\-runs 20 'sleep 0.05' 'sleep 0.10'
+.fi
+.RE
+.PP
+Run shell syntax and export JSON:
+.PP
+.RS
+.nf
+hyperfart \-S \-\-runs 10 'printf hello | wc \-c'
+hyperfart \-\-export\-json=results.json 'sleep 0.05'
+.fi
+.RE
+.PP
+Expand a parameter and set an environment variable:
+.PP
+.RS
+.nf
+hyperfart \-L delay 0.05,0.10 'sleep {delay}'
+hyperfart \-P threads 1 8 \-\-env 'OMP_NUM_THREADS={threads}' 'my_command'
+.fi
+.RE
+.SH "SEE ALSO"
+.BR hyperfine (1),
+.BR sh (1),
+.BR man (1)
+.PP
+The project documentation includes the usage reference, output and export
+reference, measurement notes, and compatibility records in the source tree.
