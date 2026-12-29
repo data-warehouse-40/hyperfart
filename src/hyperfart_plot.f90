@@ -5,13 +5,15 @@ program hyperfart_plot
   use plot_stats_mod, only: summary_stats_t, welch_result_t, compute_summary, &
                             welch_t_test, cohens_d_effect, &
                             moving_average_width_min, moving_average_width_max, &
-                            default_moving_average_width, compute_moving_average
+                            default_moving_average_width, compute_moving_average, &
+                            whisker_t, compute_whisker
   use plot_render_mod, only: histogram_t, command_histogram_t, &
                              compute_histogram, render_terminal_histogram, &
                              render_svg_histogram, progression_t, &
                              command_progression_t, &
                              render_terminal_progression, &
-                             render_svg_progression
+                             render_svg_progression, command_whisker_t, &
+                             render_terminal_whisker, render_svg_whisker
   implicit none
 
   interface
@@ -43,6 +45,8 @@ program hyperfart_plot
   logical :: arg_ok, metric_set, ok, d_valid
   logical :: histogram_requested, bins_set, svg_set
   logical :: progression_requested, moving_average_width_set, no_moving_average
+  logical :: whisker_requested
+  integer :: svg_selector_count
   integer :: bins_count, moving_average_width
   character(len=:), allocatable :: svg_path
   type(path_arg_t), allocatable :: files(:)
@@ -58,6 +62,7 @@ program hyperfart_plot
   bins_set = .false.
   bins_count = 10
   progression_requested = .false.
+  whisker_requested = .false.
   moving_average_width_set = .false.
   moving_average_width = 0
   no_moving_average = .false.
@@ -107,6 +112,11 @@ program hyperfart_plot
            call fail_cli("option '--progression' specified more than once")
         end if
         progression_requested = .true.
+     else if (arg == '--whisker') then
+        if (whisker_requested) then
+           call fail_cli("option '--whisker' specified more than once")
+        end if
+        whisker_requested = .true.
      else if (arg == '--moving-average-width') then
         if (moving_average_width_set) then
            call fail_cli( &
@@ -195,13 +205,18 @@ program hyperfart_plot
   if (no_moving_average .and. .not. progression_requested) then
      call fail_cli("option '--no-moving-average' requires '--progression'")
   end if
-  if (svg_set .and. histogram_requested .and. progression_requested) then
+  svg_selector_count = 0
+  if (histogram_requested) svg_selector_count = svg_selector_count + 1
+  if (progression_requested) svg_selector_count = svg_selector_count + 1
+  if (whisker_requested) svg_selector_count = svg_selector_count + 1
+  if (svg_set .and. svg_selector_count >= 2) then
      call fail_cli( &
-          "options '--histogram' and '--progression' cannot be combined " // &
-          "with '--svg'")
+          "options '--histogram', '--progression', and '--whisker' " // &
+          "cannot be combined with '--svg'")
   end if
   if (bins_set .and. .not. (histogram_requested .or. &
-      (svg_set .and. .not. progression_requested))) then
+      (svg_set .and. .not. progression_requested .and. &
+       .not. whisker_requested))) then
      call fail_cli( &
           "option '--bins' requires '--histogram' or a histogram '--svg'")
   end if
@@ -246,6 +261,8 @@ program hyperfart_plot
   if (svg_set) then
      if (progression_requested) then
         call write_svg_progression_output(analyses(1), svg_path)
+     else if (whisker_requested) then
+        call write_svg_whisker_output(analyses(1), svg_path)
      else
         call write_svg_output(analyses(1), bins_count, svg_path)
      end if
@@ -374,6 +391,22 @@ contains
     call write_svg_file(path, svg)
   end subroutine write_svg_progression_output
 
+  subroutine write_svg_whisker_output(analysis, path)
+    type(file_analysis_t), intent(in) :: analysis
+    character(len=*), intent(in) :: path
+    type(command_whisker_t), allocatable :: items(:)
+    character(len=:), allocatable :: svg
+    integer :: idx
+
+    allocate(items(size(analysis%doc%results)))
+    do idx = 1, size(analysis%doc%results)
+       items(idx)%command = analysis%doc%results(idx)%command
+       call compute_whisker(analysis%doc%results(idx)%values, items(idx)%whisk)
+    end do
+    svg = render_svg_whisker(analysis%doc%metric, items)
+    call write_svg_file(path, svg)
+  end subroutine write_svg_whisker_output
+
   subroutine write_svg_output(analysis, n_bins, path)
     type(file_analysis_t), intent(in) :: analysis
     integer, intent(in) :: n_bins
@@ -396,6 +429,7 @@ contains
     type(file_analysis_t), intent(in) :: analysis
     type(histogram_t) :: hist
     type(progression_t) :: prog
+    type(whisker_t) :: whisk
     integer :: idx
     character(len=:), allocatable :: provider
 
@@ -444,6 +478,10 @@ contains
        if (progression_requested) then
           call fill_progression(analysis%doc%results(idx)%values, prog)
           write(output_unit, '(A)') render_terminal_progression(idx, prog)
+       end if
+       if (whisker_requested) then
+          call compute_whisker(analysis%doc%results(idx)%values, whisk)
+          write(output_unit, '(A)') render_terminal_whisker(idx, whisk)
        end if
     end do
   end subroutine write_file_analysis
@@ -511,7 +549,7 @@ contains
     write(output_unit, '(A)') &
          'Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] ' // &
          '[--progression] [--moving-average-width N] [--no-moving-average] ' // &
-         '[--svg FILE] [--help] [--version] FILE...'
+         '[--whisker] [--svg FILE] [--help] [--version] FILE...'
     write(output_unit, '(A)') ''
     write(output_unit, '(A)') &
          'Read hyperfine 2.0 or hyperfart schema-version-2 JSON exports and print'
@@ -522,7 +560,9 @@ contains
     write(output_unit, '(A)') &
          't-tests against the first command in each file, with optional terminal'
     write(output_unit, '(A)') &
-         'histograms, progression charts, and a self-contained SVG chart.'
+         'histograms, progression charts, box-and-whisker charts, and a'
+    write(output_unit, '(A)') &
+         'self-contained SVG chart.'
     write(output_unit, '(A)') ''
     write(output_unit, '(A)') 'Options:'
     write(output_unit, '(A)') &
@@ -537,6 +577,8 @@ contains
          '  --moving-average-width N  moving-average window width, 1..10000 (default: samples/5)'
     write(output_unit, '(A)') &
          '  --no-moving-average  omit the moving-average progression curve'
+    write(output_unit, '(A)') &
+         '  --whisker      print a deterministic ASCII box-and-whisker chart per command'
     write(output_unit, '(A)') &
          '  --svg FILE     write a self-contained SVG chart to FILE (one input)'
     write(output_unit, '(A)') &
@@ -553,7 +595,7 @@ contains
     write(error_unit, '(A)') &
          'Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] ' // &
          '[--progression] [--moving-average-width N] [--no-moving-average] ' // &
-         '[--svg FILE] [--help] [--version] FILE...'
+         '[--whisker] [--svg FILE] [--help] [--version] FILE...'
     flush(error_unit)
     flush(output_unit)
     call exit_with_code(2)

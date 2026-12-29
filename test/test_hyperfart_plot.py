@@ -29,6 +29,17 @@ PROG_COLS_RE = re.compile(r"^ +index +sample(?: +moving_avg)? \|plot$")
 PROG_ROW_RE = re.compile(
     r"^ +(\d+) +([^ ]+)(?: +([^ ]+))? \|([.*o]+)$"
 )
+WHISK_HEADER_RE = re.compile(
+    r"^  Whisker for Command (\d+) \(samples=(\d+)\):$"
+)
+WHISK_FIRST_RE = re.compile(r"^    min=(\S+) q1=(\S+) median=(\S+)$")
+WHISK_SECOND_RE = re.compile(r"^    q3=(\S+) max=(\S+)$")
+WHISK_ENDS_RE = re.compile(
+    r"^    lower_whisker=(\S+) upper_whisker=(\S+)$"
+)
+WHISK_IQR_RE = re.compile(r"^    iqr=(\S+)$")
+WHISK_FLIERS_RE = re.compile(r"^    fliers=(\d+)(.*)$")
+WHISK_PLOT_RE = re.compile(r"^    plot \[([.=<>|x-]{32})\]$")
 T_CRITICAL_95_DF1 = 12.7062
 OUTLIER_THRESHOLD = 1.4826 * 10.0
 
@@ -336,6 +347,124 @@ def expected_progression_plot(
     return rows
 
 
+def expected_whisker(values: list[float]) -> dict:
+    ordered = sorted(values)
+    n = len(ordered)
+
+    def quantile(p: float) -> float:
+        h = 1.0 + (n - 1) * p
+        k = math.floor(h)
+        fraction = h - k
+        if k >= n:
+            return ordered[n - 1]
+        return ordered[k - 1] + fraction * (ordered[k] - ordered[k - 1])
+
+    q1 = quantile(0.25)
+    med = quantile(0.5)
+    q3 = quantile(0.75)
+    iqr = q3 - q1
+    lower_fence = q1 - 1.5 * iqr
+    upper_fence = q3 + 1.5 * iqr
+    whisker_low = next(value for value in ordered if value >= lower_fence)
+    whisker_high = next(
+        value for value in reversed(ordered) if value <= upper_fence
+    )
+    fliers = [
+        value
+        for value in ordered
+        if value < lower_fence or value > upper_fence
+    ]
+    return {
+        "min": ordered[0],
+        "q1": q1,
+        "median": med,
+        "q3": q3,
+        "max": ordered[-1],
+        "iqr": iqr,
+        "lower_fence": lower_fence,
+        "upper_fence": upper_fence,
+        "lower_whisker": whisker_low,
+        "upper_whisker": whisker_high,
+        "fliers": fliers,
+    }
+
+
+def expected_whisker_plot(whisker: dict) -> str:
+    minimum = whisker["min"]
+    maximum = whisker["max"]
+
+    def column(value: float) -> int:
+        if not maximum > minimum:
+            return 0
+        position = math.floor((value - minimum) / (maximum - minimum) * 31)
+        return max(0, min(31, position))
+
+    chars = ["."] * 32
+    low_col = column(whisker["lower_whisker"])
+    high_col = column(whisker["upper_whisker"])
+    for index in range(min(low_col, high_col), max(low_col, high_col) + 1):
+        chars[index] = "-"
+    q1_col = column(whisker["q1"])
+    q3_col = column(whisker["q3"])
+    for index in range(min(q1_col, q3_col), max(q1_col, q3_col) + 1):
+        chars[index] = "="
+    chars[low_col] = "<"
+    chars[high_col] = ">"
+    for flier in whisker["fliers"]:
+        chars[column(flier)] = "x"
+    chars[column(whisker["median"])] = "|"
+    return "".join(chars)
+
+
+def check_whisker(
+    command: dict,
+    values: list[float],
+    label: str,
+) -> None:
+    def close_printed(actual: float, expected: float, what: str) -> None:
+        tolerance = max(1.0e-6, 1.0e-6 * abs(expected))
+        assert abs(actual - expected) <= tolerance, (
+            "%s %s: actual %.17g expected %.17g"
+            % (label, what, actual, expected)
+        )
+
+    assert "whisker" in command, label
+    whisker = command["whisker"]
+    expected = expected_whisker(values)
+    assert whisker["samples"] == len(values), (label, whisker["samples"])
+    for key in (
+        "min",
+        "q1",
+        "median",
+        "q3",
+        "max",
+        "lower_whisker",
+        "upper_whisker",
+        "iqr",
+    ):
+        assert key in whisker, (label, key)
+        close_printed(float(whisker[key]), expected[key], key)
+    assert whisker["flier_count"] == len(expected["fliers"]), (
+        label,
+        whisker["flier_count"],
+        len(expected["fliers"]),
+    )
+    assert len(whisker["fliers"]) == len(expected["fliers"]), (
+        label,
+        whisker["fliers"],
+        expected["fliers"],
+    )
+    for index, (actual, expected_flier) in enumerate(
+        zip(whisker["fliers"], expected["fliers"])
+    ):
+        close_printed(actual, expected_flier, "flier %d" % (index + 1))
+    assert whisker["plot"] == expected_whisker_plot(expected), (
+        label,
+        whisker["plot"],
+        expected_whisker_plot(expected),
+    )
+
+
 def check_progression(
     command: dict,
     values: list[float],
@@ -559,10 +688,114 @@ def check_progression_svg(
     return text
 
 
+def check_whisker_svg(
+    svg_path: Path,
+    metric: str,
+    commands: list[str],
+    values: dict[str, list[float]],
+    label: str,
+) -> str:
+    def close_printed(actual: float, expected: float, what: str) -> None:
+        tolerance = max(1.0e-6, 1.0e-6 * abs(expected))
+        assert abs(actual - expected) <= tolerance, (
+            "%s %s: actual %.17g expected %.17g"
+            % (label, what, actual, expected)
+        )
+
+    data = svg_path.read_bytes()
+    assert data.endswith(b"\n"), label
+    text = data.decode("utf-8")
+    assert text.startswith('<?xml version="1.0" encoding="UTF-8"?>'), label
+    assert text.count("http") == 1, label
+    for forbidden in (
+        "<script",
+        "xlink",
+        "<image",
+        "@import",
+        "url(",
+        "font-family",
+        "<foreignObject",
+    ):
+        assert forbidden not in text, (label, forbidden)
+    root = ET.fromstring(text)
+    namespace = "{http://www.w3.org/2000/svg}"
+    assert root.tag == namespace + "svg", root.tag
+    total_height = 50 + len(commands) * 220 + 20
+    assert root.attrib["width"] == "800", root.attrib
+    assert root.attrib["height"] == str(total_height), root.attrib
+    assert root.attrib["viewBox"] == "0 0 800 %d" % total_height, root.attrib
+    titles = root.findall(namespace + "title")
+    assert len(titles) == 1 and metric in (titles[0].text or ""), label
+    groups = root.findall(namespace + "g")
+    assert len(groups) == len(commands), (label, len(groups))
+    rects = root.findall(".//" + namespace + "rect")
+    assert len(rects) == len(commands) + 1, (label, len(rects))
+    expected_fliers = sum(
+        len(expected_whisker(values[command])["fliers"])
+        for command in commands
+    )
+    circles = root.findall(".//" + namespace + "circle")
+    assert len(circles) == expected_fliers, (
+        label,
+        len(circles),
+        expected_fliers,
+    )
+    lines = root.findall(".//" + namespace + "line")
+    assert len(lines) == 6 * len(commands), (label, len(lines))
+    for index, command in enumerate(commands):
+        expected = expected_whisker(values[command])
+        panel_text = "\n".join(
+            element.text or ""
+            for element in groups[index].iter(namespace + "text")
+        )
+        assert "Command %d: %s" % (index + 1, command) in panel_text, (
+            label,
+            command,
+        )
+        assert "Metric: %s" % metric in panel_text, (label, metric)
+        sample_match = re.search(r"samples=(\d+)", panel_text)
+        assert sample_match is not None, (label, panel_text)
+        assert int(sample_match.group(1)) == len(values[command]), label
+        for key in (
+            "min",
+            "q1",
+            "median",
+            "q3",
+            "max",
+            "lower_whisker",
+            "upper_whisker",
+            "iqr",
+        ):
+            match = re.search(
+                r"(?:^|\s)%s=([^\s]+)" % re.escape(key), panel_text
+            )
+            assert match is not None, (label, key, panel_text)
+            close_printed(float(match.group(1)), expected[key], key)
+        assert "fliers=%d" % len(expected["fliers"]) in panel_text, (
+            label,
+            panel_text,
+        )
+        if expected["fliers"]:
+            match = re.search(r"flier_values=([^\s]+)", panel_text)
+            assert match is not None, (label, panel_text)
+            actual_fliers = [
+                float(token) for token in match.group(1).split(",")
+            ]
+            assert len(actual_fliers) == len(expected["fliers"]), label
+            for actual, expected_flier in zip(
+                actual_fliers, expected["fliers"]
+            ):
+                close_printed(actual, expected_flier, "flier")
+        else:
+            assert "flier_values" not in panel_text, (label, panel_text)
+    return text
+
+
 def parse_output(text: str) -> list[dict]:
     sections: list[dict] = []
     current = None
     command = None
+    chart = None
     for line in text.splitlines():
         if line.startswith("File: "):
             current = {
@@ -574,6 +807,7 @@ def parse_output(text: str) -> list[dict]:
             }
             sections.append(current)
             command = None
+            chart = None
         elif line.startswith("Schema: "):
             assert current is not None
             current["schema"] = int(line[len("Schema: "):])
@@ -593,8 +827,10 @@ def parse_output(text: str) -> list[dict]:
                 "fields": {},
             }
             current["commands"].append(command)
+            chart = None
         elif line.startswith("  Histogram for Command "):
             assert command is not None, line
+            chart = "histogram"
             match = HIST_HEADER_RE.match(line)
             assert match is not None, line
             assert int(match.group(1)) == command["index"], line
@@ -619,6 +855,7 @@ def parse_output(text: str) -> list[dict]:
         elif line.startswith("  Progression for Command "):
             assert command is not None, line
             assert all(ord(char) < 128 for char in line), line
+            chart = "progression"
             match = PROG_HEADER_RE.match(line)
             assert match is not None, line
             assert int(match.group(1)) == command["index"], line
@@ -630,6 +867,82 @@ def parse_output(text: str) -> list[dict]:
                 "has_average_column": False,
                 "rows": [],
             }
+        elif line.startswith("  Whisker for Command "):
+            assert command is not None, line
+            assert all(ord(char) < 128 for char in line), line
+            chart = "whisker"
+            match = WHISK_HEADER_RE.match(line)
+            assert match is not None, line
+            assert int(match.group(1)) == command["index"], line
+            command["whisker"] = {
+                "samples": int(match.group(2)),
+                "fliers": [],
+                "plot": None,
+            }
+        elif chart == "whisker" and line.startswith("      "):
+            assert command is not None and "whisker" in command, line
+            assert all(ord(char) < 128 for char in line), line
+            command["whisker"]["fliers"].extend(
+                float(token) for token in line.split()
+            )
+        elif chart == "whisker" and line.startswith("    min="):
+            assert command is not None and "whisker" in command, line
+            assert all(ord(char) < 128 for char in line), line
+            match = WHISK_FIRST_RE.match(line)
+            assert match is not None, line
+            command["whisker"].update(
+                {
+                    "min": match.group(1),
+                    "q1": match.group(2),
+                    "median": match.group(3),
+                }
+            )
+        elif chart == "whisker" and line.startswith("    q3="):
+            assert command is not None and "whisker" in command, line
+            assert all(ord(char) < 128 for char in line), line
+            match = WHISK_SECOND_RE.match(line)
+            assert match is not None, line
+            command["whisker"].update(
+                {"q3": match.group(1), "max": match.group(2)}
+            )
+        elif chart == "whisker" and line.startswith("    lower_whisker="):
+            assert command is not None and "whisker" in command, line
+            assert all(ord(char) < 128 for char in line), line
+            match = WHISK_ENDS_RE.match(line)
+            assert match is not None, line
+            command["whisker"].update(
+                {
+                    "lower_whisker": match.group(1),
+                    "upper_whisker": match.group(2),
+                }
+            )
+        elif chart == "whisker" and line.startswith("    iqr="):
+            assert command is not None and "whisker" in command, line
+            assert all(ord(char) < 128 for char in line), line
+            match = WHISK_IQR_RE.match(line)
+            assert match is not None, line
+            command["whisker"]["iqr"] = match.group(1)
+        elif chart == "whisker" and line.startswith("    fliers="):
+            assert command is not None and "whisker" in command, line
+            assert all(ord(char) < 128 for char in line), line
+            match = WHISK_FLIERS_RE.match(line)
+            assert match is not None, line
+            count = int(match.group(1))
+            command["whisker"]["flier_count"] = count
+            rest = match.group(2).strip()
+            if count == 0:
+                assert rest == "none", line
+            else:
+                assert rest != "", line
+                command["whisker"]["fliers"].extend(
+                    float(token) for token in rest.split()
+                )
+        elif chart == "whisker" and line.startswith("    plot ["):
+            assert command is not None and "whisker" in command, line
+            assert all(ord(char) < 128 for char in line), line
+            match = WHISK_PLOT_RE.match(line)
+            assert match is not None, line
+            command["whisker"]["plot"] = match.group(1)
         elif line.startswith("    samples="):
             assert command is not None and "progression" in command, line
             assert all(ord(char) < 128 for char in line), line
@@ -824,6 +1137,71 @@ def main() -> int:
             json.dumps(progression_doc, indent=2), encoding="utf-8"
         )
 
+        whisker_fixtures = [
+            ("whisker-1", [1.0, 2.0, 3.0, 4.0, 5.0]),
+            ("whisker-2", [1.0, 2.0, 3.0, 4.0, 100.0]),
+            ("whisker-3", [1.0, 2.0]),
+            ("whisker-4", [5.0, 5.0]),
+            ("whisker-5", [7.0]),
+            ("whisker-6", [-5.0, -4.0, -3.0]),
+            ("whisker-7", [1.0] * 32 + [100.0 + index for index in range(8)]),
+        ]
+        whisker_commands = [command for command, _ in whisker_fixtures]
+        whisker_values = dict(whisker_fixtures)
+        whisker_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": command,
+                    "measurements": [
+                        {
+                            "time_wall_clock": {
+                                "value": value,
+                                "unit": "second",
+                            }
+                        }
+                        for value in whisker_values[command]
+                    ],
+                }
+                for command in whisker_commands
+            ],
+        }
+        whisker_path = root / "whisker.json"
+        whisker_path.write_text(
+            json.dumps(whisker_doc, indent=2), encoding="utf-8"
+        )
+        shared_commands = ["shared-low", "shared-high"]
+        shared_values = {
+            "shared-low": [1.0, 2.0, 3.0, 4.0, 5.0],
+            "shared-high": [10.0, 20.0, 30.0, 40.0, 100.0],
+        }
+        shared_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": command,
+                    "measurements": [
+                        {
+                            "time_wall_clock": {
+                                "value": value,
+                                "unit": "second",
+                            }
+                        }
+                        for value in shared_values[command]
+                    ],
+                }
+                for command in shared_commands
+            ],
+        }
+        shared_path = root / "shared-whisker.json"
+        shared_path.write_text(
+            json.dumps(shared_doc, indent=2), encoding="utf-8"
+        )
+
         version_run = run_plot(binary, ["--version"])
         assert version_run.returncode == 0, version_run.stderr
         assert version_run.stdout == "hyperfart-plot 0.1.0\n", version_run.stdout
@@ -834,7 +1212,7 @@ def main() -> int:
         assert (
             "Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] "
             "[--progression] [--moving-average-width N] [--no-moving-average] "
-            "[--svg FILE] [--help] [--version] FILE..."
+            "[--whisker] [--svg FILE] [--help] [--version] FILE..."
         ) in help_run.stdout
         for option in (
             "--metric",
@@ -843,6 +1221,7 @@ def main() -> int:
             "--progression",
             "--moving-average-width",
             "--no-moving-average",
+            "--whisker",
             "--svg",
         ):
             assert option in help_run.stdout, option
@@ -1143,6 +1522,61 @@ def main() -> int:
             )
         print("ok: moving-average defaults, widths, and --no-moving-average")
 
+        whisker_run = run_plot(binary, ["--whisker", str(whisker_path)])
+        assert whisker_run.returncode == 0, whisker_run.stderr
+        assert whisker_run.stderr == "", whisker_run.stderr
+        whisker_sections = parse_output(whisker_run.stdout)
+        assert len(whisker_sections) == 1
+        for index, command_text in enumerate(whisker_commands):
+            command = whisker_sections[0]["commands"][index]
+            assert "histogram" not in command, command_text
+            assert "progression" not in command, command_text
+            check_whisker(
+                command,
+                whisker_values[command_text],
+                "whisker fixture %d" % (index + 1),
+            )
+        repeat_whisker = run_plot(binary, ["--whisker", str(whisker_path)])
+        assert repeat_whisker.returncode == 0, repeat_whisker.stderr
+        assert repeat_whisker.stdout == whisker_run.stdout
+        env_whisker = subprocess.run(
+            [
+                "env",
+                "-i",
+                "PATH=/nonexistent",
+                str(binary),
+                "--whisker",
+                str(whisker_path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        assert env_whisker.returncode == 0, env_whisker.stderr
+        assert env_whisker.stdout == whisker_run.stdout
+        assert env_whisker.stderr == "", env_whisker.stderr
+        multi_whisker = run_plot(
+            binary,
+            ["--whisker", str(hyperfine_path), str(hyperfart_path)],
+        )
+        assert multi_whisker.returncode == 0, multi_whisker.stderr
+        multi_whisker_sections = parse_output(multi_whisker.stdout)
+        assert len(multi_whisker_sections) == 2
+        for index, command_text in enumerate(hyperfine_commands):
+            check_whisker(
+                multi_whisker_sections[0]["commands"][index],
+                hyperfine_values["time_wall_clock"][command_text],
+                "multi-file hyperfine whisker %d" % (index + 1),
+            )
+        for index, command_text in enumerate(hyperfart_commands):
+            check_whisker(
+                multi_whisker_sections[1]["commands"][index],
+                hyperfart_values["memory_peak_resident"][command_text],
+                "multi-file hyperfart whisker %d" % (index + 1),
+            )
+        print("ok: deterministic ASCII whisker charts, fixtures, fliers, "
+              "multiple files, env -i")
+
         both_run = run_plot(
             binary,
             ["--histogram", "--progression", "--bins", "3",
@@ -1176,6 +1610,41 @@ def main() -> int:
                     next_command
                 )
         print("ok: histogram prints before progression per command")
+
+        all_charts_run = run_plot(
+            binary,
+            ["--histogram", "--progression", "--whisker", "--bins", "3",
+             str(hyperfine_path)],
+        )
+        assert all_charts_run.returncode == 0, all_charts_run.stderr
+        all_charts_sections = parse_output(all_charts_run.stdout)
+        assert len(all_charts_sections) == 1
+        for index, command_text in enumerate(hyperfine_commands):
+            values = hyperfine_values["time_wall_clock"][command_text]
+            command = all_charts_sections[0]["commands"][index]
+            check_histogram(command, values, 3, "all charts histogram %d" % (index + 1))
+            check_progression(
+                command,
+                values,
+                default_moving_average_width(len(values)),
+                "all charts progression %d" % (index + 1),
+            )
+            check_whisker(command, values, "all charts whisker %d" % (index + 1))
+            hist_marker = "  Histogram for Command %d " % (index + 1)
+            prog_marker = "  Progression for Command %d:" % (index + 1)
+            whisk_marker = "  Whisker for Command %d " % (index + 1)
+            assert all_charts_run.stdout.index(hist_marker) < (
+                all_charts_run.stdout.index(prog_marker)
+            )
+            assert all_charts_run.stdout.index(prog_marker) < (
+                all_charts_run.stdout.index(whisk_marker)
+            )
+            if index + 1 < len(hyperfine_commands):
+                next_command = "\nCommand %d: " % (index + 2)
+                assert all_charts_run.stdout.index(whisk_marker) < (
+                    all_charts_run.stdout.index(next_command)
+                )
+        print("ok: histogram, progression, and whisker print in order per command")
 
         svg_path = root / "histogram.svg"
         svg_run = run_plot(
@@ -1337,6 +1806,85 @@ def main() -> int:
             assert escaped in special_progression_text, escaped
         print("ok: self-contained deterministic SVG progression and escaping")
 
+        whisker_svg_path = root / "whisker.svg"
+        whisker_svg_run = run_plot(
+            binary,
+            ["--whisker", "--svg", str(whisker_svg_path), str(whisker_path)],
+        )
+        assert whisker_svg_run.returncode == 0, whisker_svg_run.stderr
+        assert whisker_svg_run.stderr == "", whisker_svg_run.stderr
+        whisker_svg_terminal = parse_output(whisker_svg_run.stdout)
+        assert len(whisker_svg_terminal) == 1
+        for index, command_text in enumerate(whisker_commands):
+            command = whisker_svg_terminal[0]["commands"][index]
+            assert "histogram" not in command, command_text
+            assert "progression" not in command, command_text
+            check_whisker(
+                command,
+                whisker_values[command_text],
+                "whisker svg terminal %d" % (index + 1),
+            )
+        check_whisker_svg(
+            whisker_svg_path,
+            "time_wall_clock",
+            whisker_commands,
+            whisker_values,
+            "whisker svg",
+        )
+        whisker_svg_repeat = root / "whisker-repeat.svg"
+        whisker_svg_repeat_run = run_plot(
+            binary,
+            ["--whisker", "--svg", str(whisker_svg_repeat),
+             str(whisker_path)],
+        )
+        assert whisker_svg_repeat_run.returncode == 0, (
+            whisker_svg_repeat_run.stderr
+        )
+        assert (
+            whisker_svg_repeat.read_bytes()
+            == whisker_svg_path.read_bytes()
+        )
+        assert whisker_svg_repeat_run.stdout == whisker_svg_run.stdout
+
+        shared_svg_path = root / "shared-whisker.svg"
+        shared_svg_run = run_plot(
+            binary,
+            ["--whisker", "--svg", str(shared_svg_path), str(shared_path)],
+        )
+        assert shared_svg_run.returncode == 0, shared_svg_run.stderr
+        shared_svg_text = check_whisker_svg(
+            shared_svg_path,
+            "time_wall_clock",
+            shared_commands,
+            shared_values,
+            "shared-scale whisker svg",
+        )
+        shared_root = ET.fromstring(shared_svg_text)
+        namespace = "{http://www.w3.org/2000/svg}"
+        box_rects = [
+            rect for rect in shared_root.findall(".//" + namespace + "rect")
+            if rect.attrib.get("x") == "320"
+        ]
+        assert len(box_rects) == 2, len(box_rects)
+        assert box_rects[0].attrib["y"] == "217", box_rects[0].attrib
+        assert box_rects[0].attrib["height"] == "2", box_rects[0].attrib
+        assert box_rects[1].attrib["y"] == "401", box_rects[1].attrib
+        assert box_rects[1].attrib["height"] == "20", box_rects[1].attrib
+        assert box_rects[1].attrib["y"] != "407", box_rects[1].attrib
+        median_lines = [
+            line for line in shared_root.findall(".//" + namespace + "line")
+            if line.attrib.get("stroke") == "#000000"
+        ]
+        assert len(median_lines) == 2, len(median_lines)
+        assert median_lines[0].attrib["y1"] == "218", median_lines[0].attrib
+        assert median_lines[1].attrib["y1"] == "411", median_lines[1].attrib
+        flier_circles = shared_root.findall(".//" + namespace + "circle")
+        assert len(flier_circles) == 1, len(flier_circles)
+        assert flier_circles[0].attrib["cy"] == "340", (
+            flier_circles[0].attrib
+        )
+        print("ok: self-contained deterministic SVG whisker and shared scale")
+
         control_command = "ctl \u0001 & <x> \"q\" 's'\u001f"
         control_doc = {
             "schema_version": 2,
@@ -1368,9 +1916,17 @@ def main() -> int:
              str(control_path)],
         )
         assert control_prog_run.returncode == 0, control_prog_run.stderr
+        control_whisk_svg = root / "control-whisker.svg"
+        control_whisk_run = run_plot(
+            binary,
+            ["--whisker", "--svg", str(control_whisk_svg),
+             str(control_path)],
+        )
+        assert control_whisk_run.returncode == 0, control_whisk_run.stderr
         for control_svg, control_label in (
             (control_hist_svg, "control histogram svg"),
             (control_prog_svg, "control progression svg"),
+            (control_whisk_svg, "control whisker svg"),
         ):
             control_data = control_svg.read_bytes()
             control_root = assert_xml_without_control_bytes(
@@ -1410,6 +1966,38 @@ def main() -> int:
              "svg duplicate"),
             (["--progression", "--progression", str(hyperfine_path)],
              "progression duplicate"),
+            (["--whisker", "--whisker", str(hyperfine_path)],
+             "whisker duplicate"),
+            (["--bins", "--whisker", str(hyperfine_path)],
+             "bins with whisker only"),
+            (["--whisker", "--bins", "3", str(hyperfine_path)],
+             "bins with whisker only reversed"),
+            (["--whisker", "--svg", str(root / "whisker-zero.svg")],
+             "whisker svg zero files"),
+            (["--whisker", "--svg", str(root / "whisker-multi.svg"),
+              str(hyperfine_path), str(hyperfart_path)],
+             "whisker svg multiple files"),
+            (["--whisker", "--svg", str(root / "whisker-bins.svg"),
+              "--bins", "3", str(hyperfine_path)],
+             "bins with whisker svg"),
+            (["--histogram", "--whisker", "--svg",
+              str(root / "hist-whisk.svg"), str(hyperfine_path)],
+             "histogram whisker svg combination"),
+            (["--progression", "--whisker", "--svg",
+              str(root / "prog-whisk.svg"), str(hyperfine_path)],
+             "progression whisker svg combination"),
+            (["--histogram", "--progression", "--whisker", "--svg",
+              str(root / "all-selectors.svg"), str(hyperfine_path)],
+             "all three selectors svg combination"),
+            (["--whisker", "--moving-average-width", "3",
+              str(hyperfine_path)],
+             "width without progression with whisker"),
+            (["--whisker", "--no-moving-average", str(hyperfine_path)],
+             "no-moving-average without progression with whisker"),
+            (["--whisker", "--svg", "-", str(hyperfine_path)],
+             "whisker svg dash"),
+            (["--whisker", "--svg=-", str(hyperfine_path)],
+             "whisker svg equals dash"),
             (["--progression", "--moving-average-width", "0",
               str(hyperfine_path)], "width zero"),
             (["--progression", "--moving-average-width", "10001",
@@ -1461,8 +2049,15 @@ def main() -> int:
         assert not (root / "-").exists()
         assert not (root / "both-charts.svg").exists()
         assert not (root / "prog-bins.svg").exists()
+        assert not (root / "whisker-zero.svg").exists()
+        assert not (root / "whisker-multi.svg").exists()
+        assert not (root / "whisker-bins.svg").exists()
+        assert not (root / "hist-whisk.svg").exists()
+        assert not (root / "prog-whisk.svg").exists()
+        assert not (root / "all-selectors.svg").exists()
         print("ok: --bins and --svg usage errors exit 2")
         print("ok: progression usage errors exit 2")
+        print("ok: whisker usage errors exit 2")
 
         unwritable = root / "missing-dir" / "out.svg"
         unwritable_run = run_plot(

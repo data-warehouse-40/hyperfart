@@ -7169,3 +7169,55 @@ the Python CLI test took 0.06 s. `test/test_install.sh ./bin/hyperfart`,
 test/test_probe_definitions.py`, and `git diff --check` exited 0. Expected CI
 time change is about +1-2 s from compiling the extended plot modules and tests,
 with no workflow or job file changes.
+
+## Increment 13 record: box-and-whisker charts
+
+This increment runs on branch `increment-13-plot-whisker` from `main` at
+`b8c7062cea1f67eaeb3b032a5b531452b6c41428`. Changed files:
+`src/plot_stats.f90`, `src/plot_render.f90`, `src/hyperfart_plot.f90`,
+`test/test_plot.f90`, `test/test_hyperfart_plot.py`, `README.md`,
+`docs/usage.md`, `docs/measurement.md`, and `docs/hyperfine-parity-plan.md`.
+No new source file was added and `Makefile`, all non-plot `src/` files,
+`src/plot_json.f90`, `bench/` artifacts, `doc/` files, `.github/`, `STATE.md`,
+`docs/FINDINGS.md`, `docs/output.md`, `docs/compatibility.md`, and non-plot
+test files are unchanged. `bin/hyperfart` remains 394,320 bytes sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`;
+bench/scoreboard-linux-x86_64.json remains sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`;
+bench/accuracy-linux-x86_64.json remains sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`;
+bench/differential-linux-x86_64.json remains sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`; and
+bench/performance-profile-debug-report-linux-x86_64.json remains sha256
+`6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`.
+
+`bin/hyperfart-plot` is 146,840 bytes sha256
+`6971f8679a8c0830567a14532a6caa2d6a580712ae0df45e9264e00c8dd1c196`. It adds
+the `--whisker` option, terminal box-and-whisker charts, a self-contained SVG
+whisker chart with one shared global value scale, Hyndman-Fan type 7 quartiles
+and 1.5 IQR fences matching the NumPy and matplotlib convention used by
+hyperfine 2.0.0 `scripts/plot_whisker.py`, and the documented chart ordering,
+SVG selection, and `--bins` interactions. Terminal output is ASCII-only with
+lines at most 80 columns and pinned markers and precedence; SVG output reuses
+the existing XML escaper and control-byte replacement and contains no scripts,
+external links, images, CSS imports, or fonts. The plot binary remains
+Fortran/libc-only and runs under `env -i PATH=/nonexistent`. Default summary,
+histogram, progression, and existing SVG output remain byte-identical to the
+pre-change binary on the same fixtures. Deferred phase 5 plotting work remains
+parametrized and benchmark-comparison plots, HTML output, any gnuplot-over-CSV
+fallback decision, and F7 Unicode width parity; no gnuplot fallback is
+introduced, raw non-ASCII bytes remain preserved without UTF-8 validation, the
+reference sort, label, and title script options are not implemented, and
+`docs/FINDINGS.md` is unchanged.
+
+Local gates: `make clean && make build && make test` exited 0 in 75.44 s with
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: leak audit (11
+cases)`, the PTY progress markers, the 318-probe differential marker (231
+match, 83 diverge, 4 unavailable, 0 nondeterministic), `passed: install target
+checks`, `passed: plot json, statistics, welch, and render tests`, and
+`passed: hyperfart-plot cli tests`. The Fortran plot unit test took 0.00 s and
+the Python CLI test took 0.09 s. `test/test_install.sh ./bin/hyperfart`,
+`python3 test/verify_documentation.py ./bin/hyperfart`, `python3
+test/test_probe_definitions.py`, and `git diff --check` exited 0. Expected CI
+time change is about +1-2 s from compiling the extended plot modules and tests,
+with no workflow or job file changes.
