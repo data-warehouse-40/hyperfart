@@ -46,7 +46,6 @@ import re
 import shlex
 import shutil
 import signal
-import subprocess
 import sys
 import tempfile
 import threading
@@ -66,6 +65,7 @@ from bench_common import (
     parse_time_report_scoreboard as parse_time_report,
     read_loadavg,
     record_failure_scoreboard as record_failure,
+    run_command_with_environment as run_command,
     sha256_file,
     summarize_metrics_scoreboard as summarize_metrics,
     summarize_scoreboard as summarize,
@@ -344,52 +344,6 @@ SHELL_CPU_DERIVED_LABEL = (
     "granularity. Export and reporting work is included in the parent tool "
     "CPU. Values are unclamped; negative values are recorded as observed."
 )
-
-
-def run_command(
-    argv: list[str],
-    timeout: float = 15.0,
-    environment: dict[str, str] | None = None,
-) -> dict:
-    try:
-        completed = subprocess.run(
-            argv,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-            env=environment,
-        )
-        return {
-            "command": argv,
-            "exit_code": completed.returncode,
-            "stdout": completed.stdout,
-            "stderr": completed.stderr,
-        }
-    except FileNotFoundError as exc:
-        return {
-            "command": argv,
-            "exit_code": None,
-            "stdout": "",
-            "stderr": "",
-            "error": f"command not found: {exc}",
-        }
-    except subprocess.TimeoutExpired:
-        return {
-            "command": argv,
-            "exit_code": None,
-            "stdout": "",
-            "stderr": "",
-            "error": f"command timed out after {timeout} seconds",
-        }
-    except OSError as exc:
-        return {
-            "command": argv,
-            "exit_code": None,
-            "stdout": "",
-            "stderr": "",
-            "error": str(exc),
-        }
 
 
 version_record = partial(version_record_scoreboard, run_command)

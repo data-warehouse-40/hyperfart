@@ -28,7 +28,6 @@ import shlex
 import shutil
 import signal
 import statistics
-import subprocess
 import sys
 import tempfile
 import threading
@@ -43,12 +42,14 @@ from bench_common import (
     collect_reference_provenance_shell_cpu,
     collect_toolchain_shell_cpu,
     describe_binary_shell_cpu,
+    instrument_description_shell_cpu,
     order_for_index,
     order_name,
     parse_perf_stderr,
     read_loadavg,
     read_perf_event_paranoid,
     record_failure_block as record_failure,
+    run_command_with_environment as run_command,
     summarize_metrics_shell_cpu as summarize_metrics,
     summarize_shell_cpu as summarize,
     utc_now,
@@ -160,52 +161,6 @@ PAIRED_METRICS = {
 }
 
 
-def run_command(
-    argv: list[str],
-    timeout: float = 15.0,
-    environment: dict[str, str] | None = None,
-) -> dict:
-    try:
-        completed = subprocess.run(
-            argv,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-            env=environment,
-        )
-        return {
-            "command": argv,
-            "exit_code": completed.returncode,
-            "stdout": completed.stdout,
-            "stderr": completed.stderr,
-        }
-    except FileNotFoundError as exc:
-        return {
-            "command": argv,
-            "exit_code": None,
-            "stdout": "",
-            "stderr": "",
-            "error": f"command not found: {exc}",
-        }
-    except subprocess.TimeoutExpired:
-        return {
-            "command": argv,
-            "exit_code": None,
-            "stdout": "",
-            "stderr": "",
-            "error": f"command timed out after {timeout} seconds",
-        }
-    except OSError as exc:
-        return {
-            "command": argv,
-            "exit_code": None,
-            "stdout": "",
-            "stderr": "",
-            "error": str(exc),
-        }
-
-
 version_record = partial(version_record_conditional, run_command)
 describe_binary = partial(describe_binary_shell_cpu, run_command, version_record)
 collect_locale_record = partial(collect_locale_record_shell_cpu, run_command)
@@ -215,6 +170,9 @@ collect_reference_provenance = partial(
     collect_reference_provenance_shell_cpu,
     run_command_fn=run_command,
     expected_reference_version=REFERENCE_VERSION,
+)
+instrument_description = partial(
+    instrument_description_shell_cpu, DERIVED_CHILD_LABEL
 )
 
 
@@ -244,101 +202,6 @@ def check_platform_and_perf() -> dict:
         "version": version,
         "version_first_line": version.get("first_line"),
         "perf_event_paranoid": read_perf_event_paranoid(),
-    }
-
-
-def instrument_description(args: argparse.Namespace) -> dict:
-    return {
-        "external_cpu_instrument": (
-            "time.monotonic_ns() before os.posix_spawn and after os.wait4; "
-            "wait4 rusage ru_utime and ru_stime in seconds; Linux ru_maxrss "
-            "in KiB converted to bytes. stdout and stderr are redirected to "
-            "/dev/null. The invocation appends --export-csv <fresh temp "
-            "path> and uses the existing tool-overhead workload argument "
-            "construction."
-        ),
-        "parent_cpu_instrument": (
-            "perf stat -j --no-inherit -e task-clock:u,cycles:u,"
-            "instructions:u <tool workload argv>. perf stderr is captured to "
-            "a temporary file, stdout is /dev/null. Only JSON lines are "
-            "parsed; non-JSON warning lines are recorded separately. Exactly "
-            "the three expected events are required, task-clock msec is "
-            "converted to seconds, and the invocation must exit 0. "
-            "--no-inherit reports parent-only user-space counters and "
-            "excludes waited descendants."
-        ),
-        "derived_child_cpu_definition": (
-            "external wait4 total CPU minus parent perf task-clock, computed "
-            "per sample across the two separate invocations and left "
-            "unclamped."
-        ),
-        "derived_child_cpu_label": DERIVED_CHILD_LABEL,
-        "locale_control": (
-            "The measured environment removes LC_ALL if present and sets "
-            "LC_NUMERIC=C while keeping LANG and other locale variables "
-            "inherited. The locale control measures 70 direct /bin/sh spawns "
-            "(50 -c '' plus 20 -c true) under inherited locale, "
-            "LC_NUMERIC=C alone, and LC_ALL=C."
-        ),
-        "controls": {
-            "busy_grandchild": (
-                "A direct Python child forks and waits for a busy grandchild "
-                "of about 0.15 s; external wait4 CPU includes the grandchild "
-                "while perf stat --no-inherit task-clock stays parent-only."
-            ),
-            "no_child_debug": (
-                "Candidate --debug-mode --runs 50 --style none 'sleep 0.001' "
-                "launches no child; external wait4 CPU and parent perf "
-                "task-clock must agree within sub-millisecond resolution."
-            ),
-        },
-        "sampling": {
-            "samples_per_workload_per_tool": args.samples,
-            "interleaving_policy": (
-                "Alternating by sample index: candidate-first on even sample "
-                "indexes and reference-first on odd sample indexes."
-            ),
-            "invocations_per_sample": 2,
-            "timeout_seconds": args.timeout_seconds,
-            "max_total_seconds": args.max_total_seconds,
-        },
-        "confounder_control": (
-            "The measured environment and binaries are unchanged across "
-            "workloads; load averages before and after each workload and at "
-            "host capture are recorded. No CPU governor, frequency, "
-            "perf_event_paranoid, or cache state is changed. drop_caches is "
-            "not used and taskset is not used."
-        ),
-        "instrument_limits": [
-            "External wait4 CPU of the tool process includes CPU used by "
-            "waited shell and benchmark descendants, verified by the "
-            "busy-grandchild control, so unseparated external total CPU "
-            "cannot attribute tool CPU.",
-            "Parent perf task-clock includes scheduling and syscall time, is "
-            "quantized by the perf output resolution (0.001 ms in msec JSON), "
-            "and excludes descendants; cycles and instructions are parent "
-            "user-space counters without call graphs.",
-            "Derived child CPU spans two instruments and two separate "
-            "invocations per sample; it is an estimate of shell/child CPU, "
-            "includes accounting mismatch and timer granularity, and is not "
-            "clamped.",
-            "CSV export work is included in parent tool CPU because both "
-            "invocations append --export-csv with fresh temporary paths.",
-            "The host is shared; load averages are recorded but no CPU "
-            "affinity or frequency control is applied.",
-            "The result applies only to the recorded workloads, host, locale, "
-            "and invocation definition; no general superiority claim is made.",
-            "Linux x86_64 only; no macOS or Windows result is claimed.",
-            "Shell-mode derived child CPU is not directly observed by a "
-            "single instrument; its accuracy is bounded by the difference "
-            "between wait4 descendant-inclusive CPU and perf parent-only "
-            "task-clock.",
-        ],
-        "stdout_stderr_policy": (
-            "External tool stdout and stderr are /dev/null. perf invocation "
-            "stdout is /dev/null and stderr is captured for JSON parsing and "
-            "non-JSON warning records."
-        ),
     }
 
 

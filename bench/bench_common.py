@@ -479,6 +479,416 @@ def record_failure_block_tool_overhead(
     _record_failure_block(failures, block, tool, index, detail, invocation)
 
 
+def run_command_accuracy(
+    argv: list[str],
+    timeout: float = 30.0,
+    environment: dict[str, str] | None = None,
+) -> dict:
+    try:
+        completed = subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+            env=environment,
+        )
+        return {
+            "command": argv,
+            "command_string": shlex.join(argv),
+            "exit_code": completed.returncode,
+            "stdout": completed.stdout,
+            "stderr": completed.stderr,
+        }
+    except FileNotFoundError as exc:
+        return {
+            "command": argv,
+            "command_string": shlex.join(argv),
+            "exit_code": None,
+            "stdout": "",
+            "stderr": "",
+            "error": f"command not found: {exc}",
+        }
+    except subprocess.TimeoutExpired:
+        return {
+            "command": argv,
+            "command_string": shlex.join(argv),
+            "exit_code": None,
+            "stdout": "",
+            "stderr": "",
+            "error": f"command timed out after {timeout} seconds",
+        }
+    except OSError as exc:
+        return {
+            "command": argv,
+            "command_string": shlex.join(argv),
+            "exit_code": None,
+            "stdout": "",
+            "stderr": "",
+            "error": str(exc),
+        }
+
+
+def run_command_with_environment(
+    argv: list[str],
+    timeout: float = 15.0,
+    environment: dict[str, str] | None = None,
+) -> dict:
+    try:
+        completed = subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+            env=environment,
+        )
+        return {
+            "command": argv,
+            "exit_code": completed.returncode,
+            "stdout": completed.stdout,
+            "stderr": completed.stderr,
+        }
+    except FileNotFoundError as exc:
+        return {
+            "command": argv,
+            "exit_code": None,
+            "stdout": "",
+            "stderr": "",
+            "error": f"command not found: {exc}",
+        }
+    except subprocess.TimeoutExpired:
+        return {
+            "command": argv,
+            "exit_code": None,
+            "stdout": "",
+            "stderr": "",
+            "error": f"command timed out after {timeout} seconds",
+        }
+    except OSError as exc:
+        return {
+            "command": argv,
+            "exit_code": None,
+            "stdout": "",
+            "stderr": "",
+            "error": str(exc),
+        }
+
+
+def run_command(argv: list[str], timeout: float = 15.0) -> dict:
+    """Run a short read-only system command and capture its result."""
+    try:
+        completed = subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        return {
+            "command": argv,
+            "exit_code": completed.returncode,
+            "stdout": completed.stdout,
+            "stderr": completed.stderr,
+        }
+    except FileNotFoundError as exc:
+        return {
+            "command": argv,
+            "exit_code": None,
+            "stdout": "",
+            "stderr": "",
+            "error": f"command not found: {exc}",
+        }
+    except subprocess.TimeoutExpired:
+        return {
+            "command": argv,
+            "exit_code": None,
+            "stdout": "",
+            "stderr": "",
+            "error": f"command timed out after {timeout} seconds",
+        }
+    except OSError as exc:
+        return {
+            "command": argv,
+            "exit_code": None,
+            "stdout": "",
+            "stderr": "",
+            "error": str(exc),
+        }
+
+
+def instrument_description_baseline(args: argparse.Namespace) -> dict:
+    return {
+        "timestamp_source": (
+            "time.monotonic_ns() read immediately before os.posix_spawn and "
+            "immediately after os.wait4 returns; wall_seconds is the "
+            "difference divided by 1e9."
+        ),
+        "process_calls": (
+            "os.posix_spawn(tool_path, argv, environment, file_actions=..., "
+            "setsid=True) with stdout and stderr duplicated to /dev/null; "
+            "os.wait4(pid, 0) retried on InterruptedError."
+        ),
+        "resource_calls": (
+            "wait4 rusage fields ru_utime and ru_stime in seconds; Linux "
+            "ru_maxrss in KiB multiplied by 1024 to bytes."
+        ),
+        "summary_calls": (
+            "statistics.fmean, statistics.median, statistics.stdev (sample "
+            "standard deviation, divisor n - 1), min, and max."
+        ),
+        "units": {
+            "wall_seconds": "seconds",
+            "user_seconds": "seconds",
+            "system_seconds": "seconds",
+            "peak_rss_bytes": "bytes",
+            "ru_maxrss_kib": "KiB",
+            "wall_ns": "nanoseconds",
+        },
+        "timeout_handling": (
+            f"A daemon threading.Timer started after spawn sends SIGKILL to the "
+            f"child process group (os.killpg(pid, SIGKILL); the child runs in "
+            f"its own session from setsid=True) after the per-invocation "
+            f"timeout of {args.timeout_seconds} seconds. wait4 still reaps the "
+            f"child and the invocation records timed_out and failure fields. "
+            f"The global time budget is {args.max_total_seconds} seconds."
+        ),
+        "stdout_stderr_policy": (
+            "Timed and warmup invocations redirect tool stdout and stderr to "
+            "/dev/null so output handling does not dominate the measurement. "
+            "The CSV observation invocations write the requested CSV export "
+            "file and redirect stdout and stderr to /dev/null."
+        ),
+        "sampling": {
+            "samples_per_workload_per_tool": args.samples,
+            "warmup_invocations_per_workload_per_tool": args.warmup_invocations,
+            "interleaving_policy": (
+                "Alternating by sample index: candidate-first for even sample "
+                "indexes and reference-first for odd sample indexes; warmup "
+                "invocations use the same alternating order."
+            ),
+            "timeout_seconds": args.timeout_seconds,
+            "max_total_seconds": args.max_total_seconds,
+        },
+        "wait4_cpu_and_memory_semantics": (
+            "wait4 CPU totals include CPU used by benchmark children that the "
+            "tool reaped, so this measurement cannot separate tool-only CPU "
+            "from child CPU, especially in shell mode. Peak RSS is the tool "
+            "process's ru_maxrss, not a separate measurement of descendant "
+            "peak RSS."
+        ),
+        "peak_rss_inherited_parent_floor": (
+            "On Linux the spawned tool's ru_maxrss includes pages inherited "
+            "from the spawning Python process before exec. When the inherited "
+            "resident set is larger than the tool's own peak, the recorded "
+            "peak_rss_bytes is the parent's resident floor and cannot resolve "
+            "tool-specific peak RSS differences. The host section records the "
+            "measurement process VmRSS and VmHWM for comparison."
+        ),
+        "wall_time_semantics": (
+            "Wall time includes Python spawn and wait overhead and tool "
+            "startup; differences near that overhead cannot be resolved by "
+            "this instrument."
+        ),
+        "hardware_counters": (
+            "The measurement reads no hardware counters or instruction counts."
+        ),
+        "host_conditions": (
+            "The host is shared. Load average and readable CPU frequency are "
+            "recorded, and no CPU governor, frequency, perf_event_paranoid, or "
+            "cache state is changed."
+        ),
+        "page_cache": (
+            "Page cache is warm after the discarded warmup invocations. "
+            "drop_caches is not used because it requires privilege and would "
+            "change the system state."
+        ),
+        "platform_scope": (
+            "No macOS host or macOS reference binary is available; no macOS "
+            "result is claimed. Windows and hardware-counter measurements are "
+            "out of scope."
+        ),
+        "resolution_limit": (
+            "Small workloads such as true approach process and scheduler "
+            "resolution; dispersion is reported rather than treating a single "
+            "run as a claim."
+        ),
+    }
+
+
+def instrument_description_shell_cpu(
+    derived_child_label: str, args: argparse.Namespace
+) -> dict:
+    return {
+        "external_cpu_instrument": (
+            "time.monotonic_ns() before os.posix_spawn and after os.wait4; "
+            "wait4 rusage ru_utime and ru_stime in seconds; Linux ru_maxrss "
+            "in KiB converted to bytes. stdout and stderr are redirected to "
+            "/dev/null. The invocation appends --export-csv <fresh temp "
+            "path> and uses the existing tool-overhead workload argument "
+            "construction."
+        ),
+        "parent_cpu_instrument": (
+            "perf stat -j --no-inherit -e task-clock:u,cycles:u,"
+            "instructions:u <tool workload argv>. perf stderr is captured to "
+            "a temporary file, stdout is /dev/null. Only JSON lines are "
+            "parsed; non-JSON warning lines are recorded separately. Exactly "
+            "the three expected events are required, task-clock msec is "
+            "converted to seconds, and the invocation must exit 0. "
+            "--no-inherit reports parent-only user-space counters and "
+            "excludes waited descendants."
+        ),
+        "derived_child_cpu_definition": (
+            "external wait4 total CPU minus parent perf task-clock, computed "
+            "per sample across the two separate invocations and left "
+            "unclamped."
+        ),
+        "derived_child_cpu_label": derived_child_label,
+        "locale_control": (
+            "The measured environment removes LC_ALL if present and sets "
+            "LC_NUMERIC=C while keeping LANG and other locale variables "
+            "inherited. The locale control measures 70 direct /bin/sh spawns "
+            "(50 -c '' plus 20 -c true) under inherited locale, "
+            "LC_NUMERIC=C alone, and LC_ALL=C."
+        ),
+        "controls": {
+            "busy_grandchild": (
+                "A direct Python child forks and waits for a busy grandchild "
+                "of about 0.15 s; external wait4 CPU includes the grandchild "
+                "while perf stat --no-inherit task-clock stays parent-only."
+            ),
+            "no_child_debug": (
+                "Candidate --debug-mode --runs 50 --style none 'sleep 0.001' "
+                "launches no child; external wait4 CPU and parent perf "
+                "task-clock must agree within sub-millisecond resolution."
+            ),
+        },
+        "sampling": {
+            "samples_per_workload_per_tool": args.samples,
+            "interleaving_policy": (
+                "Alternating by sample index: candidate-first on even sample "
+                "indexes and reference-first on odd sample indexes."
+            ),
+            "invocations_per_sample": 2,
+            "timeout_seconds": args.timeout_seconds,
+            "max_total_seconds": args.max_total_seconds,
+        },
+        "confounder_control": (
+            "The measured environment and binaries are unchanged across "
+            "workloads; load averages before and after each workload and at "
+            "host capture are recorded. No CPU governor, frequency, "
+            "perf_event_paranoid, or cache state is changed. drop_caches is "
+            "not used and taskset is not used."
+        ),
+        "instrument_limits": [
+            "External wait4 CPU of the tool process includes CPU used by "
+            "waited shell and benchmark descendants, verified by the "
+            "busy-grandchild control, so unseparated external total CPU "
+            "cannot attribute tool CPU.",
+            "Parent perf task-clock includes scheduling and syscall time, is "
+            "quantized by the perf output resolution (0.001 ms in msec JSON), "
+            "and excludes descendants; cycles and instructions are parent "
+            "user-space counters without call graphs.",
+            "Derived child CPU spans two instruments and two separate "
+            "invocations per sample; it is an estimate of shell/child CPU, "
+            "includes accounting mismatch and timer granularity, and is not "
+            "clamped.",
+            "CSV export work is included in parent tool CPU because both "
+            "invocations append --export-csv with fresh temporary paths.",
+            "The host is shared; load averages are recorded but no CPU "
+            "affinity or frequency control is applied.",
+            "The result applies only to the recorded workloads, host, locale, "
+            "and invocation definition; no general superiority claim is made.",
+            "Linux x86_64 only; no macOS or Windows result is claimed.",
+            "Shell-mode derived child CPU is not directly observed by a "
+            "single instrument; its accuracy is bounded by the difference "
+            "between wait4 descendant-inclusive CPU and perf parent-only "
+            "task-clock.",
+        ],
+        "stdout_stderr_policy": (
+            "External tool stdout and stderr are /dev/null. perf invocation "
+            "stdout is /dev/null and stderr is captured for JSON parsing and "
+            "non-JSON warning records."
+        ),
+    }
+
+
+def instrument_description_tool_overhead(
+    gnu_time_path: str,
+    min_spawner_floor_runs: int,
+    residual_label: str,
+    shell_non_separable_reason: str,
+    args: argparse.Namespace,
+) -> dict:
+    return {
+        "external_cpu_instrument": (
+            "time.monotonic_ns() before os.posix_spawn and after os.wait4; "
+            "wait4 rusage ru_utime and ru_stime in seconds; Linux ru_maxrss "
+            "in KiB converted to bytes. The same invocation writes a CSV file "
+            "through the tool's --export-csv option and the script parses the "
+            "single CSV row with csv.DictReader."
+        ),
+        "tool_process_rss_instrument": (
+            f"{gnu_time_path} -o <temp-report> -v <tool> <same args>; the "
+            "script parses Maximum resident set size (kbytes), Exit status, "
+            "User time, System time, and Elapsed, then converts KiB to bytes. "
+            "The second invocation uses a different temporary CSV path."
+        ),
+        "spawner_floor": (
+            f"The {gnu_time_path} parent's own peak RSS floor is measured with "
+            f"at least {min_spawner_floor_runs} runs of "
+            f"{gnu_time_path} -o <temp-report> -v /bin/true before the "
+            "workloads. A tool-process peak RSS value near that floor is not "
+            "resolvable."
+        ),
+        "instrument_limits": [
+            "The /usr/bin/time parent sets an inherited-parent RSS floor; "
+            "tool-process peak RSS near that floor is not resolvable.",
+            "Tool-process peak RSS from /usr/bin/time is not a measurement of "
+            "descendant peak RSS and does not claim that tool-process RSS "
+            "equals child memory.",
+            "Tool-reported memory_peak_resident_mean from the tool CSV is a "
+            "separate quantity from /usr/bin/time tool-process peak RSS.",
+            "External wait4 CPU totals are distinct from the tool-reported "
+            "child CPU means; wait4 totals include CPU used by reaped "
+            "benchmark children and kernel accounting.",
+            "The direct-mode residual is an estimate that includes tool CPU, "
+            "CSV export work in the measured invocation, process spawn/exec "
+            "and kernel accounting not represented in recorded child rusage, "
+            "and timer granularity.",
+            "Residuals are not clamped; negative residuals are recorded as "
+            "observed and can arise from timer granularity and attribution "
+            "differences.",
+            "Shell-mode tool-only CPU is not measured or claimed because 50 "
+            "shell-calibration launches and calibrated startup subtraction "
+            "are excluded from recorded CSV means.",
+            "No hardware counters or instruction counts are read.",
+            "The host is shared; load averages and readable CPU frequency are "
+            "recorded, and no CPU governor, frequency, perf_event_paranoid, "
+            "or cache state is changed. drop_caches is not used.",
+            "Linux x86_64 only; no macOS or Windows result is claimed.",
+        ],
+        "sampling": {
+            "samples_per_workload_per_tool": args.samples,
+            "interleaving_policy": (
+                "Alternating by sample index: candidate-first on even sample "
+                "indexes and reference-first on odd sample indexes."
+            ),
+            "invocations_per_sample": 2,
+            "timeout_seconds": args.timeout_seconds,
+            "max_total_seconds": args.max_total_seconds,
+        },
+        "direct_residual_label": residual_label,
+        "shell_mode_tool_only_cpu_separable": False,
+        "shell_mode_reason": shell_non_separable_reason,
+        "stdout_stderr_policy": (
+            "Tool stdout and stderr are redirected to /dev/null in every "
+            "measured invocation; tool console output is suppressed with "
+            "--style none."
+        ),
+    }
+
+
 def version_record_accuracy(run_command_fn, argv: list[str]) -> dict:
     result = run_command_fn(argv, timeout=15.0)
     stdout = result.get("stdout", "")

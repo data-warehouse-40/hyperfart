@@ -7346,3 +7346,129 @@ product source files, ...)`, `passed: python standard-library import gate (18
 files, 210 imports: 203 stdlib, 7 local)`, the 318-probe differential marker
 (`231 match, 83 diverge, 4 unavailable, 0 nondeterministic`), and
 documentation verification.
+
+## Phase 1 increment 2h record: run_command and instrument_description moved to bench_common
+
+This increment ran on branch `phase-1-increment-2h-bench-helpers` from `main`
+at `e0b2db7926b53f6e72732bdb9a9af42bf29018e6`. Changed files:
+`bench/bench_common.py`, `bench/accuracy-linux-x86_64.py`,
+`bench/baseline-linux-x86_64.py`, `bench/scoreboard-linux-x86_64.py`,
+`bench/shell-cpu-separation-linux-x86_64.py`,
+`bench/tool-overhead-linux-x86_64.py`, `docs/FINDINGS.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No product source,
+test, workflow, artifact, binary, `STATE.md`, `bench/*.json`, forbidden bench
+script, or R2 gate file changed. `run_command` and `instrument_description`
+moved to `bench/bench_common.py`; F19 progress is 36 of 38 helper names
+migrated and 2 remaining (`run_bounded_invocation` and `run_workload`) with 6
+duplicate occurrences (2 and 4). Scripts bind the moved names with direct
+imports, aliases, or `functools.partial`; no local `FunctionDef` or `ClassDef`
+with the two moved names remains in the five scripts, and `main` and
+`parse_args` stay local. All five scripts pruned `import subprocess`; all
+still-used imports remain.
+
+Variant differences preserved: `run_command` keeps three shapes. Accuracy
+keeps signature `(argv: list[str], timeout: float = 30.0, environment:
+dict[str, str] | None = None) -> dict`, forwards `env=environment`, includes
+`command_string: shlex.join(argv)` in every result branch, and returns success
+key order `command`, `command_string`, `exit_code`, `stdout`, `stderr` and
+error key order `command`, `command_string`, `exit_code`, `stdout`, `stderr`,
+`error`; `version_record_accuracy` still reads `command_string`. Scoreboard
+and shell-cpu keep signature `(argv: list[str], timeout: float = 15.0,
+environment: dict[str, str] | None = None) -> dict`, forward
+`env=environment`, and omit `command_string`. Baseline and tool-overhead keep
+signature `(argv: list[str], timeout: float = 15.0) -> dict` with no
+`environment` parameter and no `env` argument. All variants keep
+`subprocess.run(argv, capture_output=True, text=True, timeout=timeout,
+check=False[, env=environment])` with no `cwd`, success key order `command`,
+`exit_code`, `stdout`, `stderr` for the non-accuracy shapes, error key order
+`command`, `exit_code`, `stdout`, `stderr`, `error`, and the exact error
+strings `command not found: <exc>`, `command timed out after <timeout>
+seconds`, and `str(exc)`. `instrument_description` keeps three shapes: 16
+top-level keys in order for baseline (`args.samples`,
+`args.warmup_invocations`, `args.timeout_seconds`, `args.max_total_seconds`,
+no script-local constants); 10 top-level keys in order for shell-cpu with
+`derived_child_cpu_label` equal to script-local `DERIVED_CHILD_LABEL`,
+`controls`, five-key `sampling`, and 8 `instrument_limits` strings; 9
+top-level keys in order for tool-overhead with `GNU_TIME_PATH`,
+`MIN_SPAWNER_FLOOR_RUNS`, `RESIDUAL_LABEL`, and
+`SHELL_NON_SEPARABLE_REASON` passed through `functools.partial`, `sampling`
+matching shell-cpu, and exact evaluated strings (including the literal
+`/usr/bin/time` in the first `instrument_limits` entry).
+
+Equivalence: old sources were extracted from `e0b2db79` with `git show` into a
+temporary tree and loaded alongside the branch modules with
+`python3 /tmp/verify_2h.py`, which exited 0 with `PASS: 2h equivalence
+checks`. Verified for all five scripts: `run_command` signatures, exact
+old/new result dicts and key order for `true`, `printf x`, missing executable
+`/nonexistent-cmd-xyz`, timeout `sleep 5` at `0.1` s, `false`, and directory
+`/tmp` OSError; accuracy `command_string` presence in success, not-found,
+timeout, and OSError branches equal to `shlex.join(argv)`; spy checks
+confirming default timeouts 30.0 s for accuracy and 15.0 s for the other four
+scripts, `env=environment` forwarding for accuracy, scoreboard, and shell-cpu
+with sentinel dictionaries and no `command_string` in those two non-accuracy
+results, no `environment` parameter and no `env` keyword for baseline and
+tool-overhead, and identical old/new spy calls. `instrument_description`
+old/new exact ordered dicts and JSON order for baseline, shell-cpu, and
+tool-overhead with two distinct sentinel `argparse.Namespace` values, proving
+the `args` fields are read and key counts are 16, 10, and 9 with 8 shell-cpu
+`instrument_limits` strings. All 27 pre-existing partial bindings in the five
+scripts (accuracy `collect_toolchain` and baseline `collect_toolchain`
+included), plus the two new `instrument_description` partials for 29 total,
+keep matching signatures and representative spy calls through
+`version_record`, `describe_binary`, `collect_locale_record`, `collect_host`,
+`collect_toolchain`, and `collect_reference_provenance`; accuracy
+`version_record` reads
+`command_string`, `collect_locale_record` in accuracy, scoreboard, and
+shell-cpu passes `environment=`, and `collect_host` compares exact except
+fixed host readings with accuracy local memory state and transparent-hugepage
+values checked structurally. `--help` stdout, stderr, and exit 0 are
+byte-identical to `e0b2db79` for all five scripts and representative
+`parse_args` namespaces match. An AST scan of the seven scripts finds 0
+top-level definitions of the 36 migrated names, 2 remaining names with 6
+occurrences (`run_bounded_invocation` 2, `run_workload` 4), and only `main`,
+`parse_args`, `run_bounded_invocation`, and `run_workload` repeated across
+scripts; unused imports and unresolved annotation names are zero for the five
+edited scripts and `bench_common.py`.
+
+Gates: `python3 -m py_compile bench/*.py` exited 0; `python3
+test/test_python_imports.py` exited 0 with `passed: python standard-library
+import gate (18 files, 205 imports: 198 stdlib, 7 local)`; `python3
+test/test_python_imports.py bench` exited 0 with `passed: python
+standard-library import gate (8 files, 127 imports: 120 stdlib, 7 local)`;
+`python3 test/test_probe_definitions.py` exited 0; `git diff --check` exited
+0; `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 with
+7 files, 119 links, 98 anchors; 27 help options, 30 documented options, 3 documented exceptions; 27 long options, 17 short options, 8 man sections, 3 completions; and 318 probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic); and `make clean && make build && make test` exited 0 in
+71.84 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact, including `passed:
+leak audit (11 cases)`, `pty style layouts ok`, `pty progress rendering ok`,
+`passed: install target checks`, `passed: hyperfart-plot cli tests`, `passed:
+runtime dependency gate (2 binaries, 25 product source files, ...)`, R1/R2, the
+318-probe differential marker (`231 match, 83 diverge, 4 unavailable, 0
+nondeterministic`), and documentation verification.
+
+Artifact, binary, and ledger hashes are unchanged from `e0b2db79`: all 19
+`bench/*.json` files, including scoreboard
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`, accuracy
+`b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`,
+differential `a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`,
+and performance profile
+`4ddd211375df70476cdf813aeccc1654420afd92ee9212c9baf5842ef64dabfd`;
+`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`; and
+`STATE.md` sha256
+`2d1076f84e8cfaad825e3ab83499a54b5060996621b4fd8997daa194d1453a9d`.
+`STATE.md` records the PR #64 through PR #71 rows (PR #71 merge
+`3a18e19382c6f093d95454b5ded23a95ce887b30`, reviewed
+`b5abb1d94dbb5a32453b077b1912df56f457a956`), `Decisions: None`, and `Open
+findings: None`. No measurement workload reran. Expected CI change is about
+0 s; observed PR #71 post-merge `main` CI was merge run `52543989295` success
+148 s run / 139 s job and ledger run `52544001819` success 157 s run / 149 s
+job. F19 remains open with 36 of 38 helper names migrated and 2 remaining; F10
+remains open with the read-only `STATE.md` pointer updated to the PR #64
+through PR #71 rows, merge
+`3a18e19382c6f093d95454b5ded23a95ce887b30` (reviewed
+`b5abb1d94dbb5a32453b077b1912df56f457a956`), sha256
+`2d1076f84e8cfaad825e3ab83499a54b5060996621b4fd8997daa194d1453a9d`,
+`Decisions: None`, and `Open findings: None`; F20 is unchanged.

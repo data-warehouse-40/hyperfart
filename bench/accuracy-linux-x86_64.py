@@ -39,7 +39,6 @@ import shlex
 import shutil
 import signal
 import statistics
-import subprocess
 import sys
 import tempfile
 import threading
@@ -54,6 +53,7 @@ from bench_common import (
     describe_binary_accuracy,
     read_loadavg,
     record_failure_accuracy as record_failure,
+    run_command_accuracy as run_command,
     sha256_file,
     summarize_accuracy as summarize,
     utc_now,
@@ -106,56 +106,6 @@ LOCALE_VARIABLES = (
     "LC_MEASUREMENT",
     "LC_IDENTIFICATION",
 )
-
-
-def run_command(
-    argv: list[str],
-    timeout: float = 30.0,
-    environment: dict[str, str] | None = None,
-) -> dict:
-    try:
-        completed = subprocess.run(
-            argv,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-            env=environment,
-        )
-        return {
-            "command": argv,
-            "command_string": shlex.join(argv),
-            "exit_code": completed.returncode,
-            "stdout": completed.stdout,
-            "stderr": completed.stderr,
-        }
-    except FileNotFoundError as exc:
-        return {
-            "command": argv,
-            "command_string": shlex.join(argv),
-            "exit_code": None,
-            "stdout": "",
-            "stderr": "",
-            "error": f"command not found: {exc}",
-        }
-    except subprocess.TimeoutExpired:
-        return {
-            "command": argv,
-            "command_string": shlex.join(argv),
-            "exit_code": None,
-            "stdout": "",
-            "stderr": "",
-            "error": f"command timed out after {timeout} seconds",
-        }
-    except OSError as exc:
-        return {
-            "command": argv,
-            "command_string": shlex.join(argv),
-            "exit_code": None,
-            "stdout": "",
-            "stderr": "",
-            "error": str(exc),
-        }
 
 
 version_record = partial(version_record_accuracy, run_command)
