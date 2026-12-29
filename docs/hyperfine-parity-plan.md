@@ -6020,7 +6020,8 @@ collection), F5 (Windows `cmd.exe` handling and progress spinner/console
 behavior), F7 (progress display-width exception), F10 (`STATE.md` Decisions and
 Open-findings ledger reconciliation), F15 (export workload parent syscall
 counts above reference), F16 (startup and loader-dominated paths accepted
-limit), and F17 (GNU time tool-process peak RSS instrument floor) are open. F1,
+limit), F17 (GNU time tool-process peak RSS instrument floor), and F19
+(bench-helper duplication and consolidation deferral) are open. F1,
 F2, F6, F8, F9, F11, F12, F13, F14, and F18 are closed with recorded evidence;
 F12 closed with the increment 3b decimal formatting redesign and remains
 supported by the refreshed increment 7 scoreboard artifact (sha256
@@ -6060,15 +6061,15 @@ host-baseline check fix and the refreshed accuracy run at clean commit
 `d466031e34ec0372cbe37cbbdc961d9b45ef88f7`, artifact sha256
 `f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`.
 
-`STATE.md` merged increments table records PR #37 through PR #49 through merge
-`9bd3d5526c74f9a07b5f46a1affa924fdd24fd11` and ledger commit
-`ec31f983d7bcfdee811edaa4384cb52f80aa5217`. It still records `Decisions: None`
+`STATE.md` merged increments table records PR #47 through PR #58 through merge
+`66a0984fd100045203f7bc248562aef0c30ee0d8`. It still records `Decisions: None`
 and `Open findings: None`. The pending ledger entries are the settled decisions
 and explicit compatibility exceptions recorded in this plan, the deferred
 finding F3 with its restore condition, the open findings F4, F5, F7, F10, F15,
-F16, and F17, and the closed findings F1, F2, F6, F8, F9, F11, F12, F13, F14,
-and F18 with their recorded evidence. `STATE.md` is not edited by this
-documentation update, and F10 tracks this gap.
+F16, F17, and F19, and the closed findings F1, F2, F6, F8, F9, F11, F12, F13,
+F14, and F18 with their recorded evidence. `STATE.md` is not edited by this
+documentation update, and F10 tracks this gap; the merge and ledger state was
+re-checked by reading `STATE.md` read-only in increment 17.
 
 Final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json` (sha256
 `3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`) records the
@@ -7469,3 +7470,92 @@ line; `python3 test/test_probe_definitions.py` exited 0 in 0.04 s and printed
 Python scans, with no workflow or job file changes; recent CI runs were
 104-154 s and post-merge PR #57 runs were 154 s and 131 s. `docs/FINDINGS.md`
 is unchanged.
+
+## Increment 17 record: phase 6 R4/R5 audit and disposition, R3 deferral, phase 7 consistency
+
+This increment runs on branch `increment-17-phase6-audit-docs` from `main` at
+`a1775f057c6ee7a4781cd71ef1c9209b888dc634`. Changed files: `docs/FINDINGS.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No product source,
+test, bench, gate, workflow, `Makefile`, `doc/`, `bin/`, or `build/` file
+changed, and no staged or untracked file exists outside the three documentation
+paths. No Python test script, `Makefile` recipe, or bench file changed in this
+increment.
+
+R4: the eight Python scripts invoked by `make test` stay in Python with the
+orchestration basis recorded in the increment 17 table in
+`docs/measurement.md`: subprocess and environment control, JSONL event
+comparison, JSON and CSV and markup parsing, regex and XML parsing, `ldd` and
+ELF inspection, AST scanning, Markdown and roff and JSON document parsing, and
+Python probe object inspection. `test_iteration.py` and `test_streams.py` were
+assessed against POSIX shell and Fortran ports; both keep Python because a
+shell port needs a JSON parser for event records and a Fortran port needs
+process, stdio, environment, JSON, and temporary-directory machinery, while
+both would lose byte-exact assertions or depend on an external tool.
+`test/differential_hyperfine.py` stays Python for PTY, JSON, and subprocess
+orchestration, and `test/rss_reference.py` stays a Python helper used by
+`test/cli_tests.sh`.
+
+R5: every bench script and helper remains in place; no bench file moved,
+renamed, or edited, and all `bench/*.json` artifacts are untouched. The active
+measurement drivers are `accuracy-linux-x86_64.py`, `baseline-linux-x86_64.py`,
+and `scoreboard-linux-x86_64.py`; the historical one-shots kept as provenance
+are `adopted-build-linux-x86_64.py`, `build-variants-linux-x86_64.py`,
+`shell-cpu-separation-linux-x86_64.py`, `tool-overhead-linux-x86_64.py`, and
+the six shell scripts `control-sleep.sh`, `scoreboard.sh`,
+`shell-validation.sh`, `sleep005-check.sh`, `sleep010-check.sh`, and
+`wait4-cost-check.sh`; `accuracy_helpers.c` and `ref_timer.c` stay helpers.
+Historical measurement records reference the existing bench paths.
+
+R3: F19 records bench-helper duplication and consolidation deferral with owner
+`implementation`, pointer to the seven bench scripts and the increment 17
+record, trigger `next bench-maintenance or dev-tooling increment`, status `Open;
+deferred with recorded plan`, and the closure criterion recorded in
+`docs/FINDINGS.md`. The scan finds 40 duplicated top-level function and class
+definitions with 156 definition occurrences across the seven bench scripts
+(16,513 lines), plus repeated constant assignments; the grouped names and
+bounded `bench/bench_common.py` plan are in the increment 17 section of
+`docs/measurement.md`. The plan moves provenance, host, locale, environment,
+and filesystem metadata helpers first, then process execution and summarization
+helpers, keeps `main` and `parse_args` local, and verifies syntax, the R2 local
+module allowance, `--help` output, and read-only artifact schema and provenance
+comparison without modifying any committed `bench/*.json` artifact.
+
+Findings register: F19 was added, the F10 pointer was updated from PR #49 to
+PR #58 after a read-only `STATE.md` check, and the scope notes now list open
+findings `F4, F5, F7, F10, F15, F16, F17, F19` while keeping F3 deferred and
+F1, F2, F6, F8, F9, F11, F12, F13, F14, and F18 closed. No other finding status
+changed. Phase 7 consistency checked `README.md`, `docs/usage.md`,
+`docs/output.md`, `docs/compatibility.md`, `docs/measurement.md`, this plan,
+`docs/FINDINGS.md`, `STATE.md` read-only, and `Makefile` against the tree:
+binary names, sizes, and hashes match; the plot feature list and deferred list
+match; the R1 and R2 gates are listed and invoked; findings statuses match;
+`STATE.md` records the merged increments table through PR #58 and merge
+`66a0984fd100045203f7bc248562aef0c30ee0d8` with `Decisions: None` and
+`Open findings: None`; and post-merge PR #58 CI runs took 149 s and 116 s.
+No discrepancy required editing a file outside the three allowed documentation
+paths.
+
+Baseline preservation: `bin/hyperfart` remains 394,320 bytes sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`;
+`bin/hyperfart-plot` remains 208,600 bytes sha256
+`bdafaaf055dd6c64138dbee66a5fd698312fee688da5c0e94941001a0ce0bb40`;
+`bench/scoreboard-linux-x86_64.json` remains sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`;
+`bench/accuracy-linux-x86_64.json` remains sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`;
+`bench/differential-linux-x86_64.json` remains sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`; and
+`bench/performance-profile-debug-report-linux-x86_64.json` remains sha256
+`6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`.
+
+Local gates: `make clean && make build && make test` exited 0 in 71 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: leak
+audit (11 cases)`, the PTY markers, `ok: differential report consistency: 318
+probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic)`, `passed:
+install target checks`, `passed: plot json, statistics, welch, and render tests`,
+`passed: hyperfart-plot cli tests`, `passed: runtime dependency gate (2
+binaries, 23 product source files)`, and `passed: python standard-library
+import gate (17 files, 201 imports: 201 stdlib, 0 local)`. `sh
+test/test_install.sh ./bin/hyperfart`, `python3 test/verify_documentation.py
+./bin/hyperfart`, `python3 test/test_probe_definitions.py`, and `git diff
+--check` exited 0. Expected CI time change is about 0 s because the change is
+documentation only; post-merge PR #58 runs were 149 s and 116 s.
