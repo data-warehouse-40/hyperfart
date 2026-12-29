@@ -67,6 +67,7 @@ program test_plot
   call test_parametrized_json()
   call test_parametrized_render()
   call test_parametrized_log_x()
+  call test_parametrized_log_y()
 
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, &
@@ -3100,6 +3101,291 @@ contains
     call check_text(render_svg_parametrized(data, log_x=.true.), log_svg, &
                     'log parametrized SVG deterministic')
   end subroutine test_parametrized_log_x
+
+  subroutine test_parametrized_log_y()
+    type(parametrized_data_t) :: data, combined_data
+    character(len=:), allocatable :: text, linear_text, svg, linear_svg, &
+         log_svg, combined_svg, explicit_false_svg
+    real(real64) :: nan_value, inf_value
+    integer :: previous, current, i
+
+    nan_value = ieee_value(0.0_real64, ieee_quiet_nan)
+    inf_value = ieee_value(0.0_real64, ieee_positive_inf)
+
+    call check_int(parametrized_terminal_column(1.0_real64, 1.0_real64, &
+                                                100.0_real64, .true.), 0, &
+                   'log parametrized terminal column minimum')
+    call check_int(parametrized_terminal_column(10.0_real64, 1.0_real64, &
+                                                100.0_real64, .true.), 15, &
+                   'log parametrized terminal column decade midpoint')
+    call check_int(parametrized_terminal_column(100.0_real64, 1.0_real64, &
+                                                100.0_real64, .true.), 31, &
+                   'log parametrized terminal column maximum')
+    call check_int(parametrized_terminal_column(10.0_real64, 10.0_real64, &
+                                                10.0_real64, .true.), 0, &
+                   'log parametrized terminal column zero span')
+    call check_int(parametrized_terminal_column(20.0_real64, 9.0_real64, &
+                                                44.0_real64), &
+                   parametrized_terminal_column(20.0_real64, 9.0_real64, &
+                                                44.0_real64, .false.), &
+                   'log parametrized terminal absent equals false')
+    call check_int(parametrized_terminal_column(10.0_real64, 9.0_real64, &
+                                                44.0_real64, .false.), 0, &
+                   'log parametrized terminal false keeps linear')
+    call check_int(parametrized_terminal_column(-1.0_real64, -5.0_real64, &
+                                                5.0_real64, .true.), &
+                   parametrized_terminal_column(-1.0_real64, -5.0_real64, &
+                                                5.0_real64, .false.), &
+                   'log terminal negative value linear fallback')
+    call check_int(parametrized_terminal_column(1.0_real64, 0.0_real64, &
+                                                10.0_real64, .true.), &
+                   parametrized_terminal_column(1.0_real64, 0.0_real64, &
+                                                10.0_real64, .false.), &
+                   'log terminal zero minimum linear fallback')
+    call check_int(parametrized_terminal_column(0.0_real64, 0.0_real64, &
+                                                10.0_real64, .true.), &
+                   parametrized_terminal_column(0.0_real64, 0.0_real64, &
+                                                10.0_real64, .false.), &
+                   'log terminal zero value linear fallback')
+    call check_int(parametrized_terminal_column(-1.0_real64, 1.0_real64, &
+                                                100.0_real64, .true.), &
+                   parametrized_terminal_column(-1.0_real64, 1.0_real64, &
+                                                100.0_real64, .false.), &
+                   'log terminal negative value clamps linear')
+    call check_int(parametrized_terminal_column(nan_value, 1.0_real64, &
+                                                100.0_real64, .true.), &
+                   parametrized_terminal_column(nan_value, 1.0_real64, &
+                                                100.0_real64, .false.), &
+                   'log terminal non-finite value linear fallback')
+    call check_int(parametrized_terminal_column(10.0_real64, &
+                                                -inf_value, 100.0_real64, &
+                                                .true.), &
+                   parametrized_terminal_column(10.0_real64, &
+                                                -inf_value, 100.0_real64, &
+                                                .false.), &
+                   'log terminal non-finite minimum linear fallback')
+    call check_int(parametrized_terminal_column(10.0_real64, 1.0_real64, &
+                                                inf_value, .true.), &
+                   parametrized_terminal_column(10.0_real64, 1.0_real64, &
+                                                inf_value, .false.), &
+                   'log terminal non-finite maximum linear fallback')
+
+    call check_int(parametrized_svg_y(1.0_real64, 1.0_real64, &
+                                      100.0_real64, 220, .true.), 220, &
+                   'log parametrized SVG y minimum')
+    call check_int(parametrized_svg_y(10.0_real64, 1.0_real64, &
+                                      100.0_real64, 220, .true.), 170, &
+                   'log parametrized SVG y decade midpoint')
+    call check_int(parametrized_svg_y(100.0_real64, 1.0_real64, &
+                                      100.0_real64, 220, .true.), 120, &
+                   'log parametrized SVG y maximum')
+    call check_int(parametrized_svg_y(10.0_real64, 10.0_real64, &
+                                      10.0_real64, 220, .true.), 170, &
+                   'log parametrized SVG y zero span midpoint')
+    call check_int(parametrized_svg_y(20.0_real64, 9.0_real64, &
+                                      44.0_real64, 220), &
+                   parametrized_svg_y(20.0_real64, 9.0_real64, &
+                                      44.0_real64, 220, .false.), &
+                   'log parametrized SVG y absent equals false')
+    call check_int(parametrized_svg_y(10.0_real64, 9.0_real64, &
+                                      44.0_real64, 220, .false.), 218, &
+                   'log parametrized SVG y false keeps linear')
+    call check_int(parametrized_svg_y(-50.0_real64, -100.0_real64, &
+                                      100.0_real64, 220, .true.), &
+                   parametrized_svg_y(-50.0_real64, -100.0_real64, &
+                                      100.0_real64, 220, .false.), &
+                   'log SVG y negative value linear fallback')
+    call check_int(parametrized_svg_y(1.0_real64, 0.0_real64, &
+                                      10.0_real64, 220, .true.), &
+                   parametrized_svg_y(1.0_real64, 0.0_real64, &
+                                      10.0_real64, 220, .false.), &
+                   'log SVG y zero minimum linear fallback')
+    call check_int(parametrized_svg_y(0.0_real64, 0.0_real64, &
+                                      10.0_real64, 220, .true.), &
+                   parametrized_svg_y(0.0_real64, 0.0_real64, &
+                                      10.0_real64, 220, .false.), &
+                   'log SVG y zero value linear fallback')
+    call check_int(parametrized_svg_y(nan_value, 1.0_real64, &
+                                      100.0_real64, 220, .true.), &
+                   parametrized_svg_y(nan_value, 1.0_real64, &
+                                      100.0_real64, 220, .false.), &
+                   'log SVG y non-finite value linear fallback')
+    call check_int(parametrized_svg_y(10.0_real64, -inf_value, &
+                                      100.0_real64, 220, .true.), &
+                   parametrized_svg_y(10.0_real64, -inf_value, &
+                                      100.0_real64, 220, .false.), &
+                   'log SVG y non-finite minimum linear fallback')
+    call check_int(parametrized_svg_y(10.0_real64, 1.0_real64, &
+                                      inf_value, 220, .true.), &
+                   parametrized_svg_y(10.0_real64, 1.0_real64, &
+                                      inf_value, 220, .false.), &
+                   'log SVG y non-finite maximum linear fallback')
+    previous = parametrized_svg_y(1.0_real64, 1.0_real64, 100.0_real64, &
+                                  220, .true.)
+    do i = 2, 100
+       current = parametrized_svg_y(real(i, real64), 1.0_real64, &
+                                    100.0_real64, 220, .true.)
+       call check_true(current <= previous, &
+                        'log parametrized SVG y monotonic')
+       previous = current
+    end do
+
+    call build_parametrized_fixture(data)
+    linear_text = render_terminal_parametrized(data)
+    text = render_terminal_parametrized(data, log_y=.false.)
+    call check_text(linear_text, text, &
+                    'log parametrized terminal absent equals explicit false')
+    call check_text(render_terminal_parametrized(data, .false.), linear_text, &
+                    'log parametrized terminal positional false equals linear')
+    text = render_terminal_parametrized(data, log_y=.true.)
+    call check_true(text /= linear_text, &
+                    'log parametrized terminal columns differ from linear')
+    call check_int(count_substring(text, achar(10)), &
+                   count_substring(linear_text, achar(10)), &
+                   'log parametrized terminal line count unchanged')
+    call check_true(index(text, &
+         'Parametrized (parameter: p, metric: time_wall_clock):') > 0, &
+         'log parametrized terminal header unchanged')
+    call check_true(index(text, '  File: a.json') > 0, &
+                    'log parametrized terminal file a unchanged')
+    call check_true(index(text, '  File: b.json') > 0, &
+                    'log parametrized terminal file b unchanged')
+    call check_true(index(text, &
+         '      parameter=1.000000E+000 mean=1.000000E+001 ' // &
+         'stddev=1.000000E+000') > 0, &
+         'log parametrized terminal first labels unchanged')
+    call check_true(index(text, &
+         '      parameter=4.000000E+000 mean=4.000000E+001 ' // &
+         'stddev=4.000000E+000') > 0, &
+         'log parametrized terminal last labels unchanged')
+    call check_true(index(text, &
+         '      plot [--*-............................]') > 0, &
+         'log parametrized terminal first plot columns')
+    call check_true(index(text, &
+         '      plot [.............--*--..............]') > 0, &
+         'log parametrized terminal second plot columns')
+    call check_true(index(text, &
+         '      plot [.....................--*--......]') > 0, &
+         'log parametrized terminal third plot columns')
+    call check_true(index(text, &
+         '      plot [...........................--*--]') > 0, &
+         'log parametrized terminal fourth plot columns')
+    call check_text(render_terminal_parametrized(data, log_y=.true.), text, &
+                    'log parametrized terminal deterministic')
+
+    linear_svg = render_svg_parametrized(data)
+    svg = render_svg_parametrized(data, log_y=.false.)
+    call check_text(linear_svg, svg, &
+                    'log parametrized SVG absent equals explicit false')
+    explicit_false_svg = render_svg_parametrized(data, log_x=.false., &
+                                                 log_y=.false.)
+    call check_text(linear_svg, explicit_false_svg, &
+                    'log parametrized SVG keyword false equals linear')
+    log_svg = render_svg_parametrized(data, log_y=.true.)
+    call check_true(log_svg /= linear_svg, &
+                    'log parametrized SVG y positions differ from linear')
+    call check_int(count_substring(log_svg, '<g>'), &
+                   count_substring(linear_svg, '<g>'), &
+                   'log parametrized SVG group count unchanged')
+    call check_int(count_substring(log_svg, '<line '), &
+                   count_substring(linear_svg, '<line '), &
+                   'log parametrized SVG line count unchanged')
+    call check_int(count_substring(log_svg, '<circle '), &
+                   count_substring(linear_svg, '<circle '), &
+                   'log parametrized SVG circle count unchanged')
+    call check_int(count_substring(log_svg, '<text '), &
+                   count_substring(linear_svg, '<text '), &
+                   'log parametrized SVG text count unchanged')
+    call check_int(count_substring(log_svg, '<rect '), &
+                   count_substring(linear_svg, '<rect '), &
+                   'log parametrized SVG rect count unchanged')
+    call check_true(index(log_svg, &
+         'width="800" height="510" viewBox="0 0 800 510"') > 0, &
+         'log parametrized SVG geometry unchanged')
+    call check_true(index(log_svg, &
+         '<title>hyperfart-plot parametrized: p vs time_wall_clock</title>') > 0, &
+         'log parametrized SVG title unchanged')
+    call check_true(index(log_svg, &
+         'points=2 x_min=1.000000E+000 x_max=4.000000E+000 ' // &
+         'y_min=9.000000E+000 y_max=4.400000E+001') > 0, &
+         'log parametrized SVG subtitle unchanged')
+    call check_true(index(log_svg, &
+         'Parameter: p Metric: time_wall_clock') > 0, &
+         'log parametrized SVG parameter metric label unchanged')
+    call check_true(index(log_svg, &
+         'parameter=1.000000E+000 mean=1.000000E+001 ' // &
+         'stddev=1.000000E+000 command=a-one') > 0, &
+         'log parametrized SVG first result label unchanged')
+    call check_true(index(log_svg, &
+         '<line x1="40" y1="220" x2="40" y2="208" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'log parametrized SVG first errorbar y positions')
+    call check_true(index(log_svg, &
+         '<line x1="40" y1="208" x2="45" y2="208" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'log parametrized SVG first high cap y position')
+    call check_true(index(log_svg, &
+         '<circle cx="40" cy="214" r="3" fill="#4c72b0"/>') > 0, &
+         'log parametrized SVG first point y position')
+    call check_true(index(log_svg, &
+         '<line x1="280" y1="177" x2="280" y2="164" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'log parametrized SVG second errorbar y positions')
+    call check_true(index(log_svg, &
+         '<circle cx="280" cy="170" r="3" fill="#4c72b0"/>') > 0, &
+         'log parametrized SVG second point y position')
+    call check_true(index(log_svg, &
+         '<line x1="280" y1="371" x2="280" y2="359" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'log parametrized SVG third errorbar y positions')
+    call check_true(index(log_svg, &
+         '<circle cx="280" cy="365" r="3" fill="#4c72b0"/>') > 0, &
+         'log parametrized SVG third point y position')
+    call check_true(index(log_svg, &
+         '<line x1="760" y1="353" x2="760" y2="340" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'log parametrized SVG fourth errorbar y positions')
+    call check_true(index(log_svg, &
+         '<circle cx="760" cy="347" r="3" fill="#4c72b0"/>') > 0, &
+         'log parametrized SVG fourth point y position')
+    call check_int(count_substring(log_svg, 'cx="280"'), 2, &
+                   'log parametrized SVG x coordinates unchanged')
+    call check_true(index(log_svg, '<circle cx="40" cy="380"') == 0, &
+                    'log parametrized SVG linear point y replaced')
+    call check_text(render_svg_parametrized(data, log_y=.true.), log_svg, &
+                    'log parametrized SVG deterministic')
+
+    combined_data = data
+    combined_data%files(1)%points(1)%parameter = 1.0_real64
+    combined_data%files(1)%points(2)%parameter = 10.0_real64
+    combined_data%files(2)%points(1)%parameter = 10.0_real64
+    combined_data%files(2)%points(2)%parameter = 100.0_real64
+    combined_data%x_min = 1.0_real64
+    combined_data%x_max = 100.0_real64
+    combined_svg = render_svg_parametrized(combined_data, log_x=.true., &
+                                           log_y=.true.)
+    call check_true(combined_svg /= linear_svg, &
+                    'log x and log y combined differ from linear')
+    call check_true(index(combined_svg, &
+         '<circle cx="40" cy="214" r="3" fill="#4c72b0"/>') > 0, &
+         'log x and log y first point both mapped')
+    call check_true(index(combined_svg, &
+         '<circle cx="400" cy="170" r="3" fill="#4c72b0"/>') > 0, &
+         'log x and log y second point both mapped')
+    call check_true(index(combined_svg, &
+         '<line x1="400" y1="177" x2="400" y2="164" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'log x and log y second errorbar both mapped')
+    call check_true(index(combined_svg, &
+         '<circle cx="400" cy="365" r="3" fill="#4c72b0"/>') > 0, &
+         'log x and log y third point both mapped')
+    call check_true(index(combined_svg, &
+         '<circle cx="760" cy="347" r="3" fill="#4c72b0"/>') > 0, &
+         'log x and log y fourth point both mapped')
+    call check_text(render_svg_parametrized(combined_data, log_x=.true., &
+                                            log_y=.true.), combined_svg, &
+                    'log x and log y combined deterministic')
+  end subroutine test_parametrized_log_y
 
   subroutine build_parametrized_fixture(data)
     type(parametrized_data_t), intent(out) :: data

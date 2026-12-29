@@ -980,12 +980,17 @@ contains
     svg = svg // '</g>' // nl
   end subroutine append_svg_comparison_panel
 
-  function render_terminal_parametrized(data) result(text)
+  function render_terminal_parametrized(data, log_y) result(text)
     type(parametrized_data_t), intent(in) :: data
+    logical, intent(in), optional :: log_y
     character(len=:), allocatable :: text, plot
     character(len=1), parameter :: nl = achar(10)
     integer :: f, p, count, column, low_col, high_col, mean_col
     real(real64) :: low_value, high_value
+    logical :: use_log_y
+
+    use_log_y = .false.
+    if (present(log_y)) use_log_y = log_y
 
     text = 'Parametrized (parameter: ' // data%parameter_name // &
            ', metric: ' // data%metric // '):'
@@ -1010,11 +1015,12 @@ contains
           high_value = data%files(f)%points(p)%mean + &
                        data%files(f)%points(p)%stddev
           low_col = parametrized_terminal_column(low_value, data%y_min, &
-                                                 data%y_max)
+                                                 data%y_max, log_y=use_log_y)
           high_col = parametrized_terminal_column(high_value, data%y_min, &
-                                                  data%y_max)
+                                                  data%y_max, log_y=use_log_y)
           mean_col = parametrized_terminal_column( &
-               data%files(f)%points(p)%mean, data%y_min, data%y_max)
+               data%files(f)%points(p)%mean, data%y_min, data%y_max, &
+               log_y=use_log_y)
           do column = min(low_col, high_col), max(low_col, high_col)
              plot(column + 1:column + 1) = '-'
           end do
@@ -1024,16 +1030,18 @@ contains
     end do
   end function render_terminal_parametrized
 
-  function render_svg_parametrized(data, log_x) result(svg)
+  function render_svg_parametrized(data, log_x, log_y) result(svg)
     type(parametrized_data_t), intent(in) :: data
-    logical, intent(in), optional :: log_x
+    logical, intent(in), optional :: log_x, log_y
     character(len=:), allocatable :: svg
     character(len=1), parameter :: nl = achar(10)
-    logical :: log_scale
+    logical :: log_scale, log_metric_scale
     integer :: total_height, f
 
     log_scale = .false.
     if (present(log_x)) log_scale = log_x
+    log_metric_scale = .false.
+    if (present(log_y)) log_metric_scale = log_y
 
     total_height = svg_top + max(1, data%file_count) * svg_panel_height + 20
     svg = '<?xml version="1.0" encoding="UTF-8"?>' // nl // &
@@ -1049,26 +1057,30 @@ contains
           '" height="' // int_to_text(total_height) // &
           '" fill="#ffffff"/>' // nl
     do f = 1, data%file_count
-       call append_svg_parametrized_panel(svg, f, data, log_scale)
+       call append_svg_parametrized_panel(svg, f, data, log_scale, &
+                                          log_metric_scale)
     end do
     svg = svg // '</svg>' // nl
   end function render_svg_parametrized
 
-  subroutine append_svg_parametrized_panel(svg, file_index, data, log_x)
+  subroutine append_svg_parametrized_panel(svg, file_index, data, log_x, &
+                                           log_y)
     character(len=:), allocatable, intent(inout) :: svg
     integer, intent(in) :: file_index
     type(parametrized_data_t), intent(in) :: data
-    logical, intent(in), optional :: log_x
+    logical, intent(in), optional :: log_x, log_y
     character(len=1), parameter :: nl = achar(10)
     character(len=:), allocatable :: text, subtitle
     integer :: top, baseline, plot_left, plot_right, plot_width
     integer :: count, p, x, y_low, y_high, y_mean, cap_left, cap_right
     integer :: label_y
     real(real64) :: point_value, mean_value, stddev_value
-    logical :: use_log
+    logical :: use_log, use_log_y
 
     use_log = .false.
     if (present(log_x)) use_log = log_x
+    use_log_y = .false.
+    if (present(log_y)) use_log_y = log_y
     top = svg_top + (file_index - 1) * svg_panel_height
     baseline = top + svg_axis_offset
     plot_left = svg_margin
@@ -1108,11 +1120,11 @@ contains
        x = parametrized_svg_x(point_value, data%x_min, data%x_max, &
                               plot_left, plot_width, log_x=use_log)
        y_low = parametrized_svg_y(mean_value - stddev_value, data%y_min, &
-                                  data%y_max, baseline)
+                                  data%y_max, baseline, log_y=use_log_y)
        y_high = parametrized_svg_y(mean_value + stddev_value, data%y_min, &
-                                   data%y_max, baseline)
+                                   data%y_max, baseline, log_y=use_log_y)
        y_mean = parametrized_svg_y(mean_value, data%y_min, data%y_max, &
-                                   baseline)
+                                   baseline, log_y=use_log_y)
        cap_left = x - parametrized_cap_half_width
        if (cap_left < plot_left) cap_left = plot_left
        cap_right = x + parametrized_cap_half_width

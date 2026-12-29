@@ -60,6 +60,7 @@ program hyperfart_plot
   logical :: histogram_requested, bins_set, min_value_set, max_value_set
   logical :: log_count_requested
   logical :: log_x_requested
+  logical :: log_y_requested
   logical :: svg_set, html_set, title_set
   logical :: progression_requested, moving_average_width_set, no_moving_average
   logical :: whisker_requested, comparison_requested, parametrized_requested
@@ -85,6 +86,7 @@ program hyperfart_plot
   histogram_requested = .false.
   log_count_requested = .false.
   log_x_requested = .false.
+  log_y_requested = .false.
   bins_set = .false.
   bins_count = 10
   min_value_set = .false.
@@ -222,6 +224,12 @@ program hyperfart_plot
            call fail_cli("option '--log-x' specified more than once")
         end if
         log_x_requested = .true.
+     else if (arg == '--log-y' .or. arg == '--log-time') then
+        if (log_y_requested) then
+           call fail_cli( &
+                "option '--log-y' or '--log-time' specified more than once")
+        end if
+        log_y_requested = .true.
      else if (arg == '--moving-average-width' .or. arg == '-w') then
         if (moving_average_width_set) then
            call fail_cli( &
@@ -456,6 +464,10 @@ program hyperfart_plot
   if (log_x_requested .and. .not. parametrized_requested) then
      call fail_cli("option '--log-x' requires '--parametrized'")
   end if
+  if (log_y_requested .and. .not. parametrized_requested) then
+     call fail_cli( &
+          "option '--log-y' or '--log-time' requires '--parametrized'")
+  end if
   if (moving_average_width_set .and. .not. progression_requested) then
      call fail_cli( &
           "option '--moving-average-width' requires '--progression'")
@@ -668,7 +680,8 @@ program hyperfart_plot
      if (comparison_requested) then
         call write_comparison_output(comparison, chart_path, html_set)
      else if (parametrized_requested) then
-        call write_parametrized_output(parametrized, chart_path, html_set)
+        call write_parametrized_output(parametrized, chart_path, html_set, &
+                                       log_y_requested)
      else if (progression_requested) then
         call write_progression_output(analyses(1), chart_path, html_set)
      else if (whisker_requested) then
@@ -689,7 +702,9 @@ program hyperfart_plot
   end if
   if (parametrized_requested) then
      write(output_unit, '(A)') ''
-     write(output_unit, '(A)') render_terminal_parametrized(parametrized)
+     write(output_unit, '(A)') &
+          render_terminal_parametrized(parametrized, &
+                                       log_y=log_y_requested)
   end if
   flush(output_unit)
 
@@ -1107,13 +1122,17 @@ contains
     end if
   end subroutine write_histogram_output
 
-  subroutine write_parametrized_output(data, path, html_mode)
+  subroutine write_parametrized_output(data, path, html_mode, log_y)
     type(parametrized_data_t), intent(in) :: data
     character(len=*), intent(in) :: path
     logical, intent(in) :: html_mode
+    logical, intent(in), optional :: log_y
     character(len=:), allocatable :: svg
+    logical :: use_log_y
 
-    svg = render_svg_parametrized(data, log_x_requested)
+    use_log_y = .false.
+    if (present(log_y)) use_log_y = log_y
+    svg = render_svg_parametrized(data, log_x_requested, log_y=use_log_y)
     call write_chart_output(path, svg, &
          'hyperfart-plot parametrized: ' // data%parameter_name // &
          ' vs ' // data%metric, html_mode)
@@ -1124,6 +1143,7 @@ contains
     integer :: f, c, rcount
     character(len=:), allocatable :: first_name
     logical :: have_name
+    real(real64) :: low_y, high_y
 
     have_name = .false.
     first_name = ''
@@ -1146,6 +1166,24 @@ contains
                      "' has non-positive parameter '" // &
                      analyses(f)%doc%results(c)%parameter_name // &
                      "' for --log-x")
+             end if
+          end if
+          if (log_y_requested) then
+             low_y = analyses(f)%commands(c)%stats%mean - &
+                     analyses(f)%commands(c)%stats%stddev
+             high_y = analyses(f)%commands(c)%stats%mean + &
+                      analyses(f)%commands(c)%stats%stddev
+             if (.not. ieee_is_finite(low_y) .or. &
+                 .not. ieee_is_finite(high_y) .or. &
+                 .not. (low_y > 0.0_real64) .or. &
+                 .not. (high_y > 0.0_real64)) then
+                call fail_runtime("Error: result " // int_to_text(c) // &
+                     " in '" // analyses(f)%path // &
+                     "' has non-positive or non-finite y bounds for " // &
+                     "parameter '" // &
+                     analyses(f)%doc%results(c)%parameter_name // &
+                     "' and metric '" // analyses(f)%doc%metric // &
+                     "' for --log-y/--log-time")
              end if
           end if
           if (.not. have_name) then
@@ -1422,8 +1460,8 @@ contains
          '[--moving-average-width N] ' // &
          '[--no-moving-average] ' // &
          '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
-         '[--log-x] [--percentiles] [--title TEXT] [--svg FILE] ' // &
-         '[--html FILE] [--help] [--version] FILE...'
+         '[--log-x] [--log-y|--log-time] [--percentiles] [--title TEXT] ' // &
+         '[--svg FILE] [--html FILE] [--help] [--version] FILE...'
     write(output_unit, '(A)') ''
     write(output_unit, '(A)') &
          'Read hyperfine 2.0 or hyperfart schema-version-2 JSON exports and print'
@@ -1476,6 +1514,8 @@ contains
     write(output_unit, '(A)') &
          '  --log-x        use a logarithmic parameter x axis (requires --parametrized)'
     write(output_unit, '(A)') &
+         '  --log-y, --log-time  use a logarithmic metric y axis (requires --parametrized)'
+    write(output_unit, '(A)') &
          '  --percentiles  print deterministic ASCII percentiles per command'
     write(output_unit, '(A)') &
          '  --svg FILE     write a self-contained SVG chart to FILE'
@@ -1502,8 +1542,8 @@ contains
          '[--moving-average-width N] ' // &
          '[--no-moving-average] ' // &
          '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
-         '[--log-x] [--percentiles] [--title TEXT] [--svg FILE] ' // &
-         '[--html FILE] [--help] [--version] FILE...'
+         '[--log-x] [--log-y|--log-time] [--percentiles] [--title TEXT] ' // &
+         '[--svg FILE] [--html FILE] [--help] [--version] FILE...'
     flush(error_unit)
     flush(output_unit)
     call exit_with_code(2)
