@@ -39,18 +39,19 @@ import time
 from functools import partial
 from pathlib import Path
 from bench_common import (
+    describe_binary_tool_overhead,
     order_for_index,
     order_name,
     parse_elapsed,
     parse_os_release,
-    parse_stripped_state,
     parse_time_report_tool_overhead as parse_time_report,
     read_cpu_frequency,
     read_cpu_model,
     read_loadavg,
+    read_perf_event_paranoid,
+    read_self_status_memory,
     read_total_memory,
     record_failure_block_tool_overhead as record_failure,
-    sha256_file,
     summarize_baseline as summarize,
     summarize_metrics_tool_overhead as summarize_metrics,
     utc_now,
@@ -196,61 +197,7 @@ def run_command(argv: list[str], timeout: float = 15.0) -> dict:
 
 
 version_record = partial(version_record_conditional, run_command)
-
-
-def describe_binary(path: Path, version_command: str) -> dict:
-    resolved = path.resolve()
-    size_bytes = resolved.stat().st_size
-    version = version_record([str(resolved), "--version"])
-    file_result = run_command(["file", str(resolved)])
-    file_output = file_result.get("stdout", "").strip()
-    return {
-        "requested_path": str(path),
-        "resolved_path": str(resolved),
-        "size_bytes": size_bytes,
-        "sha256": sha256_file(resolved),
-        "file_output": file_output,
-        "file_exit_code": file_result.get("exit_code"),
-        "stripped_state": parse_stripped_state(file_output),
-        "version_output": (version.get("first_line") or "").strip(),
-        "version_exit_code": version.get("exit_code"),
-        "version_stdout": version.get("full_output"),
-        "version_stderr": version.get("stderr"),
-        "version_command": version_command,
-    }
-
-
-def read_perf_event_paranoid() -> dict | None:
-    path = Path("/proc/sys/kernel/perf_event_paranoid")
-    try:
-        raw = path.read_text(encoding="utf-8").strip()
-    except OSError:
-        return None
-    try:
-        value = int(raw)
-    except ValueError:
-        value = None
-    return {"path": str(path), "raw": raw, "value": value}
-
-
-def read_self_status_memory() -> dict | None:
-    try:
-        lines = Path("/proc/self/status").read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return None
-    values = {}
-    for line in lines:
-        if line.startswith("VmRSS:") or line.startswith("VmHWM:"):
-            parts = line.split()
-            if len(parts) >= 2:
-                key = parts[0].rstrip(":").lower()
-                try:
-                    kib = int(parts[1])
-                except ValueError:
-                    continue
-                values[f"{key}_kib"] = kib
-                values[f"{key}_bytes"] = kib * 1024
-    return values or None
+describe_binary = partial(describe_binary_tool_overhead, run_command, version_record)
 
 
 def collect_host() -> dict:

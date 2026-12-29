@@ -56,15 +56,18 @@ from functools import partial
 from pathlib import Path
 from bench_common import (
     build_effective_environment,
-    locale_snapshot,
+    collect_candidate_provenance_scoreboard as collect_candidate_provenance,
+    collect_locale_record_scoreboard,
+    describe_binary_scoreboard,
     parse_elapsed,
     parse_os_release,
     parse_perf_stderr,
-    parse_stripped_state,
     parse_time_report_scoreboard as parse_time_report,
     read_cpu_frequency,
     read_cpu_model,
     read_loadavg,
+    read_perf_event_paranoid,
+    read_self_status_memory,
     read_total_memory,
     record_failure_scoreboard as record_failure,
     sha256_file,
@@ -394,61 +397,8 @@ def run_command(
 
 
 version_record = partial(version_record_scoreboard, run_command)
-
-
-def describe_binary(path: Path) -> dict:
-    resolved = path.resolve()
-    size_bytes = resolved.stat().st_size
-    version = version_record([str(resolved), "--version"])
-    file_result = run_command(["file", str(resolved)])
-    file_output = file_result.get("stdout", "").strip()
-    return {
-        "requested_path": str(path),
-        "resolved_path": str(resolved),
-        "size_bytes": size_bytes,
-        "sha256": sha256_file(resolved),
-        "file_output": file_output,
-        "file_exit_code": file_result.get("exit_code"),
-        "stripped_state": parse_stripped_state(file_output),
-        "version_output": (version.get("first_line") or "").strip(),
-        "version_exit_code": version.get("exit_code"),
-        "version_stdout": version.get("full_output"),
-        "version_stderr": version.get("stderr"),
-        "version_command": version.get("command"),
-    }
-
-
-def read_perf_event_paranoid() -> dict | None:
-    path = Path("/proc/sys/kernel/perf_event_paranoid")
-    try:
-        raw = path.read_text(encoding="utf-8").strip()
-    except OSError:
-        return None
-    try:
-        value = int(raw)
-    except ValueError:
-        value = None
-    return {"path": str(path), "raw": raw, "value": value}
-
-
-def read_self_status_memory() -> dict | None:
-    try:
-        lines = Path("/proc/self/status").read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return None
-    values = {}
-    for line in lines:
-        if line.startswith("VmRSS:") or line.startswith("VmHWM:"):
-            parts = line.split()
-            if len(parts) >= 2:
-                key = parts[0].rstrip(":").lower()
-                try:
-                    kib = int(parts[1])
-                except ValueError:
-                    continue
-                values[f"{key}_kib"] = kib
-                values[f"{key}_bytes"] = kib * 1024
-    return values or None
+describe_binary = partial(describe_binary_scoreboard, run_command, version_record)
+collect_locale_record = partial(collect_locale_record_scoreboard, run_command)
 
 
 def collect_host() -> dict:
@@ -503,41 +453,6 @@ def collect_toolchain() -> dict:
             "full_version": sys.version,
             "executable": sys.executable,
         },
-    }
-
-
-def collect_locale_record(
-    original_environment: dict[str, str],
-    effective_environment: dict[str, str],
-) -> dict:
-    original_locale = run_command(["locale"], environment=original_environment)
-    effective_locale = run_command(["locale"], environment=effective_environment)
-    return {
-        "policy": (
-            "Remove LC_ALL when present, set LC_NUMERIC=C, and keep LANG and "
-            "other locale variables inherited. LC_ALL=C is not set."
-        ),
-        "original": locale_snapshot(original_environment),
-        "effective": locale_snapshot(effective_environment),
-        "original_path": original_environment.get("PATH"),
-        "effective_path": effective_environment.get("PATH"),
-        "locale_command_original": {
-            "exit_code": original_locale.get("exit_code"),
-            "stdout": original_locale.get("stdout", "").rstrip("\n"),
-            "stderr": original_locale.get("stderr", "").rstrip("\n"),
-        },
-        "locale_command_effective": {
-            "exit_code": effective_locale.get("exit_code"),
-            "stdout": effective_locale.get("stdout", "").rstrip("\n"),
-            "stderr": effective_locale.get("stderr", "").rstrip("\n"),
-        },
-        "rationale": (
-            "perf stat -j emits decimal values according to LC_NUMERIC, so "
-            "LC_NUMERIC=C produces dot-decimal JSON. Setting LC_ALL=C would "
-            "also move child shells into the C locale and change child shell "
-            "CPU; LC_NUMERIC=C alone fixes perf decimal parsing while "
-            "preserving inherited-locale child shell CPU."
-        ),
     }
 
 
@@ -859,25 +774,6 @@ def collect_reference_provenance(args: argparse.Namespace, reference: dict) -> d
         ),
         "stripped_matches_expected": reference.get("stripped_state")
         == "stripped",
-    }
-
-
-def collect_candidate_provenance(args: argparse.Namespace, candidate: dict) -> dict:
-    return {
-        "candidate_path": candidate.get("resolved_path"),
-        "candidate_version": candidate.get("version_output"),
-        "expected_version": args.expected_candidate_version,
-        "version_matches_expected": (
-            candidate.get("version_output") == args.expected_candidate_version
-        ),
-        "expected_size_bytes": args.expected_candidate_size,
-        "expected_sha256": args.expected_candidate_sha256,
-        "size_matches_expected": (
-            candidate.get("size_bytes") == args.expected_candidate_size
-        ),
-        "sha256_matches_expected": (
-            candidate.get("sha256") == args.expected_candidate_sha256
-        ),
     }
 
 

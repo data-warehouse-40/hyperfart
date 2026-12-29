@@ -636,3 +636,316 @@ def read_loadavg() -> dict | None:
         except ValueError:
             pass
     return record
+
+
+def read_perf_event_paranoid() -> dict | None:
+    path = Path("/proc/sys/kernel/perf_event_paranoid")
+    try:
+        raw = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    try:
+        value = int(raw)
+    except ValueError:
+        value = None
+    return {"path": str(path), "raw": raw, "value": value}
+
+
+def read_self_status_memory() -> dict | None:
+    try:
+        lines = Path("/proc/self/status").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    values = {}
+    for line in lines:
+        if line.startswith("VmRSS:") or line.startswith("VmHWM:"):
+            parts = line.split()
+            if len(parts) >= 2:
+                key = parts[0].rstrip(":").lower()
+                try:
+                    kib = int(parts[1])
+                except ValueError:
+                    continue
+                values[f"{key}_kib"] = kib
+                values[f"{key}_bytes"] = kib * 1024
+    return values or None
+
+
+def describe_binary_accuracy(run_command_fn, version_record_fn, path: Path) -> dict:
+    resolved = path.resolve()
+    version = version_record_fn([str(resolved), "--version"])
+    file_result = run_command_fn(["file", str(resolved)], timeout=15.0)
+    file_output = file_result.get("stdout", "").strip()
+    return {
+        "requested_path": str(path),
+        "resolved_path": str(resolved),
+        "size_bytes": resolved.stat().st_size,
+        "sha256": sha256_file(resolved),
+        "file_output": file_output,
+        "file_exit_code": file_result.get("exit_code"),
+        "stripped_state": parse_stripped_state(file_output),
+        "version_output": (version.get("first_line") or "").strip(),
+        "version_exit_code": version.get("exit_code"),
+        "version_command": version.get("command"),
+    }
+
+
+def describe_binary_baseline(
+    run_command_fn, version_record_fn, path: Path, version_command: str
+) -> dict:
+    resolved = path.resolve()
+    size_bytes = resolved.stat().st_size
+    version = version_record_fn("version", [str(resolved), "--version"])
+    file_result = run_command_fn(["file", str(resolved)])
+    file_output = file_result.get("stdout", "").strip()
+    return {
+        "requested_path": str(path),
+        "resolved_path": str(resolved),
+        "size_bytes": size_bytes,
+        "sha256": sha256_file(resolved),
+        "file_output": file_output,
+        "file_exit_code": file_result.get("exit_code"),
+        "stripped_state": parse_stripped_state(file_output),
+        "version_output": (version.get("first_line") or "").strip(),
+        "version_exit_code": version.get("exit_code"),
+        "version_stdout": version.get("full_output"),
+        "version_stderr": version.get("stderr"),
+        "version_command": version_command,
+    }
+
+
+def describe_binary_scoreboard(run_command_fn, version_record_fn, path: Path) -> dict:
+    resolved = path.resolve()
+    size_bytes = resolved.stat().st_size
+    version = version_record_fn([str(resolved), "--version"])
+    file_result = run_command_fn(["file", str(resolved)])
+    file_output = file_result.get("stdout", "").strip()
+    return {
+        "requested_path": str(path),
+        "resolved_path": str(resolved),
+        "size_bytes": size_bytes,
+        "sha256": sha256_file(resolved),
+        "file_output": file_output,
+        "file_exit_code": file_result.get("exit_code"),
+        "stripped_state": parse_stripped_state(file_output),
+        "version_output": (version.get("first_line") or "").strip(),
+        "version_exit_code": version.get("exit_code"),
+        "version_stdout": version.get("full_output"),
+        "version_stderr": version.get("stderr"),
+        "version_command": version.get("command"),
+    }
+
+
+def describe_binary_shell_cpu(
+    run_command_fn, version_record_fn, path: Path
+) -> dict:
+    resolved = path.resolve()
+    size_bytes = resolved.stat().st_size
+    version = version_record_fn([str(resolved), "--version"])
+    file_result = run_command_fn(["file", str(resolved)])
+    file_output = file_result.get("stdout", "").strip()
+    return {
+        "requested_path": str(path),
+        "resolved_path": str(resolved),
+        "size_bytes": size_bytes,
+        "sha256": sha256_file(resolved),
+        "file_output": file_output,
+        "file_exit_code": file_result.get("exit_code"),
+        "stripped_state": parse_stripped_state(file_output),
+        "version_output": (version.get("first_line") or "").strip(),
+        "version_exit_code": version.get("exit_code"),
+        "version_stdout": version.get("full_output"),
+        "version_stderr": version.get("stderr"),
+    }
+
+
+def describe_binary_tool_overhead(
+    run_command_fn, version_record_fn, path: Path, version_command: str
+) -> dict:
+    resolved = path.resolve()
+    size_bytes = resolved.stat().st_size
+    version = version_record_fn([str(resolved), "--version"])
+    file_result = run_command_fn(["file", str(resolved)])
+    file_output = file_result.get("stdout", "").strip()
+    return {
+        "requested_path": str(path),
+        "resolved_path": str(resolved),
+        "size_bytes": size_bytes,
+        "sha256": sha256_file(resolved),
+        "file_output": file_output,
+        "file_exit_code": file_result.get("exit_code"),
+        "stripped_state": parse_stripped_state(file_output),
+        "version_output": (version.get("first_line") or "").strip(),
+        "version_exit_code": version.get("exit_code"),
+        "version_stdout": version.get("full_output"),
+        "version_stderr": version.get("stderr"),
+        "version_command": version_command,
+    }
+
+
+def describe_binary_adopted_build(
+    path: Path, version_label: str, module
+) -> dict:
+    record = module.describe_binary(path, version_label)
+    record["stripped_state"] = module.parse_stripped_state(
+        record.get("file_output", "")
+    )
+    return record
+
+
+def describe_binary_build_variants(
+    path: Path, version_label: str, module
+) -> dict:
+    record = module.describe_binary(path, version_label)
+    record["stripped_state"] = parse_stripped_state(record.get("file_output", ""))
+    return record
+
+
+def collect_locale_record_accuracy(
+    run_command_fn,
+    original_environment: dict[str, str],
+    effective_environment: dict[str, str],
+) -> dict:
+    original_locale = run_command_fn(["locale"], timeout=15.0)
+    effective_locale = run_command_fn(
+        ["locale"], timeout=15.0, environment=effective_environment
+    )
+    return {
+        "policy": (
+            "Remove LC_ALL when present, set LC_NUMERIC=C, and keep LANG and "
+            "other locale variables inherited. LC_ALL=C is not set."
+        ),
+        "original": locale_snapshot(original_environment),
+        "effective": locale_snapshot(effective_environment),
+        "locale_command_original": {
+            "exit_code": original_locale.get("exit_code"),
+            "stdout": original_locale.get("stdout", ""),
+            "stderr": original_locale.get("stderr", ""),
+        },
+        "locale_command_effective": {
+            "exit_code": effective_locale.get("exit_code"),
+            "stdout": effective_locale.get("stdout", ""),
+            "stderr": effective_locale.get("stderr", ""),
+        },
+    }
+
+
+def collect_locale_record_scoreboard(
+    run_command_fn,
+    original_environment: dict[str, str],
+    effective_environment: dict[str, str],
+) -> dict:
+    original_locale = run_command_fn(
+        ["locale"], environment=original_environment
+    )
+    effective_locale = run_command_fn(
+        ["locale"], environment=effective_environment
+    )
+    return {
+        "policy": (
+            "Remove LC_ALL when present, set LC_NUMERIC=C, and keep LANG and "
+            "other locale variables inherited. LC_ALL=C is not set."
+        ),
+        "original": locale_snapshot(original_environment),
+        "effective": locale_snapshot(effective_environment),
+        "original_path": original_environment.get("PATH"),
+        "effective_path": effective_environment.get("PATH"),
+        "locale_command_original": {
+            "exit_code": original_locale.get("exit_code"),
+            "stdout": original_locale.get("stdout", "").rstrip("\n"),
+            "stderr": original_locale.get("stderr", "").rstrip("\n"),
+        },
+        "locale_command_effective": {
+            "exit_code": effective_locale.get("exit_code"),
+            "stdout": effective_locale.get("stdout", "").rstrip("\n"),
+            "stderr": effective_locale.get("stderr", "").rstrip("\n"),
+        },
+        "rationale": (
+            "perf stat -j emits decimal values according to LC_NUMERIC, so "
+            "LC_NUMERIC=C produces dot-decimal JSON. Setting LC_ALL=C would "
+            "also move child shells into the C locale and change child shell "
+            "CPU; LC_NUMERIC=C alone fixes perf decimal parsing while "
+            "preserving inherited-locale child shell CPU."
+        ),
+    }
+
+
+def collect_locale_record_shell_cpu(
+    run_command_fn,
+    original_environment: dict[str, str],
+    effective_environment: dict[str, str],
+) -> dict:
+    original_locale = run_command_fn(
+        ["locale"], environment=original_environment
+    )
+    effective_locale = run_command_fn(
+        ["locale"], environment=effective_environment
+    )
+    return {
+        "policy": (
+            "Remove LC_ALL when present, set LC_NUMERIC=C, and keep LANG and "
+            "other locale variables inherited. LC_ALL=C is not set."
+        ),
+        "original": locale_snapshot(original_environment),
+        "effective": locale_snapshot(effective_environment),
+        "original_path": original_environment.get("PATH"),
+        "effective_path": effective_environment.get("PATH"),
+        "locale_command_original": {
+            "exit_code": original_locale.get("exit_code"),
+            "stdout": original_locale.get("stdout", "").rstrip("\n"),
+            "stderr": original_locale.get("stderr", "").rstrip("\n"),
+        },
+        "locale_command_effective": {
+            "exit_code": effective_locale.get("exit_code"),
+            "stdout": effective_locale.get("stdout", "").rstrip("\n"),
+            "stderr": effective_locale.get("stderr", "").rstrip("\n"),
+        },
+        "rationale": (
+            "perf stat -j emits decimal values according to LC_NUMERIC, so "
+            "LC_NUMERIC=C produces dot-decimal JSON. Setting LC_ALL=C would "
+            "also move child shells into the faster C locale and change child "
+            "shell CPU (about 25 ms versus about 34 ms for 70 /bin/sh spawns "
+            "in the pre-charter audit), breaking comparability with the "
+            "existing tool-overhead protocol. LC_NUMERIC=C alone fixes perf "
+            "decimal parsing while preserving inherited-locale child shell "
+            "CPU."
+        ),
+    }
+
+
+def collect_candidate_provenance_scoreboard(
+    args, candidate: dict
+) -> dict:
+    return {
+        "candidate_path": candidate.get("resolved_path"),
+        "candidate_version": candidate.get("version_output"),
+        "expected_version": args.expected_candidate_version,
+        "version_matches_expected": (
+            candidate.get("version_output") == args.expected_candidate_version
+        ),
+        "expected_size_bytes": args.expected_candidate_size,
+        "expected_sha256": args.expected_candidate_sha256,
+        "size_matches_expected": (
+            candidate.get("size_bytes") == args.expected_candidate_size
+        ),
+        "sha256_matches_expected": (
+            candidate.get("sha256") == args.expected_candidate_sha256
+        ),
+    }
+
+
+def collect_candidate_provenance_shell_cpu(
+    args, candidate: dict
+) -> dict:
+    return {
+        "candidate_path": candidate.get("resolved_path"),
+        "candidate_version": candidate.get("version_output"),
+        "expected_size_bytes": args.expected_candidate_size,
+        "expected_sha256": args.expected_candidate_sha256,
+        "size_matches_expected": (
+            candidate.get("size_bytes") == args.expected_candidate_size
+        ),
+        "sha256_matches_expected": (
+            candidate.get("sha256") == args.expected_candidate_sha256
+        ),
+    }
