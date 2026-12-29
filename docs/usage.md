@@ -563,13 +563,14 @@ in [output](output.md#export).
 files produced by hyperfine 2.0.0 or hyperfart schema version 2, computes
 summary statistics and two-sided Welch t-tests against the first command in each
 file, and prints a deterministic terminal summary. It can also print
-deterministic ASCII terminal histograms, progression charts, and
-box-and-whisker charts, and write a self-contained SVG histogram, progression,
-or whisker chart. It uses only the Fortran runtime and libc; it does not invoke
-Python, gnuplot, shells, or other external commands.
+deterministic ASCII terminal histograms, progression charts, box-and-whisker
+charts, and cross-file comparison charts, and write a self-contained SVG
+histogram, progression, whisker, or comparison chart. It uses only the Fortran
+runtime and libc; it does not invoke Python, gnuplot, shells, or other external
+commands.
 
 ```text
-hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--moving-average-width N] [--no-moving-average] [--whisker] [--svg FILE] [--help] [--version] FILE...
+hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--moving-average-width N] [--no-moving-average] [--whisker] [--comparison] [--svg FILE] [--help] [--version] FILE...
 ```
 
 - `--metric NAME`, `--metric=NAME`: select `NAME` from every measurement in
@@ -586,6 +587,13 @@ hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--movin
   command after that command's summary fields and after its histogram and
   progression charts when those are also set. Works with one or more input
   files. Repeating the option exits 2.
+- `--comparison`: print one deterministic ASCII-only comparison section after
+  all per-file sections, comparing each command's selected metric mean across
+  the input files in argument order. Works with one or more input files.
+  Repeating the option exits 2. Every input file must resolve to the same
+  selected metric name and must contain the same number of commands with
+  identical command strings in the same order; a mismatch exits 1 with an
+  `Error:` diagnostic, empty stdout, and no SVG file written.
 - `--moving-average-width N`, `--moving-average-width=N`: moving-average window
   width, an integer from 1 to 10000 inclusive. Duplicate, empty, non-integer, or
   out-of-range values exit 2. Requires `--progression`; using it without
@@ -599,18 +607,24 @@ hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--movin
 - `--bins N`, `--bins=N`: histogram bin count, an integer from 1 to 100
   inclusive, default 10. Duplicate, empty, non-integer, or out-of-range values
   exit 2. `--bins` requires `--histogram` or a histogram `--svg` output
-  (`--svg` without `--progression` and without `--whisker`); it exits 2 with
-  progression-only, whisker-only, progression SVG, or whisker SVG output.
+  (`--svg` without `--progression`, without `--whisker`, and without
+  `--comparison`); it exits 2 with progression-only, whisker-only,
+  comparison-only, progression SVG, whisker SVG, or comparison SVG output.
 - `--svg FILE`, `--svg=FILE`: write a deterministic self-contained SVG chart to
-  `FILE`. With `--progression`, the file is a progression chart; with
-  `--whisker`, the file is a whisker chart; with neither, with or without
-  `--histogram`, the file is the existing histogram chart. Combining `--svg`
-  with two or more of `--histogram`, `--progression`, and `--whisker` exits 2.
-  Requires exactly one input file; zero or multiple input files exit 2. The
-  terminal summary is still printed on stdout, and with `--progression` the
-  terminal progression chart or with `--whisker` the terminal whisker chart is
-  also printed. `FILE` is written only after every input file validates and
-  analysis completes; if `FILE` cannot be opened, written, or closed, the
+  `FILE`. With `--comparison`, the file is a comparison chart; with
+  `--progression`, the file is a progression chart; with `--whisker`, the file
+  is a whisker chart; with none of `--comparison`, `--progression`, and
+  `--whisker`, with or without `--histogram`, the file is the existing
+  histogram chart. Combining `--svg` with two or more of `--histogram`,
+  `--progression`, `--whisker`, and `--comparison` exits 2. Histogram,
+  progression, and whisker SVG output requires exactly one input file; zero or
+  multiple input files exit 2. Comparison SVG output accepts one or more input
+  files; zero input files exit 2. The terminal summary is still printed on
+  stdout; with `--comparison`, the terminal comparison section is also printed;
+  with `--progression` the terminal progression chart or with `--whisker` the
+  terminal whisker chart is also printed. `FILE` is written only after every
+  input file validates, comparison validation completes when requested, and
+  analysis finishes; if `FILE` cannot be opened, written, or closed, the
   program exits 1 with an `Error:` diagnostic and prints no stdout summary.
   `--svg -` and `--svg=-` exit 2 with an `error:` diagnostic and usage on
   stderr, print no stdout, and create no file named `-`. Redirecting SVG output
@@ -623,16 +637,20 @@ hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--movin
 
 Option interactions: without `--svg`, each command prints summary fields first,
 then its histogram when `--histogram` is set, then its progression chart when
-`--progression` is set, then its whisker chart when `--whisker` is set. With
-`--svg`, the chart type is histogram when none or only `--histogram` is set,
-progression when only `--progression` is set, and whisker when only `--whisker`
-is set; two or more of `--histogram`, `--progression`, and `--whisker` with
-`--svg` exit 2. With `--progression --svg FILE` or `--whisker --svg FILE`, the
-terminal summary and that terminal chart are still printed.
-`--moving-average-width` and `--no-moving-average` require `--progression`;
-`--no-moving-average` suppresses the curve even when `--moving-average-width`
-is also given. `--bins` is accepted with `--histogram`, or with `--svg` when
-neither `--progression` nor `--whisker` is set.
+`--progression` is set, then its whisker chart when `--whisker` is set; after
+all per-file sections, `--comparison` prints one blank line and the comparison
+section. With `--svg`, the chart type is histogram when no selector is set,
+progression when only `--progression` is set, whisker when only `--whisker` is
+set, and comparison when only `--comparison` is set; two or more of
+`--histogram`, `--progression`, `--whisker`, and `--comparison` with `--svg`
+exit 2. With `--comparison --svg FILE`, the per-file terminal summaries and the
+terminal comparison section are still printed. With `--progression --svg FILE`
+or `--whisker --svg FILE`, the terminal summary and that terminal chart are
+still printed. `--moving-average-width` and `--no-moving-average` require
+`--progression`; `--no-moving-average` suppresses the curve even when
+`--moving-average-width` is also given. `--bins` is accepted with `--histogram`,
+or with `--svg` when none of `--progression`, `--whisker`, and `--comparison`
+is set.
 
 ### Supported JSON scope
 
@@ -878,35 +896,138 @@ links, external images, CSS imports, embedded or referenced fonts,
 runtime-generated IDs, timestamps, or random values, and ends with a newline.
 Identical input and options produce byte-identical SVG bytes.
 
+### Comparison data validation
+
+`--comparison` requires all input files to resolve to the same selected metric
+name: the explicit `--metric` value when given, or identical `primary_metric`
+values across files when `--metric` is absent. A metric mismatch exits 1 with
+an `Error:` diagnostic on stderr, empty stdout, and no SVG file written. Every
+input file must also contain the same number of commands and identical command
+strings in the same order; a count, order, or command-text mismatch exits 1
+with an `Error:` diagnostic on stderr, empty stdout, and no SVG file written.
+The comparison value for command `c` and file `f` is the mean of command `c`'s
+selected metric values in file `f`, matching that command's summary `Mean`.
+Existing file, JSON, schema, metric, and value errors keep exit status 1. All
+validation completes before any SVG file is written and before any stdout
+output.
+
+### Terminal comparison output
+
+`--comparison` prints one blank line after the last per-file section, then a
+deterministic comparison section. For two input files `c1.json` and `c2.json`
+with commands `echo one` and `echo two` and means 2 and 20 in `c1.json` and 4
+and 40 in `c2.json`, the section is exactly:
+
+```text
+Comparison (metric: time_wall_clock):
+  Command 1: echo one
+    c1.json  2.0000000000000000E+000 |##......................................
+    c2.json  4.0000000000000000E+000 |####....................................
+  Command 2: echo two
+    c1.json  2.0000000000000000E+001 |####################....................
+    c2.json  4.0000000000000000E+001 |########################################
+```
+
+The header names the shared metric. For each command in file order, a line
+names the command index and command text, then one row per input file in
+argument order prints the input path as given, the command's mean in ASCII
+scientific notation identical to summary `Mean`, and a 40-column bar field.
+The global maximum is the largest mean across all commands and files. If the
+global maximum is greater than zero, a positive mean has bar width
+`min(40, max(1, floor(mean / global_max * 40)))`; a mean at or below zero has
+width 0; if the global maximum is at or below zero, every bar has width 0. The
+bar field is `width` `#` characters padded with `.` to 40 columns. Bar markers,
+numbers, and labels are ASCII, and output is deterministic across repeated
+runs, locale, host, and terminal width. The command text and path are printed
+verbatim, so rows with long paths or raw non-ASCII command or path bytes are
+not capped at 80 columns.
+
+### SVG comparison output
+
+`--comparison --svg FILE` writes one self-contained SVG document for one or
+more input files. The document contains an XML declaration, `<svg>` with
+`xmlns`, explicit `width`, `height`, and `viewBox`, a `<title>` naming the
+metric, a background rectangle, and one stacked `<g>` panel per command in file
+order. Each panel contains the command text, the metric label, a subtitle
+`files=N metric=<metric>`, one text line `f: <path>` per input file in argument
+order, an axis baseline `<line>`, one `<rect>` bar per input file in argument
+order, and one text label `f: <mean>` per bar with the 1-based file index and
+the mean in ASCII scientific notation. The title is
+`hyperfart-plot comparison: <metric>`.
+
+All panels share one vertical value scale computed from all command means across
+all files. For global minimum mean `gmin` and global maximum mean `gmax`, define
+`low = min(0, gmin)`, `high = max(0, gmax)`, and `span = high - low`. A value
+`v` maps to `offset = clamp(floor((v - low) / span * 100), 0, 100)` and
+`y = baseline - offset` when `span > 0`; when `span <= 0`, every mapped value is
+`y = baseline`. Each bar spans from `y(0)` to `y(mean)`, with rectangle `y`
+`min(y(0), y(mean))` and height `abs(y(mean) - y(0))`.
+
+The SVG width is 800, the left and right margins are 40 (plot area x 40 to
+760, width 720), and the first panel top is 50. For `N` input files, file map
+lines have y `top + 78 + (f - 1) * 14`, the axis baseline is
+`top + 78 + N * 14 + 100`, plot height is 100, footer is 24, and panel height is
+`78 + N * 14 + 100 + 24 = 202 + 14 * N`. The document height is
+`50 + C * panel_height + 20` for `C` commands. Bar x-slot geometry uses integer
+arithmetic: `slot_width = max(1, 720 / max(1, N))`,
+`bar_width = max(1, (slot_width * 3) / 4)`, and
+`bar_x = 40 + (f - 1) * slot_width + (slot_width - bar_width) / 2`, clamped to
+`[40, 760 - bar_width]`. Panel header text is at `top + 24` (command),
+`top + 44` (metric label), and `top + 60` (subtitle); bar labels are at
+`baseline + 14`.
+
+For the two-file, two-command fixture above, the SVG height is 530, panel
+baselines are 256 and 486, bar x positions are 85 and 445 with width 270, and
+the bars are `(x=85, y=251, height=5)`, `(x=445, y=246, height=10)`,
+`(x=85, y=436, height=50)`, and `(x=445, y=386, height=100)`. A per-command
+scale for the first command would place its first bar at `y=206, height=50`,
+which the shared scale does not do. For means `-3` and `0` with `N=2`, each
+panel baseline is 256, `low=-3`, `high=0`, `span=3`, `y(0)=156`; the negative
+bar is `(x=85, y=156, height=100)` and the zero bar is
+`(x=445, y=156, height=0)`. When all means are zero, `span=0` maps every bar to
+`y=256, height=0`.
+
+Palette and stroke values are fixed constants (`#ffffff` background, `#4c72b0`
+bars, `#333333` axes, `#000000` text). Command, metric, and path text use the
+same XML escaper as the other SVG charts, including U+FFFD replacement of
+disallowed C0 control bytes. The document contains no `<script>`, external
+links, external images, CSS imports, embedded or referenced fonts,
+runtime-generated IDs, timestamps, or random values, and ends with a newline.
+Identical input and options produce byte-identical SVG bytes.
+
 ### XML escaping and control characters
 
-SVG text in histogram, progression, and whisker output escapes `&`, `<`, `>`,
-`"`, and `'` as `&amp;`, `&lt;`, `&gt;`, `&quot;`, and `&apos;`. ASCII control
-bytes `0x00`-`0x08`, `0x0B`, `0x0C`, and `0x0E`-`0x1F` are replaced with U+FFFD
-encoded as UTF-8 bytes `EF BF BD`; tab (`0x09`), line feed (`0x0A`), and
-carriage return (`0x0D`) are preserved. This filtering applies to every SVG text
-field that uses the escaper, including histogram, progression, and whisker
-command, metric, and subtitle text. Raw non-ASCII bytes are preserved without
-UTF-8 validation; that remains a known limit.
+SVG text in histogram, progression, whisker, and comparison output escapes `&`,
+`<`, `>`, `"`, and `'` as `&amp;`, `&lt;`, `&gt;`, `&quot;`, and `&apos;`.
+ASCII control bytes `0x00`-`0x08`, `0x0B`, `0x0C`, and `0x0E`-`0x1F` are
+replaced with U+FFFD encoded as UTF-8 bytes `EF BF BD`; tab (`0x09`), line feed
+(`0x0A`), and carriage return (`0x0D`) are preserved. This filtering applies to
+every SVG text field that uses the escaper, including histogram, progression,
+whisker, and comparison command, metric, path, and subtitle text. Raw non-ASCII
+bytes are preserved without UTF-8 validation; that remains a known limit.
 
 ### Exit status and deferred work
 
 Exit status is 0 on success; 1 on file read errors, malformed JSON, unsupported
-schema, missing metrics, non-numeric values, other document errors, or SVG file
-open, write, or close errors; and 2 on missing input files, unknown, duplicate,
-or incomplete options, invalid `--bins` values, invalid `--moving-average-width`
-values, `--moving-average-width` or `--no-moving-average` without
-`--progression`, `--bins` without an allowed histogram chart, combining `--svg`
-with two or more of `--histogram`, `--progression`, and `--whisker`, `--svg -`
-or `--svg=-`, or `--svg` with zero or multiple input files. Exit status 1 prints
-an `Error:` diagnostic on stderr and no stdout output; exit status 2 prints a
-lowercase `error:` diagnostic and usage on stderr. Processing validates all
-input files and writes any requested SVG file before printing, so a later file
-error or an SVG write error produces no partial summary.
+schema, missing metrics, non-numeric values, other document errors, comparison
+metric or command-list mismatches, or SVG file open, write, or close errors; and
+2 on missing input files, unknown, duplicate, or incomplete options, invalid
+`--bins` values, invalid `--moving-average-width` values,
+`--moving-average-width` or `--no-moving-average` without `--progression`,
+`--bins` without an allowed histogram chart, combining `--svg` with two or more
+of `--histogram`, `--progression`, `--whisker`, and `--comparison`, `--svg -`
+or `--svg=-`, or `--svg` with zero or multiple input files for histogram,
+progression, or whisker output, or zero input files for comparison SVG output.
+Exit status 1 prints an `Error:` diagnostic on stderr and no stdout output;
+exit status 2 prints a lowercase `error:` diagnostic and usage on stderr.
+Processing validates all input files, comparison constraints when requested,
+and writes any requested SVG file before printing, so a later file error, a
+comparison mismatch, or an SVG write error produces no partial summary.
 
-Terminal histograms, terminal progression charts, terminal whisker charts, the
-self-contained SVG histogram, the self-contained SVG progression chart, and the
-self-contained SVG whisker chart are implemented in this slice. Parametrized
-and benchmark-comparison plots, HTML output, any gnuplot-over-CSV fallback
-decision, and F7 Unicode width parity remain follow-up work; no gnuplot fallback
-is introduced here.
+Terminal histograms, terminal progression charts, terminal whisker charts,
+terminal comparison charts, the self-contained SVG histogram, the
+self-contained SVG progression chart, the self-contained SVG whisker chart, and
+the self-contained SVG comparison chart are implemented in this slice.
+Parametrized plots, HTML output, any gnuplot-over-CSV fallback decision, and F7
+Unicode width parity remain follow-up work; no gnuplot fallback is introduced
+here.

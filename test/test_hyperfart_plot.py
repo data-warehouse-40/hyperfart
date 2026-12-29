@@ -40,6 +40,9 @@ WHISK_ENDS_RE = re.compile(
 WHISK_IQR_RE = re.compile(r"^    iqr=(\S+)$")
 WHISK_FLIERS_RE = re.compile(r"^    fliers=(\d+)(.*)$")
 WHISK_PLOT_RE = re.compile(r"^    plot \[([.=<>|x-]{32})\]$")
+COMPARISON_HEADER_RE = re.compile(r"^Comparison \(metric: (.*)\):$")
+COMPARISON_COMMAND_RE = re.compile(r"^  Command (\d+): (.*)$")
+COMPARISON_ROW_RE = re.compile(r"^    (.*)  (\S+) \|([#.]{40})$")
 T_CRITICAL_95_DF1 = 12.7062
 OUTLIER_THRESHOLD = 1.4826 * 10.0
 
@@ -1011,6 +1014,215 @@ def parse_int(fields: dict, key: str) -> int:
     return int(value)
 
 
+def comparison_bar_image(mean: float, global_max: float) -> str:
+    if not global_max > 0.0 or not mean > 0.0:
+        width = 0
+    else:
+        width = min(40, max(1, math.floor(mean / global_max * 40)))
+    return "#" * width + "." * (40 - width)
+
+
+def split_comparison_output(text: str) -> tuple[str, str, dict]:
+    marker = "\nComparison (metric: "
+    assert marker in text, text
+    file_part, comp_part = text.split(marker, 1)
+    comp_text = "Comparison (metric: " + comp_part
+    assert all(ord(char) < 128 for char in comp_text), comp_text
+    lines = comp_text.splitlines()
+    header = COMPARISON_HEADER_RE.match(lines[0])
+    assert header is not None, lines[0]
+    section = {"metric": header.group(1), "commands": []}
+    current = None
+    for line in lines[1:]:
+        command_match = COMPARISON_COMMAND_RE.match(line)
+        if command_match is not None:
+            current = {
+                "index": int(command_match.group(1)),
+                "command": command_match.group(2),
+                "rows": [],
+            }
+            section["commands"].append(current)
+            continue
+        row_match = COMPARISON_ROW_RE.match(line)
+        assert row_match is not None, line
+        assert current is not None, line
+        assert re.fullmatch(
+            r"-?[0-9]\.[0-9]+E[+-][0-9]{3}", row_match.group(2)
+        ), row_match.group(2)
+        current["rows"].append(
+            {
+                "path": row_match.group(1),
+                "mean": row_match.group(2),
+                "bar": row_match.group(3),
+            }
+        )
+    return file_part, comp_text, section
+
+
+def check_comparison_section(
+    section: dict,
+    metric: str,
+    commands: list[str],
+    paths: list[str],
+    means: list[list[float]],
+    label: str,
+) -> None:
+    assert section["metric"] == metric, (label, section["metric"], metric)
+    assert len(section["commands"]) == len(commands), label
+    all_means = [value for row in means for value in row]
+    global_max = max(all_means)
+    for index, command_text in enumerate(commands):
+        command = section["commands"][index]
+        assert command["index"] == index + 1, label
+        assert command["command"] == command_text, (label, command)
+        assert len(command["rows"]) == len(paths), label
+        for file_index, path in enumerate(paths):
+            row = command["rows"][file_index]
+            assert row["path"] == path, (label, row["path"], path)
+            assert_close(
+                float(row["mean"]),
+                means[index][file_index],
+                "%s mean %d %d" % (label, index + 1, file_index + 1),
+            )
+            expected_bar = comparison_bar_image(
+                means[index][file_index], global_max
+            )
+            assert row["bar"] == expected_bar, (
+                label,
+                row["bar"],
+                expected_bar,
+            )
+
+
+def check_comparison_svg_file(
+    svg_path: Path,
+    metric: str,
+    commands: list[str],
+    paths: list[str],
+    means: list[list[float]],
+    label: str,
+) -> str:
+    data = svg_path.read_bytes()
+    assert data.endswith(b"\n"), label
+    text = data.decode("utf-8")
+    assert text.startswith('<?xml version="1.0" encoding="UTF-8"?>'), label
+    assert text.count("http") == 1, label
+    for forbidden in (
+        "<script",
+        "xlink",
+        "<image",
+        "@import",
+        "url(",
+        "font-family",
+        "<foreignObject",
+    ):
+        assert forbidden not in text, (label, forbidden)
+    root = ET.fromstring(text)
+    namespace = "{http://www.w3.org/2000/svg}"
+    ncommands = len(commands)
+    nfiles = len(paths)
+    panel_height = 78 + nfiles * 14 + 100 + 24
+    total_height = 50 + ncommands * panel_height + 20
+    assert root.tag == namespace + "svg", root.tag
+    assert root.attrib["width"] == "800", root.attrib
+    assert root.attrib["height"] == str(total_height), root.attrib
+    assert root.attrib["viewBox"] == "0 0 800 %d" % total_height, (
+        root.attrib
+    )
+    titles = root.findall(namespace + "title")
+    assert len(titles) == 1 and metric in (titles[0].text or ""), label
+    groups = root.findall(namespace + "g")
+    assert len(groups) == ncommands, (label, len(groups))
+    background = root.find(namespace + "rect")
+    assert background is not None, label
+    assert background.attrib["fill"] == "#ffffff", background.attrib
+    lines = root.findall(".//" + namespace + "line")
+    assert len(lines) == ncommands, (label, len(lines))
+    slots = [value for row in means for value in row]
+    low = min(0.0, min(slots))
+    high = max(0.0, max(slots))
+    span = high - low
+
+    def mapped_y(value: float, baseline: int) -> int:
+        if not span > 0.0:
+            return baseline
+        offset = max(0, min(100, math.floor((value - low) / span * 100)))
+        return baseline - offset
+
+    def bar_geometry(file_index: int) -> tuple[int, int]:
+        slot_width = max(1, 720 // max(1, nfiles))
+        bar_width = max(1, (slot_width * 3) // 4)
+        x = 40 + file_index * slot_width + (slot_width - bar_width) // 2
+        if x + bar_width > 760:
+            x = 760 - bar_width
+        if x < 40:
+            x = 40
+        return x, bar_width
+
+    for command_index, command_text in enumerate(commands):
+        top = 50 + command_index * panel_height
+        baseline = top + 78 + nfiles * 14 + 100
+        panel = groups[command_index]
+        panel_texts = [
+            element.text or ""
+            for element in panel.iter(namespace + "text")
+        ]
+        assert "Command %d: %s" % (command_index + 1, command_text) in (
+            panel_texts
+        ), (label, panel_texts)
+        assert "Metric: %s" % metric in panel_texts, (label, panel_texts)
+        assert "files=%d metric=%s" % (nfiles, metric) in panel_texts, (
+            label,
+            panel_texts,
+        )
+        for file_index, path in enumerate(paths):
+            assert "%d: %s" % (file_index + 1, path) in panel_texts, (
+                label,
+                panel_texts,
+            )
+        bar_rects = [
+            rect
+            for rect in panel.findall(namespace + "rect")
+            if rect.attrib.get("fill") == "#4c72b0"
+        ]
+        assert len(bar_rects) == nfiles, (label, len(bar_rects))
+        for file_index in range(nfiles):
+            value = means[command_index][file_index]
+            expected_y = min(
+                mapped_y(0.0, baseline),
+                mapped_y(value, baseline),
+            )
+            expected_height = abs(
+                mapped_y(value, baseline) - mapped_y(0.0, baseline)
+            )
+            x, width = bar_geometry(file_index)
+            rect = bar_rects[file_index]
+            assert rect.attrib["x"] == str(x), (label, rect.attrib)
+            assert rect.attrib["width"] == str(width), (label, rect.attrib)
+            assert rect.attrib["y"] == str(expected_y), (label, rect.attrib)
+            assert rect.attrib["height"] == str(expected_height), (
+                label,
+                rect.attrib,
+            )
+            expected_label = "%d: %s" % (
+                file_index + 1,
+                _format_comparison_float(value),
+            )
+            assert expected_label in panel_texts, (
+                label,
+                expected_label,
+                panel_texts,
+            )
+    return text
+
+
+def _format_comparison_float(value: float) -> str:
+    text = "% .16E" % value
+    mantissa, exponent = text.strip().split("E")
+    sign = "+" if int(exponent) >= 0 else "-"
+    return "%sE%s%03d" % (mantissa, sign, abs(int(exponent)))
+
+
 def assert_close(actual: float, expected: float, label: str) -> None:
     tolerance = max(1.0e-12, 1.0e-9 * abs(expected))
     assert abs(actual - expected) <= tolerance, (
@@ -1212,7 +1424,7 @@ def main() -> int:
         assert (
             "Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] "
             "[--progression] [--moving-average-width N] [--no-moving-average] "
-            "[--whisker] [--svg FILE] [--help] [--version] FILE..."
+            "[--whisker] [--comparison] [--svg FILE] [--help] [--version] FILE..."
         ) in help_run.stdout
         for option in (
             "--metric",
@@ -1222,6 +1434,7 @@ def main() -> int:
             "--moving-average-width",
             "--no-moving-average",
             "--whisker",
+            "--comparison",
             "--svg",
         ):
             assert option in help_run.stdout, option
@@ -2118,6 +2331,545 @@ def main() -> int:
             assert failed.stdout == "", (label, failed.stdout)
             assert marker in failed.stderr, (label, failed.stderr)
         print("ok: file, JSON, schema, metric, and value errors exit 1")
+
+        comparison_commands = ["echo one", "echo two"]
+        comp1_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": comparison_commands[0],
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in (1.0, 2.0, 3.0)
+                    ],
+                },
+                {
+                    "command": comparison_commands[1],
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in (10.0, 20.0, 30.0)
+                    ],
+                },
+            ],
+        }
+        comp2_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": comparison_commands[0],
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in (2.0, 4.0, 6.0)
+                    ],
+                },
+                {
+                    "command": comparison_commands[1],
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in (20.0, 40.0, 60.0)
+                    ],
+                },
+            ],
+        }
+        (root / "c1.json").write_text(json.dumps(comp1_doc), encoding="utf-8")
+        (root / "c2.json").write_text(json.dumps(comp2_doc), encoding="utf-8")
+        comparison_means = [[2.0, 4.0], [20.0, 40.0]]
+
+        expected_comparison = (
+            "Comparison (metric: time_wall_clock):\n"
+            "  Command 1: echo one\n"
+            "    c1.json  2.0000000000000000E+000 |##......................................\n"
+            "    c2.json  4.0000000000000000E+000 |####....................................\n"
+            "  Command 2: echo two\n"
+            "    c1.json  2.0000000000000000E+001 |####################....................\n"
+            "    c2.json  4.0000000000000000E+001 |########################################\n"
+        )
+        comparison_run = run_plot(
+            binary, ["--comparison", "c1.json", "c2.json"], cwd=root
+        )
+        assert comparison_run.returncode == 0, comparison_run.stderr
+        assert comparison_run.stderr == "", comparison_run.stderr
+        file_part, comp_text, comp_section = split_comparison_output(
+            comparison_run.stdout
+        )
+        assert comp_text == expected_comparison, comp_text
+        check_comparison_section(
+            comp_section,
+            "time_wall_clock",
+            comparison_commands,
+            ["c1.json", "c2.json"],
+            comparison_means,
+            "two-file comparison",
+        )
+        assert comparison_run.stdout.count("\n\nComparison (metric: ") == 1
+        file_sections = parse_output(file_part)
+        assert len(file_sections) == 2, len(file_sections)
+        assert file_sections[0]["file"] == "c1.json"
+        assert file_sections[1]["file"] == "c2.json"
+        comparison_repeat = run_plot(
+            binary, ["--comparison", "c1.json", "c2.json"], cwd=root
+        )
+        assert comparison_repeat.returncode == 0, comparison_repeat.stderr
+        assert comparison_repeat.stdout == comparison_run.stdout
+
+        one_file_comparison = run_plot(
+            binary, ["--comparison", "c1.json"], cwd=root
+        )
+        assert one_file_comparison.returncode == 0, one_file_comparison.stderr
+        _, _, one_section = split_comparison_output(one_file_comparison.stdout)
+        check_comparison_section(
+            one_section,
+            "time_wall_clock",
+            comparison_commands,
+            ["c1.json"],
+            [[2.0], [20.0]],
+            "one-file comparison",
+        )
+
+        combined_comparison = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--progression",
+                "--whisker",
+                "--comparison",
+                "c1.json",
+                "c2.json",
+            ],
+            cwd=root,
+        )
+        assert combined_comparison.returncode == 0, combined_comparison.stderr
+        combined_file_part, combined_comp_text, _ = split_comparison_output(
+            combined_comparison.stdout
+        )
+        assert combined_comp_text == expected_comparison
+        combined_sections = parse_output(combined_file_part)
+        assert len(combined_sections) == 2
+        for section in combined_sections:
+            for command in section["commands"]:
+                assert "histogram" in command
+                assert "progression" in command
+                assert "whisker" in command
+        assert combined_comparison.stdout.index(
+            "  Whisker for Command 2 "
+        ) < combined_comparison.stdout.index("\nComparison (metric: ")
+
+        comparison_svg = root / "comparison.svg"
+        comparison_svg_run = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--svg",
+                str(comparison_svg),
+                "c1.json",
+                "c2.json",
+            ],
+            cwd=root,
+        )
+        assert comparison_svg_run.returncode == 0, comparison_svg_run.stderr
+        assert comparison_svg_run.stderr == "", comparison_svg_run.stderr
+        svg_file_part, svg_comp_text, _ = split_comparison_output(
+            comparison_svg_run.stdout
+        )
+        assert svg_comp_text == expected_comparison
+        assert len(parse_output(svg_file_part)) == 2
+        svg_text = check_comparison_svg_file(
+            comparison_svg,
+            "time_wall_clock",
+            comparison_commands,
+            ["c1.json", "c2.json"],
+            comparison_means,
+            "two-file comparison svg",
+        )
+        comparison_svg_repeat = root / "comparison-repeat.svg"
+        comparison_svg_repeat_run = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--svg",
+                str(comparison_svg_repeat),
+                "c1.json",
+                "c2.json",
+            ],
+            cwd=root,
+        )
+        assert comparison_svg_repeat_run.returncode == 0, (
+            comparison_svg_repeat_run.stderr
+        )
+        assert comparison_svg_repeat.read_bytes() == comparison_svg.read_bytes()
+        assert comparison_svg_repeat_run.stdout == comparison_svg_run.stdout
+        svg_root = ET.fromstring(svg_text)
+        ns = "{http://www.w3.org/2000/svg}"
+        groups = svg_root.findall(ns + "g")
+        first_panel_rects = [
+            (rect.attrib["x"], rect.attrib["y"], rect.attrib["height"])
+            for rect in groups[0].findall(ns + "rect")
+        ]
+        second_panel_rects = [
+            (rect.attrib["x"], rect.attrib["y"], rect.attrib["height"])
+            for rect in groups[1].findall(ns + "rect")
+        ]
+        assert first_panel_rects == [
+            ("85", "251", "5"),
+            ("445", "246", "10"),
+        ], first_panel_rects
+        assert second_panel_rects == [
+            ("85", "436", "50"),
+            ("445", "386", "100"),
+        ], second_panel_rects
+        assert first_panel_rects[0][1] != "206"
+
+        one_svg = root / "comparison-one.svg"
+        one_svg_run = run_plot(
+            binary,
+            ["--comparison", "--svg", str(one_svg), "c1.json"],
+            cwd=root,
+        )
+        assert one_svg_run.returncode == 0, one_svg_run.stderr
+        assert len(parse_output(split_comparison_output(one_svg_run.stdout)[0])) == 1
+        check_comparison_svg_file(
+            one_svg,
+            "time_wall_clock",
+            comparison_commands,
+            ["c1.json"],
+            [[2.0], [20.0]],
+            "one-file comparison svg",
+        )
+
+        neg_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "signed",
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in (-5.0, -3.0, -1.0)
+                    ],
+                }
+            ],
+        }
+        zero_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "signed",
+                    "measurements": [
+                        {"time_wall_clock": {"value": 0.0, "unit": "second"}}
+                        for _ in range(3)
+                    ],
+                }
+            ],
+        }
+        (root / "neg1.json").write_text(json.dumps(neg_doc), encoding="utf-8")
+        (root / "zero1.json").write_text(json.dumps(zero_doc), encoding="utf-8")
+        signed_svg = root / "signed.svg"
+        signed_run = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--svg",
+                str(signed_svg),
+                "neg1.json",
+                "zero1.json",
+            ],
+            cwd=root,
+        )
+        assert signed_run.returncode == 0, signed_run.stderr
+        signed_text = check_comparison_svg_file(
+            signed_svg,
+            "time_wall_clock",
+            ["signed"],
+            ["neg1.json", "zero1.json"],
+            [[-3.0, 0.0]],
+            "signed comparison svg",
+        )
+        signed_root = ET.fromstring(signed_text)
+        signed_rects = signed_root.findall(".//" + ns + "rect")
+        signed_bars = [
+            rect for rect in signed_rects if rect.attrib.get("fill") == "#4c72b0"
+        ]
+        assert [
+            (rect.attrib["y"], rect.attrib["height"]) for rect in signed_bars
+        ] == [("156", "100"), ("156", "0")
+        ], [rect.attrib for rect in signed_bars]
+        all_zero_svg = root / "all-zero.svg"
+        all_zero_run = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--svg",
+                str(all_zero_svg),
+                "zero1.json",
+                "zero1.json",
+            ],
+            cwd=root,
+        )
+        assert all_zero_run.returncode == 0, all_zero_run.stderr
+        all_zero_text = check_comparison_svg_file(
+            all_zero_svg,
+            "time_wall_clock",
+            ["signed"],
+            ["zero1.json", "zero1.json"],
+            [[0.0, 0.0]],
+            "zero-span comparison svg",
+        )
+        all_zero_root = ET.fromstring(all_zero_text)
+        all_zero_bars = [
+            rect
+            for rect in all_zero_root.findall(".//" + ns + "rect")
+            if rect.attrib.get("fill") == "#4c72b0"
+        ]
+        assert [
+            (rect.attrib["y"], rect.attrib["height"])
+            for rect in all_zero_bars
+        ] == [("256", "0"), ("256", "0")
+        ], [rect.attrib for rect in all_zero_bars]
+
+        env_comparison = subprocess.run(
+            [
+                "env",
+                "-i",
+                "PATH=/nonexistent",
+                str(binary),
+                "--comparison",
+                "c1.json",
+                "c2.json",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            cwd=root,
+        )
+        assert env_comparison.returncode == 0, env_comparison.stderr
+        assert env_comparison.stdout == comparison_run.stdout
+        assert env_comparison.stderr == "", env_comparison.stderr
+
+        special_metric = "metric&<m>"
+        special_comp_command = "esc & <x> \"q\" 's'\u0001"
+        special_comp_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": special_metric,
+            "results": [
+                {
+                    "command": special_comp_command,
+                    "measurements": [
+                        {special_metric: {"value": 1.0}},
+                        {special_metric: {"value": 2.0}},
+                    ],
+                }
+            ],
+        }
+        special_name = "esc&file.json"
+        (root / special_name).write_text(
+            json.dumps(special_comp_doc), encoding="utf-8"
+        )
+        special_comp_svg = root / "special-comparison.svg"
+        special_comp_run = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--svg",
+                str(special_comp_svg),
+                special_name,
+            ],
+            cwd=root,
+        )
+        assert special_comp_run.returncode == 0, special_comp_run.stderr
+        special_data = special_comp_svg.read_bytes()
+        special_root = assert_xml_without_control_bytes(
+            special_data, "special comparison svg"
+        )
+        special_raw = special_data.decode("utf-8")
+        for escaped in (
+            "&amp;",
+            "&lt;",
+            "&gt;",
+            "&quot;",
+            "&apos;",
+        ):
+            assert escaped in special_raw, escaped
+        assert "esc&amp;file.json" in special_raw
+        special_joined = "\n".join(
+            element.text or ""
+            for element in special_root.iter(ns + "text")
+        )
+        assert "\ufffd" in special_joined
+        assert "metric&<m>" in special_joined
+
+        metric_file = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "memory_peak_resident",
+            "results": [
+                {
+                    "command": comparison_commands[0],
+                    "measurements": [
+                        {
+                            "memory_peak_resident": {"value": 1024.0},
+                            "time_wall_clock": {"value": value, "unit": "second"},
+                        }
+                        for value in (2.0, 4.0, 6.0)
+                    ],
+                },
+                {
+                    "command": comparison_commands[1],
+                    "measurements": [
+                        {
+                            "memory_peak_resident": {"value": 4096.0},
+                            "time_wall_clock": {"value": value, "unit": "second"},
+                        }
+                        for value in (20.0, 40.0, 60.0)
+                    ],
+                },
+            ],
+        }
+        (root / "primary-mem.json").write_text(
+            json.dumps(metric_file), encoding="utf-8"
+        )
+        explicit_metric_run = run_plot(
+            binary,
+            [
+                "--metric",
+                "time_wall_clock",
+                "--comparison",
+                "c1.json",
+                "primary-mem.json",
+            ],
+            cwd=root,
+        )
+        assert explicit_metric_run.returncode == 0, explicit_metric_run.stderr
+        _, _, explicit_section = split_comparison_output(
+            explicit_metric_run.stdout
+        )
+        check_comparison_section(
+            explicit_section,
+            "time_wall_clock",
+            comparison_commands,
+            ["c1.json", "primary-mem.json"],
+            comparison_means,
+            "explicit metric comparison",
+        )
+        explicit_svg = root / "explicit-metric.svg"
+        explicit_svg_run = run_plot(
+            binary,
+            [
+                "--metric=time_wall_clock",
+                "--comparison",
+                "--svg=" + str(explicit_svg),
+                "c1.json",
+                "primary-mem.json",
+            ],
+            cwd=root,
+        )
+        assert explicit_svg_run.returncode == 0, explicit_svg_run.stderr
+        check_comparison_svg_file(
+            explicit_svg,
+            "time_wall_clock",
+            comparison_commands,
+            ["c1.json", "primary-mem.json"],
+            comparison_means,
+            "explicit metric comparison svg",
+        )
+        print("ok: deterministic ASCII comparison terminal output and bar scaling")
+        print("ok: deterministic self-contained SVG comparison and shared scale")
+
+        mismatched_count_doc = dict(comp1_doc)
+        mismatched_count_doc["results"] = comp1_doc["results"][:1]
+        (root / "mismatch-count.json").write_text(
+            json.dumps(mismatched_count_doc), encoding="utf-8"
+        )
+        mismatched_order_doc = dict(comp1_doc)
+        mismatched_order_doc["results"] = list(
+            reversed(comp1_doc["results"])
+        )
+        (root / "mismatch-order.json").write_text(
+            json.dumps(mismatched_order_doc), encoding="utf-8"
+        )
+        mismatched_text_doc = json.loads(json.dumps(comp1_doc))
+        mismatched_text_doc["results"][1]["command"] = "echo two!"
+        (root / "mismatch-text.json").write_text(
+            json.dumps(mismatched_text_doc), encoding="utf-8"
+        )
+
+        for extra_args, label, target_name in (
+            (
+                ["mismatch-count.json"],
+                "comparison command count mismatch",
+                "mismatch-count.svg",
+            ),
+            (
+                ["mismatch-order.json"],
+                "comparison command order mismatch",
+                "mismatch-order.svg",
+            ),
+            (
+                ["mismatch-text.json"],
+                "comparison command text mismatch",
+                "mismatch-text.svg",
+            ),
+            (
+                ["primary-mem.json"],
+                "comparison conflicting primary metrics",
+                "mismatch-metric.svg",
+            ),
+        ):
+            target = root / target_name
+            failed = run_plot(
+                binary,
+                [
+                    "--comparison",
+                    "--svg",
+                    str(target),
+                    "c1.json",
+                    *extra_args,
+                ],
+                cwd=root,
+            )
+            assert failed.returncode == 1, (label, failed.returncode)
+            assert failed.stdout == "", (label, failed.stdout)
+            assert "Error:" in failed.stderr, (label, failed.stderr)
+            assert "command list mismatch" in failed.stderr or (
+                "different metrics" in failed.stderr
+            ), (label, failed.stderr)
+            assert not target.exists(), (label, target_name)
+        plain_fail = run_plot(
+            binary, ["--comparison", "c1.json", "primary-mem.json"], cwd=root
+        )
+        assert plain_fail.returncode == 1, plain_fail.returncode
+        assert plain_fail.stdout == "", plain_fail.stdout
+        assert "Error:" in plain_fail.stderr, plain_fail.stderr
+
+        option_failures = (
+            (["--comparison", "--comparison", "c1.json"], "comparison duplicate", None),
+            (["--comparison"], "comparison zero files", None),
+            (["--comparison", "--svg", str(root / "comparison-zero.svg")], "comparison svg zero files", root / "comparison-zero.svg"),
+            (["--comparison", "--histogram", "--svg", str(root / "sel1.svg"), "c1.json"], "comparison histogram svg", root / "sel1.svg"),
+            (["--comparison", "--progression", "--svg", str(root / "sel2.svg"), "c1.json"], "comparison progression svg", root / "sel2.svg"),
+            (["--comparison", "--whisker", "--svg", str(root / "sel3.svg"), "c1.json"], "comparison whisker svg", root / "sel3.svg"),
+            (["--comparison", "--bins", "3", "c1.json"], "comparison bins", None),
+            (["--comparison", "--svg", str(root / "comp-bins.svg"), "--bins", "3", "c1.json"], "comparison svg bins", root / "comp-bins.svg"),
+            (["--comparison", "--svg", "-", "c1.json"], "comparison svg dash", None),
+            (["--comparison", "--svg=-", "c1.json"], "comparison svg equals dash", None),
+        )
+        for args, label, target in option_failures:
+            failed = run_plot(binary, args, cwd=root)
+            assert failed.returncode == 2, (label, failed.returncode)
+            assert failed.stdout == "", (label, failed.stdout)
+            assert "error:" in failed.stderr, (label, failed.stderr)
+            assert "Usage:" in failed.stderr, (label, failed.stderr)
+            if target is not None:
+                assert not target.exists(), (label, target)
+        assert not (root / "-").exists()
+        print("ok: comparison validation and option errors exit as documented")
 
     print("passed: hyperfart-plot cli tests")
     return 0

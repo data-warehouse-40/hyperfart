@@ -5596,3 +5596,110 @@ plots, HTML output, any gnuplot-over-CSV fallback decision, and F7 Unicode width
 parity; raw non-ASCII bytes remain preserved without UTF-8 validation, the plot
 binary remains Fortran/libc-only, the reference sort, label, and title script
 options are not implemented, and `docs/FINDINGS.md` is unchanged.
+
+## Increment 14 record: benchmark-comparison chart and Makefile prerequisite fix
+
+This increment runs on branch `increment-14-plot-comparison` from `main` at
+`1cef809ff01436649c9c3f706d8ee5a7fc775733`. Changed files:
+`Makefile` (two-line prerequisite fix adding `$(PLOT_BUILD_DIR)/plot_stats.o`
+to `$(PLOT_BUILD_DIR)/plot_render.o` and
+`$(TEST_PLOT_BUILD_DIR)/plot_stats.o` to
+`$(TEST_PLOT_BUILD_DIR)/plot_render.o`, with no other Makefile change),
+`src/plot_stats.f90` (comparison data type, global-max terminal bar rule, and
+shared-scale SVG y mapping), `src/plot_render.f90` (ASCII comparison terminal
+renderer and self-contained SVG comparison renderer), `src/hyperfart_plot.f90`
+(`--comparison` option, selector and `--bins` interactions, input-file count
+rules, metric and command-list validation before SVG write or stdout, and
+comparison output ordering), `test/test_plot.f90` (comparison bar scaling,
+terminal exact layout, SVG structure, shared-scale coordinates, signed and
+zero means, XML escaping, and determinism), `test/test_hyperfart_plot.py`
+(comparison CLI one/two files, combined chart order, explicit metric across
+different primary metrics, comparison SVG structure and repeat bytes, shared
+scale, signed and zero means, control-byte handling, `env -i`, and mismatch
+and option-error matrix), `README.md`, `docs/usage.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No new source file
+was added and all non-plot `src/` files, `src/plot_json.f90`, `bench/`
+artifacts, `doc/` files, `.github/`, `STATE.md`, `docs/FINDINGS.md`,
+`docs/output.md`, `docs/compatibility.md`, and non-plot test files are
+unchanged. `bin/hyperfart` remains 394,320 bytes sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`;
+bench/scoreboard-linux-x86_64.json remains sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`;
+bench/accuracy-linux-x86_64.json remains sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`;
+bench/differential-linux-x86_64.json remains sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`; and
+bench/performance-profile-debug-report-linux-x86_64.json remains sha256
+`6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`.
+
+`bin/hyperfart-plot` is 171,544 bytes sha256
+`e82d4f0a361f6c75d2f3c1e7255b704c555d52ded839a8c3a8bfd2a37e9df837`.
+Comparison means are each command's selected metric mean per file, matching
+summary `Mean`; terminal bars use the global maximum mean across commands and
+files with width `min(40, max(1, floor(mean / global_max * 40)))` for positive
+means when the global maximum is positive, width 0 for means at or below zero,
+and width 0 for every bar when the global maximum is at or below zero. On
+`/tmp/inc14/c1.json` and `/tmp/inc14/c2.json` with commands `echo one` and
+`echo two`, means are 2 and 20 in file 1 and 4 and 40 in file 2, giving widths
+2, 4, 20, and 40. Terminal rows format the mean with the same 17-significant-
+digit ASCII scientific notation as summary `Mean` and use a 40-column bar field
+of `#` characters padded with `.`. SVG comparison panels use one shared scale
+with `low = min(0, gmin)`, `high = max(0, gmax)`, `span = high - low`,
+`offset = clamp(floor((v - low) / span * 100), 0, 100)`, and
+`y = baseline - offset`, or `y = baseline` when `span <= 0`, with bars spanning
+`y(0)` to `y(mean)`. For the two-file fixture the SVG height is 530, panel
+baselines are 256 and 486, bar x positions are 85 and 445 with width 270, and
+bars are `(85, 251, 270, 5)`, `(445, 246, 270, 10)`, `(85, 436, 270, 50)`, and
+`(445, 386, 270, 100)`; a per-command first-command scale would place the first
+bar at `y=206, height=50`. For means `-3` and `0`, the bars are `(85, 156, 270,
+100)` and `(445, 156, 270, 0)`; when all means are zero, both bars are at
+`y=256, height=0`.
+
+Baseline preservation: on `/tmp/inc14/baseline.json`, default summary,
+`--histogram`, `--progression`, `--whisker`, `--svg` histogram,
+`--progression --svg`, and `--whisker --svg` outputs from the pre-change binary
+(`1cef809f`) and the new binary were byte-identical (`cmp` exited 0 for stdout
+and for all three SVG files). Deterministic repeat evidence: on
+`/tmp/inc14/c1.json` and `/tmp/inc14/c2.json`, two `--comparison` runs produced
+byte-identical stdout sha256
+`73e17e74fb348212b970d704737abee06091e6118209b718416f245bea8d7462`; two
+`--comparison --svg` runs produced byte-identical stdout and SVG files sha256
+`679b06964c17f3bec76b4db332a27c8fe4a87f911eeb68d67b4605278baf06a1`.
+`LC_ALL=C` and `LC_ALL=C.UTF-8 COLUMNS=40` runs produced the same comparison
+stdout, and `env -i PATH=/nonexistent` exited 0 with identical stdout.
+`--comparison --svg -` and `--comparison --svg=-` exited 2 with empty stdout
+and created no `-` file. Data-mismatch cases (command count, command order,
+command text, and conflicting primary metrics without `--metric`) each exited 1
+with `Error:` on stderr, empty stdout, and no SVG file; option-misuse cases
+(duplicate `--comparison`, zero input files, `--comparison --svg` with zero
+input files, `--svg` combined with comparison and another selector, `--bins`
+with comparison-only or comparison SVG output, and `--comparison --svg -` or
+`--comparison --svg=-`) each exited 2 with lowercase `error:`, usage on stderr,
+empty stdout, and no output file. Mismatched commands and metrics were checked
+with the existing shared fixture and `test/test_hyperfart_plot.py`.
+
+Parallel-build result: before the Makefile fix, `make clean && make -j8 build`
+exited 2 with `Fatal Error: Cannot open module file 'plot_stats_mod.mod'` in
+`build/plot/plot_render.o`; after the two-line prerequisite fix it exited 0 in
+2 s with zero warning or error lines, and a serial rebuild exited 0 with the
+same binary hashes. Local gates: `make clean && make build && make test` exited
+0 in 70 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`,
+`passed: leak audit (11 cases)`, `pty progress rendering ok`, `ok: pty
+progress rendering, phases, widths, and visibility`, the 318-probe differential
+marker (231 match, 83 diverge, 4 unavailable, 0 nondeterministic), `passed:
+install target checks`, `passed: plot json, statistics, welch, and render
+tests`, and `passed: hyperfart-plot cli tests`. The Fortran plot unit test took
+2 ms and the Python CLI test took 107 ms. `sh test/test_install.sh
+./bin/hyperfart` exited 0 in 36 ms; `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 in 43 ms with 7 files, 92 links, 72 anchors, 27 help
+options, 30 documented options, and 3 documented exceptions; `python3
+test/test_probe_definitions.py` exited 0 in 35 ms; `git diff --check` exited
+0. Expected CI time change is about +1-2 s from compiling the extended plot
+modules and tests and the prerequisite fix, with no workflow or job file
+changes; recent CI runs were 104-153 s and post-merge PR #55 runs were 131 s
+and 104 s. Deferred work remains parametrized plots, HTML output, any
+gnuplot-over-CSV fallback decision, and F7 Unicode width parity; raw non-ASCII
+command and path bytes remain preserved without UTF-8 validation, the plot
+binary remains Fortran/libc-only, the reference `--benchmark-names`, `--title`,
+and `-o` script options are not implemented, and `docs/FINDINGS.md` is
+unchanged.

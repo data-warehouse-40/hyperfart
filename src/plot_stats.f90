@@ -16,7 +16,8 @@ module plot_stats_mod
             cohens_d_effect, beta_continued_fraction_max_iterations, &
             moving_average_width_min, moving_average_width_max, &
             default_moving_average_width, compute_moving_average, &
-            whisker_t, compute_whisker
+            whisker_t, compute_whisker, comparison_data_t, &
+            comparison_label_t, comparison_bar_width, comparison_svg_y
 
   integer, parameter :: moving_average_width_min = 1
   integer, parameter :: moving_average_width_max = 10000
@@ -59,6 +60,21 @@ module plot_stats_mod
     real(real64) :: whisker_high = 0.0_real64
     real(real64), allocatable :: fliers(:)
   end type whisker_t
+
+  type :: comparison_label_t
+    character(len=:), allocatable :: text
+  end type comparison_label_t
+
+  type :: comparison_data_t
+    character(len=:), allocatable :: metric
+    integer :: command_count = 0
+    integer :: file_count = 0
+    type(comparison_label_t), allocatable :: commands(:)
+    type(comparison_label_t), allocatable :: paths(:)
+    real(real64), allocatable :: means(:,:)
+    real(real64) :: global_min_mean = 0.0_real64
+    real(real64) :: global_max_mean = 0.0_real64
+  end type comparison_data_t
 
 contains
 
@@ -390,5 +406,34 @@ contains
     end do
     res = h
   end function beta_continued_fraction
+
+  pure function comparison_bar_width(mean_value, global_max) result(width)
+    real(real64), intent(in) :: mean_value, global_max
+    integer :: width
+    real(real64) :: scaled
+
+    width = 0
+    if (.not. (global_max > 0.0_real64)) return
+    if (.not. (mean_value > 0.0_real64)) return
+    scaled = mean_value / global_max * 40.0_real64
+    width = int(floor(scaled))
+    if (width < 1) width = 1
+    if (width > 40) width = 40
+  end function comparison_bar_width
+
+  pure integer function comparison_svg_y(value, low, span, baseline) result(y)
+    real(real64), intent(in) :: value, low, span
+    integer, intent(in) :: baseline
+    integer :: offset
+
+    if (.not. (span > 0.0_real64)) then
+       y = baseline
+       return
+    end if
+    offset = int(floor((value - low) / span * 100.0_real64))
+    if (offset < 0) offset = 0
+    if (offset > 100) offset = 100
+    y = baseline - offset
+  end function comparison_svg_y
 
 end module plot_stats_mod

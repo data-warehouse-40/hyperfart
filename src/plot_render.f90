@@ -1,6 +1,7 @@
 module plot_render_mod
   use, intrinsic :: iso_fortran_env, only: real64, int64
-  use plot_stats_mod, only: whisker_t
+  use plot_stats_mod, only: whisker_t, comparison_data_t, &
+                            comparison_bar_width, comparison_svg_y
   implicit none
   private
 
@@ -11,7 +12,8 @@ module plot_render_mod
             render_terminal_progression, render_svg_progression, &
             progression_plot_width, command_whisker_t, &
             render_terminal_whisker, render_svg_whisker, &
-            whisker_plot_width
+            whisker_plot_width, render_terminal_comparison, &
+            render_svg_comparison
 
   ! Bounded bin count accepted by the CLI and the renderer.
   integer, parameter :: histogram_bin_count_min = 1
@@ -25,6 +27,11 @@ module plot_render_mod
   integer, parameter :: svg_panel_height = 220
   integer, parameter :: svg_plot_height = 100
   integer, parameter :: svg_axis_offset = 170
+  integer, parameter :: comparison_bar_columns = 40
+  integer, parameter :: comparison_plot_height = 100
+  integer, parameter :: comparison_header_height = 78
+  integer, parameter :: comparison_file_line_height = 14
+  integer, parameter :: comparison_panel_footer = 24
 
   type :: histogram_t
     integer :: bin_count = 0
@@ -747,6 +754,141 @@ contains
     if (offset > svg_plot_height) offset = svg_plot_height
     y = baseline - offset
   end function whisker_svg_y
+
+  function render_terminal_comparison(data) result(text)
+    type(comparison_data_t), intent(in) :: data
+    character(len=:), allocatable :: text, bar, mean_text
+    character(len=1), parameter :: nl = achar(10)
+    integer :: c, f, width
+
+    text = 'Comparison (metric: ' // data%metric // '):'
+    do c = 1, data%command_count
+       text = text // nl // '  Command ' // int_to_text(c) // ': ' // &
+              data%commands(c)%text
+       do f = 1, data%file_count
+          width = comparison_bar_width(data%means(c, f), &
+                                       data%global_max_mean)
+          bar = repeat('#', width) // &
+                repeat('.', comparison_bar_columns - width)
+          mean_text = format_comparison_number(data%means(c, f))
+          text = text // nl // '    ' // data%paths(f)%text // '  ' // &
+                 mean_text // ' |' // bar
+       end do
+    end do
+  end function render_terminal_comparison
+
+  function render_svg_comparison(data) result(svg)
+    type(comparison_data_t), intent(in) :: data
+    character(len=:), allocatable :: svg
+    character(len=1), parameter :: nl = achar(10)
+    integer :: panel_height, total_height, i
+    real(real64) :: low, high, span
+
+    low = min(0.0_real64, data%global_min_mean)
+    high = max(0.0_real64, data%global_max_mean)
+    span = high - low
+    panel_height = comparison_header_height + &
+                   data%file_count * comparison_file_line_height + &
+                   comparison_plot_height + comparison_panel_footer
+    total_height = svg_top + max(1, data%command_count) * panel_height + 20
+    svg = '<?xml version="1.0" encoding="UTF-8"?>' // nl // &
+          '<svg xmlns="http://www.w3.org/2000/svg" width="' // &
+          int_to_text(svg_width) // '" height="' // &
+          int_to_text(total_height) // '" viewBox="0 0 ' // &
+          int_to_text(svg_width) // ' ' // int_to_text(total_height) // &
+          '">' // nl // &
+          '<title>hyperfart-plot comparison: ' // xml_escape(data%metric) // &
+          '</title>' // nl // &
+          '<rect x="0" y="0" width="' // int_to_text(svg_width) // &
+          '" height="' // int_to_text(total_height) // &
+          '" fill="#ffffff"/>' // nl
+    do i = 1, data%command_count
+       call append_svg_comparison_panel(svg, i, data, low, span, &
+                                        panel_height)
+    end do
+    svg = svg // '</svg>' // nl
+  end function render_svg_comparison
+
+  subroutine append_svg_comparison_panel(svg, command_index, data, low, &
+                                         span, panel_height)
+    character(len=:), allocatable, intent(inout) :: svg
+    integer, intent(in) :: command_index, panel_height
+    type(comparison_data_t), intent(in) :: data
+    real(real64), intent(in) :: low, span
+    character(len=1), parameter :: nl = achar(10)
+    character(len=:), allocatable :: mean_text
+    integer :: top, baseline, plot_left, plot_right, plot_width
+    integer :: slot_width, bar_width, f, x, y0, ym, rect_y, rect_height
+
+    top = svg_top + (command_index - 1) * panel_height
+    baseline = top + comparison_header_height + &
+               data%file_count * comparison_file_line_height + &
+               comparison_plot_height
+    plot_left = svg_margin
+    plot_right = svg_width - svg_margin
+    plot_width = plot_right - plot_left
+
+    svg = svg // '<g>' // nl
+    svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
+          int_to_text(top + 24) // '" font-size="14" fill="#000000">' // &
+          'Command ' // int_to_text(command_index) // ': ' // &
+          xml_escape(data%commands(command_index)%text) // '</text>' // nl
+    svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
+          int_to_text(top + 44) // '" font-size="12" fill="#000000">' // &
+          'Metric: ' // xml_escape(data%metric) // '</text>' // nl
+    svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
+          int_to_text(top + 60) // '" font-size="10" fill="#000000">' // &
+          'files=' // int_to_text(data%file_count) // &
+          ' metric=' // xml_escape(data%metric) // '</text>' // nl
+    do f = 1, data%file_count
+       svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
+             int_to_text(top + comparison_header_height + &
+                         (f - 1) * comparison_file_line_height) // &
+             '" font-size="10" fill="#000000">' // &
+             int_to_text(f) // ': ' // xml_escape(data%paths(f)%text) // &
+             '</text>' // nl
+    end do
+    svg = svg // '<line x1="' // int_to_text(plot_left) // '" y1="' // &
+          int_to_text(baseline) // '" x2="' // int_to_text(plot_right) // &
+          '" y2="' // int_to_text(baseline) // &
+          '" stroke="#333333" stroke-width="1"/>' // nl
+
+    slot_width = plot_width / max(1, data%file_count)
+    if (slot_width < 1) slot_width = 1
+    bar_width = (slot_width * 3) / 4
+    if (bar_width < 1) bar_width = 1
+    y0 = comparison_svg_y(0.0_real64, low, span, baseline)
+    do f = 1, data%file_count
+       x = plot_left + (f - 1) * slot_width + &
+           (slot_width - bar_width) / 2
+       if (x + bar_width > plot_right) x = plot_right - bar_width
+       if (x < plot_left) x = plot_left
+       ym = comparison_svg_y(data%means(command_index, f), low, span, &
+                             baseline)
+       rect_y = min(y0, ym)
+       rect_height = abs(ym - y0)
+       svg = svg // '<rect x="' // int_to_text(x) // '" y="' // &
+             int_to_text(rect_y) // '" width="' // &
+             int_to_text(bar_width) // '" height="' // &
+             int_to_text(rect_height) // '" fill="#4c72b0"/>' // nl
+       mean_text = format_comparison_number( &
+            data%means(command_index, f))
+       svg = svg // '<text x="' // int_to_text(x) // '" y="' // &
+             int_to_text(baseline + 14) // &
+             '" font-size="8" fill="#000000">' // int_to_text(f) // ': ' // &
+             mean_text // '</text>' // nl
+    end do
+    svg = svg // '</g>' // nl
+  end subroutine append_svg_comparison_panel
+
+  pure function format_comparison_number(value) result(text)
+    real(real64), intent(in) :: value
+    character(len=:), allocatable :: text
+    character(len=32) :: buffer
+
+    write(buffer, '(ES24.16E3)') value
+    text = trim(adjustl(buffer))
+  end function format_comparison_number
 
   pure function xml_escape(text) result(out)
     character(len=*), intent(in) :: text

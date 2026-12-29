@@ -6,14 +6,16 @@ program hyperfart_plot
                             welch_t_test, cohens_d_effect, &
                             moving_average_width_min, moving_average_width_max, &
                             default_moving_average_width, compute_moving_average, &
-                            whisker_t, compute_whisker
+                            whisker_t, compute_whisker, comparison_data_t
   use plot_render_mod, only: histogram_t, command_histogram_t, &
                              compute_histogram, render_terminal_histogram, &
                              render_svg_histogram, progression_t, &
                              command_progression_t, &
                              render_terminal_progression, &
                              render_svg_progression, command_whisker_t, &
-                             render_terminal_whisker, render_svg_whisker
+                             render_terminal_whisker, render_svg_whisker, &
+                             render_terminal_comparison, &
+                             render_svg_comparison
   implicit none
 
   interface
@@ -45,12 +47,13 @@ program hyperfart_plot
   logical :: arg_ok, metric_set, ok, d_valid
   logical :: histogram_requested, bins_set, svg_set
   logical :: progression_requested, moving_average_width_set, no_moving_average
-  logical :: whisker_requested
+  logical :: whisker_requested, comparison_requested
   integer :: svg_selector_count
   integer :: bins_count, moving_average_width
   character(len=:), allocatable :: svg_path
   type(path_arg_t), allocatable :: files(:)
   type(file_analysis_t), allocatable :: analyses(:)
+  type(comparison_data_t) :: comparison
   real(real64) :: d_value
 
   argc = command_argument_count()
@@ -63,6 +66,7 @@ program hyperfart_plot
   bins_count = 10
   progression_requested = .false.
   whisker_requested = .false.
+  comparison_requested = .false.
   moving_average_width_set = .false.
   moving_average_width = 0
   no_moving_average = .false.
@@ -117,6 +121,11 @@ program hyperfart_plot
            call fail_cli("option '--whisker' specified more than once")
         end if
         whisker_requested = .true.
+     else if (arg == '--comparison') then
+        if (comparison_requested) then
+           call fail_cli("option '--comparison' specified more than once")
+        end if
+        comparison_requested = .true.
      else if (arg == '--moving-average-width') then
         if (moving_average_width_set) then
            call fail_cli( &
@@ -209,24 +218,29 @@ program hyperfart_plot
   if (histogram_requested) svg_selector_count = svg_selector_count + 1
   if (progression_requested) svg_selector_count = svg_selector_count + 1
   if (whisker_requested) svg_selector_count = svg_selector_count + 1
+  if (comparison_requested) svg_selector_count = svg_selector_count + 1
   if (svg_set .and. svg_selector_count >= 2) then
      call fail_cli( &
-          "options '--histogram', '--progression', and '--whisker' " // &
-          "cannot be combined with '--svg'")
+          "options '--histogram', '--progression', '--whisker', and " // &
+          "'--comparison' cannot be combined with '--svg'")
   end if
   if (bins_set .and. .not. (histogram_requested .or. &
       (svg_set .and. .not. progression_requested .and. &
-       .not. whisker_requested))) then
+       .not. whisker_requested .and. .not. comparison_requested))) then
      call fail_cli( &
           "option '--bins' requires '--histogram' or a histogram '--svg'")
   end if
   if (nfiles == 0) then
      if (svg_set) then
+        if (comparison_requested) then
+           call fail_cli( &
+                "option '--svg' requires at least one input file")
+        end if
         call fail_cli("option '--svg' requires exactly one input file")
      end if
      call fail_cli('no input files')
   end if
-  if (svg_set .and. nfiles /= 1) then
+  if (svg_set .and. .not. comparison_requested .and. nfiles /= 1) then
      call fail_cli("option '--svg' requires exactly one input file")
   end if
 
@@ -258,8 +272,37 @@ program hyperfart_plot
      end do
   end do
 
+  if (comparison_requested) then
+     do file_index = 2, nfiles
+        if (analyses(file_index)%doc%metric /= analyses(1)%doc%metric) then
+           call fail_runtime( &
+                "Error: input files select different metrics: '" // &
+                analyses(1)%doc%metric // "' and '" // &
+                analyses(file_index)%doc%metric // "'")
+        end if
+        if (size(analyses(file_index)%doc%results) /= &
+            size(analyses(1)%doc%results)) then
+           call fail_runtime( &
+                "Error: command list mismatch in '" // &
+                analyses(file_index)%path // "'")
+        end if
+        do cmd_index = 1, size(analyses(1)%doc%results)
+           if (analyses(file_index)%doc%results(cmd_index)%command /= &
+               analyses(1)%doc%results(cmd_index)%command) then
+              call fail_runtime( &
+                   "Error: command list mismatch in '" // &
+                   analyses(file_index)%path // "': command " // &
+                   int_to_text(cmd_index))
+           end if
+        end do
+     end do
+     call build_comparison(analyses, comparison)
+  end if
+
   if (svg_set) then
-     if (progression_requested) then
+     if (comparison_requested) then
+        call write_svg_comparison_output(comparison, svg_path)
+     else if (progression_requested) then
         call write_svg_progression_output(analyses(1), svg_path)
      else if (whisker_requested) then
         call write_svg_whisker_output(analyses(1), svg_path)
@@ -272,6 +315,10 @@ program hyperfart_plot
      if (file_index > 1) write(output_unit, '(A)') ''
      call write_file_analysis(analyses(file_index))
   end do
+  if (comparison_requested) then
+     write(output_unit, '(A)') ''
+     write(output_unit, '(A)') render_terminal_comparison(comparison)
+  end if
   flush(output_unit)
 
 contains
@@ -374,6 +421,49 @@ contains
        call fail_runtime("Error: could not close SVG file '" // path // "'")
     end if
   end subroutine write_svg_file
+
+  subroutine build_comparison(analyses, data)
+    type(file_analysis_t), intent(in) :: analyses(:)
+    type(comparison_data_t), intent(out) :: data
+    integer :: f, c
+
+    data%metric = analyses(1)%doc%metric
+    data%command_count = size(analyses(1)%doc%results)
+    data%file_count = size(analyses)
+    allocate(data%commands(data%command_count))
+    allocate(data%paths(data%file_count))
+    allocate(data%means(data%command_count, data%file_count))
+    do c = 1, data%command_count
+       data%commands(c)%text = analyses(1)%doc%results(c)%command
+    end do
+    do f = 1, data%file_count
+       data%paths(f)%text = analyses(f)%path
+       do c = 1, data%command_count
+          data%means(c, f) = analyses(f)%commands(c)%stats%mean
+       end do
+    end do
+    data%global_min_mean = data%means(1, 1)
+    data%global_max_mean = data%means(1, 1)
+    do f = 1, data%file_count
+       do c = 1, data%command_count
+          if (data%means(c, f) < data%global_min_mean) then
+             data%global_min_mean = data%means(c, f)
+          end if
+          if (data%means(c, f) > data%global_max_mean) then
+             data%global_max_mean = data%means(c, f)
+          end if
+       end do
+    end do
+  end subroutine build_comparison
+
+  subroutine write_svg_comparison_output(data, path)
+    type(comparison_data_t), intent(in) :: data
+    character(len=*), intent(in) :: path
+    character(len=:), allocatable :: svg
+
+    svg = render_svg_comparison(data)
+    call write_svg_file(path, svg)
+  end subroutine write_svg_comparison_output
 
   subroutine write_svg_progression_output(analysis, path)
     type(file_analysis_t), intent(in) :: analysis
@@ -514,6 +604,15 @@ contains
     text = trim(adjustl(buffer))
   end function format_real
 
+  pure function int_to_text(value) result(text)
+    integer, intent(in) :: value
+    character(len=:), allocatable :: text
+    character(len=32) :: buffer
+
+    write(buffer, '(I0)') value
+    text = trim(buffer)
+  end function int_to_text
+
   pure function version_provider(key) result(provider)
     character(len=*), intent(in) :: key
     character(len=:), allocatable :: provider
@@ -549,7 +648,7 @@ contains
     write(output_unit, '(A)') &
          'Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] ' // &
          '[--progression] [--moving-average-width N] [--no-moving-average] ' // &
-         '[--whisker] [--svg FILE] [--help] [--version] FILE...'
+         '[--whisker] [--comparison] [--svg FILE] [--help] [--version] FILE...'
     write(output_unit, '(A)') ''
     write(output_unit, '(A)') &
          'Read hyperfine 2.0 or hyperfart schema-version-2 JSON exports and print'
@@ -580,6 +679,8 @@ contains
     write(output_unit, '(A)') &
          '  --whisker      print a deterministic ASCII box-and-whisker chart per command'
     write(output_unit, '(A)') &
+         '  --comparison   print a deterministic ASCII comparison across input files'
+    write(output_unit, '(A)') &
          '  --svg FILE     write a self-contained SVG chart to FILE (one input)'
     write(output_unit, '(A)') &
          '  --help         print this help and exit 0'
@@ -595,7 +696,7 @@ contains
     write(error_unit, '(A)') &
          'Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] ' // &
          '[--progression] [--moving-average-width N] [--no-moving-average] ' // &
-         '[--whisker] [--svg FILE] [--help] [--version] FILE...'
+         '[--whisker] [--comparison] [--svg FILE] [--help] [--version] FILE...'
     flush(error_unit)
     flush(output_unit)
     call exit_with_code(2)
