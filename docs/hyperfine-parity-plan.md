@@ -6025,9 +6025,13 @@ matrix and run the differential probes. F4 (permission-denied hardware-counter
 collection), F10 (`STATE.md` Decisions and Open-findings ledger
 reconciliation), F19 (bench-helper duplication and consolidation deferral),
 and F20 (residual unported Unicode display-width sequence rules) are open. F19
-has partial progress from phase 1 increment 2a: 7 of 38 helper names migrated
-to `bench/bench_common.py` with 31 remaining, and the R2 gate allows only the
-explicit `bench_common` local module; F19 remains open. F1,
+has partial progress from phase 1 increments 2a and 2b: 12 of 38 helper names
+migrated to `bench/bench_common.py` (`utc_now`, `sha256_file`,
+`parse_stripped_state`, `locale_snapshot`, `build_effective_environment`,
+`order_for_index`, `order_name`, `parse_elapsed`, `parse_perf_stderr`,
+`parse_time_report`, `workload_argv`, `parse_os_release`) with 26 remaining,
+and the R2 gate allows only the explicit `bench_common` local module; F19
+remains open. F1,
 F2, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16, F17, and F18 are closed
 with recorded evidence; F5 is closed by the 2026-12-29 architect decision that
 Windows support is out of scope, with the platform exception removed from
@@ -6102,8 +6106,10 @@ host-baseline check fix and the refreshed accuracy run at clean commit
 
 `STATE.md` merged increments table records the PR #64 row (merge commit
 `fab725da7acf602a87a6dc94b54e759ffd4ca5d5`, reviewed commit
-`549836b6cabab6f01da048fafa70bb44aa19e916`; `STATE.md` sha256
-`fadf132eb1db1e15675913c41bfbbf2a5815ba3c129d2c6a4deaa8ffa7b98df1`). It
+`549836b6cabab6f01da048fafa70bb44aa19e916`) and the PR #65 row (merge commit
+`0690196f5d4dd02a1155975b95bce80e9e92cf96`, reviewed commit
+`2fd0f05ab971be6799a327664d30106b17d28415`; `STATE.md` sha256
+`730ee021858b137f9cdab00013ded39f5189501ee32824a405e17b92a9c59323`). It
 still records `Decisions: None` and `Open findings: None`. The pending ledger
 entries are the settled decisions and explicit compatibility exceptions
 recorded in this plan, the deferred finding F3 with its restore condition, the
@@ -6111,7 +6117,7 @@ open findings F4, F10, F19, and F20, and the closed findings F1, F2, F5, F6, F7,
 F8, F9, F11, F12, F13, F14, F15, F16, F17, and F18 with their recorded
 evidence. `STATE.md` is not edited by this documentation update, and F10 tracks
 this gap; the merge and ledger state was re-checked by reading `STATE.md`
-read-only in phase 1 increment 2a.
+read-only in phase 1 increment 2b.
 
 Final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json` (sha256
 `3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`) records the
@@ -7952,3 +7958,36 @@ reviewed `549836b6cabab6f01da048fafa70bb44aa19e916`), `Decisions: None`, and
 `Open findings: None`. Equivalence commands, helper list, and full remaining
 names are in
 [docs/measurement.md](measurement.md#phase-1-increment-2a-record-bench_common-bootstrap-and-r2-allowlist).
+
+## Phase 1 increment 2b record: parsing helpers moved to bench_common
+
+This increment ran on branch `phase-1-increment-2b-bench-helpers` from `main`
+at `8d1fd198c4a194d9f55b1320e4cf67564b9ed868`. Changed files:
+`bench/bench_common.py`, the five editable bench scripts (`accuracy`,
+`baseline`, `scoreboard`, `shell-cpu-separation`, `tool-overhead`),
+`docs/FINDINGS.md`, `docs/measurement.md`, and this record. Five more helper
+names moved to `bench/bench_common.py`: `parse_elapsed`, `parse_perf_stderr`,
+`parse_time_report`, `workload_argv`, and `parse_os_release`, bringing F19
+progress to 12 of 38 helper names migrated with 26 remaining and 97 duplicate
+helper occurrences left. `parse_time_report` keeps both the 13-field
+scoreboard and 5-field tool-overhead schemas, `parse_os_release` keeps the
+parsing result of both source forms, and `workload_argv` keeps the unchanged
+metrics list while the script-visible `METRICS_LIST` constants remain. An AST
+scan finds 0 top-level definitions of the moved names, 26 remaining helper
+names with 97 occurrences, and only `main`, `parse_args`, and those 26 names
+repeated across the seven scripts. `--help` bytes, representative `parse_args`
+namespaces, and fixture outputs for all five helpers matched the `8d1fd198`
+baseline. The unused `re` import in `tool-overhead` was removed. R2 scans
+exited 0 with 18 files, 202 imports: 195 stdlib, 7 local and 8 files, 124
+imports: 117 stdlib, 7 local. All `bench/*.json`, binary, and `STATE.md` hashes
+are unchanged, and no measurement workload reran. `make clean && make build &&
+make test` exited 0 in 71.60 s at baseline and 71.01 s after edits,
+with zero warning or error lines and all markers intact. Expected CI change is
+about 0 s; observed post-merge `main` CI for PR #65 was 116 s run / 109 s job
+for merge `0690196f` and 143 s run / 134 s job for ledger commit `8d1fd198`.
+F19 remains open with 12 of 38 helper names migrated and 26 remaining; F10
+remains open with the read-only `STATE.md` pointer updated to the PR #64 and
+PR #65 rows, merge `0690196f5d4dd02a1155975b95bce80e9e92cf96` (reviewed
+`2fd0f05ab971be6799a327664d30106b17d28415`), sha256
+`730ee021858b137f9cdab00013ded39f5189501ee32824a405e17b92a9c59323`,
+`Decisions: None`, and `Open findings: None`.

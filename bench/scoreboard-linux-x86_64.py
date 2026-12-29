@@ -57,7 +57,11 @@ from pathlib import Path
 from bench_common import (
     build_effective_environment,
     locale_snapshot,
+    parse_elapsed,
+    parse_os_release,
+    parse_perf_stderr,
     parse_stripped_state,
+    parse_time_report_scoreboard as parse_time_report,
     sha256_file,
     utc_now,
 )
@@ -418,24 +422,6 @@ def describe_binary(path: Path) -> dict:
         "version_stderr": version.get("stderr"),
         "version_command": version.get("command"),
     }
-
-
-def parse_os_release() -> dict | None:
-    path = Path("/etc/os-release")
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return None
-    values = {}
-    for line in lines:
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-            value = value[1:-1]
-        values[key.strip()] = value
-    return values
 
 
 def read_cpu_model() -> str | None:
@@ -891,75 +877,6 @@ def read_text_if_exists(path: Path, limit: int = 4000) -> str | None:
     except OSError as exc:
         return f"[read failed: {exc}]"
     return truncate_text(text, limit)
-
-
-def parse_elapsed(raw: str) -> float:
-    parts = raw.strip().split(":")
-    if len(parts) == 2:
-        minutes, seconds = parts
-        return int(minutes) * 60.0 + float(seconds)
-    if len(parts) == 3:
-        hours, minutes, seconds = parts
-        return int(hours) * 3600.0 + int(minutes) * 60.0 + float(seconds)
-    raise ValueError(f"unrecognized elapsed time format: {raw!r}")
-
-
-def parse_time_report(text: str) -> dict:
-    fields: dict[str, str] = {}
-    patterns = {
-        "user_seconds": r"^\s*User time \(seconds\):\s*([0-9.+-eE]+)\s*$",
-        "system_seconds": r"^\s*System time \(seconds\):\s*([0-9.+-eE]+)\s*$",
-        "elapsed_raw": (
-            r"^\s*Elapsed \(wall clock\) time \(h:mm:ss or m:ss\):\s*(\S+)\s*$"
-        ),
-        "max_rss_kib": r"^\s*Maximum resident set size \(kbytes\):\s*(\d+)\s*$",
-        "major_faults": (
-            r"^\s*Major \(requiring I/O\) page faults:\s*(\d+)\s*$"
-        ),
-        "minor_faults": (
-            r"^\s*Minor \(reclaiming a frame\) page faults:\s*(\d+)\s*$"
-        ),
-        "voluntary_context_switches": (
-            r"^\s*Voluntary context switches:\s*(\d+)\s*$"
-        ),
-        "involuntary_context_switches": (
-            r"^\s*Involuntary context switches:\s*(\d+)\s*$"
-        ),
-        "file_system_inputs": r"^\s*File system inputs:\s*(\d+)\s*$",
-        "file_system_outputs": r"^\s*File system outputs:\s*(\d+)\s*$",
-        "exit_status": r"^\s*Exit status:\s*(-?\d+)\s*$",
-    }
-    for line in text.splitlines():
-        for name, pattern in patterns.items():
-            if name in fields:
-                continue
-            match = re.match(pattern, line)
-            if match:
-                fields[name] = match.group(1).strip()
-    missing = [name for name in patterns if name not in fields]
-    if missing:
-        raise ValueError(
-            "time report missing field(s): " + ", ".join(sorted(missing))
-        )
-    return {
-        "user_seconds": float(fields["user_seconds"]),
-        "system_seconds": float(fields["system_seconds"]),
-        "elapsed_raw": fields["elapsed_raw"],
-        "elapsed_seconds": parse_elapsed(fields["elapsed_raw"]),
-        "max_rss_kib": int(fields["max_rss_kib"]),
-        "max_rss_bytes": int(fields["max_rss_kib"]) * 1024,
-        "major_faults": int(fields["major_faults"]),
-        "minor_faults": int(fields["minor_faults"]),
-        "voluntary_context_switches": int(
-            fields["voluntary_context_switches"]
-        ),
-        "involuntary_context_switches": int(
-            fields["involuntary_context_switches"]
-        ),
-        "file_system_inputs": int(fields["file_system_inputs"]),
-        "file_system_outputs": int(fields["file_system_outputs"]),
-        "exit_status": int(fields["exit_status"]),
-    }
 
 
 def check_gnu_time() -> dict:
@@ -1506,43 +1423,6 @@ def measure_sleep_calibration(
         "applies_to": ["direct_sleep005_r10", "shell_sleep005_r10"],
         "raw_samples": raw,
         "summary": summary,
-    }
-
-
-def parse_perf_stderr(text: str) -> dict:
-    warnings: list[str] = []
-    json_errors: list[str] = []
-    events: dict[str, dict] = {}
-    for raw_line in text.splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-        if not line.startswith("{"):
-            warnings.append(raw_line.rstrip("\n"))
-            continue
-        try:
-            obj = json.loads(line)
-        except json.JSONDecodeError as exc:
-            json_errors.append(f"JSON decode error: {exc}: {line[:200]}")
-            continue
-        if not isinstance(obj, dict):
-            json_errors.append(f"JSON line is not an object: {line[:200]}")
-            continue
-        event = obj.get("event")
-        counter_value = obj.get("counter-value")
-        if not isinstance(event, str) or counter_value is None:
-            json_errors.append(
-                f"JSON line lacks event or counter-value: {line[:200]}"
-            )
-            continue
-        if event in events:
-            json_errors.append(f"duplicate perf event line: {event}")
-            continue
-        events[event] = obj
-    return {
-        "events": events,
-        "json_errors": json_errors,
-        "non_json_lines": warnings,
     }
 
 

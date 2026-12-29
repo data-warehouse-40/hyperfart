@@ -49,6 +49,7 @@ from pathlib import Path
 from bench_common import (
     build_effective_environment,
     locale_snapshot,
+    parse_os_release,
     parse_stripped_state,
     sha256_file,
     utc_now,
@@ -186,23 +187,6 @@ def describe_binary(path: Path) -> dict:
         "version_exit_code": version.get("exit_code"),
         "version_command": version.get("command"),
     }
-
-
-def parse_os_release() -> dict | None:
-    try:
-        lines = Path("/etc/os-release").read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return None
-    values = {}
-    for line in lines:
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-            value = value[1:-1]
-        values[key.strip()] = value
-    return values
 
 
 def read_cpu_model() -> str | None:

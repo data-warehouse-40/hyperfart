@@ -39,9 +39,12 @@ from bench_common import (
     locale_snapshot,
     order_for_index,
     order_name,
+    parse_os_release,
+    parse_perf_stderr,
     parse_stripped_state,
     sha256_file,
     utc_now,
+    workload_argv,
 )
 
 
@@ -234,24 +237,6 @@ def describe_binary(path: Path) -> dict:
         "version_stdout": version.get("full_output"),
         "version_stderr": version.get("stderr"),
     }
-
-
-def parse_os_release() -> dict | None:
-    path = Path("/etc/os-release")
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return None
-    values = {}
-    for line in lines:
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-            value = value[1:-1]
-        values[key.strip()] = value
-    return values
 
 
 def read_cpu_model() -> str | None:
@@ -836,41 +821,6 @@ def run_bounded_invocation(
     return base
 
 
-def parse_perf_stderr(text: str) -> dict:
-    warnings: list[str] = []
-    json_errors: list[str] = []
-    events: dict[str, dict] = {}
-    for raw_line in text.splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-        if not line.startswith("{"):
-            warnings.append(raw_line.rstrip("\n"))
-            continue
-        try:
-            obj = json.loads(line)
-        except json.JSONDecodeError as exc:
-            json_errors.append(f"JSON decode error: {exc}: {line[:200]}")
-            continue
-        if not isinstance(obj, dict):
-            json_errors.append(f"JSON line is not an object: {line[:200]}")
-            continue
-        event = obj.get("event")
-        counter_value = obj.get("counter-value")
-        if not isinstance(event, str) or counter_value is None:
-            json_errors.append(f"JSON line lacks event or counter-value: {line[:200]}")
-            continue
-        if event in events:
-            json_errors.append(f"duplicate perf event line: {event}")
-            continue
-        events[event] = obj
-    return {
-        "events": events,
-        "json_errors": json_errors,
-        "non_json_lines": warnings,
-    }
-
-
 def parse_perf_result(
     perf_external: dict,
     stderr_text: str,
@@ -945,22 +895,6 @@ def record_failure(
             "failure_detail": detail,
         }
     )
-
-
-def workload_argv(
-    tool_path: Path,
-    workload: dict,
-    csv_path: Path | None,
-) -> list[str]:
-    args = list(workload["args"])
-    command = args[-1:]
-    leading = args[:-1]
-    argv = [str(tool_path), "--style", "none", "--metrics", METRICS_LIST]
-    argv.extend(leading)
-    if csv_path is not None:
-        argv.extend(["--export-csv", str(csv_path)])
-    argv.extend(command)
-    return argv
 
 
 def workload_template(tool_label: str, workload: dict) -> dict:
