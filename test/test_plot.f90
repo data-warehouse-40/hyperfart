@@ -4,10 +4,15 @@ program test_plot
                            read_text_file, json_max_depth
   use plot_stats_mod, only: summary_stats_t, welch_result_t, compute_summary, &
                             welch_t_test, student_t_two_sided_p, &
-                            regularized_incomplete_beta, cohens_d_effect
+                            regularized_incomplete_beta, cohens_d_effect, &
+                            moving_average_width_min, moving_average_width_max, &
+                            default_moving_average_width, compute_moving_average
   use plot_render_mod, only: histogram_t, command_histogram_t, &
                              compute_histogram, render_terminal_histogram, &
-                             render_svg_histogram, xml_escape
+                             render_svg_histogram, xml_escape, progression_t, &
+                             command_progression_t, &
+                             render_terminal_progression, &
+                             render_svg_progression
   implicit none
 
   integer :: failures
@@ -20,6 +25,8 @@ program test_plot
   call test_statistics()
   call test_welch()
   call test_render()
+  call test_moving_average()
+  call test_progression_render()
 
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, &
@@ -523,6 +530,216 @@ contains
     end do
     call check_int(total, 4, 'svg fixture counts sum')
   end subroutine test_render
+
+  subroutine test_moving_average()
+    real(real64), allocatable :: average(:), values(:)
+
+    call compute_moving_average([1.0_real64, 2.0_real64, 3.0_real64, &
+                                 4.0_real64, 5.0_real64], 3, average)
+    call check_int(size(average), 5, 'moving average width 3 size')
+    call check_close(average(1), 4.0_real64 / 3.0_real64, 1.0e-12_real64, &
+                     'moving average width 3 index 1')
+    call check_close(average(2), 2.0_real64, 1.0e-12_real64, &
+                     'moving average width 3 index 2')
+    call check_close(average(3), 3.0_real64, 1.0e-12_real64, &
+                     'moving average width 3 index 3')
+    call check_close(average(4), 4.0_real64, 1.0e-12_real64, &
+                     'moving average width 3 index 4')
+    call check_close(average(5), 14.0_real64 / 3.0_real64, 1.0e-12_real64, &
+                     'moving average width 3 index 5')
+
+    call compute_moving_average([1.0_real64, 2.0_real64, 3.0_real64, &
+                                 4.0_real64, 5.0_real64], 2, average)
+    call check_close(average(1), 1.0_real64, 1.0e-12_real64, &
+                     'moving average width 2 index 1')
+    call check_close(average(2), 1.5_real64, 1.0e-12_real64, &
+                     'moving average width 2 index 2')
+    call check_close(average(3), 2.5_real64, 1.0e-12_real64, &
+                     'moving average width 2 index 3')
+    call check_close(average(4), 3.5_real64, 1.0e-12_real64, &
+                     'moving average width 2 index 4')
+    call check_close(average(5), 4.5_real64, 1.0e-12_real64, &
+                     'moving average width 2 index 5')
+
+    values = [1.0_real64, 2.0_real64, 3.0_real64]
+    call compute_moving_average(values, 1, average)
+    call check_close(average(1), 1.0_real64, 1.0e-12_real64, &
+                     'moving average width 1 index 1')
+    call check_close(average(2), 2.0_real64, 1.0e-12_real64, &
+                     'moving average width 1 index 2')
+    call check_close(average(3), 3.0_real64, 1.0e-12_real64, &
+                     'moving average width 1 index 3')
+
+    call compute_moving_average(values, 10, average)
+    call check_int(size(average), 3, 'moving average width 10 size')
+    call check_close(average(1), 1.7_real64, 1.0e-12_real64, &
+                     'moving average width 10 index 1')
+    call check_close(average(2), 1.9_real64, 1.0e-12_real64, &
+                     'moving average width 10 index 2')
+    call check_close(average(3), 2.1_real64, 1.0e-12_real64, &
+                     'moving average width 10 index 3')
+
+    call check_int(default_moving_average_width(1), 1, &
+                   'default moving average width 1 sample')
+    call check_int(default_moving_average_width(4), 1, &
+                   'default moving average width 4 samples')
+    call check_int(default_moving_average_width(5), 1, &
+                   'default moving average width 5 samples')
+    call check_int(default_moving_average_width(9), 1, &
+                   'default moving average width 9 samples')
+    call check_int(default_moving_average_width(10), 2, &
+                   'default moving average width 10 samples')
+    call check_int(moving_average_width_min, 1, 'moving average minimum width')
+    call check_int(moving_average_width_max, 10000, &
+                   'moving average maximum width')
+  end subroutine test_moving_average
+
+  subroutine test_progression_render()
+    type(progression_t) :: prog
+    type(command_progression_t) :: items(2)
+    character(len=:), allocatable :: text, svg, expected, replacement
+    character(len=1), parameter :: nl = achar(10)
+
+    replacement = char(239) // char(191) // char(189)
+    call build_progression(prog, [1.0_real64, 2.0_real64, 3.0_real64, &
+                                  4.0_real64, 5.0_real64], 3, .true.)
+    text = render_terminal_progression(1, prog)
+    expected = &
+         '  Progression for Command 1:' // nl // &
+         '    samples=5 moving_average_width=3' // nl // &
+         '    min=1.000000E+000 max=5.000000E+000' // nl // &
+         '     index          sample      moving_avg |plot' // nl // &
+         '         1   1.000000E+000   1.333333E+000 |*.o.............................' // nl // &
+         '         2   2.000000E+000   2.000000E+000 |.......*........................' // nl // &
+         '         3   3.000000E+000   3.000000E+000 |...............*................' // nl // &
+         '         4   4.000000E+000   4.000000E+000 |.......................*........' // nl // &
+         '         5   5.000000E+000   4.666667E+000 |............................o..*'
+    call check_text(text, expected, 'terminal progression exact layout')
+    call check_true(all_ascii(text), 'terminal progression is ASCII only')
+    call check_true(max_line_length(text) <= 80, &
+                    'terminal progression lines at most 80 columns')
+    call check_text(render_terminal_progression(1, prog), text, &
+                    'terminal progression deterministic')
+
+    call build_progression(prog, [1.0_real64, 1.0_real64], 1, .true.)
+    text = render_terminal_progression(2, prog)
+    call check_true(index(text, '|*...') > 0, &
+                    'terminal progression collision keeps sample marker')
+    call check_true(index(text, '|o') == 0, &
+                    'terminal progression collision hides average marker')
+    call check_true(all_ascii(text), 'terminal progression collision ASCII only')
+
+    call build_progression(prog, [1.0_real64, 1.0_real64], 1, .false.)
+    text = render_terminal_progression(3, prog)
+    expected = &
+         '  Progression for Command 3:' // nl // &
+         '    samples=2 moving_average_width=none' // nl // &
+         '    min=1.000000E+000 max=1.000000E+000' // nl // &
+         '     index          sample |plot' // nl // &
+         '         1   1.000000E+000 |*...............................' // nl // &
+         '         2   1.000000E+000 |*...............................'
+    call check_text(text, expected, 'terminal progression no moving average layout')
+    call check_true(index(text, 'moving_avg') == 0, &
+                    'terminal progression omits average column')
+
+    call check_text(xml_escape('a & b < c > d " e '' f'), &
+         'a &amp; b &lt; c &gt; d &quot; e &apos; f', 'xml escape five chars')
+    call check_text(xml_escape(''), '', 'xml escape empty')
+    call check_text(xml_escape('a' // achar(1) // 'b' // achar(9) // &
+                               achar(10) // achar(13) // achar(31)), &
+         'a' // replacement // 'b' // achar(9) // achar(10) // &
+         achar(13) // replacement, 'xml escape control replacement')
+    call check_text(xml_escape(achar(0) // achar(8) // achar(11) // &
+                               achar(12) // achar(14)), &
+         replacement // replacement // replacement // replacement // &
+         replacement, 'xml escape C0 boundaries')
+
+    items(1)%command = 'a & <b> "c" ''d''' // achar(1)
+    call build_progression(items(1)%prog, [1.0_real64, 2.0_real64, &
+                                           3.0_real64], 2, .true.)
+    items(2)%command = 'plain'
+    call build_progression(items(2)%prog, [5.0_real64, 5.0_real64], 0, .false.)
+    svg = render_svg_progression('time & <metric>', items)
+    call check_true(index(svg, '<?xml version="1.0" encoding="UTF-8"?>') == 1, &
+                    'progression svg xml declaration')
+    call check_true(index(svg, '<svg xmlns="http://www.w3.org/2000/svg"') > 0, &
+                    'progression svg namespace')
+    call check_true(index(svg, 'viewBox="0 0 ') > 0, 'progression svg viewBox')
+    call check_true(index(svg, '<title>hyperfart-plot progression: ') > 0, &
+                    'progression svg title')
+    call check_true(index(svg, &
+         'a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;' // replacement) > 0, &
+         'progression svg escaped command with replacement')
+    call check_true(index(svg, 'time &amp; &lt;metric&gt;') > 0, &
+                    'progression svg escaped metric')
+    call check_int(count_substring(svg, '<g>'), 2, &
+                   'progression svg two command panels')
+    call check_int(count_substring(svg, '<circle '), 5, &
+                   'progression svg sample markers')
+    call check_int(count_substring(svg, '<line '), 2, &
+                   'progression svg axis lines')
+    call check_int(count_substring(svg, '<polyline '), 1, &
+                   'progression svg moving average polyline count')
+    call check_true(index(svg, 'moving_average_width=none') > 0, &
+                    'progression svg disabled average label')
+    call check_true(index(svg, '<script') == 0, 'progression svg no script')
+    call check_true(index(svg, 'xlink') == 0, 'progression svg no xlink')
+    call check_true(index(svg, '<image') == 0, 'progression svg no image')
+    call check_true(index(svg, '@import') == 0, 'progression svg no css import')
+    call check_true(index(svg, 'url(') == 0, 'progression svg no css url')
+    call check_true(index(svg, 'font-family') == 0, &
+                    'progression svg no font reference')
+    call check_true(index(svg, achar(1)) == 0, &
+                    'progression svg no raw control byte')
+    call check_true(svg(len(svg):len(svg)) == nl, &
+                    'progression svg ends with newline')
+    call check_text(render_svg_progression('time & <metric>', items), svg, &
+                    'progression svg deterministic')
+  end subroutine test_progression_render
+
+  subroutine build_progression(prog, values, width, enabled)
+    type(progression_t), intent(out) :: prog
+    real(real64), intent(in) :: values(:)
+    integer, intent(in) :: width
+    logical, intent(in) :: enabled
+    integer :: i
+
+    prog = progression_t()
+    prog%sample_count = size(values)
+    allocate(prog%values(size(values)))
+    prog%values = values
+    prog%minimum = values(1)
+    prog%maximum = values(1)
+    do i = 2, size(values)
+       if (values(i) < prog%minimum) prog%minimum = values(i)
+       if (values(i) > prog%maximum) prog%maximum = values(i)
+    end do
+    prog%moving_average_enabled = enabled
+    if (enabled) then
+       prog%moving_average_width = width
+       call compute_moving_average(values, width, prog%average)
+    else
+       prog%moving_average_width = 0
+    end if
+  end subroutine build_progression
+
+  pure integer function max_line_length(text) result(max_length)
+    character(len=*), intent(in) :: text
+    integer :: i, current, code
+
+    max_length = 0
+    current = 0
+    do i = 1, len(text)
+       code = ichar(text(i:i))
+       if (code == 10) then
+          if (current > max_length) max_length = current
+          current = 0
+       else
+          current = current + 1
+       end if
+    end do
+    if (current > max_length) max_length = current
+  end function max_line_length
 
   pure logical function all_ascii(text)
     character(len=*), intent(in) :: text

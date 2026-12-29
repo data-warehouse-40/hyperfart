@@ -3,10 +3,15 @@ program hyperfart_plot
   use, intrinsic :: iso_c_binding, only: c_int
   use plot_json_mod, only: plot_document_t, parse_export_json, read_text_file
   use plot_stats_mod, only: summary_stats_t, welch_result_t, compute_summary, &
-                            welch_t_test, cohens_d_effect
+                            welch_t_test, cohens_d_effect, &
+                            moving_average_width_min, moving_average_width_max, &
+                            default_moving_average_width, compute_moving_average
   use plot_render_mod, only: histogram_t, command_histogram_t, &
                              compute_histogram, render_terminal_histogram, &
-                             render_svg_histogram
+                             render_svg_histogram, progression_t, &
+                             command_progression_t, &
+                             render_terminal_progression, &
+                             render_svg_progression
   implicit none
 
   interface
@@ -37,7 +42,8 @@ program hyperfart_plot
   character(len=:), allocatable :: arg, metric, errmsg, text
   logical :: arg_ok, metric_set, ok, d_valid
   logical :: histogram_requested, bins_set, svg_set
-  integer :: bins_count
+  logical :: progression_requested, moving_average_width_set, no_moving_average
+  integer :: bins_count, moving_average_width
   character(len=:), allocatable :: svg_path
   type(path_arg_t), allocatable :: files(:)
   type(file_analysis_t), allocatable :: analyses(:)
@@ -51,6 +57,10 @@ program hyperfart_plot
   histogram_requested = .false.
   bins_set = .false.
   bins_count = 10
+  progression_requested = .false.
+  moving_average_width_set = .false.
+  moving_average_width = 0
+  no_moving_average = .false.
   svg_set = .false.
   svg_path = ''
 
@@ -92,6 +102,43 @@ program hyperfart_plot
            call fail_cli("option '--histogram' specified more than once")
         end if
         histogram_requested = .true.
+     else if (arg == '--progression') then
+        if (progression_requested) then
+           call fail_cli("option '--progression' specified more than once")
+        end if
+        progression_requested = .true.
+     else if (arg == '--moving-average-width') then
+        if (moving_average_width_set) then
+           call fail_cli( &
+                "option '--moving-average-width' specified more than once")
+        end if
+        if (i == argc) then
+           call fail_cli( &
+                "option '--moving-average-width' requires a value")
+        end if
+        i = i + 1
+        call get_argument(i, arg, arg_ok)
+        if (.not. arg_ok) call fail_cli('could not read command-line argument')
+        call parse_moving_average_width_value(arg, moving_average_width)
+        moving_average_width_set = .true.
+     else if (len(arg) >= 23 .and. &
+              arg(1:23) == '--moving-average-width=') then
+        if (moving_average_width_set) then
+           call fail_cli( &
+                "option '--moving-average-width' specified more than once")
+        end if
+        if (len(arg) > 23) then
+           call parse_moving_average_width_value(arg(24:), &
+                                                 moving_average_width)
+        else
+           call parse_moving_average_width_value('', moving_average_width)
+        end if
+        moving_average_width_set = .true.
+     else if (arg == '--no-moving-average') then
+        if (no_moving_average) then
+           call fail_cli("option '--no-moving-average' specified more than once")
+        end if
+        no_moving_average = .true.
      else if (arg == '--bins') then
         if (bins_set) call fail_cli("option '--bins' specified more than once")
         if (i == argc) call fail_cli("option '--bins' requires a value")
@@ -113,6 +160,9 @@ program hyperfart_plot
         if (len(arg) == 0) then
            call fail_cli("option '--svg' requires a non-empty value")
         end if
+        if (arg == '-') then
+           call fail_cli("option '--svg' does not accept '-' as a file path")
+        end if
         svg_path = arg
         svg_set = .true.
      else if (len(arg) >= 6 .and. arg(1:6) == '--svg=') then
@@ -125,6 +175,9 @@ program hyperfart_plot
         if (len(svg_path) == 0) then
            call fail_cli("option '--svg' requires a non-empty value")
         end if
+        if (svg_path == '-') then
+           call fail_cli("option '--svg' does not accept '-' as a file path")
+        end if
         svg_set = .true.
      else if (len(arg) > 0 .and. arg(1:1) == '-') then
         call fail_cli("unknown option '" // arg // "'")
@@ -135,8 +188,22 @@ program hyperfart_plot
      i = i + 1
   end do
 
-  if (bins_set .and. .not. (histogram_requested .or. svg_set)) then
-     call fail_cli("option '--bins' requires '--histogram' or '--svg'")
+  if (moving_average_width_set .and. .not. progression_requested) then
+     call fail_cli( &
+          "option '--moving-average-width' requires '--progression'")
+  end if
+  if (no_moving_average .and. .not. progression_requested) then
+     call fail_cli("option '--no-moving-average' requires '--progression'")
+  end if
+  if (svg_set .and. histogram_requested .and. progression_requested) then
+     call fail_cli( &
+          "options '--histogram' and '--progression' cannot be combined " // &
+          "with '--svg'")
+  end if
+  if (bins_set .and. .not. (histogram_requested .or. &
+      (svg_set .and. .not. progression_requested))) then
+     call fail_cli( &
+          "option '--bins' requires '--histogram' or a histogram '--svg'")
   end if
   if (nfiles == 0) then
      if (svg_set) then
@@ -176,7 +243,13 @@ program hyperfart_plot
      end do
   end do
 
-  if (svg_set) call write_svg_output(analyses(1), bins_count, svg_path)
+  if (svg_set) then
+     if (progression_requested) then
+        call write_svg_progression_output(analyses(1), svg_path)
+     else
+        call write_svg_output(analyses(1), bins_count, svg_path)
+     end if
+  end if
 
   do file_index = 1, nfiles
      if (file_index > 1) write(output_unit, '(A)') ''
@@ -209,21 +282,66 @@ contains
     end if
   end subroutine parse_bins_value
 
-  subroutine write_svg_output(analysis, n_bins, path)
-    type(file_analysis_t), intent(in) :: analysis
-    integer, intent(in) :: n_bins
-    character(len=*), intent(in) :: path
-    type(command_histogram_t), allocatable :: items(:)
-    character(len=:), allocatable :: svg
-    integer :: idx, unit, ios
+  subroutine parse_moving_average_width_value(token, value)
+    character(len=*), intent(in) :: token
+    integer, intent(out) :: value
+    integer :: j
 
-    allocate(items(size(analysis%doc%results)))
-    do idx = 1, size(analysis%doc%results)
-       items(idx)%command = analysis%doc%results(idx)%command
-       call compute_histogram(analysis%doc%results(idx)%values, n_bins, &
-                              items(idx)%hist)
+    if (len(token) == 0) then
+       call fail_cli( &
+            "option '--moving-average-width' requires a non-empty value")
+    end if
+    value = 0
+    do j = 1, len(token)
+       if (token(j:j) < '0' .or. token(j:j) > '9') then
+          call fail_cli( &
+               "option '--moving-average-width' requires an integer " // &
+               "between 1 and 10000")
+       end if
+       value = value * 10 + ichar(token(j:j)) - ichar('0')
+       if (value > moving_average_width_max) then
+          call fail_cli( &
+               "option '--moving-average-width' must be between 1 and 10000")
+       end if
     end do
-    svg = render_svg_histogram(analysis%doc%metric, items)
+    if (value < moving_average_width_min) then
+       call fail_cli( &
+            "option '--moving-average-width' must be between 1 and 10000")
+    end if
+  end subroutine parse_moving_average_width_value
+
+  subroutine fill_progression(values, prog)
+    real(real64), intent(in) :: values(:)
+    type(progression_t), intent(out) :: prog
+    integer :: width
+
+    prog = progression_t()
+    prog%sample_count = size(values)
+    allocate(prog%values(size(values)))
+    prog%values = values
+    if (size(values) > 0) then
+       prog%minimum = minval(values)
+       prog%maximum = maxval(values)
+    end if
+    prog%moving_average_enabled = progression_requested .and. &
+                                  .not. no_moving_average
+    if (prog%moving_average_enabled) then
+       if (moving_average_width_set) then
+          width = moving_average_width
+       else
+          width = default_moving_average_width(size(values))
+       end if
+       prog%moving_average_width = width
+       call compute_moving_average(values, width, prog%average)
+    else
+       prog%moving_average_width = 0
+    end if
+  end subroutine fill_progression
+
+  subroutine write_svg_file(path, svg)
+    character(len=*), intent(in) :: path, svg
+    integer :: unit, ios
+
     open(newunit=unit, file=path, access='stream', form='unformatted', &
          status='replace', action='write', iostat=ios)
     if (ios /= 0) then
@@ -238,11 +356,46 @@ contains
     if (ios /= 0) then
        call fail_runtime("Error: could not close SVG file '" // path // "'")
     end if
+  end subroutine write_svg_file
+
+  subroutine write_svg_progression_output(analysis, path)
+    type(file_analysis_t), intent(in) :: analysis
+    character(len=*), intent(in) :: path
+    type(command_progression_t), allocatable :: items(:)
+    character(len=:), allocatable :: svg
+    integer :: idx
+
+    allocate(items(size(analysis%doc%results)))
+    do idx = 1, size(analysis%doc%results)
+       items(idx)%command = analysis%doc%results(idx)%command
+       call fill_progression(analysis%doc%results(idx)%values, items(idx)%prog)
+    end do
+    svg = render_svg_progression(analysis%doc%metric, items)
+    call write_svg_file(path, svg)
+  end subroutine write_svg_progression_output
+
+  subroutine write_svg_output(analysis, n_bins, path)
+    type(file_analysis_t), intent(in) :: analysis
+    integer, intent(in) :: n_bins
+    character(len=*), intent(in) :: path
+    type(command_histogram_t), allocatable :: items(:)
+    character(len=:), allocatable :: svg
+    integer :: idx
+
+    allocate(items(size(analysis%doc%results)))
+    do idx = 1, size(analysis%doc%results)
+       items(idx)%command = analysis%doc%results(idx)%command
+       call compute_histogram(analysis%doc%results(idx)%values, n_bins, &
+                              items(idx)%hist)
+    end do
+    svg = render_svg_histogram(analysis%doc%metric, items)
+    call write_svg_file(path, svg)
   end subroutine write_svg_output
 
   subroutine write_file_analysis(analysis)
     type(file_analysis_t), intent(in) :: analysis
     type(histogram_t) :: hist
+    type(progression_t) :: prog
     integer :: idx
     character(len=:), allocatable :: provider
 
@@ -287,6 +440,10 @@ contains
           call compute_histogram(analysis%doc%results(idx)%values, bins_count, &
                                  hist)
           write(output_unit, '(A)') render_terminal_histogram(idx, hist)
+       end if
+       if (progression_requested) then
+          call fill_progression(analysis%doc%results(idx)%values, prog)
+          write(output_unit, '(A)') render_terminal_progression(idx, prog)
        end if
     end do
   end subroutine write_file_analysis
@@ -353,6 +510,7 @@ contains
   subroutine print_help()
     write(output_unit, '(A)') &
          'Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] ' // &
+         '[--progression] [--moving-average-width N] [--no-moving-average] ' // &
          '[--svg FILE] [--help] [--version] FILE...'
     write(output_unit, '(A)') ''
     write(output_unit, '(A)') &
@@ -364,7 +522,7 @@ contains
     write(output_unit, '(A)') &
          't-tests against the first command in each file, with optional terminal'
     write(output_unit, '(A)') &
-         'histograms and a self-contained SVG histogram.'
+         'histograms, progression charts, and a self-contained SVG chart.'
     write(output_unit, '(A)') ''
     write(output_unit, '(A)') 'Options:'
     write(output_unit, '(A)') &
@@ -374,7 +532,13 @@ contains
     write(output_unit, '(A)') &
          '  --bins N       histogram bin count, 1..100 (default: 10)'
     write(output_unit, '(A)') &
-         '  --svg FILE     write a self-contained SVG histogram to FILE (one input)'
+         '  --progression  print a deterministic ASCII progression chart per command'
+    write(output_unit, '(A)') &
+         '  --moving-average-width N  moving-average window width, 1..10000 (default: samples/5)'
+    write(output_unit, '(A)') &
+         '  --no-moving-average  omit the moving-average progression curve'
+    write(output_unit, '(A)') &
+         '  --svg FILE     write a self-contained SVG chart to FILE (one input)'
     write(output_unit, '(A)') &
          '  --help         print this help and exit 0'
     write(output_unit, '(A)') &
@@ -388,6 +552,7 @@ contains
     write(error_unit, '(A)') 'error: ' // message
     write(error_unit, '(A)') &
          'Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] ' // &
+         '[--progression] [--moving-average-width N] [--no-moving-average] ' // &
          '[--svg FILE] [--help] [--version] FILE...'
     flush(error_unit)
     flush(output_unit)

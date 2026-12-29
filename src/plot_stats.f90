@@ -13,8 +13,12 @@ module plot_stats_mod
 
   public :: summary_stats_t, welch_result_t, compute_summary, welch_t_test, &
             student_t_two_sided_p, regularized_incomplete_beta, &
-            cohens_d_effect, beta_continued_fraction_max_iterations
+            cohens_d_effect, beta_continued_fraction_max_iterations, &
+            moving_average_width_min, moving_average_width_max, &
+            default_moving_average_width, compute_moving_average
 
+  integer, parameter :: moving_average_width_min = 1
+  integer, parameter :: moving_average_width_max = 10000
   integer, parameter :: beta_continued_fraction_max_iterations = 400
   real(real64), parameter :: beta_cf_eps = 1.0e-15_real64
   real(real64), parameter :: beta_cf_tiny = 1.0e-300_real64
@@ -63,6 +67,39 @@ contains
     stats%ci_valid = valid
     stats%outliers = stats_count_outliers(values)
   end subroutine compute_summary
+
+  pure function default_moving_average_width(sample_count) result(width)
+    integer, intent(in) :: sample_count
+    integer :: width
+
+    width = max(moving_average_width_min, sample_count / 5)
+  end function default_moving_average_width
+
+  pure subroutine compute_moving_average(values, width, average)
+    real(real64), intent(in) :: values(:)
+    integer, intent(in) :: width
+    real(real64), allocatable, intent(out) :: average(:)
+    integer :: n, i, k, source_index, effective_width
+    real(real64) :: total
+
+    n = size(values)
+    allocate(average(n))
+    if (n < 1) return
+    effective_width = width
+    if (effective_width < moving_average_width_min) then
+       effective_width = moving_average_width_min
+    end if
+    do i = 1, n
+       total = 0.0_real64
+       do k = 0, effective_width - 1
+          source_index = i + k - effective_width / 2
+          if (source_index < 1) source_index = 1
+          if (source_index > n) source_index = n
+          total = total + values(source_index)
+       end do
+       average(i) = total / real(effective_width, real64)
+    end do
+  end subroutine compute_moving_average
 
   pure subroutine cohens_d_effect(sample, reference, d, valid)
     real(real64), intent(in) :: sample(:), reference(:)
