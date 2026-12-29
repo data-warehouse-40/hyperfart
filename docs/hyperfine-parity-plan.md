@@ -2049,9 +2049,13 @@ This section is a historical record for commit
 `bench/baseline-linux-x86_64.json` (sha256
 `8db997a913024e259ce36449db3dbea718de9460e225666f1a950fb8505838e2`) is a
 historical artifact; its numbers, hashes, and host conditions do not describe
-the current tree. Final-tree measurements are recorded in
-[Final-tree baseline](measurement.md#final-tree-baseline) and
-`bench/baseline-final-tree-linux-x86_64.json`; the earlier increment 1
+the current tree. The current-tree baseline is
+`bench/baseline-phase-2-current-tree-linux-x86_64.json` (173,644 bytes, sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`) and its
+measurements and conditions are in [Current-tree measurement
+record](measurement.md#current-tree-measurement-record). The final-tree baseline
+`bench/baseline-final-tree-linux-x86_64.json` is a historical record for commit
+`c4c9f03c94e1cebdd3489ee4344f97a069034d50`, and the earlier increment 1
 measurements are in
 [Historical current-tree baseline](measurement.md#historical-current-tree-baseline)
 and `bench/baseline-current-tree-linux-x86_64.json`. Open deferrals and
@@ -2347,10 +2351,13 @@ Recorded plan items, in order:
 1. **Measurement baselines (completed).** The historical Linux x86_64 measured
    baseline is recorded in [Measurement baseline](#measurement-baseline) and
    `bench/baseline-linux-x86_64.json`, produced by
-   `bench/baseline-linux-x86_64.py`. Final-tree measurements are recorded in
-   [Final-tree baseline](measurement.md#final-tree-baseline) and
-   `bench/baseline-final-tree-linux-x86_64.json`, produced by the same script;
-   the earlier increment 1 measurements are in
+   `bench/baseline-linux-x86_64.py`. The current-tree baseline is recorded in
+   [Current-tree measurement
+   record](measurement.md#current-tree-measurement-record) and
+   `bench/baseline-phase-2-current-tree-linux-x86_64.json`, produced by the same
+   script; `bench/baseline-final-tree-linux-x86_64.json` is a historical record
+   for commit `c4c9f03c94e1cebdd3489ee4344f97a069034d50` and the earlier
+   increment 1 measurements are in
    [Historical current-tree baseline](measurement.md#historical-current-tree-baseline)
    and `bench/baseline-current-tree-linux-x86_64.json`. Results are
    measurements under the stated conditions; unmeasured size, speed, or memory
@@ -3362,9 +3369,11 @@ This section is a historical record for commit
 `bench/verification-baseline-linux-x86_64.json` (sha256
 `ad5b7c94892c2a564331af69f05cd24fb4e076d9cb15f28e69070c45c8da38a6`) is a
 historical artifact; its numbers, hashes, and host conditions do not describe
-the current tree. Final-tree measurements are recorded in
-[Final-tree baseline](measurement.md#final-tree-baseline) and
-`bench/baseline-final-tree-linux-x86_64.json`; the earlier increment 1
+the current tree. The current-tree baseline is recorded in [Current-tree
+measurement record](measurement.md#current-tree-measurement-record) and
+`bench/baseline-phase-2-current-tree-linux-x86_64.json`; the final-tree baseline
+`bench/baseline-final-tree-linux-x86_64.json` is a historical record for commit
+`c4c9f03c94e1cebdd3489ee4344f97a069034d50`, and the earlier increment 1
 measurements are in
 [Historical current-tree baseline](measurement.md#historical-current-tree-baseline)
 and `bench/baseline-current-tree-linux-x86_64.json`.
@@ -6197,10 +6206,12 @@ commit `cfd6d1f9a3810296e43c57bc059929729be21c1b`, reviewed commit
 `4bca3288ab29cbb229cbc7bc5b6f017427fb12b7`, reviewed commit
 `3b036fe05d6b79ad1d788073906f1a24aa862a48`), and the PR #75 row (merge commit
 `03c0d4f2459bb6039afe5bec3816fcb901d98cbf`, reviewed commit
-`08ffcc953fc0d27f63fd93462407c89520f983de`), and the PR #76 row (merge commit
+`08ffcc953fc0d27f63fd93462407c89520f983de`), the PR #76 row (merge commit
 `cbccfc75c892fb5ee6ea9c6f99bd8bcb9bb8a120`, reviewed commit
-`f2500d24849c798a531423cfc6c5e883f4040b52`; `STATE.md` sha256
-`fc8f2a947a0bf3bfc321d01de19ea38ac6f2239416423e9bd26cdd63543df59c`). It
+`f2500d24849c798a531423cfc6c5e883f4040b52`), and the PR #77 row (merge commit
+`accb5ec3ffe9f16e173a5939487ed367d22344e1`, reviewed commit
+`a873b3c061e8a5f993cf5ebf13e18b387aa27691`; `STATE.md` sha256
+`3bee6391471156d956f0a0e717489655835b42c4254a86a2ea5c6f530d13a0ed`). It
 still records `Decisions: None` and `Open findings: None`. The pending ledger
 entries are the settled decisions and explicit compatibility exceptions
 recorded in this plan, the deferred finding F3 with its restore condition, the
@@ -6208,17 +6219,22 @@ open findings F4 and F10, and the closed findings F1, F2, F5, F6, F7,
 F8, F9, F11, F12, F13, F14, F15, F16, F17, F18, F19, and F20 with their recorded
 evidence. `STATE.md` is not edited by this documentation update, and F10 tracks
 this gap; the merge and ledger state was re-checked by reading `STATE.md`
-read-only in phase 1 F20 decision.
+read-only in phase 2 claims increment.
 
-Final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json` (sha256
-`3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`) records the
-final-tree run on commit `c4c9f03c94e1cebdd3489ee4344f97a069034d50`; the
-measurements and instrument limits are in
-[Final-tree baseline](measurement.md#final-tree-baseline). The final-tree
-binary is 390,192 bytes, sha256
+Historical final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json`
+(sha256 `3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`)
+records the final-tree run on commit `c4c9f03c94e1cebdd3489ee4344f97a069034d50`;
+its measurements and instrument limits are in
+[Historical final-tree baseline](measurement.md#final-tree-baseline). The
+final-tree binary is 390,192 bytes, sha256
 `66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba`. The
-current differential report is `bench/differential-linux-x86_64.json` (318
-probes: 231 match, 83 diverge, 4 unavailable, 0 nondeterministic; sha256
+current-tree baseline is `bench/baseline-phase-2-current-tree-linux-x86_64.json`
+(173,644 bytes, sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`), whose
+conditions and limits are in [Current-tree measurement
+record](measurement.md#current-tree-measurement-record). The current
+differential report is `bench/differential-linux-x86_64.json` (318 probes: 231
+match, 83 diverge, 4 unavailable, 0 nondeterministic; sha256
 `a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`), and probe
 definitions are unchanged at sha256
 `992eabaf67adb34502eabbf02592032191b53ae8768b7236b26cd68b9c49aaa6`.
@@ -9109,3 +9125,91 @@ verification. Binaries and artifacts remained unchanged after the build:
 `8acfd8e6f9a3977ed1e41b0f0f037dc74f85ab8293c6c0bbeee4f2c3f11d7444`, and
 `STATE.md` sha256
 `fc8f2a947a0bf3bfc321d01de19ea38ac6f2239416423e9bd26cdd63543df59c`.
+
+## Phase 2 claims record
+
+This increment ran on branch `phase-2-increment-1-claims` from `main` at
+`e11829bb04a45a784185ed6969fdec90b13acd75`. Changed files: `README.md`,
+`docs/measurement.md`, `docs/FINDINGS.md`,
+`docs/hyperfine-parity-plan.md`, and the new artifact
+`bench/baseline-phase-2-current-tree-linux-x86_64.json`. No source, test,
+Makefile, workflow, `bench/*.py`, historical `bench/*.json`, `STATE.md`,
+`docs/usage.md`, or `docs/compatibility.md` change occurred.
+
+The README `Measured record` section and `docs/measurement.md` `Current-tree
+measurement record` section carry the measured claims from the current-tree
+record: binary size (`bin/hyperfart` 398,416 bytes sha256 `395e9f09...` versus
+reference 1,390,536 bytes sha256 `81e263a2...`, 992,120 bytes smaller, 28.65%
+of reference size; whole shipped binary set 611,112 bytes, 43.95%, with the
+comparison basis stated); scoreboard `264ac8d...` parent-instruction and wall
+summary for ten workloads with n=10, 1 discarded warmup, sample standard
+deviations, host, load, commands, build flags, candidate and reference
+provenance, reference pin, and instrument limits; five export reductions
+(parent instructions -11.47% to -28.64%, wall -5.30% to -7.91%) and
+`debug_report` (-2.87% parent instructions, -14.63% wall); and the retained
+no-superiority limits for GNU time peak RSS (F17), loader-dominated startup
+(F2/F16), export parent syscall counts (F15), shared-host and Linux x86_64
+scope, and instrument limits. Historical F12 and F13 records remain intact.
+The claims apply to the recorded binaries, workloads, host, and conditions and
+are not general superiority claims.
+
+Current-tree baseline refresh: `python3 bench/baseline-linux-x86_64.py
+--output bench/baseline-phase-2-current-tree-linux-x86_64.json --samples 15
+--warmup-invocations 2 --timeout-seconds 30 --max-total-seconds 300
+--build-gate-result "make clean && make build && make test exited 0 in 75 s with
+zero lines matching Warning:|Error:|:[0-9]+:[0-9]+: and all markers intact
+(candidate 398,416 bytes sha256 395e9f09...)"` exited 0 in 26.08 s on a clean
+worktree at `e11829bb04a45a784185ed6969fdec90b13acd75` and wrote
+`bench/baseline-phase-2-current-tree-linux-x86_64.json`, 173,644 bytes, sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`, with
+`failures: []`, `aborted: false`, `temporary_directory_removed: true`,
+`exit_status: 0`, candidate 398,416 bytes sha256 `395e9f09...`, reference
+1,390,536 bytes sha256 `81e263a2...`, `source_commit_matches_pin: true`,
+`version_matches_expected: true`, `size_matches_expected: true`, and
+`sha256_matches_expected: true`. Host, build flags, sampling, workload, and
+instrument-limit details are recorded in the current-tree measurement record.
+Historical baseline artifacts remain unchanged: `bench/baseline-final-tree-linux-x86_64.json`
+sha256 `3e5faf0f...`, `bench/baseline-current-tree-linux-x86_64.json` sha256
+`c732130d...`, `bench/baseline-linux-x86_64.json` sha256 `8db997a9...`, and
+`bench/verification-baseline-linux-x86_64.json` sha256 `ad5b7c94...`.
+
+Decision and verification: scoreboard `bench/scoreboard-linux-x86_64.json`
+(264ac8d...), accuracy `bench/accuracy-linux-x86_64.json` (b696c5b5...), and
+differential `bench/differential-linux-x86_64.json` (a257e75b..., 318 probes:
+231 match, 83 diverge, 4 unavailable, 0 nondeterministic) already match
+candidate `395e9f09...` and current source in their provenance; no scoreboard,
+accuracy, or differential refresh was run and their hashes are unchanged. The
+baseline refresh was required because `bench/baseline-final-tree-linux-x86_64.json`
+records commit `c4c9f03...` with candidate 390,192 bytes sha256 `66b3a36a...`.
+
+Gates after the documentation edits: `make clean && make build && make test`
+exited 0 in 71 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`
+and all markers intact (leak audit 11 cases, PTY style and progress rendering,
+install, plot, runtime dependency gate, R2, 318-probe differential, and
+documentation verification). `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 with 7 files, 155 links, 131 anchors; 27 help
+options, 30 documented options, 3 documented exceptions; 27 long options, 17
+short options, 8 man sections, 3 completions; and 318 probes (231 match, 83
+diverge, 4 unavailable, 0 nondeterministic). `python3
+test/test_python_imports.py` exited 0 with `18 files, 202 imports: 195 stdlib,
+7 local`; `python3 test/test_python_imports.py bench` exited 0 with `8 files,
+124 imports: 117 stdlib, 7 local`; `test/test_python_imports.py` is unchanged.
+`python3 test/test_probe_definitions.py` exited 0 with `ok: automatic-unit
+report probes use stable sleep workloads`. `git diff --check` exited 0.
+Binaries, artifacts, and `STATE.md` remained unchanged after the final gates:
+`bin/hyperfart` 398,416 bytes sha256 `395e9f09...`, `bin/hyperfart-plot`
+212,696 bytes sha256 `755425ce...`, scoreboard `264ac8d...`, accuracy
+`b696c5b5...`, differential `a257e75b...`, baseline artifacts `3e5faf0f...`,
+`c732130d...`, `8db997a9...`, `ad5b7c94...`, and new baseline `80be6206...`;
+`STATE.md` sha256 `3bee6391...`.
+
+CI: post-merge `main` CI for PR #77 merge commit
+`accb5ec3ffe9f16e173a5939487ed367d22344e1` was success at 125 s run / 119 s test
+job; the ledger commit `e11829bb04a45a784185ed6969fdec90b13acd75` run was still
+in progress at verification time. Expected CI change for this increment is
+about 0 s because there is no product source, test behavior, or workflow
+change. `STATE.md` remains read-only and records the PR #64 through PR #77 rows
+(PR #77 merge `accb5ec3ffe9f16e173a5939487ed367d22344e1`, reviewed
+`a873b3c061e8a5f993cf5ebf13e18b387aa27691`), `Decisions: None`, and `Open
+findings: None`; F10 remains open, F4 remains open, F3 remains deferred, and all
+other findings statuses are unchanged.

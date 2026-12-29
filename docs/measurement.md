@@ -119,15 +119,238 @@ neither output data nor exit status. Help, version, usage errors, and guard
 failures print no benchmark warnings. `--style none` suppresses the console
 report but keeps warnings on stderr.
 
-## Final-tree baseline
+## Current-tree measurement record
 
-This section records the final-tree baseline run on branch
+This section records the current-tree measurement artifacts and their provenance.
+It is separate from the historical increment 2a scoreboard and increment 2b
+accuracy tables below, which remain unchanged as records for their recorded
+commits. The current-tree artifacts matching candidate `bin/hyperfart` (398,416
+bytes, sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`, stripped)
+and reference `/tmp/hf-ref-impl/target/release/hyperfine` (1,390,536 bytes,
+sha256 `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
+`cargo +1.99.1 build --release --locked`) are:
+
+- Scoreboard: `bench/scoreboard-linux-x86_64.json`, 2,405,268 bytes, sha256
+  `264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`,
+  `provenance.all_checks_passed: true`, `failures: []`, `aborted: false`,
+  `temporary_directory_removed: true`, `exit_status: 0`.
+- Accuracy suite: `bench/accuracy-linux-x86_64.json`, 760,301 bytes, sha256
+  `b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`,
+  `provenance.all_checks_passed: true`, `failures: []`, `aborted: false`,
+  `temporary_directory_removed: true`, `exit_status: 0`, and
+  `host_baseline_status.satisfies_phase_2_host_baseline_refresh: true`.
+- Differential report: `bench/differential-linux-x86_64.json`, 931,424 bytes,
+  sha256
+  `a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`,
+  318 probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic).
+- Current-tree baseline:
+  `bench/baseline-phase-2-current-tree-linux-x86_64.json`, 173,644 bytes,
+  sha256
+  `80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`,
+  `failures: []`, `aborted: false`, `temporary_directory_removed: true`,
+  `exit_status: 0`.
+
+The historical artifacts `bench/baseline-final-tree-linux-x86_64.json` (commit
+`c4c9f03c94e1cebdd3489ee4344f97a069034d50`, candidate 390,192 bytes sha256
+`66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba`, sha256
+`3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`),
+`bench/baseline-current-tree-linux-x86_64.json` (sha256
+`c732130d0e9507cc2f7a51617cfe19093699b63b2eb679cd76d6f308e279c9fd`), and
+`bench/baseline-linux-x86_64.json` (sha256
+`8db997a913024e259ce36449db3dbea718de9460e225666f1a950fb8505838e2`) remain
+unchanged and do not describe the current tree.
+
+### Scoreboard conditions and provenance
+
+The scoreboard artifact was produced by `python3
+bench/scoreboard-linux-x86_64.py --output bench/scoreboard-linux-x86_64.json` in
+97.20 s. Candidate provenance records `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`; reference
+provenance records 1,390,536 bytes sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, version
+`hyperfine 2.0.0`, pin
+`c5161524980522320c7d3425e714cc0965a869a5`, clean source checkout, and build
+`cargo +1.99.1 build --release --locked`. The candidate build flags are
+`-std=f2023 -Wall -Wextra -I src -Os` (`make clean && make build`; Makefile
+sha256 `bc78d6210a8d38fe8787e7918a37bf9dc331f749128008337e93a6dcba136567`),
+and the reference artifact records `[profile.release]` lines `lto = true`,
+`strip = true`, `codegen-units = 1`.
+
+The host is shared: Solus 4.9 Serenity with
+`Linux 7.3.8-378.current x86_64 GNU/Linux`, glibc 2.44, AMD Ryzen 9 9950X3D
+16-Core Processor, 32 logical CPUs, `MemTotal` 195,455,324 kB, and
+`perf_event_paranoid=2`. Host load average was `1.65 1.75 1.72 2/4614 87324`
+before the run and `0.76 1.43 1.61 1/4610 96333` after; per-workload load
+averages are in the artifact. Toolchain: GNU Fortran (Solus) 15.2.1 20260604,
+gcc (Solus) 15.2.1 20260604, GNU Make 4.4.1, file-5.48, valgrind-3.28.1, perf
+7.3.11, GNU Time 1.10, and CPython 3.14.11. Sampling records n=10 samples and 1
+discarded warmup invocation per workload and tool, alternating candidate-first
+on even sample indexes and reference-first on odd sample indexes, with 2
+valgrind lackey traces per workload and tool, 30 s per-invocation timeout,
+180 s workload timeout, and 900 s global budget.
+
+Workload commands, from `workloads[].args_template_string` in the artifact:
+
+| Workload | Command template |
+| --- | --- |
+| `direct_true_r20` | `--warmup 0 --runs 20 true` |
+| `direct_sleep005_r10` | `--warmup 1 --runs 10 'sleep 0.05'` |
+| `shell_sleep005_r10` | `-S --warmup 1 --runs 10 'sleep 0.05'` |
+| `parameter_scan_r2` | `--warmup 0 --runs 2 -P n 1 2 'sleep 0.0{n}'` |
+| `export_json` | `--warmup 0 --runs 1 --style none --export-json '<temp>/out.json' true` |
+| `export_csv` | `--warmup 0 --runs 1 --style none --export-csv '<temp>/out.csv' true` |
+| `export_markdown` | `--warmup 0 --runs 1 --style none --export-markdown '<temp>/out.md' true` |
+| `export_asciidoc` | `--warmup 0 --runs 1 --style none --export-asciidoc '<temp>/out.adoc' true` |
+| `export_orgmode` | `--warmup 0 --runs 1 --style none --export-orgmode '<temp>/out.org' true` |
+| `debug_report` | `--debug-mode --warmup 0 --runs 50 --style full 'sleep 0.001'` |
+
+### Scoreboard summary
+
+Parent instructions come from `perf stat -j --no-inherit -e
+task-clock:u,cycles:u,instructions:u` and cover the parent tool process in user
+space only. Wall time is external Python spawn and wait plus the tool and
+includes Python overhead. Values are sample means ± sample standard deviation
+(divisor n - 1); percentages are candidate minus reference divided by the
+reference mean. Raw samples and per-workload load averages are in the artifact.
+
+| Workload | Parent instructions candidate ± SD | Parent instructions reference ± SD | Δ vs reference | Wall candidate ± SD (s) | Wall reference ± SD (s) | Δ vs reference |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `direct_true_r20` | 1,389,592.3 ± 56,253.2 | 4,915,994.6 ± 9,912.4 | -71.73% | 0.003997640 ± 0.000227698 | 0.004373893 ± 0.000306636 | -8.60% |
+| `direct_sleep005_r10` | 1,014,542.2 ± 45,952.5 | 3,080,510.2 ± 10,614.6 | -67.07% | 0.556036494 ± 0.000198814 | 0.556418645 ± 0.000252455 | -0.07% |
+| `shell_sleep005_r10` | 2,454,181.4 ± 44,968.4 | 13,487,015.7 ± 33,042.4 | -81.80% | 0.595678789 ± 0.001600400 | 0.597037503 ± 0.002060427 | -0.23% |
+| `parameter_scan_r2` | 996,847.9 ± 19,453.8 | 1,770,047.8 ± 6,500.7 | -43.68% | 0.062156171 ± 0.000258568 | 0.062314303 ± 0.000120887 | -0.25% |
+| `export_json` | 675,794.3 ± 11,342.0 | 763,379.5 ± 2,992.5 | -11.47% | 0.000683424 ± 0.000005472 | 0.000729812 ± 0.000013106 | -6.36% |
+| `export_csv` | 540,213.3 ± 5,876.7 | 724,680.4 ± 2,943.3 | -25.45% | 0.000666528 ± 0.000007084 | 0.000723748 ± 0.000015015 | -7.91% |
+| `export_markdown` | 507,140.7 ± 7,312.0 | 703,320.6 ± 2,660.9 | -27.89% | 0.000681741 ± 0.000015566 | 0.000724949 ± 0.000027428 | -5.96% |
+| `export_asciidoc` | 502,160.3 ± 5,273.0 | 703,723.2 ± 1,903.8 | -28.64% | 0.000685549 ± 0.000018702 | 0.000723882 ± 0.000025258 | -5.30% |
+| `export_orgmode` | 506,185.5 ± 6,622.0 | 702,644.3 ± 3,213.1 | -27.96% | 0.000674261 ± 0.000005134 | 0.000725305 ± 0.000024429 | -7.04% |
+| `debug_report` | 964,369.8 ± 11.3 | 992,843.3 ± 195.6 | -2.87% | 0.000441862 ± 0.000022972 | 0.000517578 ± 0.000014007 | -14.63% |
+
+Under the recorded conditions on the recorded host, candidate mean parent
+instructions are below reference on all ten workloads, from -2.87% on
+`debug_report` to -81.80% on `shell_sleep005_r10`, and candidate mean wall is
+below reference on all ten workloads, from -0.07% on `direct_sleep005_r10` to
+-14.63% on `debug_report`. Wall differences on `direct_sleep005_r10`,
+`shell_sleep005_r10`, and `parameter_scan_r2` are small relative to the
+fixed-duration workload and shared-host noise recorded for those rows, and wall
+time includes Python spawn and wait overhead. These are single-host,
+ten-sample records and not general speed claims.
+
+The five export workloads record parent instruction reductions from -11.47%
+(`export_json`) to -28.64% (`export_asciidoc`) and wall reductions from -5.30%
+(`export_asciidoc`) to -7.91% (`export_csv`); `debug_report` records -2.87%
+parent instructions and -14.63% wall. The F12 and F13 closure evidence is in
+[the findings register](FINDINGS.md), the [F12 closure
+record](#decimal-formatting-redesign-and-scoreboard-refresh), the [F13 closure
+record](#debug-report-iteration-environment-skip-and-artifact-refresh), and
+this current-tree record; the historical F12 and F13 records remain intact.
+
+Limits recorded in the artifact and retained here:
+
+- Parent perf counters cover the parent tool process in user space only;
+  `--no-inherit` excludes descendants and `:u` excludes kernel time, and the
+  counters have no call graphs.
+- External wall time includes Python spawn and wait overhead and tool startup;
+  differences near that overhead cannot be resolved. Wait4 rusage includes
+  reaped descendants.
+- Peak RSS: GNU time tool-process peak RSS does not resolve tool-specific RSS
+  near the inherited-parent floor; candidate mean is below reference on eight
+  workloads and above by 2,048.0 B on `direct_sleep005_r10` and 6,144.0 B on
+  `shell_sleep005_r10` on two near-equal rows within about one sample standard
+  deviation (F17).
+- Startup: `--version` and `--help` are loader-dominated (`_dl_start` 81.45%
+  and 77.69% inclusive in
+  `bench/performance-profile-report-startup-linux-x86_64.json`, sha256
+  `4ddd211375df70476cdf813aeccc1654420afd92ee9212c9baf5842ef64dabfd`), and no
+  source-level startup claim is made (F2/F16).
+- Export syscalls: candidate parent syscall counts are above reference on all
+  five export workloads (`export_json` 126 versus 120; `export_csv`,
+  `export_markdown`, `export_asciidoc`, and `export_orgmode` 125 versus 118
+  each); this is an accepted limit and valgrind lackey distorts syscall cost
+  (F15). Valgrind lackey syscall counts are static counts from syscall
+  translation, not kernel tracepoints or strace.
+- The host is shared and the records cover Linux x86_64 only; no macOS or
+  Windows result is claimed.
+
+The accuracy suite artifact `bench/accuracy-linux-x86_64.json` (760,301 bytes,
+sha256 `b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`)
+matches scoreboard `264ac8d...` and candidate `395e9f09...` in its provenance,
+with `all_checks_passed: true` and
+`host_baseline_status.satisfies_phase_2_host_baseline_refresh: true`; its
+cases, conditions, and instrument limits are in [Accuracy
+suite](#accuracy-suite). No accuracy superiority claim beyond that record is
+made. The differential report `bench/differential-linux-x86_64.json` (931,424
+bytes, sha256
+`a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`) records 318
+probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic).
+
+### Current-tree baseline refresh
+
+The current-tree baseline artifact
+`bench/baseline-phase-2-current-tree-linux-x86_64.json` is 173,644 bytes with
+sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`. It was
+produced on a clean worktree at `e11829bb04a45a784185ed6969fdec90b13acd75`
+(branch `phase-2-increment-1-claims`) by:
+
+```sh
+python3 bench/baseline-linux-x86_64.py \
+  --output bench/baseline-phase-2-current-tree-linux-x86_64.json \
+  --samples 15 --warmup-invocations 2 --timeout-seconds 30 \
+  --max-total-seconds 300 \
+  --build-gate-result "make clean && make build && make test exited 0 in 75 s with zero lines matching Warning:|Error:|:[0-9]+:[0-9]+: and all markers intact (candidate 398,416 bytes sha256 395e9f09...)"
+```
+
+The script exited 0 in 26.08 s (start `2026-12-29T16:31:14Z`, end
+`2026-12-29T16:31:40Z`) and recorded `failures: []`, `aborted: false`,
+`temporary_directory_removed: true`, and `exit_status: 0`. Candidate
+provenance is `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`
+(`stripped_state: stripped`); reference provenance is
+`/tmp/hf-ref-impl/target/release/hyperfine` 1,390,536 bytes sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, version
+`hyperfine 2.0.0` with `version_matches_expected: true`, pin
+`c5161524980522320c7d3425e714cc0965a869a5` with
+`source_commit_matches_pin: true`, build `cargo +1.99.1 build --release
+--locked`, `size_matches_expected: true`, and `sha256_matches_expected: true`.
+The artifact records the same host family (Solus 4.9 Serenity,
+`Linux 7.3.8-378.current x86_64`, glibc 2.44, AMD Ryzen 9 9950X3D 16-Core,
+32 logical CPUs, `MemTotal` 195,455,324 kB, `perf_event_paranoid=2`), host load
+average `1.17 1.57 1.27 1/4575 44110`, toolchain GNU Fortran (Solus) 15.2.1
+20260604, gcc 15.2.1 20260604, GNU Make 4.4.1, GNU strip 2.47.0, file-5.48,
+CPython 3.14.11, build flags `-std=f2023 -Wall -Wextra -I src -Os`, Makefile
+sha256 `bc78d6210a8d38fe8787e7918a37bf9dc331f749128008337e93a6dcba136567`,
+three workloads (`direct_true_r20`, `direct_sleep005_r10`, `shell_true_r20`),
+15 timed invocations and 2 discarded warmup invocations per workload and tool,
+30 s per-invocation timeout, 300 s global budget, alternating candidate-first
+and reference-first order, and the baseline instrument limits (wall includes
+Python spawn and wait overhead, wait4 CPU includes waited descendants,
+inherited-parent peak RSS floor, shared host, Linux x86_64 only).
+
+Decision and verification: scoreboard `264ac8d...`, accuracy `b696c5b5...`, and
+differential `a257e75b...` already match the current candidate binary `395e9f09...`
+and current source; their provenance checks pass, no scoreboard, accuracy, or
+differential refresh was performed, and their existing hashes are unchanged.
+The baseline was refreshed because `bench/baseline-final-tree-linux-x86_64.json`
+records candidate 390,192 bytes sha256 `66b3a36a...` at commit `c4c9f03...`,
+not the current 398,416-byte `395e9f09...` binary. Historical artifacts remain
+unchanged.
+
+<a id="final-tree-baseline"></a>
+
+## Historical final-tree baseline
+
+This section records the historical final-tree baseline run on branch
 `increment-6-final-verification` from `main` at
 `c4c9f03c94e1cebdd3489ee4344f97a069034d50`. The artifact is
 `bench/baseline-final-tree-linux-x86_64.json` (sha256
 `3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`,
 173,643 bytes), produced by `bench/baseline-linux-x86_64.py`. The numbers in
-this section are the final-tree measurements for that commit.
+this section are the final-tree measurements for that commit and are historical;
+current-tree measurements are in [Current-tree measurement
+record](#current-tree-measurement-record).
 `bench/baseline-current-tree-linux-x86_64.json` (sha256
 `c732130d0e9507cc2f7a51617cfe19093699b63b2eb679cd76d6f308e279c9fd`),
 `bench/baseline-linux-x86_64.json` (sha256
@@ -316,7 +539,9 @@ Historical increment 2a record: the artifact hash, candidate hash, and tables
 below record the increment 2a run at `e5c0ab0`. The current-tree artifact is
 `bench/scoreboard-linux-x86_64.json` (sha256
 `264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`,
-2,405,268 bytes) from the increment 20 record; its provenance is in
+2,405,268 bytes) from the increment 20 record; the current-tree results and
+limits are in [Current-tree measurement record](#current-tree-measurement-record)
+and its provenance is in
 [Increment 20 record: F7 progress display width integration and artifact refresh](#increment-20-record-f7-progress-display-width-integration-and-artifact-refresh).
 Historical increment 3b rows are in
 [Decimal formatting redesign and scoreboard refresh](#decimal-formatting-redesign-and-scoreboard-refresh).
@@ -528,8 +753,10 @@ current-tree artifact is `bench/accuracy-linux-x86_64.json` (sha256
 398,416 bytes sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
 scoreboard sha256
-`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`; its
-provenance, corrected host-baseline check, and Phase 3 input are in
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`; the
+current-tree summary is in [Current-tree measurement
+record](#current-tree-measurement-record), and its provenance, corrected
+host-baseline check, and Phase 3 input are in
 [Increment 20 record: F7 progress display width integration and artifact refresh](#increment-20-record-f7-progress-display-width-integration-and-artifact-refresh).
 
 This section records the increment 2b accuracy suite on branch
@@ -867,7 +1094,8 @@ branch `increment-1-reference-baseline` from `main` at
 `c732130d0e9507cc2f7a51617cfe19093699b63b2eb679cd76d6f308e279c9fd`,
 173,493 bytes), produced by `bench/baseline-linux-x86_64.py`. The numbers in
 this section are measurements for that earlier commit and do not describe the
-current tree; current measurements are in [Final-tree baseline](#final-tree-baseline).
+current tree; current measurements are in [Current-tree measurement
+record](#current-tree-measurement-record).
 `bench/baseline-linux-x86_64.json` (commit
 `2206017a4f89d94176189f797722103f24da23b7`, sha256
 `8db997a913024e259ce36449db3dbea718de9460e225666f1a950fb8505838e2`) and
@@ -8062,3 +8290,87 @@ verification. Binaries and artifacts remained unchanged after the build:
 `8acfd8e6f9a3977ed1e41b0f0f037dc74f85ab8293c6c0bbeee4f2c3f11d7444`, and
 `STATE.md` sha256
 `fc8f2a947a0bf3bfc321d01de19ea38ac6f2239416423e9bd26cdd63543df59c`.
+
+## Phase 2 claims record
+
+This increment ran on branch `phase-2-increment-1-claims` from `main` at
+`e11829bb04a45a784185ed6969fdec90b13acd75`. Changed files: `README.md`,
+`docs/measurement.md`, `docs/FINDINGS.md`,
+`docs/hyperfine-parity-plan.md`, and the new artifact
+`bench/baseline-phase-2-current-tree-linux-x86_64.json`. No source, test,
+Makefile, workflow, `bench/*.py`, historical `bench/*.json`, `STATE.md`,
+`docs/usage.md`, or `docs/compatibility.md` change occurred.
+
+Claims recorded: the README `Measured record` section and the `Current-tree
+measurement record` section above carry the binary-size comparison (single
+`bin/hyperfart` versus the reference binary and the whole shipped binary set
+basis), the ten-workload scoreboard parent-instruction and wall summary table
+with n=10, 1 discarded warmup, sample standard deviations, host, load,
+commands, build flags, binary hashes, reference pin, and instrument limits; the
+export and `debug_report` reductions; the accuracy and differential provenance;
+and the no-superiority limits for GNU time peak RSS (F17), loader-dominated
+startup (F2/F16), export parent syscall counts (F15), shared-host and Linux
+x86_64 scope, and instrument limits. Historical F12 and F13 records remain
+intact. The README and this document state that these are single-host records
+for the recorded binaries and conditions, not general superiority claims.
+
+Baseline refresh: clean current-tree `make clean && make build && make test`
+exited 0 in 75 s at `e11829bb04a45a784185ed6969fdec90b13acd75` with zero lines
+matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact (leak audit 11
+cases, PTY, install, plot, runtime dependency gate, R2, 318-probe differential,
+documentation verification). Candidate binary `bin/hyperfart` is 398,416 bytes
+sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` is 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`. The
+baseline command above exited 0 in 26.08 s and wrote
+`bench/baseline-phase-2-current-tree-linux-x86_64.json` (173,644 bytes, sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`) with
+`failures: []`, `aborted: false`, `temporary_directory_removed: true`,
+`exit_status: 0`, candidate 398,416 bytes sha256 `395e9f09...`, reference
+1,390,536 bytes sha256 `81e263a2...`, `source_commit_matches_pin: true`,
+`version_matches_expected: true`, `size_matches_expected: true`, and
+`sha256_matches_expected: true`. Historical baseline artifacts remain
+unchanged: `bench/baseline-final-tree-linux-x86_64.json` sha256 `3e5faf0f...`,
+`bench/baseline-current-tree-linux-x86_64.json` sha256 `c732130d...`,
+`bench/baseline-linux-x86_64.json` sha256 `8db997a9...`, and
+`bench/verification-baseline-linux-x86_64.json` sha256 `ad5b7c94...`.
+
+Decision and verification: scoreboard `bench/scoreboard-linux-x86_64.json`
+(264ac8d...), accuracy `bench/accuracy-linux-x86_64.json` (b696c5b5...), and
+differential `bench/differential-linux-x86_64.json` (a257e75b...) already match
+candidate `395e9f09...` and current source in their provenance, so no refresh
+was run and their hashes are unchanged. The baseline refresh was required
+because `bench/baseline-final-tree-linux-x86_64.json` records commit `c4c9f03...`
+with candidate 390,192 bytes sha256 `66b3a36a...`, not the current 398,416-byte
+`395e9f09...` binary. `STATE.md` remains read-only at sha256
+`3bee6391471156d956f0a0e717489655835b42c4254a86a2ea5c6f530d13a0ed` and records
+the PR #64 through PR #77 rows (PR #77 merge
+`accb5ec3ffe9f16e173a5939487ed367d22344e1`, reviewed
+`a873b3c061e8a5f993cf5ebf13e18b387aa27691`), `Decisions: None`, and
+`Open findings: None`; F10 remains open, F4 remains open, F3 remains deferred,
+and all other findings statuses are unchanged.
+
+Gates after the documentation edits: `make clean && make build && make test`
+exited 0 in 71 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`
+and all markers intact (`passed: leak audit (11 cases)`, `ok: pty progress
+rendering, phases, widths, and visibility`, install checks, `passed:
+hyperfart-plot cli tests`, `passed: runtime dependency gate (2 binaries, 25
+product source files, ...)`, `passed: python standard-library import gate (18
+files, 202 imports: 195 stdlib, 7 local)`, 318-probe differential consistency,
+and `ok: automatic-unit report probes use stable sleep workloads`).
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 with 7 files,
+155 links, 131 anchors; 27 help options, 30 documented options, 3 documented
+exceptions; 27 long options, 17 short options, 8 man sections, 3 completions;
+and 318 probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic).
+`python3 test/test_python_imports.py` exited 0 with `18 files, 202 imports: 195
+stdlib, 7 local`; `python3 test/test_python_imports.py bench` exited 0 with `8
+files, 124 imports: 117 stdlib, 7 local`; `test/test_python_imports.py` is
+unchanged. `python3 test/test_probe_definitions.py` exited 0 with `ok:
+automatic-unit report probes use stable sleep workloads`. `git diff --check`
+exited 0. Binaries, artifacts, and `STATE.md` remain unchanged after the final
+gates: `bin/hyperfart` 398,416 bytes sha256 `395e9f09...`,
+`bin/hyperfart-plot` 212,696 bytes sha256 `755425ce...`, scoreboard `264ac8d...`,
+accuracy `b696c5b5...`, differential `a257e75b...`, baseline artifacts
+`3e5faf0f...`, `c732130d...`, `8db997a9...`, `ad5b7c94...`, and new baseline
+`80be6206...`; `STATE.md` sha256 `3bee6391...`. Expected CI change is about 0 s
+because there is no product source, test behavior, or workflow change.

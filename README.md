@@ -18,10 +18,134 @@ in Rust, and that languages such as Fortran deserve much more attention for
 what they are good at. This position is not an attack on Rust, hyperfine, or
 their users.
 
-The project makes no measured size, speed, or memory superiority claim over
-hyperfine. Size, speed, and memory comparisons are goals or hypotheses to be
-measured against the pinned reference with recorded binary hashes, build
-flags, host, load, commands, sample counts, and variance.
+The project records measured comparisons against the pinned reference for the
+recorded host, binaries, build flags, commands, and conditions. Under the
+recorded conditions on the recorded host, `bin/hyperfart` is smaller than the
+reference binary and records lower parent user-space instruction counts and
+wall time on the ten scoreboard workloads. The record covers those binaries,
+workloads, host, and conditions only and does not support a general superiority
+claim across hosts, workloads, or platforms; the recorded results and limits
+are in [Measured record](#measured-record) and
+[Measurement](docs/measurement.md#current-tree-measurement-record).
+
+## Measured record
+
+The binary-size comparison covers `bin/hyperfart` alone: 398,416 bytes, sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`, stripped,
+built with `make clean && make build` and flags `-std=f2023 -Wall -Wextra -I src
+-Os`, versus the reference `/tmp/hf-ref-impl/target/release/hyperfine`
+1,390,536 bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, hyperfine
+2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5` built with
+`cargo +1.99.1 build --release --locked`. `bin/hyperfart` is 992,120 bytes
+smaller (28.65% of the reference binary size, -71.35%). The whole shipped
+binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (212,696 bytes, sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`), is
+611,112 bytes, 43.95% of the reference binary size; this second comparison sums
+two candidate binaries against the reference binary alone.
+
+The scoreboard artifact `bench/scoreboard-linux-x86_64.json` (2,405,268 bytes,
+sha256 `264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`,
+`provenance.all_checks_passed: true`) records ten workloads with n=10 samples
+and 1 discarded warmup per workload and tool, alternating candidate-first on
+even sample indexes and reference-first on odd sample indexes. The recorded
+command is `python3 bench/scoreboard-linux-x86_64.py --output
+bench/scoreboard-linux-x86_64.json`. The measurement host is shared:
+Solus 4.9 / `Linux 7.3.8-378.current x86_64` / AMD Ryzen 9 9950X3D 16-Core
+with 32 logical CPUs / 195,455,324 kB RAM / glibc 2.44 /
+`perf_event_paranoid=2`; load average was `1.65 1.75 1.72 2/4614 87324` before
+and `0.76 1.43 1.61 1/4610 96333` after the run. Per-workload load averages and
+workload commands are in the artifact and the [current-tree measurement
+record](docs/measurement.md#current-tree-measurement-record).
+
+| Workload | Parent instructions candidate ± SD | Parent instructions reference ± SD | Δ vs reference | Wall candidate ± SD (s) | Wall reference ± SD (s) | Δ vs reference |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `direct_true_r20` | 1,389,592.3 ± 56,253.2 | 4,915,994.6 ± 9,912.4 | -71.73% | 0.003997640 ± 0.000227698 | 0.004373893 ± 0.000306636 | -8.60% |
+| `direct_sleep005_r10` | 1,014,542.2 ± 45,952.5 | 3,080,510.2 ± 10,614.6 | -67.07% | 0.556036494 ± 0.000198814 | 0.556418645 ± 0.000252455 | -0.07% |
+| `shell_sleep005_r10` | 2,454,181.4 ± 44,968.4 | 13,487,015.7 ± 33,042.4 | -81.80% | 0.595678789 ± 0.001600400 | 0.597037503 ± 0.002060427 | -0.23% |
+| `parameter_scan_r2` | 996,847.9 ± 19,453.8 | 1,770,047.8 ± 6,500.7 | -43.68% | 0.062156171 ± 0.000258568 | 0.062314303 ± 0.000120887 | -0.25% |
+| `export_json` | 675,794.3 ± 11,342.0 | 763,379.5 ± 2,992.5 | -11.47% | 0.000683424 ± 0.000005472 | 0.000729812 ± 0.000013106 | -6.36% |
+| `export_csv` | 540,213.3 ± 5,876.7 | 724,680.4 ± 2,943.3 | -25.45% | 0.000666528 ± 0.000007084 | 0.000723748 ± 0.000015015 | -7.91% |
+| `export_markdown` | 507,140.7 ± 7,312.0 | 703,320.6 ± 2,660.9 | -27.89% | 0.000681741 ± 0.000015566 | 0.000724949 ± 0.000027428 | -5.96% |
+| `export_asciidoc` | 502,160.3 ± 5,273.0 | 703,723.2 ± 1,903.8 | -28.64% | 0.000685549 ± 0.000018702 | 0.000723882 ± 0.000025258 | -5.30% |
+| `export_orgmode` | 506,185.5 ± 6,622.0 | 702,644.3 ± 3,213.1 | -27.96% | 0.000674261 ± 0.000005134 | 0.000725305 ± 0.000024429 | -7.04% |
+| `debug_report` | 964,369.8 ± 11.3 | 992,843.3 ± 195.6 | -2.87% | 0.000441862 ± 0.000022972 | 0.000517578 ± 0.000014007 | -14.63% |
+
+SD is the sample standard deviation with divisor n - 1. Parent instructions come
+from `perf stat -j --no-inherit -e task-clock:u,cycles:u,instructions:u` and
+cover the parent tool process in user space only. Wall time is the external
+Python spawn and wait plus the tool and includes Python overhead. Percentages
+are candidate minus reference divided by the reference mean. Candidate mean
+parent instructions are below reference on all ten workloads under these
+conditions, ranging from -2.87% on `debug_report` to -81.80% on
+`shell_sleep005_r10`. Candidate mean wall is below reference on all ten
+workloads under these conditions, ranging from -0.07% on `direct_sleep005_r10`
+to -14.63% on `debug_report`. Wall differences on the fixed-duration sleep
+(`direct_sleep005_r10`, `shell_sleep005_r10`) and parameter-scan
+(`parameter_scan_r2`) workloads are small relative to the fixed workload
+duration and shared-host noise recorded for those rows; wall time includes
+Python spawn and wait overhead. These are single-host, ten-sample records and
+are not general speed claims.
+
+The five export workloads record parent instruction reductions from -11.47%
+(`export_json`) to -28.64% (`export_asciidoc`) and wall reductions from -5.30%
+(`export_asciidoc`) to -7.91% (`export_csv`); `debug_report` records -2.87%
+parent instructions and -14.63% wall. These rows are from artifact
+`264ac8d...`. The F12 and F13 closure evidence is in
+[Findings](docs/FINDINGS.md), the [F12 closure
+record](docs/measurement.md#decimal-formatting-redesign-and-scoreboard-refresh),
+the [F13 closure
+record](docs/measurement.md#debug-report-iteration-environment-skip-and-artifact-refresh),
+and the [current-tree measurement
+record](docs/measurement.md#current-tree-measurement-record); the historical
+F12 and F13 records remain in [Measurement](docs/measurement.md).
+
+The current-tree accuracy suite artifact `bench/accuracy-linux-x86_64.json`
+(760,301 bytes, sha256
+`b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`) matches
+candidate `395e9f09...` and scoreboard `264ac8d...` in its provenance; its
+conditions, cases, and instrument limits are in [Accuracy
+suite](docs/measurement.md#accuracy-suite), and no accuracy superiority claim
+beyond that record is made. The current differential report
+`bench/differential-linux-x86_64.json` (931,424 bytes, sha256
+`a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`) records
+318 probes: 231 match, 83 diverge, 4 unavailable, and 0 nondeterministic.
+
+The current-tree baseline artifact
+`bench/baseline-phase-2-current-tree-linux-x86_64.json` (173,644 bytes, sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`) records
+candidate `395e9f09...` and reference `81e263a2...` on the same host with
+default sampling of 15 timed invocations and 2 discarded warmup invocations per
+workload and tool; its conditions and limits are in the [current-tree
+measurement record](docs/measurement.md#current-tree-measurement-record).
+`bench/baseline-final-tree-linux-x86_64.json`,
+`bench/baseline-current-tree-linux-x86_64.json`, and
+`bench/baseline-linux-x86_64.json` are historical artifacts for their recorded
+commits.
+
+Limits recorded in the artifacts and retained in this record:
+
+- Peak RSS: GNU time tool-process peak RSS does not resolve tool-specific RSS
+  near the inherited-parent floor; candidate mean is below reference on eight
+  workloads and above by 2,048 B on `direct_sleep005_r10` and 6,144 B on
+  `shell_sleep005_r10` on two near-equal rows within about one sample standard
+  deviation (F17).
+- Startup: `--version` and `--help` are loader-dominated (`_dl_start` 81.45%
+  and 77.69% inclusive in
+  `bench/performance-profile-report-startup-linux-x86_64.json`, sha256
+  `4ddd211375df70476cdf813aeccc1654420afd92ee9212c9baf5842ef64dabfd`), and no
+  source-level startup claim is made (F2/F16).
+- Export syscalls: candidate parent syscall counts are above reference on all
+  five export workloads (`export_json` 126 versus 120; `export_csv`,
+  `export_markdown`, `export_asciidoc`, and `export_orgmode` 125 versus 118
+  each); this is an accepted limit and valgrind lackey distorts syscall cost
+  (F15).
+- Scope: the records cover Linux x86_64 on a shared host only; no macOS or
+  Windows result is claimed.
+- Instruments: wall time includes Python spawn and wait overhead, perf counters
+  cover the parent user-space process only, GNU time peak RSS has the
+  inherited-parent floor, and valgrind lackey syscall counts are static counts
+  with translation and cost distortion.
 
 ## Build and test
 
