@@ -6069,11 +6069,13 @@ inclusive 328,247 (81.45%), `MAIN__` 44,060 (10.93%), and `parse_cli` 12,686
 `parse_cli` 12,566 (2.97%); source-level work is below 20% on both paths and
 below 12% on `--version`. F17 accepts the GNU time tool-process peak RSS
 instrument limit: in `264ac8d...` candidate mean is below reference on eight
-workloads (ratios 0.8656 to 0.999906) and above on two near-equal workloads
-within one sample standard deviation, `direct_sleep005_r10` (+2,048.0 B, ratio
-1.000468) and `shell_sleep005_r10` (+6,144.0 B, ratio 1.001058); GNU time
-tool-process peak RSS does not resolve tool-specific RSS near the
-inherited-parent floor.
+workloads (ratios 0.8656 to 0.999906) and above on two near-equal workloads;
+the `direct_sleep005_r10` difference of 2,048.0 B (ratio 1.000468) is 0.44
+candidate sample standard deviations and 1.04 reference sample standard
+deviations, and the `shell_sleep005_r10` difference of 6,144.0 B (ratio
+1.001058) is 0.66 candidate sample standard deviations and 0.75 reference
+sample standard deviations; GNU time tool-process peak RSS does not resolve
+tool-specific RSS near the inherited-parent floor.
 
 F18 is closed because the current scoreboard `264ac8d...` records
 `parameter_scan_r2` candidate wall 0.0621561707 ± 0.000258568 s versus
