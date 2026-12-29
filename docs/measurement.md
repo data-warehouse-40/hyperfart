@@ -7965,3 +7965,100 @@ merge `03c0d4f2459bb6039afe5bec3816fcb901d98cbf` (reviewed
 `08ffcc953fc0d27f63fd93462407c89520f983de`), sha256
 `4d792c36e7e86f279db8e97f6e3a4e88a885ca49cb9639c7cc94c5035f024f51`,
 `Decisions: None`, and `Open findings: None`; F20 and phase 2 are untouched.
+
+## Phase 1 F20 decision record
+
+Decision: the architect decision recorded 2026-12-29 accepts the documented
+residual `unicode-width 0.2.2` sequence limit and closes F20. This increment is
+documentation-only: no source, test, Makefile, bench script, binary, benchmark
+artifact, or `STATE.md` change occurred, no measurement workload reran, and
+phase 2 remains untouched and will refresh artifacts after any future source
+change.
+
+Evidence:
+
+- The pinned crate `unicode-width 0.2.2` in `/tmp/hf-ref-impl/Cargo.lock` has
+  checksum `b4ac048d71ede7ee76d585517add45da530660ef4390e49b098733c6e897f254`,
+  matching the cached `.crate`. Its generated `src/tables.rs` is 22,869 lines
+  and 1,563,226 bytes, sha256
+  `4c3e673da24634c269562ca4d3652b494542c78cafe56da69d23df9178adffd4`, and
+  declares `pub const UNICODE_VERSION: (u8, u8, u8) = (17, 0, 0);`. Its
+  generator `scripts/unicode.py` fetches Unicode 17.0.0 data files from
+  `unicode.org` (DerivedCoreProperties.txt, UnicodeData.txt, emoji-data.txt,
+  EastAsianWidth.txt, NormalizationTest.txt, emoji-variation-sequences.txt,
+  emoji-test.txt); those data files are not present locally, and local Python
+  3.14.11 `unicodedata.unidata_version` is `16.0.0`.
+- Current `src/display_width_tables.inc` is 8,015 bytes, sha256
+  `433a3cfc455ac68148a795070cefc7131eba37b4c5b2a38253da11991f8025c2`, with
+  Unicode 16.0.0 data (122 East Asian W/F ranges, 368 Mn/Me/Cf ranges);
+  `src/display_width.f90` is 255 lines, sha256
+  `11f8256226c664962f15d8e84763c385047d1008cc0050f8e0cfb5c0d036226d`.
+  The earlier active statement that `unicode-width 0.2.2` `src/lib.rs:56-122`
+  defined Unicode 16 rules is corrected in the active compatibility and parity
+  sections; historical increment records keep their recorded values.
+- Observed residual scope: wrapped-row clear sequences on narrow terminals when
+  progress display names or messages contain one of the listed unported
+  sequences (CRLF, VS16 and emoji presentation, keycap and emoji modifier
+  sequences, punctuation variation-selector pairs, script ligatures (Arabic,
+  Buginese, Hebrew, Khmer, Kirat Rai, Lisu, Old Turkic, Tifinagh), `Prepend`
+  characters outside the five prepended marks U+0605, U+070F, U+0890, U+0891,
+  and U+08E2, and unassigned-property/data-version edge cases). ASCII,
+  single-column, wide, combining, and family-ZWJ behavior matches the reference
+  in the recorded 40-column PTY cases; no timing, statistics, export, report,
+  artifact, or product dependency is affected, and no build or runtime
+  dependency is added.
+- Rationale: honest full parity requires porting the whole `unicode-width
+  0.2.2` reverse state machine (CRLF, emoji ZWJ/presentation/modifier/keycap/
+  regional-indicator/tag sequences, variation-selector and punctuation pairs,
+  script ligatures, `Prepend`, text-presentation cases, and unassigned-property
+  behavior) plus replacing the current Unicode 16 tables with the crate's
+  Unicode 17 tables. Partial rule porting without the full state machine and
+  matching data would create a narrower exception and require revalidating all
+  F7 behavior and binary-size effects. F20's closure criterion explicitly
+  allows an architect decision accepting the limit, and phase 2+ work remains.
+- Unchanged hashes: `bin/hyperfart` 398,416 bytes sha256
+  `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+  `bin/hyperfart-plot` 212,696 bytes sha256
+  `755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`; all 19
+  `bench/*.json` files (`sha256sum bench/*.json | sha256sum`)
+  `8acfd8e6f9a3977ed1e41b0f0f037dc74f85ab8293c6c0bbeee4f2c3f11d7444`;
+  `STATE.md` sha256
+  `fc8f2a947a0bf3bfc321d01de19ea38ac6f2239416423e9bd26cdd63543df59c`.
+- PR #76 post-merge `main` CI: merge run `52559579118` success 150 s run /
+  142 s job; ledger run `52559592622` success 128 s run / 120 s job.
+- Read-only F10 pointer: `STATE.md` records PR #64 through PR #76 rows (PR #76
+  merge `cbccfc75c892fb5ee6ea9c6f99bd8bcb9bb8a120`, reviewed
+  `f2500d24849c798a531423cfc6c5e883f4040b52`), sha256
+  `fc8f2a947a0bf3bfc321d01de19ea38ac6f2239416423e9bd26cdd63543df59c`,
+  `Decisions: None`, and `Open findings: None`, re-checked read-only in phase 1
+  F20 decision. F10 remains open; `STATE.md` is not edited.
+
+Files changed: `docs/FINDINGS.md`, `docs/measurement.md`,
+`docs/hyperfine-parity-plan.md`, `docs/compatibility.md`, `docs/output.md`, and
+`docs/usage.md`. Expected CI change is about 0 s (documentation-only; no source
+or workflow change).
+
+Gates: `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 with 7
+files, 136 links, 115 anchors; 27 help options, 30 documented options, 3
+documented exceptions; 27 long options, 17 short options, 8 man sections, 3
+completions; and 318 probes (231 match, 83 diverge, 4 unavailable, 0
+nondeterministic). `python3 test/test_python_imports.py` exited 0 with
+`passed: python standard-library import gate (18 files, 202 imports: 195
+stdlib, 7 local)`; `python3 test/test_python_imports.py bench` exited 0 with
+`passed: python standard-library import gate (8 files, 124 imports: 117
+stdlib, 7 local)`. `python3 test/test_probe_definitions.py` exited 0 with
+`ok: automatic-unit report probes use stable sleep workloads`. `git diff
+--check` exited 0. `make clean && make build && make test` exited 0 in 71 s
+with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all markers
+intact, including `passed: leak audit (11 cases)`, PTY style and progress
+rendering, install, plot, runtime dependency, R2, the 318-probe differential
+(`231 match, 83 diverge, 4 unavailable, 0 nondeterministic`), and documentation
+verification. Binaries and artifacts remained unchanged after the build:
+`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`bin/hyperfart-plot` 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`, all 19
+`bench/*.json` files (`sha256sum bench/*.json | sha256sum`)
+`8acfd8e6f9a3977ed1e41b0f0f037dc74f85ab8293c6c0bbeee4f2c3f11d7444`, and
+`STATE.md` sha256
+`fc8f2a947a0bf3bfc321d01de19ea38ac6f2239416423e9bd26cdd63543df59c`.

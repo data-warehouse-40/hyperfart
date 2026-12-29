@@ -752,7 +752,8 @@ exact retained-line syntax, labels, CI and Cohen's d placement, and
   base. A 40-column stderr PTY with `--style nocolor -r 1 -w 0 -n <name>
   'sleep 0.25'` matches the reference row-clear counts for the documented
   26-CJK, 25-combining-pair, and five-family-ZWJ names (four, three, and three
-  rows). Residual unported Unicode sequence rules are recorded as F20 below.
+  rows). Residual unported Unicode sequence rules are recorded as an accepted limit by
+the 2026-12-29 architect decision (F20 closed) below.
 - Automatic report units match. Hyperfart selects report units from the metric
   mean (using the first command's mean for compared rows when present and
   nonzero) for time `ns`/`µs`/`ms`/`s`/`min`/`h`, memory
@@ -959,27 +960,39 @@ exact retained-line syntax, labels, CI and Cohen's d placement, and
   Tifinagh), `Prepend` characters outside the five prepended marks U+0605,
   U+070F, U+0890, U+0891, and U+08E2, and unassigned-property edge cases.
   Owner: implementation. Trigger: progress display names or messages
-  containing those sequence rules on a narrow terminal. Status: open;
-  documented residual limit, tracked as F20 in `docs/FINDINGS.md`. Reproducer:
-  a 40-column stderr PTY with `--style nocolor -r 1 -w 0 -n <name> 'sleep
-  0.25'` where `<name>` contains a residual sequence such as `a\r\nb` or a
-  VS16 emoji. Closure criterion: port the remaining `unicode-width 0.2.2`
-  rules and tables with tests and refreshed artifacts, or record an architect
-  decision accepting the limit. Tests: `test/test_progress.f90` pins the
-  Unicode width and row-clear counts. The reference clear-row computation uses
-  hyperfine `src/output/progress_bar.rs` with `Cargo.lock` pinning `indicatif
-  0.17.4`, `console 0.15.11`, and `unicode-width 0.2.2` (indicatif also pins a
-  direct `unicode-width 0.1.14` dependency and enables its own `unicode-width`
-  feature plus `console/unicode-width`); `indicatif`
+  containing those sequence rules on a narrow terminal. Status: accepted
+  limit by architect decision recorded 2026-12-29 (F20 closed in
+  `docs/FINDINGS.md`). Reproducer: a 40-column stderr PTY with `--style nocolor
+  -r 1 -w 0 -n <name> 'sleep 0.25'` where `<name>` contains a residual sequence
+  such as `a\r\nb` or a VS16 emoji. Closure criterion: port the remaining
+  `unicode-width 0.2.2` rules and tables with tests and refreshed artifacts, or
+  record an architect decision accepting the limit; satisfied by the recorded
+  2026-12-29 decision, with evidence in the Phase 1 F20 decision record in
+  [measurement](measurement.md#phase-1-f20-decision-record) and
+  [hyperfine-parity-plan](hyperfine-parity-plan.md#phase-1-f20-decision-record).
+  Tests: `test/test_progress.f90` pins the Unicode width and row-clear counts.
+  The reference clear-row computation uses hyperfine `src/output/progress_bar.rs`
+  with `Cargo.lock` pinning `indicatif 0.17.4`, `console 0.15.11`, and
+  `unicode-width 0.2.2` (indicatif also pins a direct `unicode-width 0.1.14`
+  dependency and enables its own `unicode-width` feature plus
+  `console/unicode-width`); `indicatif`
   `src/style.rs:41-49,407-445,681-722` and `src/draw_target.rs:503-518` and
   `console` `src/utils.rs:73-75,709-723` route width through `unicode-width`.
-  `unicode-width 0.2.2` `src/lib.rs:56-122` defines the Unicode 16 wide,
-  combining, emoji ZWJ/modifier/presentation, and script-ligature rules;
-  `src/tables.rs` is 22,869 lines and 1,563,226 bytes. The observable residual
-  difference is limited to wrapped-row clear sequences on narrow terminals
-  when command names or progress messages contain those unported sequences;
-  ASCII, single-column, wide, combining, and family-ZWJ behavior matches, and
-  no build or runtime dependency is added.
+  `unicode-width 0.2.2` `src/lib.rs:56-122` defines the wide, combining, emoji
+  ZWJ/modifier/presentation, and script-ligature rules; `src/tables.rs` is
+  22,869 lines and 1,563,226 bytes (sha256
+  `4c3e673da24634c269562ca4d3652b494542c78cafe56da69d23df9178adffd4`) and
+  declares `UNICODE_VERSION: (u8, u8, u8) = (17, 0, 0);`. Its generator
+  `scripts/unicode.py` fetches Unicode 17.0.0 data files from `unicode.org` that
+  are not locally present; local Python `unicodedata` is 16.0.0. Current local
+  tables `src/display_width_tables.inc` (8,015 bytes, sha256
+  `433a3cfc455ac68148a795070cefc7131eba37b4c5b2a38253da11991f8025c2`) are
+  Unicode 16.0.0 data (122 East Asian W/F ranges, 368 Mn/Me/Cf ranges), and
+  unassigned-property/data-version edge cases are part of the accepted residual.
+  The observable residual difference is limited to wrapped-row clear sequences
+  on narrow terminals when command names or progress messages contain those
+  unported sequences; ASCII, single-column, wide, combining, and family-ZWJ
+  behavior matches, and no build or runtime dependency is added.
 All options described in this document are implemented. Remaining differences
 are the explicit exceptions above and the platform and instrument limits
 below.

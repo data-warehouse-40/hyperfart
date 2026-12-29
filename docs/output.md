@@ -163,8 +163,10 @@ row clears for 26 CJK, 25 `a\u0301` pairs, and five family-ZWJ sequences match
 sequence rules (CRLF, VS16 and emoji presentation, keycaps and emoji
 modifiers, punctuation variation selectors, script ligatures, `Prepend`
 characters outside the five prepended marks, and unassigned-property edges)
-are recorded under explicit compatibility exceptions in
-`docs/compatibility.md` and F20 in `docs/FINDINGS.md`. Progress is cleared
+are an accepted compatibility limit by the 2026-12-29 architect decision
+(F20 closed), recorded under explicit compatibility exceptions in
+`docs/compatibility.md` and in F20 in `docs/FINDINGS.md`; see the Phase 1 F20
+decision record in `docs/measurement.md`. Progress is cleared
 before reports, warnings, exports, and error messages on both success and
 failure, with no residual progress text. Live ETA, elapsed, and estimate
 values and spinner tick timing or frame counts depend on scheduling; the

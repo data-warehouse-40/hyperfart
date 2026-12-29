@@ -203,10 +203,12 @@ the console output style as described under Options.
   width strips ANSI escape sequences and uses the Unicode display-width core
   for East Asian wide and fullwidth characters, combining marks, and wide
   emoji ZWJ clusters, matching reference clear-row counts for the documented
-  40-column cases. Residual unported Unicode sequence rules are recorded under
-  the explicit compatibility exception in
-  [compatibility](compatibility.md#explicit-compatibility-exceptions) and F20
-  in [FINDINGS](FINDINGS.md).
+  40-column cases. Residual unported Unicode sequence rules are an accepted
+  compatibility limit by the 2026-12-29 architect decision (F20 closed),
+  recorded under the explicit compatibility exception in
+  [compatibility](compatibility.md#explicit-compatibility-exceptions) and in F20
+  in [FINDINGS](FINDINGS.md); see the Phase 1 F20 decision record in
+  [measurement](measurement.md#phase-1-f20-decision-record).
 - `--output WHERE`, `--output=WHERE`: child output policy. `null` redirects
   stdout and stderr to `/dev/null` (the default), `pipe` feeds stdout through a
   pipe that hyperfart drains and discards while stderr goes to `/dev/null`,
