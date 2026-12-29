@@ -41,12 +41,12 @@ import re
 import shlex
 import shutil
 import signal
-import statistics
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+from functools import partial
 from pathlib import Path
 from bench_common import (
     order_for_index,
@@ -54,7 +54,9 @@ from bench_common import (
     parse_os_release,
     parse_stripped_state,
     sha256_file,
+    summarize_baseline as summarize,
     utc_now,
+    version_record_baseline,
 )
 
 
@@ -155,22 +157,7 @@ def run_command(argv: list[str], timeout: float = 15.0) -> dict:
         }
 
 
-def version_record(name: str, argv: list[str]) -> dict:
-    result = run_command(argv)
-    stdout = result.get("stdout", "")
-    stderr = result.get("stderr", "")
-    lines = stdout.splitlines()
-    record = {
-        "command": " ".join(shlex.quote(arg) for arg in argv),
-        "exit_code": result.get("exit_code"),
-        "first_line": lines[0].strip() if lines else None,
-        "full_output": stdout.rstrip("\n"),
-    }
-    if stderr:
-        record["stderr"] = stderr.rstrip("\n")
-    if result.get("error"):
-        record["error"] = result["error"]
-    return record
+version_record = partial(version_record_baseline, run_command)
 
 
 def describe_binary(path: Path, version_command: str) -> dict:
@@ -568,26 +555,6 @@ def instrument_description(args: argparse.Namespace) -> dict:
             "run as a claim."
         ),
     }
-
-
-def summarize(values: list[float | int | None]) -> dict:
-    clean = [value for value in values if value is not None]
-    n = len(clean)
-    result = {
-        "n": n,
-        "mean": statistics.fmean(clean) if n else None,
-        "median": statistics.median(clean) if n else None,
-        "stdev": statistics.stdev(clean) if n >= 2 else None,
-        "stdev_definition": "sample standard deviation, divisor n - 1",
-        "min": min(clean) if n else None,
-        "max": max(clean) if n else None,
-    }
-    if n < 2:
-        result["stdev_note"] = (
-            "null because fewer than 2 numeric samples; sample standard "
-            "deviation requires n - 1 > 0"
-        )
-    return result
 
 
 def summarize_invocations(invocations: list[dict]) -> dict:

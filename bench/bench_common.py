@@ -6,6 +6,8 @@ import datetime
 import hashlib
 import json
 import re
+import shlex
+import statistics
 from pathlib import Path
 
 LOCALE_VARIABLES = (
@@ -244,3 +246,297 @@ def parse_os_release() -> dict | None:
             value = value[1:-1]
         values[key.strip()] = value
     return values
+
+
+def summarize_accuracy(values: list[float | int | None]) -> dict:
+    clean = [float(value) for value in values if value is not None]
+    count = len(clean)
+    result = {
+        "count": count,
+        "n": count,
+        "mean": statistics.fmean(clean) if count else None,
+        "median": statistics.median(clean) if count else None,
+        "stdev": statistics.stdev(clean) if count >= 2 else None,
+        "variance": statistics.variance(clean) if count >= 2 else None,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "variance_definition": "sample variance, divisor n - 1",
+        "min": min(clean) if count else None,
+        "max": max(clean) if count else None,
+        "range": (max(clean) - min(clean)) if count else None,
+    }
+    if count < 2:
+        result["variance_note"] = (
+            "null because fewer than 2 numeric samples; sample variance "
+            "requires n - 1 > 0"
+        )
+    return result
+
+
+def summarize_scoreboard(values: list[float | int | None]) -> dict:
+    clean = [float(value) for value in values if value is not None]
+    count = len(clean)
+    result = {
+        "count": count,
+        "n": count,
+        "mean": statistics.fmean(clean) if count else None,
+        "median": statistics.median(clean) if count else None,
+        "stdev": statistics.stdev(clean) if count >= 2 else None,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": min(clean) if count else None,
+        "max": max(clean) if count else None,
+        "range": (max(clean) - min(clean)) if count else None,
+    }
+    if count < 2:
+        result["stdev_note"] = (
+            "null because fewer than 2 numeric samples; sample standard "
+            "deviation requires n - 1 > 0"
+        )
+    return result
+
+
+def summarize_shell_cpu(values: list[float | None]) -> dict:
+    clean = [float(value) for value in values if value is not None]
+    n = len(clean)
+    result = {
+        "n": n,
+        "mean": statistics.fmean(clean) if n else None,
+        "median": statistics.median(clean) if n else None,
+        "stdev": statistics.stdev(clean) if n >= 2 else None,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": min(clean) if n else None,
+        "max": max(clean) if n else None,
+    }
+    if n < 2:
+        result["stdev_note"] = (
+            "null because fewer than 2 numeric samples; sample standard "
+            "deviation requires n - 1 > 0"
+        )
+    return result
+
+
+def summarize_baseline(values: list[float | int | None]) -> dict:
+    clean = [value for value in values if value is not None]
+    n = len(clean)
+    result = {
+        "n": n,
+        "mean": statistics.fmean(clean) if n else None,
+        "median": statistics.median(clean) if n else None,
+        "stdev": statistics.stdev(clean) if n >= 2 else None,
+        "stdev_definition": "sample standard deviation, divisor n - 1",
+        "min": min(clean) if n else None,
+        "max": max(clean) if n else None,
+    }
+    if n < 2:
+        result["stdev_note"] = (
+            "null because fewer than 2 numeric samples; sample standard "
+            "deviation requires n - 1 > 0"
+        )
+    return result
+
+
+def summarize_metrics_scoreboard(
+    records: list[dict],
+    metrics: dict[str, str],
+    extractor=None,
+) -> dict:
+    result = {}
+    for metric, unit in metrics.items():
+        if extractor is None:
+            values = [record.get(metric) for record in records]
+        else:
+            values = [extractor(record, metric) for record in records]
+        summary = summarize_scoreboard(values)
+        summary["unit"] = unit
+        result[metric] = summary
+    return result
+
+
+def summarize_metrics_tool_overhead(
+    records: list[dict], metrics: dict[str, str], extractor=None
+) -> dict:
+    result = {}
+    for metric, unit in metrics.items():
+        if extractor is None:
+            values = [record.get(metric) for record in records]
+        else:
+            values = [extractor(record, metric) for record in records]
+        summary = summarize_baseline(values)
+        summary["unit"] = unit
+        result[metric] = summary
+    return result
+
+
+def summarize_metrics_shell_cpu(
+    records: list[dict], metrics: dict[str, str]
+) -> dict:
+    result = {}
+    for metric, unit in metrics.items():
+        values = [
+            record.get("summary_values", {}).get(metric)
+            for record in records
+        ]
+        summary = summarize_shell_cpu(values)
+        summary["unit"] = unit
+        result[metric] = summary
+    return result
+
+
+def record_failure_accuracy(
+    failures: list[dict],
+    phase: str,
+    case: str | None,
+    tool: str | None,
+    index: int | None,
+    detail: str,
+    invocation: dict | None = None,
+) -> None:
+    failures.append(
+        {
+            "phase": phase,
+            "case": case,
+            "tool": tool,
+            "index": index,
+            "timed_out": invocation.get("timed_out") if invocation else None,
+            "exit_code": invocation.get("exit_code") if invocation else None,
+            "failure_detail": detail,
+        }
+    )
+
+
+def record_failure_scoreboard(
+    failures: list[dict],
+    phase: str,
+    tool: str | None,
+    workload_id: str | None,
+    index: int | None,
+    detail: str,
+    invocation: dict | None = None,
+) -> None:
+    failures.append(
+        {
+            "phase": phase,
+            "tool": tool,
+            "workload": workload_id,
+            "index": index,
+            "timed_out": invocation.get("timed_out") if invocation else None,
+            "exit_code": invocation.get("exit_code") if invocation else None,
+            "failure_detail": detail,
+        }
+    )
+
+
+def _record_failure_block(
+    failures: list[dict],
+    block: str,
+    tool: str,
+    index: int | None,
+    detail: str,
+    invocation: dict | None,
+) -> None:
+    failures.append(
+        {
+            "phase": block,
+            "tool": tool,
+            "index": index,
+            "timed_out": invocation.get("timed_out") if invocation else None,
+            "exit_code": invocation.get("exit_code") if invocation else None,
+            "failure_detail": detail,
+        }
+    )
+
+
+def record_failure_block(
+    failures: list[dict],
+    block: str,
+    tool: str,
+    index: int | None,
+    detail: str,
+    invocation: dict | None = None,
+) -> None:
+    _record_failure_block(failures, block, tool, index, detail, invocation)
+
+
+def record_failure_block_tool_overhead(
+    failures: list[dict],
+    block: str,
+    tool: str,
+    index: int,
+    detail: str,
+    invocation: dict | None = None,
+) -> None:
+    _record_failure_block(failures, block, tool, index, detail, invocation)
+
+
+def version_record_accuracy(run_command_fn, argv: list[str]) -> dict:
+    result = run_command_fn(argv, timeout=15.0)
+    stdout = result.get("stdout", "")
+    stderr = result.get("stderr", "")
+    combined = (stdout or stderr).strip()
+    lines = combined.splitlines()
+    return {
+        "command": result.get("command_string"),
+        "exit_code": result.get("exit_code"),
+        "first_line": lines[0].strip() if lines else None,
+        "full_output": combined,
+        "stdout": stdout.rstrip("\n"),
+        "stderr": stderr.rstrip("\n"),
+        "error": result.get("error"),
+    }
+
+
+def version_record_baseline(
+    run_command_fn, name: str, argv: list[str]
+) -> dict:
+    result = run_command_fn(argv)
+    stdout = result.get("stdout", "")
+    stderr = result.get("stderr", "")
+    lines = stdout.splitlines()
+    record = {
+        "command": " ".join(shlex.quote(arg) for arg in argv),
+        "exit_code": result.get("exit_code"),
+        "first_line": lines[0].strip() if lines else None,
+        "full_output": stdout.rstrip("\n"),
+    }
+    if stderr:
+        record["stderr"] = stderr.rstrip("\n")
+    if result.get("error"):
+        record["error"] = result["error"]
+    return record
+
+
+def version_record_scoreboard(run_command_fn, argv: list[str]) -> dict:
+    result = run_command_fn(argv)
+    stdout = result.get("stdout", "")
+    stderr = result.get("stderr", "")
+    combined = (stdout or stderr).strip()
+    lines = combined.splitlines()
+    return {
+        "command": shlex.join(argv),
+        "exit_code": result.get("exit_code"),
+        "first_line": lines[0].strip() if lines else None,
+        "full_output": combined,
+        "stdout": stdout.rstrip("\n"),
+        "stderr": stderr.rstrip("\n"),
+        "error": result.get("error"),
+    }
+
+
+def version_record_conditional(run_command_fn, argv: list[str]) -> dict:
+    result = run_command_fn(argv)
+    stdout = result.get("stdout", "")
+    stderr = result.get("stderr", "")
+    combined = (stdout or stderr).strip()
+    lines = combined.splitlines()
+    record = {
+        "command": " ".join(shlex.quote(arg) for arg in argv),
+        "exit_code": result.get("exit_code"),
+        "first_line": lines[0].strip() if lines else None,
+        "full_output": combined,
+    }
+    if stdout:
+        record["stdout"] = stdout.rstrip("\n")
+    if stderr:
+        record["stderr"] = stderr.rstrip("\n")
+    if result.get("error"):
+        record["error"] = result["error"]
+    return record

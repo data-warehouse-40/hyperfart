@@ -45,14 +45,18 @@ import sys
 import tempfile
 import threading
 import time
+from functools import partial
 from pathlib import Path
 from bench_common import (
     build_effective_environment,
     locale_snapshot,
     parse_os_release,
     parse_stripped_state,
+    record_failure_accuracy as record_failure,
     sha256_file,
+    summarize_accuracy as summarize,
     utc_now,
+    version_record_accuracy,
 )
 
 
@@ -153,21 +157,7 @@ def run_command(
         }
 
 
-def version_record(argv: list[str]) -> dict:
-    result = run_command(argv, timeout=15.0)
-    stdout = result.get("stdout", "")
-    stderr = result.get("stderr", "")
-    combined = (stdout or stderr).strip()
-    lines = combined.splitlines()
-    return {
-        "command": result.get("command_string"),
-        "exit_code": result.get("exit_code"),
-        "first_line": lines[0].strip() if lines else None,
-        "full_output": combined,
-        "stdout": stdout.rstrip("\n"),
-        "stderr": stderr.rstrip("\n"),
-        "error": result.get("error"),
-    }
+version_record = partial(version_record_accuracy, run_command)
 
 
 def describe_binary(path: Path) -> dict:
@@ -442,52 +432,6 @@ def collect_locale_record(
             "stderr": effective_locale.get("stderr", ""),
         },
     }
-
-
-def summarize(values: list[float | int | None]) -> dict:
-    clean = [float(value) for value in values if value is not None]
-    count = len(clean)
-    result = {
-        "count": count,
-        "n": count,
-        "mean": statistics.fmean(clean) if count else None,
-        "median": statistics.median(clean) if count else None,
-        "stdev": statistics.stdev(clean) if count >= 2 else None,
-        "variance": statistics.variance(clean) if count >= 2 else None,
-        "stdev_definition": "sample standard deviation, divisor n - 1",
-        "variance_definition": "sample variance, divisor n - 1",
-        "min": min(clean) if count else None,
-        "max": max(clean) if count else None,
-        "range": (max(clean) - min(clean)) if count else None,
-    }
-    if count < 2:
-        result["variance_note"] = (
-            "null because fewer than 2 numeric samples; sample variance "
-            "requires n - 1 > 0"
-        )
-    return result
-
-
-def record_failure(
-    failures: list[dict],
-    phase: str,
-    case: str | None,
-    tool: str | None,
-    index: int | None,
-    detail: str,
-    invocation: dict | None = None,
-) -> None:
-    failures.append(
-        {
-            "phase": phase,
-            "case": case,
-            "tool": tool,
-            "index": index,
-            "timed_out": invocation.get("timed_out") if invocation else None,
-            "exit_code": invocation.get("exit_code") if invocation else None,
-            "failure_detail": detail,
-        }
-    )
 
 
 def run_bounded(
