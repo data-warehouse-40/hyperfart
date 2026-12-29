@@ -17,7 +17,10 @@ module plot_stats_mod
             moving_average_width_min, moving_average_width_max, &
             default_moving_average_width, compute_moving_average, &
             whisker_t, compute_whisker, comparison_data_t, &
-            comparison_label_t, comparison_bar_width, comparison_svg_y
+            comparison_label_t, comparison_bar_width, comparison_svg_y, &
+            parametrized_point_t, parametrized_file_t, &
+            parametrized_data_t, parametrized_terminal_column, &
+            parametrized_svg_x, parametrized_svg_y
 
   integer, parameter :: moving_average_width_min = 1
   integer, parameter :: moving_average_width_max = 10000
@@ -75,6 +78,30 @@ module plot_stats_mod
     real(real64) :: global_min_mean = 0.0_real64
     real(real64) :: global_max_mean = 0.0_real64
   end type comparison_data_t
+
+  type :: parametrized_point_t
+    character(len=:), allocatable :: command
+    real(real64) :: parameter = 0.0_real64
+    real(real64) :: mean = 0.0_real64
+    real(real64) :: stddev = 0.0_real64
+  end type parametrized_point_t
+
+  type :: parametrized_file_t
+    character(len=:), allocatable :: path
+    type(parametrized_point_t), allocatable :: points(:)
+  end type parametrized_file_t
+
+  type :: parametrized_data_t
+    character(len=:), allocatable :: metric
+    character(len=:), allocatable :: parameter_name
+    integer :: file_count = 0
+    integer :: point_count = 0
+    type(parametrized_file_t), allocatable :: files(:)
+    real(real64) :: x_min = 0.0_real64
+    real(real64) :: x_max = 0.0_real64
+    real(real64) :: y_min = 0.0_real64
+    real(real64) :: y_max = 0.0_real64
+  end type parametrized_data_t
 
 contains
 
@@ -435,5 +462,51 @@ contains
     if (offset > 100) offset = 100
     y = baseline - offset
   end function comparison_svg_y
+
+  pure integer function parametrized_terminal_column(value, minimum, maximum) &
+       result(column)
+    real(real64), intent(in) :: value, minimum, maximum
+
+    if (.not. (maximum > minimum)) then
+       column = 0
+       return
+    end if
+    column = int(floor((value - minimum) / (maximum - minimum) * 31.0_real64))
+    if (column < 0) column = 0
+    if (column > 31) column = 31
+  end function parametrized_terminal_column
+
+  pure integer function parametrized_svg_x(value, minimum, maximum, left, &
+                                           width) result(x)
+    real(real64), intent(in) :: value, minimum, maximum
+    integer, intent(in) :: left, width
+    integer :: offset
+
+    if (.not. (maximum > minimum)) then
+       x = left + width / 2
+       return
+    end if
+    offset = int(floor((value - minimum) / (maximum - minimum) * &
+                       real(width, real64)))
+    if (offset < 0) offset = 0
+    if (offset > width) offset = width
+    x = left + offset
+  end function parametrized_svg_x
+
+  pure integer function parametrized_svg_y(value, minimum, maximum, &
+                                           baseline) result(y)
+    real(real64), intent(in) :: value, minimum, maximum
+    integer, intent(in) :: baseline
+    integer :: offset
+
+    if (.not. (maximum > minimum)) then
+       y = baseline - 50
+       return
+    end if
+    offset = int(floor((value - minimum) / (maximum - minimum) * 100.0_real64))
+    if (offset < 0) offset = 0
+    if (offset > 100) offset = 100
+    y = baseline - offset
+  end function parametrized_svg_y
 
 end module plot_stats_mod

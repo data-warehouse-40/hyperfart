@@ -8,7 +8,10 @@ program test_plot
                             moving_average_width_min, moving_average_width_max, &
                             default_moving_average_width, compute_moving_average, &
                             whisker_t, compute_whisker, comparison_data_t, &
-                            comparison_bar_width, comparison_svg_y
+                            comparison_bar_width, comparison_svg_y, &
+                            parametrized_data_t, &
+                            parametrized_terminal_column, &
+                            parametrized_svg_x, parametrized_svg_y
   use plot_render_mod, only: histogram_t, command_histogram_t, &
                              compute_histogram, render_terminal_histogram, &
                              render_svg_histogram, xml_escape, progression_t, &
@@ -17,7 +20,11 @@ program test_plot
                              render_svg_progression, command_whisker_t, &
                              render_terminal_whisker, render_svg_whisker, &
                              render_terminal_comparison, &
-                             render_svg_comparison
+                             render_svg_comparison, &
+                             render_terminal_parametrized, &
+                             render_svg_parametrized, &
+                             parametrized_plot_width, &
+                             parametrized_cap_half_width
   implicit none
 
   integer :: failures
@@ -35,6 +42,8 @@ program test_plot
   call test_whisker_stats()
   call test_whisker_render()
   call test_comparison_render()
+  call test_parametrized_json()
+  call test_parametrized_render()
 
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, &
@@ -291,13 +300,22 @@ contains
     read_missing_file = ok
   end function read_missing_file
 
-  subroutine expect_failure(text, metric, expected, label)
+  subroutine expect_failure(text, metric, expected, label, require_parameters)
     character(len=*), intent(in) :: text, metric, expected, label
+    logical, intent(in), optional :: require_parameters
     type(plot_document_t) :: doc
     character(len=:), allocatable :: errmsg
     logical :: ok
 
-    call parse_export_json(text, metric, doc, ok, errmsg)
+    if (present(require_parameters)) then
+       if (require_parameters) then
+          call parse_export_json(text, metric, doc, ok, errmsg, .true.)
+       else
+          call parse_export_json(text, metric, doc, ok, errmsg)
+       end if
+    else
+       call parse_export_json(text, metric, doc, ok, errmsg)
+    end if
     call check_true(.not. ok, label // ' rejected')
     call check_true(len(errmsg) > 0, label // ' has diagnostic')
     if (len(expected) > 0 .and. len(errmsg) > 0) then
@@ -1182,6 +1200,508 @@ contains
     call check_true(i == 1, 'comparison test completed')
   end subroutine test_comparison_render
 
+  subroutine test_parametrized_json()
+    type(plot_document_t) :: doc
+    type(summary_stats_t) :: stats
+    character(len=:), allocatable :: text, errmsg
+    logical :: ok
+
+    call check_parameter_value('{"p": {"value": "1"}}', 1.0_real64, &
+                              'param string 1')
+    call check_parameter_value('{"p": {"value": "0.2"}}', 0.2_real64, &
+                              'param string 0.2')
+    call check_parameter_value('{"p": {"value": "-3.5"}}', -3.5_real64, &
+                              'param string -3.5')
+    call check_parameter_value('{"p": {"value": "1e-3"}}', 1.0e-3_real64, &
+                              'param string 1e-3')
+    call check_parameter_value('{"p": {"value": "+2"}}', 2.0_real64, &
+                              'param string +2')
+    call check_parameter_value('{"p": {"value": "1E+3"}}', 1.0e3_real64, &
+                              'param string uppercase exponent')
+    call check_parameter_value('{"p": {"value": 2}}', 2.0_real64, &
+                              'param number 2')
+    call check_parameter_value('{"p": {"value": -0.5}}', -0.5_real64, &
+                              'param number -0.5')
+
+    call expect_failure(parameter_export(''), '', &
+         "missing required field 'parameters'", &
+         'parametrized missing parameters', .true.)
+    call expect_failure(parameter_export('[1, 2]'), '', &
+         "field 'parameters' must be an object", &
+         'parametrized array parameters', .true.)
+    call expect_failure(parameter_export('"none"'), '', &
+         "field 'parameters' must be an object", &
+         'parametrized string parameters', .true.)
+    call expect_failure(parameter_export('null'), '', &
+         "field 'parameters' must be an object", &
+         'parametrized null parameters', .true.)
+    call expect_failure(parameter_export('{}'), '', &
+         'must contain exactly one parameter', &
+         'parametrized zero parameters', .true.)
+    call expect_failure( &
+         parameter_export('{"p": {"value": "1"}, "q": {"value": "2"}}'), &
+         '', 'must contain exactly one parameter', &
+         'parametrized multiple parameters', .true.)
+    call expect_failure(parameter_export('{"p": 2}'), '', &
+         "parameter 'p' must be an object", &
+         'parametrized scalar parameter value', .true.)
+    call expect_failure(parameter_export('{"p": []}'), '', &
+         "parameter 'p' must be an object", &
+         'parametrized array parameter value', .true.)
+    call expect_failure(parameter_export('{"p": {}}'), '', &
+         "missing field 'value'", 'parametrized missing value', .true.)
+    call expect_failure(parameter_export('{"p": {"value": null}}'), '', &
+         'must be a number or numeric string', &
+         'parametrized null value', .true.)
+    call expect_failure(parameter_export('{"p": {"value": true}}'), '', &
+         'must be a number or numeric string', &
+         'parametrized boolean value', .true.)
+    call expect_failure(parameter_export('{"p": {"value": []}}'), '', &
+         'must be a number or numeric string', &
+         'parametrized array value', .true.)
+    call expect_failure(parameter_export('{"p": {"value": {}}}'), '', &
+         'must be a number or numeric string', &
+         'parametrized object value', .true.)
+
+    call expect_failure(parameter_export('{"p": {"value": ""}}'), '', &
+         'not a finite decimal number', &
+         'parametrized empty string', .true.)
+    call expect_failure(parameter_export('{"p": {"value": "abc"}}'), '', &
+         'not a finite decimal number', &
+         'parametrized non-numeric string', .true.)
+    call expect_failure(parameter_export('{"p": {"value": " 1"}}'), '', &
+         'not a finite decimal number', &
+         'parametrized leading whitespace', .true.)
+    call expect_failure(parameter_export('{"p": {"value": "1 "}}'), '', &
+         'not a finite decimal number', &
+         'parametrized trailing whitespace', .true.)
+    call expect_failure(parameter_export('{"p": {"value": "NaN"}}'), '', &
+         'not a finite decimal number', 'parametrized NaN string', .true.)
+    call expect_failure(parameter_export('{"p": {"value": "Inf"}}'), '', &
+         'not a finite decimal number', 'parametrized Inf string', .true.)
+    call expect_failure(parameter_export('{"p": {"value": "-Infinity"}}'), &
+         '', 'not a finite decimal number', &
+         'parametrized negative infinity string', .true.)
+    call expect_failure(parameter_export('{"p": {"value": "1e999"}}'), '', &
+         'not a finite decimal number', &
+         'parametrized overflowing string', .true.)
+    call expect_failure(parameter_export('{"p": {"value": ".5"}}'), '', &
+         'not a finite decimal number', &
+         'parametrized missing leading digit', .true.)
+    call expect_failure(parameter_export('{"p": {"value": "1."}}'), '', &
+         'not a finite decimal number', &
+         'parametrized missing fraction digit', .true.)
+    call expect_failure(parameter_export('{"p": {"value": "+"}}'), '', &
+         'not a finite decimal number', 'parametrized lone plus', .true.)
+    call expect_failure(parameter_export('{"p": {"value": "1e"}}'), '', &
+         'not a finite decimal number', &
+         'parametrized empty exponent', .true.)
+    call expect_failure(parameter_export('{"p": {"value": "1e+"}}'), '', &
+         'not a finite decimal number', &
+         'parametrized exponent sign only', .true.)
+    call expect_failure(parameter_export('{"p": {"value": "0x10"}}'), '', &
+         'not a finite decimal number', &
+         'parametrized hexadecimal string', .true.)
+    call expect_failure(parameter_export('{"p": {"value": "1,2"}}'), '', &
+         'not a finite decimal number', &
+         'parametrized comma string', .true.)
+    call expect_failure(parameter_export('{"p": {"value": 1e999}}'), '', &
+         'non-finite number', 'parametrized overflowing number', .true.)
+
+    text = parameter_export('{"p": {"value": "1"}, "q": {"value": "2"}}')
+    call parse_export_json(text, '', doc, ok, errmsg)
+    call check_true(ok, 'default parser ignores multiple parameters')
+    if (ok) then
+       call check_int(size(doc%results), 1, 'default parser result count')
+       call check_close(doc%results(1)%values(1), 1.0_real64, 1.0e-12_real64, &
+                        'default parser value with multiple parameters')
+       call check_true(.not. doc%results(1)%has_parameter, &
+                       'default parser does not record parameter presence')
+       call check_true(.not. doc%results(1)%parameter_valid, &
+                       'default parser leaves parameter invalid')
+       call check_true(len(doc%results(1)%parameter_name) == 0, &
+                       'default parser leaves parameter name empty')
+       call check_close(doc%results(1)%parameter_value, 0.0_real64, &
+                        0.0_real64, 'default parser leaves parameter value zero')
+       call compute_summary(doc%results(1)%values, stats)
+       call check_close(stats%mean, 1.0_real64, 1.0e-12_real64, &
+                        'default summary with multiple parameters')
+    end if
+
+    text = parameter_export('[1, 2]')
+    call parse_export_json(text, '', doc, ok, errmsg)
+    call check_true(ok, 'default parser ignores malformed parameters')
+    if (ok) then
+       call check_true(.not. doc%results(1)%has_parameter, &
+                       'malformed parameters ignored without flag')
+    end if
+
+    text = parameter_export('')
+    call parse_export_json(text, '', doc, ok, errmsg)
+    call check_true(ok, 'default parser accepts absent parameters')
+    if (ok) then
+       call check_true(.not. doc%results(1)%has_parameter, &
+                       'absent parameters ignored without flag')
+    end if
+  end subroutine test_parametrized_json
+
+  subroutine check_parameter_value(parameters_json, expected, label)
+    character(len=*), intent(in) :: parameters_json, label
+    real(real64), intent(in) :: expected
+    type(plot_document_t) :: doc
+    character(len=:), allocatable :: text, errmsg
+    logical :: ok
+
+    text = parameter_export(parameters_json)
+    call parse_export_json(text, '', doc, ok, errmsg, .true.)
+    call check_true(ok, label // ' accepted')
+    if (.not. ok) then
+       write(error_unit, '(A,A)') 'parameter diagnostic: ', errmsg
+       return
+    end if
+    call check_true(doc%results(1)%has_parameter, &
+                    label // ' presence recorded')
+    call check_true(doc%results(1)%parameter_valid, &
+                    label // ' validity recorded')
+    call check_text(doc%results(1)%parameter_name, 'p', &
+                    label // ' parameter name')
+    call check_close(doc%results(1)%parameter_value, expected, &
+                     1.0e-12_real64 * max(1.0_real64, abs(expected)), &
+                     label // ' parameter value')
+  end subroutine check_parameter_value
+
+  subroutine test_parametrized_render()
+    type(parametrized_data_t) :: data
+    character(len=:), allocatable :: text, svg, expected, replacement
+    character(len=1), parameter :: nl = achar(10)
+
+    replacement = char(239) // char(191) // char(189)
+    call check_int(parametrized_plot_width, 32, &
+                   'parametrized terminal plot width constant')
+    call check_int(parametrized_cap_half_width, 5, &
+                   'parametrized SVG cap half-width constant')
+
+    call check_int(parametrized_terminal_column(9.0_real64, 9.0_real64, &
+                                                44.0_real64), 0, &
+                   'parametrized terminal column low bound')
+    call check_int(parametrized_terminal_column(11.0_real64, 9.0_real64, &
+                                                44.0_real64), 1, &
+                   'parametrized terminal column low high')
+    call check_int(parametrized_terminal_column(10.0_real64, 9.0_real64, &
+                                                44.0_real64), 0, &
+                   'parametrized terminal column low mean')
+    call check_int(parametrized_terminal_column(20.0_real64, 9.0_real64, &
+                                                44.0_real64), 9, &
+                   'parametrized terminal column second mean')
+    call check_int(parametrized_terminal_column(40.0_real64, 9.0_real64, &
+                                                44.0_real64), 27, &
+                   'parametrized terminal column final mean')
+    call check_int(parametrized_terminal_column(44.0_real64, 9.0_real64, &
+                                                44.0_real64), 31, &
+                   'parametrized terminal column high bound')
+    call check_int(parametrized_terminal_column(7.0_real64, 7.0_real64, &
+                                                7.0_real64), 0, &
+                   'parametrized terminal column zero span')
+    call check_int(parametrized_terminal_column(0.0_real64, 9.0_real64, &
+                                                44.0_real64), 0, &
+                   'parametrized terminal column clamps low')
+    call check_int(parametrized_terminal_column(50.0_real64, 9.0_real64, &
+                                                44.0_real64), 31, &
+                   'parametrized terminal column clamps high')
+
+    call check_int(parametrized_svg_x(1.0_real64, 1.0_real64, 4.0_real64, &
+                                      40, 720), 40, &
+                   'parametrized SVG x x_min')
+    call check_int(parametrized_svg_x(2.0_real64, 1.0_real64, 4.0_real64, &
+                                      40, 720), 280, &
+                   'parametrized SVG x shared middle')
+    call check_int(parametrized_svg_x(4.0_real64, 1.0_real64, 4.0_real64, &
+                                      40, 720), 760, &
+                   'parametrized SVG x x_max')
+    call check_int(parametrized_svg_x(3.0_real64, 3.0_real64, 3.0_real64, &
+                                      40, 720), 400, &
+                   'parametrized SVG x zero span midpoint')
+
+    call check_int(parametrized_svg_y(9.0_real64, 9.0_real64, 44.0_real64, &
+                                      220), 220, &
+                   'parametrized SVG y y_min')
+    call check_int(parametrized_svg_y(10.0_real64, 9.0_real64, 44.0_real64, &
+                                      220), 218, &
+                   'parametrized SVG y low mean')
+    call check_int(parametrized_svg_y(11.0_real64, 9.0_real64, 44.0_real64, &
+                                      220), 215, &
+                   'parametrized SVG y low high')
+    call check_int(parametrized_svg_y(40.0_real64, 9.0_real64, 44.0_real64, &
+                                      440), 352, &
+                   'parametrized SVG y high mean')
+    call check_int(parametrized_svg_y(7.0_real64, 7.0_real64, 7.0_real64, &
+                                      220), 170, &
+                   'parametrized SVG y zero span midpoint')
+
+    call build_parametrized_fixture(data)
+    text = render_terminal_parametrized(data)
+    expected = &
+         'Parametrized (parameter: p, metric: time_wall_clock):' // nl // &
+         '  File: a.json' // nl // &
+         '    Command 1: a-one' // nl // &
+         '      parameter=1.000000E+000 mean=1.000000E+001 stddev=1.000000E+000' // nl // &
+         '      plot [*-..............................]' // nl // &
+         '    Command 2: a-two' // nl // &
+         '      parameter=2.000000E+000 mean=2.000000E+001 stddev=2.000000E+000' // nl // &
+         '      plot [.......--*--....................]' // nl // &
+         '  File: b.json' // nl // &
+         '    Command 1: b-one' // nl // &
+         '      parameter=2.000000E+000 mean=3.000000E+001 stddev=3.000000E+000' // nl // &
+         '      plot [...............---*---..........]' // nl // &
+         '    Command 2: b-two' // nl // &
+         '      parameter=4.000000E+000 mean=4.000000E+001 stddev=4.000000E+000' // nl // &
+         '      plot [.......................----*----]'
+    call check_text(text, expected, 'terminal parametrized exact layout')
+    call check_true(all_ascii(text), 'terminal parametrized is ASCII only')
+    call check_text(render_terminal_parametrized(data), text, &
+                    'terminal parametrized deterministic')
+
+    call build_parametrized_collision(data)
+    text = render_terminal_parametrized(data)
+    call check_true(index(text, &
+         '      plot [.....-*.........................]') > 0, &
+         'terminal parametrized mean marker wins collision')
+
+    data%files(1)%points(1)%stddev = 0.0_real64
+    data%y_min = data%files(1)%points(1)%mean
+    data%y_max = data%files(1)%points(1)%mean
+    text = render_terminal_parametrized(data)
+    call check_true(index(text, &
+         '      plot [*...............................]') > 0, &
+         'terminal parametrized zero stddev plot')
+
+    call build_parametrized_fixture(data)
+    svg = render_svg_parametrized(data)
+    call check_true(index(svg, '<?xml version="1.0" encoding="UTF-8"?>') == 1, &
+                    'parametrized svg xml declaration')
+    call check_true(index(svg, '<svg xmlns="http://www.w3.org/2000/svg"') > 0, &
+                    'parametrized svg namespace')
+    call check_true(index(svg, &
+         'width="800" height="510" viewBox="0 0 800 510"') > 0, &
+         'parametrized svg dimensions')
+    call check_true(index(svg, &
+         '<title>hyperfart-plot parametrized: p vs time_wall_clock</title>') > 0, &
+         'parametrized svg title')
+    call check_true(index(svg, &
+         '<rect x="0" y="0" width="800" height="510" fill="#ffffff"/>') > 0, &
+         'parametrized svg background')
+    call check_int(count_substring(svg, '<g>'), 2, &
+                   'parametrized svg two file panels')
+    call check_int(count_substring(svg, '<rect '), 1, &
+                   'parametrized svg one background rect')
+    call check_int(count_substring(svg, '<line '), 14, &
+                   'parametrized svg axis, errorbar, and cap lines')
+    call check_int(count_substring(svg, '<circle '), 4, &
+                   'parametrized svg point circles')
+    call check_int(count_substring(svg, '<text '), 10, &
+                   'parametrized svg text labels')
+    call check_true(index(svg, 'File: a.json') > 0, &
+                    'parametrized svg file a label')
+    call check_true(index(svg, 'File: b.json') > 0, &
+                    'parametrized svg file b label')
+    call check_true(index(svg, &
+         'Parameter: p Metric: time_wall_clock') > 0, &
+         'parametrized svg parameter and metric label')
+    call check_true(index(svg, &
+         'points=2 x_min=1.000000E+000 x_max=4.000000E+000 ' // &
+         'y_min=9.000000E+000 y_max=4.400000E+001') > 0, &
+         'parametrized svg shared range subtitle')
+    call check_true(index(svg, &
+         'parameter=1.000000E+000 mean=1.000000E+001 ' // &
+         'stddev=1.000000E+000 command=a-one') > 0, &
+         'parametrized svg result label 1')
+    call check_true(index(svg, &
+         'parameter=4.000000E+000 mean=4.000000E+001 ' // &
+         'stddev=4.000000E+000 command=b-two') > 0, &
+         'parametrized svg result label 4')
+    call check_true(index(svg, &
+         '<line x1="40" y1="220" x2="40" y2="215" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'parametrized svg first errorbar')
+    call check_true(index(svg, &
+         '<line x1="40" y1="220" x2="45" y2="220" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'parametrized svg first low cap clamps left')
+    call check_true(index(svg, &
+         '<line x1="40" y1="215" x2="45" y2="215" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'parametrized svg first high cap clamps left')
+    call check_true(index(svg, &
+         '<circle cx="40" cy="218" r="3" fill="#4c72b0"/>') > 0, &
+         'parametrized svg first point')
+    call check_true(index(svg, &
+         '<line x1="280" y1="195" x2="280" y2="183" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'parametrized svg second point shared x errorbar')
+    call check_true(index(svg, &
+         '<line x1="275" y1="195" x2="285" y2="195" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'parametrized svg second point low cap')
+    call check_true(index(svg, &
+         '<circle cx="280" cy="189" r="3" fill="#4c72b0"/>') > 0, &
+         'parametrized svg second point')
+    call check_true(index(svg, &
+         '<line x1="280" y1="389" x2="280" y2="372" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'parametrized svg third point shared x errorbar')
+    call check_true(index(svg, &
+         '<circle cx="280" cy="380" r="3" fill="#4c72b0"/>') > 0, &
+         'parametrized svg third point')
+    call check_true(index(svg, &
+         '<line x1="760" y1="363" x2="760" y2="340" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'parametrized svg fourth point right edge errorbar')
+    call check_true(index(svg, &
+         '<line x1="755" y1="340" x2="760" y2="340" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'parametrized svg fourth point cap clamps right')
+    call check_true(index(svg, &
+         '<circle cx="760" cy="352" r="3" fill="#4c72b0"/>') > 0, &
+         'parametrized svg fourth point')
+    call check_int(count_substring(svg, 'cx="280"'), 2, &
+                   'parametrized svg shared x for equal parameter 2')
+    call check_true(index(svg, '<circle cx="40" cy="380"') == 0, &
+                    'parametrized svg not per-file x scale')
+    call check_true(index(svg, '<script') == 0, 'parametrized svg no script')
+    call check_true(index(svg, 'xlink') == 0, 'parametrized svg no xlink')
+    call check_true(index(svg, '<image') == 0, 'parametrized svg no image')
+    call check_true(index(svg, '@import') == 0, &
+                    'parametrized svg no css import')
+    call check_true(index(svg, 'url(') == 0, 'parametrized svg no css url')
+    call check_true(index(svg, 'font-family') == 0, &
+                    'parametrized svg no font reference')
+    call check_true(index(svg, achar(1)) == 0, &
+                    'parametrized svg no raw control byte')
+    call check_true(svg(len(svg):len(svg)) == nl, &
+                    'parametrized svg ends with newline')
+    call check_text(render_svg_parametrized(data), svg, &
+                    'parametrized svg deterministic')
+
+    call build_parametrized_zero(data)
+    text = render_terminal_parametrized(data)
+    call check_true(index(text, &
+         '      plot [*...............................]') > 0, &
+         'terminal parametrized one sample zero stddev')
+    svg = render_svg_parametrized(data)
+    call check_true(index(svg, &
+         'width="800" height="290" viewBox="0 0 800 290"') > 0, &
+         'parametrized svg one sample height')
+    call check_true(index(svg, &
+         '<line x1="400" y1="170" x2="400" y2="170" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'parametrized svg zero-height errorbar')
+    call check_int(count_substring(svg, &
+         '<line x1="395" y1="170" x2="405" y2="170" ' // &
+         'stroke="#333333" stroke-width="1"/>'), 2, &
+         'parametrized svg zero stddev caps at mean')
+    call check_true(index(svg, &
+         '<circle cx="400" cy="170" r="3" fill="#4c72b0"/>') > 0, &
+         'parametrized svg one sample midpoint point')
+
+    data%metric = 'time & <metric>'
+    data%parameter_name = 'p&<"' // "'" // achar(1)
+    data%files(1)%path = 'p & <q>' // achar(1)
+    data%files(1)%points(1)%command = 'a & <b> "c" ' // "'" // &
+                                     'd' // "'" // achar(1)
+    svg = render_svg_parametrized(data)
+    call check_true(index(svg, &
+         'time &amp; &lt;metric&gt;') > 0, &
+         'parametrized svg escaped metric')
+    call check_true(index(svg, &
+         'p&amp;&lt;&quot;&apos;' // replacement) > 0, &
+         'parametrized svg escaped parameter name with replacement')
+    call check_true(index(svg, &
+         'File: p &amp; &lt;q&gt;' // replacement) > 0, &
+         'parametrized svg escaped path with replacement')
+    call check_true(index(svg, &
+         'a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;' // replacement) > 0, &
+         'parametrized svg escaped command with replacement')
+    call check_true(index(svg, achar(1)) == 0, &
+                    'parametrized svg escaped output has no control byte')
+  end subroutine test_parametrized_render
+
+  subroutine build_parametrized_fixture(data)
+    type(parametrized_data_t), intent(out) :: data
+
+    data = parametrized_data_t()
+    data%metric = 'time_wall_clock'
+    data%parameter_name = 'p'
+    data%file_count = 2
+    data%point_count = 4
+    allocate(data%files(2))
+    data%files(1)%path = 'a.json'
+    allocate(data%files(1)%points(2))
+    data%files(1)%points(1)%command = 'a-one'
+    data%files(1)%points(1)%parameter = 1.0_real64
+    data%files(1)%points(1)%mean = 10.0_real64
+    data%files(1)%points(1)%stddev = 1.0_real64
+    data%files(1)%points(2)%command = 'a-two'
+    data%files(1)%points(2)%parameter = 2.0_real64
+    data%files(1)%points(2)%mean = 20.0_real64
+    data%files(1)%points(2)%stddev = 2.0_real64
+    data%files(2)%path = 'b.json'
+    allocate(data%files(2)%points(2))
+    data%files(2)%points(1)%command = 'b-one'
+    data%files(2)%points(1)%parameter = 2.0_real64
+    data%files(2)%points(1)%mean = 30.0_real64
+    data%files(2)%points(1)%stddev = 3.0_real64
+    data%files(2)%points(2)%command = 'b-two'
+    data%files(2)%points(2)%parameter = 4.0_real64
+    data%files(2)%points(2)%mean = 40.0_real64
+    data%files(2)%points(2)%stddev = 4.0_real64
+    data%x_min = 1.0_real64
+    data%x_max = 4.0_real64
+    data%y_min = 9.0_real64
+    data%y_max = 44.0_real64
+  end subroutine build_parametrized_fixture
+
+  subroutine build_parametrized_collision(data)
+    type(parametrized_data_t), intent(out) :: data
+
+    data = parametrized_data_t()
+    data%metric = 'time_wall_clock'
+    data%parameter_name = 'p'
+    data%file_count = 1
+    data%point_count = 1
+    allocate(data%files(1))
+    data%files(1)%path = 'c.json'
+    allocate(data%files(1)%points(1))
+    data%files(1)%points(1)%command = 'collision'
+    data%files(1)%points(1)%parameter = 0.0_real64
+    data%files(1)%points(1)%mean = 2.0_real64
+    data%files(1)%points(1)%stddev = 0.2_real64
+    data%x_min = 0.0_real64
+    data%x_max = 0.0_real64
+    data%y_min = 0.0_real64
+    data%y_max = 10.0_real64
+  end subroutine build_parametrized_collision
+
+  subroutine build_parametrized_zero(data)
+    type(parametrized_data_t), intent(out) :: data
+
+    data = parametrized_data_t()
+    data%metric = 'time_wall_clock'
+    data%parameter_name = 'p'
+    data%file_count = 1
+    data%point_count = 1
+    allocate(data%files(1))
+    data%files(1)%path = 'one.json'
+    allocate(data%files(1)%points(1))
+    data%files(1)%points(1)%command = 'only'
+    data%files(1)%points(1)%parameter = 5.0_real64
+    data%files(1)%points(1)%mean = 7.0_real64
+    data%files(1)%points(1)%stddev = 0.0_real64
+    data%x_min = 5.0_real64
+    data%x_max = 5.0_real64
+    data%y_min = 7.0_real64
+    data%y_max = 7.0_real64
+  end subroutine build_parametrized_zero
+
   subroutine fill_comparison(data, metric, commands, paths, means)
     type(comparison_data_t), intent(out) :: data
     character(len=*), intent(in) :: metric
@@ -1348,6 +1868,28 @@ contains
          '  ]' // nl // &
          '}'
   end function hyperfart_fixture
+
+  function parameter_export(parameters_json) result(text)
+    character(len=*), intent(in) :: parameters_json
+    character(len=:), allocatable :: text
+
+    if (len(parameters_json) == 0) then
+       text = '{"schema_version": 2, ' // &
+            '"metadata": {"hyperfine_version": "2.0.0"}, ' // &
+            '"primary_metric": "time_wall_clock", ' // &
+            '"results": [{"command": "a", ' // &
+            '"measurements": [' // &
+            '{"time_wall_clock": {"value": 1.0}}]}]}'
+    else
+       text = '{"schema_version": 2, ' // &
+            '"metadata": {"hyperfine_version": "2.0.0"}, ' // &
+            '"primary_metric": "time_wall_clock", ' // &
+            '"results": [{"command": "a", ' // &
+            '"parameters": ' // parameters_json // ', ' // &
+            '"measurements": [' // &
+            '{"time_wall_clock": {"value": 1.0}}]}]}'
+    end if
+  end function parameter_export
 
   function minimal_export(schema_token) result(text)
     character(len=*), intent(in) :: schema_token

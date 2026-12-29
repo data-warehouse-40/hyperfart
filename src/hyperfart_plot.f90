@@ -6,7 +6,8 @@ program hyperfart_plot
                             welch_t_test, cohens_d_effect, &
                             moving_average_width_min, moving_average_width_max, &
                             default_moving_average_width, compute_moving_average, &
-                            whisker_t, compute_whisker, comparison_data_t
+                            whisker_t, compute_whisker, comparison_data_t, &
+                            parametrized_data_t
   use plot_render_mod, only: histogram_t, command_histogram_t, &
                              compute_histogram, render_terminal_histogram, &
                              render_svg_histogram, progression_t, &
@@ -15,7 +16,9 @@ program hyperfart_plot
                              render_svg_progression, command_whisker_t, &
                              render_terminal_whisker, render_svg_whisker, &
                              render_terminal_comparison, &
-                             render_svg_comparison
+                             render_svg_comparison, &
+                             render_terminal_parametrized, &
+                             render_svg_parametrized
   implicit none
 
   interface
@@ -47,13 +50,14 @@ program hyperfart_plot
   logical :: arg_ok, metric_set, ok, d_valid
   logical :: histogram_requested, bins_set, svg_set
   logical :: progression_requested, moving_average_width_set, no_moving_average
-  logical :: whisker_requested, comparison_requested
+  logical :: whisker_requested, comparison_requested, parametrized_requested
   integer :: svg_selector_count
   integer :: bins_count, moving_average_width
   character(len=:), allocatable :: svg_path
   type(path_arg_t), allocatable :: files(:)
   type(file_analysis_t), allocatable :: analyses(:)
   type(comparison_data_t) :: comparison
+  type(parametrized_data_t) :: parametrized
   real(real64) :: d_value
 
   argc = command_argument_count()
@@ -67,6 +71,7 @@ program hyperfart_plot
   progression_requested = .false.
   whisker_requested = .false.
   comparison_requested = .false.
+  parametrized_requested = .false.
   moving_average_width_set = .false.
   moving_average_width = 0
   no_moving_average = .false.
@@ -126,6 +131,11 @@ program hyperfart_plot
            call fail_cli("option '--comparison' specified more than once")
         end if
         comparison_requested = .true.
+     else if (arg == '--parametrized') then
+        if (parametrized_requested) then
+           call fail_cli("option '--parametrized' specified more than once")
+        end if
+        parametrized_requested = .true.
      else if (arg == '--moving-average-width') then
         if (moving_average_width_set) then
            call fail_cli( &
@@ -219,20 +229,23 @@ program hyperfart_plot
   if (progression_requested) svg_selector_count = svg_selector_count + 1
   if (whisker_requested) svg_selector_count = svg_selector_count + 1
   if (comparison_requested) svg_selector_count = svg_selector_count + 1
+  if (parametrized_requested) svg_selector_count = svg_selector_count + 1
   if (svg_set .and. svg_selector_count >= 2) then
      call fail_cli( &
-          "options '--histogram', '--progression', '--whisker', and " // &
-          "'--comparison' cannot be combined with '--svg'")
+          "options '--histogram', '--progression', '--whisker', " // &
+          "'--comparison', and '--parametrized' cannot be combined " // &
+          "with '--svg'")
   end if
   if (bins_set .and. .not. (histogram_requested .or. &
       (svg_set .and. .not. progression_requested .and. &
-       .not. whisker_requested .and. .not. comparison_requested))) then
+       .not. whisker_requested .and. .not. comparison_requested .and. &
+       .not. parametrized_requested))) then
      call fail_cli( &
           "option '--bins' requires '--histogram' or a histogram '--svg'")
   end if
   if (nfiles == 0) then
      if (svg_set) then
-        if (comparison_requested) then
+        if (comparison_requested .or. parametrized_requested) then
            call fail_cli( &
                 "option '--svg' requires at least one input file")
         end if
@@ -240,7 +253,8 @@ program hyperfart_plot
      end if
      call fail_cli('no input files')
   end if
-  if (svg_set .and. .not. comparison_requested .and. nfiles /= 1) then
+  if (svg_set .and. .not. comparison_requested .and. &
+      .not. parametrized_requested .and. nfiles /= 1) then
      call fail_cli("option '--svg' requires exactly one input file")
   end if
 
@@ -248,7 +262,8 @@ program hyperfart_plot
   do file_index = 1, nfiles
      call read_text_file(files(file_index)%value, text, ok, errmsg)
      if (.not. ok) call fail_runtime('Error: ' // errmsg)
-     call parse_export_json(text, metric, analyses(file_index)%doc, ok, errmsg)
+     call parse_export_json(text, metric, analyses(file_index)%doc, ok, errmsg, &
+                            require_parameters=parametrized_requested)
      if (.not. ok) then
         call fail_runtime('Error: ' // files(file_index)%value // ': ' // errmsg)
      end if
@@ -299,9 +314,24 @@ program hyperfart_plot
      call build_comparison(analyses, comparison)
   end if
 
+  if (parametrized_requested) then
+     do file_index = 2, nfiles
+        if (analyses(file_index)%doc%metric /= analyses(1)%doc%metric) then
+           call fail_runtime( &
+                "Error: input files select different metrics: '" // &
+                analyses(1)%doc%metric // "' and '" // &
+                analyses(file_index)%doc%metric // "'")
+        end if
+     end do
+     call validate_parametrized(analyses)
+     call build_parametrized(analyses, parametrized)
+  end if
+
   if (svg_set) then
      if (comparison_requested) then
         call write_svg_comparison_output(comparison, svg_path)
+     else if (parametrized_requested) then
+        call write_svg_parametrized_output(parametrized, svg_path)
      else if (progression_requested) then
         call write_svg_progression_output(analyses(1), svg_path)
      else if (whisker_requested) then
@@ -318,6 +348,10 @@ program hyperfart_plot
   if (comparison_requested) then
      write(output_unit, '(A)') ''
      write(output_unit, '(A)') render_terminal_comparison(comparison)
+  end if
+  if (parametrized_requested) then
+     write(output_unit, '(A)') ''
+     write(output_unit, '(A)') render_terminal_parametrized(parametrized)
   end if
   flush(output_unit)
 
@@ -515,6 +549,95 @@ contains
     call write_svg_file(path, svg)
   end subroutine write_svg_output
 
+  subroutine write_svg_parametrized_output(data, path)
+    type(parametrized_data_t), intent(in) :: data
+    character(len=*), intent(in) :: path
+    character(len=:), allocatable :: svg
+
+    svg = render_svg_parametrized(data)
+    call write_svg_file(path, svg)
+  end subroutine write_svg_parametrized_output
+
+  subroutine validate_parametrized(analyses)
+    type(file_analysis_t), intent(in) :: analyses(:)
+    integer :: f, c, rcount
+    character(len=:), allocatable :: first_name
+    logical :: have_name
+
+    have_name = .false.
+    first_name = ''
+    do f = 1, size(analyses)
+       rcount = size(analyses(f)%doc%results)
+       do c = 1, rcount
+          if (.not. analyses(f)%doc%results(c)%has_parameter .or. &
+              .not. analyses(f)%doc%results(c)%parameter_valid) then
+             call fail_runtime("Error: result " // int_to_text(c) // &
+                  " in '" // analyses(f)%path // &
+                  "' has no valid parameter")
+          end if
+          if (.not. have_name) then
+             first_name = analyses(f)%doc%results(c)%parameter_name
+             have_name = .true.
+          else if (analyses(f)%doc%results(c)%parameter_name /= first_name) then
+             call fail_runtime( &
+                  "Error: benchmarks must all have the same parameter " // &
+                  "name: '" // first_name // "' and '" // &
+                  analyses(f)%doc%results(c)%parameter_name // "'")
+          end if
+       end do
+    end do
+  end subroutine validate_parametrized
+
+  subroutine build_parametrized(analyses, data)
+    type(file_analysis_t), intent(in) :: analyses(:)
+    type(parametrized_data_t), intent(out) :: data
+    integer :: f, c, rcount
+    real(real64) :: low_value, high_value
+    logical :: have_point
+
+    data%metric = analyses(1)%doc%metric
+    data%parameter_name = analyses(1)%doc%results(1)%parameter_name
+    data%file_count = size(analyses)
+    allocate(data%files(data%file_count))
+    data%point_count = 0
+    have_point = .false.
+    do f = 1, data%file_count
+       data%files(f)%path = analyses(f)%path
+       rcount = size(analyses(f)%doc%results)
+       allocate(data%files(f)%points(rcount))
+       do c = 1, rcount
+          data%files(f)%points(c)%command = &
+               analyses(f)%doc%results(c)%command
+          data%files(f)%points(c)%parameter = &
+               analyses(f)%doc%results(c)%parameter_value
+          data%files(f)%points(c)%mean = analyses(f)%commands(c)%stats%mean
+          data%files(f)%points(c)%stddev = &
+               analyses(f)%commands(c)%stats%stddev
+          low_value = data%files(f)%points(c)%mean - &
+                      data%files(f)%points(c)%stddev
+          high_value = data%files(f)%points(c)%mean + &
+                       data%files(f)%points(c)%stddev
+          if (.not. have_point) then
+             data%x_min = data%files(f)%points(c)%parameter
+             data%x_max = data%files(f)%points(c)%parameter
+             data%y_min = low_value
+             data%y_max = high_value
+             have_point = .true.
+          else
+             if (data%files(f)%points(c)%parameter < data%x_min) then
+                data%x_min = data%files(f)%points(c)%parameter
+             end if
+             if (data%files(f)%points(c)%parameter > data%x_max) then
+                data%x_max = data%files(f)%points(c)%parameter
+             end if
+             if (low_value < data%y_min) data%y_min = low_value
+             if (high_value > data%y_max) data%y_max = high_value
+          end if
+       end do
+       data%point_count = data%point_count + rcount
+    end do
+  end subroutine build_parametrized
+
   subroutine write_file_analysis(analysis)
     type(file_analysis_t), intent(in) :: analysis
     type(histogram_t) :: hist
@@ -648,7 +771,8 @@ contains
     write(output_unit, '(A)') &
          'Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] ' // &
          '[--progression] [--moving-average-width N] [--no-moving-average] ' // &
-         '[--whisker] [--comparison] [--svg FILE] [--help] [--version] FILE...'
+         '[--whisker] [--comparison] [--parametrized] [--svg FILE] ' // &
+         '[--help] [--version] FILE...'
     write(output_unit, '(A)') ''
     write(output_unit, '(A)') &
          'Read hyperfine 2.0 or hyperfart schema-version-2 JSON exports and print'
@@ -659,9 +783,9 @@ contains
     write(output_unit, '(A)') &
          't-tests against the first command in each file, with optional terminal'
     write(output_unit, '(A)') &
-         'histograms, progression charts, box-and-whisker charts, and a'
+         'histograms, progression charts, box-and-whisker charts, comparison'
     write(output_unit, '(A)') &
-         'self-contained SVG chart.'
+         'charts, parametrized errorbar charts, and a self-contained SVG chart.'
     write(output_unit, '(A)') ''
     write(output_unit, '(A)') 'Options:'
     write(output_unit, '(A)') &
@@ -681,7 +805,9 @@ contains
     write(output_unit, '(A)') &
          '  --comparison   print a deterministic ASCII comparison across input files'
     write(output_unit, '(A)') &
-         '  --svg FILE     write a self-contained SVG chart to FILE (one input)'
+         '  --parametrized print a deterministic ASCII parametrized errorbar chart'
+    write(output_unit, '(A)') &
+         '  --svg FILE     write a self-contained SVG chart to FILE'
     write(output_unit, '(A)') &
          '  --help         print this help and exit 0'
     write(output_unit, '(A)') &
@@ -696,7 +822,8 @@ contains
     write(error_unit, '(A)') &
          'Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] ' // &
          '[--progression] [--moving-average-width N] [--no-moving-average] ' // &
-         '[--whisker] [--comparison] [--svg FILE] [--help] [--version] FILE...'
+         '[--whisker] [--comparison] [--parametrized] [--svg FILE] ' // &
+         '[--help] [--version] FILE...'
     flush(error_unit)
     flush(output_unit)
     call exit_with_code(2)
