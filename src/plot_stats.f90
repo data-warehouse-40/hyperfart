@@ -519,15 +519,38 @@ contains
     y = baseline - offset
   end function comparison_svg_y
 
-  pure integer function parametrized_terminal_column(value, minimum, maximum) &
-       result(column)
+  pure integer function parametrized_terminal_column(value, minimum, maximum, &
+                                                     log_y) result(column)
     real(real64), intent(in) :: value, minimum, maximum
+    logical, intent(in), optional :: log_y
+    logical :: use_log
+    real(real64) :: log_value, log_minimum, log_maximum, log_span
 
     if (.not. (maximum > minimum)) then
        column = 0
        return
     end if
-    column = int(floor((value - minimum) / (maximum - minimum) * 31.0_real64))
+    use_log = .false.
+    if (present(log_y)) use_log = log_y
+    if (use_log .and. ieee_is_finite(value) .and. &
+        ieee_is_finite(minimum) .and. ieee_is_finite(maximum) .and. &
+        value > 0.0_real64 .and. minimum > 0.0_real64 .and. &
+        maximum > 0.0_real64) then
+       log_minimum = log(minimum)
+       log_maximum = log(maximum)
+       log_value = log(value)
+       log_span = log_maximum - log_minimum
+       if (log_span > 0.0_real64 .and. ieee_is_finite(log_value)) then
+          column = int(floor((log_value - log_minimum) / log_span * &
+                             31.0_real64))
+       else
+          column = int(floor((value - minimum) / (maximum - minimum) * &
+                             31.0_real64))
+       end if
+    else
+       column = int(floor((value - minimum) / (maximum - minimum) * &
+                          31.0_real64))
+    end if
     if (column < 0) column = 0
     if (column > 31) column = 31
   end function parametrized_terminal_column
@@ -572,16 +595,39 @@ contains
   end function parametrized_svg_x
 
   pure integer function parametrized_svg_y(value, minimum, maximum, &
-                                           baseline) result(y)
+                                           baseline, log_y) result(y)
     real(real64), intent(in) :: value, minimum, maximum
     integer, intent(in) :: baseline
+    logical, intent(in), optional :: log_y
     integer :: offset
+    logical :: use_log
+    real(real64) :: log_value, log_minimum, log_maximum, log_span
 
     if (.not. (maximum > minimum)) then
        y = baseline - 50
        return
     end if
-    offset = int(floor((value - minimum) / (maximum - minimum) * 100.0_real64))
+    use_log = .false.
+    if (present(log_y)) use_log = log_y
+    if (use_log .and. ieee_is_finite(value) .and. &
+        ieee_is_finite(minimum) .and. ieee_is_finite(maximum) .and. &
+        value > 0.0_real64 .and. minimum > 0.0_real64 .and. &
+        maximum > 0.0_real64) then
+       log_minimum = log(minimum)
+       log_maximum = log(maximum)
+       log_value = log(value)
+       log_span = log_maximum - log_minimum
+       if (log_span > 0.0_real64 .and. ieee_is_finite(log_value)) then
+          offset = int(floor((log_value - log_minimum) / log_span * &
+                             100.0_real64))
+       else
+          offset = int(floor((value - minimum) / (maximum - minimum) * &
+                             100.0_real64))
+       end if
+    else
+       offset = int(floor((value - minimum) / (maximum - minimum) * &
+                          100.0_real64))
+    end if
     if (offset < 0) offset = 0
     if (offset > 100) offset = 100
     y = baseline - offset

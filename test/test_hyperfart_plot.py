@@ -1581,9 +1581,32 @@ def split_parametrized_output(text: str) -> tuple[str, str]:
     return file_part, param_text
 
 
-def param_terminal_column(value: float, y_min: float, y_max: float) -> int:
+def param_terminal_column(
+    value: float, y_min: float, y_max: float, log_y: bool = False
+) -> int:
     if not y_max > y_min:
         return 0
+    if (
+        log_y
+        and value > 0
+        and y_min > 0
+        and y_max > 0
+        and math.isfinite(value)
+        and math.isfinite(y_min)
+        and math.isfinite(y_max)
+        and math.log(y_max) > math.log(y_min)
+    ):
+        return max(
+            0,
+            min(
+                31,
+                math.floor(
+                    (math.log(value) - math.log(y_min))
+                    / (math.log(y_max) - math.log(y_min))
+                    * 31
+                ),
+            ),
+        )
     return max(0, min(31, math.floor((value - y_min) / (y_max - y_min) * 31)))
 
 
@@ -1591,6 +1614,7 @@ def expected_parametrized_text(
     parameter_name: str,
     metric: str,
     files: list[dict],
+    log_y: bool = False,
 ) -> str:
     all_points = [point for item in files for point in item["points"]]
     y_min = min(mean - stddev for _, _, mean, stddev in all_points)
@@ -1613,9 +1637,13 @@ def expected_parametrized_text(
                 )
             )
             chars = ["."] * 32
-            low_col = param_terminal_column(mean - stddev, y_min, y_max)
-            high_col = param_terminal_column(mean + stddev, y_min, y_max)
-            mean_col = param_terminal_column(mean, y_min, y_max)
+            low_col = param_terminal_column(
+                mean - stddev, y_min, y_max, log_y=log_y
+            )
+            high_col = param_terminal_column(
+                mean + stddev, y_min, y_max, log_y=log_y
+            )
+            mean_col = param_terminal_column(mean, y_min, y_max, log_y=log_y)
             for column in range(min(low_col, high_col), max(low_col, high_col) + 1):
                 chars[column] = "-"
             chars[mean_col] = "*"
@@ -1630,6 +1658,7 @@ def check_parametrized_svg_file(
     files: list[dict],
     label: str,
     log_x: bool = False,
+    log_y: bool = False,
 ) -> str:
     data = svg_path.read_bytes()
     assert data.endswith(b"\n"), label
@@ -1696,6 +1725,22 @@ def check_parametrized_svg_file(
     def mapped_y(value: float, baseline: int) -> int:
         if not y_max > y_min:
             return baseline - 50
+        if (
+            log_y
+            and value > 0
+            and y_min > 0
+            and y_max > 0
+            and math.isfinite(value)
+            and math.isfinite(y_min)
+            and math.isfinite(y_max)
+            and math.log(y_max) > math.log(y_min)
+        ):
+            offset = math.floor(
+                (math.log(value) - math.log(y_min))
+                / (math.log(y_max) - math.log(y_min))
+                * 100
+            )
+            return baseline - max(0, min(100, offset))
         offset = math.floor((value - y_min) / (y_max - y_min) * 100)
         return baseline - max(0, min(100, offset))
 
@@ -2186,8 +2231,9 @@ def main() -> int:
             "[-w N] "
             "[--moving-average-width N] [--no-moving-average] "
             "[--whisker] [--sort-by median] [--comparison] [--parametrized] "
-            "[--log-x] [--percentiles] [--title TEXT] [--svg FILE] "
-            "[--html FILE] [--help] [--version] FILE..."
+            "[--log-x] [--log-y|--log-time] [--percentiles] "
+            "[--title TEXT] [--svg FILE] [--html FILE] [--help] "
+            "[--version] FILE..."
         ) in help_run.stdout
         for option in (
             "--metric",
@@ -2208,6 +2254,8 @@ def main() -> int:
             "--comparison",
             "--parametrized",
             "--log-x",
+            "--log-y",
+            "--log-time",
             "--percentiles",
             "--title TEXT",
             "--svg",
@@ -2254,6 +2302,10 @@ def main() -> int:
         )
         assert (
             "  --log-x        use a logarithmic parameter x axis "
+            "(requires --parametrized)" in help_run.stdout
+        )
+        assert (
+            "  --log-y, --log-time  use a logarithmic metric y axis "
             "(requires --parametrized)" in help_run.stdout
         )
         assert help_run.stderr == "", help_run.stderr
@@ -10053,6 +10105,616 @@ def main() -> int:
         print(
             "ok: --log-x validation errors exit 2 without stdout or chart "
             "files and non-positive parameters exit 1"
+        )
+
+    with tempfile.TemporaryDirectory() as log_y_temp_dir:
+        ly_root = Path(log_y_temp_dir)
+        ly_a_points = [
+            ("lya-one", 1.0, 1.0, 0.5),
+            ("lya-ten", 10.0, 10.0, 5.0),
+        ]
+        ly_b_points = [
+            ("lyb-ten", 10.0, 10.0, 5.0),
+            ("lyb-hundred", 100.0, 100.0, 50.0),
+        ]
+        ly_a_doc = make_param_document([
+            make_param_result("lya-one", [0.5, 1.0, 1.5], "p", 1),
+            make_param_result("lya-ten", [5.0, 10.0, 15.0], "p", 10),
+        ])
+        ly_b_doc = make_param_document([
+            make_param_result("lyb-ten", [5.0, 10.0, 15.0], "p", 10),
+            make_param_result("lyb-hundred", [50.0, 100.0, 150.0], "p", 100),
+        ])
+        (ly_root / "ly_a.json").write_text(
+            json.dumps(ly_a_doc, indent=2), encoding="utf-8"
+        )
+        (ly_root / "ly_b.json").write_text(
+            json.dumps(ly_b_doc, indent=2), encoding="utf-8"
+        )
+        ly_files = [
+            {"path": "ly_a.json", "points": ly_a_points},
+            {"path": "ly_b.json", "points": ly_b_points},
+        ]
+
+        ly_default_terminal = run_plot(
+            binary,
+            ["--parametrized", "ly_a.json", "ly_b.json"],
+            cwd=ly_root,
+        )
+        assert ly_default_terminal.returncode == 0, (
+            ly_default_terminal.stderr
+        )
+        assert ly_default_terminal.stderr == "", ly_default_terminal.stderr
+        ly_default_text = expected_parametrized_text(
+            "p", "time_wall_clock", ly_files
+        )
+        assert ly_default_terminal.stdout.endswith(ly_default_text), (
+            ly_default_terminal.stdout
+        )
+        ly_default_svg_path = ly_root / "ly-default.svg"
+        ly_default_svg_run = run_plot(
+            binary,
+            ["--parametrized", "--svg", str(ly_default_svg_path),
+             "ly_a.json", "ly_b.json"],
+            cwd=ly_root,
+        )
+        assert ly_default_svg_run.returncode == 0, (
+            ly_default_svg_run.stderr
+        )
+        ly_default_svg_text = check_parametrized_svg_file(
+            ly_default_svg_path,
+            "p",
+            "time_wall_clock",
+            ly_files,
+            "log-y default svg",
+        )
+
+        ly_terminal = run_plot(
+            binary,
+            ["--parametrized", "--log-y", "ly_a.json", "ly_b.json"],
+            cwd=ly_root,
+        )
+        assert ly_terminal.returncode == 0, ly_terminal.stderr
+        assert ly_terminal.stderr == "", ly_terminal.stderr
+        assert ly_terminal.stdout != ly_default_terminal.stdout
+        assert ly_terminal.stdout.endswith(
+            expected_parametrized_text(
+                "p", "time_wall_clock", ly_files, log_y=True
+            )
+        ), ly_terminal.stdout
+        assert "plot [---*--..........................]" in (
+            ly_terminal.stdout
+        )
+        assert "plot [............----*--.............]" in (
+            ly_terminal.stdout
+        )
+        assert "plot [.........................---*---]" in (
+            ly_terminal.stdout
+        )
+        ly_default_lines = ly_default_terminal.stdout.splitlines()
+        ly_log_lines = ly_terminal.stdout.splitlines()
+        assert len(ly_default_lines) == len(ly_log_lines)
+        for before, after in zip(ly_default_lines, ly_log_lines):
+            if "      plot [" in before:
+                assert before != after, (before, after)
+                plot_chars = after.split("plot [", 1)[1][:-1]
+                assert len(plot_chars) == 32, after
+            else:
+                assert before == after, (before, after)
+        ly_terminal_time = run_plot(
+            binary,
+            ["--parametrized", "--log-time", "ly_a.json", "ly_b.json"],
+            cwd=ly_root,
+        )
+        assert ly_terminal_time.returncode == 0, ly_terminal_time.stderr
+        assert ly_terminal_time.stderr == "", ly_terminal_time.stderr
+        assert ly_terminal_time.stdout == ly_terminal.stdout
+        ly_terminal_repeat = run_plot(
+            binary,
+            ["--parametrized", "--log-y", "ly_a.json", "ly_b.json"],
+            cwd=ly_root,
+        )
+        assert ly_terminal_repeat.returncode == 0, (
+            ly_terminal_repeat.stderr
+        )
+        assert ly_terminal_repeat.stdout == ly_terminal.stdout
+
+        ly_svg = ly_root / "ly-log.svg"
+        ly_svg_run = run_plot(
+            binary,
+            ["--parametrized", "--log-y", "--svg", str(ly_svg),
+             "ly_a.json", "ly_b.json"],
+            cwd=ly_root,
+        )
+        assert ly_svg_run.returncode == 0, ly_svg_run.stderr
+        assert ly_svg_run.stderr == "", ly_svg_run.stderr
+        assert ly_svg_run.stdout == ly_terminal.stdout
+        ly_svg_text = check_parametrized_svg_file(
+            ly_svg,
+            "p",
+            "time_wall_clock",
+            ly_files,
+            "log-y svg",
+            log_y=True,
+        )
+        assert ly_svg_text != ly_default_svg_text
+        ly_svg_time = ly_root / "ly-log-time.svg"
+        ly_svg_time_run = run_plot(
+            binary,
+            ["--parametrized", "--log-time", "--svg", str(ly_svg_time),
+             "ly_a.json", "ly_b.json"],
+            cwd=ly_root,
+        )
+        assert ly_svg_time_run.returncode == 0, ly_svg_time_run.stderr
+        assert ly_svg_time.read_bytes() == ly_svg.read_bytes()
+        ly_svg_repeat = ly_root / "ly-log-repeat.svg"
+        ly_svg_repeat_run = run_plot(
+            binary,
+            ["--parametrized", "--log-y", "--svg", str(ly_svg_repeat),
+             "ly_a.json", "ly_b.json"],
+            cwd=ly_root,
+        )
+        assert ly_svg_repeat_run.returncode == 0, (
+            ly_svg_repeat_run.stderr
+        )
+        assert ly_svg_repeat.read_bytes() == ly_svg.read_bytes()
+
+        ly_ns = "{http://www.w3.org/2000/svg}"
+        ly_svg_root = ET.fromstring(ly_svg_text)
+        ly_linear_root = ET.fromstring(ly_default_svg_text)
+        assert ly_svg_root.attrib == ly_linear_root.attrib
+        assert (ly_svg_root.find(ly_ns + "title").text) == (
+            ly_linear_root.find(ly_ns + "title").text
+        )
+        ly_groups = ly_svg_root.findall(ly_ns + "g")
+        ly_linear_groups = ly_linear_root.findall(ly_ns + "g")
+        assert len(ly_groups) == len(ly_linear_groups) == 2
+        ly_expected_circles = [
+            [("40", "208"), ("105", "168")],
+            [("105", "388"), ("760", "348")],
+        ]
+        ly_expected_ys = [
+            [
+                ("220", "201", "208"),
+                ("180", "161", "168"),
+            ],
+            [
+                ("400", "381", "388"),
+                ("360", "340", "348"),
+            ],
+        ]
+        for panel_index, panel in enumerate(ly_groups):
+            linear_panel = ly_linear_groups[panel_index]
+            circles = panel.findall(ly_ns + "circle")
+            linear_circles = linear_panel.findall(ly_ns + "circle")
+            assert [
+                (circle.attrib["cx"], circle.attrib["cy"])
+                for circle in circles
+            ] == ly_expected_circles[panel_index]
+            assert [circle.attrib["cx"] for circle in circles] == [
+                circle.attrib["cx"] for circle in linear_circles
+            ]
+            assert [circle.attrib["cy"] for circle in circles] != [
+                circle.attrib["cy"] for circle in linear_circles
+            ]
+            lines = panel.findall(ly_ns + "line")[1:]
+            linear_lines = linear_panel.findall(ly_ns + "line")[1:]
+            assert [
+                (line.attrib["x1"], line.attrib["x2"]) for line in lines
+            ] == [
+                (line.attrib["x1"], line.attrib["x2"])
+                for line in linear_lines
+            ]
+            assert [
+                (line.attrib["y1"], line.attrib["y2"]) for line in lines
+            ] != [
+                (line.attrib["y1"], line.attrib["y2"])
+                for line in linear_lines
+            ]
+            for point_index in range(len(circles)):
+                base = 3 * point_index
+                low_y, high_y, mean_y = ly_expected_ys[panel_index][
+                    point_index
+                ]
+                assert lines[base].attrib["y1"] == low_y
+                assert lines[base].attrib["y2"] == high_y
+                assert lines[base + 1].attrib["y1"] == low_y
+                assert lines[base + 1].attrib["y2"] == low_y
+                assert lines[base + 2].attrib["y1"] == high_y
+                assert lines[base + 2].attrib["y2"] == high_y
+                assert circles[point_index].attrib["cy"] == mean_y
+            panel_texts = [
+                element.text or ""
+                for element in panel.iter(ly_ns + "text")
+            ]
+            linear_texts = [
+                element.text or ""
+                for element in linear_panel.iter(ly_ns + "text")
+            ]
+            assert panel_texts == linear_texts
+        for tag in ("g", "line", "circle", "text", "rect"):
+            assert len(ly_svg_root.findall(".//" + ly_ns + tag)) == len(
+                ly_linear_root.findall(".//" + ly_ns + tag)
+            )
+
+        ly_title = "hyperfart-plot parametrized: p vs time_wall_clock"
+        ly_html = ly_root / "ly-log.html"
+        ly_html_run = run_plot(
+            binary,
+            ["--parametrized", "--log-y", "--html", str(ly_html),
+             "ly_a.json", "ly_b.json"],
+            cwd=ly_root,
+        )
+        assert ly_html_run.returncode == 0, ly_html_run.stderr
+        assert ly_html_run.stderr == "", ly_html_run.stderr
+        assert ly_html_run.stdout == ly_terminal.stdout
+        check_html_file(ly_html, ly_svg, ly_title, "log-y html")
+        ly_html_time = ly_root / "ly-log-time.html"
+        ly_html_time_run = run_plot(
+            binary,
+            ["--parametrized", "--log-time", "--html", str(ly_html_time),
+             "ly_a.json", "ly_b.json"],
+            cwd=ly_root,
+        )
+        assert ly_html_time_run.returncode == 0, (
+            ly_html_time_run.stderr
+        )
+        assert ly_html_time.read_bytes() == ly_html.read_bytes()
+        ly_html_repeat = ly_root / "ly-log-repeat.html"
+        ly_html_repeat_run = run_plot(
+            binary,
+            ["--parametrized", "--log-y", "--html", str(ly_html_repeat),
+             "ly_a.json", "ly_b.json"],
+            cwd=ly_root,
+        )
+        assert ly_html_repeat_run.returncode == 0, (
+            ly_html_repeat_run.stderr
+        )
+        assert ly_html_repeat.read_bytes() == ly_html.read_bytes()
+
+        ly_log_x_svg = ly_root / "ly-log-x.svg"
+        ly_log_x_run = run_plot(
+            binary,
+            ["--parametrized", "--log-x", "--svg", str(ly_log_x_svg),
+             "ly_a.json", "ly_b.json"],
+            cwd=ly_root,
+        )
+        assert ly_log_x_run.returncode == 0, ly_log_x_run.stderr
+        ly_log_x_text = check_parametrized_svg_file(
+            ly_log_x_svg,
+            "p",
+            "time_wall_clock",
+            ly_files,
+            "log-x alone on log-y fixture",
+            log_x=True,
+        )
+        assert ly_log_x_text != ly_default_svg_text
+        assert ly_log_x_text != ly_svg_text
+        ly_log_x_root = ET.fromstring(ly_log_x_text)
+        ly_log_x_groups = ly_log_x_root.findall(ly_ns + "g")
+        assert [
+            (circle.attrib["cx"], circle.attrib["cy"])
+            for circle in ly_log_x_groups[0].findall(ly_ns + "circle")
+        ] == [("40", "220"), ("400", "214")]
+
+        ly_combined_svg = ly_root / "ly-log-xy.svg"
+        ly_combined_run = run_plot(
+            binary,
+            ["--parametrized", "--log-x", "--log-y", "--svg",
+             str(ly_combined_svg), "ly_a.json", "ly_b.json"],
+            cwd=ly_root,
+        )
+        assert ly_combined_run.returncode == 0, ly_combined_run.stderr
+        assert ly_combined_run.stderr == "", ly_combined_run.stderr
+        assert ly_combined_run.stdout == ly_terminal.stdout
+        ly_combined_text = check_parametrized_svg_file(
+            ly_combined_svg,
+            "p",
+            "time_wall_clock",
+            ly_files,
+            "log-x log-y combined svg",
+            log_x=True,
+            log_y=True,
+        )
+        assert ly_combined_text != ly_log_x_text
+        assert ly_combined_text != ly_svg_text
+        ly_combined_time_svg = ly_root / "ly-log-x-time.svg"
+        ly_combined_time_run = run_plot(
+            binary,
+            ["--parametrized", "--log-x", "--log-time", "--svg",
+             str(ly_combined_time_svg), "ly_a.json", "ly_b.json"],
+            cwd=ly_root,
+        )
+        assert ly_combined_time_run.returncode == 0, (
+            ly_combined_time_run.stderr
+        )
+        assert ly_combined_time_svg.read_bytes() == (
+            ly_combined_svg.read_bytes()
+        )
+        ly_combined_root = ET.fromstring(ly_combined_text)
+        ly_combined_groups = ly_combined_root.findall(ly_ns + "g")
+        assert [
+            (circle.attrib["cx"], circle.attrib["cy"])
+            for circle in ly_combined_groups[0].findall(ly_ns + "circle")
+        ] == [("40", "208"), ("400", "168")]
+        assert [
+            (circle.attrib["cx"], circle.attrib["cy"])
+            for circle in ly_combined_groups[1].findall(ly_ns + "circle")
+        ] == [("400", "388"), ("760", "348")]
+        ly_combined_html = ly_root / "ly-log-xy.html"
+        ly_combined_html_run = run_plot(
+            binary,
+            ["--parametrized", "--log-x", "--log-y", "--html",
+             str(ly_combined_html), "ly_a.json", "ly_b.json"],
+            cwd=ly_root,
+        )
+        assert ly_combined_html_run.returncode == 0, (
+            ly_combined_html_run.stderr
+        )
+        check_html_file(
+            ly_combined_html, ly_combined_svg, ly_title, "log-x log-y html"
+        )
+
+        ly_nonpositive_doc = make_param_document([
+            make_param_result("zero-y", [0.0], "p", 1),
+            make_param_result("neg-y", [-5.0], "p", 2),
+        ])
+        (ly_root / "ly_nonpositive_linear.json").write_text(
+            json.dumps(ly_nonpositive_doc), encoding="utf-8"
+        )
+        ly_nonpositive_terminal = run_plot(
+            binary,
+            ["--parametrized", "ly_nonpositive_linear.json"],
+            cwd=ly_root,
+        )
+        assert ly_nonpositive_terminal.returncode == 0, (
+            ly_nonpositive_terminal.stderr
+        )
+        ly_nonpositive_svg = ly_root / "ly-nonpositive-linear.svg"
+        ly_nonpositive_run = run_plot(
+            binary,
+            ["--parametrized", "--svg", str(ly_nonpositive_svg),
+             "ly_nonpositive_linear.json"],
+            cwd=ly_root,
+        )
+        assert ly_nonpositive_run.returncode == 0, (
+            ly_nonpositive_run.stderr
+        )
+        ly_nonpositive_text = check_parametrized_svg_file(
+            ly_nonpositive_svg,
+            "p",
+            "time_wall_clock",
+            [
+                {
+                    "path": "ly_nonpositive_linear.json",
+                    "points": [
+                        ("zero-y", 1.0, 0.0, 0.0),
+                        ("neg-y", 2.0, -5.0, 0.0),
+                    ],
+                }
+            ],
+            "linear non-positive y svg",
+        )
+        assert ly_nonpositive_text != ly_svg_text
+
+        ly_lower_doc = make_param_document([
+            make_param_result("lower-negative", [-5.0, 5.0, 15.0], "p", 1),
+        ])
+        (ly_root / "ly_lower_negative.json").write_text(
+            json.dumps(ly_lower_doc), encoding="utf-8"
+        )
+        ly_later_doc = make_param_document([
+            make_param_result("positive", [0.5, 1.0, 1.5], "p", 1),
+            make_param_result("zero-later", [0.0], "p", 2),
+        ])
+        (ly_root / "ly_later_nonpositive.json").write_text(
+            json.dumps(ly_later_doc), encoding="utf-8"
+        )
+        ly_file2_doc = make_param_document([
+            make_param_result("negative-file2", [-5.0], "p", 1),
+        ])
+        (ly_root / "ly_file2_nonpositive.json").write_text(
+            json.dumps(ly_file2_doc), encoding="utf-8"
+        )
+        ly_nonfinite_doc = make_param_document([
+            make_param_result(
+                "nonfinite-upper", [1.0e308, 0.0], "p", 1
+            ),
+        ])
+        (ly_root / "ly_nonfinite.json").write_text(
+            json.dumps(ly_nonfinite_doc), encoding="utf-8"
+        )
+
+        ly_option_failures = []
+        for flag in ("--log-y", "--log-time"):
+            ly_option_failures.extend([
+                (
+                    ["--parametrized", flag, flag, "ly_a.json"],
+                    "duplicate %s" % flag,
+                    "error: option '--log-y' or '--log-time' specified "
+                    "more than once",
+                    [],
+                ),
+                (
+                    ["--parametrized", "%s=1" % flag, "ly_a.json"],
+                    "%s equals" % flag,
+                    "error: unknown option '%s=1'" % flag,
+                    [],
+                ),
+                (
+                    [flag],
+                    "%s alone" % flag,
+                    "error: option '--log-y' or '--log-time' requires "
+                    "'--parametrized'",
+                    [],
+                ),
+                (
+                    [flag, "--histogram", "ly_a.json"],
+                    "%s with histogram" % flag,
+                    "error: option '--log-y' or '--log-time' requires "
+                    "'--parametrized'",
+                    [],
+                ),
+                (
+                    [flag, "--log-count", "ly_a.json"],
+                    "%s with log-count" % flag,
+                    "error: option '--log-y' or '--log-time' requires "
+                    "'--parametrized'",
+                    [],
+                ),
+                (
+                    [flag, "--svg", "ly-invalid-svg.svg", "ly_a.json"],
+                    "%s with svg" % flag,
+                    "error: option '--log-y' or '--log-time' requires "
+                    "'--parametrized'",
+                    [ly_root / "ly-invalid-svg.svg"],
+                ),
+                (
+                    [flag, "--html", "ly-invalid-html.html", "ly_a.json"],
+                    "%s with html" % flag,
+                    "error: option '--log-y' or '--log-time' requires "
+                    "'--parametrized'",
+                    [ly_root / "ly-invalid-html.html"],
+                ),
+                (
+                    [flag, "--whisker", "ly_a.json"],
+                    "%s with whisker" % flag,
+                    "error: option '--log-y' or '--log-time' requires "
+                    "'--parametrized'",
+                    [],
+                ),
+                (
+                    [flag, "--progression", "ly_a.json"],
+                    "%s with progression" % flag,
+                    "error: option '--log-y' or '--log-time' requires "
+                    "'--parametrized'",
+                    [],
+                ),
+                (
+                    [flag, "--comparison", "ly_a.json", "ly_b.json"],
+                    "%s with comparison" % flag,
+                    "error: option '--log-y' or '--log-time' requires "
+                    "'--parametrized'",
+                    [],
+                ),
+            ])
+        ly_option_failures.extend([
+            (
+                ["--parametrized", "--log-y", "--log-time", "ly_a.json"],
+                "mixed --log-y --log-time",
+                "error: option '--log-y' or '--log-time' specified more "
+                "than once",
+                [],
+            ),
+            (
+                ["--parametrized", "--log-time", "--log-y", "ly_a.json"],
+                "mixed --log-time --log-y",
+                "error: option '--log-y' or '--log-time' specified more "
+                "than once",
+                [],
+            ),
+        ])
+        for args, label, message, targets in ly_option_failures:
+            failed = run_plot(binary, args, cwd=ly_root)
+            assert failed.returncode == 2, (label, failed.returncode)
+            assert failed.stdout == "", (label, failed.stdout)
+            assert failed.stderr.startswith("error:"), (label, failed.stderr)
+            assert message in failed.stderr, (label, failed.stderr)
+            assert "Usage: hyperfart-plot " in failed.stderr, (
+                label,
+                failed.stderr,
+            )
+            for target in targets:
+                assert not target.exists(), (label, target)
+
+        ly_data_failures = []
+        for flag in ("--log-y", "--log-time"):
+            ly_data_failures.extend([
+                (
+                    ["--parametrized", flag, "ly_lower_negative.json"],
+                    "%s negative lower bound" % flag,
+                    "ly_lower_negative.json",
+                    1,
+                    None,
+                ),
+                (
+                    ["--parametrized", flag, "ly_later_nonpositive.json"],
+                    "%s later zero bound" % flag,
+                    "ly_later_nonpositive.json",
+                    2,
+                    None,
+                ),
+                (
+                    ["--parametrized", flag,
+                     "ly_nonfinite.json"],
+                    "%s non-finite bound" % flag,
+                    "ly_nonfinite.json",
+                    1,
+                    None,
+                ),
+                (
+                    ["--parametrized", flag, "--svg",
+                     str(ly_root / "ly-invalid-data-svg.svg"),
+                     "ly_later_nonpositive.json"],
+                    "%s later zero bound svg" % flag,
+                    "ly_later_nonpositive.json",
+                    2,
+                    ly_root / "ly-invalid-data-svg.svg",
+                ),
+                (
+                    ["--parametrized", flag, "--html",
+                     str(ly_root / "ly-invalid-data-html.html"),
+                     "ly_a.json", "ly_file2_nonpositive.json"],
+                    "%s second file negative html" % flag,
+                    "ly_file2_nonpositive.json",
+                    1,
+                    ly_root / "ly-invalid-data-html.html",
+                ),
+                (
+                    ["--parametrized", flag, "--svg",
+                     str(ly_root / "ly-invalid-data-file2.svg"),
+                     "ly_a.json", "ly_file2_nonpositive.json"],
+                    "%s second file negative svg" % flag,
+                    "ly_file2_nonpositive.json",
+                    1,
+                    ly_root / "ly-invalid-data-file2.svg",
+                ),
+            ])
+        for args, label, expected_file, expected_result, target in (
+            ly_data_failures
+        ):
+            failed = run_plot(binary, args, cwd=ly_root)
+            assert failed.returncode == 1, (label, failed.returncode)
+            assert failed.stdout == "", (label, failed.stdout)
+            assert failed.stderr.startswith("Error:"), (label, failed.stderr)
+            assert expected_file in failed.stderr, (label, failed.stderr)
+            assert (
+                "result %d in '%s' has non-positive or non-finite y bounds"
+                % (expected_result, expected_file)
+            ) in failed.stderr, (label, failed.stderr)
+            assert "parameter 'p'" in failed.stderr, (label, failed.stderr)
+            assert "metric 'time_wall_clock'" in failed.stderr, (
+                label,
+                failed.stderr,
+            )
+            assert "for --log-y/--log-time" in failed.stderr, (
+                label,
+                failed.stderr,
+            )
+            if target is not None:
+                assert not target.exists(), (label, target)
+
+        print(
+            "ok: --log-y and --log-time map parametrized terminal, SVG, and "
+            "HTML y logarithmically with unchanged x, labels, geometry, "
+            "and defaults"
+        )
+        print(
+            "ok: --log-x and --log-y/--log-time combine independently"
+        )
+        print(
+            "ok: --log-y/--log-time validation errors exit 2 without stdout "
+            "or chart files and non-positive or non-finite y bounds exit 1"
         )
 
     print("passed: hyperfart-plot cli tests")

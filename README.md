@@ -40,7 +40,7 @@ built with `make clean && make build` and flags `-std=f2023 -Wall -Wextra -I src
 `cargo +1.99.1 build --release --locked`. `bin/hyperfart` is 992,120 bytes
 smaller (28.65% of the reference binary size, -71.35%). The whole shipped
 binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (233,240 bytes, sha256
-`6ccb868f813cd388a3c7d1ab9c39d75575fe5713e6583e1642a93528f9b91056`), is
+`ccd33426d259bb03243e8c1f916e3196878fca53cfb8e4b7247e1615e027bed2`), is
 631,656 bytes, 45.43% of the reference binary size; this second comparison sums
 two candidate binaries against the reference binary alone.
 
@@ -263,6 +263,7 @@ runtime tools:
 ./bin/hyperfart-plot --comparison --svg comparison.svg results-a.json results-b.json
 ./bin/hyperfart-plot --parametrized --svg parametrized.svg results-a.json results-b.json
 ./bin/hyperfart-plot --parametrized --log-x --svg parametrized-log.svg results-a.json results-b.json
+./bin/hyperfart-plot --parametrized --log-y --svg parametrized-log-y.svg results-a.json results-b.json
 ./bin/hyperfart-plot --html histogram.html results.json
 ./bin/hyperfart-plot --whisker --svg whisker.svg --title "baseline vs candidate" results.json
 ./bin/hyperfart-plot --html histogram.html --title "Baseline" results.json
@@ -306,7 +307,20 @@ when `x_max > x_min`, changing only circle, errorbar, and cap x coordinates
 while keeping the y mapping, subtitle, labels, title, geometry, default bytes,
 and terminal parametrized output unchanged; `--log-x` requires `--parametrized`,
 rejects duplicates and `--log-x=1`, and exits 1 with `Error:` for zero or
-negative parameter values because log is undefined. It writes
+negative parameter values because log is undefined. With `--log-y` or its alias
+`--log-time`, parametrized terminal, SVG, and HTML output map each finite
+positive value `v` to the shared global `y_min`/`y_max` scale by
+`clamp(floor((log(v) - log(y_min)) / (log(y_max) - log(y_min)) * 31), 0, 31)` for
+32 terminal columns and by
+`baseline - clamp(floor((log(v) - log(y_min)) / (log(y_max) - log(y_min)) * 100), 0, 100)`
+for SVG and HTML y coordinates when `y_max > y_min`, changing only terminal plot
+`-`/`*` columns and errorbar `y1`/`y2`, cap `y1`/`y2`, and circle `cy` positions
+while keeping x mapping, subtitle, labels, title, geometry, metric labels and
+units, and default bytes unchanged; the two aliases share one boolean,
+`--log-y`/`--log-time` requires `--parametrized`, reject duplicates and mixed
+aliases, keep `--log-y=1` and `--log-time=1` unknown, combine independently with
+`--log-x`, and exit 1 with `Error:` for non-positive or non-finite y bounds
+`mean - stddev` or `mean + stddev`. It writes
 a self-contained, deterministic SVG or HTML histogram, progression, or whisker
 chart with `--svg FILE` or `--html FILE` for one input file, or a comparison or
 parametrized errorbar chart for one or more input files. `--title TEXT` and
