@@ -1,6 +1,6 @@
 # Development ledger
 
-- Updated: 2026-12-29T21:12:54.310Z
+- Updated: 2026-12-29T21:27:45.075Z
 
 ## Merged increments
 
@@ -12,6 +12,7 @@
 | #87 | 97d4892b4b619d1da4e7528217cbfba9d1bbb669 | 6b51951140c9fb477baf8f101cbfebdd7adc6025 | 1276 |
 | #88 | 24b93e75ee6980b050e19e5dfa178e4bcfcb9abf | b1cc261f41b58f7bc16fc570f57ec8c00c369894 | 1286 |
 | #89 | ea326a6fa8cc1fd0db36cb65e3fcdac09fc605ae | d60f4f636166b16fc9b83caa56eca959fb57e845 | 1296 |
+| #90 | f33c545b5d9fef39e158a6f19fcc844ca77f8b2d | 376b262e3e52b30e1702c0523ca1951fa2c05db0 | 1306 |
 
 ## Decisions
 
