@@ -1313,6 +1313,10 @@ Decisions recorded 2026-12-29:
 - **gnuplot-over-CSV fallback not taken.** `hyperfart-plot` succeeded, so the
   gnuplot-over-CSV fallback was not taken and no gnuplot fallback is
   implemented.
+- **F20 accepted limit closed.** The documented residual `unicode-width 0.2.2`
+  sequence limit is accepted and F20 is closed by the architect decision
+  recorded 2026-12-29, with the evidence and rationale in the Phase 1 F20
+  decision record below.
 
 ## Explicit compatibility exceptions
 
@@ -1384,27 +1388,38 @@ Decisions recorded 2026-12-29:
   Tifinagh), `Prepend` characters outside the five prepended marks U+0605,
   U+070F, U+0890, U+0891, and U+08E2, and unassigned-property edge cases.
   Owner: implementation. Trigger: progress display names or messages
-  containing those sequence rules on a narrow terminal. Status: open;
-  documented residual limit, tracked as F20 in `docs/FINDINGS.md`. Reproducer:
-  a 40-column stderr PTY with `--style nocolor -r 1 -w 0 -n <name> 'sleep
-  0.25'` where `<name>` contains a residual sequence such as `a\r\nb` or a
-  VS16 emoji. Closure criterion: port the remaining `unicode-width 0.2.2`
-  rules and tables with tests and refreshed artifacts, or record an architect
-  decision accepting the limit. Tests: `test/test_progress.f90` pins the
-  Unicode width and row-clear counts. The reference clear-row computation uses
+  containing those sequence rules on a narrow terminal. Status: accepted
+  limit by architect decision recorded 2026-12-29 (F20 closed in
+  `docs/FINDINGS.md`). Reproducer: a 40-column stderr PTY with `--style nocolor
+  -r 1 -w 0 -n <name> 'sleep 0.25'` where `<name>` contains a residual sequence
+  such as `a\r\nb` or a VS16 emoji. Closure criterion: port the remaining
+  `unicode-width 0.2.2` rules and tables with tests and refreshed artifacts, or
+  record an architect decision accepting the limit; satisfied by the recorded
+  2026-12-29 decision, with evidence in the Phase 1 F20 decision record in
+  [measurement](measurement.md#phase-1-f20-decision-record) and below in this
+  plan. Tests: `test/test_progress.f90` pins the Unicode width and row-clear
+  counts. The reference clear-row computation uses
   hyperfine `src/output/progress_bar.rs` with `Cargo.lock` pinning `indicatif
   0.17.4`, `console 0.15.11`, and `unicode-width 0.2.2` (indicatif also pins a
   direct `unicode-width 0.1.14` dependency and enables its own `unicode-width`
   feature plus `console/unicode-width`); `indicatif`
   `src/style.rs:41-49,407-445,681-722` and `src/draw_target.rs:503-518` and
   `console` `src/utils.rs:73-75,709-723` route width through `unicode-width`.
-  `unicode-width 0.2.2` `src/lib.rs:56-122` defines the Unicode 16 wide,
-  combining, emoji ZWJ/modifier/presentation, and script-ligature rules;
-  `src/tables.rs` is 22,869 lines and 1,563,226 bytes. The observable residual
-  difference is limited to wrapped-row clear sequences on narrow terminals
-  when command names or progress messages contain those unported sequences;
-  ASCII, single-column, wide, combining, and family-ZWJ behavior matches, and
-  no build or runtime dependency is added.
+  `unicode-width 0.2.2` `src/lib.rs:56-122` defines the wide, combining, emoji
+  ZWJ/modifier/presentation, and script-ligature rules; `src/tables.rs` is
+  22,869 lines and 1,563,226 bytes (sha256
+  `4c3e673da24634c269562ca4d3652b494542c78cafe56da69d23df9178adffd4`) and
+  declares `UNICODE_VERSION: (u8, u8, u8) = (17, 0, 0);`. Its generator
+  `scripts/unicode.py` fetches Unicode 17.0.0 data files from `unicode.org` that
+  are not locally present; local Python `unicodedata` is 16.0.0. Current local
+  tables `src/display_width_tables.inc` (8,015 bytes, sha256
+  `433a3cfc455ac68148a795070cefc7131eba37b4c5b2a38253da11991f8025c2`) are
+  Unicode 16.0.0 data (122 East Asian W/F ranges, 368 Mn/Me/Cf ranges), and
+  unassigned-property/data-version edge cases are part of the accepted residual.
+  The observable residual difference is limited to wrapped-row clear sequences
+  on narrow terminals when command names or progress messages contain those
+  unported sequences; ASCII, single-column, wide, combining, and family-ZWJ
+  behavior matches, and no build or runtime dependency is added.
 All options described in this plan are implemented. Remaining differences are
 the explicit exceptions above and the platform and instrument limits below.
 
@@ -6022,9 +6037,10 @@ pinned reference built (hyperfine 2.0.0, commit
 and the macOS CI job's zero-step cancellations and timing failures observed on
 PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
 matrix and run the differential probes. F4 (permission-denied hardware-counter
-collection), F10 (`STATE.md` Decisions and Open-findings ledger
-reconciliation), and F20 (residual unported Unicode display-width sequence
-rules) are open. F19 is closed with phase 1 increments 2a, 2b, 2c, 2d, 2e, 2f,
+collection) and F10 (`STATE.md` Decisions and Open-findings ledger
+reconciliation) are open; F20 (residual unported Unicode display-width sequence
+rules) is closed by the architect decision recorded 2026-12-29 accepting the
+documented residual limit. F19 is closed with phase 1 increments 2a, 2b, 2c, 2d, 2e, 2f,
 2g, 2h, 2i, 2j, 2k, and 2l: 38 of 38 helper names migrated to `bench/bench_common.py` (`utc_now`,
 `sha256_file`, `parse_stripped_state`, `locale_snapshot`,
 `build_effective_environment`, `order_for_index`, `order_name`,
@@ -6083,8 +6099,9 @@ in the seven scripts, only `main` and `parse_args` repeated (2 names, 14
 occurrences), zero unresolved names, and baseline dynamic attributes working;
 unused helper names pruned from script import lists and partial signature/doc
 metadata differences are accepted migration consequences. F1,
-F2, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16, F17, F18, and F19 are
-closed with recorded evidence; F5 is closed by the 2026-12-29 architect decision that
+F2, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16, F17, F18, F19, and F20
+are closed with recorded evidence; F5 is closed by the 2026-12-29 architect
+decision that
 Windows support is out of scope, with the platform exception removed from
 tracked deferrals. F12 closed with the increment 3b decimal formatting
 redesign and remains supported by the current scoreboard artifact (sha256
@@ -6105,10 +6122,11 @@ differential report (sha256
 `a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`, 318 probes:
 231 match, 83 diverge, 4 unavailable, 0 nondeterministic) carry the new
 `bin/hyperfart` identity (398,416 bytes, sha256
-`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`). F20
-records the residual unported `unicode-width 0.2.2` sequence rules as an open
-documented limit with owner implementation, trigger, reproducer, and closure
-criterion in the register.
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`). F20 is
+closed by the architect decision recorded 2026-12-29 accepting the documented
+residual `unicode-width 0.2.2` sequence limit; the F20 row in
+`docs/FINDINGS.md`, the explicit compatibility exception above, and the Phase 1
+F20 decision record below record the evidence, rationale, and closure status.
 
 F15, F16, and F17 are closed with architect decisions recorded 2026-12-29
 against the current scoreboard `264ac8d...` and profile artifact
@@ -6179,16 +6197,18 @@ commit `cfd6d1f9a3810296e43c57bc059929729be21c1b`, reviewed commit
 `4bca3288ab29cbb229cbc7bc5b6f017427fb12b7`, reviewed commit
 `3b036fe05d6b79ad1d788073906f1a24aa862a48`), and the PR #75 row (merge commit
 `03c0d4f2459bb6039afe5bec3816fcb901d98cbf`, reviewed commit
-`08ffcc953fc0d27f63fd93462407c89520f983de`; `STATE.md` sha256
-`4d792c36e7e86f279db8e97f6e3a4e88a885ca49cb9639c7cc94c5035f024f51`). It
+`08ffcc953fc0d27f63fd93462407c89520f983de`), and the PR #76 row (merge commit
+`cbccfc75c892fb5ee6ea9c6f99bd8bcb9bb8a120`, reviewed commit
+`f2500d24849c798a531423cfc6c5e883f4040b52`; `STATE.md` sha256
+`fc8f2a947a0bf3bfc321d01de19ea38ac6f2239416423e9bd26cdd63543df59c`). It
 still records `Decisions: None` and `Open findings: None`. The pending ledger
 entries are the settled decisions and explicit compatibility exceptions
 recorded in this plan, the deferred finding F3 with its restore condition, the
-open findings F4, F10, and F20, and the closed findings F1, F2, F5, F6, F7,
-F8, F9, F11, F12, F13, F14, F15, F16, F17, F18, and F19 with their recorded
+open findings F4 and F10, and the closed findings F1, F2, F5, F6, F7,
+F8, F9, F11, F12, F13, F14, F15, F16, F17, F18, F19, and F20 with their recorded
 evidence. `STATE.md` is not edited by this documentation update, and F10 tracks
 this gap; the merge and ledger state was re-checked by reading `STATE.md`
-read-only in phase 1 increment 2l.
+read-only in phase 1 F20 decision.
 
 Final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json` (sha256
 `3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`) records the
@@ -8995,3 +9015,97 @@ merge `03c0d4f2459bb6039afe5bec3816fcb901d98cbf` (reviewed
 `08ffcc953fc0d27f63fd93462407c89520f983de`), sha256
 `4d792c36e7e86f279db8e97f6e3a4e88a885ca49cb9639c7cc94c5035f024f51`,
 `Decisions: None`, and `Open findings: None`; F20 and phase 2 are untouched.
+
+## Phase 1 F20 decision record
+
+Decision: the architect decision recorded 2026-12-29 accepts the documented
+residual `unicode-width 0.2.2` sequence limit and closes F20. This increment is
+documentation-only: no source, test, Makefile, bench script, binary, benchmark
+artifact, or `STATE.md` change occurred.
+
+Evidence:
+
+- The pinned crate `unicode-width 0.2.2` in `/tmp/hf-ref-impl/Cargo.lock` has
+  checksum `b4ac048d71ede7ee76d585517add45da530660ef4390e49b098733c6e897f254`,
+  matching the cached `.crate`. Its generated `src/tables.rs` is 22,869 lines
+  and 1,563,226 bytes, sha256
+  `4c3e673da24634c269562ca4d3652b494542c78cafe56da69d23df9178adffd4`, and
+  declares `pub const UNICODE_VERSION: (u8, u8, u8) = (17, 0, 0);`. Its
+  generator `scripts/unicode.py` fetches Unicode 17.0.0 data files from
+  `unicode.org` (DerivedCoreProperties.txt, UnicodeData.txt, emoji-data.txt,
+  EastAsianWidth.txt, NormalizationTest.txt, emoji-variation-sequences.txt,
+  emoji-test.txt); those data files are not present locally, and local Python
+  3.14.11 `unicodedata.unidata_version` is `16.0.0`.
+- Current `src/display_width_tables.inc` is 8,015 bytes, sha256
+  `433a3cfc455ac68148a795070cefc7131eba37b4c5b2a38253da11991f8025c2`, with
+  Unicode 16.0.0 data (122 East Asian W/F ranges, 368 Mn/Me/Cf ranges);
+  `src/display_width.f90` is 255 lines, sha256
+  `11f8256226c664962f15d8e84763c385047d1008cc0050f8e0cfb5c0d036226d`.
+- The residual difference is limited to wrapped-row clear sequences on narrow
+  terminals when progress display names or messages contain one of the listed
+  unported sequences: CRLF, VS16 and emoji presentation, keycap and emoji
+  modifier sequences, punctuation variation-selector pairs, script ligatures
+  (Arabic, Buginese, Hebrew, Khmer, Kirat Rai, Lisu, Old Turkic, Tifinagh),
+  `Prepend` characters outside the five prepended marks U+0605, U+070F, U+0890,
+  U+0891, and U+08E2, and unassigned-property/data-version edge cases. ASCII,
+  single-column, wide, combining, and family-ZWJ behavior matches the reference
+  in the recorded 40-column PTY cases; no timing, statistics, export, report,
+  artifact, or product dependency is affected, and no build or runtime
+  dependency is added.
+- Unchanged hashes: `bin/hyperfart` 398,416 bytes sha256
+  `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+  `bin/hyperfart-plot` 212,696 bytes sha256
+  `755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`; all 19
+  `bench/*.json` files (`sha256sum bench/*.json | sha256sum`)
+  `8acfd8e6f9a3977ed1e41b0f0f037dc74f85ab8293c6c0bbeee4f2c3f11d7444`;
+  `STATE.md` sha256
+  `fc8f2a947a0bf3bfc321d01de19ea38ac6f2239416423e9bd26cdd63543df59c`.
+- PR #76 post-merge `main` CI: merge run `52559579118` success 150 s run /
+  142 s job; ledger run `52559592622` success 128 s run / 120 s job.
+
+Rationale: full parity requires porting the whole `unicode-width 0.2.2`
+reverse state machine (CRLF, emoji ZWJ/presentation/modifier/keycap/regional-
+indicator/tag sequences, variation-selector and punctuation pairs, script
+ligatures, `Prepend`, text-presentation cases, and unassigned-property
+behavior) plus replacing the current Unicode 16 tables with the crate's
+Unicode 17 tables. Partial rule porting without the full state machine and
+matching data would create a narrower, less honest exception and require
+revalidating all F7 behavior and binary-size effects. F20's closure criterion
+explicitly allows an architect decision accepting the limit, and phase 2+ work
+remains.
+
+Files changed: `docs/FINDINGS.md`, `docs/measurement.md`,
+`docs/hyperfine-parity-plan.md`, `docs/compatibility.md`, `docs/output.md`, and
+`docs/usage.md`. No source or artifact refresh occurred; phase 2 remains
+untouched and will refresh artifacts after any future source change. F10
+remains open with the read-only `STATE.md` pointer updated to PR #64 through PR
+#76 rows, merge `cbccfc75c892fb5ee6ea9c6f99bd8bcb9bb8a120` (reviewed
+`f2500d24849c798a531423cfc6c5e883f4040b52`), sha256
+`fc8f2a947a0bf3bfc321d01de19ea38ac6f2239416423e9bd26cdd63543df59c`,
+`Decisions: None`, and `Open findings: None`. Expected CI change is about 0 s
+(documentation-only; no source or workflow change).
+
+Gates: `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 with 7
+files, 136 links, 115 anchors; 27 help options, 30 documented options, 3
+documented exceptions; 27 long options, 17 short options, 8 man sections, 3
+completions; and 318 probes (231 match, 83 diverge, 4 unavailable, 0
+nondeterministic). `python3 test/test_python_imports.py` exited 0 with
+`passed: python standard-library import gate (18 files, 202 imports: 195
+stdlib, 7 local)`; `python3 test/test_python_imports.py bench` exited 0 with
+`passed: python standard-library import gate (8 files, 124 imports: 117
+stdlib, 7 local)`. `python3 test/test_probe_definitions.py` exited 0 with
+`ok: automatic-unit report probes use stable sleep workloads`. `git diff
+--check` exited 0. `make clean && make build && make test` exited 0 in 71 s
+with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all markers
+intact, including `passed: leak audit (11 cases)`, PTY style and progress
+rendering, install, plot, runtime dependency, R2, the 318-probe differential
+(`231 match, 83 diverge, 4 unavailable, 0 nondeterministic`), and documentation
+verification. Binaries and artifacts remained unchanged after the build:
+`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`bin/hyperfart-plot` 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`, all 19
+`bench/*.json` files (`sha256sum bench/*.json | sha256sum`)
+`8acfd8e6f9a3977ed1e41b0f0f037dc74f85ab8293c6c0bbeee4f2c3f11d7444`, and
+`STATE.md` sha256
+`fc8f2a947a0bf3bfc321d01de19ea38ac6f2239416423e9bd26cdd63543df59c`.
