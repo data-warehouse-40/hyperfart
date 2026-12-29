@@ -7472,3 +7472,130 @@ through PR #71 rows, merge
 `b5abb1d94dbb5a32453b077b1912df56f457a956`), sha256
 `2d1076f84e8cfaad825e3ab83499a54b5060996621b4fd8997daa194d1453a9d`,
 `Decisions: None`, and `Open findings: None`; F20 is unchanged.
+
+
+## Phase 1 increment 2i record: run_bounded_invocation moved to bench_common
+
+This increment ran on branch `phase-1-increment-2i-bench-helpers` from `main`
+at `69c422b2bfd734e71e58501801e7d550e15505cc`. Changed files:
+`bench/bench_common.py`, `bench/shell-cpu-separation-linux-x86_64.py`,
+`bench/tool-overhead-linux-x86_64.py`, `docs/FINDINGS.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No product source,
+test, workflow, artifact, binary, `STATE.md`, `bench/*.json`, forbidden bench
+script, or R2 gate file changed. `run_bounded_invocation` moved to
+`bench/bench_common.py`; F19 progress is 37 of 38 helper names migrated and 1
+remaining (`run_workload`) with 4 duplicate occurrences. The two scripts import
+`run_bounded_invocation_shell_cpu as run_bounded_invocation` and
+`run_bounded_invocation_tool_overhead as run_bounded_invocation`; no local
+`FunctionDef` or `ClassDef` with the moved name remains in the two scripts, and
+`main` and `parse_args` stay local. `bench/bench_common.py` added
+`import signal` and `import threading`; shell-cpu pruned `import signal` and
+`import threading`; tool-overhead pruned `import shlex`, `import signal`, and
+`import threading`; all still-used imports remain.
+
+Variant differences preserved: shell-cpu keeps signature `(argv: list[str],
+timeout_seconds: float, environment: dict[str, str], deadline: float,
+stderr_path: Path | None = None) -> dict`, docstring `Spawn argv, redirect
+streams, and reap with wait4.`, and the 7-key `base` order `argv`,
+`argv_string`, `started_utc`, `timed_out`, `failure`, `failure_detail`,
+`captured_stderr_path: str(stderr_path) if stderr_path else None`; when
+`stderr_path is not None` it opens the path with `os.open(stderr_path,
+os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)` and duplicates fd 2 to that fd,
+otherwise fd 2 duplicates the devnull fd, and the extra fd closes after spawn
+and in the spawn `OSError` path. Tool-overhead keeps signature
+`(argv: list[str], timeout_seconds: float, environment: dict[str, str],
+deadline: float) -> dict`, docstring `Spawn argv, redirect stdout/stderr to
+/dev/null, and reap with wait4.`, and the 6-key `base` order `argv`,
+`argv_string`, `started_utc`, `timed_out`, `failure`, `failure_detail` with no
+`captured_stderr_path`; both fd 1 and fd 2 duplicate the devnull fd. Both
+shapes keep the deadline pre-check updates and `global time budget exceeded
+before spawn`, `os.posix_spawn(..., file_actions=file_actions, setsid=True)`,
+spawn `OSError` updates and `spawn failed: {exc}`, `threading.Timer` with
+daemon flag and `os.killpg(pid, signal.SIGKILL)` on timeout, `os.wait4(pid, 0)`
+retry on `InterruptedError`, wait `OSError` updates and `wait4 failed: {exc}`,
+failure-detail order for timeout, signal, nonzero exit, and the final update
+key order through `completed_utc` (`utc_now()`).
+
+Equivalence: old sources were extracted with
+`git show 69c422b2:bench/shell-cpu-separation-linux-x86_64.py` and
+`git show 69c422b2:bench/tool-overhead-linux-x86_64.py` into
+`/tmp/verify_2i_old/bench/` and loaded alongside the branch modules with
+`python3 /tmp/verify_2i.py`, which exited 0 with `PASS: 2i equivalence
+checks`. The controlled invocations used `true`, `false`, `sh -c 'printf err
+>&2'`, `sleep 5.987654` at `timeout_seconds` 0.1, an expired deadline
+`time.monotonic() - 1.0`, and `/nonexistent-binary-xyz` with executable paths
+resolved by `shutil.which` and an environment containing `LC_ALL=C` and the
+host `PATH`. Verified: `inspect.signature` and docstring equality for both
+scripts against the old functions; exact old/new key lists and stable fields
+(ignoring `wall_seconds`, `wall_ns`, `started_utc`, `completed_utc`, and
+CPU/RSS noise where applicable) for `true`, `false`, timeout, expired deadline,
+and spawn failure; shell-cpu with `stderr_path=None`, with a temporary
+`stderr_path`, and with the 4-argument call, including `captured_stderr_path`
+values, stderr file content `err`, truncated reuse of an existing file, file
+mode `0o600`, and fd closure; tool-overhead without a stderr path and absent
+`captured_stderr_path`; success relations `peak_rss_bytes == ru_maxrss_kib *
+1024`, `cpu_total_seconds == user_seconds + system_seconds`, exit status and
+signal fields, and `argv_string == shlex.join(argv)`; nonzero exit fields
+`exit_code 1`, `exit_status 1`, `exited True`, `failure True`, `failure_detail
+"exited with status 1"`; timeout fields `timed_out True`, `failure True`,
+`invocation timed out after 0.1 seconds`, `terminated_by_signal True`, `signal
+== signal.SIGKILL`, `exited False`, `exit_code == -9`, and no leftover child
+process; deadline fields `failure True`, `deadline_exceeded True`, `None`
+wall/CPU/RSS/exit fields, `timed_out False`, and no stderr file creation;
+spawn-failure `spawn_error`, `failure True`, `exit_code None`, numeric wall
+fields, and opened stderr file; `--help` stdout, stderr, and exit 0
+byte-identical to `69c422b2` for both scripts; and representative `parse_args`
+namespaces equal. An AST scan of the seven scripts finds 0 top-level
+definitions of the 37 migrated names, 1 remaining name `run_workload` with 4
+occurrences (baseline, scoreboard, shell-cpu-separation, tool-overhead), and
+only `main`, `parse_args`, and `run_workload` repeated across scripts; unused
+imports and unresolved annotation names are zero for `bench_common.py` and the
+two edited scripts.
+
+Gates: `python3 -m py_compile bench/*.py` exited 0. `python3
+test/test_python_imports.py` exited 0 with `passed: python standard-library
+import gate (18 files, 202 imports: 195 stdlib, 7 local)`. `python3
+test/test_python_imports.py bench` exited 0 with `passed: python
+standard-library import gate (8 files, 124 imports: 117 stdlib, 7 local)`.
+`python3 test/test_probe_definitions.py` exited 0. `git diff --check` exited 0.
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 with 7 files,
+122 links, 101 anchors; 27 help options, 30 documented options, 3 documented
+exceptions; 27 long options, 17 short options, 8 man sections, 3 completions;
+and 318 probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic).
+`make clean && make build && make test` exited 0 in 75.33 s with zero lines
+matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact, including
+`passed: leak audit (11 cases)`, `pty style layouts ok`, `pty progress
+rendering ok`, `passed: install target checks`, `passed: hyperfart-plot cli
+tests`, `passed: runtime dependency gate (2 binaries, 25 product source
+files, ...)`, `passed: python standard-library import gate (18 files, 202
+imports: 195 stdlib, 7 local)`, the 318-probe differential marker (`231 match,
+83 diverge, 4 unavailable, 0 nondeterministic`), and documentation
+verification.
+
+Artifact, binary, and ledger hashes are unchanged from `69c422b2`: all 19
+`bench/*.json` files (`sha256sum bench/*.json | sha256sum`
+`8acfd8e6f9a3977ed1e41b0f0f037dc74f85ab8293c6c0bbeee4f2c3f11d7444`), including
+scoreboard `264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`,
+accuracy `b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`,
+differential `a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`,
+and performance profile
+`4ddd211375df70476cdf813aeccc1654420afd92ee9212c9baf5842ef64dabfd`;
+`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`; and
+`STATE.md` sha256
+`3ba1c91e7800b47b1fc26d2389a0a6f927d07b43517964910c612b81e5e7c10a`.
+`STATE.md` records the PR #64 through PR #72 rows (PR #72 merge
+`5479a86209dd9a4d62e9aa9f3e73057c51a63337`, reviewed
+`5b91b846d7a706bdb73eb5d22fbb3c4dbaf1346d`), `Decisions: None`, and `Open
+findings: None`. No measurement workload reran. Expected CI change is about
+0 s; observed PR #72 post-merge `main` CI was merge run `52547274799` success
+171 s run / 161 s job and ledger run `52547287837` success 120 s run / 114 s
+job. F19 remains open with 37 of 38 helper names migrated and 1 remaining; F10
+remains open with the read-only `STATE.md` pointer updated to the PR #64
+through PR #72 rows, merge
+`5479a86209dd9a4d62e9aa9f3e73057c51a63337` (reviewed
+`5b91b846d7a706bdb73eb5d22fbb3c4dbaf1346d`), sha256
+`3ba1c91e7800b47b1fc26d2389a0a6f927d07b43517964910c612b81e5e7c10a`,
+`Decisions: None`, and `Open findings: None`; F20 is unchanged.
