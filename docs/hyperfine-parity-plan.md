@@ -10054,3 +10054,111 @@ value mismatch against the pinned reference fixtures, any default-output byte
 change without `--percentiles`, any SVG or HTML byte change with the flag, any
 accepted duplicate or equals form, or any documentation help/man/completion
 drift would refute the feature claims; no such mismatch was observed.
+
+## Phase 1 increment 3 record: scoreboard and accuracy repeatability
+
+This increment ran on branch `phase-1-increment-3-measurement-repeatability`
+from `main` at `4be469b608b8de6162ef329be05d4be70ace8135`. Changed files:
+`bench/scoreboard-repeat-2-linux-x86_64.json`,
+`bench/scoreboard-repeat-3-linux-x86_64.json`,
+`bench/accuracy-repeat-2-linux-x86_64.json`,
+`bench/accuracy-repeat-3-linux-x86_64.json`, `README.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No product source,
+test, workflow, probe, existing `bench/` artifact, historical artifact,
+`STATE.md`, `Makefile`, `doc/`, or branch change occurred. `docs/FINDINGS.md`
+was unchanged because the repeat finding is a recorded measurement limit and
+sign flip within the existing shared-host and no-general-superiority caveat,
+not a new tracked register item; F3 remains deferred, F4 and F10 remain open,
+and `STATE.md` was not edited.
+
+Commands and durations: repeat 2 ran `PYTHONDONTWRITEBYTECODE=1 python3
+bench/accuracy-linux-x86_64.py --output
+bench/accuracy-repeat-2-linux-x86_64.json` in 45.25 s and exited 0, then
+`PYTHONDONTWRITEBYTECODE=1 python3 bench/scoreboard-linux-x86_64.py --output
+bench/scoreboard-repeat-2-linux-x86_64.json` in 97.44 s and exited 0. Repeat 3
+ran the same commands with `bench/accuracy-repeat-3-linux-x86_64.json` (45.22 s,
+exit 0) and `bench/scoreboard-repeat-3-linux-x86_64.json` (97.58 s, exit 0).
+`PYTHONDONTWRITEBYTECODE=1` prevented an untracked `bench/__pycache__` from
+soiling the worktree status captured by the accuracy script; script argv and
+default parameters are unchanged. All four repeat artifacts record
+`failures: []`, `aborted: false`, `temporary_directory_removed: true`,
+`exit_status: 0`, and `provenance.all_checks_passed: true`. Both accuracy repeats
+record all six `host_baseline_status.checks` true,
+`satisfies_phase_2_host_baseline_refresh: true`, and
+`repo_worktree_clean_at_run_time: true`; repeat 2 ran at
+`4be469b608b8de6162ef329be05d4be70ace8135` and repeat 3 at
+`ed4f8f929c7fd7ffcf90e0b4b622d4c30712a372`. Both scoreboard repeats record 10
+workloads, sample count 10 per workload and tool, the same workload set, and
+unchanged candidate and reference provenance.
+
+New repeat artifact sizes and hashes:
+
+- `bench/scoreboard-repeat-2-linux-x86_64.json`: 2,406,579 bytes, sha256
+  `d1a9d6b5d3bcbb03b281ce6f06e4b23524c3d8b3fd55bbd3242534a411379411`.
+- `bench/scoreboard-repeat-3-linux-x86_64.json`: 2,408,274 bytes, sha256
+  `96b34bcf6c72b4e4bd82b743ca86187775ef8489074de111807f73e7fb7c24da`.
+- `bench/accuracy-repeat-2-linux-x86_64.json`: 759,335 bytes, sha256
+  `f7c999ed9c751f6ba405c899ac2641dfa48134ef119cfd70a7511c76e321bcb2`.
+- `bench/accuracy-repeat-3-linux-x86_64.json`: 760,542 bytes, sha256
+  `95702d5c6f57ee4d60cd0c7becbf742ffa6c2c6f798de97f6793e9ae51e7d660`.
+
+Repeatability results are recorded in [Phase 1 increment 3 record: scoreboard
+and accuracy repeatability](measurement.md#phase-1-increment-3-record-scoreboard-and-accuracy-repeatability).
+Across the canonical run and two repeats, candidate parent instructions are
+below reference on all ten workloads in all three runs (30 of 30 workload-run
+pairs). Candidate wall is below reference on 29 of 30 workload-run pairs;
+`export_asciidoc` flips to +0.401% in repeat 2 (candidate 0.000676708 s versus
+reference 0.000674005 s) and is negative in canonical and repeat 3, so the
+canonical all-ten wall claim holds for canonical artifact `264ac8d...` but not
+across every run. Sleep, CPU-burn, and allocation results record three-run mean,
+sample standard deviation, and range tables; signed error against
+`sleep_only_true` repeats positive on all eight sleep rows and CPU-burn signed
+errors repeat positive on all four rows, while signed error against
+`end_to_end_true` does not repeat for five of eight sleep rows. Three full runs
+on one shared Linux x86_64 host do not support a general superiority claim.
+
+Acceptance gates: `make clean && make build && make test` exited 0 in 78.86 s
+with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, the leak-audit marker
+`passed: leak audit (11 cases)`, the PTY progress marker `ok: pty progress
+rendering, phases, widths, and visibility`, the 318-probe differential marker
+`ok: differential report consistency: 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic)`, and all other existing markers intact
+including `passed: statistics and outliers`, `passed: plot json, statistics,
+welch, and render tests`, `passed: install target checks`, `passed:
+hyperfart-plot cli tests`, `ok: deterministic percentiles, ordering, and chart
+invariance`, `passed: runtime dependency gate (2 binaries, 25 product source
+files, dependencies: ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1,
+libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, and `passed: python
+standard-library import gate (20 files, 212 imports: 205 stdlib, 7 local)`.
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.06 s with
+7 files, 158 links, 134 anchors; 27 help options, 30 documented options, 3
+documented exceptions; 27 long options, 17 short options, 8 man sections, 3
+completions; and 318 probes (231 match, 83 diverge, 4 unavailable, 0
+nondeterministic). `python3 test/test_probe_definitions.py` exited 0 in 0.04 s
+with `ok: automatic-unit report probes use stable sleep workloads`; `python3
+test/test_python_imports.py` exited 0 in 0.16 s with `20 files, 212 imports:
+205 stdlib, 7 local`; `python3 test/test_python_imports.py bench` exited 0 in
+0.08 s with `8 files, 124 imports: 117 stdlib, 7 local`; and `git diff --check`
+exited 0.
+
+Artifact hashes and refresh determination: `bin/hyperfart` remains 398,416
+bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` remains 212,760 bytes sha256
+`e4dd7c80123c37cd05bf581618849571842af0dc8e2dd0f1e819de326bb89fed`. Existing
+canonical measurement artifacts are unchanged: scoreboard
+`bench/scoreboard-linux-x86_64.json` 2,405,268 bytes sha256
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`, accuracy
+`bench/accuracy-linux-x86_64.json` 760,301 bytes sha256
+`b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`,
+differential `bench/differential-linux-x86_64.json` 931,424 bytes sha256
+`a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`, and
+current-tree baseline
+`bench/baseline-phase-2-current-tree-linux-x86_64.json` 173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`.
+No scoreboard, accuracy, differential, or baseline refresh was performed:
+this increment adds separate repeat artifacts and documentation, changes no
+product behavior, CLI, report, export, parameter, probe, or reference pin, and
+does not overwrite any existing artifact. Expected CI time change is 0 s
+because no workflow, Makefile, source, or test file changed; the existing
+Ubuntu job remains far below the 30-minute timeout.
