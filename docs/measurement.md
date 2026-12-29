@@ -310,6 +310,205 @@ memory means 4,350,771.2 B to 4,370,022.4 B; reference wall means ranged
   values are measurements for the recorded binaries and conditions and make
   no size, speed, or memory superiority claim.
 
+## Precision and host imprint scoreboard
+
+This section records the increment 2a scoreboard on branch
+`increment-2a-scoreboard` from `main` at
+`e5c0ab0fd938ed29eae04ae0e5237370f3cfa6a0`. The artifact is
+`bench/scoreboard-linux-x86_64.json` (sha256
+`3b4269ba086244b362529ee979362ec323f0ff4032a7d17756fe184825a5c596`,
+2,406,472 bytes), produced by `bench/scoreboard-linux-x86_64.py` with
+`python3 bench/scoreboard-linux-x86_64.py --output bench/scoreboard-linux-x86_64.json`.
+The script exited 0 in 97.59 s (wrapper 97.65 s) and recorded `failures: []`,
+`aborted: false`, `temporary_directory_removed: true`, all provenance checks
+true, ten workloads, one discarded external warmup per workload and tool, ten
+samples per workload and tool, two valgrind lackey traces per workload and
+tool, and no `unavailable` dimensions.
+
+### Host, binaries, and reference provenance
+
+- Host: Solus 4.9 Serenity with `Linux 7.3.8-378.current x86_64 GNU/Linux`,
+  AMD Ryzen 9 9950X3D 16-Core Processor, 32 logical CPUs, `MemTotal`
+  195,455,324 kB, glibc 2.44, and `perf_event_paranoid = 2`. Load average was
+  `1.55 1.69 2.21 2/4633 61140` before the scoreboard and
+  `1.39 1.57 2.11 2/4610 70149` after; per-workload load averages are in the
+  artifact. The host is shared.
+- Toolchain: GNU Fortran (Solus) 15.2.1 20260604, gcc (Solus) 15.2.1
+  20260604, GNU Make 4.4.1, file-5.48, valgrind-3.28.1, perf 7.3.11, GNU
+  Time 1.10, and CPython 3.14.11.
+- Candidate: `bin/hyperfart`, 390,192 bytes, sha256
+  `66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba`,
+  `hyperfart 0.1.0`, stripped.
+- Reference: `/tmp/hf-ref-impl/target/release/hyperfine`, 1,390,536 bytes,
+  sha256 `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+  `hyperfine 2.0.0`, stripped, source checkout `/tmp/hf-ref-impl` at pin
+  `c5161524980522320c7d3425e714cc0965a869a5` with clean status.
+
+### Workload timing, CPU, and peak RSS
+
+The measured environment removes `LC_ALL` if present and sets `LC_NUMERIC=C`
+while keeping other locale variables and `PATH` inherited. Each workload runs
+through both tools with identical argv apart from the script-owned temporary
+export path. One discarded external warmup invocation per tool precedes the
+ten recorded samples; the warmup invocations are recorded in the artifact. The
+tables report sample mean with sample standard deviation in parentheses. Raw
+samples are in the artifact.
+
+| Workload | Tool | Wall mean (sd) s | Wall median s | Total CPU mean s | Parent task-clock mean (sd) s | Derived child CPU mean (sd) s | Parent instructions mean | GNU time RSS mean (sd) B |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `direct_true_r20` | candidate | 0.004053 (0.000246) | 0.003989 | 0.004057 | 0.001118 (0.000215) | 0.002939 (0.000255) | 1,411,010 | 3,190,784 (34,648) |
+| `direct_true_r20` | reference | 0.004224 (0.000115) | 0.004178 | 0.004295 | 0.001551 (0.000308) | 0.002745 (0.000311) | 4,917,857 | 3,599,565 (42,383) |
+| `direct_sleep005_r10` | candidate | 0.556003 (0.000230) | 0.555995 | 0.005295 | 0.001316 (0.000476) | 0.003979 (0.000560) | 1,017,588 | 4,374,118 (1,295) |
+| `direct_sleep005_r10` | reference | 0.556656 (0.000441) | 0.556535 | 0.006082 | 0.001523 (0.000201) | 0.004559 (0.000572) | 3,079,304 | 4,373,299 (1,979) |
+| `shell_sleep005_r10` | candidate | 0.590783 (0.001118) | 0.590380 | 0.040046 | 0.002385 (0.000545) | 0.037661 (0.001014) | 2,418,812 | 5,818,368 (9,108) |
+| `shell_sleep005_r10` | reference | 0.592338 (0.000714) | 0.592315 | 0.041885 | 0.003487 (0.000932) | 0.038398 (0.001166) | 13,455,747 | 5,818,778 (5,181) |
+| `parameter_scan_r2` | candidate | 0.062413 (0.000124) | 0.062366 | 0.002078 | 0.000844 (0.000241) | 0.001234 (0.000310) | 1,006,118 | 4,370,842 (1,295) |
+| `parameter_scan_r2` | reference | 0.062623 (0.000197) | 0.062576 | 0.002347 | 0.000890 (0.000166) | 0.001457 (0.000152) | 1,768,372 | 4,373,299 (1,979) |
+| `export_json` | candidate | 0.000858 (0.000078) | 0.000828 | 0.000829 | 0.000720 (0.000077) | 0.000109 (0.000117) | 3,238,632 | 3,390,259 (131,343) |
+| `export_json` | reference | 0.000695 (0.000040) | 0.000680 | 0.000664 | 0.000558 (0.000103) | 0.000106 (0.000093) | 763,553 | 3,528,704 (167,143) |
+| `export_csv` | candidate | 0.000674 (0.000024) | 0.000672 | 0.000646 | 0.000520 (0.000088) | 0.000126 (0.000074) | 1,107,779 | 3,368,960 (128,389) |
+| `export_csv` | reference | 0.000650 (0.000027) | 0.000640 | 0.000624 | 0.000570 (0.000131) | 0.000054 (0.000122) | 724,332 | 3,608,166 (26,786) |
+| `export_markdown` | candidate | 0.000614 (0.000041) | 0.000606 | 0.000586 | 0.000510 (0.000074) | 0.000076 (0.000074) | 500,425 | 3,226,010 (106,552) |
+| `export_markdown` | reference | 0.000663 (0.000054) | 0.000650 | 0.000633 | 0.000596 (0.000156) | 0.000037 (0.000163) | 702,042 | 3,597,517 (39,385) |
+| `export_asciidoc` | candidate | 0.000652 (0.000059) | 0.000637 | 0.000620 | 0.000489 (0.000098) | 0.000131 (0.000106) | 497,928 | 3,216,998 (77,264) |
+| `export_asciidoc` | reference | 0.000708 (0.000070) | 0.000685 | 0.000676 | 0.000553 (0.000097) | 0.000124 (0.000136) | 701,527 | 3,577,037 (108,577) |
+| `export_orgmode` | candidate | 0.000645 (0.000047) | 0.000625 | 0.000617 | 0.000516 (0.000117) | 0.000102 (0.000139) | 497,624 | 3,210,445 (94,392) |
+| `export_orgmode` | reference | 0.000675 (0.000040) | 0.000665 | 0.000644 | 0.000471 (0.000057) | 0.000173 (0.000054) | 702,980 | 3,464,397 (229,805) |
+| `debug_report` | candidate | 0.000462 (0.000045) | 0.000446 | 0.000429 | 0.000479 (0.000055) | -0.000050 (0.000048) | 1,241,462 | 3,206,758 (39,404) |
+| `debug_report` | reference | 0.000494 (0.000012) | 0.000497 | 0.000478 | 0.000551 (0.000122) | -0.000073 (0.000124) | 992,818 | 3,310,387 (103,023) |
+
+External wall time includes Python spawn and wait overhead; wait4 CPU includes
+waited descendants. Parent task-clock, cycles, and instructions come from a
+separate `perf stat -j --no-inherit -e task-clock:u,cycles:u,instructions:u`
+invocation. Derived child CPU is the unclamped difference between external
+wait4 total CPU and parent task-clock from those separate invocations; it is an
+estimate that includes shell and child CPU plus accounting mismatch and timer
+granularity, and negative values are recorded as observed. The two negative
+`debug_report` values are recorded without clamping.
+
+### Footprint, descriptors, and child processes
+
+Parent-pid-filtered syscall counts and descriptor high-water marks come from
+two valgrind lackey traces per tool and workload. The parent pid is parsed from
+the lackey Command header; pre-exec child syscalls under cloned child pids are
+excluded. Descriptor tracking covers `open`, `openat`, `openat2`, `creat`,
+`close`, `dup`, `dup2`, `dup3`, `pipe`, `pipe2`, `socket`, `accept`, `accept4`,
+`perf_event_open`, `fcntl` (F_DUPFD and F_DUPFD_CLOEXEC), and the other listed
+returning calls in the artifact; descriptors 0-2 are inherited and reported
+separately. No `pipe`, `pipe2`, or `socketpair` call appeared on these
+workloads, so no descriptor number was unresolved. Child process count totals
+successful parent-pid `clone`, `clone3`, `fork`, and `vfork` calls.
+
+| Workload | Tool | Parent syscalls trace 1 | Syscall traces identical | Max fd | Known opened fds | Child processes |
+| --- | --- | ---: | --- | ---: | ---: | ---: |
+| `direct_true_r20` | candidate | 699 | no | 7 | 126 | 20 |
+| `direct_true_r20` | reference | 900 | yes | 10 | 165 | 21 |
+| `direct_sleep005_r10` | candidate | 410 | no | 7 | 67 | 11 |
+| `direct_sleep005_r10` | reference | 599 | yes | 10 | 88 | 13 |
+| `shell_sleep005_r10` | candidate | 1015 | yes | 3 | 67 | 61 |
+| `shell_sleep005_r10` | reference | 1596 | no | 5 | 188 | 64 |
+| `parameter_scan_r2` | candidate | 224 | yes | 7 | 30 | 4 |
+| `parameter_scan_r2` | reference | 315 | yes | 10 | 37 | 6 |
+| `export_json` | candidate | 126 | yes | 7 | 14 | 1 |
+| `export_json` | reference | 120 | yes | 10 | 15 | 1 |
+| `export_csv` | candidate | 125 | yes | 7 | 14 | 1 |
+| `export_csv` | reference | 118 | yes | 10 | 15 | 1 |
+| `export_markdown` | candidate | 125 | yes | 7 | 14 | 1 |
+| `export_markdown` | reference | 118 | yes | 10 | 15 | 1 |
+| `export_asciidoc` | candidate | 125 | yes | 7 | 14 | 1 |
+| `export_asciidoc` | reference | 118 | yes | 10 | 15 | 1 |
+| `export_orgmode` | candidate | 125 | yes | 7 | 14 | 1 |
+| `export_orgmode` | reference | 118 | yes | 10 | 15 | 1 |
+| `debug_report` | candidate | 96 | yes | 3 | 6 | 0 |
+| `debug_report` | reference | 334 | no | 3 | 5 | 1 |
+
+Syscall trace differences were recorded for four tool/workload rows:
+`direct_true_r20` candidate `read` 127 versus 130,
+`direct_sleep005_r10` candidate `read` 67 versus 66 and `write` 7 versus 8,
+`shell_sleep005_r10` reference `clock_gettime` 274 versus 279 and `futex`
+19 versus 20, and `debug_report` reference `futex` 63 versus 65. All other
+tool/workload syscall counts were identical across the two traces, and
+descriptor high-water fields and child process counts were identical across
+the two traces for every tool and workload.
+
+Page faults, block I/O, and context switches from wait4 and `/usr/bin/time -v`
+are recorded per workload and tool in the artifact. Wait4 minor faults ranged
+120.2 to 11,264.0, major faults were 0.0 in all rows, `ru_inblock` and
+`ru_oublock` were 0.0 in all rows, voluntary context switches ranged 1.0 to
+204.4, and involuntary context switches ranged 0.0 to 21.7. GNU time minor
+faults ranged 131.0 to 11,279.0, major faults were 0.0 in all rows, file system
+inputs and outputs were 0.0 in all rows, voluntary context switches ranged 0.9
+to 204.1, and involuntary context switches ranged 0.0 to 16.8. Block counts are
+filesystem I/O accounting units, not bytes, and wait4 rusage includes waited
+descendants.
+
+### Candidate-minus-reference deltas
+
+The sign convention is candidate minus reference; positive means the candidate
+value is larger. Deltas compare sample means for timing, CPU, and RSS, and
+trace-1 counts for footprint columns.
+
+| Workload | Wall mean delta s | Parent task-clock delta s | Parent instructions delta | GNU RSS mean delta B | Max fd delta | Child count delta | Parent syscalls delta |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `direct_true_r20` | -0.000171 | -0.000432 | -3,506,847 | -408,781 | -3 | -1 | -201 |
+| `direct_sleep005_r10` | -0.000653 | -0.000207 | -2,061,716 | 819 | -3 | -2 | -189 |
+| `shell_sleep005_r10` | -0.001556 | -0.001102 | -11,036,935 | -410 | -2 | -3 | -581 |
+| `parameter_scan_r2` | -0.000209 | -0.000046 | -762,254 | -2,458 | -3 | -2 | -91 |
+| `export_json` | 0.000163 | 0.000161 | 2,475,079 | -138,445 | -3 | +0 | +6 |
+| `export_csv` | 0.000024 | -0.000050 | 383,447 | -239,206 | -3 | +0 | +7 |
+| `export_markdown` | -0.000048 | -0.000085 | -201,616 | -371,507 | -3 | +0 | +7 |
+| `export_asciidoc` | -0.000057 | -0.000064 | -203,599 | -360,038 | -3 | +0 | +7 |
+| `export_orgmode` | -0.000029 | 0.000044 | -205,355 | -253,952 | -3 | +0 | +7 |
+| `debug_report` | -0.000033 | -0.000072 | 248,644 | -103,629 | +0 | -1 | -238 |
+
+### Sleep calibration
+
+The calibration measured the true wall time of a direct `sleep 0.05` child
+with `sleep 0.05` resolved to `/usr/bin/sleep` after 2 warmup and 20 recorded
+samples. The instrument reads `time.monotonic_ns()` before `os.posix_spawn`
+and after `os.wait4`; the span includes spawn, exec, and wait overhead. The
+measured true wall time was mean 0.050531 s, median 0.050492 s, sample
+standard deviation 0.000098 s, min 0.050434 s, and max 0.050764 s, which is
+-0.000469 s (-0.94%) from the nominal 0.05 s. Conditions were `LC_ALL`
+removed, `LC_NUMERIC=C`, inherited `PATH` and other locale variables, and a
+shared host. Raw calibration samples are in the artifact under
+`calibration.sleep_0.05`; this measured true value bounds the nominal 0.05 s
+`direct_sleep005_r10` and `shell_sleep005_r10` workloads.
+
+### Instrument limits
+
+- External wall time includes Python spawn and wait overhead and tool startup;
+  differences near that overhead cannot be resolved. Wait4 rusage includes
+  reaped descendants, so unseparated total CPU, page faults, block counts, and
+  context switches cannot attribute tool CPU or tool-only resources.
+- Parent perf counters cover the parent tool process in user space only;
+  `--no-inherit` excludes descendants and `:u` excludes kernel time. Parent
+  instructions and cycles have no call graphs. Derived child CPU spans two
+  instruments and two separate invocations per sample, includes accounting
+  mismatch and timer granularity, and is unclamped. No perf dimension was
+  unavailable; `perf_event_paranoid` was 2 and perf counters worked for both
+  binaries. The artifact records explicit `unavailable` objects with the
+  instrument error if perf counters are denied at run time.
+- The `/usr/bin/time` parent floor measured mean 1,511,424 B (median
+  1,449,984 B, min 1,363,968 B, max 1,646,592 B, n = 5) for `/bin/true`.
+  Wait4 inherited-parent RSS floors ranged 29,077,504 B to 30,769,152 B across
+  workloads. Both instruments measure tool-process peak RSS, not descendant
+  peak RSS; values near their inherited floor are not resolvable.
+- Valgrind lackey syscall counts come from valgrind's syscall translation, not
+  kernel tracepoints or strace. Counts exclude traced children after exec and
+  pre-exec child syscalls in the cloned child pid; counts depend on PATH,
+  environment, glibc, kernel, and workload. Syscall counts, descriptor
+  high-water marks, and child process counts are static footprint instruments
+  unrelated to timing. Descriptor high-water marks track the listed syscalls,
+  report inherited descriptors 0-2 separately, and exclude valgrind-internal
+  descriptors not present in the guest trace. Child process counts include
+  successful parent-pid `clone`, `clone3`, `fork`, and `vfork` calls and
+  exclude children spawned by children.
+- The host is shared; load averages before and after the scoreboard and per
+  workload are recorded. No CPU governor, frequency, affinity, cache state, or
+  `perf_event_paranoid` is changed, and `drop_caches` is not used. The
+  measurements cover Linux x86_64 only and make no superiority claim.
+
 ## Historical current-tree baseline
 
 This section records the historical increment 1 current-tree baseline run on

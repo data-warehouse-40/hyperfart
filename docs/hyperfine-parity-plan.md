@@ -6096,3 +6096,67 @@ in `main`). The remote-tracking count was 39 before pushing this branch and is
 branch was modified or deleted. All 38 kept branches are listed with the reason
 "not ancestry-contained in `main`" in the increment record in
 `docs/measurement.md`.
+
+## Increment record: increment 2a precision and host imprint scoreboard
+
+This increment ran on branch `increment-2a-scoreboard` from `main` at
+`e5c0ab0fd938ed29eae04ae0e5237370f3cfa6a0`. Changed files:
+`bench/scoreboard-linux-x86_64.py`, `bench/scoreboard-linux-x86_64.json`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. Every existing
+`bench/**` file, all historical `bench/*.json` artifacts, `bench/ref_timer.c`,
+`src/**`, `test/**`, `Makefile`, `.github/**`, `STATE.md`, and the other
+forbidden documents are unchanged. `STATE.md` on `main` at `e5c0ab0` has
+sha256 `1ee199e1ce9ba226af433045949e967bb21162719f5a3d423cd5c3aa917c7cce`;
+the earlier hash `083505c99d9d75d47f6384659fb5b741e59c0b70aa5b6aa7de0e7b92a57e9e75`
+is the `STATE.md` blob at `e5c0ab0~1` before the ledger commit. Historical
+artifact hashes remain `bench/differential-linux-x86_64.json`
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c` and
+`bench/baseline-final-tree-linux-x86_64.json`
+`3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`.
+
+The new script uses only the Python 3 standard library and recorded system
+tools. It records the phase 2 precision and host-imprint dimensions for ten
+fixed workloads: binary metadata; external wait4 wall time and total CPU
+including spawn/wait overhead and descendant-inclusive rusage; parent-only
+perf task-clock, cycles, and instructions with unclamped derived child CPU;
+tool-alone peak RSS from `/usr/bin/time -v` with the GNU time parent floor and
+the wait4 inherited-parent RSS floor; parent-pid-filtered valgrind lackey
+syscall counts from two traces with a determinism comparison; descriptor
+high-water mark; child process count; page faults, block I/O, and context
+switches from wait4 and GNU time; and instruction/hardware counters with
+`unavailable` and instrument error when perf counters are denied. The script
+asserts provenance, structural completeness, and successful exit codes, and
+asserts no performance threshold. It runs manually and is not invoked by
+`make test` or CI.
+
+The artifact is `bench/scoreboard-linux-x86_64.json` (sha256
+`3b4269ba086244b362529ee979362ec323f0ff4032a7d17756fe184825a5c596`,
+2,406,472 bytes). `python3 bench/scoreboard-linux-x86_64.py --output
+bench/scoreboard-linux-x86_64.json` exited 0 in 97.59 s (wrapper 97.65 s) with
+`failures: []`, `aborted: false`, `temporary_directory_removed: true`, all
+provenance checks true, and no `unavailable` dimensions. The sleep calibration
+measured true wall time for direct `sleep 0.05` as mean 0.050531 s, median
+0.050492 s, sample standard deviation 0.000098 s over 20 samples after 2
+warmup runs. The measurement summary, workload tables, deltas, calibration
+conditions, determinism differences, and instrument limits are in
+[Precision and host imprint scoreboard](measurement.md#precision-and-host-imprint-scoreboard).
+
+Gates on the branch: before the documentation update, `make clean && make
+build && make test` exited 0 in 69.95 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`. After the documentation update, `make clean
+&& make build && make test` exited 0 in 70.60 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: leak audit (11 cases)` with no
+`skip: leak audit` line, `ok: pty progress rendering, phases, widths, and
+visibility`, `ok: markdown links and anchors: 7 files, 74 links, 57 anchors`,
+`ok: option list matches --help: 27 help options, 30 documented options, 3
+documented exceptions`, `ok: differential report consistency: 318 probes (231
+match, 83 diverge, 4 unavailable, 0 nondeterministic)`, and
+`ok: automatic-unit report probes use stable sleep workloads`. The binary
+remained 390,192 bytes with sha256
+`66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba`.
+`python3 test/verify_documentation.py ./bin/hyperfart` reported 7 files, 74
+links, and 57 anchors; `python3 test/test_probe_definitions.py` exited 0.
+Expected CI time change is 0 s because no Makefile, test, or workflow file
+changed and the scoreboard script is manual. The accuracy suite for known-true
+CPU and allocation workloads with `bench/ref_timer.c` remains a separate later
+increment.
