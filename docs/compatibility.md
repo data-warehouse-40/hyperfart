@@ -855,6 +855,33 @@ the 2026-12-29 architect decision (F20 closed) below.
   `guard_expanded_parameters` match; `guard_assignment` and
   `exit_guard_assignment` differ only in the example program name. Tests:
   `test_shell_syntax.f90`, `test_cli.f90`, and `test/cli_tests.sh`.
+- Shell-syntax scanner scope and reference match decisions. The scanner is
+  byte-oriented and follows the reference tokenizer: unquoted standalone
+  tokens `&&`, `||`, `|`, `;`, `>`, `>>`, and `<` trigger the guard, while
+  quoted, escaped, attached, and inside-quote operator text does not.
+  Command substitution `$(...)`, arithmetic substitution `$((...))`,
+  backtick substitution, subshell and brace groups, and heredoc delimiters
+  and bodies are not parsed as shell constructs. A standalone operator token
+  inside one of those constructs triggers the guard, as in
+  `echo $(echo a && echo b)`, `(echo a && echo b)`,
+  `{ echo a && echo b; }`, a backtick-wrapped `true && false`, and a heredoc
+  body containing `hello && echo bad`. Quoted or escaped operator text
+  inside them does not trigger the guard, as in `echo $(echo "a && b")`,
+  `echo $((1 + 2))`, a backtick command with a quoted operator, and
+  `cat <<'EOF'`. When the guard passes in direct mode, the command is
+  tokenized as literal arguments: `echo $(printf hi)`, `echo $((1+2))`,
+  `echo $(echo a; echo b)`, and quoted-operator substitution forms print
+  literal text, while `cat <<'EOF'` runs `cat` and exits 1 with the command
+  failure diagnostic. `-N` and `--shell=none` bypass the guard and pass the
+  raw text as literal argv; `-S` and `--shell=default` execute the constructs
+  through the shell, including heredoc content and nested `$(...)`. This
+  matches hyperfine 2.0.0. Evidence: `test/test_shell_syntax.f90` adds unit
+  vectors for these tokenizer cases and `test/test_shell_syntax_edge.py`
+  pins the end-to-end guard, direct-mode, `-N`, `-S`, and `--shell=default`
+  behavior; the 40 `parameters`, `shells`, and `guards` differential probes
+  record 38 matches, the 2 divergences are `param_scan_decimal_12_places`,
+  the 12-decimal scan exception above, and `guard_assignment`, the guard
+  assignment program-name identity above.
 
 ## Partial failure and session behavior
 
