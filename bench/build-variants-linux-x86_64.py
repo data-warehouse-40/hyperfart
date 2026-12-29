@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib.util
 import json
 import os
 import re
@@ -33,10 +32,17 @@ import subprocess
 import sys
 import tempfile
 import time
+from functools import partial
 from pathlib import Path
 from bench_common import (
+    ExperimentError,
     describe_binary_build_variants as describe_binary,
+    extract_link_command,
+    load_baseline_module as load_baseline_module_impl,
     parse_stripped_state,
+    run_measurement_pass_build_variants,
+    run_read_command_build_variants as run_read_command,
+    run_shell_build_variants as run_shell,
     sha256_file,
     utc_now,
 )
@@ -169,87 +175,11 @@ MEASUREMENT_TIMEOUT_SECONDS = 360
 DIFFERENTIAL_TIMEOUT_SECONDS = 420
 
 
-class ExperimentError(RuntimeError):
-    pass
-
-
-def load_baseline_module():
-    spec = importlib.util.spec_from_file_location(
-        "hyperfart_baseline_measure", BASELINE_SCRIPT
-    )
-    if spec is None or spec.loader is None:
-        raise ExperimentError(f"cannot load {BASELINE_SCRIPT}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def run_read_command(argv: list[str], timeout: float = 30.0) -> dict:
-    try:
-        completed = subprocess.run(
-            argv,
-            cwd=REPO_ROOT,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
-        return {
-            "command": argv,
-            "exit_code": completed.returncode,
-            "stdout": completed.stdout,
-            "stderr": completed.stderr,
-        }
-    except subprocess.TimeoutExpired:
-        return {
-            "command": argv,
-            "exit_code": None,
-            "stdout": "",
-            "stderr": "",
-            "error": f"command timed out after {timeout} seconds",
-        }
-    except OSError as exc:
-        return {
-            "command": argv,
-            "exit_code": None,
-            "stdout": "",
-            "stderr": "",
-            "error": str(exc),
-        }
-
-
-def run_shell(command: str, timeout: float) -> dict:
-    started = time.monotonic()
-    try:
-        completed = subprocess.run(
-            ["bash", "-c", command],
-            cwd=REPO_ROOT,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
-        return {
-            "command": command,
-            "exit_code": completed.returncode,
-            "output": completed.stdout + completed.stderr,
-            "timed_out": False,
-            "duration_seconds": time.monotonic() - started,
-        }
-    except subprocess.TimeoutExpired as exc:
-        output = exc.stdout or ""
-        if isinstance(output, bytes):
-            output = output.decode("utf-8", errors="replace")
-        error = exc.stderr or ""
-        if isinstance(error, bytes):
-            error = error.decode("utf-8", errors="replace")
-        return {
-            "command": command,
-            "exit_code": None,
-            "output": output + error,
-            "timed_out": True,
-            "duration_seconds": time.monotonic() - started,
-        }
+load_baseline_module = partial(
+    load_baseline_module_impl,
+    "hyperfart_baseline_measure",
+    "cannot load ",
+)
 
 
 def extract_compiler_diagnostics(output: str) -> dict:
@@ -351,15 +281,6 @@ def copy_and_strip(source: Path, destination: Path, module) -> dict:
         }
     )
     return record
-
-
-def extract_link_command(output: str) -> str | None:
-    link_lines = [
-        line.strip()
-        for line in output.splitlines()
-        if " -o bin/hyperfart" in line and not line.strip().startswith("make")
-    ]
-    return link_lines[-1] if link_lines else None
 
 
 def gate_check(flags: str) -> dict:
@@ -662,86 +583,11 @@ def link_flag_via_fflags_probe(spec: dict, module) -> dict:
     }
 
 
-def run_measurement_pass(
-    state: dict,
-    binary_path: Path,
-    output_path: Path,
-    build_command_text: str,
-    gate_result_text: str,
-) -> dict:
-    argv = [
-        sys.executable,
-        "bench/baseline-linux-x86_64.py",
-        "--candidate",
-        str(binary_path),
-        "--reference",
-        REFERENCE_PATH,
-        "--output",
-        str(output_path),
-        "--samples",
-        "15",
-        "--warmup-invocations",
-        "2",
-        "--timeout-seconds",
-        "30",
-        "--max-total-seconds",
-        "300",
-        "--build-command",
-        build_command_text,
-        "--build-gate-result",
-        gate_result_text,
-    ]
-    started = time.monotonic()
-    try:
-        completed = subprocess.run(
-            argv,
-            cwd=REPO_ROOT,
-            capture_output=True,
-            text=True,
-            timeout=MEASUREMENT_TIMEOUT_SECONDS,
-            check=False,
-        )
-        exit_code = completed.returncode
-        stdout = completed.stdout
-        stderr = completed.stderr
-        timed_out = False
-    except subprocess.TimeoutExpired as exc:
-        exit_code = None
-        stdout = exc.stdout or ""
-        stderr = exc.stderr or ""
-        if isinstance(stdout, bytes):
-            stdout = stdout.decode("utf-8", errors="replace")
-        if isinstance(stderr, bytes):
-            stderr = stderr.decode("utf-8", errors="replace")
-        timed_out = True
-    duration = time.monotonic() - started
-    record = {
-        "state": state["id"],
-        "variant": state["variant"],
-        "stripping_state": state["stripping_state"],
-        "candidate_path": str(binary_path),
-        "candidate_size_bytes": binary_path.stat().st_size
-        if binary_path.is_file()
-        else None,
-        "candidate_sha256": sha256_file(binary_path)
-        if binary_path.is_file()
-        else None,
-        "command": shlex.join(argv),
-        "exit_code": exit_code,
-        "timed_out": timed_out,
-        "duration_seconds": duration,
-        "stdout": stdout,
-        "stderr": stderr,
-        "build_command_text": build_command_text,
-        "build_gate_result_text": gate_result_text,
-        "evidence": None,
-    }
-    if output_path.is_file():
-        try:
-            record["evidence"] = json.loads(output_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            record["parse_error"] = str(exc)
-    return record
+run_measurement_pass = partial(
+    run_measurement_pass_build_variants,
+    REFERENCE_PATH,
+    MEASUREMENT_TIMEOUT_SECONDS,
+)
 
 
 def run_differential(
