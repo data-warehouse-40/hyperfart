@@ -6046,8 +6046,9 @@ pinned reference built (hyperfine 2.0.0, commit
 and the macOS CI job's zero-step cancellations and timing failures observed on
 PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
 matrix and run the differential probes. F4 (permission-denied hardware-counter
-collection) and F10 (`STATE.md` Decisions and Open-findings ledger
-reconciliation) are open; F20 (residual unported Unicode display-width sequence
+collection), F10 (`STATE.md` Decisions and Open-findings ledger
+reconciliation), and F21 (`hyperfart-plot` advanced-statistics percentiles
+follow-up) are open; F20 (residual unported Unicode display-width sequence
 rules) is closed by the architect decision recorded 2026-12-29 accepting the
 documented residual limit. F19 is closed with phase 1 increments 2a, 2b, 2c, 2d, 2e, 2f,
 2g, 2h, 2i, 2j, 2k, and 2l: 38 of 38 helper names migrated to `bench/bench_common.py` (`utc_now`,
@@ -6214,18 +6215,21 @@ commit `cfd6d1f9a3810296e43c57bc059929729be21c1b`, reviewed commit
 `bff0369a4a54af6fd4a0fb0e56bd673059e49c91`, reviewed commit
 `33a05c77917398cb3d03a5b01ade911e0886096d`), and the PR #79 row (merge commit
 `7e0d1713e95b0e0bc53515153772cce370c1411a`, reviewed commit
-`f0a0b647bbf926ad0c1ba6450c8cff296866939a`), and the PR #80 row (merge
+`f0a0b647bbf926ad0c1ba6450c8cff296866939a`), the PR #80 row (merge
 commit `1fe8662061368144a3bab51ff8cb77f3bb99b8c5`, reviewed commit
-`afb810a9665479ad655453ccacb50baebbade964`; `STATE.md` sha256
-`147fddcb312b39b2040db5bc1a42dfec290db9e12f78ee2a372b1e5a080c9dcf`). It
+`afb810a9665479ad655453ccacb50baebbade964`), and the PR #81 row (merge commit
+`b52cfb6c8911c5694e7e05a4e8ca18c645be0a0c`, reviewed commit
+`d674ce878043d82fd7668c1efbe4d0f44014ac32`; `STATE.md` sha256
+`ecbc9b4312f518c7300966147f98584fc591c3b17aa1e9deafd6d6bb5a90cbdf`). It
 still records `Decisions: None` and `Open findings: None`. The pending ledger
 entries are the settled decisions and explicit compatibility exceptions
 recorded in this plan, the deferred finding F3 with its restore condition, the
-open findings F4 and F10, and the closed findings F1, F2, F5, F6, F7,
+open findings F4, F10, and F21, and the closed findings F1, F2, F5, F6, F7,
 F8, F9, F11, F12, F13, F14, F15, F16, F17, F18, F19, and F20 with their recorded
-evidence. `STATE.md` is not edited by this documentation update, and F10 tracks
-this gap; the merge and ledger state was re-checked by reading `STATE.md`
-read-only in phase 3 increment 3.
+evidence. F21 tracks the optional deterministic percentiles output for
+`advanced_statistics.py` parity. `STATE.md` is not edited by this documentation
+update, and F10 tracks this gap; the merge and ledger state was re-checked by
+reading `STATE.md` read-only in phase 4 increment 1.
 
 Historical final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json`
 (sha256 `3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`)
@@ -9666,3 +9670,190 @@ arguments while the local system `cat` returned 1, and the script initially
 pinned `1` in the reference diagnostic; the script now asserts a nonempty
 numeric child exit code in that diagnostic while keeping the hyperfart process
 exit 1 and the diagnostic wording, and the local rerun passed.
+
+## Phase 4 increment 1 record: hyperfart-plot reference-script feature matrix, help audit re-check, and measured-gap ranking
+
+This documentation-only increment ran on branch
+`phase-4-increment-1-plot-matrix` from `main` at
+`7130decddaceec57f42bc62ef91af97977133daa`. Changed files:
+`docs/compatibility.md`, `docs/usage.md`, `docs/FINDINGS.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No product source,
+test, probe, binary, workflow, `doc/`, `bench/`, or `STATE.md` change occurred.
+
+Feature matrix: `docs/compatibility.md` adds `## hyperfart-plot reference
+scripts` with 9 matrix rows (the eight reference scripts plus the shared
+output/dependency model) and three decision groups. Reference evidence is the
+eight Python files in `scripts/` at pinned hyperfine 2.0.0 commit
+`c5161524980522320c7d3425e714cc0965a869a5`, 715 lines total:
+`advanced_statistics.py` 66, `plot_benchmark_comparison.py` 91,
+`plot_histogram.py` 131, `plot_parametrized.py` 123, `plot_progression.py` 95,
+`plot_utils.py` 74, `plot_whisker.py` 76, and `welch_ttest.py` 59. Decisions:
+10 match/extension items (summary statistics; two-sided Welch t and p with own
+incomplete-beta implementation and all-commands-against-first degrees of
+freedom; Cohen's d; 95% confidence intervals and outlier counts; type-7
+quartiles and 1.5 IQR whisker fences; edge-padded moving-average math and
+default `max(1, N/5)`; explicit integer histogram bin count and count-sum
+rules; command-count and order comparison validation; parametrized
+one-parameter, same-name, and shared-metric validation; deterministic
+ASCII/SVG/HTML output and zero Python runtime dependency),
+23 deliberate documented divergences accepted without follow-up (matplotlib GUI
+`plt.show()`; raster `-o`/`--output` images; `--title`; `--labels`;
+`--legend-location`; `--type`; `--min`/`--t-min`; `--max`/`--t-max`;
+`--log-count`; `--sort-by`; `--benchmark-names`; `--titles`; `--log-x`;
+`--log-y`/`--log-time`; deprecated `--parameter-name`; `-w` short form for
+`--moving-average-width`; automatic histogram bins; fixed reference metric
+label/unit table with MiB and counter display scaling; reference argparse
+diagnostics and exit behavior with JSON schema strictness differences and
+integer option bounds (`--bins` 1..100 versus unrestricted integer or auto;
+`--moving-average-width` 1..10000 versus unrestricted integer); Welch
+significance verdict and two-benchmark-only mode; `--time-unit` display
+conversion; result `name` field handling (reference display names versus raw
+`command` text); and parametrized one-sample standard deviation null handling
+(`float("nan")` in the reference versus `0.0`)), and 1 follow-up tracked as F21
+(optional deterministic percentiles output `P_05`, `P_25`, `P_75`, `P_95`, IQR,
+with proposed phase 4 increment 2 using type-7 quantiles without changing
+existing default output, charts, or unit formatting). Every table option and
+behavior claim was checked against the pinned scripts, current source,
+`--help`, and `test/test_hyperfart_plot.py`. The final matrix records result
+name-field handling as a deliberate divergence, compares reference display
+names with `hyperfart-plot` raw `command` strings in the comparison row, and
+records parametrized one-sample standard deviation null handling (`float("nan")`
+in the reference versus `0.0`).
+`docs/usage.md` replaces the incomplete four-option deferred sentence with the
+complete unimplemented reference options and behaviors, the deterministic
+terminal/SVG/HTML and zero-runtime-dependency design, a link to the
+compatibility matrix, and the F21 follow-up.
+
+Findings register: `docs/FINDINGS.md` adds F21 with owner `implementation`,
+item `hyperfart-plot advanced-statistics percentiles follow-up`, reproducer
+pointers to the feature matrix and `scripts/advanced_statistics.py:45-60`,
+trigger `a bounded plot feature increment`, status `Open; proposed as phase 4
+increment 2 optional terminal percentiles output`, and closure criterion for an
+optional deterministic percentiles output with type-7 quantiles, tests, and
+docs or a recorded architect decision accepting the divergence. The F10 row,
+Scope notes, and the current findings paragraph and pending ledger paragraph in
+`docs/hyperfine-parity-plan.md` now name open findings F4, F10, and F21, with F3
+deferred and existing closed statuses unchanged.
+
+Help and error text audit re-check: no drift was found. `src/cli.f90` last
+changed in `1de1796` (PR #41) by folding the `usage_text` concatenation into a
+constant with unchanged `--help` bytes (9018 bytes, sha256
+`9b77eb6ca3f693c78c01283cfddc20a08b0fa74154f701604df46442cbaf2d71`);
+`src/main.f90` last changed in `9bd3d55` (PR #49) by gating debug-mode
+`HYPERFINE_ITERATION` updates with no help or error text change; product source
+last changed in `3671cf0` (PR #62, increment 20) in `src/display_width.f90` and
+`src/progress.f90` only; `doc/hyperfart.1` and the three completions are
+unchanged since PR #51 `5904337` (`git diff 5904337 HEAD -- doc/` is empty);
+`docs/usage.md` last changed in PR #77 `accb5ec` for the F20 Unicode limit
+note, with no CLI text change; and `src/hyperfart_plot.f90` and the other plot
+sources last changed in `3b99095` (PR #60) with plot `--help` at 1536 bytes
+sha256 `06600af3fd581b4dc79dcf62ffc58f6c627e3aaaf261c300e62bcd3dfb695ac6`.
+Commands: `./bin/hyperfart --version` printed `hyperfart 0.1.0`;
+`./bin/hyperfart-plot --version` printed `hyperfart-plot 0.1.0`;
+`./bin/hyperfart --help` printed 182 lines and 9018 bytes; `./bin/hyperfart-plot
+--help` printed the 13-option usage and option list. `python3
+test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in 0.17 s with
+`ok: help, version, and usage exit statuses` and `passed: hyperfart-plot cli
+tests`, pinning the usage line, all 11 long option names, version bytes, and
+exit 2 for missing files, unknown options, and missing `--metric` value.
+
+Acceptance gates: `make clean && make build && make test` exited 0 in 72 s with
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact,
+including `passed: statistics and outliers`, `passed: plot json, statistics,
+welch, and render tests`, `passed: leak audit (11 cases)`, `passed: install
+target checks`, `passed: hyperfart-plot cli tests`, `passed: runtime dependency
+gate (2 binaries, 25 product source files, dependencies: ld-linux-x86-64.so.2,
+libc.so.6, libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`,
+`passed: python standard-library import gate (20 files, 212 imports: 205
+stdlib, 7 local)`, and the 318-probe differential marker. `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.05 s with 7 files,
+156 links, 132 anchors (one intended new link in `docs/usage.md` to the
+compatibility matrix anchor); 27 help options, 30 documented options, 3
+documented exceptions; 27 long options, 17 short options, 8 man sections, 3
+completions; and 318 probes (231 match, 83 diverge, 4 unavailable, 0
+nondeterministic). `python3 test/test_probe_definitions.py` exited 0 in 0.04 s;
+`python3 test/test_python_imports.py` exited 0 in 0.12 s with `20 files, 212
+imports: 205 stdlib, 7 local`; `python3 test/test_python_imports.py bench`
+exited 0 in 0.07 s with `8 files, 124 imports: 117 stdlib, 7 local`; and `git
+diff --check` exited 0.
+
+Remaining measured-gap ranking (current artifacts, no new benchmarks):
+
+1. F15 export workload parent syscall counts (126 versus 120 on `export_json`;
+   125 versus 118 on the other four export workloads; accepted architect
+   limit; candidate wall below reference on all five; valgrind lackey cost
+   distortion; no bounded source change identified): keep closed, no
+   speculative source change, revisit only with a measured hypothesis.
+2. F17 GNU time tool-process peak RSS instrument floor (candidate below
+   reference on eight workloads; two near-equal rows above by 2,048 B and
+   6,144 B within about one sample standard deviation; instrument cannot
+   resolve tool-specific RSS): keep closed as an accepted instrument limit, use
+   a different instrument only for a defined measurement question, make no user
+   claim.
+3. F16 loader-dominated startup (`--version` and `--help` `_dl_start`
+   81.45%/77.69% inclusive; no source-level startup claim): keep closed as an
+   accepted limit, no speculative optimization below the loader floor.
+4. Measurement breadth limits (single shared Linux x86_64 host, n=10, single
+   recorded tree; no macOS or Windows claim): record as a known limit; if
+   resources allow, prefer a bounded repeated scoreboard or accuracy run or a
+   second host over source work; no product change.
+5. Whole-toolchain size (`bin/hyperfart` plus `bin/hyperfart-plot` is 611,112
+   bytes, 43.95% of the 1,390,536-byte reference; measured win; no size ratchet
+   gate): keep reported, monitor only if plot features such as F21 land, no
+   size reduction needed.
+6. New axes (hyperfart-plot reference-script matrix, documentation/man/
+   completion/install gates, potential new scoreboard workloads): the matrix
+   closes the feature-review question and F21 is the bounded follow-up; new
+   scoreboard workloads only with a defined measured question.
+7. Differential and accuracy limits (318 probes: 231 match, 83 diverge, 4
+   unavailable, 0 nondeterministic; all divergences classified in
+   compatibility; unavailable F3 macOS and F4 permission-denied; Windows out of
+   scope with F5 closed): keep F3 deferred, F4 open, F5 closed, no probe or
+   artifact refresh.
+
+No current measured gap justifies a source change in this increment; F15, F16,
+and F17 stay closed, and no finding reopens without new measured evidence.
+
+Unchanged hashes: `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`; `STATE.md`
+sha256 `ecbc9b4312f518c7300966147f98584fc591c3b17aa1e9deafd6d6bb5a90cbdf`;
+scoreboard `bench/scoreboard-linux-x86_64.json` 2,405,268 bytes sha256
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`; accuracy
+`bench/accuracy-linux-x86_64.json` 760,301 bytes sha256
+`b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`;
+differential `bench/differential-linux-x86_64.json` 931,424 bytes sha256
+`a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`;
+current-tree baseline `bench/baseline-phase-2-current-tree-linux-x86_64.json`
+173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`; and the 19
+pre-existing `bench/*.json` files (all except the current-tree baseline) retain
+aggregate sha256
+`8acfd8e6f9a3977ed1e41b0f0f037dc74f85ab8293c6c0bbeee4f2c3f11d7444`.
+`git diff --name-only` lists only the five changed documentation files.
+
+Active F10 pointer: `STATE.md` at `main`
+`7130decddaceec57f42bc62ef91af97977133daa` records the PR #64 through PR #81
+rows (PR #81 merge `b52cfb6c8911c5694e7e05a4e8ca18c645be0a0c`, reviewed
+`d674ce878043d82fd7668c1efbe4d0f44014ac32`), `Decisions: None`, and `Open
+findings: None`, with sha256
+`ecbc9b4312f518c7300966147f98584fc591c3b17aa1e9deafd6d6bb5a90cbdf`; re-checked
+read-only in phase 4 increment 1. F10 remains open, F4 remains open, F21 is
+open, F3 remains deferred, and all other finding statuses are unchanged;
+`STATE.md` is not edited.
+
+Post-merge `main` CI for PR #81 was verified before this increment: merge commit
+`b52cfb6c8911c5694e7e05a4e8ca18c645be0a0c` run `52578609291` success (created
+`17:48:08Z`, completed `17:50:31Z`, 143 s run; job `test (ubuntu-latest)`
+started `17:48:16Z`, completed `17:50:30Z`, 134 s job) and ledger commit
+`7130decddaceec57f42bc62ef91af97977133daa` run `52578620226` success (created
+`17:48:12Z`, completed `17:50:50Z`, 158 s run; job `test (ubuntu-latest)`
+started `17:48:21Z`, completed `17:50:50Z`, 149 s job). Expected CI change is
+about 0 s from this documentation-only increment; recent Ubuntu CI jobs ran
+134-149 s job time, below the 30-minute timeout. No probe or artifact refresh
+is required.
+
+Falsifier: any reference script option or behavior absent from the matrix, or
+any help, man page, completion, or option-count drift, would make the feature
+review or the audit re-check incomplete.

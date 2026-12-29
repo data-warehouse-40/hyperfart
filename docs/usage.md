@@ -1063,7 +1063,9 @@ the same parameter name. A metric mismatch or parameter-name mismatch exits 1
 with an `Error:` diagnostic on stderr, empty stdout, and no SVG or HTML file
 written. Each result becomes one point: its parameter value, the selected
 metric mean, and the selected metric standard deviation matching the summary
-`Mean` and `StdDev` (`0.0` for one sample). Duplicate parameter values within a
+`Mean` and `StdDev` (`0.0` for one sample). The reference script passes a null
+summary standard deviation as `float("nan")` to the errorbar plot;
+`hyperfart-plot` uses `0.0` for one sample. Duplicate parameter values within a
 file are allowed, and command strings may differ across results and files. All
 parameter, metric, and document validation completes before any SVG or HTML
 file is written and before any stdout output. Hyperfart JSON exports without a
@@ -1240,7 +1242,25 @@ self-contained SVG histogram, the self-contained SVG progression chart, the
 self-contained SVG whisker chart, the self-contained SVG comparison chart, the
 self-contained SVG parametrized errorbar chart, and the self-contained HTML
 histogram, progression, whisker, comparison, and parametrized errorbar charts
-are implemented in this slice. The gnuplot-over-CSV fallback was not taken
-because `hyperfart-plot` succeeded, and no gnuplot fallback is implemented.
-The reference plotting script options `--log-x`, `--log-y`, `--titles`, and
-the deprecated `--parameter-name` are not implemented.
+are implemented, and no gnuplot-over-CSV fallback is implemented.
+
+`hyperfart-plot` produces deterministic terminal, SVG, and HTML output and has
+no Python or plotting-library runtime dependency. Reference hyperfine script
+options and behaviors that are absent or differ are the matplotlib interactive
+window and `plt.show()`, raster image output through `-o`/`--output`,
+`--title`, `--labels`, `--legend-location`, `--type`, `--min`/`--t-min`,
+`--max`/`--t-max`, `--log-count`, `--sort-by`, `--benchmark-names`, `--titles`,
+`--log-x`, `--log-y`/`--log-time`, the deprecated `--parameter-name`, the `-w`
+short form for `--moving-average-width`, automatic histogram bins, the fixed
+reference metric label and unit table with MiB and counter display scaling,
+reference argparse diagnostics and exit behavior with JSON schema strictness
+differences and integer option bounds (`--bins` 1..100 versus unrestricted
+integer or auto; `--moving-average-width` 1..10000 versus unrestricted
+integer), a Welch significance verdict and two-benchmark-only mode,
+`--time-unit` display conversion, result `name` field handling (reference
+display names versus raw `command` text), and parametrized one-sample standard
+deviation null handling (`float("nan")` in the reference versus `0.0`). The
+[compatibility matrix](compatibility.md#hyperfart-plot-reference-scripts)
+records each reference script, the matching behavior, and the decision.
+Optional deterministic percentiles output (`P_05`, `P_25`, `P_75`, `P_95`,
+IQR) is a tracked follow-up (F21).
