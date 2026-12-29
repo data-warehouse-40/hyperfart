@@ -12,6 +12,7 @@ program test_plot
                             default_moving_average_width, compute_moving_average, &
                             percentiles_t, compute_percentiles, &
                             whisker_t, compute_whisker, stable_median_order, &
+                            histogram_lower_bound_valid, &
                             comparison_data_t, &
                             comparison_bar_width, comparison_svg_y, &
                             parametrized_data_t, &
@@ -47,6 +48,7 @@ program test_plot
   call test_beta_properties()
   call test_summary_properties()
   call test_render()
+  call test_histogram_lower_bound()
   call test_html_render()
   call test_moving_average()
   call test_progression_render()
@@ -1141,6 +1143,98 @@ contains
     end do
     call check_int(total, 4, 'svg fixture counts sum')
   end subroutine test_render
+
+  subroutine test_histogram_lower_bound()
+    type(histogram_t) :: hist, default_hist
+    character(len=:), allocatable :: text
+    real(real64) :: nan_value, inf_value
+
+    call compute_histogram([-2.0_real64, 0.0_real64, 1.0_real64, &
+                            2.0_real64, 3.0_real64, 4.0_real64], 4, hist, &
+                            0.0_real64)
+    call check_int(hist%sample_count, 6, 'lower bound sample count total')
+    call check_int(hist%bin_count, 4, 'lower bound bin count')
+    call check_int(sum(hist%counts), 5, 'lower bound excludes below range')
+    call check_int(hist%counts(1), 1, 'lower bound endpoint in first bin')
+    call check_int(hist%counts(2), 1, 'lower bound second bin count')
+    call check_int(hist%counts(3), 1, 'lower bound third bin count')
+    call check_int(hist%counts(4), 2, 'lower bound maximum in last bin')
+    call check_close(hist%lows(1), 0.0_real64, 1.0e-12_real64, &
+                     'lower bound first low')
+    call check_close(hist%highs(4), 4.0_real64, 1.0e-12_real64, &
+                     'lower bound last high')
+    text = render_terminal_histogram(1, hist)
+    call check_true(index(text, 'samples=6') > 0, &
+                    'lower bound histogram retains total samples')
+    call check_true(index(text, &
+         '[0.000000E+000, 1.000000E+000)') > 0, &
+         'lower bound range label first bin')
+    call check_true(index(text, &
+         '[3.000000E+000, 4.000000E+000]') > 0, &
+         'lower bound range label last bin')
+
+    call compute_histogram([0.0_real64, 1.0_real64, 2.0_real64, &
+                            3.0_real64], 2, default_hist)
+    call compute_histogram([0.0_real64, 1.0_real64, 2.0_real64, &
+                            3.0_real64], 2, hist, 0.0_real64)
+    call check_int(hist%bin_count, 2, &
+                   'lower bound equal data minimum bins unchanged')
+    call check_int(hist%counts(1), default_hist%counts(1), &
+                   'lower bound equal data minimum first count unchanged')
+    call check_int(hist%counts(2), default_hist%counts(2), &
+                   'lower bound equal data minimum last count unchanged')
+    call check_text(render_terminal_histogram(1, hist), &
+                    render_terminal_histogram(1, default_hist), &
+                    'lower bound equal data minimum output unchanged')
+
+    call compute_histogram([0.0_real64, 1.0_real64, 2.0_real64, &
+                            3.0_real64], 2, hist, 1.0_real64)
+    call check_int(hist%sample_count, 4, 'inside lower bound sample count')
+    call check_int(sum(hist%counts), 3, 'inside lower bound in-range sum')
+    call check_int(hist%counts(1), 1, 'inside lower bound first bin count')
+    call check_int(hist%counts(2), 2, 'inside lower bound second bin count')
+    call check_close(hist%lows(1), 1.0_real64, 1.0e-12_real64, &
+                     'inside lower bound first low')
+    call check_close(hist%highs(2), 3.0_real64, 1.0e-12_real64, &
+                     'inside lower bound last high')
+
+    call compute_histogram([10.0_real64, 20.0_real64, 30.0_real64], 4, &
+                           hist, 0.0_real64)
+    call check_int(sum(hist%counts), 3, 'below data minimum counts sum')
+    call check_int(hist%counts(1), 0, 'below data minimum empty lower bin')
+    call check_int(hist%counts(4), 1, 'below data minimum last bin count')
+    call check_close(hist%lows(1), 0.0_real64, 1.0e-12_real64, &
+                     'below data minimum range start')
+
+    call compute_histogram([5.0_real64, 10.0_real64], 5, hist, 0.0_real64)
+    call check_int(sum(hist%counts), 2, 'empty lower bins counts sum')
+    call check_int(hist%counts(1), 0, 'empty lower bins first zero')
+    call check_int(hist%counts(2), 0, 'empty lower bins second zero')
+    call check_int(hist%counts(3), 1, 'empty lower bins middle sample')
+    call check_int(hist%counts(5), 1, 'empty lower bins maximum')
+
+    call compute_histogram([3.0_real64, 3.0_real64, 3.0_real64], 4, hist, &
+                           1.0_real64)
+    call check_true(.not. hist%all_equal, &
+                    'lower bound all-equal data not one bin')
+    call check_int(hist%bin_count, 4, 'lower bound all-equal bin count')
+    call check_int(hist%counts(1), 0, 'lower bound all-equal first bin empty')
+    call check_int(hist%counts(4), 3, 'lower bound all-equal last bin count')
+    call check_int(hist%sample_count, 3, 'lower bound all-equal samples')
+
+    nan_value = ieee_value(0.0_real64, ieee_quiet_nan)
+    inf_value = ieee_value(0.0_real64, ieee_positive_inf)
+    call check_true(histogram_lower_bound_valid(2.0_real64, 3.0_real64), &
+                    'lower bound less than data maximum valid')
+    call check_true(.not. histogram_lower_bound_valid(3.0_real64, &
+                    3.0_real64), 'lower bound equal data maximum rejected')
+    call check_true(.not. histogram_lower_bound_valid(3.5_real64, &
+                    3.0_real64), 'lower bound above data maximum rejected')
+    call check_true(.not. histogram_lower_bound_valid(nan_value, &
+                    3.0_real64), 'lower bound nan rejected')
+    call check_true(.not. histogram_lower_bound_valid(1.0_real64, &
+                    inf_value), 'data maximum inf rejected')
+  end subroutine test_histogram_lower_bound
 
   subroutine test_html_render()
     character(len=1), parameter :: nl = achar(10)

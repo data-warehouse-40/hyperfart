@@ -78,12 +78,14 @@ module plot_render_mod
 
 contains
 
-  pure subroutine compute_histogram(values, n_bins, hist)
+  pure subroutine compute_histogram(values, n_bins, hist, lower_bound)
     real(real64), intent(in) :: values(:)
     integer, intent(in) :: n_bins
     type(histogram_t), intent(out) :: hist
+    real(real64), intent(in), optional :: lower_bound
     integer :: i, idx, count
-    real(real64) :: minimum, maximum, span, width, position
+    real(real64) :: minimum, maximum, range_lower, span, width, position
+    logical :: has_lower
 
     hist = histogram_t()
     count = size(values)
@@ -98,19 +100,27 @@ contains
        if (values(i) < minimum) minimum = values(i)
        if (values(i) > maximum) maximum = values(i)
     end do
-    hist%minimum = minimum
     hist%maximum = maximum
+    has_lower = present(lower_bound)
 
-    if (.not. (maximum > minimum)) then
-       hist%all_equal = .true.
-       hist%bin_count = 1
-       allocate(hist%counts(1))
-       allocate(hist%lows(1))
-       allocate(hist%highs(1))
-       hist%counts(1) = count
-       hist%lows(1) = minimum
-       hist%highs(1) = minimum
-       return
+    if (has_lower) then
+       range_lower = lower_bound
+       if (.not. (maximum > range_lower)) return
+       hist%minimum = range_lower
+    else
+       range_lower = minimum
+       hist%minimum = minimum
+       if (.not. (maximum > minimum)) then
+          hist%all_equal = .true.
+          hist%bin_count = 1
+          allocate(hist%counts(1))
+          allocate(hist%lows(1))
+          allocate(hist%highs(1))
+          hist%counts(1) = count
+          hist%lows(1) = minimum
+          hist%highs(1) = minimum
+          return
+       end if
     end if
 
     hist%bin_count = n_bins
@@ -119,17 +129,20 @@ contains
     allocate(hist%highs(n_bins))
     hist%counts = 0
 
-    span = maximum - minimum
+    span = maximum - range_lower
     width = span / real(n_bins, real64)
     do i = 1, n_bins
-       hist%lows(i) = minimum + width * real(i - 1, real64)
-       hist%highs(i) = minimum + width * real(i, real64)
+       hist%lows(i) = range_lower + width * real(i - 1, real64)
+       hist%highs(i) = range_lower + width * real(i, real64)
     end do
-    hist%lows(1) = minimum
+    hist%lows(1) = range_lower
     hist%highs(n_bins) = maximum
 
     do i = 1, count
-       position = (values(i) - minimum) / span * real(n_bins, real64)
+       if (has_lower) then
+          if (values(i) < range_lower) cycle
+       end if
+       position = (values(i) - range_lower) / span * real(n_bins, real64)
        idx = int(floor(position))
        if (idx < 0) idx = 0
        if (idx > n_bins - 1) idx = n_bins - 1

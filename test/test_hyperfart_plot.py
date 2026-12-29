@@ -349,9 +349,22 @@ def expected_welch(sample: list[float], reference: list[float]) -> dict | None:
     return {"t": t_value, "df": df, "p": p_value}
 
 
-def expected_histogram(values: list[float], bins: int) -> list[int]:
-    minimum = min(values)
+def expected_histogram(
+    values: list[float], bins: int, lower: float | None = None
+) -> list[int]:
     maximum = max(values)
+    if lower is not None:
+        span = maximum - lower
+        counts = [0] * bins
+        for value in values:
+            if value < lower:
+                continue
+            index = min(
+                bins - 1, math.floor((value - lower) / span * bins)
+            )
+            counts[index] += 1
+        return counts
+    minimum = min(values)
     if maximum == minimum:
         return [len(values)]
     span = maximum - minimum
@@ -584,15 +597,21 @@ def check_histogram(
     values: list[float],
     bins: int,
     label: str,
+    lower: float | None = None,
 ) -> None:
     assert "histogram" in command, label
     histogram = command["histogram"]
-    expected = expected_histogram(values, bins)
+    expected = expected_histogram(values, bins, lower)
     assert histogram["bins"] == len(expected), (label, histogram["bins"], len(expected))
     assert histogram["samples"] == len(values), (label, histogram["samples"])
     rows = histogram["rows"]
     assert len(rows) == len(expected), (label, len(rows), len(expected))
-    assert sum(row["count"] for row in rows) == len(values), label
+    in_range = (
+        len(values)
+        if lower is None
+        else sum(1 for value in values if value >= lower)
+    )
+    assert sum(row["count"] for row in rows) == in_range, label
     max_count = max(expected)
     for index, row in enumerate(rows):
         assert row["index"] == index + 1, (label, row["index"])
@@ -627,6 +646,7 @@ def check_svg(
     bins: int,
     label: str,
     display_commands: list[str] | None = None,
+    lower: float | None = None,
 ) -> str:
     data = svg_path.read_bytes()
     assert data.endswith(b"\n"), label
@@ -654,7 +674,8 @@ def check_svg(
     groups = root.findall(namespace + "g")
     assert len(groups) == len(commands), (label, len(groups))
     expected_bars = sum(
-        len(expected_histogram(values[command], bins)) for command in commands
+        len(expected_histogram(values[command], bins, lower))
+        for command in commands
     )
     bars = [rect for rect in root.findall(".//" + namespace + "rect")
             if rect.attrib.get("fill") == "#4c72b0"]
@@ -674,7 +695,7 @@ def check_svg(
             label,
             display,
         )
-        expected = expected_histogram(values[command], bins)
+        expected = expected_histogram(values[command], bins, lower)
         for count in expected:
             assert "count=%d" % count in joined, (label, count)
     return text
@@ -1955,9 +1976,9 @@ def main() -> int:
         assert help_run.returncode == 0, help_run.stderr
         assert (
             "Usage: hyperfart-plot [--metric NAME] "
-            "[--time-unit second|millisecond] [--bins N] [--histogram] "
-            "[--progression] [-w N] [--moving-average-width N] "
-            "[--no-moving-average] "
+            "[--time-unit second|millisecond] [--bins N] [--min VALUE] "
+            "[--histogram] [--progression] [-w N] "
+            "[--moving-average-width N] [--no-moving-average] "
             "[--whisker] [--sort-by median] [--comparison] [--parametrized] "
             "[--percentiles] [--svg FILE] [--html FILE] [--help] [--version] "
             "FILE..."
@@ -1966,6 +1987,8 @@ def main() -> int:
             "--metric",
             "--time-unit",
             "--bins",
+            "--min VALUE",
+            "--t-min VALUE",
             "--histogram",
             "--progression",
             "-w N",
@@ -1980,6 +2003,13 @@ def main() -> int:
             "--html",
         ):
             assert option in help_run.stdout, option
+        assert (
+            "  --min VALUE, --t-min VALUE  histogram lower bound; bins span "
+            "[VALUE, data maximum] and exclude samples below VALUE "
+            "(default: data minimum)" in help_run.stdout
+        )
+        assert "--max" not in help_run.stdout, help_run.stdout
+        assert "--t-max" not in help_run.stdout, help_run.stdout
         assert (
             "  -w N           moving-average window width, 1..10000 "
             "(default: samples/5)" in help_run.stdout
@@ -6621,6 +6651,781 @@ def main() -> int:
                 ]["Mean"], (chart_name, format_flag)
         print("ok: SVG and HTML chart bytes and terminal charts match with and "
               "without --time-unit")
+
+    with tempfile.TemporaryDirectory() as min_temp_dir:
+        min_root = Path(min_temp_dir)
+        min_commands = ["min-a", "min-b", "min-c"]
+        min_values = {
+            "min-a": [-2.0, 0.0, 1.0, 2.0, 3.0, 4.0],
+            "min-b": [5.0, 5.0, 5.0, 5.0],
+            "min-c": [-1.0, 0.0, 2.0, 4.0, 8.0],
+        }
+        min_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": command,
+                    "measurements": [
+                        {
+                            "time_wall_clock": {
+                                "value": value,
+                                "unit": "second",
+                            }
+                        }
+                        for value in min_values[command]
+                    ],
+                }
+                for command in min_commands
+            ],
+        }
+        min_invariance_path = min_root / "min-invariance.json"
+        min_invariance_path.write_text(
+            json.dumps(min_doc, indent=2), encoding="utf-8"
+        )
+        min_second_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "min-d",
+                    "measurements": [
+                        {
+                            "time_wall_clock": {
+                                "value": value,
+                                "unit": "second",
+                            }
+                        }
+                        for value in (-3.0, 0.0, 5.0, 10.0)
+                    ],
+                }
+            ],
+        }
+        (min_root / "min-second.json").write_text(
+            json.dumps(min_second_doc, indent=2), encoding="utf-8"
+        )
+        min_high_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "min-high",
+                    "measurements": [
+                        {
+                            "time_wall_clock": {
+                                "value": value,
+                                "unit": "second",
+                            }
+                        }
+                        for value in (10.0, 20.0)
+                    ],
+                }
+            ],
+        }
+        (min_root / "min-high.json").write_text(
+            json.dumps(min_high_doc, indent=2), encoding="utf-8"
+        )
+        min_low_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "min-low",
+                    "measurements": [
+                        {
+                            "time_wall_clock": {
+                                "value": value,
+                                "unit": "second",
+                            }
+                        }
+                        for value in (1.0, 2.0)
+                    ],
+                }
+            ],
+        }
+        (min_root / "min-low.json").write_text(
+            json.dumps(min_low_doc, indent=2), encoding="utf-8"
+        )
+
+        min_form_outputs = []
+        for alias in (
+            ["--min", "0"],
+            ["--min=0"],
+            ["--t-min", "0"],
+            ["--t-min=0"],
+        ):
+            min_form_run = run_plot(
+                binary,
+                [
+                    "--histogram",
+                    "--bins",
+                    "4",
+                    *alias,
+                    "min-invariance.json",
+                ],
+                cwd=min_root,
+            )
+            assert min_form_run.returncode == 0, (alias, min_form_run.stderr)
+            assert min_form_run.stderr == "", (alias, min_form_run.stderr)
+            min_form_outputs.append(min_form_run.stdout)
+            min_form_sections = parse_output(min_form_run.stdout)
+            assert len(min_form_sections) == 1
+            for command_index, command_text in enumerate(min_commands):
+                min_command = min_form_sections[0]["commands"][command_index]
+                check_histogram(
+                    min_command,
+                    min_values[command_text],
+                    4,
+                    "min form %s command %d" % (alias, command_index + 1),
+                    lower=0.0,
+                )
+                expected = expected_histogram(
+                    min_values[command_text], 4, 0.0
+                )
+                assert min_command["histogram"]["samples"] == len(
+                    min_values[command_text]
+                )
+                assert sum(
+                    row["count"] for row in min_command["histogram"]["rows"]
+                ) == sum(expected)
+            assert min_form_sections[0]["commands"][0]["histogram"][
+                "rows"
+            ][0]["range"] == "[0.000000E+000, 1.000000E+000)"
+            assert min_form_sections[0]["commands"][0]["histogram"][
+                "rows"
+            ][-1]["range"] == "[3.000000E+000, 4.000000E+000]"
+            assert [
+                row["count"]
+                for row in min_form_sections[0]["commands"][1]["histogram"][
+                    "rows"
+                ]
+            ] == [0, 0, 0, 4]
+            assert min_form_sections[0]["commands"][2]["histogram"]["rows"][
+                -1
+            ]["range"] == "[6.000000E+000, 8.000000E+000]"
+        for min_output in min_form_outputs[1:]:
+            assert min_output == min_form_outputs[0]
+        print(
+            "ok: --min/--t-min forms span [lower, data maximum], exclude below, "
+            "include endpoints, and keep total sample headers"
+        )
+
+        min_inside_run = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--bins",
+                "2",
+                "--min",
+                "2",
+                "min-invariance.json",
+            ],
+            cwd=min_root,
+        )
+        assert min_inside_run.returncode == 0, min_inside_run.stderr
+        assert min_inside_run.stderr == "", min_inside_run.stderr
+        min_inside_sections = parse_output(min_inside_run.stdout)
+        for command_index, command_text in enumerate(min_commands):
+            check_histogram(
+                min_inside_sections[0]["commands"][command_index],
+                min_values[command_text],
+                2,
+                "min inside command %d" % (command_index + 1),
+                lower=2.0,
+            )
+        assert min_inside_sections[0]["commands"][0]["histogram"]["rows"][0][
+            "range"
+        ] == "[2.000000E+000, 3.000000E+000)"
+        assert min_inside_sections[0]["commands"][0]["histogram"]["rows"][-1][
+            "range"
+        ] == "[3.000000E+000, 4.000000E+000]"
+
+        min_below_run = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--bins",
+                "5",
+                "--min",
+                "-6",
+                "min-invariance.json",
+            ],
+            cwd=min_root,
+        )
+        assert min_below_run.returncode == 0, min_below_run.stderr
+        min_below_sections = parse_output(min_below_run.stdout)
+        for command_index, command_text in enumerate(min_commands):
+            check_histogram(
+                min_below_sections[0]["commands"][command_index],
+                min_values[command_text],
+                5,
+                "min below minimum command %d" % (command_index + 1),
+                lower=-6.0,
+            )
+        assert min_below_sections[0]["commands"][0]["histogram"]["rows"][0][
+            "range"
+        ] == "[-6.000000E+000, -4.000000E+000)"
+        assert min_below_sections[0]["commands"][0]["histogram"]["rows"][-1][
+            "range"
+        ] == "[2.000000E+000, 4.000000E+000]"
+
+        min_multi_run = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--bins",
+                "2",
+                "--min",
+                "0",
+                "min-invariance.json",
+                "min-second.json",
+            ],
+            cwd=min_root,
+        )
+        assert min_multi_run.returncode == 0, min_multi_run.stderr
+        min_multi_sections = parse_output(min_multi_run.stdout)
+        assert len(min_multi_sections) == 2
+        min_multi_values = dict(min_values)
+        min_multi_values["min-d"] = [-3.0, 0.0, 5.0, 10.0]
+        min_multi_commands = [*min_commands, "min-d"]
+        for file_index, section in enumerate(min_multi_sections):
+            commands_for_file = (
+                min_commands if file_index == 0 else ["min-d"]
+            )
+            for command_index, command_text in enumerate(commands_for_file):
+                check_histogram(
+                    section["commands"][command_index],
+                    min_multi_values[command_text],
+                    2,
+                    "min multi file %d command %d"
+                    % (file_index + 1, command_index + 1),
+                    lower=0.0,
+                )
+        print(
+            "ok: --min combines with --bins, below-data minima, inside ranges, "
+            "and multiple files using each command maximum"
+        )
+
+        min_progression_default = run_plot(
+            binary,
+            ["--histogram", "--progression", "min-invariance.json"],
+            cwd=min_root,
+        )
+        assert min_progression_default.returncode == 0, (
+            min_progression_default.stderr
+        )
+        min_progression_run = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--progression",
+                "--min",
+                "0",
+                "min-invariance.json",
+            ],
+            cwd=min_root,
+        )
+        assert min_progression_run.returncode == 0, min_progression_run.stderr
+        min_progression_default_sections = parse_output(
+            min_progression_default.stdout
+        )
+        min_progression_sections = parse_output(min_progression_run.stdout)
+        for command_index in range(len(min_commands)):
+            assert min_progression_sections[0]["commands"][command_index][
+                "progression"
+            ] == min_progression_default_sections[0]["commands"][command_index][
+                "progression"
+            ]
+            assert min_progression_sections[0]["commands"][command_index][
+                "histogram"
+            ] != min_progression_default_sections[0]["commands"][command_index][
+                "histogram"
+            ]
+
+        min_comp_default = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--comparison",
+                "min-invariance.json",
+                "min-invariance.json",
+            ],
+            cwd=min_root,
+        )
+        assert min_comp_default.returncode == 0, min_comp_default.stderr
+        min_comp_run = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--comparison",
+                "--min",
+                "0",
+                "min-invariance.json",
+                "min-invariance.json",
+            ],
+            cwd=min_root,
+        )
+        assert min_comp_run.returncode == 0, min_comp_run.stderr
+        _, min_comp_default_text, _ = split_comparison_output(
+            min_comp_default.stdout
+        )
+        _, min_comp_text, _ = split_comparison_output(min_comp_run.stdout)
+        assert min_comp_text == min_comp_default_text
+        print(
+            "ok: progression and comparison sections stay unchanged with --min"
+        )
+
+        min_svg_path = min_root / "min-lower.svg"
+        min_svg_repeat_path = min_root / "min-lower-repeat.svg"
+        min_svg_run = run_plot(
+            binary,
+            [
+                "--min",
+                "0",
+                "--bins",
+                "4",
+                "--svg",
+                min_svg_path.name,
+                "min-invariance.json",
+            ],
+            cwd=min_root,
+        )
+        assert min_svg_run.returncode == 0, min_svg_run.stderr
+        assert min_svg_run.stderr == "", min_svg_run.stderr
+        min_svg_repeat_run = run_plot(
+            binary,
+            [
+                "--min",
+                "0",
+                "--bins",
+                "4",
+                "--svg",
+                min_svg_repeat_path.name,
+                "min-invariance.json",
+            ],
+            cwd=min_root,
+        )
+        assert min_svg_repeat_run.returncode == 0, min_svg_repeat_run.stderr
+        assert min_svg_path.read_bytes() == min_svg_repeat_path.read_bytes()
+        min_svg_text = check_svg(
+            min_svg_path,
+            "time_wall_clock",
+            min_commands,
+            min_values,
+            4,
+            "min lower svg",
+            lower=0.0,
+        )
+        assert "[0.000000E+000, 1.000000E+000)" in min_svg_text
+        assert "[6.000000E+000, 8.000000E+000]" in min_svg_text
+
+        min_html_path = min_root / "min-lower.html"
+        min_html_repeat_path = min_root / "min-lower-repeat.html"
+        min_html_run = run_plot(
+            binary,
+            [
+                "--min",
+                "0",
+                "--bins",
+                "4",
+                "--html",
+                min_html_path.name,
+                "min-invariance.json",
+            ],
+            cwd=min_root,
+        )
+        assert min_html_run.returncode == 0, min_html_run.stderr
+        assert min_html_run.stderr == "", min_html_run.stderr
+        min_html_repeat_run = run_plot(
+            binary,
+            [
+                "--min",
+                "0",
+                "--bins",
+                "4",
+                "--html",
+                min_html_repeat_path.name,
+                "min-invariance.json",
+            ],
+            cwd=min_root,
+        )
+        assert min_html_repeat_run.returncode == 0, min_html_repeat_run.stderr
+        assert min_html_path.read_bytes() == min_html_repeat_path.read_bytes()
+        min_html_text = check_html_file(
+            min_html_path,
+            min_svg_path,
+            "hyperfart-plot histogram: time_wall_clock",
+            "min lower html",
+        )
+        assert "[0.000000E+000, 1.000000E+000)" in min_html_text
+        assert "[6.000000E+000, 8.000000E+000]" in min_html_text
+        print(
+            "ok: terminal, SVG, and HTML histogram output applies lower bound "
+            "deterministically"
+        )
+
+        min_default_terminal = run_plot(
+            binary, ["--histogram", "min-invariance.json"], cwd=min_root
+        )
+        assert min_default_terminal.returncode == 0, min_default_terminal.stderr
+        assert min_default_terminal.stderr == "", min_default_terminal.stderr
+        min_default_terminal_bytes = min_default_terminal.stdout.encode("utf-8")
+        assert len(min_default_terminal_bytes) == 2890, len(
+            min_default_terminal_bytes
+        )
+        assert hashlib.sha256(min_default_terminal_bytes).hexdigest() == (
+            "e3aa943cd0ce623714eb9d332400a88ec36f3f5caed5216bd44d54e0b35037b9"
+        )
+
+        min_default_svg_path = min_root / "min-default.svg"
+        min_default_svg_run = run_plot(
+            binary,
+            [
+                "--svg",
+                min_default_svg_path.name,
+                "min-invariance.json",
+            ],
+            cwd=min_root,
+        )
+        assert min_default_svg_run.returncode == 0, min_default_svg_run.stderr
+        min_default_svg_bytes = min_default_svg_path.read_bytes()
+        assert len(min_default_svg_bytes) == 4310, len(min_default_svg_bytes)
+        assert hashlib.sha256(min_default_svg_bytes).hexdigest() == (
+            "68a6dd4eeffb43fa8074b66172cc0a048b347888ab1e314920009456a874e080"
+        )
+
+        min_default_html_path = min_root / "min-default.html"
+        min_default_html_run = run_plot(
+            binary,
+            [
+                "--html",
+                min_default_html_path.name,
+                "min-invariance.json",
+            ],
+            cwd=min_root,
+        )
+        assert min_default_html_run.returncode == 0, min_default_html_run.stderr
+        min_default_html_bytes = min_default_html_path.read_bytes()
+        assert len(min_default_html_bytes) == 4422, len(min_default_html_bytes)
+        assert hashlib.sha256(min_default_html_bytes).hexdigest() == (
+            "b8781d36b64461a6dcb491af6bb3a07afa0e923963dee7c85b961405a27262fc"
+        )
+        print(
+            "ok: default histogram terminal, SVG, and HTML bytes match "
+            "pre-change output"
+        )
+
+        min_validation_cases = [
+            (["--histogram", "--min"], "missing --min value", []),
+            (["--histogram", "--t-min"], "missing --t-min value", []),
+            (["--histogram", "--min="], "empty --min= value", []),
+            (["--histogram", "--t-min="], "empty --t-min= value", []),
+            (["--histogram", "--min", ""], "empty separate --min value", []),
+            (
+                ["--histogram", "--min", "abc", "min-invariance.json"],
+                "invalid --min text",
+                [],
+            ),
+            (
+                ["--histogram", "--min=1x", "min-invariance.json"],
+                "invalid --min= text",
+                [],
+            ),
+            (
+                ["--histogram", "--min", "1.", "min-invariance.json"],
+                "invalid trailing decimal point",
+                [],
+            ),
+            (
+                ["--histogram", "--min", ".5", "min-invariance.json"],
+                "invalid leading decimal point",
+                [],
+            ),
+            (
+                ["--histogram", "--min", "nan", "min-invariance.json"],
+                "nan --min",
+                [],
+            ),
+            (
+                ["--histogram", "--min=inf", "min-invariance.json"],
+                "inf --min",
+                [],
+            ),
+            (
+                ["--histogram", "--t-min", "-inf", "min-invariance.json"],
+                "-inf --t-min",
+                [],
+            ),
+            (
+                ["--histogram", "--min", "1e999", "min-invariance.json"],
+                "overflow non-finite --min",
+                [],
+            ),
+            (
+                [
+                    "--histogram",
+                    "--min",
+                    "0",
+                    "--min",
+                    "1",
+                    "min-invariance.json",
+                ],
+                "duplicate --min",
+                [],
+            ),
+            (
+                [
+                    "--histogram",
+                    "--min=0",
+                    "--min=1",
+                    "min-invariance.json",
+                ],
+                "duplicate --min equals",
+                [],
+            ),
+            (
+                [
+                    "--histogram",
+                    "--t-min",
+                    "0",
+                    "--t-min",
+                    "1",
+                    "min-invariance.json",
+                ],
+                "duplicate --t-min",
+                [],
+            ),
+            (
+                [
+                    "--histogram",
+                    "--min",
+                    "0",
+                    "--t-min",
+                    "0",
+                    "min-invariance.json",
+                ],
+                "duplicate mixed aliases",
+                [],
+            ),
+            (
+                [
+                    "--histogram",
+                    "--min=0",
+                    "--t-min=0",
+                    "min-invariance.json",
+                ],
+                "duplicate mixed alias equals",
+                [],
+            ),
+            (
+                ["--histogram", "--min", "4", "min-invariance.json"],
+                "lower equal offending command maximum",
+                [],
+            ),
+            (
+                ["--histogram", "--min", "10", "min-second.json"],
+                "lower equal single command maximum",
+                [],
+            ),
+            (
+                ["--histogram", "--min", "11", "min-second.json"],
+                "lower above single command maximum",
+                [],
+            ),
+            (
+                [
+                    "--histogram",
+                    "--min",
+                    "5",
+                    "min-high.json",
+                    "min-low.json",
+                ],
+                "later input file lower too high",
+                [],
+            ),
+            (
+                [
+                    "--min",
+                    "2",
+                    "--svg",
+                    "min-invalid-lower.svg",
+                    "min-low.json",
+                ],
+                "svg lower equal maximum writes no file",
+                [min_root / "min-invalid-lower.svg"],
+            ),
+            (
+                [
+                    "--min",
+                    "2",
+                    "--html",
+                    "min-invalid-lower.html",
+                    "min-low.json",
+                ],
+                "html lower equal maximum writes no file",
+                [min_root / "min-invalid-lower.html"],
+            ),
+            (
+                ["--min", "0", "min-invariance.json"],
+                "--min without histogram",
+                [],
+            ),
+            (
+                ["--min=0", "min-invariance.json"],
+                "--min= without histogram",
+                [],
+            ),
+            (
+                ["--t-min", "0", "min-invariance.json"],
+                "--t-min without histogram",
+                [],
+            ),
+            (
+                ["--progression", "--min", "0", "min-invariance.json"],
+                "--min with progression",
+                [],
+            ),
+            (
+                ["--whisker", "--min", "0", "min-invariance.json"],
+                "--min with whisker",
+                [],
+            ),
+            (
+                [
+                    "--comparison",
+                    "--min",
+                    "0",
+                    "min-invariance.json",
+                    "min-second.json",
+                ],
+                "--min with comparison",
+                [],
+            ),
+            (
+                ["--parametrized", "--min", "0", "min-invariance.json"],
+                "--min with parametrized",
+                [],
+            ),
+            (
+                [
+                    "--progression",
+                    "--svg",
+                    "min-invalid-prog.svg",
+                    "--min",
+                    "0",
+                    "min-invariance.json",
+                ],
+                "--min with progression svg",
+                [min_root / "min-invalid-prog.svg"],
+            ),
+            (
+                [
+                    "--whisker",
+                    "--svg",
+                    "min-invalid-whisk.svg",
+                    "--min",
+                    "0",
+                    "min-invariance.json",
+                ],
+                "--min with whisker svg",
+                [min_root / "min-invalid-whisk.svg"],
+            ),
+            (
+                [
+                    "--comparison",
+                    "--svg",
+                    "min-invalid-comp.svg",
+                    "--min",
+                    "0",
+                    "min-invariance.json",
+                    "min-second.json",
+                ],
+                "--min with comparison svg",
+                [min_root / "min-invalid-comp.svg"],
+            ),
+            (
+                [
+                    "--parametrized",
+                    "--svg",
+                    "min-invalid-param.svg",
+                    "--min",
+                    "0",
+                    "min-invariance.json",
+                ],
+                "--min with parametrized svg",
+                [min_root / "min-invalid-param.svg"],
+            ),
+            (
+                [
+                    "--histogram",
+                    "--progression",
+                    "--svg",
+                    "min-invalid-conflict-a.svg",
+                    "--min",
+                    "0",
+                    "min-invariance.json",
+                ],
+                "--min with conflicting histogram progression svg",
+                [min_root / "min-invalid-conflict-a.svg"],
+            ),
+            (
+                [
+                    "--svg",
+                    "min-invalid-conflict-b.svg",
+                    "--html",
+                    "min-invalid-conflict-c.html",
+                    "--min",
+                    "0",
+                    "min-invariance.json",
+                ],
+                "--min with conflicting svg html",
+                [
+                    min_root / "min-invalid-conflict-b.svg",
+                    min_root / "min-invalid-conflict-c.html",
+                ],
+            ),
+            (
+                [
+                    "--histogram",
+                    "--whisker",
+                    "--html",
+                    "min-invalid-conflict-d.html",
+                    "--min",
+                    "0",
+                    "min-invariance.json",
+                ],
+                "--min with conflicting histogram whisker html",
+                [min_root / "min-invalid-conflict-d.html"],
+            ),
+        ]
+        for validation_args, validation_label, chart_paths in min_validation_cases:
+            validation_run = run_plot(binary, validation_args, cwd=min_root)
+            assert validation_run.returncode == 2, (
+                validation_label,
+                validation_run.returncode,
+                validation_run.stderr,
+            )
+            assert validation_run.stdout == "", (
+                validation_label,
+                validation_run.stdout,
+            )
+            assert validation_run.stderr.startswith("error:"), (
+                validation_label,
+                validation_run.stderr,
+            )
+            assert "Usage: hyperfart-plot " in validation_run.stderr, (
+                validation_label,
+                validation_run.stderr,
+            )
+            for chart_path in chart_paths:
+                assert not chart_path.exists(), (validation_label, chart_path)
+        print(
+            "ok: --min/--t-min validation errors exit 2 without stdout or chart files"
+        )
 
     print("passed: hyperfart-plot cli tests")
     return 0

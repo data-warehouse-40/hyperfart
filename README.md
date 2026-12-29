@@ -40,7 +40,7 @@ built with `make clean && make build` and flags `-std=f2023 -Wall -Wextra -I src
 `cargo +1.99.1 build --release --locked`. `bin/hyperfart` is 992,120 bytes
 smaller (28.65% of the reference binary size, -71.35%). The whole shipped
 binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (225,048 bytes, sha256
-`8fec8a7592c7355e306f18216c023ae67b7e05e45a2b9f5bc85ef4f4c60a5bc9`), is
+`407160afd0bb63900c67e570d231e6fcebf49c034976a280bae9431b5b32b3aa`), is
 623,464 bytes, 44.84% of the reference binary size; this second comparison sums
 two candidate binaries against the reference binary alone.
 
@@ -246,6 +246,7 @@ runtime tools:
 ./bin/hyperfart-plot --time-unit millisecond results.json
 ./bin/hyperfart-plot --percentiles results.json
 ./bin/hyperfart-plot --histogram --bins 20 results.json
+./bin/hyperfart-plot --histogram --min 0.05 results.json
 ./bin/hyperfart-plot --progression results.json
 ./bin/hyperfart-plot --progression --moving-average-width 5 results.json
 ./bin/hyperfart-plot --progression -w 5 results.json
@@ -274,8 +275,10 @@ and HTML output remain unchanged. An exported result's optional string `name` is
 display name in terminal summary, comparison, and parametrized headings, SVG
 and HTML chart labels, and comparison matching; when `name` is absent the
 display name is `command`, and a non-string `name` exits 1 with an `Error:`
-diagnostic. It prints deterministic ASCII histograms with `--histogram`,
-deterministic ASCII
+diagnostic. It prints deterministic ASCII histograms with `--histogram`
+(accepting `--min VALUE` or `--t-min VALUE` as a finite decimal lower bound,
+binning each command over `[VALUE, data maximum]`, excluding samples below
+the bound, and leaving default histogram bytes unchanged), deterministic ASCII
 progression charts with `--progression` (accepting `-w N`, `-wN`, and `-w=N` as
 aliases for `--moving-average-width N`), deterministic ASCII box-and-whisker
 charts with `--whisker` (optionally median-ordered across panels with
