@@ -43,6 +43,22 @@ WHISK_PLOT_RE = re.compile(r"^    plot \[([.=<>|x-]{32})\]$")
 COMPARISON_HEADER_RE = re.compile(r"^Comparison \(metric: (.*)\):$")
 COMPARISON_COMMAND_RE = re.compile(r"^  Command (\d+): (.*)$")
 COMPARISON_ROW_RE = re.compile(r"^    (.*)  (\S+) \|([#.]{40})$")
+PERCENTILE_FIELDS = ("P_05", "P_25", "P_75", "P_95", "IQR")
+SUMMARY_FIELD_ORDER = (
+    "Count",
+    "Mean",
+    "StdDev",
+    "Median",
+    "Min",
+    "Max",
+    "Ci95Lower",
+    "Ci95Upper",
+    "Outliers",
+)
+WELCH_FIELD_ORDER = ("WelchT", "WelchDf", "WelchP", "CohensD")
+PERCENTILE_LINE_RE = re.compile(
+    r"(?m)^  (?:P_05|P_25|P_75|P_95|IQR): [^\n]*\n"
+)
 T_CRITICAL_95_DF1 = 12.7062
 OUTLIER_THRESHOLD = 1.4826 * 10.0
 
@@ -247,6 +263,33 @@ def expected_summary(values: list[float]) -> dict:
         "ci_lower": ci_lower,
         "ci_upper": ci_upper,
         "outliers": outliers,
+    }
+
+
+def expected_percentiles(values: list[float]) -> dict[str, float]:
+    if not values:
+        return {field: 0.0 for field in PERCENTILE_FIELDS}
+    ordered = sorted(values)
+    n = len(ordered)
+
+    def quantile(p: float) -> float:
+        h = 1.0 + (n - 1) * p
+        k = math.floor(h)
+        fraction = h - k
+        if k >= n:
+            return ordered[n - 1]
+        return ordered[k - 1] + fraction * (ordered[k] - ordered[k - 1])
+
+    p05 = quantile(0.05)
+    p25 = quantile(0.25)
+    p75 = quantile(0.75)
+    p95 = quantile(0.95)
+    return {
+        "P_05": p05,
+        "P_25": p25,
+        "P_75": p75,
+        "P_95": p95,
+        "IQR": p75 - p25,
     }
 
 
@@ -1609,6 +1652,52 @@ def check_section(
                              "%s cohens d %d" % (label, index + 1))
 
 
+def check_no_percentiles(sections: list[dict], label: str) -> None:
+    for section in sections:
+        for command in section["commands"]:
+            fields = command["fields"]
+            assert not any(field in fields for field in PERCENTILE_FIELDS), (
+                label,
+                fields,
+            )
+            keys = list(fields.keys())
+            assert keys[:len(SUMMARY_FIELD_ORDER)] == list(SUMMARY_FIELD_ORDER), (
+                label,
+                keys,
+            )
+
+
+def check_percentiles(
+    command: dict, values: list[float], label: str
+) -> None:
+    fields = command["fields"]
+    keys = list(fields.keys())
+    summary_count = len(SUMMARY_FIELD_ORDER)
+    assert keys[:summary_count] == list(SUMMARY_FIELD_ORDER), (label, keys)
+    percentile_start = summary_count
+    percentile_end = percentile_start + len(PERCENTILE_FIELDS)
+    assert keys[percentile_start:percentile_end] == list(PERCENTILE_FIELDS), (
+        label,
+        keys,
+    )
+    expected = expected_percentiles(values)
+    for field in PERCENTILE_FIELDS:
+        assert_close(
+            parse_real(fields, field),
+            expected[field],
+            "%s %s" % (label, field),
+        )
+    extra = keys[percentile_end:]
+    if command["index"] == 1:
+        assert extra == [], (label, keys)
+    else:
+        assert extra == list(WELCH_FIELD_ORDER), (label, keys)
+
+
+def without_percentile_lines(text: str) -> str:
+    return PERCENTILE_LINE_RE.sub("", text)
+
+
 def main() -> int:
     binary = resolve_binary(sys.argv[1] if len(sys.argv) > 1 else None)
     assert binary.is_file(), "missing binary %s" % binary
@@ -1735,8 +1824,8 @@ def main() -> int:
         assert (
             "Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] "
             "[--progression] [--moving-average-width N] [--no-moving-average] "
-            "[--whisker] [--comparison] [--parametrized] [--svg FILE] "
-            "[--html FILE] [--help] [--version] FILE..."
+            "[--whisker] [--comparison] [--parametrized] [--percentiles] "
+            "[--svg FILE] [--html FILE] [--help] [--version] FILE..."
         ) in help_run.stdout
         for option in (
             "--metric",
@@ -1748,10 +1837,15 @@ def main() -> int:
             "--whisker",
             "--comparison",
             "--parametrized",
+            "--percentiles",
             "--svg",
             "--html",
         ):
             assert option in help_run.stdout, option
+        assert (
+            "  --percentiles  print deterministic ASCII percentiles per command"
+            in help_run.stdout
+        )
         assert help_run.stderr == "", help_run.stderr
 
         for args, label in (
@@ -1864,6 +1958,461 @@ def main() -> int:
             "multi-file hyperfart section",
         )
         print("ok: per-file sections and within-file Welch comparisons")
+
+        pct_help_run = run_plot(binary, ["--percentiles", "--help"])
+        assert pct_help_run.returncode == 0, pct_help_run.stderr
+        assert pct_help_run.stdout == help_run.stdout
+        assert pct_help_run.stderr == ""
+
+        pct_duplicate = run_plot(
+            binary,
+            ["--percentiles", "--percentiles", str(hyperfine_path)],
+        )
+        assert pct_duplicate.returncode == 2, pct_duplicate.returncode
+        assert pct_duplicate.stdout == "", pct_duplicate.stdout
+        assert pct_duplicate.stderr.startswith(
+            "error: option '--percentiles' specified more than once\n"
+            "Usage: hyperfart-plot "
+        ), pct_duplicate.stderr
+        pct_equals = run_plot(
+            binary, ["--percentiles=1", str(hyperfine_path)]
+        )
+        assert pct_equals.returncode == 2, pct_equals.returncode
+        assert pct_equals.stdout == "", pct_equals.stdout
+        assert pct_equals.stderr.startswith(
+            "error: unknown option '--percentiles=1'\n"
+            "Usage: hyperfart-plot "
+        ), pct_equals.stderr
+
+        for pct_default_sections, pct_label in (
+            (sections, "default sections"),
+            (explicit_sections, "explicit metric sections"),
+            (hyperfart_sections, "hyperfart sections"),
+            (multi_sections, "multi default sections"),
+        ):
+            check_no_percentiles(pct_default_sections, pct_label)
+
+        pct_single = run_plot(
+            binary, ["--percentiles", str(hyperfine_path)]
+        )
+        assert pct_single.returncode == 0, pct_single.stderr
+        assert pct_single.stderr == "", pct_single.stderr
+        pct_single_sections = parse_output(pct_single.stdout)
+        assert len(pct_single_sections) == 1
+        for index, command_text in enumerate(hyperfine_commands):
+            check_percentiles(
+                pct_single_sections[0]["commands"][index],
+                hyperfine_values["time_wall_clock"][command_text],
+                "percentiles hyperfine %d" % (index + 1),
+            )
+        check_section(
+            pct_single_sections[0],
+            str(hyperfine_path),
+            "hyperfine 2.0.0",
+            "time_wall_clock",
+            hyperfine_commands,
+            hyperfine_values["time_wall_clock"],
+            "percentiles hyperfine section",
+        )
+        assert without_percentile_lines(pct_single.stdout) == (
+            default_run.stdout
+        )
+        pct_single_repeat = run_plot(
+            binary, ["--percentiles", str(hyperfine_path)]
+        )
+        assert pct_single_repeat.returncode == 0, pct_single_repeat.stderr
+        assert pct_single_repeat.stdout == pct_single.stdout
+
+        pct_multi = run_plot(
+            binary,
+            [
+                "--percentiles",
+                str(hyperfine_path),
+                str(hyperfart_path),
+            ],
+        )
+        assert pct_multi.returncode == 0, pct_multi.stderr
+        assert pct_multi.stderr == "", pct_multi.stderr
+        pct_multi_sections = parse_output(pct_multi.stdout)
+        assert len(pct_multi_sections) == 2
+        for index, command_text in enumerate(hyperfine_commands):
+            check_percentiles(
+                pct_multi_sections[0]["commands"][index],
+                hyperfine_values["time_wall_clock"][command_text],
+                "percentiles multi hyperfine %d" % (index + 1),
+            )
+        for index, command_text in enumerate(hyperfart_commands):
+            check_percentiles(
+                pct_multi_sections[1]["commands"][index],
+                hyperfart_values["memory_peak_resident"][command_text],
+                "percentiles multi hyperfart %d" % (index + 1),
+            )
+        assert without_percentile_lines(pct_multi.stdout) == (
+            multi_run.stdout
+        )
+        pct_order = [
+            pct_multi.stdout.index("  Outliers: "),
+            pct_multi.stdout.index("  P_05: "),
+            pct_multi.stdout.index("  P_25: "),
+            pct_multi.stdout.index("  P_75: "),
+            pct_multi.stdout.index("  P_95: "),
+            pct_multi.stdout.index("  IQR: "),
+            pct_multi.stdout.index("  WelchT: "),
+        ]
+        assert pct_order == sorted(pct_order), pct_order
+        pct_multi_repeat = run_plot(
+            binary,
+            [
+                "--percentiles",
+                str(hyperfine_path),
+                str(hyperfart_path),
+            ],
+        )
+        assert pct_multi_repeat.returncode == 0, pct_multi_repeat.stderr
+        assert pct_multi_repeat.stdout == pct_multi.stdout
+
+        pct_metric = run_plot(
+            binary,
+            [
+                "--percentiles",
+                "--metric",
+                "memory_peak_resident",
+                str(hyperfine_path),
+            ],
+        )
+        assert pct_metric.returncode == 0, pct_metric.stderr
+        pct_metric_sections = parse_output(pct_metric.stdout)
+        assert len(pct_metric_sections) == 1
+        for index, command_text in enumerate(hyperfine_commands):
+            check_percentiles(
+                pct_metric_sections[0]["commands"][index],
+                hyperfine_values["memory_peak_resident"][command_text],
+                "percentiles metric %d" % (index + 1),
+            )
+        assert without_percentile_lines(pct_metric.stdout) == (
+            explicit_run.stdout
+        )
+
+        pct_whisker = run_plot(
+            binary, ["--percentiles", str(whisker_path)]
+        )
+        assert pct_whisker.returncode == 0, pct_whisker.stderr
+        pct_whisker_sections = parse_output(pct_whisker.stdout)
+        assert len(pct_whisker_sections) == 1
+        for index, command_text in enumerate(whisker_commands):
+            check_percentiles(
+                pct_whisker_sections[0]["commands"][index],
+                whisker_values[command_text],
+                "percentiles whisker %d" % (index + 1),
+            )
+        pct_five = pct_whisker_sections[0]["commands"][0]["fields"]
+        assert_close(parse_real(pct_five, "P_05"), 1.2, "fixed five p05")
+        assert_close(parse_real(pct_five, "P_25"), 2.0, "fixed five p25")
+        assert_close(parse_real(pct_five, "P_75"), 4.0, "fixed five p75")
+        assert_close(parse_real(pct_five, "P_95"), 4.8, "fixed five p95")
+        assert_close(parse_real(pct_five, "IQR"), 2.0, "fixed five iqr")
+        pct_two = pct_whisker_sections[0]["commands"][2]["fields"]
+        assert_close(parse_real(pct_two, "P_05"), 1.05, "fixed two p05")
+        assert_close(parse_real(pct_two, "P_25"), 1.25, "fixed two p25")
+        assert_close(parse_real(pct_two, "P_75"), 1.75, "fixed two p75")
+        assert_close(parse_real(pct_two, "P_95"), 1.95, "fixed two p95")
+        assert_close(parse_real(pct_two, "IQR"), 0.5, "fixed two iqr")
+        pct_single_value = pct_whisker_sections[0]["commands"][4]["fields"]
+        for pct_field in PERCENTILE_FIELDS[:-1]:
+            assert_close(
+                parse_real(pct_single_value, pct_field),
+                7.0,
+                "fixed single %s" % pct_field,
+            )
+        assert_close(
+            parse_real(pct_single_value, "IQR"),
+            0.0,
+            "fixed single iqr",
+        )
+
+        pct_chart_args = [
+            "--histogram",
+            "--progression",
+            "--whisker",
+            "--bins",
+            "3",
+            str(hyperfine_path),
+        ]
+        pct_chart_plain = run_plot(binary, pct_chart_args)
+        assert pct_chart_plain.returncode == 0, pct_chart_plain.stderr
+        pct_chart_with = run_plot(
+            binary, ["--percentiles", *pct_chart_args]
+        )
+        assert pct_chart_with.returncode == 0, pct_chart_with.stderr
+        assert pct_chart_with.stderr == "", pct_chart_with.stderr
+        assert without_percentile_lines(pct_chart_with.stdout) == (
+            pct_chart_plain.stdout
+        )
+        pct_chart_sections = parse_output(pct_chart_with.stdout)
+        for index, command_text in enumerate(hyperfine_commands):
+            check_percentiles(
+                pct_chart_sections[0]["commands"][index],
+                hyperfine_values["time_wall_clock"][command_text],
+                "percentiles charts %d" % (index + 1),
+            )
+
+        pct_comp_commands = ["pct-one", "pct-two"]
+        pct_comp_values = {
+            "pct-one": ([1.0, 2.0, 3.0], [2.0, 4.0, 6.0]),
+            "pct-two": ([10.0, 20.0, 30.0], [20.0, 40.0, 60.0]),
+        }
+        pct_comp_paths = [root / "pct-c1.json", root / "pct-c2.json"]
+        for pct_file_index, pct_path in enumerate(pct_comp_paths):
+            pct_results = []
+            for pct_command in pct_comp_commands:
+                pct_samples = pct_comp_values[pct_command][pct_file_index]
+                pct_results.append(
+                    {
+                        "command": pct_command,
+                        "measurements": [
+                            {
+                                "time_wall_clock": {
+                                    "value": value,
+                                    "unit": "second",
+                                }
+                            }
+                            for value in pct_samples
+                        ],
+                    }
+                )
+            pct_doc = {
+                "schema_version": 2,
+                "metadata": {"hyperfine_version": "2.0.0"},
+                "primary_metric": "time_wall_clock",
+                "results": pct_results,
+            }
+            pct_path.write_text(json.dumps(pct_doc), encoding="utf-8")
+        pct_comp_args = [
+            "--comparison",
+            str(pct_comp_paths[0]),
+            str(pct_comp_paths[1]),
+        ]
+        pct_comp_plain = run_plot(binary, pct_comp_args)
+        assert pct_comp_plain.returncode == 0, pct_comp_plain.stderr
+        pct_comp_with = run_plot(
+            binary, ["--percentiles", *pct_comp_args]
+        )
+        assert pct_comp_with.returncode == 0, pct_comp_with.stderr
+        assert pct_comp_with.stderr == "", pct_comp_with.stderr
+        assert without_percentile_lines(pct_comp_with.stdout) == (
+            pct_comp_plain.stdout
+        )
+        pct_comp_file_part, _, _ = split_comparison_output(
+            pct_comp_with.stdout
+        )
+        pct_comp_sections = parse_output(pct_comp_file_part)
+        assert len(pct_comp_sections) == 2
+        for pct_file_index, pct_section in enumerate(pct_comp_sections):
+            for pct_command_index, pct_command in enumerate(pct_comp_commands):
+                check_percentiles(
+                    pct_section["commands"][pct_command_index],
+                    pct_comp_values[pct_command][pct_file_index],
+                    "percentiles comparison %d %d"
+                    % (pct_file_index + 1, pct_command_index + 1),
+                )
+
+        pct_param_path = root / "pct-param.json"
+        pct_param_doc = make_param_document(
+            [
+                make_param_result(
+                    "pct-param-one", [1.0, 2.0, 3.0], "p", "1"
+                ),
+                make_param_result(
+                    "pct-param-two", [10.0, 20.0, 30.0], "p", "2"
+                ),
+            ]
+        )
+        pct_param_path.write_text(
+            json.dumps(pct_param_doc), encoding="utf-8"
+        )
+        pct_param_args = ["--parametrized", str(pct_param_path)]
+        pct_param_plain = run_plot(binary, pct_param_args)
+        assert pct_param_plain.returncode == 0, pct_param_plain.stderr
+        pct_param_with = run_plot(
+            binary, ["--percentiles", *pct_param_args]
+        )
+        assert pct_param_with.returncode == 0, pct_param_with.stderr
+        assert pct_param_with.stderr == "", pct_param_with.stderr
+        assert without_percentile_lines(pct_param_with.stdout) == (
+            pct_param_plain.stdout
+        )
+        pct_param_file_part, _ = split_parametrized_output(
+            pct_param_with.stdout
+        )
+        pct_param_sections = parse_output(pct_param_file_part)
+        check_percentiles(
+            pct_param_sections[0]["commands"][0],
+            [1.0, 2.0, 3.0],
+            "percentiles parametrized 1",
+        )
+        check_percentiles(
+            pct_param_sections[0]["commands"][1],
+            [10.0, 20.0, 30.0],
+            "percentiles parametrized 2",
+        )
+
+        pct_svg_plain = root / "pct-histogram-plain.svg"
+        pct_svg_with = root / "pct-histogram-with.svg"
+        pct_svg_plain_run = run_plot(
+            binary, ["--svg", str(pct_svg_plain), str(hyperfine_path)]
+        )
+        assert pct_svg_plain_run.returncode == 0, pct_svg_plain_run.stderr
+        pct_svg_with_run = run_plot(
+            binary,
+            [
+                "--percentiles",
+                "--svg",
+                str(pct_svg_with),
+                str(hyperfine_path),
+            ],
+        )
+        assert pct_svg_with_run.returncode == 0, pct_svg_with_run.stderr
+        assert pct_svg_with_run.stderr == "", pct_svg_with_run.stderr
+        assert pct_svg_with.read_bytes() == pct_svg_plain.read_bytes()
+        assert without_percentile_lines(pct_svg_with_run.stdout) == (
+            pct_svg_plain_run.stdout
+        )
+        check_svg(
+            pct_svg_with,
+            "time_wall_clock",
+            hyperfine_commands,
+            hyperfine_values["time_wall_clock"],
+            10,
+            "percentiles histogram svg",
+        )
+
+        pct_html_plain = root / "pct-histogram-plain.html"
+        pct_html_with = root / "pct-histogram-with.html"
+        pct_html_plain_run = run_plot(
+            binary, ["--html", str(pct_html_plain), str(hyperfine_path)]
+        )
+        assert pct_html_plain_run.returncode == 0, pct_html_plain_run.stderr
+        pct_html_with_run = run_plot(
+            binary,
+            [
+                "--percentiles",
+                "--html",
+                str(pct_html_with),
+                str(hyperfine_path),
+            ],
+        )
+        assert pct_html_with_run.returncode == 0, pct_html_with_run.stderr
+        assert pct_html_with_run.stderr == "", pct_html_with_run.stderr
+        assert pct_html_with.read_bytes() == pct_html_plain.read_bytes()
+        assert without_percentile_lines(pct_html_with_run.stdout) == (
+            pct_html_plain_run.stdout
+        )
+        check_html_file(
+            pct_html_with,
+            pct_svg_with,
+            "hyperfart-plot histogram: time_wall_clock",
+            "percentiles histogram html",
+        )
+
+        pct_comp_svg_plain = root / "pct-comparison-plain.svg"
+        pct_comp_svg_with = root / "pct-comparison-with.svg"
+        pct_comp_svg_inputs = [
+            str(pct_comp_paths[0]),
+            str(pct_comp_paths[1]),
+        ]
+        pct_comp_svg_plain_run = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--svg",
+                str(pct_comp_svg_plain),
+                *pct_comp_svg_inputs,
+            ],
+        )
+        assert pct_comp_svg_plain_run.returncode == 0, (
+            pct_comp_svg_plain_run.stderr
+        )
+        pct_comp_svg_with_run = run_plot(
+            binary,
+            [
+                "--percentiles",
+                "--comparison",
+                "--svg",
+                str(pct_comp_svg_with),
+                *pct_comp_svg_inputs,
+            ],
+        )
+        assert pct_comp_svg_with_run.returncode == 0, (
+            pct_comp_svg_with_run.stderr
+        )
+        assert pct_comp_svg_with_run.stderr == "", (
+            pct_comp_svg_with_run.stderr
+        )
+        assert pct_comp_svg_with.read_bytes() == (
+            pct_comp_svg_plain.read_bytes()
+        )
+        assert without_percentile_lines(pct_comp_svg_with_run.stdout) == (
+            pct_comp_svg_plain_run.stdout
+        )
+        pct_comp_svg_file_part, _, _ = split_comparison_output(
+            pct_comp_svg_with_run.stdout
+        )
+        pct_comp_svg_sections = parse_output(pct_comp_svg_file_part)
+        assert len(pct_comp_svg_sections) == 2
+        for pct_file_index, pct_section in enumerate(pct_comp_svg_sections):
+            for pct_command_index, pct_command in enumerate(pct_comp_commands):
+                check_percentiles(
+                    pct_section["commands"][pct_command_index],
+                    pct_comp_values[pct_command][pct_file_index],
+                    "percentiles comparison svg %d %d"
+                    % (pct_file_index + 1, pct_command_index + 1),
+                )
+
+        pct_comp_html_plain = root / "pct-comparison-plain.html"
+        pct_comp_html_with = root / "pct-comparison-with.html"
+        pct_comp_html_plain_run = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--html",
+                str(pct_comp_html_plain),
+                *pct_comp_svg_inputs,
+            ],
+        )
+        assert pct_comp_html_plain_run.returncode == 0, (
+            pct_comp_html_plain_run.stderr
+        )
+        pct_comp_html_with_run = run_plot(
+            binary,
+            [
+                "--percentiles",
+                "--comparison",
+                "--html",
+                str(pct_comp_html_with),
+                *pct_comp_svg_inputs,
+            ],
+        )
+        assert pct_comp_html_with_run.returncode == 0, (
+            pct_comp_html_with_run.stderr
+        )
+        assert pct_comp_html_with_run.stderr == "", (
+            pct_comp_html_with_run.stderr
+        )
+        assert pct_comp_html_with.read_bytes() == (
+            pct_comp_html_plain.read_bytes()
+        )
+        assert without_percentile_lines(pct_comp_html_with_run.stdout) == (
+            pct_comp_html_plain_run.stdout
+        )
+        check_html_file(
+            pct_comp_html_with,
+            pct_comp_svg_with,
+            "hyperfart-plot comparison: time_wall_clock",
+            "percentiles comparison html",
+        )
+        print(
+            "ok: deterministic percentiles, ordering, and chart invariance"
+        )
 
         histogram_run = run_plot(binary, ["--histogram", str(hyperfine_path)])
         assert histogram_run.returncode == 0, histogram_run.stderr

@@ -6,6 +6,7 @@ program hyperfart_plot
                             welch_t_test, cohens_d_effect, &
                             moving_average_width_min, moving_average_width_max, &
                             default_moving_average_width, compute_moving_average, &
+                            percentiles_t, compute_percentiles, &
                             whisker_t, compute_whisker, comparison_data_t, &
                             parametrized_data_t
   use plot_render_mod, only: histogram_t, command_histogram_t, &
@@ -52,6 +53,7 @@ program hyperfart_plot
   logical :: histogram_requested, bins_set, svg_set, html_set
   logical :: progression_requested, moving_average_width_set, no_moving_average
   logical :: whisker_requested, comparison_requested, parametrized_requested
+  logical :: percentiles_requested
   logical :: chart_output_set
   integer :: svg_selector_count
   integer :: bins_count, moving_average_width
@@ -75,6 +77,7 @@ program hyperfart_plot
   whisker_requested = .false.
   comparison_requested = .false.
   parametrized_requested = .false.
+  percentiles_requested = .false.
   moving_average_width_set = .false.
   moving_average_width = 0
   no_moving_average = .false.
@@ -141,6 +144,11 @@ program hyperfart_plot
            call fail_cli("option '--parametrized' specified more than once")
         end if
         parametrized_requested = .true.
+     else if (arg == '--percentiles') then
+        if (percentiles_requested) then
+           call fail_cli("option '--percentiles' specified more than once")
+        end if
+        percentiles_requested = .true.
      else if (arg == '--moving-average-width') then
         if (moving_average_width_set) then
            call fail_cli( &
@@ -739,6 +747,7 @@ contains
     type(file_analysis_t), intent(in) :: analysis
     type(histogram_t) :: hist
     type(progression_t) :: prog
+    type(percentiles_t) :: percentiles
     type(whisker_t) :: whisk
     integer :: idx
     character(len=:), allocatable :: provider
@@ -766,6 +775,15 @@ contains
             analysis%commands(idx)%stats%ci_valid)
        write(output_unit, '(A,I0)') '  Outliers: ', &
             analysis%commands(idx)%stats%outliers
+       if (percentiles_requested) then
+          call compute_percentiles(analysis%doc%results(idx)%values, &
+                                   percentiles)
+          call write_real_line('  P_05: ', percentiles%p05)
+          call write_real_line('  P_25: ', percentiles%p25)
+          call write_real_line('  P_75: ', percentiles%p75)
+          call write_real_line('  P_95: ', percentiles%p95)
+          call write_real_line('  IQR: ', percentiles%iqr)
+       end if
        if (idx > 1) then
           call write_optional_real_line('  WelchT: ', &
                analysis%commands(idx)%welch%t, &
@@ -868,8 +886,8 @@ contains
     write(output_unit, '(A)') &
          'Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] ' // &
          '[--progression] [--moving-average-width N] [--no-moving-average] ' // &
-         '[--whisker] [--comparison] [--parametrized] [--svg FILE] ' // &
-         '[--html FILE] [--help] [--version] FILE...'
+         '[--whisker] [--comparison] [--parametrized] [--percentiles] ' // &
+         '[--svg FILE] [--html FILE] [--help] [--version] FILE...'
     write(output_unit, '(A)') ''
     write(output_unit, '(A)') &
          'Read hyperfine 2.0 or hyperfart schema-version-2 JSON exports and print'
@@ -904,6 +922,8 @@ contains
     write(output_unit, '(A)') &
          '  --parametrized print a deterministic ASCII parametrized errorbar chart'
     write(output_unit, '(A)') &
+         '  --percentiles  print deterministic ASCII percentiles per command'
+    write(output_unit, '(A)') &
          '  --svg FILE     write a self-contained SVG chart to FILE'
     write(output_unit, '(A)') &
          '  --html FILE    write a self-contained HTML chart to FILE'
@@ -921,8 +941,8 @@ contains
     write(error_unit, '(A)') &
          'Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] ' // &
          '[--progression] [--moving-average-width N] [--no-moving-average] ' // &
-         '[--whisker] [--comparison] [--parametrized] [--svg FILE] ' // &
-         '[--html FILE] [--help] [--version] FILE...'
+         '[--whisker] [--comparison] [--parametrized] [--percentiles] ' // &
+         '[--svg FILE] [--html FILE] [--help] [--version] FILE...'
     flush(error_unit)
     flush(output_unit)
     call exit_with_code(2)
