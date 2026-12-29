@@ -7720,3 +7720,115 @@ partially migrated (2 of 4 occurrences); F10 remains open with the read-only
 `085d8caa00cf9a4faa45a38f7b1c9663931caaf3`), sha256
 `eec76c330937b31d03d017ee1734e6b39e6cb76dc7c57c142e7133c03db64fac`,
 `Decisions: None`, and `Open findings: None`; F20 is unchanged.
+
+
+## Phase 1 increment 2k record: run_workload for scoreboard moved to bench_common
+
+This increment ran on branch `phase-1-increment-2k-bench-helpers` from `main`
+at `2b91f47c2f1c1afec392d23f725acbb87d9d5efd`. Changed files:
+`bench/bench_common.py`, `bench/scoreboard-linux-x86_64.py`,
+`docs/FINDINGS.md`, `docs/measurement.md`, and `docs/hyperfine-parity-plan.md`.
+No product source, test, workflow, artifact, binary, `STATE.md`, `bench/*.json`,
+forbidden bench script, or R2 gate file changed. F19 progress is 37 of 38 helper
+names migrated with `run_workload` partially migrated (3 of 4 occurrences moved:
+baseline, shell-cpu-separation, scoreboard; 1 remaining occurrence in
+tool-overhead). `bench/bench_common.py` added `run_workload_scoreboard`;
+scoreboard's script-visible `run_workload` is a `functools.partial` binding
+`VALGRIND_TRACES_PER_TOOL`, `materialize_args`, `run_process`,
+`read_text_if_exists`, `run_perf_sample`, `run_gnu_time_sample`,
+`run_valgrind_trace`, `build_tool_block`, `fill_workload_deltas`,
+`workload_argv_template`, and `record_failure`, with `__doc__ = None`. No local
+`FunctionDef` or `ClassDef` named `run_workload` remains in scoreboard, `main`
+and `parse_args` stay local, and tool-overhead remains untouched with its local
+8-parameter `run_workload`. Scoreboard's call site is unchanged and still
+passes 12 positional arguments with the same provenance dict construction.
+`bench_common.py` added no imports; scoreboard pruned no imports; unused-import
+and unresolved-annotation scans find zero for `bench_common.py` and scoreboard;
+`bench_common.py` ends with a trailing newline; no stdlib symbol was re-exported
+through `bench_common.py`.
+
+Exact scoreboard shape preserved: `run_workload(workload: dict, tools:
+dict[str, Path], binaries: dict[str, dict], provenance: dict, perf_path: str |
+None, valgrind_path: str, tmpdir: Path, environment: dict[str, str], args:
+argparse.Namespace, deadline: float, failures: list[dict], abort_state: dict)
+-> dict` with `__doc__` None. The implementation keeps the warmup, sample, and
+valgrind trace loops, order alternation, path naming, failure record call shapes
+(the timeout form with no invocation and the invocation forms with the
+invocation dict), abort conditions and reason strings, `provenance[label]
+["provenance"]` and `provenance["checks"]` references, `build_tool_block` and
+`fill_workload_deltas` call order, `loadavg_before` and `loadavg_after`
+handling, and the literal return key order `id`, `description`, `args`,
+`args_template_string`, `export_suffix`, `argv_templates`,
+`samples_requested`, `warmup_invocations_requested`, `warmup_invocations`,
+`warmup_policy`, `valgrind_traces_per_tool`, `sample_order`, `order_policy`,
+`loadavg_before`, `loadavg_after`, `candidate`, `reference`, `aborted`, and
+`abort_reason`.
+
+Equivalence: old sources were extracted from `2b91f47c` with `git archive
+2b91f47c bench` into `/tmp/hf-old-2k/bench/` and compared with the branch
+modules. `python3 /tmp/check_2k.py` confirmed identical `inspect.signature` and
+`__doc__` None for the 12-parameter script-visible `run_workload`; the partial's
+bound callbacks and constant are identical to scoreboard's local objects in the
+recorded order; scoreboard has no top-level `run_workload` definition; the
+seven-script AST scan finds 0 top-level definitions of the 37 migrated names,
+1 top-level `run_workload` definition (tool-overhead), and only `main` and
+`parse_args` repeated across scripts; the old and new bodies match as ASTs after
+callback renaming (15 statements), covering literal keys and key order, return
+key order, provenance references, `record_failure` argument shapes, order and
+pair strings, path patterns, and abort conditions; the scoreboard call site AST
+matches with 12 positional arguments and the same provenance dict construction;
+`--help` stdout, stderr, and exit 0 are byte-identical to `2b91f47c` (3,536
+bytes stdout, 0 bytes stderr); and representative `parse_args` namespaces
+match. `python3 /tmp/dry_2k.py` compared old and new modules with spied or
+fixture-returning callbacks for `read_loadavg`, `time.monotonic`,
+`run_process`, `read_text_if_exists`, `materialize_args`, `run_perf_sample`,
+`run_gnu_time_sample`, `run_valgrind_trace`, `build_tool_block`,
+`fill_workload_deltas`, `workload_argv_template`, and `record_failure`; it
+produced byte-identical JSON results (35,274 compared bytes), failure lists,
+abort states, and callback call logs across 11 scenarios: zero samples,
+pre-aborted state, warmup success, warmup failure, sample success, external
+failure with stderr read, per-workload deadline timeout before sample, timeout
+before valgrind, perf parse failure, GNU-time failure, and valgrind parse
+failure. No real perf, GNU time, valgrind, or benchmark workload ran.
+
+Gates: `python3 -m py_compile bench/*.py` exited 0. `python3
+test/test_python_imports.py` exited 0 with `passed: python standard-library
+import gate (18 files, 202 imports: 195 stdlib, 7 local)`. `python3
+test/test_python_imports.py bench` exited 0 with `passed: python standard-library
+import gate (8 files, 124 imports: 117 stdlib, 7 local)`. `python3
+test/test_probe_definitions.py` exited 0 with `ok: automatic-unit report probes
+use stable sleep workloads`. `git diff --check` exited 0. `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 with 7 files, 126 links, 105 anchors; 27 help options, 30 documented options, 3 documented exceptions; 27 long options, 17 short options, 8 man sections, 3 completions; and 318 probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic).
+`make clean && make build && make test` exited 0 in 70.79 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact,
+including `passed: leak audit (11 cases)`, PTY style and progress rendering,
+install, plot, runtime dependency, R2, the 318-probe differential (`231 match,
+83 diverge, 4 unavailable, 0 nondeterministic`), and documentation verification.
+
+Artifact, binary, and ledger hashes are unchanged from `2b91f47c`: all 19
+`bench/*.json` files (`sha256sum bench/*.json | sha256sum`
+`8acfd8e6f9a3977ed1e41b0f0f037dc74f85ab8293c6c0bbeee4f2c3f11d7444`), including
+scoreboard `264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`,
+accuracy `b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`,
+differential `a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`,
+and performance profile
+`4ddd211375df70476cdf813aeccc1654420afd92ee9212c9baf5842ef64dabfd`;
+`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` 212,696 bytes sha256
+`755425cee2724066e4a464b3f620e2d75c28a0074ae4303c6e8f217b555a4e5b`; and
+`STATE.md` sha256
+`27cbad4801251132f57d73bae101f4c99fac17513b1df61e63329088e22e6d76`.
+`STATE.md` records the PR #64 through PR #74 rows (PR #74 merge
+`4bca3288ab29cbb229cbc7bc5b6f017427fb12b7`, reviewed
+`3b036fe05d6b79ad1d788073906f1a24aa862a48`), `Decisions: None`, and `Open
+findings: None`. No measurement workload reran. Expected CI change is about
+0 s; observed PR #74 post-merge `main` CI: merge CI success 160 s run / 151 s
+job; ledger CI success 148 s run / 140 s job. F19 remains open with 37 of 38
+helper names migrated and `run_workload` partially migrated (3 of 4
+occurrences); F10 remains open with the read-only `STATE.md` pointer updated to
+the PR #64 through PR #74 rows, merge
+`4bca3288ab29cbb229cbc7bc5b6f017427fb12b7` (reviewed
+`3b036fe05d6b79ad1d788073906f1a24aa862a48`), sha256
+`27cbad4801251132f57d73bae101f4c99fac17513b1df61e63329088e22e6d76`,
+`Decisions: None`, and `Open findings: None`; F20 is unchanged.

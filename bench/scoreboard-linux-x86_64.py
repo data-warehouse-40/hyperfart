@@ -66,6 +66,7 @@ from bench_common import (
     read_loadavg,
     record_failure_scoreboard as record_failure,
     run_command_with_environment as run_command,
+    run_workload_scoreboard,
     sha256_file,
     summarize_metrics_scoreboard as summarize_metrics,
     summarize_scoreboard as summarize,
@@ -1693,349 +1694,6 @@ def compare_valgrind_traces(traces: list[dict]) -> dict:
     }
 
 
-def run_workload(
-    workload: dict,
-    tools: dict[str, Path],
-    binaries: dict[str, dict],
-    provenance: dict,
-    perf_path: str | None,
-    valgrind_path: str,
-    tmpdir: Path,
-    environment: dict[str, str],
-    args: argparse.Namespace,
-    deadline: float,
-    failures: list[dict],
-    abort_state: dict,
-) -> dict:
-    load_before = read_loadavg()
-    workload_deadline = min(
-        deadline, time.monotonic() + args.workload_timeout_seconds
-    )
-    collected = {
-        label: {
-            "external": [],
-            "perf": [],
-            "gnu_time": [],
-            "valgrind": [],
-        }
-        for label in ("candidate", "reference")
-    }
-    warmup_records = []
-    suffix = workload.get("export_suffix", ".none")
-    for warmup_index in range(args.warmup_invocations):
-        if abort_state["abort"] or time.monotonic() > workload_deadline:
-            break
-        order = (
-            ["candidate", "reference"]
-            if warmup_index % 2 == 0
-            else ["reference", "candidate"]
-        )
-        for label in order:
-            if abort_state["abort"]:
-                break
-            warmup_export = (
-                tmpdir
-                / f"{workload['id']}-{label}-warmup{warmup_index}{suffix}"
-            )
-            warmup_stderr = (
-                tmpdir
-                / f"{workload['id']}-{label}-warmup{warmup_index}.stderr"
-            )
-            warmup_argv = [
-                str(tools[label]),
-                *materialize_args(workload, warmup_export),
-            ]
-            warmup_invocation = run_process(
-                warmup_argv,
-                args.timeout_seconds,
-                environment,
-                workload_deadline,
-                stderr_path=warmup_stderr,
-            )
-            warmup_records.append(
-                {
-                    "warmup_index": warmup_index,
-                    "tool": label,
-                    "argv_string": shlex.join(warmup_argv),
-                    "exit_code": warmup_invocation.get("exit_code"),
-                    "wall_seconds": warmup_invocation.get("wall_seconds"),
-                    "failure": warmup_invocation.get("failure"),
-                    "failure_detail": warmup_invocation.get(
-                        "failure_detail"
-                    ),
-                }
-            )
-            if warmup_invocation.get("failure"):
-                record_failure(
-                    failures,
-                    f"{workload['id']}.warmup",
-                    label,
-                    workload["id"],
-                    warmup_index,
-                    warmup_invocation.get("failure_detail")
-                    or "warmup invocation failed",
-                    warmup_invocation,
-                )
-                abort_state["abort"] = True
-                abort_state["reason"] = (
-                    warmup_invocation.get("failure_detail")
-                    or f"{workload['id']} warmup invocation failed"
-                )
-    sample_order = []
-    for sample_index in range(args.samples):
-        if abort_state["abort"] or time.monotonic() > workload_deadline:
-            if time.monotonic() > workload_deadline and not abort_state["abort"]:
-                detail = (
-                    f"workload {workload['id']} exceeded per-workload budget "
-                    f"{args.workload_timeout_seconds} seconds"
-                )
-                record_failure(
-                    failures,
-                    f"{workload['id']}.workload_timeout",
-                    None,
-                    workload["id"],
-                    sample_index,
-                    detail,
-                )
-                abort_state["abort"] = True
-                abort_state["reason"] = detail
-            break
-        order = (
-            ["candidate", "reference"]
-            if sample_index % 2 == 0
-            else ["reference", "candidate"]
-        )
-        sample_order.append(
-            {
-                "sample_index": sample_index,
-                "order": order,
-                "order_name": (
-                    "candidate_first"
-                    if order[0] == "candidate"
-                    else "reference_first"
-                ),
-            }
-        )
-        suffix = workload.get("export_suffix", ".none")
-        for label in order:
-            if abort_state["abort"]:
-                break
-            tool_path = tools[label]
-            ext_path = tmpdir / f"{workload['id']}-{label}-s{sample_index}-external{suffix}"
-            perf_path_out = (
-                tmpdir / f"{workload['id']}-{label}-s{sample_index}-perf{suffix}"
-            )
-            time_path_out = (
-                tmpdir / f"{workload['id']}-{label}-s{sample_index}-time{suffix}"
-            )
-            stderr_path = (
-                tmpdir / f"{workload['id']}-{label}-s{sample_index}-external.stderr"
-            )
-            external_argv = [
-                str(tool_path),
-                *materialize_args(workload, ext_path),
-            ]
-            external_invocation = run_process(
-                external_argv,
-                args.timeout_seconds,
-                environment,
-                workload_deadline,
-                stderr_path=stderr_path,
-            )
-            external_record = {
-                "sample_index": sample_index,
-                "tool": label,
-                "position_in_pair": order.index(label),
-                "pair_order": (
-                    "candidate_first"
-                    if order[0] == "candidate"
-                    else "reference_first"
-                ),
-                "export_path": (
-                    str(ext_path) if workload.get("export_suffix") else None
-                ),
-                **external_invocation,
-            }
-            if external_invocation.get("failure"):
-                external_record["stderr"] = read_text_if_exists(stderr_path)
-                record_failure(
-                    failures,
-                    f"{workload['id']}.external",
-                    label,
-                    workload["id"],
-                    sample_index,
-                    external_invocation.get("failure_detail")
-                    or "external invocation failed",
-                    external_invocation,
-                )
-                abort_state["abort"] = True
-                abort_state["reason"] = (
-                    external_invocation.get("failure_detail")
-                    or f"{workload['id']} external invocation failed"
-                )
-            collected[label]["external"].append(external_record)
-
-            perf_stderr_path = (
-                tmpdir / f"{workload['id']}-{label}-s{sample_index}-perf.stderr"
-            )
-            perf_record = run_perf_sample(
-                perf_path,
-                tool_path,
-                label,
-                workload,
-                perf_path_out,
-                perf_stderr_path,
-                environment,
-                args,
-                workload_deadline,
-                sample_index,
-                failures,
-            )
-            if perf_record.get("status") == "measured" and perf_record.get(
-                "parse_failure"
-            ):
-                abort_state["abort"] = True
-                abort_state["reason"] = (
-                    perf_record.get("parse_failure")
-                    or f"{workload['id']} perf parse failed"
-                )
-            collected[label]["perf"].append(perf_record)
-
-            time_report_path = (
-                tmpdir / f"{workload['id']}-{label}-s{sample_index}.time"
-            )
-            gnu_time_record = run_gnu_time_sample(
-                tool_path,
-                label,
-                workload,
-                time_report_path,
-                time_path_out,
-                environment,
-                args,
-                workload_deadline,
-                sample_index,
-                failures,
-            )
-            if gnu_time_record.get("failure") or gnu_time_record.get(
-                "parse_failure"
-            ):
-                abort_state["abort"] = True
-                abort_state["reason"] = (
-                    gnu_time_record.get("parse_failure")
-                    or gnu_time_record.get("failure_detail")
-                    or f"{workload['id']} gnu time failed"
-                )
-            collected[label]["gnu_time"].append(gnu_time_record)
-
-    for trace_index in range(VALGRIND_TRACES_PER_TOOL):
-        if abort_state["abort"] or time.monotonic() > workload_deadline:
-            if time.monotonic() > workload_deadline and not abort_state["abort"]:
-                detail = (
-                    f"workload {workload['id']} exceeded per-workload budget "
-                    f"{args.workload_timeout_seconds} seconds before valgrind"
-                )
-                record_failure(
-                    failures,
-                    f"{workload['id']}.workload_timeout",
-                    None,
-                    workload["id"],
-                    trace_index,
-                    detail,
-                )
-                abort_state["abort"] = True
-                abort_state["reason"] = detail
-            break
-        order = (
-            ["candidate", "reference"]
-            if trace_index % 2 == 0
-            else ["reference", "candidate"]
-        )
-        suffix = workload.get("export_suffix", ".none")
-        for label in order:
-            if abort_state["abort"]:
-                break
-            log_path = (
-                tmpdir / f"{workload['id']}-{label}-vg{trace_index}.log"
-            )
-            vg_stderr = (
-                tmpdir / f"{workload['id']}-{label}-vg{trace_index}.stderr"
-            )
-            vg_export = (
-                tmpdir / f"{workload['id']}-{label}-vg{trace_index}{suffix}"
-            )
-            trace_record = run_valgrind_trace(
-                valgrind_path,
-                tools[label],
-                label,
-                workload,
-                log_path,
-                vg_stderr,
-                vg_export,
-                environment,
-                args,
-                workload_deadline,
-                trace_index,
-                failures,
-            )
-            if trace_record.get("parse_failure"):
-                abort_state["abort"] = True
-                abort_state["reason"] = (
-                    trace_record.get("parse_failure")
-                    or f"{workload['id']} valgrind trace failed"
-                )
-            collected[label]["valgrind"].append(trace_record)
-
-    tool_blocks = {}
-    for label in ("candidate", "reference"):
-        tool_blocks[label] = build_tool_block(
-            label,
-            workload,
-            collected[label],
-            binaries[label],
-            provenance[label]["provenance"],
-            provenance["checks"],
-            load_before,
-            load_after=None,
-        )
-
-    fill_workload_deltas(tool_blocks["candidate"], tool_blocks["reference"])
-    load_after = read_loadavg()
-    for label in ("candidate", "reference"):
-        tool_blocks[label]["loadavg_after"] = load_after
-
-    return {
-        "id": workload["id"],
-        "description": workload["description"],
-        "args": workload["args"],
-        "args_template_string": shlex.join(workload["args"]),
-        "export_suffix": workload.get("export_suffix"),
-        "argv_templates": {
-            "candidate": workload_argv_template("candidate", workload),
-            "reference": workload_argv_template("reference", workload),
-        },
-        "samples_requested": args.samples,
-        "warmup_invocations_requested": args.warmup_invocations,
-        "warmup_invocations": warmup_records,
-        "warmup_policy": (
-            "Discarded external wait4 invocations before the sample loop: "
-            "candidate and reference each run the same workload argv once "
-            "before timed samples begin."
-        ),
-        "valgrind_traces_per_tool": VALGRIND_TRACES_PER_TOOL,
-        "sample_order": sample_order,
-        "order_policy": (
-            "Alternating by sample index and trace index: candidate-first on "
-            "even indexes and reference-first on odd indexes."
-        ),
-        "loadavg_before": load_before,
-        "loadavg_after": load_after,
-        "candidate": tool_blocks["candidate"],
-        "reference": tool_blocks["reference"],
-        "aborted": abort_state["abort"],
-        "abort_reason": abort_state["reason"],
-    }
-
-
 def build_tool_block(
     label: str,
     workload: dict,
@@ -2913,6 +2571,23 @@ def fill_workload_deltas(candidate: dict, reference: dict) -> None:
                 "unavailable_reason": "parent perf counters unavailable for at least one tool",
             },
         )
+
+
+run_workload = partial(
+    run_workload_scoreboard,
+    VALGRIND_TRACES_PER_TOOL,
+    materialize_args,
+    run_process,
+    read_text_if_exists,
+    run_perf_sample,
+    run_gnu_time_sample,
+    run_valgrind_trace,
+    build_tool_block,
+    fill_workload_deltas,
+    workload_argv_template,
+    record_failure,
+)
+run_workload.__doc__ = None
 
 
 def instrument_limits_section(
