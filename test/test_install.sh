@@ -21,6 +21,7 @@ trap 'rm -rf "$work"' EXIT HUP INT TERM
 stage="$work/stage"
 prefix=/usr
 installed_bin="$stage$prefix/bin/hyperfart"
+installed_plot="$stage$prefix/bin/hyperfart-plot"
 installed_man="$stage$prefix/share/man/man1/hyperfart.1"
 installed_bash="$stage$prefix/share/bash-completion/completions/hyperfart"
 installed_zsh="$stage$prefix/share/zsh/site-functions/_hyperfart"
@@ -60,6 +61,7 @@ if [ "$install_ok" -eq 1 ]; then
     }
 
     check_file "binary" "$installed_bin" 755
+    check_file "plot binary" "$installed_plot" 755
     check_file "man page" "$installed_man" 644
     check_file "bash completion" "$installed_bash" 644
     check_file "zsh completion" "$installed_zsh" 644
@@ -77,6 +79,7 @@ if [ "$install_ok" -eq 1 ]; then
     }
 
     compare_file "binary" "$root/bin/hyperfart" "$installed_bin"
+    compare_file "plot binary" "$root/bin/hyperfart-plot" "$installed_plot"
     compare_file "man page" "$root/doc/hyperfart.1" "$installed_man"
     compare_file "bash completion" "$root/doc/completions/hyperfart.bash" "$installed_bash"
     compare_file "zsh completion" "$root/doc/completions/hyperfart.zsh" "$installed_zsh"
@@ -101,8 +104,28 @@ if [ "$install_ok" -eq 1 ]; then
         fail "installed binary is not executable"
     fi
 
+    if [ -x "$installed_plot" ]; then
+        plot_version_out=$("$installed_plot" --version 2>"$work/plot-version.err")
+        plot_version_rc=$?
+        if [ "$plot_version_rc" -eq 0 ] && [ "$plot_version_out" = "hyperfart-plot 0.1.0" ]; then
+            pass "installed plot binary --version reports hyperfart-plot 0.1.0"
+        else
+            fail "installed plot binary --version exited $plot_version_rc with [$plot_version_out]"
+        fi
+        "$installed_plot" --help >"$work/plot-help.out" 2>"$work/plot-help.err"
+        plot_help_rc=$?
+        if [ "$plot_help_rc" -eq 0 ] && grep -Fq 'Usage: hyperfart-plot' "$work/plot-help.out"; then
+            pass "installed plot binary --help exits 0 and prints usage"
+        else
+            fail "installed plot binary --help exited $plot_help_rc or omitted usage"
+        fi
+    else
+        fail "installed plot binary is not executable"
+    fi
+
     if run_install; then
-        if cmp -s "$root/bin/hyperfart" "$installed_bin"; then
+        if cmp -s "$root/bin/hyperfart" "$installed_bin" && \
+           cmp -s "$root/bin/hyperfart-plot" "$installed_plot"; then
             pass "repeat install is idempotent"
         else
             fail "repeat install changed installed binary"

@@ -4,6 +4,10 @@ TEST_FFLAGS = $(FFLAGS) -fcheck=all
 
 BUILD_DIR = build
 TEST_BUILD_DIR = build-test
+PLOT_BUILD_DIR = $(BUILD_DIR)/plot
+PLOT_MOD_DIR = $(PLOT_BUILD_DIR)/mod
+TEST_PLOT_BUILD_DIR = $(TEST_BUILD_DIR)/plot
+TEST_PLOT_MOD_DIR = $(TEST_PLOT_BUILD_DIR)/mod
 BIN_DIR = bin
 MOD_DIR = $(BUILD_DIR)/mod
 TEST_MOD_DIR = $(TEST_BUILD_DIR)/mod
@@ -44,14 +48,15 @@ TEST_BINS = $(BIN_DIR)/test_statistics $(BIN_DIR)/test_tokenizer \
             $(BIN_DIR)/test_shell_syntax \
             $(BIN_DIR)/test_metrics $(BIN_DIR)/test_cli $(BIN_DIR)/test_posix \
             $(BIN_DIR)/test_export $(BIN_DIR)/test_spawn_actions \
-            $(BIN_DIR)/test_progress
+            $(BIN_DIR)/test_progress $(BIN_DIR)/test_plot
 
 .PHONY: build test clean install
 
-build: $(BIN_DIR)/hyperfart
+build: $(BIN_DIR)/hyperfart $(BIN_DIR)/hyperfart-plot
 
 test: build $(TEST_BINS)
 	./$(BIN_DIR)/test_statistics
+	./$(BIN_DIR)/test_plot
 	./$(BIN_DIR)/test_tokenizer
 	./$(BIN_DIR)/test_parameters
 	./$(BIN_DIR)/test_environment
@@ -72,6 +77,7 @@ test: build $(TEST_BINS)
 	python3 test/test_iteration.py ./$(BIN_DIR)/hyperfart
 	python3 test/test_streams.py ./$(BIN_DIR)/hyperfart
 	python3 test/test_export_roundtrip.py ./$(BIN_DIR)/hyperfart
+	python3 test/test_hyperfart_plot.py ./$(BIN_DIR)/hyperfart-plot
 	python3 test/verify_documentation.py ./$(BIN_DIR)/hyperfart
 	python3 test/test_probe_definitions.py
 
@@ -82,6 +88,7 @@ install: build
 		"$(DESTDIR)$(PREFIX)/share/zsh/site-functions" \
 		"$(DESTDIR)$(PREFIX)/share/fish/vendor_completions.d"
 	install -m 0755 "$(BIN_DIR)/hyperfart" "$(DESTDIR)$(PREFIX)/bin/hyperfart"
+	install -m 0755 "$(BIN_DIR)/hyperfart-plot" "$(DESTDIR)$(PREFIX)/bin/hyperfart-plot"
 	install -m 0644 doc/hyperfart.1 "$(DESTDIR)$(PREFIX)/share/man/man1/hyperfart.1"
 	install -m 0644 doc/completions/hyperfart.bash "$(DESTDIR)$(PREFIX)/share/bash-completion/completions/hyperfart"
 	install -m 0644 doc/completions/hyperfart.zsh "$(DESTDIR)$(PREFIX)/share/zsh/site-functions/_hyperfart"
@@ -157,6 +164,22 @@ $(BUILD_DIR)/main.o: src/main.f90 $(BUILD_DIR)/$(OS_OBJECT) $(LIB_OBJS)
 $(BIN_DIR)/hyperfart: $(APP_OBJS)
 	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
 	$(FC) $(FFLAGS) $(APP_OBJS) $(PLATFORM_LDFLAGS) $(PRODUCTION_LDFLAGS) -o $@
+
+$(PLOT_BUILD_DIR)/plot_json.o: src/plot_json.f90
+	@mkdir -p $(PLOT_BUILD_DIR) $(PLOT_MOD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) -J $(PLOT_MOD_DIR) -I $(MOD_DIR) -I $(PLOT_MOD_DIR) -c $< -o $@
+
+$(PLOT_BUILD_DIR)/plot_stats.o: src/plot_stats.f90 $(BUILD_DIR)/statistics.o $(BUILD_DIR)/outliers.o
+	@mkdir -p $(PLOT_BUILD_DIR) $(PLOT_MOD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) -J $(PLOT_MOD_DIR) -I $(MOD_DIR) -I $(PLOT_MOD_DIR) -c $< -o $@
+
+$(PLOT_BUILD_DIR)/hyperfart_plot.o: src/hyperfart_plot.f90 $(PLOT_BUILD_DIR)/plot_json.o $(PLOT_BUILD_DIR)/plot_stats.o
+	@mkdir -p $(PLOT_BUILD_DIR) $(PLOT_MOD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) -J $(PLOT_MOD_DIR) -I $(MOD_DIR) -I $(PLOT_MOD_DIR) -c $< -o $@
+
+$(BIN_DIR)/hyperfart-plot: $(PLOT_BUILD_DIR)/plot_json.o $(PLOT_BUILD_DIR)/plot_stats.o $(PLOT_BUILD_DIR)/hyperfart_plot.o $(BUILD_DIR)/statistics.o $(BUILD_DIR)/outliers.o
+	@mkdir -p $(PLOT_BUILD_DIR) $(PLOT_MOD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) $(PLOT_BUILD_DIR)/plot_json.o $(PLOT_BUILD_DIR)/plot_stats.o $(PLOT_BUILD_DIR)/hyperfart_plot.o $(BUILD_DIR)/statistics.o $(BUILD_DIR)/outliers.o $(PLATFORM_LDFLAGS) $(PRODUCTION_LDFLAGS) -o $@
 
 $(TEST_BUILD_DIR)/statistics.o: src/statistics.f90
 	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
@@ -261,3 +284,15 @@ $(BIN_DIR)/test_progress: test/test_progress.f90 $(TEST_BUILD_DIR)/progress.o $(
 $(BIN_DIR)/test_export: test/test_export.f90 $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/parameters.o $(TEST_BUILD_DIR)/export.o $(TEST_BUILD_DIR)/report.o $(TEST_BUILD_DIR)/metrics.o $(TEST_BUILD_DIR)/string_builder.o $(TEST_BUILD_DIR)/posix.o $(TEST_BUILD_DIR)/$(OS_OBJECT) $(TEST_BUILD_DIR)/spawn_actions.o
 	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
 	$(FC) $(TEST_FFLAGS) -J $(TEST_MOD_DIR) -I $(TEST_MOD_DIR) $< $(TEST_BUILD_DIR)/tokenizer.o $(TEST_BUILD_DIR)/parameters.o $(TEST_BUILD_DIR)/export.o $(TEST_BUILD_DIR)/report.o $(TEST_BUILD_DIR)/metrics.o $(TEST_BUILD_DIR)/string_builder.o $(TEST_BUILD_DIR)/posix.o $(TEST_BUILD_DIR)/$(OS_OBJECT) $(TEST_BUILD_DIR)/spawn_actions.o $(PLATFORM_LDFLAGS) -o $@
+
+$(TEST_PLOT_BUILD_DIR)/plot_json.o: src/plot_json.f90
+	@mkdir -p $(TEST_PLOT_BUILD_DIR) $(TEST_PLOT_MOD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_PLOT_MOD_DIR) -I $(TEST_MOD_DIR) -I $(TEST_PLOT_MOD_DIR) -c $< -o $@
+
+$(TEST_PLOT_BUILD_DIR)/plot_stats.o: src/plot_stats.f90 $(TEST_BUILD_DIR)/statistics.o $(TEST_BUILD_DIR)/outliers.o
+	@mkdir -p $(TEST_PLOT_BUILD_DIR) $(TEST_PLOT_MOD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_PLOT_MOD_DIR) -I $(TEST_MOD_DIR) -I $(TEST_PLOT_MOD_DIR) -c $< -o $@
+
+$(BIN_DIR)/test_plot: test/test_plot.f90 $(TEST_PLOT_BUILD_DIR)/plot_json.o $(TEST_PLOT_BUILD_DIR)/plot_stats.o $(TEST_BUILD_DIR)/statistics.o $(TEST_BUILD_DIR)/outliers.o
+	@mkdir -p $(TEST_PLOT_BUILD_DIR) $(TEST_PLOT_MOD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
+	$(FC) $(TEST_FFLAGS) -J $(TEST_PLOT_MOD_DIR) -I $(TEST_MOD_DIR) -I $(TEST_PLOT_MOD_DIR) $< $(TEST_PLOT_BUILD_DIR)/plot_json.o $(TEST_PLOT_BUILD_DIR)/plot_stats.o $(TEST_BUILD_DIR)/statistics.o $(TEST_BUILD_DIR)/outliers.o -o $@

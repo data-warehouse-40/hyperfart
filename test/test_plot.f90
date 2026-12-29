@@ -1,0 +1,575 @@
+program test_plot
+  use, intrinsic :: iso_fortran_env, only: real64, output_unit, error_unit
+  use plot_json_mod, only: plot_document_t, parse_export_json, &
+                           read_text_file, json_max_depth
+  use plot_stats_mod, only: summary_stats_t, welch_result_t, compute_summary, &
+                            welch_t_test, student_t_two_sided_p, &
+                            regularized_incomplete_beta, cohens_d_effect
+  implicit none
+
+  integer :: failures
+
+  failures = 0
+
+  call test_json_hyperfine()
+  call test_json_hyperfart()
+  call test_json_rejections()
+  call test_statistics()
+  call test_welch()
+
+  if (failures > 0) then
+     write(error_unit, '(A,I0,A)') 'FAILED: ', failures, &
+          ' plot assertion(s)'
+     stop 1
+  end if
+  write(output_unit, '(A)') 'passed: plot json, statistics, and welch tests'
+
+contains
+
+  subroutine test_json_hyperfine()
+    type(plot_document_t) :: doc
+    character(len=:), allocatable :: text, errmsg
+    logical :: ok
+
+    text = hyperfine_fixture()
+    call parse_export_json(text, '', doc, ok, errmsg)
+    call check_true(ok, 'hyperfine fixture parses')
+    if (.not. ok) then
+       write(error_unit, '(A,A)') 'hyperfine diagnostic: ', errmsg
+       return
+    end if
+    call check_int(doc%schema_version, 2, 'hyperfine schema version 2')
+    call check_text(doc%version_key, 'hyperfine_version', &
+                    'hyperfine metadata version key')
+    call check_text(doc%version_value, '2.0.0', 'hyperfine metadata version value')
+    call check_text(doc%primary_metric, 'time_wall_clock', &
+                    'hyperfine primary metric')
+    call check_text(doc%metric, 'time_wall_clock', &
+                    'hyperfine default selected metric')
+    call check_int(size(doc%results), 2, 'hyperfine result count')
+    call check_text(doc%results(1)%command, 'a "quoted" \ command', &
+                    'hyperfine escaped command')
+    call check_close(doc%results(1)%values(1), 1.5e-3_real64, 1.0e-15_real64, &
+                     'hyperfine exponent lowercase value')
+    call check_close(doc%results(1)%values(2), 2.5e-3_real64, 1.0e-15_real64, &
+                     'hyperfine exponent uppercase value')
+    call check_text(doc%results(2)%command, &
+         'line1' // achar(10) // 'line2' // achar(9) // '\' // '/' // &
+         'caf' // char(195) // char(169), &
+         'hyperfine escape sequence command')
+    call check_close(doc%results(2)%values(1), -100.0_real64, 1.0e-12_real64, &
+                     'hyperfine negative exponent value')
+    call check_close(doc%results(2)%values(2), 0.0_real64, 1.0e-12_real64, &
+                     'hyperfine zero value')
+  end subroutine test_json_hyperfine
+
+  subroutine test_json_hyperfart()
+    type(plot_document_t) :: doc, time_doc
+    character(len=:), allocatable :: text, errmsg
+    logical :: ok
+
+    text = hyperfart_fixture()
+    call parse_export_json(text, '', doc, ok, errmsg)
+    call check_true(ok, 'hyperfart fixture parses')
+    if (.not. ok) then
+       write(error_unit, '(A,A)') 'hyperfart diagnostic: ', errmsg
+       return
+    end if
+    call check_text(doc%version_key, 'hyperfart_version', &
+                    'hyperfart metadata version key')
+    call check_text(doc%version_value, '0.1.0', 'hyperfart metadata version value')
+    call check_text(doc%primary_metric, 'memory_peak_resident', &
+                    'hyperfart primary metric')
+    call check_text(doc%metric, 'memory_peak_resident', &
+                    'hyperfart default selected metric')
+    call check_int(size(doc%results), 2, 'hyperfart result count')
+    call check_text(doc%results(1)%command, &
+         'emoji ' // char(240) // char(159) // char(152) // char(128) // ' A', &
+         'hyperfart surrogate pair and unicode escape command')
+    call check_close(doc%results(1)%values(1), 1024.0_real64, 1.0e-12_real64, &
+                     'hyperfart default metric first value')
+    call check_close(doc%results(1)%values(2), 4096.0_real64, 1.0e-12_real64, &
+                     'hyperfart default metric second value')
+    call check_close(doc%results(2)%values(1), 2048.0_real64, 1.0e-12_real64, &
+                     'hyperfart default metric third value')
+    call check_close(doc%results(2)%values(2), 3072.0_real64, 1.0e-12_real64, &
+                     'hyperfart default metric fourth value')
+
+    call parse_export_json(text, 'time_wall_clock', time_doc, ok, errmsg)
+    call check_true(ok, 'hyperfart explicit metric parses')
+    if (ok) then
+       call check_text(time_doc%metric, 'time_wall_clock', &
+                       'hyperfart explicit selected metric')
+       call check_close(time_doc%results(1)%values(1), 0.1_real64, 1.0e-12_real64, &
+                        'hyperfart explicit metric value 1')
+       call check_close(time_doc%results(1)%values(2), 0.3_real64, 1.0e-12_real64, &
+                        'hyperfart explicit metric value 2')
+    end if
+  end subroutine test_json_hyperfart
+
+  subroutine test_json_rejections()
+    character(len=:), allocatable :: text, errmsg
+    type(plot_document_t) :: doc
+    logical :: ok
+    character(len=:), allocatable :: nest
+
+    call expect_failure('', '', 'unexpected end', 'empty document')
+    call expect_failure('{', '', 'unexpected end', 'truncated object')
+    call expect_failure('[]', '', 'top-level JSON value must be an object', &
+                        'array root')
+    call expect_failure('{"schema_version": 2,}', '', &
+                        'expected string member name', 'object trailing comma')
+    call expect_failure('{"schema_version": [2,]}', '', 'trailing comma', &
+                        'array trailing comma')
+    call expect_failure('{"a": "unterminated}', '', 'unterminated string', &
+                        'unterminated string')
+    call expect_failure('{"a": "bad \q"}', '', 'invalid escape', &
+                        'invalid escape sequence')
+    call expect_failure('{"a": 01}', '', 'leading zero', 'leading zero number')
+    call expect_failure('{"a": 1.}', '', 'invalid number fraction', &
+                        'empty fraction')
+    call expect_failure('{"a": +1}', '', 'unexpected character', &
+                        'leading plus sign')
+    call expect_failure('{"a": 1e999}', '', 'number', 'overflowing number')
+    call expect_failure('{"a": truex}', '', "expected ',' or '}'", &
+                        'literal trailing character')
+    call expect_failure('{"a": 1} trailing', '', 'trailing data', &
+                        'trailing data')
+    call expect_failure('{"a": "\uD800"}', '', 'surrogate', &
+                        'unpaired high surrogate')
+    call expect_failure('{"a": "\uDC00"}', '', 'surrogate', &
+                        'unpaired low surrogate')
+
+    call expect_failure(minimal_export('1'), '', 'unsupported schema_version', &
+                        'schema version 1')
+    call expect_failure(minimal_export('3'), '', 'unsupported schema_version', &
+                        'schema version 3')
+    call expect_failure(minimal_export('"2"'), '', &
+                        "field 'schema_version' must be a number", &
+                        'non-numeric schema version')
+    call expect_failure( &
+         '{"metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", "results": []}', '', &
+         "missing required field 'schema_version'", 'missing schema version')
+    call expect_failure( &
+         '{"schema_version": 2, "primary_metric": "time_wall_clock", ' // &
+         '"results": []}', '', "missing required field 'metadata'", &
+         'missing metadata')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": [], "primary_metric": "time_wall_clock", ' // &
+         '"results": []}', '', "field 'metadata' must be an object", &
+         'non-object metadata')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {}, "primary_metric": "time_wall_clock", ' // &
+         '"results": []}', '', 'missing required metadata field', &
+         'missing metadata version')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {"hyperfine_version": 2}, ' // &
+         '"primary_metric": "time_wall_clock", "results": []}', '', &
+         'must be a string', 'non-string metadata version')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {"hyperfine_version": ""}, ' // &
+         '"primary_metric": "time_wall_clock", "results": []}', '', &
+         'must not be empty', 'empty metadata version')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"results": []}', '', "missing required field 'primary_metric'", &
+         'missing primary metric')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": 7, "results": []}', '', &
+         "field 'primary_metric' must be a string", 'non-string primary metric')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock"}', '', &
+         "missing required field 'results'", 'missing results')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", "results": {}}', '', &
+         "field 'results' must be an array", 'non-array results')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", "results": []}', '', &
+         'must contain at least one result', 'empty results')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", "results": [1]}', '', &
+         'result 1 must be an object', 'non-object result')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", "results": [{"measurements": []}]}', &
+         '', "missing required field 'command'", 'missing command')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", "results": [{"command": 1, ' // &
+         '"measurements": []}]}', '', "field 'command' must be a string", &
+         'non-string command')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", "results": [{"command": "a"}]}', &
+         '', "missing required field 'measurements'", 'missing measurements')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", "results": [{"command": "a", ' // &
+         '"measurements": {}}]}', '', &
+         "field 'measurements' must be an array", 'non-array measurements')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", "results": [{"command": "a", ' // &
+         '"measurements": []}]}', '', 'has no measurements', &
+         'empty measurements')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", "results": [{"command": "a", ' // &
+         '"measurements": [1]}]}', '', 'measurement 1 must be an object', &
+         'non-object measurement')
+    call expect_failure(minimal_export('2'), 'missing_metric', &
+                        "missing metric 'missing_metric'", 'missing metric')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", "results": [{"command": "a", ' // &
+         '"measurements": [{"time_wall_clock": 1.0}]}]}', '', &
+         'must be an object', 'non-object metric')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", "results": [{"command": "a", ' // &
+         '"measurements": [{"time_wall_clock": {"unit": "second"}}]}]}', '', &
+         "missing field 'value'", 'metric missing value')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", "results": [{"command": "a", ' // &
+         '"measurements": [{"time_wall_clock": {"value": "fast"}}]}]}', '', &
+         'non-numeric value', 'non-numeric metric string value')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", "results": [{"command": "a", ' // &
+         '"measurements": [{"time_wall_clock": {"value": null}}]}]}', '', &
+         'non-numeric value', 'non-numeric metric null value')
+
+    nest = repeat('[', 70) // repeat(']', 70)
+    text = minimal_export_with_extra(nest)
+    call expect_failure(text, '', 'maximum nesting depth exceeded', &
+                        'excessive nesting depth')
+    nest = repeat('[', 60) // repeat(']', 60)
+    text = minimal_export_with_extra(nest)
+    call parse_export_json(text, '', doc, ok, errmsg)
+    call check_true(ok, 'nesting depth 61 containers accepted')
+    call check_true(json_max_depth == 64, 'documented nesting bound is 64')
+
+    text = minimal_export_with_extra('true')
+    call parse_export_json(text, '', doc, ok, errmsg)
+    call check_true(ok, 'boolean unknown field accepted')
+    call check_true(.not. read_missing_file(), 'missing file read fails')
+  end subroutine test_json_rejections
+
+  logical function read_missing_file()
+    character(len=:), allocatable :: text, errmsg
+    logical :: ok
+
+    call read_text_file('/nonexistent/hyperfart-plot-test-missing.json', &
+                        text, ok, errmsg)
+    read_missing_file = ok
+  end function read_missing_file
+
+  subroutine expect_failure(text, metric, expected, label)
+    character(len=*), intent(in) :: text, metric, expected, label
+    type(plot_document_t) :: doc
+    character(len=:), allocatable :: errmsg
+    logical :: ok
+
+    call parse_export_json(text, metric, doc, ok, errmsg)
+    call check_true(.not. ok, label // ' rejected')
+    call check_true(len(errmsg) > 0, label // ' has diagnostic')
+    if (len(expected) > 0 .and. len(errmsg) > 0) then
+       call check_true(index(errmsg, expected) > 0, &
+                       label // ' diagnostic mentions ' // expected)
+    end if
+  end subroutine expect_failure
+
+  subroutine test_statistics()
+    type(summary_stats_t) :: stats
+    real(real64), allocatable :: values(:)
+    real(real64) :: expected_half, d_value
+    logical :: valid
+
+    allocate(values(3))
+    values = [0.09_real64, 0.10_real64, 0.14_real64]
+    call compute_summary(values, stats)
+    call check_int(stats%count, 3, 'summary count 3')
+    call check_close(stats%mean, 0.11_real64, 1.0e-12_real64, 'summary mean')
+    call check_close(stats%median, 0.10_real64, 1.0e-12_real64, 'summary median')
+    call check_close(stats%stddev, 0.026457513110645905_real64, 1.0e-12_real64, &
+                     'summary sample stddev')
+    call check_close(stats%minimum, 0.09_real64, 1.0e-12_real64, 'summary min')
+    call check_close(stats%maximum, 0.14_real64, 1.0e-12_real64, 'summary max')
+    call check_true(stats%ci_valid, 'summary CI valid')
+    expected_half = 4.3027_real64 * 0.026457513110645905_real64 / sqrt(3.0_real64)
+    call check_close(stats%ci_lower, 0.11_real64 - expected_half, 1.0e-9_real64, &
+                     'summary CI lower')
+    call check_close(stats%ci_upper, 0.11_real64 + expected_half, 1.0e-9_real64, &
+                     'summary CI upper')
+    call check_int(stats%outliers, 0, 'summary outliers zero')
+    deallocate(values)
+
+    allocate(values(4))
+    values = [4.0_real64, 0.0_real64, 0.2_real64, -0.2_real64]
+    call compute_summary(values, stats)
+    call check_int(stats%outliers, 1, 'summary outlier fixture count 1')
+    deallocate(values)
+
+    allocate(values(1))
+    values = [0.7_real64]
+    call compute_summary(values, stats)
+    call check_int(stats%count, 1, 'summary single count')
+    call check_close(stats%stddev, 0.0_real64, 1.0e-12_real64, &
+                     'summary single stddev zero')
+    call check_true(.not. stats%ci_valid, 'summary single CI unavailable')
+    deallocate(values)
+
+    call cohens_d_effect([2.0_real64, 3.0_real64, 4.0_real64], &
+                         [0.09_real64, 0.10_real64, 0.14_real64], d_value, valid)
+    call check_true(valid, "Cohen's d fixture valid")
+    call check_close(d_value, 2.89_real64 / sqrt(0.50035_real64), &
+                     1.0e-9_real64, "Cohen's d fixture")
+    call cohens_d_effect([1.0_real64], [2.0_real64, 3.0_real64], d_value, valid)
+    call check_true(.not. valid, "Cohen's d n<2 unavailable")
+    call cohens_d_effect([1.0_real64, 1.0_real64], [2.0_real64, 2.0_real64], &
+                         d_value, valid)
+    call check_true(.not. valid, "Cohen's d zero pooled variance unavailable")
+    call check_close(regularized_incomplete_beta(0.5_real64, 1.0_real64, 1.0_real64), &
+                     0.5_real64, 1.0e-14_real64, 'regularized incomplete beta 0.5')
+  end subroutine test_statistics
+
+  subroutine test_welch()
+    type(welch_result_t) :: result
+    real(real64) :: p, expected_p, pi
+    logical :: valid
+    real(real64), parameter :: t_ref(5) = [2.0_real64, 2.5_real64, 2.086_real64, &
+                                           3.0_real64, 1.0_real64]
+    real(real64), parameter :: df_ref(5) = [4.0_real64, 7.0_real64, 20.0_real64, &
+                                            30.0_real64, 10.0_real64]
+    real(real64), parameter :: p_ref(5) = [0.11611652351681558_real64, &
+                                           0.04099221858575289_real64, &
+                                           0.049996354457440204_real64, &
+                                           0.005389964065651945_real64, &
+                                           0.34089313230206_real64]
+    real(real64) :: p_pos, p_neg, p_ten, p_fifty, p_huge
+    logical :: valid_neg
+    integer :: i
+
+    call welch_t_test([1.0_real64, 1.0_real64], [2.0_real64, 4.0_real64], result)
+    call check_true(result%valid, 'Welch df=1 fixture valid')
+    call check_close(result%t, -2.0_real64, 1.0e-12_real64, 'Welch df=1 t')
+    call check_close(result%df, 1.0_real64, 1.0e-12_real64, 'Welch df=1 df')
+    pi = acos(-1.0_real64)
+    expected_p = (2.0_real64 / pi) * atan(0.5_real64)
+    call check_rel(result%p, expected_p, 1.0e-9_real64, &
+                   'Welch df=1 analytic p relative')
+
+    call welch_t_test([0.0_real64, 2.0_real64], [3.0_real64, 5.0_real64], result)
+    call check_true(result%valid, 'Welch df=2 fixture valid')
+    call check_close(result%t, -3.0_real64 / sqrt(2.0_real64), 1.0e-12_real64, &
+                     'Welch df=2 t')
+    call check_close(result%df, 2.0_real64, 1.0e-12_real64, 'Welch df=2 df')
+    expected_p = 1.0_real64 - 3.0_real64 / sqrt(13.0_real64)
+    call check_rel(result%p, expected_p, 1.0e-9_real64, &
+                   'Welch df=2 analytic p relative')
+
+    call welch_t_test([1.0_real64], [2.0_real64, 3.0_real64], result)
+    call check_true(.not. result%valid, 'Welch n<2 sample unavailable')
+    call welch_t_test([1.0_real64, 2.0_real64], [3.0_real64], result)
+    call check_true(.not. result%valid, 'Welch n<2 reference unavailable')
+    call welch_t_test([1.0_real64, 1.0_real64], [2.0_real64, 2.0_real64], result)
+    call check_true(.not. result%valid, 'Welch zero denominator unavailable')
+
+    do i = 1, size(t_ref)
+       call student_t_two_sided_p(t_ref(i), df_ref(i), valid, p)
+       call check_true(valid, 'Welch reference p valid')
+       call check_abs(p, p_ref(i), 1.0e-4_real64, 'Welch reference p absolute')
+    end do
+
+    call student_t_two_sided_p(2.5_real64, 7.0_real64, valid, p_pos)
+    call student_t_two_sided_p(-2.5_real64, 7.0_real64, valid_neg, p_neg)
+    call check_true(valid .and. valid_neg, 'Welch symmetry p valid')
+    call check_abs(p_pos, p_neg, 1.0e-14_real64, 'Welch symmetry p(t)=p(-t)')
+    call student_t_two_sided_p(0.0_real64, 7.0_real64, valid, p)
+    call check_true(valid, 'Welch p(0) valid')
+    call check_close(p, 1.0_real64, 1.0e-14_real64, 'Welch p(0)=1')
+    call student_t_two_sided_p(10.0_real64, 10.0_real64, valid, p_ten)
+    call student_t_two_sided_p(50.0_real64, 10.0_real64, valid, p_fifty)
+    call check_true(valid, 'Welch large t valid')
+    call check_true(p_fifty < p_ten, 'Welch p decreases with large t')
+    call check_true(p_fifty > 0.0_real64 .and. p_fifty < 1.0e-12_real64, &
+                    'Welch t=50 p small and positive')
+    call student_t_two_sided_p(-1.0e6_real64, 10.0_real64, valid, p_huge)
+    call check_true(valid, 'Welch huge t valid')
+    call check_true(p_huge >= 0.0_real64 .and. p_huge <= 1.0e-12_real64, &
+                    'Welch huge t p in [0, 1e-12]')
+    call student_t_two_sided_p(1.0_real64, 0.0_real64, valid, p)
+    call check_true(.not. valid, 'Welch non-positive df unavailable')
+  end subroutine test_welch
+
+  function hyperfine_fixture() result(text)
+    character(len=:), allocatable :: text
+    character(len=1), parameter :: nl = achar(10)
+
+    text = '{' // nl // &
+         '  "schema_version": 2,' // nl // &
+         '  "metadata": {' // nl // &
+         '    "hyperfine_version": "2.0.0",' // nl // &
+         '    "start_time": "2026-01-01T00:00:00Z",' // nl // &
+         '    "platform": {"os": "Linux", "architecture": "x86_64", ' // &
+         '"flags": [true, false, null], "nested": {"ok": true}}' // nl // &
+         '  },' // nl // &
+         '  "primary_metric": "time_wall_clock",' // nl // &
+         '  "results": [' // nl // &
+         '    {' // nl // &
+         '      "command": "a \"quoted\" \\ command",' // nl // &
+         '      "name": "escaped",' // nl // &
+         '      "measurements": [' // nl // &
+         '        {"time_wall_clock": {"value": 1.5e-3, "unit": "second"}, ' // &
+         '"memory_peak_resident": {"value": 1024.0, "unit": "byte"}, ' // &
+         '"cpu_cycles": {"value": 123}, "exit_code": 0},' // nl // &
+         '        {"time_wall_clock": {"value": 2.5E-3, "unit": "second"}, ' // &
+         '"memory_peak_resident": {"value": 2048.0, "unit": "byte"}, ' // &
+         '"cpu_cycles": {"value": 456}, "exit_code": 0}' // nl // &
+         '      ],' // nl // &
+         '      "summary": {"time_wall_clock": {"unit": "second", "count": 2, ' // &
+         '"mean": 0.002, "stddev": 0.0007071067811865476, "median": 0.002, ' // &
+         '"min": 0.0015, "max": 0.0025}}' // nl // &
+         '    },' // nl // &
+         '    {' // nl // &
+         '      "command": "line1\nline2\t\\\/caf\u00e9",' // nl // &
+         '      "measurements": [' // nl // &
+         '        {"time_wall_clock": {"value": -1.0e+2, "unit": "second"}, ' // &
+         '"exit_code": 1},' // nl // &
+         '        {"time_wall_clock": {"value": 0.0, "unit": "second"}, ' // &
+         '"exit_code": 1}' // nl // &
+         '      ],' // nl // &
+         '      "summary": {}' // nl // &
+         '    }' // nl // &
+         '  ]' // nl // &
+         '}'
+  end function hyperfine_fixture
+
+  function hyperfart_fixture() result(text)
+    character(len=:), allocatable :: text
+    character(len=1), parameter :: nl = achar(10)
+
+    text = '{' // nl // &
+         '  "schema_version": 2,' // nl // &
+         '  "metadata": {"hyperfart_version": "0.1.0", ' // &
+         '"platform": {"os": "Linux", "architecture": "x86_64"}},' // nl // &
+         '  "primary_metric": "memory_peak_resident",' // nl // &
+         '  "results": [' // nl // &
+         '    {"command": "emoji \uD83D\uDE00 \u0041", "measurements": [' // nl // &
+         '      {"memory_peak_resident": {"value": 1024.0, "unit": "byte"}, ' // &
+         '"time_wall_clock": {"value": 0.1, "unit": "second"}},' // nl // &
+         '      {"memory_peak_resident": {"value": 4096.0, "unit": "byte"}, ' // &
+         '"time_wall_clock": {"value": 0.3, "unit": "second"}}' // nl // &
+         '    ]},' // nl // &
+         '    {"command": "other", "measurements": [' // nl // &
+         '      {"memory_peak_resident": {"value": 2048.0, "unit": "byte"}, ' // &
+         '"time_wall_clock": {"value": 0.2, "unit": "second"}},' // nl // &
+         '      {"memory_peak_resident": {"value": 3072.0, "unit": "byte"}, ' // &
+         '"time_wall_clock": {"value": 0.4, "unit": "second"}}' // nl // &
+         '    ]}' // nl // &
+         '  ]' // nl // &
+         '}'
+  end function hyperfart_fixture
+
+  function minimal_export(schema_token) result(text)
+    character(len=*), intent(in) :: schema_token
+    character(len=:), allocatable :: text
+
+    text = '{"schema_version": ' // schema_token // ', ' // &
+         '"metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", ' // &
+         '"results": [{"command": "a", "measurements": [' // &
+         '{"time_wall_clock": {"value": 1.0}}, ' // &
+         '{"time_wall_clock": {"value": 2.0}}]}]}'
+  end function minimal_export
+
+  function minimal_export_with_extra(extra_value) result(text)
+    character(len=*), intent(in) :: extra_value
+    character(len=:), allocatable :: text
+
+    text = '{"schema_version": 2, ' // &
+         '"metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", ' // &
+         '"results": [{"command": "a", "measurements": [' // &
+         '{"time_wall_clock": {"value": 1.0}}]}], ' // &
+         '"extra": ' // extra_value // '}'
+  end function minimal_export_with_extra
+
+  subroutine check_close(actual, expected, tolerance, label)
+    real(real64), intent(in) :: actual, expected, tolerance
+    character(len=*), intent(in) :: label
+    if (abs(actual - expected) <= tolerance) then
+       write(output_unit, '(A)') 'ok: ' // label
+    else
+       write(error_unit, '(A,A,A,ES14.6,A,ES14.6)') 'FAIL: ', label, &
+             ' actual=', actual, ' expected=', expected
+       failures = failures + 1
+    end if
+  end subroutine check_close
+
+  subroutine check_abs(actual, expected, tolerance, label)
+    real(real64), intent(in) :: actual, expected, tolerance
+    character(len=*), intent(in) :: label
+    if (abs(actual - expected) <= tolerance) then
+       write(output_unit, '(A)') 'ok: ' // label
+    else
+       write(error_unit, '(A,A,A,ES14.6,A,ES14.6)') 'FAIL: ', label, &
+             ' actual=', actual, ' expected=', expected
+       failures = failures + 1
+    end if
+  end subroutine check_abs
+
+  subroutine check_rel(actual, expected, tolerance, label)
+    real(real64), intent(in) :: actual, expected, tolerance
+    character(len=*), intent(in) :: label
+    if (abs(actual - expected) <= tolerance * max(abs(expected), 1.0e-300_real64)) then
+       write(output_unit, '(A)') 'ok: ' // label
+    else
+       write(error_unit, '(A,A,A,ES14.6,A,ES14.6)') 'FAIL: ', label, &
+             ' actual=', actual, ' expected=', expected
+       failures = failures + 1
+    end if
+  end subroutine check_rel
+
+  subroutine check_int(actual, expected, label)
+    integer, intent(in) :: actual, expected
+    character(len=*), intent(in) :: label
+    if (actual == expected) then
+       write(output_unit, '(A)') 'ok: ' // label
+    else
+       write(error_unit, '(A,A,A,I0,A,I0)') 'FAIL: ', label, &
+             ' actual=', actual, ' expected=', expected
+       failures = failures + 1
+    end if
+  end subroutine check_int
+
+  subroutine check_text(actual, expected, label)
+    character(len=*), intent(in) :: actual, expected, label
+    if (actual == expected) then
+       write(output_unit, '(A)') 'ok: ' // label
+    else
+       write(error_unit, '(A,A,A,A,A,A)') 'FAIL: ', label, ' actual=[', &
+            actual, '] expected=[', expected // ']'
+       failures = failures + 1
+    end if
+  end subroutine check_text
+
+  subroutine check_true(condition, label)
+    logical, intent(in) :: condition
+    character(len=*), intent(in) :: label
+    if (condition) then
+       write(output_unit, '(A)') 'ok: ' // label
+    else
+       write(error_unit, '(A,A)') 'FAIL: ', label
+       failures = failures + 1
+    end if
+  end subroutine check_true
+
+end program test_plot
