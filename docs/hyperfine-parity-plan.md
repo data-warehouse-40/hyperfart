@@ -842,9 +842,9 @@ metadata identity exception). Remaining divergences:
   restore `macos-26` to the CI matrix and run the differential probes.
 - Windows behavior is outside the target and was not probed
   (`platform_windows_reference_unprobed`). Architect decision recorded
-  2026-12-21: Windows support is out of scope, and F5 remains
-  an open platform exception with its owner, reproducer, and trigger in
-  `docs/FINDINGS.md`.
+  2026-12-29: Windows support is out of scope, F5 is closed, and the platform
+  exception is removed from tracked deferrals; Windows behavior remains
+  unmeasured and unsupported. See `docs/FINDINGS.md` F5.
 - Permission-denied hardware counters were not probed
   (`metrics_permission_denied_unprobed`). The host has
   `perf_event_paranoid = 2`; changing it or using a restricted account is
@@ -1295,6 +1295,24 @@ Decisions settled in increment 5:
    parsing, selection, colors, report table, and compact layout follow the
    reference, and the `--style` help text uses the reference description of
    interactive elements.
+
+Decisions recorded 2026-12-29:
+
+- **Windows out of scope; F5 closed.** Windows support is out of scope, with
+  Windows `cmd.exe`, spinner, and console behavior unmeasured and unsupported.
+  F5 is closed and the platform exception is removed from tracked deferrals;
+  `platform_windows_reference_unprobed` remains unavailable.
+- **F15, F16, and F17 accepted limits closed.** The export workload parent
+  syscall count difference (F15), the loader-dominated `--version` and `--help`
+  paths (F16), and the GNU time tool-process peak RSS instrument limit (F17)
+  are accepted and closed with the recorded evidence in `docs/FINDINGS.md`
+  against the current scoreboard artifact
+  `264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb` and
+  profile artifact
+  `4ddd211375df70476cdf813aeccc1654420afd92ee9212c9baf5842ef64dabfd`.
+- **gnuplot-over-CSV fallback not taken.** `hyperfart-plot` succeeded, so the
+  gnuplot-over-CSV fallback was not taken and no gnuplot fallback is
+  implemented.
 
 ## Explicit compatibility exceptions
 
@@ -6004,21 +6022,19 @@ pinned reference built (hyperfine 2.0.0, commit
 and the macOS CI job's zero-step cancellations and timing failures observed on
 PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
 matrix and run the differential probes. F4 (permission-denied hardware-counter
-collection), F5 (Windows `cmd.exe` handling and progress spinner/console
-behavior), F10 (`STATE.md` Decisions and Open-findings ledger reconciliation),
-F15 (export workload parent syscall counts above reference), F16 (startup and
-loader-dominated paths accepted limit), F17 (GNU time tool-process peak RSS
-instrument floor), F19 (bench-helper duplication and consolidation deferral),
+collection), F10 (`STATE.md` Decisions and Open-findings ledger
+reconciliation), F19 (bench-helper duplication and consolidation deferral),
 and F20 (residual unported Unicode display-width sequence rules) are open. F1,
-F2, F6, F7, F8, F9, F11, F12, F13, F14, and F18 are closed with recorded
-evidence;
-F12 closed with the increment 3b decimal formatting redesign and remains
-supported by the refreshed increment 7 scoreboard artifact (sha256
-`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`), where
-`export_json` candidate parent instructions are 678,110.3 versus reference
-763,000.6 and wall 0.000687572 s versus 0.000742917 s, and `export_csv`
-candidate instructions are 540,511.8 versus reference 725,585.9 and wall
-0.000692273 s versus 0.000738251 s.
+F2, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16, F17, and F18 are closed
+with recorded evidence; F5 is closed by the 2026-12-29 architect decision that
+Windows support is out of scope, with the platform exception removed from
+tracked deferrals. F12 closed with the increment 3b decimal formatting
+redesign and remains supported by the current scoreboard artifact (sha256
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`,
+2,405,268 bytes), where `export_json` candidate parent instructions are
+675,794.3 versus reference 763,379.5 and wall 0.0006834239 s versus
+0.0007298121 s, and `export_csv` candidate instructions are 540,213.3 versus
+reference 724,680.4 and wall 0.0006665284 s versus 0.0007237480 s.
 
 F7 is closed with the increment 20 evidence: `unicode_display_width` is wired
 into `progress_display_width` after ANSI CSI stripping, U+A8FA is zero width,
@@ -6036,45 +6052,60 @@ records the residual unported `unicode-width 0.2.2` sequence rules as an open
 documented limit with owner implementation, trigger, reproducer, and closure
 criterion in the register.
 
-F15, F16, and F17 were dispositioned in increment 8 and remain open with
-accepted dispositions recorded in the register. F15 records candidate parent
-syscall counts above reference on all five export workloads in `3bdaf18d...`
-(`export_json` 126 versus 120, `export_csv` 125 versus 118, `export_markdown`
-traces 126 and 125 versus 118, `export_asciidoc` 125 versus 118, and
-`export_orgmode` traces 125 and 126 versus 118), with candidate wall below
-reference on all five and the valgrind lackey cost-distortion limit. F16 records
-`--version` `_dl_start` inclusive 81.45% and `--help` loader inclusive 77.69%
-as an accepted limit. F17 records the GNU time tool-process peak RSS
-inherited-parent floor as an accepted instrument limit, with candidate mean at
-or below reference on all ten workloads in `3bdaf18d...`. F18 is closed because
-the refreshed artifact records `parameter_scan_r2` candidate wall 0.062249921
-± 0.000157425 s versus reference 0.062401066 ± 0.000180453 s and candidate
-median 0.062227356 s versus reference 0.062430705 s, so the earlier
-single-sample outlier was not reproduced.
+F15, F16, and F17 are closed with architect decisions recorded 2026-12-29
+against the current scoreboard `264ac8d...` and profile artifact
+`4ddd2113...`. F15 accepts the export workload parent syscall count difference:
+in `264ac8d...`, candidate parent syscall totals are 126 versus 120 on
+`export_json` and 125 versus 118 on `export_csv`, `export_markdown`,
+`export_asciidoc`, and `export_orgmode`, with all five candidate trace pairs
+identical; candidate wall mean is below reference on all five, the per-syscall
+difference pattern is startup initialization, valgrind lackey distorts syscall
+cost, and no bounded source change to the runtime startup calls has been
+identified. F16 accepts the loader-dominated startup limit: profile artifact
+`4ddd2113...` records `--version` total 403,000 Callgrind Ir with `_dl_start`
+inclusive 328,247 (81.45%), `MAIN__` 44,060 (10.93%), and `parse_cli` 12,686
+(3.15%), and `--help` total 422,526 Ir with `_dl_start` inclusive 328,247
+(77.69%), `MAIN__` 63,584 (15.05%), `usage_text` 9,169 (2.17%), and
+`parse_cli` 12,566 (2.97%); source-level work is below 20% on both paths and
+below 12% on `--version`. F17 accepts the GNU time tool-process peak RSS
+instrument limit: in `264ac8d...` candidate mean is below reference on eight
+workloads (ratios 0.8656 to 0.999906) and above on two near-equal workloads
+within one sample standard deviation, `direct_sleep005_r10` (+2,048.0 B, ratio
+1.000468) and `shell_sleep005_r10` (+6,144.0 B, ratio 1.001058); GNU time
+tool-process peak RSS does not resolve tool-specific RSS near the
+inherited-parent floor.
+
+F18 is closed because the current scoreboard `264ac8d...` records
+`parameter_scan_r2` candidate wall 0.0621561707 ± 0.000258568 s versus
+reference 0.0623143026 ± 0.000120887 s and candidate median 0.0620451405 s
+versus reference 0.0623066545 s, so the earlier single-sample outlier was not
+reproduced.
 
 F13 is closed with the increment 7 evidence. The increment 6 diagnosis artifact
 `bench/performance-profile-debug-report-linux-x86_64.json` (46,023 bytes,
 sha256 `6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`)
 falsified the report-path hypothesis on both clauses. Increment 7 gated the
 debug-mode `HYPERFINE_ITERATION` environment updates in `src/main.f90`; the
-refreshed scoreboard records `debug_report` candidate parent instructions
-964,370.8 ± 13.1 versus reference 992,921.4 ± 336.0 (candidate below reference
-by 28,550.6, -2.87%) with unchanged output bytes, differential statuses, and
+current scoreboard records `debug_report` candidate parent instructions
+964,369.8 ± 11.3 versus reference 992,843.3 ± 195.6 (candidate below reference
+by 28,473.5, -2.87%) with unchanged output bytes, differential statuses, and
 leak audit. F14 (stale accuracy-script constants and impossible commit-interval
 host-baseline assertion) is closed by the bounded `bench/accuracy-linux-x86_64.py`
 host-baseline check fix and the refreshed accuracy run at clean commit
 `d466031e34ec0372cbe37cbbdc961d9b45ef88f7`, artifact sha256
 `f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`.
 
-`STATE.md` merged increments table records PR #47 through PR #62 through merge
-`3671cf05a74b4ddf6cce3bd4426b58df42ef97a2`. It still records `Decisions: None`
-and `Open findings: None`. The pending ledger entries are the settled decisions
-and explicit compatibility exceptions recorded in this plan, the deferred
-finding F3 with its restore condition, the open findings F4, F5, F10, F15,
-F16, F17, F19, and F20, and the closed findings F1, F2, F6, F7, F8, F9, F11,
-F12, F13, F14, and F18 with their recorded evidence. `STATE.md` is not edited by this
-documentation update, and F10 tracks this gap; the merge and ledger state was
-re-checked by reading `STATE.md` read-only in increment 21.
+`STATE.md` merged increments table records PR #47 through PR #63 through merge
+`33c6edd45dd7ba97b4fbb34af865a4a4e5209bc0` (`STATE.md` sha256
+`002426267a53fbb0d5ddf1a98e607570c182c45e6af327ea8ce9c2ccd3b8b155`). It
+still records `Decisions: None` and `Open findings: None`. The pending ledger
+entries are the settled decisions and explicit compatibility exceptions
+recorded in this plan, the deferred finding F3 with its restore condition, the
+open findings F4, F10, F19, and F20, and the closed findings F1, F2, F5, F6, F7,
+F8, F9, F11, F12, F13, F14, F15, F16, F17, and F18 with their recorded
+evidence. `STATE.md` is not edited by this documentation update, and F10 tracks
+this gap; the merge and ledger state was re-checked by reading `STATE.md`
+read-only in phase 1 increment 1.
 
 Final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json` (sha256
 `3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`) records the
@@ -6083,9 +6114,9 @@ measurements and instrument limits are in
 [Final-tree baseline](measurement.md#final-tree-baseline). The final-tree
 binary is 390,192 bytes, sha256
 `66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba`. The
-differential report remains `bench/differential-linux-x86_64.json` (318 probes:
-231 match, 83 diverge, 4 unavailable, 0 nondeterministic; sha256
-`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`), and probe
+current differential report is `bench/differential-linux-x86_64.json` (318
+probes: 231 match, 83 diverge, 4 unavailable, 0 nondeterministic; sha256
+`a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`), and probe
 definitions are unchanged at sha256
 `992eabaf67adb34502eabbf02592032191b53ae8768b7236b26cd68b9c49aaa6`.
 

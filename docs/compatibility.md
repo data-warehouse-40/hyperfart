@@ -743,8 +743,8 @@ exact retained-line syntax, labels, CI and Cohen's d placement, and
   Tests: `test/test_progress.f90`, `test/cli_tests.sh` PTY progress and resize
   blocks, and the ten probes. Exceptions: live ETA, elapsed, and estimate
   numeric values and spinner tick timing or frame count depend on scheduling
-  and are normalized in probes; Windows spinner and console behavior are a
-  platform exception. Progress display width strips ANSI CSI sequences and
+  and are normalized in probes; Windows spinner and console behavior are not
+  implemented or measured. Progress display width strips ANSI CSI sequences and
   computes width with `unicode_display_width` in `src/display_width.f90`:
   ASCII and single-column Unicode (braille, bar glyphs, `µ`) match the
   reference, East Asian Wide/Fullwidth characters count 2, combining and
@@ -1000,11 +1000,14 @@ and `/tmp/hf-ref-audit` reference binaries are Linux x86-64 ELF and no macOS
 host or macOS reference binary is present; `/proc/sys/kernel/perf_event_paranoid`
 is `2`, a direct `--metrics all` run exited 0 with all five counter CSV
 columns, and no restricted account was used, so no permission-denied result is
-claimed; the architect decision recorded on 2026-12-21 keeps Windows support
-out of scope while F5 remains open. See `docs/FINDINGS.md` F3 through F5 and
-`docs/measurement.md`. Interactive progress follows the reference on Unix TTYs,
-including a live mid-run resize from 80 to 40 columns (`progress_resize_stderr_tty_w80_to_w40` matches); Windows spinner and console behavior remain
-a platform exception. Progress display width uses the Unicode display-width
+claimed; the architect decision recorded on 2026-12-29 keeps Windows support
+out of scope, closes F5, and removes the platform exception from tracked
+deferrals; Windows `cmd.exe`, spinner, and console behavior are not implemented
+or measured. See `docs/FINDINGS.md` F3 through F5 and `docs/measurement.md`.
+Interactive progress follows the reference on Unix TTYs, including a live
+mid-run resize from 80 to 40 columns (`progress_resize_stderr_tty_w80_to_w40`
+matches); Windows spinner and console behavior are not implemented or
+measured. Progress display width uses the Unicode display-width
 core for wide and combining characters and emoji ZWJ clusters; residual
 unported sequence rules are recorded under explicit compatibility exceptions
 (F20). The
