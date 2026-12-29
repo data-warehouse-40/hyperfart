@@ -40,7 +40,7 @@ built with `make clean && make build` and flags `-std=f2023 -Wall -Wextra -I src
 `cargo +1.99.1 build --release --locked`. `bin/hyperfart` is 992,120 bytes
 smaller (28.65% of the reference binary size, -71.35%). The whole shipped
 binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (216,856 bytes, sha256
-`efd0de4221a8b6a3c5f0b97e51ea4a5398c575e562bdbd38a22f442a14abe99b`), is
+`38aa3f581db4e7cb665044e7619b2a507c59f39aebc7e84935f317a96f5ebf00`), is
 615,272 bytes, 44.25% of the reference binary size; this second comparison sums
 two candidate binaries against the reference binary alone.
 
@@ -257,12 +257,18 @@ runtime tools:
 ./bin/hyperfart-plot --comparison --svg comparison.svg results-a.json results-b.json
 ./bin/hyperfart-plot --parametrized --svg parametrized.svg results-a.json results-b.json
 ./bin/hyperfart-plot --html histogram.html results.json
+./bin/hyperfart -n 'named task' --runs 5 --export-json=named.json 'sleep 0.05'
+./bin/hyperfart-plot named.json
 ```
 
 `hyperfart-plot` prints per-command summary statistics and two-sided Welch
 t-tests and Cohen's d against the first command in each file, and optional
 type-7 percentile fields `P_05`, `P_25`, `P_75`, `P_95`, and `IQR` with
-`--percentiles`. It prints deterministic ASCII histograms with `--histogram`,
+`--percentiles`. An exported result's optional string `name` is used as its
+display name in terminal summary, comparison, and parametrized headings, SVG
+and HTML chart labels, and comparison matching; when `name` is absent the
+display name is `command`, and a non-string `name` exits 1 with an `Error:`
+diagnostic. It prints deterministic ASCII histograms with `--histogram`,
 deterministic ASCII
 progression charts with `--progression`, deterministic ASCII box-and-whisker
 charts with `--whisker` (optionally median-ordered across panels with

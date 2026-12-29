@@ -610,8 +610,10 @@ hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--movin
   the input files in argument order. Works with one or more input files.
   Repeating the option exits 2. Every input file must resolve to the same
   selected metric name and must contain the same number of commands with
-  identical command strings in the same order; a mismatch exits 1 with an
-  `Error:` diagnostic, empty stdout, and no SVG or HTML file written.
+  identical display names in the same order; a result display name is its
+  optional string `name` when present and its `command` string when `name` is
+  absent. A mismatch exits 1 with an `Error:` diagnostic, empty stdout, and no
+  SVG or HTML file written.
 - `--parametrized`: print one deterministic ASCII-only parametrized errorbar
   section after all per-file sections and after the comparison section when
   `--comparison` is also set. Each result supplies one numeric parameter value,
@@ -732,7 +734,14 @@ The required fields are `schema_version` equal to numeric 2, `metadata` with
 `primary_metric` as a non-empty string, and a non-empty `results` array. Each
 result needs a string `command` and a non-empty `measurements` array. Each
 measurement must contain the selected metric as an object with a numeric
-`value` field.
+`value` field. Each result may also carry an optional string `name`: when
+present, `name` is the result display name without trimming, including an
+empty string; when absent, the display name is `command`. Display names appear
+in terminal `Command N:` summary, comparison, and parametrized headings and in
+SVG and HTML chart command labels, and comparison matching compares display
+names rather than raw `command` strings. A non-string `name` exits 1 with an
+`Error:` diagnostic naming result field `'name'`, empty stdout, and no SVG or
+HTML file.
 
 The optional `parameters` member is ignored in all modes except when
 `--parametrized` is given. In `--parametrized` mode each result must contain a
@@ -754,8 +763,8 @@ The reader rejects malformed syntax, trailing data, leading zeros and invalid
 number tokens, overflowing non-finite numbers, unescaped control characters,
 invalid escapes, unpaired surrogates, nesting deeper than 64 containers
 (including the top-level object), unsupported schema versions, missing required
-fields, empty results or measurements, missing metrics, and non-numeric metric
-values. Limits are 64 nested containers and no explicit file-size cap beyond
+fields, non-string result `name` values, empty results or measurements, missing
+metrics, and non-numeric metric values. Limits are 64 nested containers and no explicit file-size cap beyond
 available memory.
 
 ### Output and statistics
@@ -763,6 +772,8 @@ available memory.
 Each file section begins with `File:`, `Schema:`, `Version:`, and `Metric:`.
 Fields follow for each command in file order: `Command N:`, `Count`, `Mean`,
 `StdDev`, `Median`, `Min`, `Max`, `Ci95Lower`, `Ci95Upper`, and `Outliers`.
+The `Command N:` heading prints the result display name: its optional string
+`name` when present, otherwise `command`.
 Commands after the first also print `WelchT`, `WelchDf`, `WelchP`, and
 `CohensD` against the first command in the same file. Real values use
 scientific notation with 17 significant digits; exact labels and ordering are
@@ -824,9 +835,9 @@ and time. Repeating the same invocation produces byte-identical output.
 
 `--svg FILE` writes one SVG document with an XML declaration, `xmlns`,
 explicit `width`, `height`, and `viewBox`, a `<title>`, a background rectangle,
-and one stacked `<g>` panel per command. Each panel contains the command text,
-the metric label, an axis baseline, one `<rect>` bar per bin, and a range/count
-label per bin. Text is escaped for `&`, `<`, `>`, `"`, and `'` in XML text and
+and one stacked `<g>` panel per command. Each panel contains the command
+display name, the metric label, an axis baseline, one `<rect>` bar per bin, and
+a range/count label per bin. Text is escaped for `&`, `<`, `>`, `"`, and `'` in XML text and
 attributes. The document contains no `<script>`, external links, external
 images, CSS imports, embedded or referenced fonts, runtime-generated IDs, or
 network references, and ends with a newline. Identical input and options produce
@@ -882,7 +893,7 @@ locale, host, and terminal width.
 `--progression --svg FILE` writes one SVG document with an XML declaration,
 `xmlns`, explicit `width`, `height`, and `viewBox`, a `<title>`, a background
 rectangle, and one stacked `<g>` panel per command. Each panel contains the
-command text, the metric label, a subtitle with sample count, moving-average
+command display name, the metric label, a subtitle with sample count, moving-average
 width or `none`, and minimum and maximum values, an axis baseline `<line>`, one
 `<circle>` sample marker per sample in run order, and one `<polyline>` for the
 moving average when enabled. `--no-moving-average` omits the `<polyline>`. Panel
@@ -971,7 +982,7 @@ rectangle, and one stacked `<g>` panel per command. Panels follow input result
 order by default and stable ascending type-7 median order with `--sort-by
 median`; each panel's command number is its 1-based panel position in output
 order. Each panel contains the
-command text, the metric label, a subtitle with sample count, `min`, `q1`,
+command display name, the metric label, a subtitle with sample count, `min`, `q1`,
 `median`, `q3`, `max`, `lower_whisker`, `upper_whisker`, `iqr`, flier count, and
 `flier_values` when fliers exist, an axis baseline `<line>`, a box `<rect>`
 spanning Q1 to Q3, a median `<line>`, lower and upper whisker `<line>` elements,
@@ -1003,9 +1014,13 @@ name: the explicit `--metric` value when given, or identical `primary_metric`
 values across files when `--metric` is absent. A metric mismatch exits 1 with
 an `Error:` diagnostic on stderr, empty stdout, and no SVG or HTML file
 written. Every input file must also contain the same number of commands and
-identical command strings in the same order; a count, order, or command-text
-mismatch exits 1 with an `Error:` diagnostic on stderr, empty stdout, and no
-SVG or HTML file written. The comparison value for command `c` and file `f` is
+identical display-name lists in the same order; a result display name is its
+optional string `name` when present and its `command` string when `name` is
+absent. A count, order, or display-name mismatch exits 1 with an `Error:`
+diagnostic on stderr, empty stdout, and no SVG or HTML file written. Two files
+whose raw `command` strings differ but whose display names match are accepted
+and labelled with the display names; two files whose raw `command` strings
+match but whose display names differ are rejected. The comparison value for command `c` and file `f` is
 the mean of command `c`'s selected metric values in file `f`, matching that
 command's summary `Mean`. Existing file, JSON, schema, metric, and value errors
 keep exit status 1. All validation completes before any SVG or HTML file is
@@ -1029,7 +1044,7 @@ Comparison (metric: time_wall_clock):
 ```
 
 The header names the shared metric. For each command in file order, a line
-names the command index and command text, then one row per input file in
+names the command index and command display name, then one row per input file in
 argument order prints the input path as given, the command's mean in ASCII
 scientific notation identical to summary `Mean`, and a 40-column bar field.
 The global maximum is the largest mean across all commands and files. If the
@@ -1048,7 +1063,7 @@ not capped at 80 columns.
 more input files. The document contains an XML declaration, `<svg>` with
 `xmlns`, explicit `width`, `height`, and `viewBox`, a `<title>` naming the
 metric, a background rectangle, and one stacked `<g>` panel per command in file
-order. Each panel contains the command text, the metric label, a subtitle
+order. Each panel contains the command display name, the metric label, a subtitle
 `files=N metric=<metric>`, one text line `f: <path>` per input file in argument
 order, an axis baseline `<line>`, one `<rect>` bar per input file in argument
 order, and one text label `f: <mean>` per bar with the 1-based file index and
@@ -1088,8 +1103,8 @@ bar is `(x=85, y=156, height=100)` and the zero bar is
 `y=256, height=0`.
 
 Palette and stroke values are fixed constants (`#ffffff` background, `#4c72b0`
-bars, `#333333` axes, `#000000` text). Command, metric, and path text use the
-same XML escaper as the other SVG charts, including U+FFFD replacement of
+bars, `#333333` axes, `#000000` text). Display-name, metric, and path text use
+the same XML escaper as the other SVG charts, including U+FFFD replacement of
 disallowed C0 control bytes. The document contains no `<script>`, external
 links, external images, CSS imports, embedded or referenced fonts,
 runtime-generated IDs, timestamps, or random values, and ends with a newline.
@@ -1110,7 +1125,8 @@ metric mean, and the selected metric standard deviation matching the summary
 `Mean` and `StdDev` (`0.0` for one sample). The reference script passes a null
 summary standard deviation as `float("nan")` to the errorbar plot;
 `hyperfart-plot` uses `0.0` for one sample. Duplicate parameter values within a
-file are allowed, and command strings may differ across results and files. All
+file are allowed, and raw command strings may differ across results and files;
+labels use result display names. All
 parameter, metric, and document validation completes before any SVG or HTML
 file is written and before any stdout output. Hyperfart JSON exports without a
 `parameters` member are rejected in this mode.
@@ -1144,8 +1160,9 @@ Parametrized (parameter: p, metric: time_wall_clock):
 
 The header names the parameter name and shared metric. For each input file in
 argument order a `File:` line names the path as given, then for each result in
-file order a `Command N:` line, a data line with the parameter value, mean, and
-standard deviation in ASCII scientific notation, and a 32-column plot. The
+file order a `Command N:` line naming the result display name, a data line with
+the parameter value, mean, and standard deviation in ASCII scientific notation,
+and a 32-column plot. The
 terminal plot uses one shared vertical scale across all results and files:
 `y_min` is the minimum of `mean - stddev` and `y_max` is the maximum of `mean +
 stddev`. A value `v` maps to column
@@ -1154,9 +1171,8 @@ stddev`. A value `v` maps to column
 stddev` through the column of `mean + stddev`, then `*` at the column of `mean`
 (the `*` wins on collision); other columns are `.`. Output markers, numbers, and
 labels are ASCII and deterministic across repeated runs, locale, host, and
-terminal width. Paths and command text are printed verbatim, so lines
-containing long paths or raw non-ASCII command or path bytes are not capped at
-80 columns.
+terminal width. Paths and display names are printed verbatim, so lines containing long paths or
+raw non-ASCII display-name or path bytes are not capped at 80 columns.
 
 ### SVG parametrized output
 
@@ -1171,7 +1187,7 @@ x_max=... y_min=... y_max=...`, an axis baseline `<line>`, and for each result
 one vertical errorbar `<line>` from `mean - stddev` to `mean + stddev`, two
 horizontal cap `<line>` elements at the errorbar ends, one `<circle>` at
 `(parameter, mean)` with radius 3, and one text label
-`parameter=... mean=... stddev=... command=...`.
+`parameter=... mean=... stddev=... command=<display name>`.
 
 All panels share one horizontal scale across all files: `x_min` and `x_max` are
 the minimum and maximum parameter values across all results. With `plot_left =
@@ -1206,8 +1222,8 @@ zero-height errorbar `(400, 170)-(400, 170)`, caps from x=395 to x=405 at
 y=170, and circle `(400, 170)` with SVG height 290.
 
 Palette and stroke values are fixed constants (`#ffffff` background, `#4c72b0`
-points, `#333333` error bars and axes, `#000000` text). Path, command, metric,
-parameter name, and label text use the same XML escaper as the other SVG
+points, `#333333` error bars and axes, `#000000` text). Path, display-name,
+metric, parameter name, and label text use the same XML escaper as the other SVG
 charts, including U+FFFD replacement of disallowed C0 control bytes. The
 document contains no `<script>`, external links, external images, CSS imports,
 embedded or referenced fonts, runtime-generated IDs, timestamps, or random
@@ -1254,16 +1270,17 @@ escapes `&`, `<`, `>`, `"`, and `'` as `&amp;`, `&lt;`, `&gt;`, `&quot;`, and
 are replaced with U+FFFD encoded as UTF-8 bytes `EF BF BD`; tab (`0x09`), line
 feed (`0x0A`), and carriage return (`0x0D`) are preserved. This filtering applies
 to every SVG text field that uses the escaper, including histogram,
-progression, whisker, comparison, and parametrized command, metric, path,
-parameter name, and subtitle and label text. HTML `<title>` text uses the same
+progression, whisker, comparison, and parametrized display-name (or `command`
+fallback), metric, path, parameter name, and subtitle and label text. HTML `<title>` text uses the same
 escaper, and the inline SVG preserves the escaped chart bytes. Raw non-ASCII
 bytes are preserved without UTF-8 validation; that remains a known limit.
 
 ### Exit status and deferred work
 
 Exit status is 0 on success; 1 on file read errors, malformed JSON, unsupported
-schema, missing metrics, non-numeric values, other document errors, comparison
-metric or command-list mismatches, parametrized parameter, parameter-name, and
+schema, missing metrics, non-numeric values, non-string result `name` fields,
+other document errors, comparison metric or display-name mismatches,
+parametrized parameter, parameter-name, and
 metric validation errors, or SVG or HTML file open, write, or close errors; and 2
 on missing input files, unknown, duplicate, or incomplete options, invalid
 `--bins` values, invalid `--moving-average-width` values, invalid `--sort-by`
@@ -1302,8 +1319,7 @@ reference argparse diagnostics and exit behavior with JSON schema strictness
 differences and integer option bounds (`--bins` 1..100 versus unrestricted
 integer or auto; `--moving-average-width` 1..10000 versus unrestricted
 integer), a Welch significance verdict and two-benchmark-only mode,
-`--time-unit` display conversion, result `name` field handling (reference
-display names versus raw `command` text), and parametrized one-sample standard
+`--time-unit` display conversion, and parametrized one-sample standard
 deviation null handling (`float("nan")` in the reference versus `0.0`). The
 [compatibility matrix](compatibility.md#hyperfart-plot-reference-scripts)
 records each reference script, the matching behavior (including `--percentiles`

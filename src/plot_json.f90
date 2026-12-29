@@ -6,7 +6,7 @@ module plot_json_mod
   private
 
   public :: plot_result_t, plot_document_t, parse_export_json, read_text_file, &
-            json_max_depth
+            result_display_name, json_max_depth
 
   ! Maximum number of nested JSON containers (objects and arrays) accepted.
   ! The top-level export object counts as depth 1.
@@ -21,6 +21,8 @@ module plot_json_mod
 
   type :: plot_result_t
     character(len=:), allocatable :: command
+    logical :: has_name = .false.
+    character(len=:), allocatable :: name
     real(real64), allocatable :: values(:)
     logical :: has_parameter = .false.
     character(len=:), allocatable :: parameter_name
@@ -115,7 +117,7 @@ contains
     type(json_parser_t) :: parser
     type(json_tree_t) :: tree
     integer :: root, idx, metadata_idx, results_idx, version_idx
-    integer :: result_idx, command_idx, measurements_idx, metric_idx
+    integer :: result_idx, command_idx, name_idx, measurements_idx, metric_idx
     integer :: value_idx, child, measurement_idx, mcount, rcount
     integer :: parameters_idx, parameter_idx, parameter_count
     integer :: parameter_value_idx
@@ -249,6 +251,17 @@ contains
        end if
        doc%results(result_idx)%command = tree%nodes(command_idx)%sval
 
+       name_idx = object_member(tree, child, 'name')
+       if (name_idx /= 0) then
+          if (tree%nodes(name_idx)%kind /= kind_string) then
+             errmsg = 'result ' // int_to_text(result_idx) // &
+                      " field 'name' must be a string"
+             return
+          end if
+          doc%results(result_idx)%has_name = .true.
+          doc%results(result_idx)%name = tree%nodes(name_idx)%sval
+       end if
+
        measurements_idx = object_member(tree, child, 'measurements')
        if (measurements_idx == 0) then
           errmsg = "result " // int_to_text(result_idx) // &
@@ -371,6 +384,17 @@ contains
 
     ok = .true.
   end subroutine parse_export_json
+
+  pure function result_display_name(result) result(text)
+    type(plot_result_t), intent(in) :: result
+    character(len=:), allocatable :: text
+
+    if (result%has_name) then
+       text = result%name
+    else
+       text = result%command
+    end if
+  end function result_display_name
 
   subroutine parse_parameter_string(token, value, ok)
     character(len=*), intent(in) :: token

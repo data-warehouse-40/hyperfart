@@ -3,7 +3,7 @@ program test_plot
   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, &
                                           ieee_positive_inf
   use plot_json_mod, only: plot_document_t, parse_export_json, &
-                           read_text_file, json_max_depth
+                           read_text_file, result_display_name, json_max_depth
   use plot_stats_mod, only: summary_stats_t, welch_result_t, compute_summary, &
                             welch_t_test, student_t_two_sided_p, &
                             regularized_incomplete_beta, cohens_d_effect, &
@@ -38,6 +38,7 @@ program test_plot
 
   call test_json_hyperfine()
   call test_json_hyperfart()
+  call test_result_display_name()
   call test_json_rejections()
   call test_statistics()
   call test_welch()
@@ -89,6 +90,15 @@ contains
     call check_int(size(doc%results), 2, 'hyperfine result count')
     call check_text(doc%results(1)%command, 'a "quoted" \ command', &
                     'hyperfine escaped command')
+    call check_true(doc%results(1)%has_name, 'hyperfine name presence recorded')
+    call check_text(doc%results(1)%name, 'escaped', 'hyperfine parsed name')
+    call check_text(result_display_name(doc%results(1)), 'escaped', &
+                    'hyperfine display name uses name')
+    call check_true(.not. doc%results(2)%has_name, &
+                    'hyperfine absent name not recorded')
+    call check_text(result_display_name(doc%results(2)), &
+                    doc%results(2)%command, &
+                    'hyperfine display name falls back to command')
     call check_close(doc%results(1)%values(1), 1.5e-3_real64, 1.0e-15_real64, &
                      'hyperfine exponent lowercase value')
     call check_close(doc%results(1)%values(2), 2.5e-3_real64, 1.0e-15_real64, &
@@ -146,6 +156,43 @@ contains
                         'hyperfart explicit metric value 2')
     end if
   end subroutine test_json_hyperfart
+
+  subroutine test_result_display_name()
+    type(plot_document_t) :: doc
+    character(len=:), allocatable :: text, errmsg
+    logical :: ok
+
+    text = '{"schema_version": 2, ' // &
+         '"metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", ' // &
+         '"results": [' // &
+         '{"command": "raw-one", "name": "  named display  ", ' // &
+         '"measurements": [{"time_wall_clock": {"value": 1.0}}]}, ' // &
+         '{"command": "raw-two", ' // &
+         '"measurements": [{"time_wall_clock": {"value": 2.0}}]}, ' // &
+         '{"command": "raw-three", "name": "", ' // &
+         '"measurements": [{"time_wall_clock": {"value": 3.0}}]}' // &
+         ']}'
+    call parse_export_json(text, '', doc, ok, errmsg)
+    call check_true(ok, 'display name fixture parses')
+    if (.not. ok) then
+       write(error_unit, '(A,A)') 'display name diagnostic: ', errmsg
+       return
+    end if
+    call check_true(doc%results(1)%has_name, 'named result has name flag')
+    call check_text(doc%results(1)%command, 'raw-one', &
+                    'named result keeps raw command')
+    call check_text(result_display_name(doc%results(1)), &
+                    '  named display  ', &
+                    'display name returns name without trimming')
+    call check_true(.not. doc%results(2)%has_name, &
+                    'unnamed result has no name flag')
+    call check_text(result_display_name(doc%results(2)), 'raw-two', &
+                    'display name falls back to command')
+    call check_true(doc%results(3)%has_name, 'empty name result has name flag')
+    call check_text(result_display_name(doc%results(3)), '', &
+                    'empty name is used as display name')
+  end subroutine test_result_display_name
 
   subroutine test_json_rejections()
     character(len=:), allocatable :: text, errmsg
@@ -244,6 +291,16 @@ contains
          '"primary_metric": "time_wall_clock", "results": [{"command": 1, ' // &
          '"measurements": []}]}', '', "field 'command' must be a string", &
          'non-string command')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", "results": [{"command": "a", ' // &
+         '"name": 7, "measurements": [{"time_wall_clock": {"value": 1.0}}]}]}', &
+         '', "field 'name' must be a string", 'non-string name number')
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", "results": [{"command": "a", ' // &
+         '"name": null, "measurements": [{"time_wall_clock": {"value": 1.0}}]}]}', &
+         '', "field 'name' must be a string", 'non-string name null')
     call expect_failure( &
          '{"schema_version": 2, "metadata": {"hyperfine_version": "2.0.0"}, ' // &
          '"primary_metric": "time_wall_clock", "results": [{"command": "a"}]}', &
