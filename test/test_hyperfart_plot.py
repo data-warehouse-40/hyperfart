@@ -1629,6 +1629,7 @@ def check_parametrized_svg_file(
     metric: str,
     files: list[dict],
     label: str,
+    log_x: bool = False,
 ) -> str:
     data = svg_path.read_bytes()
     assert data.endswith(b"\n"), label
@@ -1673,6 +1674,22 @@ def check_parametrized_svg_file(
     def mapped_x(value: float) -> int:
         if not x_max > x_min:
             return 400
+        if (
+            log_x
+            and value > 0
+            and x_min > 0
+            and x_max > 0
+            and math.isfinite(value)
+            and math.isfinite(x_min)
+            and math.isfinite(x_max)
+            and math.log(x_max) > math.log(x_min)
+        ):
+            offset = math.floor(
+                (math.log(value) - math.log(x_min))
+                / (math.log(x_max) - math.log(x_min))
+                * 720
+            )
+            return 40 + max(0, min(720, offset))
         offset = math.floor((value - x_min) / (x_max - x_min) * 720)
         return 40 + max(0, min(720, offset))
 
@@ -2169,8 +2186,8 @@ def main() -> int:
             "[-w N] "
             "[--moving-average-width N] [--no-moving-average] "
             "[--whisker] [--sort-by median] [--comparison] [--parametrized] "
-            "[--percentiles] [--title TEXT] [--svg FILE] [--html FILE] "
-            "[--help] [--version] FILE..."
+            "[--log-x] [--percentiles] [--title TEXT] [--svg FILE] "
+            "[--html FILE] [--help] [--version] FILE..."
         ) in help_run.stdout
         for option in (
             "--metric",
@@ -2190,6 +2207,7 @@ def main() -> int:
             "--sort-by",
             "--comparison",
             "--parametrized",
+            "--log-x",
             "--percentiles",
             "--title TEXT",
             "--svg",
@@ -2233,6 +2251,10 @@ def main() -> int:
         assert (
             "  --log-count    scale histogram bars by log(count + 1)"
             in help_run.stdout
+        )
+        assert (
+            "  --log-x        use a logarithmic parameter x axis "
+            "(requires --parametrized)" in help_run.stdout
         )
         assert help_run.stderr == "", help_run.stderr
 
@@ -9578,6 +9600,459 @@ def main() -> int:
         print(
             "ok: --log-count validation errors exit 2 without stdout or "
             "chart files"
+        )
+
+    with tempfile.TemporaryDirectory() as log_x_temp_dir:
+        lx_root = Path(log_x_temp_dir)
+        lx_a_points = [
+            ("la-one", 1.0, 10.0, 1.0),
+            ("la-ten", 10.0, 20.0, 2.0),
+        ]
+        lx_b_points = [
+            ("lb-ten", 10.0, 30.0, 3.0),
+            ("lb-hundred", 100.0, 40.0, 4.0),
+        ]
+        lx_a_doc = make_param_document([
+            make_param_result("la-one", [9.0, 10.0, 11.0], "p", "1"),
+            make_param_result("la-ten", [18.0, 20.0, 22.0], "p", 10),
+        ])
+        lx_b_doc = make_param_document([
+            make_param_result("lb-ten", [27.0, 30.0, 33.0], "p", 10),
+            make_param_result("lb-hundred", [36.0, 40.0, 44.0], "p", 100),
+        ])
+        (lx_root / "lx_a.json").write_text(
+            json.dumps(lx_a_doc, indent=2), encoding="utf-8"
+        )
+        (lx_root / "lx_b.json").write_text(
+            json.dumps(lx_b_doc, indent=2), encoding="utf-8"
+        )
+        lx_single_doc = make_param_document([
+            make_param_result("s-one", [9.0, 10.0, 11.0], "p", 1),
+            make_param_result("s-ten", [18.0, 20.0, 22.0], "p", 10),
+            make_param_result("s-hundred", [36.0, 40.0, 44.0], "p", 100),
+        ])
+        (lx_root / "lx_single.json").write_text(
+            json.dumps(lx_single_doc, indent=2), encoding="utf-8"
+        )
+        lx_files = [
+            {"path": "lx_a.json", "points": lx_a_points},
+            {"path": "lx_b.json", "points": lx_b_points},
+        ]
+        lx_terminal_default = run_plot(
+            binary,
+            ["--parametrized", "lx_a.json", "lx_b.json"],
+            cwd=lx_root,
+        )
+        assert lx_terminal_default.returncode == 0, (
+            lx_terminal_default.stderr
+        )
+        assert lx_terminal_default.stderr == "", lx_terminal_default.stderr
+        lx_terminal = run_plot(
+            binary,
+            ["--parametrized", "--log-x", "lx_a.json", "lx_b.json"],
+            cwd=lx_root,
+        )
+        assert lx_terminal.returncode == 0, lx_terminal.stderr
+        assert lx_terminal.stderr == "", lx_terminal.stderr
+        assert lx_terminal.stdout == lx_terminal_default.stdout
+        lx_terminal_repeat = run_plot(
+            binary,
+            ["--parametrized", "--log-x", "lx_a.json", "lx_b.json"],
+            cwd=lx_root,
+        )
+        assert lx_terminal_repeat.returncode == 0, lx_terminal_repeat.stderr
+        assert lx_terminal_repeat.stdout == lx_terminal.stdout
+
+        lx_linear_svg = lx_root / "lx-linear.svg"
+        lx_linear_run = run_plot(
+            binary,
+            ["--parametrized", "--svg", str(lx_linear_svg),
+             "lx_a.json", "lx_b.json"],
+            cwd=lx_root,
+        )
+        assert lx_linear_run.returncode == 0, lx_linear_run.stderr
+        lx_linear_text = check_parametrized_svg_file(
+            lx_linear_svg,
+            "p",
+            "time_wall_clock",
+            lx_files,
+            "log-x linear svg",
+        )
+        lx_svg = lx_root / "lx-log.svg"
+        lx_svg_run = run_plot(
+            binary,
+            ["--parametrized", "--log-x", "--svg", str(lx_svg),
+             "lx_a.json", "lx_b.json"],
+            cwd=lx_root,
+        )
+        assert lx_svg_run.returncode == 0, lx_svg_run.stderr
+        assert lx_svg_run.stderr == "", lx_svg_run.stderr
+        assert lx_svg_run.stdout == lx_terminal_default.stdout
+        lx_svg_text = check_parametrized_svg_file(
+            lx_svg,
+            "p",
+            "time_wall_clock",
+            lx_files,
+            "log-x svg",
+            log_x=True,
+        )
+        assert lx_svg_text != lx_linear_text
+        lx_svg_repeat = lx_root / "lx-log-repeat.svg"
+        lx_svg_repeat_run = run_plot(
+            binary,
+            ["--parametrized", "--log-x", "--svg", str(lx_svg_repeat),
+             "lx_a.json", "lx_b.json"],
+            cwd=lx_root,
+        )
+        assert lx_svg_repeat_run.returncode == 0, (
+            lx_svg_repeat_run.stderr
+        )
+        assert lx_svg_repeat.read_bytes() == lx_svg.read_bytes()
+
+        lx_svg_root = ET.fromstring(lx_svg_text)
+        lx_linear_root = ET.fromstring(lx_linear_text)
+        lx_ns = "{http://www.w3.org/2000/svg}"
+        lx_groups = lx_svg_root.findall(lx_ns + "g")
+        lx_linear_groups = lx_linear_root.findall(lx_ns + "g")
+        assert len(lx_groups) == 2
+        assert [circle.attrib["cx"] for circle in lx_groups[0].findall(
+            lx_ns + "circle"
+        )] == ["40", "400"]
+        assert [circle.attrib["cx"] for circle in lx_groups[1].findall(
+            lx_ns + "circle"
+        )] == ["400", "760"]
+        assert [circle.attrib["cy"] for circle in lx_groups[0].findall(
+            lx_ns + "circle"
+        )] == [
+            circle.attrib["cy"]
+            for circle in lx_linear_groups[0].findall(lx_ns + "circle")
+        ]
+        assert [circle.attrib["cy"] for circle in lx_groups[1].findall(
+            lx_ns + "circle"
+        )] == [
+            circle.attrib["cy"]
+            for circle in lx_linear_groups[1].findall(lx_ns + "circle")
+        ]
+        lx_panel_lines = lx_groups[0].findall(lx_ns + "line")[1:]
+        assert [
+            (line.attrib["x1"], line.attrib["x2"]) for line in lx_panel_lines
+        ] == [
+            ("40", "40"),
+            ("40", "45"),
+            ("40", "45"),
+            ("400", "400"),
+            ("395", "405"),
+            ("395", "405"),
+        ]
+        lx_linear_lines = lx_linear_groups[0].findall(lx_ns + "line")[1:]
+        assert [
+            (line.attrib["y1"], line.attrib["y2"]) for line in lx_panel_lines
+        ] == [
+            (line.attrib["y1"], line.attrib["y2"]) for line in lx_linear_lines
+        ]
+        lx_title = "hyperfart-plot parametrized: p vs time_wall_clock"
+        lx_html = lx_root / "lx-log.html"
+        lx_html_run = run_plot(
+            binary,
+            ["--parametrized", "--log-x", "--html", str(lx_html),
+             "lx_a.json", "lx_b.json"],
+            cwd=lx_root,
+        )
+        assert lx_html_run.returncode == 0, lx_html_run.stderr
+        assert lx_html_run.stderr == "", lx_html_run.stderr
+        assert lx_html_run.stdout == lx_terminal_default.stdout
+        lx_inline = check_html_file(
+            lx_html, lx_svg, lx_title, "log-x html"
+        )
+        assert '<circle cx="400"' in lx_inline
+        assert lx_html.read_bytes().endswith(b"</body>\n</html>\n")
+        lx_html_repeat = lx_root / "lx-log-repeat.html"
+        lx_html_repeat_run = run_plot(
+            binary,
+            ["--parametrized", "--log-x", "--html", str(lx_html_repeat),
+             "lx_a.json", "lx_b.json"],
+            cwd=lx_root,
+        )
+        assert lx_html_repeat_run.returncode == 0, (
+            lx_html_repeat_run.stderr
+        )
+        assert lx_html_repeat.read_bytes() == lx_html.read_bytes()
+
+        lx_single_svg = lx_root / "lx-single-log.svg"
+        lx_single_run = run_plot(
+            binary,
+            ["--parametrized", "--log-x", "--svg", str(lx_single_svg),
+             "lx_single.json"],
+            cwd=lx_root,
+        )
+        assert lx_single_run.returncode == 0, lx_single_run.stderr
+        lx_single_text = check_parametrized_svg_file(
+            lx_single_svg,
+            "p",
+            "time_wall_clock",
+            [
+                {
+                    "path": "lx_single.json",
+                    "points": [
+                        ("s-one", 1.0, 10.0, 1.0),
+                        ("s-ten", 10.0, 20.0, 2.0),
+                        ("s-hundred", 100.0, 40.0, 4.0),
+                    ],
+                }
+            ],
+            "log-x single file svg",
+            log_x=True,
+        )
+        lx_single_root = ET.fromstring(lx_single_text)
+        assert [
+            circle.attrib["cx"]
+            for circle in lx_single_root.findall(".//" + lx_ns + "circle")
+        ] == ["40", "400", "760"]
+        lx_single_errors = lx_single_root.findall(".//" + lx_ns + "line")[1:]
+        assert [
+            (line.attrib["x1"], line.attrib["x2"])
+            for line in lx_single_errors
+        ] == [
+            ("40", "40"),
+            ("40", "45"),
+            ("40", "45"),
+            ("400", "400"),
+            ("395", "405"),
+            ("395", "405"),
+            ("760", "760"),
+            ("755", "760"),
+            ("755", "760"),
+        ]
+
+        (lx_root / "pa.json").write_text(
+            json.dumps(param_a_doc, indent=2), encoding="utf-8"
+        )
+        (lx_root / "pb.json").write_text(
+            json.dumps(param_b_doc, indent=2), encoding="utf-8"
+        )
+        lx_default_terminal = run_plot(
+            binary, ["--parametrized", "pa.json", "pb.json"], cwd=lx_root
+        )
+        assert lx_default_terminal.returncode == 0, (
+            lx_default_terminal.stderr
+        )
+        lx_default_terminal_bytes = TERMINAL_FLOAT_RE.sub(
+            b"<FLOAT>", lx_default_terminal.stdout.encode("utf-8")
+        )
+        assert len(lx_default_terminal_bytes) == 1594, len(
+            lx_default_terminal_bytes
+        )
+        assert hashlib.sha256(lx_default_terminal_bytes).hexdigest() == (
+            "4ba3ab574fe0ddbd6b9fb4db20fceb72d2e42398040517724df9112b65ccb85b"
+        )
+        lx_default_svg = lx_root / "lx-default.svg"
+        lx_default_svg_run = run_plot(
+            binary,
+            ["--parametrized", "--svg", str(lx_default_svg),
+             "pa.json", "pb.json"],
+            cwd=lx_root,
+        )
+        assert lx_default_svg_run.returncode == 0, (
+            lx_default_svg_run.stderr
+        )
+        lx_default_svg_bytes = lx_default_svg.read_bytes()
+        assert len(lx_default_svg_bytes) == 2726, len(lx_default_svg_bytes)
+        assert hashlib.sha256(lx_default_svg_bytes).hexdigest() == (
+            "2cb3643380e9188f7e2d16debecfb2e53068adb0e705de90e28b99e5d4ee0156"
+        )
+        lx_default_html = lx_root / "lx-default.html"
+        lx_default_html_run = run_plot(
+            binary,
+            ["--parametrized", "--html", str(lx_default_html),
+             "pa.json", "pb.json"],
+            cwd=lx_root,
+        )
+        assert lx_default_html_run.returncode == 0, (
+            lx_default_html_run.stderr
+        )
+        lx_default_html_bytes = lx_default_html.read_bytes()
+        assert len(lx_default_html_bytes) == 2846, len(
+            lx_default_html_bytes
+        )
+        assert hashlib.sha256(lx_default_html_bytes).hexdigest() == (
+            "7cc405d3ca8a01988307d700ed3225210b544f1005474037b356901140d9107b"
+        )
+
+        lx_nonpositive_linear_doc = make_param_document([
+            make_param_result("neg-two", [9.0, 10.0, 11.0], "p", -2),
+            make_param_result("zero", [18.0, 20.0, 22.0], "p", 0),
+        ])
+        (lx_root / "lx_nonpositive_linear.json").write_text(
+            json.dumps(lx_nonpositive_linear_doc), encoding="utf-8"
+        )
+        lx_nonpositive_svg = lx_root / "lx-nonpositive-linear.svg"
+        lx_nonpositive_run = run_plot(
+            binary,
+            ["--parametrized", "--svg", str(lx_nonpositive_svg),
+             "lx_nonpositive_linear.json"],
+            cwd=lx_root,
+        )
+        assert lx_nonpositive_run.returncode == 0, (
+            lx_nonpositive_run.stderr
+        )
+        lx_nonpositive_text = check_parametrized_svg_file(
+            lx_nonpositive_svg,
+            "p",
+            "time_wall_clock",
+            [
+                {
+                    "path": "lx_nonpositive_linear.json",
+                    "points": [
+                        ("neg-two", -2.0, 10.0, 1.0),
+                        ("zero", 0.0, 20.0, 2.0),
+                    ],
+                }
+            ],
+            "linear non-positive svg",
+        )
+        lx_nonpositive_root = ET.fromstring(lx_nonpositive_text)
+        assert [
+            circle.attrib["cx"] for circle in lx_nonpositive_root.findall(
+                ".//" + lx_ns + "circle"
+            )
+        ] == ["40", "760"]
+
+        lx_later_nonpositive_doc = make_param_document([
+            make_param_result("positive", [9.0, 10.0, 11.0], "p", 1),
+            make_param_result("zero", [18.0, 20.0, 22.0], "p", 0),
+        ])
+        (lx_root / "lx_later_nonpositive.json").write_text(
+            json.dumps(lx_later_nonpositive_doc), encoding="utf-8"
+        )
+        lx_file2_nonpositive_doc = make_param_document([
+            make_param_result("negative", [9.0, 10.0, 11.0], "p", -1)
+        ])
+        (lx_root / "lx_file2_nonpositive.json").write_text(
+            json.dumps(lx_file2_nonpositive_doc), encoding="utf-8"
+        )
+
+        lx_option_failures = [
+            (
+                ["--parametrized", "--log-x", "--log-x", "lx_a.json"],
+                "duplicate --log-x",
+                "error: option '--log-x' specified more than once",
+                [],
+            ),
+            (
+                ["--parametrized", "--log-x=1", "lx_a.json"],
+                "--log-x equals",
+                "error: unknown option '--log-x=1'",
+                [],
+            ),
+            (
+                ["--log-x"],
+                "--log-x alone",
+                "error: option '--log-x' requires '--parametrized'",
+                [],
+            ),
+            (
+                ["--log-x", "--histogram", "lx_a.json"],
+                "--log-x with histogram",
+                "error: option '--log-x' requires '--parametrized'",
+                [],
+            ),
+            (
+                ["--log-x", "--svg", "lx-invalid-svg.svg", "lx_a.json"],
+                "--log-x with svg",
+                "error: option '--log-x' requires '--parametrized'",
+                [lx_root / "lx-invalid-svg.svg"],
+            ),
+            (
+                ["--log-x", "--html", "lx-invalid-html.html", "lx_a.json"],
+                "--log-x with html",
+                "error: option '--log-x' requires '--parametrized'",
+                [lx_root / "lx-invalid-html.html"],
+            ),
+            (
+                ["--log-x", "--whisker", "lx_a.json"],
+                "--log-x with whisker",
+                "error: option '--log-x' requires '--parametrized'",
+                [],
+            ),
+            (
+                ["--log-x", "--progression", "lx_a.json"],
+                "--log-x with progression",
+                "error: option '--log-x' requires '--parametrized'",
+                [],
+            ),
+            (
+                ["--log-x", "--comparison", "lx_a.json", "lx_b.json"],
+                "--log-x with comparison",
+                "error: option '--log-x' requires '--parametrized'",
+                [],
+            ),
+        ]
+        for args, label, message, targets in lx_option_failures:
+            failed = run_plot(binary, args, cwd=lx_root)
+            assert failed.returncode == 2, (label, failed.returncode)
+            assert failed.stdout == "", (label, failed.stdout)
+            assert failed.stderr.startswith("error:"), (label, failed.stderr)
+            assert message in failed.stderr, (label, failed.stderr)
+            assert "Usage: hyperfart-plot " in failed.stderr, (
+                label,
+                failed.stderr,
+            )
+            for target in targets:
+                assert not target.exists(), (label, target)
+
+        lx_data_failures = [
+            (
+                ["--parametrized", "--log-x", "lx_later_nonpositive.json"],
+                "log-x later result zero",
+                "lx_later_nonpositive.json",
+                None,
+            ),
+            (
+                ["--parametrized", "--log-x", "--svg",
+                 str(lx_root / "lx-invalid-data-svg.svg"),
+                 "lx_later_nonpositive.json"],
+                "log-x later result zero svg",
+                "lx_later_nonpositive.json",
+                lx_root / "lx-invalid-data-svg.svg",
+            ),
+            (
+                ["--parametrized", "--log-x", "--html",
+                 str(lx_root / "lx-invalid-data-html.html"),
+                 "lx_a.json", "lx_file2_nonpositive.json"],
+                "log-x second file negative html",
+                "lx_file2_nonpositive.json",
+                lx_root / "lx-invalid-data-html.html",
+            ),
+            (
+                ["--parametrized", "--log-x", "--svg",
+                 str(lx_root / "lx-invalid-data-file2.svg"),
+                 "lx_a.json", "lx_file2_nonpositive.json"],
+                "log-x second file negative svg",
+                "lx_file2_nonpositive.json",
+                lx_root / "lx-invalid-data-file2.svg",
+            ),
+        ]
+        for args, label, expected_file, target in lx_data_failures:
+            failed = run_plot(binary, args, cwd=lx_root)
+            assert failed.returncode == 1, (label, failed.returncode)
+            assert failed.stdout == "", (label, failed.stdout)
+            assert failed.stderr.startswith("Error:"), (label, failed.stderr)
+            assert "non-positive parameter 'p'" in failed.stderr, (
+                label,
+                failed.stderr,
+            )
+            assert expected_file in failed.stderr, (label, failed.stderr)
+            assert "for --log-x" in failed.stderr, (label, failed.stderr)
+            if target is not None:
+                assert not target.exists(), (label, target)
+
+        print(
+            "ok: --log-x maps parametrized SVG and HTML x logarithmically "
+            "with unchanged terminal, y, labels, geometry, and defaults"
+        )
+        print(
+            "ok: --log-x validation errors exit 2 without stdout or chart "
+            "files and non-positive parameters exit 1"
         )
 
     print("passed: hyperfart-plot cli tests")

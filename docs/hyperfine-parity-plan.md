@@ -11181,3 +11181,163 @@ headers, labels, counts, geometry, titles, colors, or XML structure under
 or histogram-less `--log-count`, changed `bin/hyperfart` or `bench/*.json`
 hash, or help, usage, compatibility, current-hash, or artifact drift would
 refute the claims; none was observed.
+
+
+## Phase 2 increment 10 record: hyperfart-plot --log-x parametrized logarithmic parameter axis
+
+This increment ran on branch `phase-2-increment-10-plot-log-x` from `main` at
+`54aab4cadd6a98aa398e7a045f18a01fad3a9839` and changed `src/plot_stats.f90`,
+`src/plot_render.f90`, `src/hyperfart_plot.f90`, `test/test_plot.f90`,
+`test/test_hyperfart_plot.py`, `README.md`, `docs/usage.md`,
+`docs/compatibility.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No other `src/**`, other `test/**`,
+`Makefile`, `.github/**`, `doc/**`, `bench/**`, `STATE.md`, or
+`docs/FINDINGS.md` change occurred. The merged local branch
+`phase-2-increment-9-plot-log-count` was deleted as housekeeping before creating
+the increment branch; no remote branch was changed and no merge to `main`
+occurred. Pinned `/tmp/hf-ref-impl/scripts/plot_parametrized.py` at
+`c5161524980522320c7d3425e714cc0965a869a5` registers `--log-x` with
+`action="store_true"` and help `Use a logarithmic x (parameter) axis` at lines
+31-33 and calls `plt.xscale("log")` when set at lines 110-111; `--log-y` and
+`--log-time` remain separate lines 34-40 and 105-108, and the other five plot
+scripts have no `--log-x`. The reference script has no non-positive parameter
+validation, rejects `--log-x=...` through argparse, accepts duplicate
+`--log-x`, and has no terminal output. The implementation matches the opt-in
+parametrized log parameter-axis role and records hyperfart's deterministic
+integer SVG/HTML x mapping, unchanged terminal output, unchanged y mapping,
+labels, title, geometry, and default bytes, and stricter validation (requires
+`--parametrized`, duplicate rejected, `--log-x=...` unknown, non-positive
+parameters exit 1) as the match/extension decision.
+
+Implementation: `src/plot_stats.f90` adds optional `log_x` to pure public
+`parametrized_svg_x`; with `log_x=.true.` and finite positive `value`,
+`minimum`, and `maximum` and `maximum > minimum`, it computes
+`int(floor((log(value) - log(minimum)) / (log(maximum) - log(minimum)) * real(width, real64)))`
+using the natural-log intrinsic, clamps the offset to `[0, width]`, and returns
+`left + offset`; equal or reversed bounds keep `left + width / 2`, and any
+non-positive or non-finite input avoids `log` and uses the existing linear
+clamped mapping. Absent or false preserves the existing linear formula byte for
+byte. `src/plot_render.f90` adds optional `log_x` to `render_svg_parametrized`
+and `append_svg_parametrized_panel` and passes it to `parametrized_svg_x`; the
+shared global `x_min`/`x_max`, y mapping, errorbar heights, cap half-width,
+panel geometry, subtitle, labels, title, colors, and XML structure stay
+unchanged. `src/hyperfart_plot.f90` parses only the exact `--log-x` flag,
+rejects duplicates with exit 2 and
+`error: option '--log-x' specified more than once`, keeps `--log-x=1` on the
+unknown-option exit 2 path, requires `--parametrized` before inputs are read,
+and validates in `validate_parametrized` that every result parameter in every
+file is finite and strictly greater than zero, otherwise exiting 1 with
+`Error: result N in 'PATH' has non-positive parameter 'NAME' for --log-x`
+before `build_parametrized`, chart writing, or stdout output. Terminal
+parametrized rendering remains unchanged. Help and usage add `[--log-x]` and
+`  --log-x        use a logarithmic parameter x axis (requires --parametrized)`.
+
+Baseline and pre-change evidence: before edits `main` was clean at
+`54aab4cadd6a98aa398e7a045f18a01fad3a9839`; `bin/hyperfart` was 398,416 bytes
+sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` was 229,144 bytes sha256
+`bc8a4d31fbd7ef4e8b4ddfe043c990ba2d055790671b93f0d11eb1f97631049c`; the shipped
+set was 627,560 bytes, 45.13% of the 1,390,536-byte reference; canonical
+artifacts were scoreboard `264ac8d...`, accuracy `b696c5b...`, differential
+`a257e75...`, and current-tree baseline `80be620...`; `STATE.md` was 407 bytes
+sha256 `ea64a534...` and `docs/FINDINGS.md` was 82,002 bytes sha256
+`f941f1fc...`. The saved pre-change binary
+`/tmp/hf-plot-inc10/hyperfart-plot-pre` exited 2 with empty stdout on
+`--parametrized --log-x pa.json`, reporting
+`error: unknown option '--log-x'` with the old usage line. Compiling updated
+`test/test_plot.f90` against saved pre-change plot modules exited 1 with the
+first errors `Error: More actual than formal arguments in procedure call at
+(1)` on the added `parametrized_svg_x(..., log_x)` calls. Running updated
+`test/test_hyperfart_plot.py` against the pre-change binary exited 1 at the
+updated `--help` synopsis assertion in `main`.
+
+Default invariance, behavior, and tests: direct `cmp` against the saved
+pre-change binary on the two-file parametrized fixture `pa.json`/`pb.json`
+confirmed identical default terminal 2,178 bytes sha256
+`d999e548f34659e2bc28894e014ce3709a123897ec7758f4477f4b7101a83de2`, SVG 2,730
+bytes sha256
+`7c60f2f553ff34973102becb39b421e2c69c610a30da10f2223f45abb7f943cc`, and HTML
+2,850 bytes sha256
+`f657dcffa8f1a82ed01b053ff68e8f38f04e785dde5e78d7a7e20986f48af490`. Existing
+pinned default hashes for all five chart types pass unchanged, including
+parametrized normalized terminal 1,594 bytes `4ba3ab57...`, SVG 2,726 bytes
+`2cb36433...`, and HTML 2,846 bytes `7cc405d3...`. With `--parametrized
+--log-x`, terminal stdout matched default stdout byte for byte. The log-x SVG
+maps shared `x_min=1`/`x_max=100` parameters `p=1, 10, 10, 100` to circle `cx`
+values `40, 400, 400, 760`; error bars are `x1=40 y1=220 x2=40 y2=215`,
+`x1=400 y1=195 x2=400 y2=183`, `x1=400 y1=389 x2=400 y2=372`, and
+`x1=760 y1=363 x2=760 y2=340`; caps clamp at `40`-`45` and `755`-`760` or
+center at `395`-`405`. Y coordinates, cap y coordinates, subtitle, labels,
+title, geometry, and element counts match the linear SVG. HTML with `--log-x`
+matched `--svg` log-x bytes apart from XML declaration removal, and repeated
+runs were byte-identical. Without `--log-x`, parameters `-2` and `0` exited 0
+with linear circles at `40` and `760`; with `--parametrized --log-x --svg` the
+same fixture exited 1 with `Error:` naming result, file, and parameter, empty
+stdout, and no SVG file. Fortran `test_parametrized_log_x` checks the log map
+(`1 -> 40`, `10 -> 400`, `100 -> 760`), equal positive bounds midpoint `400`,
+monotonicity, defensive non-positive fallbacks, absent-equals-false linear
+output, unchanged terminal output, and SVG element counts, subtitle, labels, y
+coordinates, caps, and determinism with only x coordinates changed. The Python
+log-x group checks one-file and two-file shared global scale SVG/HTML x
+coordinates, unchanged y coordinates, labels, subtitle, title, geometry, and
+element counts, HTML inline SVG equality, repeat byte identity, terminal byte
+identity with and without `--log-x`, default pinned hashes, non-positive linear
+acceptance without `--log-x`, duplicate `--log-x`, `--log-x=1`, `--log-x`
+without `--parametrized` (alone and with `--histogram`, `--svg`, `--html`,
+`--whisker`, `--progression`, and `--comparison`) exiting 2 with lowercase
+`error:` and usage, and zero or negative parameters in a later result or second
+file with `--svg`/`--html` exiting 1 with uppercase `Error:`, empty stdout, and
+no chart file. `./bin/test_plot` exited 0 in 0.00 s with 1,226 `ok:` lines;
+`python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in 0.38 s
+with 71 `ok:` lines.
+
+Gates and after-state: `make clean && make build && make test` exited 0 in
+75.13 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all
+markers intact, including leak audit (11 cases), PTY progress rendering,
+install target checks, `passed: hyperfart-plot cli tests`, the runtime
+dependency gate (2 binaries, 25 product source files, dependencies:
+ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1, libgfortran.so.5, libm.so.6,
+linux-vdso.so.1), the Python standard-library import gates (20 files, 213
+imports: 206 stdlib, 7 local; `bench` 8 files, 124 imports: 117 stdlib, 7
+local), and the 318-probe differential marker (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic). `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 in 0.05 s (7 files, 164 links, 140 anchors; 27 help
+options, 30 documented options, 3 documented exceptions; 27 long options, 17
+short options, 8 man sections, 3 completions; 318 probes); `python3
+test/test_probe_definitions.py` exited 0 in 0.04 s; `python3
+test/test_python_imports.py` exited 0 in 0.16 s; `python3
+test/test_python_imports.py bench` exited 0 in 0.08 s; `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot` exited 0
+in 0.03 s; `sh test/test_install.sh ./bin/hyperfart` exited 0 in 0.03 s; and `git
+diff --check` exited 0 in 0.01 s. After the build `bin/hyperfart` remains
+398,416 bytes sha256 `395e9f09...` and `bin/hyperfart-plot` is 233,240 bytes
+sha256 `6ccb868f813cd388a3c7d1ab9c39d75575fe5713e6583e1642a93528f9b91056`;
+the whole shipped set is 631,656 bytes, 45.43% of the 1,390,536-byte reference.
+
+Compatibility, findings, and no-refresh: `docs/compatibility.md` adds
+`--log-x` to the `plot_parametrized.py` current-behavior and match/extension
+entries, removes it from that row's divergence list, records 20 match/extension
+items and 15 deliberate documented divergences, removes `--log-x` from the
+divergence list, notes phase 2 increment 10 covers `--log-x`, updates the
+current plot hash, leaves the 9 accepted non-goals unchanged, and keeps
+`--log-y`/`--log-time` as a divergence. `docs/usage.md` and `README.md` document
+the option, deterministic log mapping, validation, examples, and current
+hashes. `STATE.md` (407 bytes sha256 `ea64a534...`) and `docs/FINDINGS.md`
+(82,002 bytes sha256 `f941f1fc...`) were not edited; F3 remains deferred, F4 and
+F10 remain open, and F21 remains closed. All 24 `bench/*.json` hashes are
+unchanged; the grep
+`hyperfart-plot|bc8a4d31|6ccb868f|229144|229,144|233240|233,240` over
+`bench/*.json` returned no matches (exit 1), so no artifact refresh was required
+or performed. This increment changes plot source, tests, and docs only with no
+workflow, Makefile, gate, job, or dependency change; expected CI duration change
+is about 0-5 s from added tests within the observed 113-146 s host variance, and
+the observed PR CI job duration is recorded in the PR report. Falsifiers: any
+default terminal, SVG, or HTML byte mismatch, any terminal or non-parametrized
+chart change under `--log-x`, any circle or errorbar or cap x coordinate
+inconsistent with the log formula, changed y coordinates, subtitle, labels,
+title, geometry, colors, or XML structure under `--log-x`, HTML inline SVG
+mismatch, accepted duplicate or equals-form or parametrized-less `--log-x`,
+accepted non-positive parameter with `--log-x`, rejected non-positive parameter
+without `--log-x`, accepted `--log-y` or `--log-time`, changed
+`bin/hyperfart` or `bench/*.json` hash, or help, usage, compatibility,
+current-hash, or artifact drift would refute the claims; none was observed.
