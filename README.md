@@ -40,7 +40,7 @@ built with `make clean && make build` and flags `-std=f2023 -Wall -Wextra -I src
 `cargo +1.99.1 build --release --locked`. `bin/hyperfart` is 992,120 bytes
 smaller (28.65% of the reference binary size, -71.35%). The whole shipped
 binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (229,144 bytes, sha256
-`6753409d33e89ede1dc1157dada81d98b58c246ec2f2681c0b1a6d302cc5711c`), is
+`bc8a4d31fbd7ef4e8b4ddfe043c990ba2d055790671b93f0d11eb1f97631049c`), is
 627,560 bytes, 45.13% of the reference binary size; this second comparison sums
 two candidate binaries against the reference binary alone.
 
@@ -249,6 +249,7 @@ runtime tools:
 ./bin/hyperfart-plot --histogram --min 0.05 results.json
 ./bin/hyperfart-plot --histogram --max 0.10 results.json
 ./bin/hyperfart-plot --histogram --min 0.05 --max 0.10 results.json
+./bin/hyperfart-plot --histogram --log-count results.json
 ./bin/hyperfart-plot --progression results.json
 ./bin/hyperfart-plot --progression --moving-average-width 5 results.json
 ./bin/hyperfart-plot --progression -w 5 results.json
@@ -284,7 +285,13 @@ diagnostic. It prints deterministic ASCII histograms with `--histogram`
 `--max VALUE`/`--t-max VALUE` as a finite decimal upper bound, binning each
 command over the effective `[lower, upper]` range with the data minimum or
 maximum used for any omitted bound, excluding out-of-range samples, including
-endpoints, and leaving default histogram bytes unchanged), deterministic ASCII
+endpoints, and leaving default histogram bytes unchanged; `--log-count` scales
+terminal, SVG, and HTML histogram bars from each command's own maximum bin count
+by `min(extent, max(1, floor(log(count + 1) / log(max_count + 1) * extent)))`
+with extent 40 for terminal `#` bars and 100 for SVG `<rect>` heights, count 0
+empty or 0 height, unchanged headers, labels, counts, and geometry, duplicate
+or histogram-less use exits 2, and default bytes stay unchanged),
+deterministic ASCII
 progression charts with `--progression` (accepting `-w N`, `-wN`, and `-w=N` as
 aliases for `--moving-average-width N`), deterministic ASCII box-and-whisker
 charts with `--whisker` (optionally median-ordered across panels with

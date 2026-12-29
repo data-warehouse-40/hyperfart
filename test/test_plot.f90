@@ -22,7 +22,8 @@ program test_plot
                             parametrized_svg_x, parametrized_svg_y
   use plot_render_mod, only: histogram_t, command_histogram_t, &
                              compute_histogram, render_terminal_histogram, &
-                             render_svg_histogram, xml_escape, progression_t, &
+                             render_svg_histogram, histogram_log_bar, &
+                             xml_escape, progression_t, &
                              command_progression_t, &
                              render_terminal_progression, &
                              render_svg_progression, command_whisker_t, &
@@ -62,6 +63,7 @@ program test_plot
   call test_whisker_render()
   call test_comparison_render()
   call test_title_render()
+  call test_histogram_log_count()
   call test_parametrized_json()
   call test_parametrized_render()
 
@@ -2364,6 +2366,156 @@ contains
     call check_text(render_html_document(title, svg), html, &
                     'title comparison html deterministic')
   end subroutine test_title_render
+
+  subroutine test_histogram_log_count()
+    type(histogram_t) :: hist, equal_hist, zero_hist
+    type(command_histogram_t) :: items(1)
+    real(real64), allocatable :: values(:)
+    character(len=:), allocatable :: text, log_text, svg, log_svg
+    character(len=1), parameter :: nl = achar(10)
+    integer, parameter :: fixed_counts(4) = [0, 1, 3, 15]
+    integer, parameter :: expected_40(4) = [0, 10, 20, 40]
+    integer, parameter :: expected_100(4) = [0, 25, 50, 100]
+    integer :: i, previous
+
+    call check_int(histogram_log_bar(0, 15, 40), 0, &
+                    'log bar zero count empty')
+    call check_int(histogram_log_bar(-3, 15, 40), 0, &
+                    'log bar negative count empty')
+    call check_int(histogram_log_bar(5, 0, 40), 0, &
+                    'log bar zero max count empty')
+    call check_int(histogram_log_bar(5, 15, 0), 0, &
+                    'log bar zero extent empty')
+    call check_int(histogram_log_bar(1, 15, 40), 10, &
+                    'log bar positive count minimum fixed case')
+    call check_int(histogram_log_bar(15, 15, 40), 40, &
+                    'log bar maximum terminal full extent')
+    call check_int(histogram_log_bar(15, 15, 100), 100, &
+                    'log bar maximum svg full extent')
+    call check_int(histogram_log_bar(120, 15, 40), 40, &
+                    'log bar count above max clamped terminal')
+    call check_int(histogram_log_bar(120, 15, 100), 100, &
+                    'log bar count above max clamped svg')
+    call check_true(histogram_log_bar(1, 1000, 40) >= 1, &
+                    'log bar positive count at least one')
+    do i = 1, size(fixed_counts)
+       call check_int(histogram_log_bar(fixed_counts(i), 15, 40), &
+                      expected_40(i), 'log bar fixed terminal value')
+       call check_int(histogram_log_bar(fixed_counts(i), 15, 100), &
+                      expected_100(i), 'log bar fixed svg value')
+    end do
+    previous = 0
+    do i = 1, 15
+       call check_true(histogram_log_bar(i, 15, 40) >= previous, &
+                        'log bar terminal monotonic')
+       call check_true(histogram_log_bar(i, 15, 100) >= previous, &
+                        'log bar svg monotonic')
+       previous = histogram_log_bar(i, 15, 40)
+    end do
+    call check_true(histogram_log_bar(2, 15, 40) >= &
+                    histogram_log_bar(1, 15, 40), &
+                    'log bar increasing count order')
+
+    allocate(values(19))
+    values(1:15) = 0.0_real64
+    values(16:18) = 1.0_real64
+    values(19) = 2.0_real64
+    call compute_histogram(values, 4, hist, 0.0_real64, 4.0_real64)
+    call check_int(hist%counts(1), 15, 'log render bin 1 count 15')
+    call check_int(hist%counts(2), 3, 'log render bin 2 count 3')
+    call check_int(hist%counts(3), 1, 'log render bin 3 count 1')
+    call check_int(hist%counts(4), 0, 'log render bin 4 count 0')
+
+    text = render_terminal_histogram(1, hist)
+    log_text = render_terminal_histogram(1, hist, .true.)
+    call check_text(text, render_terminal_histogram(1, hist, .false.), &
+                    'log absent terminal equals explicit false')
+    call check_true(log_text /= text, 'log terminal bars differ from linear')
+    call check_true(index(log_text, &
+         '  Histogram for Command 1 (bins=4, samples=19):') == 1, &
+         'log terminal header unchanged')
+    call check_true(index(log_text, &
+         '    bin 1 [0.000000E+000, 1.000000E+000) count=15 |' // &
+         repeat('#', 40)) > 0, 'log terminal bin 1 full bar')
+    call check_true(index(log_text, &
+         '    bin 2 [1.000000E+000, 2.000000E+000) count=3 |' // &
+         repeat('#', 20)) > 0, 'log terminal bin 2 bar 20')
+    call check_true(index(log_text, &
+         '    bin 3 [2.000000E+000, 3.000000E+000) count=1 |' // &
+         repeat('#', 10)) > 0, 'log terminal bin 3 bar 10')
+    call check_true(index(log_text, &
+         '    bin 4 [3.000000E+000, 4.000000E+000] count=0 |') > 0, &
+         'log terminal bin 4 empty bar')
+    call check_true(log_text(len(log_text):len(log_text)) == '|', &
+                    'log terminal last bin has no hash')
+    call check_true(index(text, 'count=1 |##' // nl) > 0, &
+                    'default terminal bar remains linear')
+    call check_text(log_text, render_terminal_histogram(1, hist, .true.), &
+                    'log terminal deterministic')
+
+    items(1)%command = 'cmd'
+    items(1)%hist = hist
+    svg = render_svg_histogram('metric', items)
+    log_svg = render_svg_histogram('metric', items, log_count=.true.)
+    call check_text(svg, render_svg_histogram('metric', items, &
+                                              log_count=.false.), &
+                    'log absent svg equals explicit false')
+    call check_true(log_svg /= svg, 'log svg bars differ from linear')
+    call check_int(count_substring(log_svg, '<text'), &
+                   count_substring(svg, '<text'), &
+                   'log svg text element count unchanged')
+    call check_int(count_substring(log_svg, '<line '), &
+                   count_substring(svg, '<line '), &
+                   'log svg axis count unchanged')
+    call check_true(index(log_svg, &
+         '<rect x="40" y="120" width="178" height="100" ' // &
+         'fill="#4c72b0"/>') > 0, 'log svg bin 1 full height')
+    call check_true(index(log_svg, &
+         '<rect x="220" y="170" width="178" height="50" ' // &
+         'fill="#4c72b0"/>') > 0, 'log svg bin 2 height 50')
+    call check_true(index(log_svg, &
+         '<rect x="400" y="195" width="178" height="25" ' // &
+         'fill="#4c72b0"/>') > 0, 'log svg bin 3 height 25')
+    call check_true(index(log_svg, &
+         '<rect x="580" y="220" width="178" height="0" ' // &
+         'fill="#4c72b0"/>') > 0, 'log svg bin 4 height 0')
+    call check_true(index(log_svg, &
+         'count=15') > 0, 'log svg count label unchanged')
+    call check_true(index(svg, &
+         '<rect x="400" y="214" width="178" height="6" ' // &
+         'fill="#4c72b0"/>') > 0, 'default svg bar remains linear')
+    call check_text(log_svg, &
+         render_svg_histogram('metric', items, log_count=.true.), &
+         'log svg deterministic')
+
+    call compute_histogram([3.0_real64, 3.0_real64, 3.0_real64], 10, &
+                           equal_hist)
+    call check_int(histogram_log_bar(equal_hist%counts(1), 3, 40), 40, &
+                   'log all-equal one bin full terminal bar')
+    call check_true(index(render_terminal_histogram(1, equal_hist, &
+         .true.), 'count=3 |' // repeat('#', 40)) > 0, &
+         'log all-equal terminal full bar')
+    items(1)%command = 'equal'
+    items(1)%hist = equal_hist
+    log_svg = render_svg_histogram('metric', items, log_count=.true.)
+    call check_true(index(log_svg, 'height="100" fill="#4c72b0"') > 0, &
+                    'log all-equal svg full height')
+
+    call compute_histogram([1.0_real64, 2.0_real64], 2, zero_hist, &
+                           10.0_real64, 20.0_real64)
+    call check_int(zero_hist%counts(1), 0, 'log zero range bin 1 count 0')
+    call check_int(zero_hist%counts(2), 0, 'log zero range bin 2 count 0')
+    call check_true(index(render_terminal_histogram(1, zero_hist, &
+         .true.), 'count=0 |' // nl) > 0, &
+         'log zero range terminal empty bars')
+    call check_true(index(render_terminal_histogram(1, zero_hist, &
+         .true.), '#') == 0, 'log zero range terminal no hashes')
+    items(1)%command = 'zero'
+    items(1)%hist = zero_hist
+    log_svg = render_svg_histogram('metric', items, log_count=.true.)
+    call check_int(count_substring(log_svg, 'height="0" fill="#4c72b0"'), &
+                   2, 'log zero range svg two zero-height bars')
+  end subroutine test_histogram_log_count
 
   subroutine test_parametrized_json()
     type(plot_document_t) :: doc

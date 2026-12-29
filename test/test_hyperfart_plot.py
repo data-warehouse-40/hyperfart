@@ -387,6 +387,40 @@ def expected_bar_length(count: int, max_count: int) -> int:
     return min(40, max(1, count * 40 // max_count))
 
 
+def expected_log_bar_length(count: int, max_count: int, extent: int) -> int:
+    if count <= 0 or max_count <= 0 or extent <= 0:
+        return 0
+    size = math.floor(
+        math.log(count + 1) / math.log(max_count + 1) * extent
+    )
+    return min(extent, max(1, size))
+
+
+LOG_BAR_RECT_RE = re.compile(
+    r'(<rect x="\d+" y=")\d+(" width="\d+" height=")\d+('
+    r'" fill="#4c72b0"/>)'
+)
+
+
+def normalized_log_svg(svg_text: str) -> str:
+    return LOG_BAR_RECT_RE.sub(r"\1Y\2H\3", svg_text)
+
+
+def without_histogram_lines(text: str) -> str:
+    lines = text.splitlines(keepends=True)
+    out: list[str] = []
+    in_histogram = False
+    for line in lines:
+        if line.startswith("  Histogram for Command "):
+            in_histogram = True
+            continue
+        if in_histogram and line.startswith("    bin "):
+            continue
+        in_histogram = False
+        out.append(line)
+    return "".join(out)
+
+
 def default_moving_average_width(sample_count: int) -> int:
     return max(1, sample_count // 5)
 
@@ -648,6 +682,62 @@ def check_histogram(
     assert all(ord(char) < 128 for char in raw), label
 
 
+def check_log_histogram(
+    command: dict,
+    values: list[float],
+    bins: int,
+    label: str,
+    lower: float | None = None,
+    upper: float | None = None,
+) -> None:
+    assert "histogram" in command, label
+    histogram = command["histogram"]
+    expected = expected_histogram(values, bins, lower, upper)
+    assert histogram["bins"] == len(expected), (
+        label,
+        histogram["bins"],
+        len(expected),
+    )
+    assert histogram["samples"] == len(values), label
+    rows = histogram["rows"]
+    assert len(rows) == len(expected), (label, len(rows), len(expected))
+    if lower is None and upper is None:
+        in_range = len(values)
+    else:
+        range_lower = lower if lower is not None else min(values)
+        range_upper = upper if upper is not None else max(values)
+        in_range = sum(
+            1 for value in values if range_lower <= value <= range_upper
+        )
+    assert sum(row["count"] for row in rows) == in_range, label
+    max_count = max(expected)
+    for index, row in enumerate(rows):
+        assert row["index"] == index + 1, (label, row["index"])
+        assert row["count"] == expected[index], (
+            label,
+            row["count"],
+            expected[index],
+        )
+        assert row["range"].startswith("["), (label, row["range"])
+        assert len(row["bar"]) == expected_log_bar_length(
+            expected[index], max_count, 40
+        ), (label, row["bar"], expected[index])
+        assert set(row["bar"]) <= {"#"}, (label, row["bar"])
+    raw = "\n".join([
+        "Histogram for Command %d (bins=%d, samples=%d):" % (
+            command["index"],
+            histogram["bins"],
+            histogram["samples"],
+        ),
+        *(
+            "bin %d %s count=%d |%s"
+            % (row["index"], row["range"], row["count"], row["bar"])
+            for row in rows
+        ),
+    ])
+    assert all(ord(char) < 128 for char in raw), label
+
+
 def check_svg(
     svg_path: Path,
     metric: str,
@@ -707,6 +797,93 @@ def check_svg(
             display,
         )
         expected = expected_histogram(values[command], bins, lower, upper)
+        for count in expected:
+            assert "count=%d" % count in joined, (label, count)
+    return text
+
+
+def check_log_svg(
+    svg_path: Path,
+    metric: str,
+    commands: list[str],
+    values: dict[str, list[float]],
+    bins: int,
+    label: str,
+    display_commands: list[str] | None = None,
+    lower: float | None = None,
+    upper: float | None = None,
+) -> str:
+    data = svg_path.read_bytes()
+    assert data.endswith(b"\n"), label
+    text = data.decode("utf-8")
+    assert text.startswith('<?xml version="1.0" encoding="UTF-8"?>'), label
+    assert text.count("http") == 1, label
+    for forbidden in (
+        "<script",
+        "xlink",
+        "<image",
+        "@import",
+        "url(",
+        "font-family",
+        "<foreignObject",
+    ):
+        assert forbidden not in text, (label, forbidden)
+    root = ET.fromstring(text)
+    namespace = "{http://www.w3.org/2000/svg}"
+    assert root.tag == namespace + "svg", root.tag
+    groups = root.findall(namespace + "g")
+    assert len(groups) == len(commands), (label, len(groups))
+    lines = root.findall(".//" + namespace + "line")
+    assert len(lines) == len(commands), (label, len(lines))
+    joined = "\n".join(
+        element.text or "" for element in root.iter(namespace + "text")
+    )
+    assert metric in joined, (label, metric)
+    for index, command in enumerate(commands):
+        display = (
+            display_commands[index]
+            if display_commands is not None
+            else command
+        )
+        assert "Command %d: %s" % (index + 1, display) in joined, (
+            label,
+            display,
+        )
+        expected = expected_histogram(values[command], bins, lower, upper)
+        max_count = max(expected)
+        bars = [
+            rect
+            for rect in groups[index].findall(namespace + "rect")
+            if rect.attrib.get("fill") == "#4c72b0"
+        ]
+        assert len(bars) == len(expected), (label, len(bars), len(expected))
+        plot_left = 40
+        plot_width = 720
+        bin_width = max(1, plot_width // len(expected))
+        rect_width = bin_width - 2
+        if rect_width < 1:
+            rect_width = 1
+        if rect_width > plot_width:
+            rect_width = plot_width
+        baseline = 50 + index * 220 + 170
+        for bin_index, (rect, count) in enumerate(zip(bars, expected)):
+            height = expected_log_bar_length(count, max_count, 100)
+            x = plot_left + bin_index * bin_width
+            assert rect.attrib.get("x") == str(x), (label, rect.attrib)
+            assert rect.attrib.get("width") == str(rect_width), (
+                label,
+                rect.attrib,
+            )
+            assert rect.attrib.get("height") == str(height), (
+                label,
+                rect.attrib,
+                count,
+            )
+            assert rect.attrib.get("y") == str(baseline - height), (
+                label,
+                rect.attrib,
+                count,
+            )
         for count in expected:
             assert "count=%d" % count in joined, (label, count)
     return text
@@ -1988,7 +2165,8 @@ def main() -> int:
         assert (
             "Usage: hyperfart-plot [--metric NAME] "
             "[--time-unit second|millisecond] [--bins N] [--min VALUE] "
-            "[--max VALUE] [--histogram] [--progression] [-w N] "
+            "[--max VALUE] [--histogram] [--log-count] [--progression] "
+            "[-w N] "
             "[--moving-average-width N] [--no-moving-average] "
             "[--whisker] [--sort-by median] [--comparison] [--parametrized] "
             "[--percentiles] [--title TEXT] [--svg FILE] [--html FILE] "
@@ -2003,6 +2181,7 @@ def main() -> int:
             "--max VALUE",
             "--t-max VALUE",
             "--histogram",
+            "--log-count",
             "--progression",
             "-w N",
             "--moving-average-width",
@@ -2050,6 +2229,10 @@ def main() -> int:
         assert (
             "  --title TEXT   set the SVG and HTML chart title "
             "(requires --svg or --html)" in help_run.stdout
+        )
+        assert (
+            "  --log-count    scale histogram bars by log(count + 1)"
+            in help_run.stdout
         )
         assert help_run.stderr == "", help_run.stderr
 
@@ -8851,6 +9034,550 @@ def main() -> int:
                 assert not target.exists(), (label, target)
         print(
             "ok: --title validation errors exit 2 without stdout or chart files"
+        )
+
+    with tempfile.TemporaryDirectory() as log_temp_dir:
+        log_root = Path(log_temp_dir)
+        log_values = {
+            "log-a": [0.0] * 15 + [1.0] * 3 + [2.0],
+            "log-b": [0.0] * 7 + [1.0] * 3 + [2.0],
+            "log-equal": [5.0, 5.0, 5.0],
+        }
+        log_commands = ["log-a", "log-b"]
+
+        def write_log_doc(path: Path, commands: list[str]) -> None:
+            document = {
+                "schema_version": 2,
+                "metadata": {"hyperfine_version": "2.0.0"},
+                "primary_metric": "time_wall_clock",
+                "results": [
+                    {
+                        "command": command,
+                        "measurements": [
+                            {
+                                "time_wall_clock": {
+                                    "value": value,
+                                    "unit": "second",
+                                }
+                            }
+                            for value in log_values[command]
+                        ],
+                    }
+                    for command in commands
+                ],
+            }
+            path.write_text(
+                json.dumps(document, indent=2), encoding="utf-8"
+            )
+
+        write_log_doc(log_root / "log_a.json", ["log-a"])
+        write_log_doc(log_root / "log_b.json", ["log-b"])
+        write_log_doc(log_root / "log_multi.json", log_commands)
+        write_log_doc(log_root / "log_equal.json", ["log-equal"])
+
+        log_hist_run = run_plot(
+            binary,
+            ["--histogram", "--log-count", "--bins", "4", "--max", "4",
+             "log_a.json"],
+            cwd=log_root,
+        )
+        assert log_hist_run.returncode == 0, log_hist_run.stderr
+        assert log_hist_run.stderr == "", log_hist_run.stderr
+        log_hist_sections = parse_output(log_hist_run.stdout)
+        assert len(log_hist_sections) == 1
+        check_log_histogram(
+            log_hist_sections[0]["commands"][0],
+            log_values["log-a"],
+            4,
+            "log terminal single file",
+            upper=4.0,
+        )
+        log_hist_repeat = run_plot(
+            binary,
+            ["--histogram", "--log-count", "--bins", "4", "--max", "4",
+             "log_a.json"],
+            cwd=log_root,
+        )
+        assert log_hist_repeat.returncode == 0, log_hist_repeat.stderr
+        assert log_hist_repeat.stdout == log_hist_run.stdout
+
+        default_hist_run = run_plot(
+            binary,
+            ["--histogram", "--bins", "4", "--max", "4", "log_a.json"],
+            cwd=log_root,
+        )
+        assert default_hist_run.returncode == 0, default_hist_run.stderr
+        assert default_hist_run.stderr == "", default_hist_run.stderr
+        default_hist_bytes = default_hist_run.stdout.encode("utf-8")
+        assert len(default_hist_bytes) == 659, len(default_hist_bytes)
+        assert hashlib.sha256(default_hist_bytes).hexdigest() == (
+            "6c2a2d5e1fc4dd3c22fc8abded54b8cd9f7b11253fbae8ab919570260afa15ea"
+        )
+        default_hist_sections = parse_output(default_hist_run.stdout)
+        default_rows = (
+            default_hist_sections[0]["commands"][0]["histogram"]["rows"]
+        )
+        log_rows = log_hist_sections[0]["commands"][0]["histogram"]["rows"]
+        assert len(default_rows) == len(log_rows) == 4
+        default_max_count = max(row["count"] for row in default_rows)
+        log_max_count = max(row["count"] for row in log_rows)
+        for default_row, log_row in zip(default_rows, log_rows):
+            assert default_row["index"] == log_row["index"]
+            assert default_row["range"] == log_row["range"]
+            assert default_row["count"] == log_row["count"]
+            assert len(default_row["bar"]) == expected_bar_length(
+                default_row["count"], default_max_count
+            )
+            assert len(log_row["bar"]) == expected_log_bar_length(
+                log_row["count"], log_max_count, 40
+            )
+        assert default_hist_run.stdout != log_hist_run.stdout
+
+        multi_log_run = run_plot(
+            binary,
+            ["--histogram", "--log-count", "--bins", "4", "--max", "4",
+             "log_a.json", "log_b.json"],
+            cwd=log_root,
+        )
+        assert multi_log_run.returncode == 0, multi_log_run.stderr
+        assert multi_log_run.stderr == "", multi_log_run.stderr
+        multi_log_sections = parse_output(multi_log_run.stdout)
+        assert len(multi_log_sections) == 2
+        check_log_histogram(
+            multi_log_sections[0]["commands"][0],
+            log_values["log-a"],
+            4,
+            "log terminal multi file 1",
+            upper=4.0,
+        )
+        check_log_histogram(
+            multi_log_sections[1]["commands"][0],
+            log_values["log-b"],
+            4,
+            "log terminal multi file 2",
+            upper=4.0,
+        )
+        multi_default_run = run_plot(
+            binary,
+            ["--histogram", "--bins", "4", "--max", "4",
+             "log_a.json", "log_b.json"],
+            cwd=log_root,
+        )
+        assert multi_default_run.returncode == 0, multi_default_run.stderr
+        multi_default_sections = parse_output(multi_default_run.stdout)
+        for default_section, log_section in zip(
+            multi_default_sections, multi_log_sections
+        ):
+            default_rows = default_section["commands"][0]["histogram"][
+                "rows"
+            ]
+            log_rows = log_section["commands"][0]["histogram"]["rows"]
+            assert [
+                (row["range"], row["count"]) for row in default_rows
+            ] == [(row["range"], row["count"]) for row in log_rows]
+
+        bounded_run = run_plot(
+            binary,
+            ["--histogram", "--log-count", "--bins", "4", "--min", "0",
+             "--max", "4", "log_a.json"],
+            cwd=log_root,
+        )
+        assert bounded_run.returncode == 0, bounded_run.stderr
+        bounded_sections = parse_output(bounded_run.stdout)
+        check_log_histogram(
+            bounded_sections[0]["commands"][0],
+            log_values["log-a"],
+            4,
+            "log terminal bounded",
+            lower=0.0,
+            upper=4.0,
+        )
+        bounded_plain_run = run_plot(
+            binary,
+            ["--histogram", "--bins", "4", "--min", "0", "--max", "4",
+             "log_a.json"],
+            cwd=log_root,
+        )
+        assert bounded_plain_run.returncode == 0, bounded_plain_run.stderr
+        bounded_plain_sections = parse_output(bounded_plain_run.stdout)
+        plain_rows = bounded_plain_sections[0]["commands"][0][
+            "histogram"
+        ]["rows"]
+        log_rows = bounded_sections[0]["commands"][0]["histogram"]["rows"]
+        assert [(row["range"], row["count"]) for row in plain_rows] == [
+            (row["range"], row["count"]) for row in log_rows
+        ]
+
+        zero_run = run_plot(
+            binary,
+            ["--histogram", "--log-count", "--bins", "2", "--min", "10",
+             "--max", "20", "log_a.json"],
+            cwd=log_root,
+        )
+        assert zero_run.returncode == 0, zero_run.stderr
+        zero_sections = parse_output(zero_run.stdout)
+        zero_rows = zero_sections[0]["commands"][0]["histogram"]["rows"]
+        assert [row["count"] for row in zero_rows] == [0, 0]
+        assert all(row["bar"] == "" for row in zero_rows)
+        check_log_histogram(
+            zero_sections[0]["commands"][0],
+            log_values["log-a"],
+            2,
+            "log terminal all-zero range",
+            lower=10.0,
+            upper=20.0,
+        )
+
+        equal_run = run_plot(
+            binary,
+            ["--histogram", "--log-count", "log_equal.json"],
+            cwd=log_root,
+        )
+        assert equal_run.returncode == 0, equal_run.stderr
+        equal_sections = parse_output(equal_run.stdout)
+        equal_command = equal_sections[0]["commands"][0]
+        assert equal_command["histogram"]["bins"] == 1
+        assert equal_command["histogram"]["rows"][0]["count"] == 3
+        assert len(equal_command["histogram"]["rows"][0]["bar"]) == 40
+        check_log_histogram(
+            equal_command,
+            log_values["log-equal"],
+            10,
+            "log terminal all-equal",
+        )
+
+        log_svg_path = log_root / "log-multi.svg"
+        log_svg_run = run_plot(
+            binary,
+            ["--svg", str(log_svg_path), "--log-count", "--bins", "4",
+             "--max", "4", "log_multi.json"],
+            cwd=log_root,
+        )
+        assert log_svg_run.returncode == 0, log_svg_run.stderr
+        assert log_svg_run.stderr == "", log_svg_run.stderr
+        log_svg_text = check_log_svg(
+            log_svg_path,
+            "time_wall_clock",
+            log_commands,
+            log_values,
+            4,
+            "log svg multi command",
+            upper=4.0,
+        )
+        default_svg_path = log_root / "log-multi-default.svg"
+        default_svg_run = run_plot(
+            binary,
+            ["--svg", str(default_svg_path), "--bins", "4", "--max", "4",
+             "log_multi.json"],
+            cwd=log_root,
+        )
+        assert default_svg_run.returncode == 0, default_svg_run.stderr
+        assert default_svg_run.stderr == "", default_svg_run.stderr
+        default_svg_text = default_svg_path.read_text(encoding="utf-8")
+        assert log_svg_text != default_svg_text
+        assert normalized_log_svg(log_svg_text) == normalized_log_svg(
+            default_svg_text
+        )
+        log_svg_repeat = log_root / "log-multi-repeat.svg"
+        log_svg_repeat_run = run_plot(
+            binary,
+            ["--svg", str(log_svg_repeat), "--log-count", "--bins", "4",
+             "--max", "4", "log_multi.json"],
+            cwd=log_root,
+        )
+        assert log_svg_repeat_run.returncode == 0, (
+            log_svg_repeat_run.stderr
+        )
+        assert log_svg_repeat.read_bytes() == log_svg_path.read_bytes()
+
+        log_html_path = log_root / "log-multi.html"
+        log_html_run = run_plot(
+            binary,
+            ["--html", str(log_html_path), "--log-count", "--bins", "4",
+             "--max", "4", "log_multi.json"],
+            cwd=log_root,
+        )
+        assert log_html_run.returncode == 0, log_html_run.stderr
+        assert log_html_run.stderr == "", log_html_run.stderr
+        check_html_file(
+            log_html_path,
+            log_svg_path,
+            "hyperfart-plot histogram: time_wall_clock",
+            "log html multi command",
+        )
+        log_html_repeat = log_root / "log-multi-repeat.html"
+        log_html_repeat_run = run_plot(
+            binary,
+            ["--html", str(log_html_repeat), "--log-count", "--bins", "4",
+             "--max", "4", "log_multi.json"],
+            cwd=log_root,
+        )
+        assert log_html_repeat_run.returncode == 0, (
+            log_html_repeat_run.stderr
+        )
+        assert log_html_repeat.read_bytes() == log_html_path.read_bytes()
+
+        log_a_svg_path = log_root / "log-a.svg"
+        log_a_svg_run = run_plot(
+            binary,
+            ["--svg", str(log_a_svg_path), "--log-count", "--bins", "4",
+             "--max", "4", "log_a.json"],
+            cwd=log_root,
+        )
+        assert log_a_svg_run.returncode == 0, log_a_svg_run.stderr
+        check_log_svg(
+            log_a_svg_path,
+            "time_wall_clock",
+            ["log-a"],
+            log_values,
+            4,
+            "log svg single file",
+            upper=4.0,
+        )
+        log_b_html_path = log_root / "log-b.html"
+        log_b_svg_path = log_root / "log-b.svg"
+        log_b_svg_run = run_plot(
+            binary,
+            ["--svg", str(log_b_svg_path), "--log-count", "--bins", "4",
+             "--max", "4", "log_b.json"],
+            cwd=log_root,
+        )
+        assert log_b_svg_run.returncode == 0, log_b_svg_run.stderr
+        check_log_svg(
+            log_b_svg_path,
+            "time_wall_clock",
+            ["log-b"],
+            log_values,
+            4,
+            "log svg second file",
+            upper=4.0,
+        )
+        log_b_html_run = run_plot(
+            binary,
+            ["--html", str(log_b_html_path), "--log-count", "--bins", "4",
+             "--max", "4", "log_b.json"],
+            cwd=log_root,
+        )
+        assert log_b_html_run.returncode == 0, log_b_html_run.stderr
+        check_html_file(
+            log_b_html_path,
+            log_b_svg_path,
+            "hyperfart-plot histogram: time_wall_clock",
+            "log html second file",
+        )
+
+        equal_svg_path = log_root / "log-equal.svg"
+        equal_svg_run = run_plot(
+            binary,
+            ["--svg", str(equal_svg_path), "--log-count",
+             "log_equal.json"],
+            cwd=log_root,
+        )
+        assert equal_svg_run.returncode == 0, equal_svg_run.stderr
+        check_log_svg(
+            equal_svg_path,
+            "time_wall_clock",
+            ["log-equal"],
+            log_values,
+            10,
+            "log svg all-equal",
+        )
+
+        default_svg_single = log_root / "log-a-default.svg"
+        default_svg_single_run = run_plot(
+            binary,
+            ["--svg", str(default_svg_single), "--bins", "4", "--max", "4",
+             "log_a.json"],
+            cwd=log_root,
+        )
+        assert default_svg_single_run.returncode == 0, (
+            default_svg_single_run.stderr
+        )
+        assert default_svg_single.stat().st_size == 1130
+        assert hashlib.sha256(default_svg_single.read_bytes()).hexdigest() == (
+            "c14acf134a04b02ef1844c38ab29a53c32314d4eb48e4dbfe5aba78d0003b80c"
+        )
+        default_html_single = log_root / "log-a-default.html"
+        default_html_single_run = run_plot(
+            binary,
+            ["--html", str(default_html_single), "--bins", "4", "--max",
+             "4", "log_a.json"],
+            cwd=log_root,
+        )
+        assert default_html_single_run.returncode == 0, (
+            default_html_single_run.stderr
+        )
+        assert default_html_single.stat().st_size == 1242
+        assert hashlib.sha256(default_html_single.read_bytes()).hexdigest() == (
+            "429c5821e23cee76fd2399e9992a6d3ba6bd8b82f9ac00be00e37c280e05be39"
+        )
+
+        combo_plain_run = run_plot(
+            binary,
+            ["--histogram", "--progression", "--bins", "4", "--max", "4",
+             "log_a.json"],
+            cwd=log_root,
+        )
+        assert combo_plain_run.returncode == 0, combo_plain_run.stderr
+        combo_log_run = run_plot(
+            binary,
+            ["--histogram", "--progression", "--log-count", "--bins", "4",
+             "--max", "4", "log_a.json"],
+            cwd=log_root,
+        )
+        assert combo_log_run.returncode == 0, combo_log_run.stderr
+        assert combo_log_run.stdout != combo_plain_run.stdout
+        assert without_histogram_lines(combo_log_run.stdout) == (
+            without_histogram_lines(combo_plain_run.stdout)
+        )
+        combo_log_sections = parse_output(combo_log_run.stdout)
+        check_log_histogram(
+            combo_log_sections[0]["commands"][0],
+            log_values["log-a"],
+            4,
+            "log terminal with progression",
+            upper=4.0,
+        )
+
+        title_log_svg = log_root / "log-title.svg"
+        title_log_run = run_plot(
+            binary,
+            ["--svg", str(title_log_svg), "--title", "a & b < c",
+             "--log-count", "--bins", "4", "--max", "4", "log_multi.json"],
+            cwd=log_root,
+        )
+        assert title_log_run.returncode == 0, title_log_run.stderr
+        title_log_text = check_log_svg(
+            title_log_svg,
+            "time_wall_clock",
+            log_commands,
+            log_values,
+            4,
+            "log svg with title",
+            upper=4.0,
+        )
+        assert "<title>a &amp; b &lt; c</title>" in title_log_text
+        title_default_svg = log_root / "log-title-default.svg"
+        title_default_run = run_plot(
+            binary,
+            ["--svg", str(title_default_svg), "--title", "a & b < c",
+             "--bins", "4", "--max", "4", "log_multi.json"],
+            cwd=log_root,
+        )
+        assert title_default_run.returncode == 0, title_default_run.stderr
+        assert normalized_log_svg(title_log_text) == normalized_log_svg(
+            title_default_svg.read_text(encoding="utf-8")
+        )
+        title_log_html = log_root / "log-title.html"
+        title_log_html_run = run_plot(
+            binary,
+            ["--html", str(title_log_html), "--title", "a & b < c",
+             "--log-count", "--bins", "4", "--max", "4", "log_multi.json"],
+            cwd=log_root,
+        )
+        assert title_log_html_run.returncode == 0, (
+            title_log_html_run.stderr
+        )
+        check_html_file(
+            title_log_html,
+            title_log_svg,
+            "a &amp; b &lt; c",
+            "log html with title",
+        )
+
+        log_error_cases = [
+            (
+                ["--histogram", "--log-count", "--log-count", "log_a.json"],
+                "duplicate --log-count",
+                "error: option '--log-count' specified more than once",
+                [],
+            ),
+            (
+                ["--log-count=1", "log_a.json"],
+                "--log-count equals",
+                "error: unknown option '--log-count=1'",
+                [],
+            ),
+            (
+                ["--log-count", "log_a.json"],
+                "--log-count without histogram",
+                "error: option '--log-count' requires",
+                [],
+            ),
+            (
+                ["--progression", "--log-count", "log_a.json"],
+                "--log-count with progression",
+                "error: option '--log-count' requires",
+                [],
+            ),
+            (
+                ["--whisker", "--log-count", "log_a.json"],
+                "--log-count with whisker",
+                "error: option '--log-count' requires",
+                [],
+            ),
+            (
+                ["--comparison", "--log-count", "log_a.json",
+                 "log_b.json"],
+                "--log-count with comparison",
+                "error: option '--log-count' requires",
+                [],
+            ),
+            (
+                ["--parametrized", "--log-count", "log_a.json"],
+                "--log-count with parametrized",
+                "error: option '--log-count' requires",
+                [],
+            ),
+            (
+                ["--progression", "--svg", "log-invalid-prog.svg",
+                 "--log-count", "log_a.json"],
+                "--log-count with progression svg",
+                "error: option '--log-count' requires",
+                [log_root / "log-invalid-prog.svg"],
+            ),
+            (
+                ["--progression", "--html", "log-invalid-prog.html",
+                 "--log-count", "log_a.json"],
+                "--log-count with progression html",
+                "error: option '--log-count' requires",
+                [log_root / "log-invalid-prog.html"],
+            ),
+            (
+                ["--parametrized", "--svg", "log-invalid-param.svg",
+                 "--log-count", "log_a.json"],
+                "--log-count with parametrized svg",
+                "error: option '--log-count' requires",
+                [log_root / "log-invalid-param.svg"],
+            ),
+            (
+                ["--parametrized", "--html", "log-invalid-param.html",
+                 "--log-count", "log_a.json"],
+                "--log-count with parametrized html",
+                "error: option '--log-count' requires",
+                [log_root / "log-invalid-param.html"],
+            ),
+        ]
+        for args, label, message, targets in log_error_cases:
+            failed = run_plot(binary, args, cwd=log_root)
+            assert failed.returncode == 2, (label, failed.returncode)
+            assert failed.stdout == "", (label, failed.stdout)
+            assert failed.stderr.startswith("error:"), (label, failed.stderr)
+            assert message in failed.stderr, (label, failed.stderr)
+            assert "Usage: hyperfart-plot " in failed.stderr, (
+                label,
+                failed.stderr,
+            )
+            for target in targets:
+                assert not target.exists(), (label, target)
+
+        print(
+            "ok: --log-count scales terminal, SVG, and HTML histogram bars "
+            "with unchanged counts, labels, titles, progression, and defaults"
+        )
+        print(
+            "ok: --log-count validation errors exit 2 without stdout or "
+            "chart files"
         )
 
     print("passed: hyperfart-plot cli tests")
