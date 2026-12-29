@@ -399,7 +399,7 @@ separately. No `pipe`, `pipe2`, or `socketpair` call appeared on these
 workloads, so no descriptor number was unresolved. Child process count totals
 successful parent-pid `clone`, `clone3`, `fork`, and `vfork` calls.
 
-| Workload | Tool | Parent syscalls trace 1 | Syscall traces identical | Max fd | Known opened fds | Child processes |
+| Workload | Tool | Parent syscalls trace 1 | Syscall traces identical | Max fd | Opened descriptor calls | Child processes |
 | --- | --- | ---: | --- | ---: | ---: | ---: |
 | `direct_true_r20` | candidate | 699 | no | 7 | 126 | 20 |
 | `direct_true_r20` | reference | 900 | yes | 10 | 165 | 21 |
@@ -469,7 +469,7 @@ samples. The instrument reads `time.monotonic_ns()` before `os.posix_spawn`
 and after `os.wait4`; the span includes spawn, exec, and wait overhead. The
 measured true wall time was mean 0.050531 s, median 0.050492 s, sample
 standard deviation 0.000098 s, min 0.050434 s, and max 0.050764 s, which is
--0.000469 s (-0.94%) from the nominal 0.05 s. Conditions were `LC_ALL`
++0.000531 s (+1.06%) above the nominal 0.05 s. Conditions were `LC_ALL`
 removed, `LC_NUMERIC=C`, inherited `PATH` and other locale variables, and a
 shared host. Raw calibration samples are in the artifact under
 `calibration.sleep_0.05`; this measured true value bounds the nominal 0.05 s
@@ -491,7 +491,7 @@ shared host. Raw calibration samples are in the artifact under
   instrument error if perf counters are denied at run time.
 - The `/usr/bin/time` parent floor measured mean 1,511,424 B (median
   1,449,984 B, min 1,363,968 B, max 1,646,592 B, n = 5) for `/bin/true`.
-  Wait4 inherited-parent RSS floors ranged 29,077,504 B to 30,769,152 B across
+  Wait4 inherited-parent RSS floors ranged 29,274,112 B to 31,236,096 B across
   workloads. Both instruments measure tool-process peak RSS, not descendant
   peak RSS; values near their inherited floor are not resolvable.
 - Valgrind lackey syscall counts come from valgrind's syscall translation, not
