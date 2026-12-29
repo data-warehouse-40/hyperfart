@@ -1,0 +1,1355 @@
+{
+  "schema_version": 1,
+  "kind": "performance-profile-debug-report",
+  "increment": 6,
+  "branch": "increment-6-debug-report-diagnosis",
+  "base_commit": "6161c01d9f3728a87d57efc6789b39782e037897",
+  "date_utc": "2026-12-29",
+  "objective": "Diagnosis-first measurement of the exact scoreboard debug_report workload to test the report-path hypothesis and, only if supported, implement a bounded byte-identical src/report.f90 optimization.",
+  "hypothesis": "Report rendering and formatting contribute a material share of the debug_report candidate-parent-instruction excess, and a bounded byte-identical change in src/report.f90 can reduce candidate debug_report parent instructions to at or below the reference mean under the recorded conditions.",
+  "falsifier": [
+    "callgrind and the full-vs-none control show report rendering and formatting do not account for the excess (the gap remains dominated by runtime, statistics, environment, or mock-command work)",
+    "no byte-identical bounded change in src/report.f90 reduces the exact scoreboard debug_report parent instruction mean to at or below 992,937.0"
+  ],
+  "falsifier_result": "Fired on both clauses. Callgrind: report rendering plus write_report_text is 210,129 Ir (15.99%) of 1,313,968 Ir and the full-vs-none control delta is 214,052 Ir (16.29%); report.f90 source cost excluding metrics.f90 formatting is bounded above by about 130,450 Ir (9.93%). Native perf: the candidate full-vs-none report-path delta is 193,462.25 instructions (15.59% of 1,240,825.08), the candidate control mean 1,047,362.83 is 54,200.58 instructions above the reference full-report mean 993,162.25 and 54,425.83 above the scoreboard reference mean 992,937.0, and the native excess is 247,662.83 instructions (24.94%). The dominant shares are the dynamic loader (328,182 Ir, 24.98%), environment set_iteration/set_process_environment (285,855/274,888 Ir, 21.76%/20.92%), mock-command parsing run_mock_command/parse_mock_sleep/parse_float_value (229,728/226,178/203,078 Ir, 17.48%/17.21%/15.46%), statistics median/count_outliers/MAD, and command assembly. No source change is made; finding F13 records the open gap and out-of-charter closure path.",
+  "host": {
+    "system": "Linux 7.3.8-378.current x86_64",
+    "kernel_release": "7.3.8-378.current",
+    "architecture": "x86_64",
+    "glibc": "glibc 2.44 (Solus ldd 2.44)",
+    "cpu": "AMD Ryzen 9 9950X3D 16-Core Processor",
+    "logical_cpus": 32,
+    "mem_total_kb": 195455324,
+    "perf_event_paranoid": 2,
+    "cwd_at_measurement": "/home/hakim/Projects/ai/vibe/hyperfart",
+    "loadavg_perf_start": "1.64 1.08 0.73 1/4636 488",
+    "loadavg_perf_end": "1.64 1.08 0.73 1/4636 596",
+    "loadavg_artifact_capture": "1.27 1.03 0.72 2/4621 636",
+    "locale_policy": "Remove LC_ALL when present, set LC_NUMERIC=C, keep LANG=en_DK.utf8 and other environment variables inherited; same effective environment policy as bench/scoreboard-linux-x86_64.py."
+  },
+  "toolchain": {
+    "gfortran": {
+      "path": "/usr/bin/gfortran",
+      "version": "GNU Fortran (Solus) 15.2.1 20260604"
+    },
+    "gcc": {
+      "path": "/usr/bin/gcc",
+      "version": "gcc (Solus) 15.2.1 20260604"
+    },
+    "make": {
+      "path": "/usr/bin/make",
+      "version": "GNU Make 4.4.1"
+    },
+    "python3": {
+      "path": "/usr/bin/python3",
+      "version": "Python 3.14.11"
+    },
+    "strip": {
+      "path": "/usr/bin/strip",
+      "version": "GNU strip (GNU Binutils) 2.47.0"
+    },
+    "valgrind": {
+      "path": "/usr/bin/valgrind",
+      "version": "valgrind-3.28.1"
+    },
+    "callgrind_annotate": {
+      "path": "/usr/bin/callgrind_annotate",
+      "version": "callgrind_annotate-3.28.1"
+    },
+    "perf": {
+      "path": "/usr/bin/perf",
+      "version": "perf version 7.3.11"
+    }
+  },
+  "build_flags": {
+    "production_FFLAGS": "-std=f2023 -Wall -Wextra -I src -Os",
+    "production_CFLAGS": "(default cc -Wall -Wextra)",
+    "production_PRODUCTION_LDFLAGS": "-Wl,-s",
+    "debug_FFLAGS": "-std=f2023 -Wall -Wextra -I src -g -Os",
+    "debug_CFLAGS": "-g -Os",
+    "debug_PRODUCTION_LDFLAGS": ""
+  },
+  "binaries": {
+    "candidate_production": {
+      "path": "/home/hakim/Projects/ai/vibe/hyperfart/bin/hyperfart",
+      "source_commit": "6161c01d9f3728a87d57efc6789b39782e037897",
+      "size_bytes": 394320,
+      "sha256": "b3fea464ee77f806f8a7325a7a8891cd126c714369167872253f9307d551a72a",
+      "version": "hyperfart 0.1.0",
+      "build_command": "make clean && make build",
+      "note": "Baseline production binary from main; unchanged by this diagnosis increment."
+    },
+    "candidate_debug": {
+      "path": "/tmp/hf-inc6-debug/bin/hyperfart",
+      "source_commit": "6161c01d9f3728a87d57efc6789b39782e037897",
+      "size_bytes": 694784,
+      "sha256": "f8dae732a49263fe3b94c42d54cd7e056b98adc41e84c3135ccce8a1e70fd697",
+      "build_command": "make BUILD_DIR=/tmp/hf-inc6-debug/build BIN_DIR=/tmp/hf-inc6-debug/bin MOD_DIR=/tmp/hf-inc6-debug/build/mod TEST_BUILD_DIR=/tmp/hf-inc6-debug/build-test TEST_MOD_DIR=/tmp/hf-inc6-debug/build-test/mod FFLAGS='-std=f2023 -Wall -Wextra -I src -g -Os' CFLAGS='-g -Os' PRODUCTION_LDFLAGS= build",
+      "build_seconds": 3.97,
+      "warning_or_error_lines": 0,
+      "note": "Debug build path is part of the DWARF hash; this debug binary was built once at the recorded path with no strip."
+    },
+    "reference_production": {
+      "path": "/tmp/hf-ref-impl/target/release/hyperfine",
+      "size_bytes": 1390536,
+      "sha256": "81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf",
+      "version": "hyperfine 2.0.0",
+      "source_commit": "c5161524980522320c7d3425e714cc0965a869a5",
+      "build_command": "cargo +1.99.1 build --release --locked",
+      "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
+    }
+  },
+  "commands": {
+    "callgrind_template": "valgrind --tool=callgrind --callgrind-out-file=<out> /tmp/hf-inc6-debug/bin/hyperfart <workload argv>",
+    "callgrind_annotate_template": "callgrind_annotate --inclusive=yes --auto=no --threshold=100 --tree=both <out>",
+    "perf_stat_template": "perf stat --no-inherit -x, -e task-clock:u,cycles:u,instructions:u -- <binary> <workload argv>",
+    "environment_prefix": "env -u LC_ALL LC_NUMERIC=C (Python child environment: LC_ALL removed, LC_NUMERIC=C, other variables inherited)",
+    "callgrind_working_directory": "/home/hakim/Projects/ai/vibe/hyperfart",
+    "perf_working_directory": "/home/hakim/Projects/ai/vibe/hyperfart",
+    "perf_stdout": "/dev/null; perf CSV written to captured stderr"
+  },
+  "workloads": {
+    "debug_report": {
+      "args": [
+        "--debug-mode",
+        "--warmup",
+        "0",
+        "--runs",
+        "50",
+        "--style",
+        "full",
+        "sleep 0.001"
+      ],
+      "description": "Exact scoreboard debug_report workload: debug mode, 50 mock runs of sleep 0.001, full style, no warmup."
+    },
+    "debug_report_control_none": {
+      "args": [
+        "--debug-mode",
+        "--warmup",
+        "0",
+        "--runs",
+        "50",
+        "--style",
+        "none",
+        "sleep 0.001"
+      ],
+      "description": "Control workload with the same command and run count as debug_report and --style none to measure the report-rendering delta."
+    },
+    "report1": {
+      "args": [
+        "--debug-mode",
+        "--runs",
+        "50",
+        "--style",
+        "full",
+        "sleep 0.001"
+      ],
+      "description": "F2 report1 continuity workload: debug mode, 50 mock runs, full style, default warmup 0."
+    },
+    "report2": {
+      "args": [
+        "--debug-mode",
+        "--runs",
+        "50",
+        "--style",
+        "full",
+        "sleep 0.001",
+        "sleep 0.002"
+      ],
+      "description": "F2 report2 continuity workload: debug mode, 50 mock runs of two commands, full style, default warmup 0."
+    }
+  },
+  "callgrind": {
+    "tool": "valgrind --tool=callgrind 3.28.1",
+    "events": [
+      "Ir"
+    ],
+    "repeats_per_workload": 3,
+    "note": "Within the fixed effective environment, argv, and working directory, all three repeats of each workload produced identical total Ir. Callgrind total Ir shifts by about 0.4% across environment, argv, and cwd layout changes through libc string-comparison alignment in loader/env handling; the exact workload was measured with the scoreboard effective-environment policy and the exact scoreboard argv.",
+    "results": {
+      "debug_report": {
+        "total_ir_repeats": [
+          1313968,
+          1313968,
+          1313968
+        ],
+        "total_ir_mean": 1313968,
+        "total_ir_sample_stdev": 0.0,
+        "total_ir_median": 1313968,
+        "total_ir_min": 1313968,
+        "total_ir_max": 1313968,
+        "targets": {
+          "_dl_start": {
+            "inclusive_ir": 328182,
+            "share_percent": 24.98,
+            "calls": 1
+          },
+          "MAIN__": {
+            "inclusive_ir": 956261,
+            "share_percent": 72.78,
+            "calls": 1
+          },
+          "main": {
+            "inclusive_ir": 959996,
+            "share_percent": 73.06,
+            "calls": 1
+          },
+          "render_report": {
+            "inclusive_ir": 190249,
+            "share_percent": 14.48,
+            "calls": 1
+          },
+          "render_report_table": {
+            "inclusive_ir": 73594,
+            "share_percent": 5.6,
+            "calls": 1
+          },
+          "format_metric_value": {
+            "inclusive_ir": 66763,
+            "share_percent": 5.08,
+            "calls": 8
+          },
+          "format_fixed": {
+            "inclusive_ir": 72795,
+            "share_percent": 5.54,
+            "calls": 10
+          },
+          "append_retained_report": {
+            "inclusive_ir": 34022,
+            "share_percent": 2.59,
+            "calls": 1
+          },
+          "write_report_text": {
+            "inclusive_ir": 19880,
+            "share_percent": 1.51,
+            "calls": 1
+          },
+          "format_retained_ci_value": {
+            "inclusive_ir": 13228,
+            "share_percent": 1.01,
+            "calls": 2
+          },
+          "median": {
+            "inclusive_ir": 84238,
+            "share_percent": 6.41,
+            "calls": 11
+          },
+          "count_outliers": {
+            "inclusive_ir": 44450,
+            "share_percent": 3.38,
+            "calls": 5
+          },
+          "median_absolute_deviation": {
+            "inclusive_ir": 49644,
+            "share_percent": 3.78,
+            "calls": 6
+          },
+          "set_process_environment": {
+            "inclusive_ir": 274888,
+            "share_percent": 20.92,
+            "calls": 50
+          },
+          "set_iteration": {
+            "inclusive_ir": 285855,
+            "share_percent": 21.76,
+            "calls": 50
+          },
+          "parse_mock_sleep": {
+            "inclusive_ir": 226178,
+            "share_percent": 17.21,
+            "calls": 50
+          },
+          "parse_float_value": {
+            "inclusive_ir": 203078,
+            "share_percent": 15.46,
+            "calls": 50
+          },
+          "run_mock_command": {
+            "inclusive_ir": 229728,
+            "share_percent": 17.48,
+            "calls": 50
+          },
+          "collect_run_samples": {
+            "inclusive_ir": 539838,
+            "share_percent": 41.08,
+            "calls": 1
+          },
+          "assemble_command_result": {
+            "inclusive_ir": 105805,
+            "share_percent": 8.05,
+            "calls": 1
+          },
+          "parse_cli": {
+            "inclusive_ir": 33424,
+            "share_percent": 2.54,
+            "calls": 1
+          },
+          "get_process_environment": {
+            "inclusive_ir": 7891,
+            "share_percent": 0.6,
+            "calls": 5
+          },
+          "unset_process_environment": {
+            "inclusive_ir": 4905,
+            "share_percent": 0.37,
+            "calls": 1
+          },
+          "malloc": {
+            "inclusive_ir": 73540,
+            "share_percent": 5.6,
+            "calls": 1365
+          },
+          "free": {
+            "inclusive_ir": 50213,
+            "share_percent": 3.82,
+            "calls": 1472
+          },
+          "realloc": {
+            "inclusive_ir": 23303,
+            "share_percent": 1.77,
+            "calls": 175
+          }
+        }
+      },
+      "debug_report_control_none": {
+        "total_ir_repeats": [
+          1099916,
+          1099916,
+          1099916
+        ],
+        "total_ir_mean": 1099916,
+        "total_ir_sample_stdev": 0.0,
+        "total_ir_median": 1099916,
+        "total_ir_min": 1099916,
+        "total_ir_max": 1099916,
+        "targets": {
+          "_dl_start": {
+            "inclusive_ir": 328182,
+            "share_percent": 29.84,
+            "calls": 1
+          },
+          "MAIN__": {
+            "inclusive_ir": 742209,
+            "share_percent": 67.48,
+            "calls": 1
+          },
+          "main": {
+            "inclusive_ir": 745944,
+            "share_percent": 67.82,
+            "calls": 1
+          },
+          "median": {
+            "inclusive_ir": 84393,
+            "share_percent": 7.67,
+            "calls": 11
+          },
+          "count_outliers": {
+            "inclusive_ir": 44450,
+            "share_percent": 4.04,
+            "calls": 5
+          },
+          "median_absolute_deviation": {
+            "inclusive_ir": 50117,
+            "share_percent": 4.56,
+            "calls": 6
+          },
+          "set_process_environment": {
+            "inclusive_ir": 274888,
+            "share_percent": 24.99,
+            "calls": 50
+          },
+          "set_iteration": {
+            "inclusive_ir": 285855,
+            "share_percent": 25.99,
+            "calls": 50
+          },
+          "parse_mock_sleep": {
+            "inclusive_ir": 226178,
+            "share_percent": 20.56,
+            "calls": 50
+          },
+          "parse_float_value": {
+            "inclusive_ir": 203078,
+            "share_percent": 18.46,
+            "calls": 50
+          },
+          "run_mock_command": {
+            "inclusive_ir": 229728,
+            "share_percent": 20.89,
+            "calls": 50
+          },
+          "collect_run_samples": {
+            "inclusive_ir": 539838,
+            "share_percent": 49.08,
+            "calls": 1
+          },
+          "assemble_command_result": {
+            "inclusive_ir": 105805,
+            "share_percent": 9.62,
+            "calls": 1
+          },
+          "parse_cli": {
+            "inclusive_ir": 33616,
+            "share_percent": 3.06,
+            "calls": 1
+          },
+          "get_process_environment": {
+            "inclusive_ir": 7891,
+            "share_percent": 0.72,
+            "calls": 5
+          },
+          "unset_process_environment": {
+            "inclusive_ir": 4905,
+            "share_percent": 0.45,
+            "calls": 1
+          },
+          "malloc": {
+            "inclusive_ir": 49519,
+            "share_percent": 4.5,
+            "calls": 880
+          },
+          "free": {
+            "inclusive_ir": 30208,
+            "share_percent": 2.75,
+            "calls": 944
+          },
+          "realloc": {
+            "inclusive_ir": 8519,
+            "share_percent": 0.77,
+            "calls": 71
+          }
+        }
+      },
+      "report1": {
+        "total_ir_repeats": [
+          1322474,
+          1322474,
+          1322474
+        ],
+        "total_ir_mean": 1322474,
+        "total_ir_sample_stdev": 0.0,
+        "total_ir_median": 1322474,
+        "total_ir_min": 1322474,
+        "total_ir_max": 1322474,
+        "targets": {
+          "_dl_start": {
+            "inclusive_ir": 328182,
+            "share_percent": 24.82,
+            "calls": 1
+          },
+          "MAIN__": {
+            "inclusive_ir": 964771,
+            "share_percent": 72.95,
+            "calls": 1
+          },
+          "main": {
+            "inclusive_ir": 968506,
+            "share_percent": 73.23,
+            "calls": 1
+          },
+          "render_report": {
+            "inclusive_ir": 190360,
+            "share_percent": 14.39,
+            "calls": 1
+          },
+          "render_report_table": {
+            "inclusive_ir": 73895,
+            "share_percent": 5.59,
+            "calls": 1
+          },
+          "format_metric_value": {
+            "inclusive_ir": 66799,
+            "share_percent": 5.05,
+            "calls": 8
+          },
+          "format_fixed": {
+            "inclusive_ir": 72793,
+            "share_percent": 5.5,
+            "calls": 10
+          },
+          "append_retained_report": {
+            "inclusive_ir": 33790,
+            "share_percent": 2.56,
+            "calls": 1
+          },
+          "write_report_text": {
+            "inclusive_ir": 19925,
+            "share_percent": 1.51,
+            "calls": 1
+          },
+          "format_retained_ci_value": {
+            "inclusive_ir": 13214,
+            "share_percent": 1.0,
+            "calls": 2
+          },
+          "median": {
+            "inclusive_ir": 84238,
+            "share_percent": 6.37,
+            "calls": 11
+          },
+          "count_outliers": {
+            "inclusive_ir": 44450,
+            "share_percent": 3.36,
+            "calls": 5
+          },
+          "median_absolute_deviation": {
+            "inclusive_ir": 49644,
+            "share_percent": 3.75,
+            "calls": 6
+          },
+          "set_process_environment": {
+            "inclusive_ir": 287199,
+            "share_percent": 21.72,
+            "calls": 50
+          },
+          "set_iteration": {
+            "inclusive_ir": 298213,
+            "share_percent": 22.55,
+            "calls": 50
+          },
+          "parse_mock_sleep": {
+            "inclusive_ir": 226145,
+            "share_percent": 17.1,
+            "calls": 50
+          },
+          "parse_float_value": {
+            "inclusive_ir": 203045,
+            "share_percent": 15.35,
+            "calls": 50
+          },
+          "run_mock_command": {
+            "inclusive_ir": 229695,
+            "share_percent": 17.37,
+            "calls": 50
+          },
+          "collect_run_samples": {
+            "inclusive_ir": 552308,
+            "share_percent": 41.76,
+            "calls": 1
+          },
+          "assemble_command_result": {
+            "inclusive_ir": 105809,
+            "share_percent": 8.0,
+            "calls": 1
+          },
+          "parse_cli": {
+            "inclusive_ir": 30203,
+            "share_percent": 2.28,
+            "calls": 1
+          },
+          "get_process_environment": {
+            "inclusive_ir": 7900,
+            "share_percent": 0.6,
+            "calls": 5
+          },
+          "unset_process_environment": {
+            "inclusive_ir": 5222,
+            "share_percent": 0.39,
+            "calls": 1
+          },
+          "malloc": {
+            "inclusive_ir": 73267,
+            "share_percent": 5.54,
+            "calls": 1357
+          },
+          "free": {
+            "inclusive_ir": 49859,
+            "share_percent": 3.77,
+            "calls": 1466
+          },
+          "realloc": {
+            "inclusive_ir": 22816,
+            "share_percent": 1.73,
+            "calls": 172
+          }
+        }
+      },
+      "report2": {
+        "total_ir_repeats": [
+          2235127,
+          2235127,
+          2235127
+        ],
+        "total_ir_mean": 2235127,
+        "total_ir_sample_stdev": 0.0,
+        "total_ir_median": 2235127,
+        "total_ir_min": 2235127,
+        "total_ir_max": 2235127,
+        "targets": {
+          "_dl_start": {
+            "inclusive_ir": 328182,
+            "share_percent": 14.68,
+            "calls": 1
+          },
+          "MAIN__": {
+            "inclusive_ir": 1877420,
+            "share_percent": 84.0,
+            "calls": 1
+          },
+          "main": {
+            "inclusive_ir": 1881155,
+            "share_percent": 84.16,
+            "calls": 1
+          },
+          "render_report": {
+            "inclusive_ir": 418204,
+            "share_percent": 18.71,
+            "calls": 2
+          },
+          "render_report_table": {
+            "inclusive_ir": 157916,
+            "share_percent": 7.07,
+            "calls": 2
+          },
+          "format_metric_value": {
+            "inclusive_ir": 126817,
+            "share_percent": 5.67,
+            "calls": 16
+          },
+          "format_fixed": {
+            "inclusive_ir": 145488,
+            "share_percent": 6.51,
+            "calls": 21
+          },
+          "append_retained_report": {
+            "inclusive_ir": 80234,
+            "share_percent": 3.59,
+            "calls": 2
+          },
+          "write_report_text": {
+            "inclusive_ir": 39362,
+            "share_percent": 1.76,
+            "calls": 2
+          },
+          "format_retained_ci_value": {
+            "inclusive_ir": 26579,
+            "share_percent": 1.19,
+            "calls": 4
+          },
+          "median": {
+            "inclusive_ir": 168710,
+            "share_percent": 7.55,
+            "calls": 22
+          },
+          "count_outliers": {
+            "inclusive_ir": 89010,
+            "share_percent": 3.98,
+            "calls": 10
+          },
+          "median_absolute_deviation": {
+            "inclusive_ir": 99950,
+            "share_percent": 4.47,
+            "calls": 12
+          },
+          "set_process_environment": {
+            "inclusive_ir": 547344,
+            "share_percent": 24.49,
+            "calls": 100
+          },
+          "set_iteration": {
+            "inclusive_ir": 569190,
+            "share_percent": 25.47,
+            "calls": 100
+          },
+          "parse_mock_sleep": {
+            "inclusive_ir": 441990,
+            "share_percent": 19.77,
+            "calls": 100
+          },
+          "parse_float_value": {
+            "inclusive_ir": 395790,
+            "share_percent": 17.71,
+            "calls": 100
+          },
+          "run_mock_command": {
+            "inclusive_ir": 449090,
+            "share_percent": 20.09,
+            "calls": 100
+          },
+          "collect_run_samples": {
+            "inclusive_ir": 1078112,
+            "share_percent": 48.23,
+            "calls": 2
+          },
+          "assemble_command_result": {
+            "inclusive_ir": 213638,
+            "share_percent": 9.56,
+            "calls": 2
+          },
+          "parse_cli": {
+            "inclusive_ir": 37193,
+            "share_percent": 1.66,
+            "calls": 1
+          },
+          "get_process_environment": {
+            "inclusive_ir": 9036,
+            "share_percent": 0.4,
+            "calls": 6
+          },
+          "unset_process_environment": {
+            "inclusive_ir": 10072,
+            "share_percent": 0.45,
+            "calls": 2
+          },
+          "malloc": {
+            "inclusive_ir": 123767,
+            "share_percent": 5.54,
+            "calls": 2667
+          },
+          "free": {
+            "inclusive_ir": 101082,
+            "share_percent": 4.52,
+            "calls": 3004
+          },
+          "realloc": {
+            "inclusive_ir": 48549,
+            "share_percent": 2.17,
+            "calls": 367
+          }
+        }
+      }
+    },
+    "full_vs_none_control_delta": {
+      "exact_total_ir": 1313968,
+      "control_none_total_ir": 1099916,
+      "full_vs_none_delta_ir": 214052,
+      "full_vs_none_delta_percent_of_exact": 16.29,
+      "report_path_inclusive_ir": 210129,
+      "report_path_share_percent": 15.99,
+      "report_path_components": {
+        "render_report": 190249,
+        "write_report_text": 19880
+      },
+      "report_f90_upper_bound_ir": 130450,
+      "report_f90_upper_bound_percent": 9.93,
+      "report_f90_upper_bound_derivation": "report path inclusive Ir minus format_metric_value (66,763 Ir, src/metrics.f90) and the 12,916 Ir format_fixed call inside format_retained_ci_value (src/metrics.f90); this removes the dominant metrics.f90 leaves but not every small metrics.f90 helper call and is an upper bound on src/report.f90 source cost."
+    },
+    "continuity_note": "report1 and report2 re-runs use the F2 workload commands. Exact and report1 differ only by the explicit --warmup 0 option; the default warmup is 0, and the observed small difference is parse_cli option parsing plus fixed-layout libc environment-search alignment, not a warmup run."
+  },
+  "perf_stat": {
+    "tool": "perf version 7.3.11",
+    "events": [
+      "task-clock:u",
+      "cycles:u",
+      "instructions:u"
+    ],
+    "pairs": 12,
+    "samples_per_tool_per_workload": 12,
+    "order_policy": "Alternating candidate/reference by pair index: candidate first on even pairs, reference first on odd pairs.",
+    "task_clock_unit": "seconds (perf reports msec in -x, output; divided by 1000)",
+    "results": {
+      "debug_report": {
+        "args": [
+          "--debug-mode",
+          "--warmup",
+          "0",
+          "--runs",
+          "50",
+          "--style",
+          "full",
+          "sleep 0.001"
+        ],
+        "samples": {
+          "candidate": [
+            {
+              "pair": 0,
+              "sample_index": 0,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00068,
+              "cycles": 1162673.0,
+              "instructions": 1240823.0
+            },
+            {
+              "pair": 1,
+              "sample_index": 1,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00051,
+              "cycles": 1135898.0,
+              "instructions": 1240824.0
+            },
+            {
+              "pair": 2,
+              "sample_index": 2,
+              "exit_code": 0,
+              "task_clock_seconds": 0.0005,
+              "cycles": 1069282.0,
+              "instructions": 1240823.0
+            },
+            {
+              "pair": 3,
+              "sample_index": 3,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00044,
+              "cycles": 880819.0,
+              "instructions": 1240824.0
+            },
+            {
+              "pair": 4,
+              "sample_index": 4,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00051,
+              "cycles": 1113167.0,
+              "instructions": 1240825.0
+            },
+            {
+              "pair": 5,
+              "sample_index": 5,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00046,
+              "cycles": 879675.0,
+              "instructions": 1240824.0
+            },
+            {
+              "pair": 6,
+              "sample_index": 6,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00049,
+              "cycles": 1104745.0,
+              "instructions": 1240823.0
+            },
+            {
+              "pair": 7,
+              "sample_index": 7,
+              "exit_code": 0,
+              "task_clock_seconds": 0.0005600000000000001,
+              "cycles": 1101287.0,
+              "instructions": 1240823.0
+            },
+            {
+              "pair": 8,
+              "sample_index": 8,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00044,
+              "cycles": 880300.0,
+              "instructions": 1240823.0
+            },
+            {
+              "pair": 9,
+              "sample_index": 9,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00049,
+              "cycles": 1113665.0,
+              "instructions": 1240823.0
+            },
+            {
+              "pair": 10,
+              "sample_index": 10,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00047,
+              "cycles": 949097.0,
+              "instructions": 1240841.0
+            },
+            {
+              "pair": 11,
+              "sample_index": 11,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00045,
+              "cycles": 996367.0,
+              "instructions": 1240825.0
+            }
+          ],
+          "reference": [
+            {
+              "pair": 0,
+              "sample_index": 0,
+              "exit_code": 0,
+              "task_clock_seconds": 0.0007,
+              "cycles": 1004813.0,
+              "instructions": 992496.0
+            },
+            {
+              "pair": 1,
+              "sample_index": 1,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00054,
+              "cycles": 1023644.0,
+              "instructions": 993315.0
+            },
+            {
+              "pair": 2,
+              "sample_index": 2,
+              "exit_code": 0,
+              "task_clock_seconds": 0.0005,
+              "cycles": 806728.0,
+              "instructions": 993551.0
+            },
+            {
+              "pair": 3,
+              "sample_index": 3,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00053,
+              "cycles": 1070754.0,
+              "instructions": 992499.0
+            },
+            {
+              "pair": 4,
+              "sample_index": 4,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00062,
+              "cycles": 804158.0,
+              "instructions": 993192.0
+            },
+            {
+              "pair": 5,
+              "sample_index": 5,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00054,
+              "cycles": 1055037.0,
+              "instructions": 992772.0
+            },
+            {
+              "pair": 6,
+              "sample_index": 6,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00051,
+              "cycles": 1032633.0,
+              "instructions": 993161.0
+            },
+            {
+              "pair": 7,
+              "sample_index": 7,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00047999999999999996,
+              "cycles": 806933.0,
+              "instructions": 992847.0
+            },
+            {
+              "pair": 8,
+              "sample_index": 8,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00054,
+              "cycles": 1044692.0,
+              "instructions": 993450.0
+            },
+            {
+              "pair": 9,
+              "sample_index": 9,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00047999999999999996,
+              "cycles": 810901.0,
+              "instructions": 993437.0
+            },
+            {
+              "pair": 10,
+              "sample_index": 10,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00055,
+              "cycles": 1039878.0,
+              "instructions": 993707.0
+            },
+            {
+              "pair": 11,
+              "sample_index": 11,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00047999999999999996,
+              "cycles": 805410.0,
+              "instructions": 993520.0
+            }
+          ]
+        },
+        "summary": {
+          "candidate": {
+            "task_clock_seconds": {
+              "mean": 0.0005,
+              "sample_stdev": 6.646940512883969e-05,
+              "median": 0.00049,
+              "min": 0.00044,
+              "max": 0.00068,
+              "n": 12
+            },
+            "cycles": {
+              "mean": 1032247.9166666666,
+              "sample_stdev": 108637.56394415192,
+              "median": 1085284.5,
+              "min": 879675.0,
+              "max": 1162673.0,
+              "n": 12
+            },
+            "instructions": {
+              "mean": 1240825.0833333333,
+              "sample_stdev": 5.071459057282921,
+              "median": 1240823.5,
+              "min": 1240823.0,
+              "max": 1240841.0,
+              "n": 12
+            }
+          },
+          "reference": {
+            "task_clock_seconds": {
+              "mean": 0.0005391666666666666,
+              "sample_stdev": 6.430867795722489e-05,
+              "median": 0.000535,
+              "min": 0.00047999999999999996,
+              "max": 0.0007,
+              "n": 12
+            },
+            "cycles": {
+              "mean": 942131.75,
+              "sample_stdev": 120488.34536933815,
+              "median": 1014228.5,
+              "min": 804158.0,
+              "max": 1070754.0,
+              "n": 12
+            },
+            "instructions": {
+              "mean": 993162.25,
+              "sample_stdev": 414.9302515319456,
+              "median": 993253.5,
+              "min": 992496.0,
+              "max": 993707.0,
+              "n": 12
+            }
+          }
+        },
+        "delta": {
+          "task_clock_seconds": {
+            "candidate_mean": 0.0005,
+            "reference_mean": 0.0005391666666666666,
+            "mean_delta": -3.9166666666666625e-05,
+            "percent_delta_of_reference_mean": -7.2642967542503785
+          },
+          "cycles": {
+            "candidate_mean": 1032247.9166666666,
+            "reference_mean": 942131.75,
+            "mean_delta": 90116.16666666663,
+            "percent_delta_of_reference_mean": 9.565134246528325
+          },
+          "instructions": {
+            "candidate_mean": 1240825.0833333333,
+            "reference_mean": 993162.25,
+            "mean_delta": 247662.83333333326,
+            "percent_delta_of_reference_mean": 24.936794902679118
+          }
+        }
+      },
+      "debug_report_none": {
+        "args": [
+          "--debug-mode",
+          "--warmup",
+          "0",
+          "--runs",
+          "50",
+          "--style",
+          "none",
+          "sleep 0.001"
+        ],
+        "samples": {
+          "candidate": [
+            {
+              "pair": 0,
+              "sample_index": 0,
+              "exit_code": 0,
+              "task_clock_seconds": 0.0004,
+              "cycles": 714008.0,
+              "instructions": 1047364.0
+            },
+            {
+              "pair": 1,
+              "sample_index": 1,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00045,
+              "cycles": 862429.0,
+              "instructions": 1047362.0
+            },
+            {
+              "pair": 2,
+              "sample_index": 2,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00039,
+              "cycles": 713940.0,
+              "instructions": 1047363.0
+            },
+            {
+              "pair": 3,
+              "sample_index": 3,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00051,
+              "cycles": 715870.0,
+              "instructions": 1047362.0
+            },
+            {
+              "pair": 4,
+              "sample_index": 4,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00045,
+              "cycles": 910454.0,
+              "instructions": 1047363.0
+            },
+            {
+              "pair": 5,
+              "sample_index": 5,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00044,
+              "cycles": 878583.0,
+              "instructions": 1047361.0
+            },
+            {
+              "pair": 6,
+              "sample_index": 6,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00041,
+              "cycles": 722419.0,
+              "instructions": 1047362.0
+            },
+            {
+              "pair": 7,
+              "sample_index": 7,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00063,
+              "cycles": 872039.0,
+              "instructions": 1047363.0
+            },
+            {
+              "pair": 8,
+              "sample_index": 8,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00051,
+              "cycles": 705191.0,
+              "instructions": 1047363.0
+            },
+            {
+              "pair": 9,
+              "sample_index": 9,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00044,
+              "cycles": 884189.0,
+              "instructions": 1047365.0
+            },
+            {
+              "pair": 10,
+              "sample_index": 10,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00043,
+              "cycles": 858149.0,
+              "instructions": 1047362.0
+            },
+            {
+              "pair": 11,
+              "sample_index": 11,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00053,
+              "cycles": 710790.0,
+              "instructions": 1047364.0
+            }
+          ],
+          "reference": [
+            {
+              "pair": 0,
+              "sample_index": 0,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00043,
+              "cycles": 694567.0,
+              "instructions": 560160.0
+            },
+            {
+              "pair": 1,
+              "sample_index": 1,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00041,
+              "cycles": 666987.0,
+              "instructions": 560558.0
+            },
+            {
+              "pair": 2,
+              "sample_index": 2,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00039,
+              "cycles": 662697.0,
+              "instructions": 560165.0
+            },
+            {
+              "pair": 3,
+              "sample_index": 3,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00041,
+              "cycles": 670187.0,
+              "instructions": 559896.0
+            },
+            {
+              "pair": 4,
+              "sample_index": 4,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00035,
+              "cycles": 523821.0,
+              "instructions": 560271.0
+            },
+            {
+              "pair": 5,
+              "sample_index": 5,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00041999999999999996,
+              "cycles": 683359.0,
+              "instructions": 559831.0
+            },
+            {
+              "pair": 6,
+              "sample_index": 6,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00057,
+              "cycles": 718510.0,
+              "instructions": 560490.0
+            },
+            {
+              "pair": 7,
+              "sample_index": 7,
+              "exit_code": 0,
+              "task_clock_seconds": 0.0004,
+              "cycles": 660967.0,
+              "instructions": 560998.0
+            },
+            {
+              "pair": 8,
+              "sample_index": 8,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00039,
+              "cycles": 666350.0,
+              "instructions": 560160.0
+            },
+            {
+              "pair": 9,
+              "sample_index": 9,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00038,
+              "cycles": 524179.0,
+              "instructions": 560514.0
+            },
+            {
+              "pair": 10,
+              "sample_index": 10,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00047,
+              "cycles": 716291.0,
+              "instructions": 559834.0
+            },
+            {
+              "pair": 11,
+              "sample_index": 11,
+              "exit_code": 0,
+              "task_clock_seconds": 0.00041,
+              "cycles": 660756.0,
+              "instructions": 560174.0
+            }
+          ]
+        },
+        "summary": {
+          "candidate": {
+            "task_clock_seconds": {
+              "mean": 0.00046583333333333334,
+              "sample_stdev": 6.828527504432262e-05,
+              "median": 0.000445,
+              "min": 0.00039,
+              "max": 0.00063,
+              "n": 12
+            },
+            "cycles": {
+              "mean": 795671.75,
+              "sample_stdev": 86629.5389566452,
+              "median": 790284.0,
+              "min": 705191.0,
+              "max": 910454.0,
+              "n": 12
+            },
+            "instructions": {
+              "mean": 1047362.8333333334,
+              "sample_stdev": 1.1146408580454255,
+              "median": 1047363.0,
+              "min": 1047361.0,
+              "max": 1047365.0,
+              "n": 12
+            }
+          },
+          "reference": {
+            "task_clock_seconds": {
+              "mean": 0.00041916666666666665,
+              "sample_stdev": 5.5670839981469865e-05,
+              "median": 0.00041,
+              "min": 0.00035,
+              "max": 0.00057,
+              "n": 12
+            },
+            "cycles": {
+              "mean": 654055.9166666666,
+              "sample_stdev": 64032.940233854824,
+              "median": 666668.5,
+              "min": 523821.0,
+              "max": 718510.0,
+              "n": 12
+            },
+            "instructions": {
+              "mean": 560254.25,
+              "sample_stdev": 341.78970807421126,
+              "median": 560169.5,
+              "min": 559831.0,
+              "max": 560998.0,
+              "n": 12
+            }
+          }
+        },
+        "delta": {
+          "task_clock_seconds": {
+            "candidate_mean": 0.00046583333333333334,
+            "reference_mean": 0.00041916666666666665,
+            "mean_delta": 4.66666666666667e-05,
+            "percent_delta_of_reference_mean": 11.133200795228635
+          },
+          "cycles": {
+            "candidate_mean": 795671.75,
+            "reference_mean": 654055.9166666666,
+            "mean_delta": 141615.83333333337,
+            "percent_delta_of_reference_mean": 21.65194591542951
+          },
+          "instructions": {
+            "candidate_mean": 1047362.8333333334,
+            "reference_mean": 560254.25,
+            "mean_delta": 487108.5833333334,
+            "percent_delta_of_reference_mean": 86.94420137523872
+          }
+        }
+      }
+    },
+    "full_vs_none_instructions_delta": {
+      "candidate_exact_mean": 1240825.0833333333,
+      "reference_exact_mean": 993162.25,
+      "exact_gap_candidate_minus_reference": 247662.83333333326,
+      "exact_gap_percent_of_reference": 24.936794902679118,
+      "candidate_none_mean": 1047362.8333333334,
+      "reference_none_mean": 560254.25,
+      "candidate_full_vs_none_delta": 193462.24999999988,
+      "candidate_full_vs_none_percent_of_exact": 15.591419983249041,
+      "reference_full_vs_none_delta": 432908.0,
+      "reference_full_vs_none_percent_of_exact": 43.58884965674038,
+      "candidate_report_path_below_reference_report_path_by": 239445.75000000012,
+      "candidate_control_minus_reference_exact_mean": 54200.58333333337,
+      "candidate_control_minus_reference_scoreboard_mean_992937": 54425.83333333337,
+      "bound_note": "The candidate --style none control mean is already above the reference full-report mean (993,162.25 measured; 992,937.0 scoreboard), so eliminating all report rendering and formatting cannot reduce the exact workload to the reference mean under these conditions."
+    },
+    "scoreboard_reference_row": {
+      "candidate_parent_instructions_mean": 1244586.3,
+      "candidate_parent_instructions_sample_stdev": 8.0,
+      "reference_parent_instructions_mean": 992937.0,
+      "reference_parent_instructions_sample_stdev": 369.6,
+      "candidate_wall_mean_seconds": 0.000472253,
+      "reference_wall_mean_seconds": 0.000509142,
+      "candidate_task_clock_mean_seconds": 0.00042216,
+      "reference_task_clock_mean_seconds": 0.000515461
+    }
+  },
+  "diagnosis": {
+    "dominant_cost_location": "Outside src/report.f90: dynamic loader, per-iteration environment setenv, mock-command float parsing, statistics median/outlier work, and command assembly.",
+    "report_path_hypothesis": "Refuted. The full report output path is 15.99% of candidate callgrind Ir and 15.59% of candidate native instructions; the native excess is 24.94% of candidate instructions, and the candidate --style none control mean is already above the reference full-report mean.",
+    "report_f90_bounded_change_possible_to_reach_reference": "Refuted by the upper bound above: even eliminating the entire report output path leaves the candidate above the reference mean under the measured conditions.",
+    "action": "No source change; record F13 as an open finding with owner implementation, exact reproducer, trigger, status, closure criterion, and out-of-charter closure path (non-report source files require a new charter or architect decision).",
+    "finding_id": "F13"
+  },
+  "instrument_limits": [
+    "Perf counters are parent user-space only; --no-inherit excludes waited descendants and :u excludes kernel time.",
+    "Perf instructions and cycles are hardware-counter counts without call graphs; task-clock includes scheduling and syscall time, is quantized by perf output resolution (0.001 ms), and is recorded from two separate invocations for CPU decomposition.",
+    "The host is shared and no CPU affinity, frequency, or cache state is controlled; load averages are recorded. Twelve alternating pairs bound the means under the recorded conditions.",
+    "Callgrind counts parent user-space instructions after VEX IR on the -g -Os debug build, cannot see child execution or wall/task-clock time, distorts syscalls, and attributes inlined optimized code approximately.",
+    "Callgrind uses a debug build whose code layout differs from the stripped production binary; the debug build is 694,784 bytes versus 394,320 bytes production, and VEX IR instruction counts differ from native hardware instructions.",
+    "Callgrind total Ir is sensitive to fixed environment/argv stack layout at about 0.4% through libc string-comparison alignment; all three repeats within a fixed layout were identical.",
+    "The exact scoreboard workloads contain nondeterministic measured values, so native instruction counts vary between samples (candidate sample SD 5.1, reference sample SD 414.9 over 12 samples); the scoreboard records ten samples per tool.",
+    "Report path attribution by full-vs-none assumes --style none removes only report output work; the control has zero stdout bytes and skips render_report and write_report_text.",
+    "The ten-workload scoreboard set does not include --version or --help; those startup paths remain covered by F2."
+  ]
+}

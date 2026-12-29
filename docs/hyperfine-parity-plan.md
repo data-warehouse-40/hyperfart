@@ -6017,20 +6017,34 @@ and the macOS CI job's zero-step cancellations and timing failures observed on
 PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
 matrix and run the differential probes. F4 (permission-denied hardware-counter
 collection), F5 (Windows `cmd.exe` handling and progress spinner/console
-behavior), F7 (progress display-width exception), and F10 (`STATE.md`
-Decisions and Open-findings ledger reconciliation) are open. F1, F2, F6, F8,
-F9, F11, and F12 are closed with recorded evidence; F12 closed with the
+behavior), F7 (progress display-width exception), F10 (`STATE.md`
+Decisions and Open-findings ledger reconciliation), and F13 (`debug_report`
+parent-instruction gap and falsified report-path hypothesis) are open. F1, F2,
+F6, F8, F9, F11, and F12 are closed with recorded evidence; F12 closed with the
 increment 3b decimal formatting redesign and refreshed scoreboard artifact
 (sha256 `416f03d9c5f7b59491ce13eb7008d176a98d73d4630999db5dea256b4fac0edf`).
+
+F13 is open with the recorded diagnosis artifact
+`bench/performance-profile-debug-report-linux-x86_64.json` (46,023 bytes,
+sha256 `6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`).
+The report-path hypothesis is falsified on both clauses: the full report
+output path is 214,052 callgrind Ir (16.29%) and 193,462.25 native instructions
+(15.59%), the native candidate excess is 247,662.83 instructions (24.94%), and
+the candidate `--style none` control mean 1,047,362.83 is above the reference
+full-report mean 993,162.25 and the scoreboard reference mean 992,937.0. The
+dominant measured work is loader startup, per-iteration environment setting,
+mock-command float parsing, statistics and outliers, and command assembly
+outside `src/report.f90`; closing the gap requires a charter over those source
+files or a recorded architect decision.
 
 `STATE.md` merged increments table records PR #37 through PR #42 through merge
 `bd1a9a5e412e782607fce55dc9eb96e994c437c2` and ledger commit
 `9fb4e8996e65bf5271514e9968ad5af9fd65a90d`. It still records `Decisions: None`
 and `Open findings: None`. The pending ledger entries are the settled decisions
 and explicit compatibility exceptions recorded in this plan, the deferred
-finding F3 with its restore condition, the open findings F4, F5, F7, and F10,
-and the closed findings F1, F2, F6, F8, F9, F11, and F12 with their recorded
-evidence. `STATE.md` is not edited by this documentation
+finding F3 with its restore condition, the open findings F4, F5, F7, F10, and
+F13, and the closed findings F1, F2, F6, F8, F9, F11, and F12 with their
+recorded evidence. `STATE.md` is not edited by this documentation
 update, and F10 tracks this gap.
 
 Final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json` (sha256
@@ -6482,3 +6496,150 @@ diagnosis, refreshed scoreboard tables, and instrument limits are in
 Temporary debug builds, prototype sources, baseline source build, dump
 programs, corpus file, parity outputs, differential reports, and scoreboard
 captures were removed after measurement.
+
+## Increment record: increment 6 debug-report parent-instruction diagnosis
+
+This increment runs on branch `increment-6-debug-report-diagnosis` from `main`
+at `6161c01d9f3728a87d57efc6789b39782e037897`. The changed files are
+`docs/measurement.md`, `docs/FINDINGS.md`, `docs/hyperfine-parity-plan.md`,
+and the new artifact
+`bench/performance-profile-debug-report-linux-x86_64.json` (46,023 bytes,
+sha256 `6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`).
+`STATE.md`, all `src/` and `test/` files, `Makefile`, `.github/`, the
+reference pin, `bench/scoreboard-linux-x86_64.json` (2,407,159 bytes, sha256
+`416f03d9c5f7b59491ce13eb7008d176a98d73d4630999db5dea256b4fac0edf`),
+`bench/accuracy-linux-x86_64.json`, `bench/differential-linux-x86_64.json`
+(sha256 `8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`),
+`test/differential_hyperfine.py` (sha256
+`992eabaf67adb34502eabbf02592032191b53ae8768b7236b26cd68b9c49aaa6`), and
+all historical `bench/` artifacts are unchanged. No source change was made,
+so no scoreboard or accuracy refresh was run and no output-parity or
+differential-status claim beyond the unchanged binary is needed.
+
+The hypothesis was that report rendering and formatting contribute a material
+share of the `debug_report` candidate-parent-instruction excess and that a
+bounded byte-identical change in `src/report.f90` can reduce the exact
+scoreboard `debug_report` parent instruction mean to at or below the reference
+mean 992,937.0. The falsifier was that callgrind and the full-vs-none control
+show report rendering and formatting do not account for the excess, or that no
+byte-identical bounded `src/report.f90` change reaches the reference mean.
+Both clauses fired.
+
+The `-g -Os` no-strip debug build was 694,784 bytes, sha256
+`f8dae732a49263fe3b94c42d54cd7e056b98adc41e84c3135ccce8a1e70fd697`, built in
+3.97 s with zero warning/error lines. Three callgrind repeats per workload on
+the scoreboard effective environment produced identical totals: `debug_report`
+1,313,968 Ir, `--style none` control 1,099,916 Ir (delta 214,052 Ir, 16.29%),
+`report1` 1,322,474 Ir, and `report2` 2,235,127 Ir. On `debug_report`,
+`_dl_start` is 328,182 Ir (24.98%, 1 call), `MAIN__` 956,261 (72.78%, 1),
+`collect_run_samples` 539,838 (41.08%, 1), `set_iteration` 285,855 (21.76%),
+`set_process_environment` 274,888 (20.92%), `run_mock_command` 229,728
+(17.48%), `parse_mock_sleep` 226,178 (17.21%), `parse_float_value` 203,078
+(15.46%), `render_report` 190,249 (14.48%, 1), `assemble_command_result`
+105,805 (8.05%, 1), `median` 84,238 (6.41%, 11), `render_report_table` 73,594
+(5.60%, 1), `format_metric_value` 66,763 (5.08%, 8 calls),
+`format_fixed` 72,795 (5.54%, 10 calls), `append_retained_report` 34,022
+(2.59%, 1), `parse_cli` 33,424 (2.54%, 1), `write_report_text` 19,880
+(1.51%, 1), `count_outliers` 44,450 (3.38%, 5), and
+`median_absolute_deviation` 49,644 (3.78%, 6). The report path is
+`render_report` plus `write_report_text`: 210,129 Ir (15.99%). Removing the
+`format_metric_value` call (66,763 Ir) and the 12,916 Ir `format_fixed` call
+inside `format_retained_ci_value` leaves a 130,450 Ir (9.93%) upper bound for
+`src/report.f90` source cost. The `--style none` control records zero
+`render_report` and zero `write_report_text` calls and keeps 539,838 Ir in
+`collect_run_samples` (49.08%), 285,855 in `set_iteration` (25.99%), 229,728
+in `run_mock_command` (20.89%), and 105,805 in `assemble_command_result`
+(9.62%).
+
+Native `perf stat --no-inherit -x,
+-e task-clock:u,cycles:u,instructions:u` used 12 alternating pairs per
+workload. Candidate `debug_report` parent instructions are 1,240,825.08 ± 5.07
+(mean ± sample SD) versus reference 993,162.25 ± 414.93, a gap of +247,662.83
+(+24.94% of the reference mean). Candidate `--style none` is 1,047,362.83 ±
+1.11 versus reference 560,254.25 ± 341.79. The candidate full-vs-none delta is
+193,462.25 instructions (15.59% of candidate exact) and the reference delta is
+432,908.00 (43.59%). The candidate report path is 239,445.75 instructions
+below the reference report path, while the candidate control is 54,200.58
+above the reference full-report mean and 54,425.83 above the scoreboard
+reference mean 992,937.0. The candidate control mean alone exceeds the
+reference full-report mean, so eliminating all report rendering and formatting
+cannot reduce the exact workload to the reference mean under the recorded
+conditions; the report-path hypothesis and the bounded-`src/report.f90` claim
+are falsified. The scoreboard baseline row remains candidate 1,244,586.3 ± 8.0
+versus reference 992,937.0 ± 369.6.
+
+Finding F13 is added in `docs/FINDINGS.md` with owner `implementation`, exact
+reproducer commands, trigger (a report-formatting task, any scoreboard refresh,
+or a `debug_report` performance task), status Open, closure criterion, and the
+diagnosis evidence. Closing requires a future charter over the dominant
+non-report files (`src/posix.f90`, `src/main.f90`, `src/cli.f90`,
+`src/statistics.f90`, `src/outliers.f90`) or a recorded architect decision;
+no output-byte, layout, rounding, warning, color, parity, or readability
+tradeoff is proposed because the report path cannot close the gap. `STATE.md`
+is not edited and F10 remains open.
+
+Local gates: `make clean && make build && make test` exited 0 in 67.29 s with
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: leak audit (11
+cases)` with no skip line, `ok: pty progress rendering, phases, widths, and
+visibility`, `ok: differential report consistency: 318 probes (231 match, 83
+diverge, 4 unavailable, 0 nondeterministic)`, `ok: markdown links and anchors:
+7 files, 83 links, 64 anchors`, `ok: option list matches --help: 27 help
+options, 30 documented options, 3 documented exceptions`, and `ok:
+automatic-unit report probes use stable sleep workloads`. The rebuilt
+`bin/hyperfart` is 394,320 bytes, sha256
+`b3fea464ee77f806f8a7325a7a8891cd126c714369167872253f9307d551a72a`. Two full
+differential runs into temporary reports exited 0 in 66.68 s and 66.69 s,
+both recording 318 probes (231 match, 83 diverge, 4 unavailable, 0
+nondeterministic) with 0 per-probe differences against
+`bench/differential-linux-x86_64.json` on `status`, `effect`,
+`effect_numeric_formats`, and `repeat_consistent`; `param_scan_decimal_12_places`
+remained `diverge`, and the temporary reports were removed after comparison.
+`python3 test/verify_documentation.py ./bin/hyperfart`, `python3
+test/test_probe_definitions.py`, and `git diff --check` exited 0. Expected CI
+time change is 0 s because no Makefile, test, workflow, or source file
+changed; the new artifact and documentation do not run in CI.
+
+Ranked follow-up bottlenecks (proposals, not implemented in this increment):
+
+1. **`debug_report` parent-instruction gap (F13).** The measured excess is
+   dominated by non-report work outside `src/report.f90`: loader startup
+   (24.98% of callgrind Ir), per-iteration environment `setenv` (21.76%), mock
+   command float parsing (17.48%/15.46%), statistics and outliers (median
+   6.41%, outliers 3.38%/3.78%), and command assembly (8.05%). A future charter
+   over `src/posix.f90`, `src/main.f90`, `src/cli.f90`,
+   `src/statistics.f90`, and `src/outliers.f90` can pursue this; the report
+   path is 15.99% of callgrind Ir and 15.59% of native instructions and cannot
+   close the gap alone.
+2. **Export syscall counts.** The refreshed scoreboard records deterministic
+   candidate-above-reference parent syscall counts on all five export workloads
+   (`export_json` 126 versus 120, +6, +5.0%; the other four 125 versus 118,
+   +7, +5.9%) with identical counts across two lackey traces, a startup and
+   runtime initialization pattern (+7 `mmap`, +5 `newfstat`, +2 `newfstatat`,
+   +5 `rt_sigaction`, +2 `rt_sigprocmask`, +1 `ioctl`, and lower counts on
+   other calls), and candidate wall below reference on all five workloads
+   (-4.6% to -8.2%). This is a real deterministic count difference with no
+   measured wall cost; lackey distorts syscall cost. Treat as a bounded
+   runtime-initialization task if prioritized or as an accepted tradeoff with
+   the recorded evidence.
+3. **Startup and loader paths.** F2 records `--version` 403,000 Ir with
+   `_dl_start` inclusive 328,247 (81.45%) and `--help` 382,120.1 ± 8.5 perf
+   instructions with loader inclusive 77.69%. Neither path is in the
+   ten-workload scoreboard, and source-level work is below 12% on `--version`
+   and below 20% on `--help`; closure would target dynamic-loader or runtime
+   startup and remains an accepted limit.
+4. **Scoreboard wall and RSS rows.** `parameter_scan_r2` wall is not a
+   defensible gap (candidate median 0.062313513 s below reference median
+   0.062626292 s; one candidate sample at 0.070424383 s raises the mean; the
+   mean delta is 0.23 candidate SD), and peak RSS has no candidate-above-
+   reference gap (candidate mean below reference on nine workloads and equal on
+   `direct_sleep005_r10`; GNU time measures near the inherited-parent floor).
+   These remain recorded measurement limits rather than optimization targets.
+5. **Report formatting residual.** F2 records `render_report` inclusive at
+   14.34% on `report1` and 18.58% on `report2`; this increment records 14.39%
+   and 18.71%. The residual overlaps F13 and does not account for the
+   `debug_report` excess; no bounded `src/report.f90` change is proposed.
+6. **Open findings unchanged.** F4 (permission-denied hardware counters), F5
+   (Windows `cmd.exe` handling), F7 (progress display-width exception), and
+   F10 (`STATE.md` reconciliation) remain open with their recorded owners,
+   reproducers, triggers, and closure criteria. F3 remains deferred with its
+   restore condition.

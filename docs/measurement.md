@@ -4303,3 +4303,301 @@ SD are not resolved. The temporary debug builds, baseline source build, dump
 programs, corpus file, parity outputs, differential reports, and scoreboard
 captures were removed after measurement; the committed scoreboard artifact
 records the final-tree provenance and temporary directory removal.
+
+## Debug-report parent-instruction diagnosis
+
+This diagnosis runs on branch `increment-6-debug-report-diagnosis` from `main`
+at `6161c01d9f3728a87d57efc6789b39782e037897`. The changed files are
+`docs/measurement.md`, `docs/FINDINGS.md`, `docs/hyperfine-parity-plan.md`, and
+the new machine-readable record
+`bench/performance-profile-debug-report-linux-x86_64.json` (46,023 bytes,
+sha256 `6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`).
+`STATE.md`, all `src/` files, `test/` files, `Makefile`, `.github/`, the
+reference pin, `bench/scoreboard-linux-x86_64.json` (sha256
+`416f03d9c5f7b59491ce13eb7008d176a98d73d4630999db5dea256b4fac0edf'),
+`bench/accuracy-linux-x86_64.json`, `bench/differential-linux-x86_64.json`
+(sha256 `8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`),
+and all historical `bench/` artifacts are unchanged. No source change was
+made; the diagnosis falsified the report-path hypothesis, as recorded below.
+
+### Hypothesis, falsifier, and result
+
+Hypothesis: report rendering and formatting contribute a material share of the
+`debug_report` candidate-parent-instruction excess, and a bounded byte-identical
+change in `src/report.f90` can reduce candidate `debug_report` parent
+instructions to at or below the reference mean under the recorded conditions.
+
+Falsifier: callgrind and the full-vs-none control show report rendering and
+formatting do not account for the excess (the gap remains dominated by runtime,
+statistics, environment, or mock-command work), or no byte-identical bounded
+change in `src/report.f90` reduces the exact scoreboard `debug_report` parent
+instruction mean to at or below 992,937.0.
+
+The falsifier fired on both clauses. The full report output path measured by
+the `--style none` control is 214,052 callgrind Ir (16.29% of 1,313,968 Ir) on
+the debug build and 193,462.25 native instructions (15.59% of 1,240,825.08) on
+the production binary. The native candidate excess over the reference is
+247,662.83 instructions (24.94% of the reference mean 993,162.25). The
+candidate `--style none` control mean is 1,047,362.83 instructions, which is
+54,200.58 instructions above the reference full-report mean 993,162.25 and
+54,425.83 above the scoreboard reference mean 992,937.0. Even if the entire
+report output path were removed, the candidate would remain above the
+reference mean under the recorded conditions, so no byte-identical bounded
+change in `src/report.f90` can reach the reference mean. The dominant measured
+shares are the dynamic loader, per-iteration environment `setenv`, mock-command
+`parse_float_value`, statistics median/outlier work, and command assembly.
+
+### Host, binaries, and commands
+
+Measurements ran on `Linux 7.3.8-378.current x86_64`, glibc 2.44, AMD Ryzen 9
+9950X3D 16-Core Processor, 32 logical CPUs, `MemTotal` 195,455,324 kB, and
+`perf_event_paranoid = 2`. Tools were GNU Fortran and GCC 15.2.1 20260604,
+GNU Make 4.4.1, Python 3.14.11, GNU strip 2.47.0, valgrind 3.28.1,
+callgrind_annotate 3.28.1, and perf 7.3.11. Host load average was
+`1.64 1.08 0.73` at perf capture start, `1.64 1.08 0.73` at perf capture end,
+and `1.27 1.03 0.72` at artifact capture. Both callgrind and perf used the
+following effective environment policy: remove `LC_ALL`, set `LC_NUMERIC=C`,
+and keep `LANG=en_DK.utf8` and all other variables inherited, matching
+`bench/scoreboard-linux-x86_64.py`. Both used the repository root as working
+directory.
+
+The production candidate binary is `bin/hyperfart` at source commit
+`6161c01d9f3728a87d57efc6789b39782e037897`, 394,320 bytes, sha256
+`b3fea464ee77f806f8a7325a7a8891cd126c714369167872253f9307d551a72a`,
+version `hyperfart 0.1.0`, built by `make clean && make build`. The reference
+production binary is `/tmp/hf-ref-impl/target/release/hyperfine`, 1,390,536
+bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+version `hyperfine 2.0.0`, source commit
+`c5161524980522320c7d3425e714cc0965a869a5`. The debug build used the recorded
+no-strip flags `FFLAGS='-std=f2023 -Wall -Wextra -I src -g -Os'`,
+`CFLAGS='-g -Os'`, and `PRODUCTION_LDFLAGS=`, built in 3.97 s with zero lines
+matching `Warning:|Error:|:[0-9]+:[0-9]+:` as
+`/tmp/hf-inc6-debug/bin/hyperfart`, 694,784 bytes, sha256
+`f8dae732a49263fe3b94c42d54cd7e056b98adc41e84c3135ccce8a1e70fd697`.
+
+Recorded workloads:
+
+```sh
+debug_report:      <binary> --debug-mode --warmup 0 --runs 50 --style full 'sleep 0.001'
+control_none:      <binary> --debug-mode --warmup 0 --runs 50 --style none 'sleep 0.001'
+report1:           <binary> --debug-mode --runs 50 --style full 'sleep 0.001'
+report2:           <binary> --debug-mode --runs 50 --style full 'sleep 0.001' 'sleep 0.002'
+callgrind:         valgrind --tool=callgrind --callgrind-out-file=<out> /tmp/hf-inc6-debug/bin/hyperfart <workload argv>
+callgrind_annotate: callgrind_annotate --inclusive=yes --auto=no --threshold=100 --tree=both <out>
+perf_stat:         perf stat --no-inherit -x, -e task-clock:u,cycles:u,instructions:u -- <binary> <workload argv>
+```
+
+The temporary measurement drivers ran these commands, wrote the artifact, and
+were removed after measurement. The raw callgrind totals for every repeat and
+every perf sample for every tool and workload are recorded in the artifact.
+
+### Callgrind attribution and full-vs-none control
+
+Three repeats per workload on the `-g -Os` debug build produced identical
+totals within each fixed environment, argv, and working directory (sample SD
+0). Callgrind total Ir shifts by a few hundred to a few thousand Ir (up to about
+0.4% across the recorded runs) with environment, argv, and working-directory
+layout changes through libc string-comparison alignment in loader and
+environment handling; the exact workload was measured with the scoreboard
+effective-environment policy and the exact scoreboard argv.
+
+| Workload | Repeats (Ir) | Total Ir | Change from `debug_report` |
+| --- | --- | ---: | ---: |
+| `debug_report` | 1,313,968; 1,313,968; 1,313,968 | 1,313,968 | 0 |
+| `debug_report` control `--style none` | 1,099,916; 1,099,916; 1,099,916 | 1,099,916 | -214,052 (-16.29%) |
+| `report1` | 1,322,474; 1,322,474; 1,322,474 | 1,322,474 | +8,506 |
+| `report2` | 2,235,127; 2,235,127; 2,235,127 | 2,235,127 | +921,159 |
+
+On the exact `debug_report` workload, inclusive Ir, share of 1,313,968, and
+call count for the recorded targets:
+
+| Target | Inclusive Ir | Share | Calls |
+| --- | ---: | ---: | ---: |
+| `_dl_start` | 328,182 | 24.98% | 1 |
+| `MAIN__` | 956,261 | 72.78% | 1 |
+| `collect_run_samples` | 539,838 | 41.08% | 1 |
+| `set_iteration` | 285,855 | 21.76% | 50 |
+| `set_process_environment` | 274,888 | 20.92% | 50 |
+| `run_mock_command` | 229,728 | 17.48% | 50 |
+| `parse_mock_sleep` | 226,178 | 17.21% | 50 |
+| `parse_float_value` | 203,078 | 15.46% | 50 |
+| `render_report` | 190,249 | 14.48% | 1 |
+| `assemble_command_result` | 105,805 | 8.05% | 1 |
+| `median` | 84,238 | 6.41% | 11 |
+| `render_report_table` | 73,594 | 5.60% | 1 |
+| `format_metric_value` | 66,763 | 5.08% | 8 |
+| `format_fixed` | 72,795 | 5.54% | 10 |
+| `append_retained_report` | 34,022 | 2.59% | 1 |
+| `parse_cli` | 33,424 | 2.54% | 1 |
+| `write_report_text` | 19,880 | 1.51% | 1 |
+| `format_retained_ci_value` | 13,228 | 1.01% | 2 |
+| `get_process_environment` | 7,891 | 0.60% | 5 |
+| `unset_process_environment` | 4,905 | 0.37% | 1 |
+| `count_outliers` | 44,450 | 3.38% | 5 |
+| `median_absolute_deviation` | 49,644 | 3.78% | 6 |
+
+Inclusive costs overlap: `MAIN__` contains `collect_run_samples`,
+`render_report`, `assemble_command_result`, `parse_cli`, and
+`write_report_text`; `collect_run_samples` contains `set_iteration`,
+`set_process_environment`, `run_mock_command`, `parse_mock_sleep`, and
+`parse_float_value`; `render_report` contains `render_report_table`,
+`format_metric_value`, `append_retained_report`, and its metrics helpers;
+`format_fixed` is 59,879 Ir over 8 calls from `format_metric_value` and 12,916
+Ir over 2 calls from `format_retained_ci_value`. `malloc` is 73,540 Ir (5.60%)
+over 1,365 calls and `free` is 50,213 Ir (3.82%) over 1,472 calls across the
+process. The report path is `render_report` plus `write_report_text`:
+210,129 Ir (15.99%). Removing the metrics.f90 leaves `format_metric_value`
+(66,763 Ir) and the 12,916 Ir `format_fixed` call inside
+`format_retained_ci_value` leaves an upper bound of 130,450 Ir (9.93%) for
+`src/report.f90` source cost; small metrics helpers called by `report.f90` are
+included in that bound.
+
+The `--style none` control records zero `render_report` and zero
+`write_report_text` calls and 1,099,916 total Ir. Its non-report shares are
+`collect_run_samples` 539,838 Ir (49.08%), `set_iteration` 285,855 (25.99%),
+`run_mock_command` 229,728 (20.89%), `parse_mock_sleep` 226,178 (20.56%),
+`assemble_command_result` 105,805 (9.62%), `median` 84,393 (7.67%), and
+`count_outliers` 44,450 (4.04%). The full-vs-none delta is 214,052 Ir
+(16.29%). The report rendering and formatting path therefore does not account
+for the excess; the exact workload remains dominated by loader, environment,
+mock-command parsing, statistics, and command-assembly work outside
+`src/report.f90`.
+
+For continuity, `report1` records `render_report` 190,360 Ir (14.39%),
+`format_metric_value` 66,799 (5.05%), `append_retained_report` 33,790
+(2.56%), and `write_report_text` 19,925 (1.51%). `report2` records two
+`render_report` calls totaling 418,204 Ir (18.71%), `format_metric_value`
+126,817 (5.67%), `append_retained_report` 80,234 (3.59%), and
+`write_report_text` 39,362 (1.76%). These shares match F2's residual
+attribution (`render_report` 14.34% on `report1` and 18.58% on `report2`).
+The totals differ from F2's increment 5 debug values by -5,598 Ir (-0.42%) on
+`report1` and -15,553 Ir (-0.69%) on `report2`; the increment 3b export source
+and binary layout changed between the two profiles, and the report code did
+not change. `debug_report` and `report1` differ only by the explicit
+`--warmup 0` option; the default warmup is 0, and the 8,506 Ir difference is
+option parsing plus fixed-layout libc environment-search alignment.
+
+### Perf parent-only counters and full-vs-none control
+
+`perf stat --no-inherit -x,
+-e task-clock:u,cycles:u,instructions:u` used 12 alternating pairs per
+workload with the effective environment, stdout to `/dev/null`, and the
+inherited environment. Even pairs ran candidate first and odd pairs ran
+reference first. Task-clock is in seconds after dividing perf's msec output by
+1,000; it includes scheduling and syscall time and is quantized by perf's
+output resolution. Values are mean ± sample SD [median; min, max] over 12
+samples per tool; all 48 raw samples are in the artifact.
+
+| Workload | Tool | Task-clock (ms) | Cycles | Instructions |
+| --- | --- | ---: | ---: | ---: |
+| `debug_report` | candidate | 0.500 ± 0.066 [0.490; 0.440, 0.680] | 1,032,247.9 ± 108,637.6 [1,085,284.5; 879,675, 1,162,673] | 1,240,825.08 ± 5.07 [1,240,823.5; 1,240,823, 1,240,841] |
+| `debug_report` | reference | 0.539 ± 0.064 [0.535; 0.480, 0.700] | 942,131.8 ± 120,488.3 [1,014,228.5; 804,158, 1,070,754] | 993,162.25 ± 414.93 [993,253.5; 992,496, 993,707] |
+| `debug_report` `--style none` | candidate | 0.466 ± 0.068 [0.445; 0.390, 0.630] | 795,671.8 ± 86,629.5 [790,284; 705,191, 910,454] | 1,047,362.83 ± 1.11 [1,047,363; 1,047,361, 1,047,365] |
+| `debug_report` `--style none` | reference | 0.419 ± 0.056 [0.410; 0.350, 0.570] | 654,055.9 ± 64,032.9 [666,668.5; 523,821, 718,510] | 560,254.25 ± 341.79 [560,169.5; 559,831, 560,998] |
+
+Task-clock is recorded in milliseconds in the table to match the existing
+scoreboard convention; perf emitted `msec` and the artifact stores seconds.
+
+Native parent-instruction results:
+
+| Quantity | Value |
+| --- | ---: |
+| Candidate `debug_report` mean | 1,240,825.08 |
+| Reference `debug_report` mean | 993,162.25 |
+| Candidate minus reference | +247,662.83 (+24.94% of reference) |
+| Candidate `--style none` control mean | 1,047,362.83 |
+| Reference `--style none` control mean | 560,254.25 |
+| Candidate full-vs-none delta | 193,462.25 (15.59% of candidate exact) |
+| Reference full-vs-none delta | 432,908.00 (43.59% of reference exact) |
+| Candidate report path below reference report path by | 239,445.75 |
+| Candidate control minus reference full-report mean | +54,200.58 |
+| Candidate control minus scoreboard reference mean 992,937.0 | +54,425.83 |
+
+The native report-path delta is 193,462.25 instructions, which is smaller than
+the 247,662.83-instruction excess. The reference spends 432,908.00
+instructions on its own report path and 560,254.25 on its non-report control;
+the candidate spends less on reporting (193,462.25) and 487,108.58 more on
+non-report work than the reference control. The candidate control mean is
+itself above the reference full-report mean, so the report path cannot be the
+excess and a bounded `src/report.f90` change cannot reach the reference mean
+under the recorded conditions.
+
+### Diagnosis, finding, and decision boundary
+
+The hypothesis is falsified on both clauses. The gap is dominated by work
+outside `src/report.f90`: loader startup (`_dl_start` 328,182 Ir, 24.98%),
+per-iteration environment setting (`set_iteration` 285,855 Ir, 21.76%;
+`set_process_environment` 274,888 Ir, 20.92%), mock-command parsing
+(`run_mock_command` 229,728 Ir, 17.48%; `parse_mock_sleep` 226,178 Ir, 17.21%;
+`parse_float_value` 203,078 Ir, 15.46%), statistics and outliers (`median`
+84,238 Ir, 6.41%; `count_outliers` 44,450 Ir, 3.38%; `median_absolute_deviation`
+49,644 Ir, 3.78%), and command assembly (`assemble_command_result` 105,805 Ir,
+8.05%). Report rendering and formatting are 15.99% of callgrind Ir and 15.59%
+of native instructions; the report.f90-excluding-metrics upper bound is 9.93%
+of callgrind Ir. The report-path residual from F2 is measured and does not
+account for the excess.
+
+Finding F13 is added to `docs/FINDINGS.md` with owner `implementation`, exact
+reproducer commands, trigger, status Open, closure criterion, and this
+diagnosis evidence. No source change was made. Closing the gap requires a
+charter over the dominant non-report source files (`src/posix.f90`,
+`src/main.f90`, `src/cli.f90`, `src/statistics.f90`, `src/outliers.f90`), or a
+recorded architect decision that accepts, bounds, or defers the difference.
+No output-byte, layout, rounding, warning, color, parity, or readability
+tradeoff is proposed because the measured report path cannot close the gap.
+The current scoreboard artifact remains
+`bench/scoreboard-linux-x86_64.json` (2,407,159 bytes, sha256
+`416f03d9c5f7b59491ce13eb7008d176a98d73d4630999db5dea256b4fac0edf`), F12's
+evidence pointer is unchanged, and no scoreboard or accuracy refresh was run
+because the binary is unchanged.
+
+### Local gates and limits
+
+`make clean && make build && make test` exited 0 in 67.29 s with zero lines
+matching `Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: leak audit (11 cases)`
+with no `skip: leak audit` line, `ok: pty progress rendering, phases, widths,
+and visibility`, `ok: differential report consistency: 318 probes (231 match,
+83 diverge, 4 unavailable, 0 nondeterministic)`, `ok: markdown links and
+anchors: 7 files, 83 links, 64 anchors`, `ok: option list matches --help: 27
+help options, 30 documented options, 3 documented exceptions`, and `ok:
+automatic-unit report probes use stable sleep workloads`. The rebuilt
+`bin/hyperfart` is 394,320 bytes, sha256
+`b3fea464ee77f806f8a7325a7a8891cd126c714369167872253f9307d551a72a`, matching
+the baseline. Two full differential runs into temporary reports exited 0 in
+66.68 s and 66.69 s, both recording 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic) with 0 per-probe differences against
+`bench/differential-linux-x86_64.json` on `status`, `effect`,
+`effect_numeric_formats`, and `repeat_consistent`; `param_scan_decimal_12_places`
+remained `diverge`. The committed differential report stayed sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`, probe
+definitions (`test/differential_hyperfine.py`) stayed sha256
+`992eabaf67adb34502eabbf02592032191b53ae8768b7236b26cd68b9c49aaa6`, and the
+temporary reports were removed after comparison. `python3
+test/verify_documentation.py ./bin/hyperfart` and `python3
+test/test_probe_definitions.py` exited 0, and `git diff --check` exited 0.
+
+Instrument limits: perf counters are parent user-space only; `--no-inherit`
+excludes waited descendants and `:u` excludes kernel time; perf has no call
+graph, task-clock includes scheduling and syscall time, and perf task-clock
+resolution is 0.001 ms. The host is shared and no CPU affinity, frequency, or
+cache state is controlled; 12 alternating pairs bound the means under the
+recorded conditions. Callgrind counts parent user-space instructions after VEX
+IR on the `-g -Os` debug build (694,784 bytes versus 394,320 bytes production),
+cannot see child execution or wall or CPU time, distorts syscalls, attributes
+inlined optimized code approximately, and shifts by a few hundred to a few
+thousand Ir (up to about 0.4% across the recorded runs) with fixed environment,
+argv, and working-directory layout through libc string-comparison alignment. The exact scoreboard workload contains nondeterministic measured
+values, so native instruction counts vary across samples (candidate SD 5.1 and
+reference SD 414.9 over 12 samples); the scoreboard records ten samples per
+tool. The full-vs-none report attribution assumes `--style none` removes only
+report output work; the control produces zero stdout bytes and calls no
+`render_report` or `write_report_text`. The ten-workload scoreboard set remains
+unchanged and does not include `--version` or `--help`, which remain covered
+by F2's startup profile and are loader-dominated (81.45% `_dl_start` on
+`--version` and 77.69% loader inclusive on `--help`). GNU-time RSS measures
+tool-process peak RSS near the inherited floor and remains an accepted
+instrument limit; no candidate-above-reference RSS gap was recorded in F12's
+refreshed scoreboard. Temporary debug builds, callgrind outputs, perf samples,
+and differential reports are removed after measurement; only the structured
+diagnosis artifact is committed.
