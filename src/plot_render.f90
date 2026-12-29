@@ -228,20 +228,26 @@ contains
     end do
   end function render_terminal_histogram
 
-  function render_svg_histogram(metric, commands) result(svg)
+  function render_svg_histogram(metric, commands, title) result(svg)
     character(len=*), intent(in) :: metric
     type(command_histogram_t), intent(in) :: commands(:)
-    character(len=:), allocatable :: svg
+    character(len=*), intent(in), optional :: title
+    character(len=:), allocatable :: svg, title_text
     character(len=1), parameter :: nl = achar(10)
     integer :: total_height, i
 
+    if (present(title)) then
+       title_text = xml_escape(title)
+    else
+       title_text = 'hyperfart-plot histogram: ' // xml_escape(metric)
+    end if
     total_height = svg_top + max(1, size(commands)) * svg_panel_height + 20
     svg = '<?xml version="1.0" encoding="UTF-8"?>' // nl // &
           '<svg xmlns="http://www.w3.org/2000/svg" width="' // &
           int_to_text(svg_width) // '" height="' // &
           int_to_text(total_height) // '" viewBox="0 0 ' // &
           int_to_text(svg_width) // ' ' // int_to_text(total_height) // '">' // nl // &
-          '<title>hyperfart-plot histogram: ' // xml_escape(metric) // '</title>' // nl // &
+          '<title>' // title_text // '</title>' // nl // &
           '<rect x="0" y="0" width="' // int_to_text(svg_width) // &
           '" height="' // int_to_text(total_height) // &
           '" fill="#ffffff"/>' // nl
@@ -397,21 +403,26 @@ contains
     end if
   end function left_pad
 
-  function render_svg_progression(metric, commands) result(svg)
+  function render_svg_progression(metric, commands, title) result(svg)
     character(len=*), intent(in) :: metric
     type(command_progression_t), intent(in) :: commands(:)
-    character(len=:), allocatable :: svg
+    character(len=*), intent(in), optional :: title
+    character(len=:), allocatable :: svg, title_text
     character(len=1), parameter :: nl = achar(10)
     integer :: total_height, i
 
+    if (present(title)) then
+       title_text = xml_escape(title)
+    else
+       title_text = 'hyperfart-plot progression: ' // xml_escape(metric)
+    end if
     total_height = svg_top + max(1, size(commands)) * svg_panel_height + 20
     svg = '<?xml version="1.0" encoding="UTF-8"?>' // nl // &
           '<svg xmlns="http://www.w3.org/2000/svg" width="' // &
           int_to_text(svg_width) // '" height="' // &
           int_to_text(total_height) // '" viewBox="0 0 ' // &
           int_to_text(svg_width) // ' ' // int_to_text(total_height) // '">' // nl // &
-          '<title>hyperfart-plot progression: ' // xml_escape(metric) // &
-          '</title>' // nl // &
+          '<title>' // title_text // '</title>' // nl // &
           '<rect x="0" y="0" width="' // int_to_text(svg_width) // &
           '" height="' // int_to_text(total_height) // &
           '" fill="#ffffff"/>' // nl
@@ -619,10 +630,11 @@ contains
     text = text // nl // '    plot [' // plot // ']'
   end function render_terminal_whisker
 
-  function render_svg_whisker(metric, commands) result(svg)
+  function render_svg_whisker(metric, commands, title) result(svg)
     character(len=*), intent(in) :: metric
     type(command_whisker_t), intent(in) :: commands(:)
-    character(len=:), allocatable :: svg
+    character(len=*), intent(in), optional :: title
+    character(len=:), allocatable :: svg, title_text
     character(len=1), parameter :: nl = achar(10)
     integer :: total_height, i
     logical :: has_values
@@ -648,6 +660,11 @@ contains
        end if
     end do
     span = global_max - global_min
+    if (present(title)) then
+       title_text = xml_escape(title)
+    else
+       title_text = 'hyperfart-plot whisker: ' // xml_escape(metric)
+    end if
 
     total_height = svg_top + max(1, size(commands)) * svg_panel_height + 20
     svg = '<?xml version="1.0" encoding="UTF-8"?>' // nl // &
@@ -655,8 +672,7 @@ contains
           int_to_text(svg_width) // '" height="' // &
           int_to_text(total_height) // '" viewBox="0 0 ' // &
           int_to_text(svg_width) // ' ' // int_to_text(total_height) // '">' // nl // &
-          '<title>hyperfart-plot whisker: ' // xml_escape(metric) // &
-          '</title>' // nl // &
+          '<title>' // title_text // '</title>' // nl // &
           '<rect x="0" y="0" width="' // int_to_text(svg_width) // &
           '" height="' // int_to_text(total_height) // &
           '" fill="#ffffff"/>' // nl
@@ -812,9 +828,10 @@ contains
     end do
   end function render_terminal_comparison
 
-  function render_svg_comparison(data) result(svg)
+  function render_svg_comparison(data, title) result(svg)
     type(comparison_data_t), intent(in) :: data
-    character(len=:), allocatable :: svg
+    character(len=*), intent(in), optional :: title
+    character(len=:), allocatable :: svg, title_text
     character(len=1), parameter :: nl = achar(10)
     integer :: panel_height, total_height, i
     real(real64) :: low, high, span
@@ -826,14 +843,18 @@ contains
                    data%file_count * comparison_file_line_height + &
                    comparison_plot_height + comparison_panel_footer
     total_height = svg_top + max(1, data%command_count) * panel_height + 20
+    if (present(title)) then
+       title_text = xml_escape(title)
+    else
+       title_text = 'hyperfart-plot comparison: ' // xml_escape(data%metric)
+    end if
     svg = '<?xml version="1.0" encoding="UTF-8"?>' // nl // &
           '<svg xmlns="http://www.w3.org/2000/svg" width="' // &
           int_to_text(svg_width) // '" height="' // &
           int_to_text(total_height) // '" viewBox="0 0 ' // &
           int_to_text(svg_width) // ' ' // int_to_text(total_height) // &
           '">' // nl // &
-          '<title>hyperfart-plot comparison: ' // xml_escape(data%metric) // &
-          '</title>' // nl // &
+          '<title>' // title_text // '</title>' // nl // &
           '<rect x="0" y="0" width="' // int_to_text(svg_width) // &
           '" height="' // int_to_text(total_height) // &
           '" fill="#ffffff"/>' // nl

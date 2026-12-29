@@ -39,9 +39,9 @@ built with `make clean && make build` and flags `-std=f2023 -Wall -Wextra -I src
 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5` built with
 `cargo +1.99.1 build --release --locked`. `bin/hyperfart` is 992,120 bytes
 smaller (28.65% of the reference binary size, -71.35%). The whole shipped
-binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (225,048 bytes, sha256
-`3dec4e862f4c459cab2c010ebd5d05fb3f396d3062feb7c706c7963fa9c8dfa1`), is
-623,464 bytes, 44.84% of the reference binary size; this second comparison sums
+binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (229,144 bytes, sha256
+`6753409d33e89ede1dc1157dada81d98b58c246ec2f2681c0b1a6d302cc5711c`), is
+627,560 bytes, 45.13% of the reference binary size; this second comparison sums
 two candidate binaries against the reference binary alone.
 
 The scoreboard artifact `bench/scoreboard-linux-x86_64.json` (2,405,268 bytes,
@@ -262,6 +262,8 @@ runtime tools:
 ./bin/hyperfart-plot --comparison --svg comparison.svg results-a.json results-b.json
 ./bin/hyperfart-plot --parametrized --svg parametrized.svg results-a.json results-b.json
 ./bin/hyperfart-plot --html histogram.html results.json
+./bin/hyperfart-plot --whisker --svg whisker.svg --title "baseline vs candidate" results.json
+./bin/hyperfart-plot --html histogram.html --title "Baseline" results.json
 ./bin/hyperfart -n 'named task' --runs 5 --export-json=named.json 'sleep 0.05'
 ./bin/hyperfart-plot named.json
 ```
@@ -291,7 +293,12 @@ selected metric mean across input files with `--comparison`, and a
 deterministic ASCII parametrized errorbar chart with `--parametrized`. It writes
 a self-contained, deterministic SVG or HTML histogram, progression, or whisker
 chart with `--svg FILE` or `--html FILE` for one input file, or a comparison or
-parametrized errorbar chart for one or more input files; see
+parametrized errorbar chart for one or more input files. `--title TEXT` and
+`--title=TEXT` replace the fixed SVG and HTML `<title>` with the XML-escaped
+title for histogram (including the default chart), progression, whisker, and
+comparison output; terminal output and default SVG/HTML bytes stay unchanged,
+and `--title` requires `--svg` or `--html`, rejects missing, empty, or duplicate
+values with exit 2, and rejects parametrized output; see
 [usage](docs/usage.md#hyperfart-plot) for binning, progression, whisker,
 comparison, and parametrized semantics, output limits, and exit statuses.
 
