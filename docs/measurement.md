@@ -312,6 +312,14 @@ memory means 4,350,771.2 B to 4,370,022.4 B; reference wall means ranged
 
 ## Precision and host imprint scoreboard
 
+Historical increment 2a record: the artifact hash, candidate hash, and tables
+below record the increment 2a run at `e5c0ab0`. The current-tree artifact is
+`bench/scoreboard-linux-x86_64.json` (sha256
+`11c9683af6765afdfb73bdac624916dcdf091d36fe2c4485c4e0468f2a4966dd`,
+2,408,863 bytes) from the increment 3a refresh; its host, provenance, and
+before/after tables are in
+[JSON export fix and scoreboard refresh](#json-export-fix-and-scoreboard-refresh).
+
 This section records the increment 2a scoreboard on branch
 `increment-2a-scoreboard` from `main` at
 `e5c0ab0fd938ed29eae04ae0e5237370f3cfa6a0`. The artifact is
@@ -3464,3 +3472,387 @@ ancestry-contained in `main`: `adopt/optimized-production-build`,
 `refactor/phase2a-posix-bindings`, `refactor/phase2b-parse-cli`,
 `refactor/phase2c-render-report`, `verification/pre-overhaul-baseline`, and
 `verify/ci-cleanup`.
+
+## JSON export instruction diagnosis
+
+This diagnosis runs on branch `increment-3a-json-export` from `main` at
+`f7635fc09e1ffaf31413d16f2fac7449d24f9826` before any `src/` change for
+increment 3a. It attributes the scoreboard `export_json` gap recorded as F12
+to a bounded code path and separates cause from correlation with a temporary
+counterfactual build. The baseline production binary is `bin/hyperfart`,
+390,192 bytes, sha256
+`66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba`. A debug
+build with symbols used the recorded F1/F2 method:
+
+```sh
+make BUILD_DIR=/tmp/hf-3a-dbg-build BIN_DIR=/tmp/hf-3a-dbg-bin \
+  FFLAGS='-std=f2023 -Wall -Wextra -I src -g -Os' CFLAGS='-g -Os' \
+  PRODUCTION_LDFLAGS= build
+```
+
+The debug build completed in 4.15 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`, and produced
+`/tmp/hf-3a-dbg-bin/hyperfart`, 685,056 bytes, sha256
+`d6c2f66ec92efeaacf403be4aed10e7b35429068fe98644b835d3201af50184a`.
+Callgrind ran the exact scoreboard `export_json` workload, with comparison
+runs for `export_csv` and the same workload with no export:
+
+```sh
+valgrind --tool=callgrind --callgrind-out-file=/tmp/hf-cg-json.out \
+  /tmp/hf-3a-dbg-bin/hyperfart --warmup 0 --runs 1 --style none \
+  --export-json /tmp/hf-cg-json-export.json true
+valgrind --tool=callgrind --callgrind-out-file=/tmp/hf-cg-csv.out \
+  /tmp/hf-3a-dbg-bin/hyperfart --warmup 0 --runs 1 --style none \
+  --export-csv /tmp/hf-cg-csv-export.csv true
+valgrind --tool=callgrind --callgrind-out-file=/tmp/hf-cg-noexp.out \
+  /tmp/hf-3a-dbg-bin/hyperfart --warmup 0 --runs 1 --style none true
+```
+
+The single detailed run recorded 3,655,831 parent instructions for
+`export_json`, 1,174,977 for `export_csv`, and 500,436 for no export. The
+`export_json` path therefore adds 3,155,395 instructions over the no-export
+workload, and `format_number` accounts for 3,023,868 (82.71% of total, 95.83%
+of the added path). The attribution below uses `callgrind_annotate` and direct
+extraction of `fn`, `cfn`, `calls`, and cost lines from the callgrind output.
+Inclusive cost is the self cost plus direct call costs from the caller's call
+sites; nested library calls are not added a second time.
+
+| Function or path | Inclusive Ir | Share of 3,655,831 | Self Ir | Calls |
+| --- | ---: | ---: | ---: | ---: |
+| `write_json_export` | 3,159,756 | 86.43% | 263 | 1 |
+| `append_json_result_end` | 2,736,710 | 74.86% | 2,996 | 1 |
+| `append_json_result_end` to `format_number` | 2,668,840 | 73.00% | | 40 |
+| `append_json_measurement` | 390,480 | 10.68% | 1,655 | 1 |
+| `append_json_measurement` to `format_number` | 355,028 | 9.71% | | 5 |
+| `format_number` | 3,023,868 | 82.71% | 2,205 | 45 |
+| `format_shortest_decimal` | 3,018,359 | 82.56% | 26,027 | 45 |
+| `probe_decimal_precision` | 2,985,041 | 81.65% | 216,311 | 235 |
+| `_gfortran_transfer_real_write` | 821,842 | 22.48% | | 235 |
+| `_gfortran_st_write` | 619,379 | 16.94% | | 235 |
+| `_gfortran_st_write_done` | 185,415 | 5.07% | | 235 |
+| `_gfortran_transfer_real` | 670,981 | 18.35% | | 235 |
+| `_gfortran_st_read` | 208,208 | 5.70% | | 235 |
+| `_gfortran_st_read_done` | 105,515 | 2.89% | | 235 |
+| `_gfortran_string_len_trim` | 154,236 | 4.22% | | 12,853 |
+| `string_builder` functions (all self) | 23,907 | 0.65% | 23,907 | |
+
+The 235 `probe_decimal_precision` calls come from 45
+`format_shortest_decimal` calls: precision 1 was probed 45 times, binary-search
+midpoints 180 times, precision 16 five times, and precision 17 five times; the
+linear fallback ran zero times. Within the probe, the libgfortran internal
+formatted write path contributes 1,627,476 inclusive Ir (54.52% of probe cost)
+through `_gfortran_transfer_real_write`, `_gfortran_st_write`, and
+`_gfortran_st_write_done`, and the list-directed internal read path contributes
+987,018 inclusive Ir (33.07%) through `_gfortran_transfer_real`,
+`_gfortran_st_read`, and `_gfortran_st_read_done`. The glibc/libgfortran
+helpers beneath those calls include `snprintf` 470 calls and 565,135 inclusive
+Ir, `strtod` 235 calls and 161,688 inclusive Ir, and
+`__printf_fp_buffer_1.isra.0` 235 calls and 310,600 inclusive Ir. The remaining
+probe self cost is 216,311 Ir (7.25% of probe cost), dominated by the
+`first`/`last` blank-scanning loops and the fixed buffer handling.
+
+| `src/export.f90` probe line | Self Ir | Direct call Ir | Call counts |
+| --- | ---: | ---: | --- |
+| 212 `write(buffer, precision_formats(precision)) magnitude` | 6,819 | 1,627,476 | `transfer_real_write` 235, `st_write` 235, `st_write_done` 235 |
+| 213-216 `first = 1` and leading-blank scan | 105,610 | 83,736 | `_gfortran_string_len_trim` 6,978 |
+| 218-221 `last = len(buffer)` and trailing-blank scan | 88,125 | 70,500 | `_gfortran_string_len_trim` 5,875 |
+| 225 `read(buffer(first:last), *, iostat=ios) parsed` | 7,297 | 987,018 | `transfer_real` 235, `st_read` 235, `st_read_done` 235 |
+| 223 and 226 predicate setup and `same_real` | 2,350 | | |
+| 203 and 227 subroutine entry and return | 6,110 | | |
+
+Line 212 carries 54.52% of probe inclusive cost and line 225 carries 33.07%.
+The `append_json_result_end` summary block calls `format_number` 40 times for
+10 metrics and 4 fields (`mean`, `median`, `min`, `max`), and
+`append_json_measurement` calls it 5 times for the 5 non-counter measurement
+values. On the recorded workload `--runs 1`, `result_metric_run_count` is 1,
+so median, min, and max are bitwise the single sample, while mean is computed
+as `(0.0 + sample) / 1.0`. For every finite value except signed zero that
+means bitwise equality with the sample; for `-0.0` the sum produces `+0.0`, so
+the mean formats as `0.0` and median/min/max format as `-0.0`, as pinned by
+the negative-zero export test. For the positive measured values on this
+workload the four summary fields have identical formatted text. The 40 summary
+calls are 88.89% of all `format_number` calls and 2,668,840 Ir, or 73.00% of
+total workload instructions. JSON serialization outside numeric formatting, including all
+`string_builder` functions, contributes about 24,000 self Ir (0.65%); the
+`export_csv` comparison has 8 `format_display_number` calls, about 42 probes,
+and 654,876 Ir in `probe_decimal_precision` (55.74% of its 1,174,977 total),
+which matches the same per-call probe mechanism.
+
+### Hypothesis, counterfactual, and falsifier
+
+Hypothesis: on single-run JSON exports, the measured instruction excess is
+caused by formatting the same metric value four times in the summary block,
+with the cost per formatting call coming from `format_shortest_decimal` calling
+`probe_decimal_precision` and its libgfortran internal write/read round trip.
+The `export_json` serializer and `string_builder` are too small to account for
+the gap.
+
+Counterfactual: the first temporary debug build changed only
+`src/export.f90:append_json_result_end` so that when `count == 1` it formatted
+`mean` once and reused that text for `median`, `min`, and `max`. That build
+completed in 4.01 s with zero warning/error lines, produced
+`/tmp/hf-3a-cf-bin/hyperfart`, 685,360 bytes, sha256
+`bfb0cbdffa695e7ac802995f8845d1d010a3cbfbd023ad3a862d3faf182ae669`, and
+reduced summary formatting calls from 40 to 10 and total `format_number` calls
+from 45 to 15. Three alternating baseline/counterfactual callgrind pairs on
+the exact `export_json` workload recorded 4,006,513/4,193,817/3,348,900
+baseline Ir against 1,661,832/1,662,842/1,652,489 counterfactual Ir, with 255,
+265, and 210 baseline probes against 79 counterfactual probes and 15
+`format_number` calls in all three runs. The paired differences were 2,344,681,
+2,530,975, and 1,696,411 Ir, mean 2,190,689.0, sample SD 438,074.7. This
+established the mechanism upper bound, but reusing mean for signed zero would
+change `-0.0` median/min/max text to `0.0` because the single-sample mean
+produces `+0.0`. A second temporary debug build therefore reused the formatted
+text only where the values are bitwise equal: when `count == 1` and
+`same_real(mean, median)` holds it reuses the mean text for all four summary
+fields; otherwise it formats median separately and reuses the median text for
+min and max. The safe counterfactual build completed with zero warning/error
+lines, produced `/tmp/hf-3a-cf2-bin/hyperfart`, 685,424 bytes, sha256
+`9cedb8a384da5ff14b375c5e2ae6288f21f66b3cb4059a2a84f98c723186526a`, and its
+source edit was reverted before the diagnosis commit. Three alternating
+baseline/safe-counterfactual callgrind pairs recorded:
+
+| Pair | Baseline total Ir | Baseline probes | Safe counterfactual total Ir | Safe counterfactual probes | Difference Ir |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 4,072,766 | 255 | 1,694,804 | 81 | 2,377,962 |
+| 2 | 3,648,376 | 235 | 1,660,551 | 79 | 1,987,825 |
+| 3 | 4,013,583 | 255 | 1,731,350 | 83 | 2,282,233 |
+| Mean | 3,911,575.0 | 248.3 | 1,695,568.3 | 81.0 | 2,216,006.7 |
+| Sample SD | 229,849.8 | 11.5 | 35,405.7 | 2.0 | 203,325.3 |
+
+The baseline single detailed run above (3,655,831 Ir, 235 probes) falls inside
+the paired baseline range; the probe count varies because measured wall,
+CPU, and counter values change between runs and require different numbers of
+round-trip precisions. The safe counterfactual used 15 `format_number` calls
+in all three runs and 79 to 83 probes. The observed paired reduction of
+2,216,006.7 Ir matches the mechanism estimate: the 156 fewer probes from the
+upper-bound pair times 2,985,041 / 235 = 12,702 Ir per probe gives about
+1,981,500 Ir from eliminated probe calls plus the associated caller-path cost.
+The safe counterfactual debug binary produced outputs byte-identical to the
+baseline debug binary on three deterministic fixture sets covering all five
+formats: `--debug-mode --runs 1 --style none` with `'sleep 0.1'`, with
+`'sleep -0.0'`, and with the 11-value notation edge list (`-0.0`, `5e-324`,
+maximum double, `1e-7`, `1e16`, `1e20`, `0.5`, `9.6`,
+`6.84940421565126e-195`, `9.999999999999998`, `0.9999999999999999`). All 15
+files matched by sha256 in the paired run (the JSON files shared the same
+top-level `start_time` second); the negative-zero JSON fixture is
+`2cf870eb4fcc757dce5e2c8294ab472e91178aa3fc659c9afbb3b22a02cd10d2` and the
+positive debug JSON fixture is
+`61f3be88dbb01e33253a06e0037cea2c9e7bbc36c59084df305fd9607475c154` on the
+baseline and safe builds. The upper-bound build matched the baseline on the
+separate positive debug JSON fixture described above.
+
+Falsifier: if removing repeated summary formatting calls had not reduced
+total Ir roughly in proportion to the eliminated probe calls, or if the
+counterfactual outputs differed from the baseline on the deterministic
+fixtures including signed zero, the hypothesis would be refuted. The three
+paired runs and the identical 15 fixture files are consistent with the
+mechanism. The missing
+`format_shortest_decimal` source change from F1 remains the per-call cost
+mechanism: each distinct number still pays the libgfortran write/read probe
+cost. Closing the full gap to the reference would require changing that
+precision-loop mechanism or a wider distinct-value cache, which reopens the F1
+formatting design and is outside increment 3a. The bounded call-site
+duplication in `append_json_result_end` is a local change in
+`src/export.f90` and does not change the formatting policy or emitted bytes.
+
+Instrument limits: callgrind counts parent user-space instructions after VEX
+IR on the `-g -Os` debug build; it does not measure wall time, CPU time, or
+child `true` execution. Callgrind distorts syscalls and libc startup, and the
+optimized debug build attributes inlined lines approximately; the libgfortran
+internal functions are counted by dynamic symbol and call edge because
+internal helper symbols and source are not available. The exact workload
+includes nondeterministic measured values, so baseline totals and probe counts
+vary across runs; the three paired repeats and the fixture comparison bound
+that variation. Perf call graphs are unavailable on this host under
+`perf_event_paranoid = 2`. Both counterfactual debug binaries and their
+temporary source edits were removed from the tree before the diagnosis
+commit.
+
+## JSON export fix and scoreboard refresh
+
+This work runs on branch `increment-3a-json-export` from `main` at
+`f7635fc09e1ffaf31413d16f2fac7449d24f9826`. The diagnosis commit is `f6aa121`
+(`docs/measurement.md` only, no `src/` change) and the source fix commit is
+`83365ca` (`src/export.f90`). The fix changes only
+`src/export.f90:append_json_result_end`: for a metric summary it formats `mean`
+once; when `count == 1` and `same_real(mean, median)` holds, it reuses the mean
+text for `median`, `min`, and `max`; otherwise it formats `median` separately
+and, when `count == 1`, reuses the median text for `min` and `max`. The
+`count > 1` path and `format_shortest_decimal`/`probe_decimal_precision` are
+unchanged. The `same_real` guard preserves the signed-zero case where
+single-sample `mean` is `+0.0` and `median`/`min`/`max` are `-0.0`.
+
+No new regression test was added: emitted bytes are required to stay equal, so
+an output-pinning test would pass on the baseline tree; the existing export
+tests already pin single-run summary fields, negative-zero JSON and CSV,
+subnormal, maximum double, notation edges, and the 12-decimal scan.
+
+### Build gate, output parity, and differential checks
+
+`make clean && make build && make test` after the source fix exited 0 in
+67.94 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, logged
+`passed: leak audit (11 cases)` with no skip line,
+`ok: pty progress rendering, phases, widths, and visibility`, and
+`ok: differential report consistency: 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic)`. The final-tree gate after the documentation
+update also exited 0 in 71.88 s with zero warning/error lines, the same three
+markers, `ok: markdown links and anchors: 7 files, 82 links, 63 anchors`, and
+`ok: automatic-unit report probes use stable sleep workloads`. `bin/hyperfart`
+is 390,192 bytes, sha256
+`287e770bff140f6d8b191b4d28c6e5d631fd5ac030ac350e0a6a2bb0e571f0a7`. The
+baseline binary rebuilt from `f7635fc` in `/tmp/hf-3a-old-src` matched the
+recorded hash `66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba`.
+
+Output parity compared the baseline and fixed binaries on seven deterministic
+debug workloads exporting all five formats: `--debug-mode --runs 10 --style
+none` (`sleep 0.001`), `--debug-mode --runs 1 --style none` with `sleep -0.0`,
+with `sleep 5e-324`, with `sleep 1.7976931348623157e308`, with two commands
+`sleep 0.1` and `sleep 0.2`, the 12-decimal scan `--debug-mode -P d
+0.123456789012 0.123456789013 -D 0.000000000001 --runs 1 --style none` with
+`sleep {d}`, and the parameter scan `--debug-mode -P n 1 5 --runs 1 --style
+none` with `sleep 0.12345678901234567`. All 28 non-JSON files matched byte for
+byte, and all 7 JSON files matched after replacing only the top-level
+`start_time` value. The normalized JSON sha256 values, identical on baseline
+and fixed binaries, are:
+
+| Workload | Normalized JSON sha256 |
+| --- | --- |
+| `debug_report10` | `03193b3c12add2b9a7490aa1195181fd099d9ec53cfe7c51043fd31eb022d3cb` |
+| `negzero` | `2f1b57299ca82996bf74227313c621f0916b2dbe50549ab1a51c80d1a4b7d95b` |
+| `subnormal` | `4730d9e6e59518faf137495c8aab408537a581e0e01d76d5d88ae851be243055` |
+| `maxdouble` | `370133b146c3cf44a53f980eb96884b348f06cdd115cc11cd55adee703448a6b` |
+| `decimal12` | `18d820f5dfead161da251bcdaeec1c9d50b439461504ec30efd3fa2f57dd0527` |
+| `precise_scan` | `a56446f12b6bc8ee0f9de0409bf3ce1402d977941d42ed080226fd21e46e47c5` |
+| `multi_command` | `d82310fa7bb8a20432b47fe4bdd59b13e90d15caef2d9517b175ffe1c0463687` |
+
+The console debug reports `--debug-mode --runs 50 --style full 'sleep 0.001'`
+and `... 'sleep 0.001' 'sleep 0.002'` also matched byte for byte on stdout and
+stderr (stdout sha256 `19dbea86f4eb4d18969ae34eb4cd782f682063b3304abb31265c8d5a9d7f1816`
+and `0147e1ab06d9b0a40cc43eabd7e8d9709b89b567bebbc8b44a23804ed4eb3917`).
+
+Two full differential runs used the recorded manual provenance flags into
+`/tmp/hf-3a-diff-run1.json` and `/tmp/hf-3a-diff-run2.json`; run 1 exited 0 in
+66.65 s (sha256 `78e7c02ed6abd4dac83a5e8a701a05368e03d1834deaef081a658fc6f3b30fa4`)
+and run 2 exited 0 in 66.96 s (sha256
+`494857afe4be7811552ca7812464f1fdb02fa263d1d24e7be248efca05a301ea`). Both
+recorded 318 probes with 231 `match`, 83 `diverge`, 4 `unavailable`, and 0
+nondeterministic probes, and 0 per-probe differences in status, candidate
+`effects`, candidate `effect_numeric_formats`, or `repeat_consistent` against
+`bench/differential-linux-x86_64.json` (sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`,
+unchanged). `param_scan_decimal_12_places` remained `diverge`; the temporary
+reports were removed after comparison.
+
+### Refreshed scoreboard
+
+The provenance script changed only the expected candidate sha256 constant to
+`287e770bff140f6d8b191b4d28c6e5d631fd5ac030ac350e0a6a2bb0e571f0a7` and kept the
+expected size 390,192 bytes. Its `WORKLOADS` list remained at ten workloads
+(`direct_true_r20`, `direct_sleep005_r10`, `shell_sleep005_r10`,
+`parameter_scan_r2`, `export_json`, `export_csv`, `export_markdown`,
+`export_asciidoc`, `export_orgmode`, `debug_report`).
+`python3 bench/scoreboard-linux-x86_64.py --output
+bench/scoreboard-linux-x86_64.json` exited 0 in 98.18 s artifact time (wrapper
+98.25 s), with `failures: []`, `aborted: false`,
+`temporary_directory_removed: true`, temporary directory
+`/tmp/hyperfart-scoreboard-_wenoxsh` removed, and all provenance checks true.
+The artifact is 2,408,863 bytes, sha256
+`11c9683af6765afdfb73bdac624916dcdf091d36fe2c4485c4e0468f2a4966dd`. Host was
+the recorded `Linux 7.3.8-378.current x86_64` with AMD Ryzen 9 9950X3D, 32
+logical CPUs, gfortran/gcc 15.2.1, valgrind 3.28.1, perf 7.3.11,
+`perf_event_paranoid = 2`, shared-host load average `1.25 1.55 1.69 2/4594
+104588` before and `1.71 1.53 1.66 6/4624 113597` after. Candidate is
+`bin/hyperfart`, 390,192 bytes, sha256
+`287e770bff140f6d8b191b4d28c6e5d631fd5ac030ac350e0a6a2bb0e571f0a7`; reference
+is unchanged at 1,390,536 bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`.
+
+Refreshed scoreboard table, ten workloads, ten samples per workload and tool,
+with sample standard deviation in parentheses (full raw samples and footprint
+dimensions are in the artifact):
+
+| Workload | Tool | Wall mean (sd) s | Wall median s | Total CPU mean s | Parent task-clock mean (sd) s | Derived child CPU mean (sd) s | Parent instructions mean | GNU time RSS mean (sd) B |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `direct_true_r20` | candidate | 0.004242 (0.000133) | 0.004223 | 0.004284 | 0.001121 (0.000046) | 0.003163 (0.000141) | 1,372,518 | 3,152,282 (27,046) |
+| `direct_true_r20` | reference | 0.004662 (0.000126) | 0.004685 | 0.004856 | 0.001625 (0.000076) | 0.003231 (0.000140) | 4,910,825 | 3,592,192 (48,886) |
+| `direct_sleep005_r10` | candidate | 0.558800 (0.003840) | 0.556626 | 0.007415 | 0.001609 (0.000697) | 0.005806 (0.002237) | 1,018,680 | 4,375,347 (4,230) |
+| `direct_sleep005_r10` | reference | 0.559651 (0.003883) | 0.557513 | 0.008243 | 0.002231 (0.000750) | 0.006011 (0.002156) | 3,078,475 | 4,373,299 (1,979) |
+| `shell_sleep005_r10` | candidate | 0.591205 (0.000943) | 0.591009 | 0.040401 | 0.001973 (0.000420) | 0.038428 (0.000897) | 2,434,734 | 5,812,224 (9,654) |
+| `shell_sleep005_r10` | reference | 0.592746 (0.001241) | 0.592603 | 0.042216 | 0.003651 (0.000943) | 0.038564 (0.001075) | 13,437,401 | 5,811,814 (10,116) |
+| `parameter_scan_r2` | candidate | 0.062436 (0.000141) | 0.062463 | 0.002143 | 0.000837 (0.000248) | 0.001306 (0.000290) | 994,087 | 4,370,842 (1,295) |
+| `parameter_scan_r2` | reference | 0.062639 (0.000203) | 0.062616 | 0.002404 | 0.000955 (0.000247) | 0.001448 (0.000386) | 1,767,034 | 4,372,480 (2,159) |
+| `export_json` | candidate | 0.000701 (0.000053) | 0.000686 | 0.000675 | 0.000619 (0.000192) | 0.000056 (0.000165) | 1,480,298 | 3,399,270 (107,289) |
+| `export_json` | reference | 0.000691 (0.000080) | 0.000666 | 0.000664 | 0.000596 (0.000135) | 0.000068 (0.000162) | 763,039 | 3,571,302 (115,956) |
+| `export_csv` | candidate | 0.000696 (0.000058) | 0.000682 | 0.000665 | 0.000696 (0.000125) | -0.000030 (0.000147) | 1,090,669 | 3,386,982 (110,220) |
+| `export_csv` | reference | 0.000678 (0.000050) | 0.000669 | 0.000652 | 0.000638 (0.000203) | 0.000013 (0.000215) | 725,048 | 3,603,661 (41,449) |
+| `export_markdown` | candidate | 0.000689 (0.000064) | 0.000669 | 0.000640 | 0.000608 (0.000219) | 0.000032 (0.000195) | 498,885 | 3,221,504 (117,168) |
+| `export_markdown` | reference | 0.000741 (0.000103) | 0.000704 | 0.000703 | 0.000767 (0.000206) | -0.000064 (0.000226) | 701,801 | 3,543,450 (176,835) |
+| `export_asciidoc` | candidate | 0.000676 (0.000034) | 0.000679 | 0.000627 | 0.000529 (0.000219) | 0.000098 (0.000210) | 501,553 | 3,218,227 (77,981) |
+| `export_asciidoc` | reference | 0.000753 (0.000137) | 0.000709 | 0.000689 | 0.000597 (0.000168) | 0.000092 (0.000147) | 701,768 | 3,604,890 (36,352) |
+| `export_orgmode` | candidate | 0.000762 (0.000306) | 0.000656 | 0.000647 | 0.000683 (0.000145) | -0.000036 (0.000177) | 503,886 | 3,253,043 (104,976) |
+| `export_orgmode` | reference | 0.000718 (0.000105) | 0.000684 | 0.000680 | 0.000634 (0.000144) | 0.000046 (0.000134) | 703,339 | 3,559,834 (136,826) |
+| `debug_report` | candidate | 0.000504 (0.000101) | 0.000469 | 0.000459 | 0.000567 (0.000134) | -0.000109 (0.000164) | 1,241,735 | 3,233,792 (114,007) |
+| `debug_report` | reference | 0.000522 (0.000023) | 0.000520 | 0.000494 | 0.000672 (0.000174) | -0.000178 (0.000168) | 992,865 | 3,328,819 (55,630) |
+
+Candidate before/after means from the historical increment 2a artifact
+(sha256 `3b4269ba086244b362529ee979362ec323f0ff4032a7d17756fe184825a5c596`)
+and the refreshed artifact (sha256
+`11c9683af6765afdfb73bdac624916dcdf091d36fe2c4485c4e0468f2a4966dd`), with
+sample standard deviations in parentheses:
+
+| Workload | Wall before mean (sd) s | Wall after mean (sd) s | Wall delta s | Task-clock before mean (sd) s | Task-clock after mean (sd) s | Task-clock delta s | Instructions before mean (sd) | Instructions after mean (sd) | Instructions delta | RSS before mean (sd) B | RSS after mean (sd) B | RSS delta B |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `direct_true_r20` | 0.004053 (0.000246) | 0.004242 (0.000133) | +0.000189 | 0.001118 (0.000215) | 0.001121 (0.000046) | +0.000003 | 1,411,010 (38,419) | 1,372,518 (35,668) | -38,491 | 3,190,784 (34,648) | 3,152,282 (27,046) | -38,502 |
+| `direct_sleep005_r10` | 0.556003 (0.000230) | 0.558800 (0.003840) | +0.002797 | 0.001316 (0.000476) | 0.001609 (0.000697) | +0.000293 | 1,017,588 (20,380) | 1,018,680 (17,464) | +1,092 | 4,374,118 (1,295) | 4,375,347 (4,230) | +1,229 |
+| `shell_sleep005_r10` | 0.590783 (0.001118) | 0.591205 (0.000943) | +0.000423 | 0.002385 (0.000545) | 0.001973 (0.000420) | -0.000412 | 2,418,812 (60,506) | 2,434,734 (63,901) | +15,922 | 5,818,368 (9,108) | 5,812,224 (9,654) | -6,144 |
+| `parameter_scan_r2` | 0.062413 (0.000124) | 0.062436 (0.000141) | +0.000023 | 0.000844 (0.000241) | 0.000837 (0.000248) | -0.000007 | 1,006,118 (16,468) | 994,087 (12,207) | -12,031 | 4,370,842 (1,295) | 4,370,842 (1,295) | +0 |
+| `export_json` | 0.000858 (0.000078) | 0.000701 (0.000053) | -0.000157 | 0.000720 (0.000077) | 0.000619 (0.000192) | -0.000101 | 3,238,632 (193,451) | 1,480,298 (64,399) | -1,758,334 | 3,390,259 (131,343) | 3,399,270 (107,289) | +9,011 |
+| `export_csv` | 0.000674 (0.000024) | 0.000696 (0.000058) | +0.000021 | 0.000520 (0.000088) | 0.000696 (0.000125) | +0.000175 | 1,107,779 (31,338) | 1,090,669 (32,716) | -17,110 | 3,368,960 (128,389) | 3,386,982 (110,220) | +18,022 |
+| `export_markdown` | 0.000614 (0.000041) | 0.000689 (0.000064) | +0.000074 | 0.000510 (0.000074) | 0.000608 (0.000219) | +0.000098 | 500,425 (6,508) | 498,885 (6,308) | -1,540 | 3,226,010 (106,552) | 3,221,504 (117,168) | -4,506 |
+| `export_asciidoc` | 0.000652 (0.000059) | 0.000676 (0.000034) | +0.000025 | 0.000489 (0.000098) | 0.000529 (0.000219) | +0.000040 | 497,928 (4,852) | 501,553 (7,550) | +3,625 | 3,216,998 (77,264) | 3,218,227 (77,981) | +1,229 |
+| `export_orgmode` | 0.000645 (0.000047) | 0.000762 (0.000306) | +0.000117 | 0.000516 (0.000117) | 0.000683 (0.000145) | +0.000167 | 497,624 (7,921) | 503,886 (6,970) | +6,262 | 3,210,445 (94,392) | 3,253,043 (104,976) | +42,598 |
+| `debug_report` | 0.000462 (0.000045) | 0.000504 (0.000101) | +0.000043 | 0.000479 (0.000055) | 0.000567 (0.000134) | +0.000088 | 1,241,462 (2) | 1,241,735 (1) | +272 | 3,206,758 (39,404) | 3,233,792 (114,007) | +27,034 |
+
+On `export_json`, candidate parent instructions fell from 3,238,631.7 (SD
+193,451.2) to 1,480,298.0 (SD 64,398.7), a change of -1,758,333.7 (-54.29%);
+the refreshed reference mean is 763,039.0 (SD 2,528.5), leaving a residual
++717,259.0 (ratio 1.94). Candidate wall mean fell from 0.000858008 s (SD
+0.000078322) to 0.000701318 s (SD 0.000052868), a change of -0.000156690 s
+(-18.26%); refreshed reference wall mean is 0.000691452 s (SD 0.000079533),
+leaving +0.000009866 s (+1.43%). Candidate parent task-clock fell from
+0.000719883 s (SD 0.000076983) to 0.000618833 s (SD 0.000191845), a change of
+-0.000101050 s (-14.04%), against refreshed reference 0.000595536 s (SD
+0.000135479); the task-clock SD after the change exceeds the delta because the
+host is shared, task-clock is quantized to 0.01 ms, and no CPU pinning was
+used. Candidate GNU-time RSS changed from 3,390,259.2 B (SD 131,342.7) to
+3,399,270.4 B (SD 107,288.6), +9,011.2 B (+0.27%), against refreshed
+reference 3,571,302.4 B (SD 115,956.1); the RSS delta is smaller than the
+sample SD. The other nine workload instruction means changed between -2.73%
+(`direct_true_r20`) and +1.26% (`export_orgmode`), and their wall and
+task-clock rows in the table above show shared-host variance on unchanged code
+paths. Footprint dimensions and sleep calibration are recorded in the
+refreshed artifact; the sleep calibration mean is 0.050983 s (SD 0.000306 s).
+
+F12 remains `Open`: the refreshed candidate `export_json` parent instructions
+and wall are still above the refreshed reference under the recorded
+conditions. The increment 3a gap is reduced by 1,758,334 instructions (-54.29%)
+and 0.000157 s wall (-18.26%), and the residual requires changing the F1
+`format_shortest_decimal` per-value probe cost or adding a wider distinct-value
+cache beyond this bounded call-site fix. Startup workloads `--version` and
+`--help` were not added to the ten-workload scoreboard in 3a; F2's
+`bench/performance-profile-report-startup-linux-x86_64.json` remains the
+startup measurement record, and any startup workload addition needs a separate
+decision or charter.
+
+Instrument limits: the scoreboard derives wall from `os.posix_spawn` plus
+`os.wait4` and `time.monotonic_ns()`, which includes spawn and wait overhead;
+parent perf counters use `--no-inherit` and user-space events only, exclude
+child `true` execution, quantize task-clock to 0.01 ms, have no call graph,
+and run unpinned on a shared host with ten samples and recorded load averages.
+Derived child CPU mixes two instruments and separate invocations and is
+unclamped. GNU time RSS measures tool-process peak RSS near the inherited
+floor, and differences within sample SD are not resolved. Callgrind
+measurements use the debug build and are subject to the diagnosis limits
+above; this section makes no superiority claim beyond the recorded
+conditions.

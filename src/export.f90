@@ -1142,6 +1142,7 @@ contains
     type(string_builder_t), intent(inout) :: builder
     type(command_result_t), intent(in) :: result
     integer, allocatable :: order(:), env_order(:)
+    character(len=:), allocatable :: mean_text, median_text
     integer :: k, param_index, count, metric, j, later_metric
     logical :: later
 
@@ -1211,8 +1212,9 @@ contains
        call sb_append(builder, integer_to_text(count))
        call sb_append(builder, ',')
        call sb_append_char(builder, achar(10))
+       mean_text = format_number(result%metrics(metric)%mean)
        call sb_append(builder, '          "mean": ')
-       call sb_append(builder, format_number(result%metrics(metric)%mean))
+       call sb_append(builder, mean_text)
        call sb_append(builder, ',')
        call sb_append_char(builder, achar(10))
        call sb_append(builder, '          "stddev": ')
@@ -1223,16 +1225,30 @@ contains
        end if
        call sb_append(builder, ',')
        call sb_append_char(builder, achar(10))
+       if (count == 1 .and. same_real(result%metrics(metric)%mean, &
+                                       result%metrics(metric)%median)) then
+          median_text = mean_text
+       else
+          median_text = format_number(result%metrics(metric)%median)
+       end if
        call sb_append(builder, '          "median": ')
-       call sb_append(builder, format_number(result%metrics(metric)%median))
+       call sb_append(builder, median_text)
        call sb_append(builder, ',')
        call sb_append_char(builder, achar(10))
        call sb_append(builder, '          "min": ')
-       call sb_append(builder, format_number(result%metrics(metric)%minimum))
+       if (count == 1) then
+          call sb_append(builder, median_text)
+       else
+          call sb_append(builder, format_number(result%metrics(metric)%minimum))
+       end if
        call sb_append(builder, ',')
        call sb_append_char(builder, achar(10))
        call sb_append(builder, '          "max": ')
-       call sb_append(builder, format_number(result%metrics(metric)%maximum))
+       if (count == 1) then
+          call sb_append(builder, median_text)
+       else
+          call sb_append(builder, format_number(result%metrics(metric)%maximum))
+       end if
        call sb_append_char(builder, achar(10))
        call sb_append(builder, '        }')
        later = .false.

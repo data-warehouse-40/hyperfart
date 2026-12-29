@@ -6255,3 +6255,106 @@ test/test_probe_definitions.py` exited 0. The full accuracy run finished in
 45.35 s, below the 600 s bound, and the temporary directory was removed.
 Expected CI time change is 0 s because no Makefile, test, or workflow file
 changed and the accuracy suite is manual only.
+
+## Increment record: increment 3a JSON export fix
+
+This increment runs on branch `increment-3a-json-export` from `main` at
+`f7635fc09e1ffaf31413d16f2fac7449d24f9826`. Commits are diagnosis `f6aa121`
+(`docs/measurement.md` only, no `src/` change) and source fix `83365ca`
+(`src/export.f90`). Changed files: `src/export.f90`,
+`bench/scoreboard-linux-x86_64.py` (expected candidate sha256 constant only;
+`WORKLOADS` remains ten), refreshed `bench/scoreboard-linux-x86_64.json`,
+`docs/measurement.md`, `docs/hyperfine-parity-plan.md`, and
+`docs/FINDINGS.md`. `STATE.md` (sha256
+`666273cb2a978c0cfcb3891cd80b29f75b859ae74a636fefe5d39d49fbacb9ad`),
+`bench/differential-linux-x86_64.json` (sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`),
+`bench/accuracy-linux-x86_64.json` (sha256
+`d39f6aeb108d7d1b2b8597d1d3e080a5f94670546629cad8032565cd7db79d09`),
+`bench/accuracy-linux-x86_64.py`, `bench/accuracy_helpers.c`,
+`bench/ref_timer.c`,
+`bench/performance-profile-report-startup-linux-x86_64.json` (sha256
+`4ddd211375df70476cdf813aeccc1654420afd92ee9212c9baf5842ef64dabfd`), and
+historical `bench/` artifacts are unchanged.
+
+The diagnosis used a `-g -Os` no-strip debug build (685,056 bytes, sha256
+`d6c2f66ec92efeaacf403be4aed10e7b35429068fe98644b835d3201af50184a`) and
+callgrind on the exact `export_json` workload. The detailed run recorded
+3,655,831 total parent instructions, 1,174,977 on `export_csv`, and 500,436
+with no export. On `export_json`, `write_json_export` was 3,159,756 inclusive
+Ir (86.43%), `format_number` 3,023,868 (82.71%) over 45 calls,
+`append_json_result_end` 2,736,710 (74.86%) with 40 `format_number` calls worth
+2,668,840 Ir (73.00%), `probe_decimal_precision` 2,985,041 (81.65%) over 235
+probes, and `string_builder` self cost 23,907 (0.65%). Inside the 235 probes,
+the libgfortran internal write path contributed 1,627,476 Ir and the
+list-directed read path 987,018 Ir. Two temporary counterfactual builds
+reduced single-run summary formatting calls from 40 to 10 (45 to 15 total)
+with byte-identical 15-file five-format fixtures including signed zero; the
+byte-safe counterfactual reduced probes from 255/235/255 to 81/79/83 and total
+Ir by mean 2,216,006.7 (sample SD 203,325.3) in three alternating pairs. The
+source fix in `src/export.f90:append_json_result_end` formats `mean` once and,
+when `count == 1` and `same_real(mean, median)` holds, reuses the mean text for
+`median`, `min`, and `max`; otherwise it formats median and, for `count == 1`,
+reuses median text for `min` and `max`. This preserves the signed-zero mean
+`+0.0` versus median/min/max `-0.0` behavior and leaves the `count > 1` path and
+`format_shortest_decimal` untouched. No regression test was added because
+emitted bytes are unchanged and the existing export tests already pin the
+single-run, signed-zero, subnormal, maximum-double, notation-edge, and
+12-decimal scan cases; a byte-pinning test would pass on the baseline tree.
+
+Gates after the fix: `make clean && make build && make test` exited 0 in
+67.94 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, logged
+`passed: leak audit (11 cases)` with no skip line,
+`ok: pty progress rendering, phases, widths, and visibility`, and
+`ok: differential report consistency: 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic)`. The final-tree gate after the documentation
+update exited 0 in 71.88 s with zero warning/error lines, the same three
+markers, `ok: markdown links and anchors: 7 files, 82 links, 63 anchors`, and
+`ok: automatic-unit report probes use stable sleep workloads`. The new
+production binary is 390,192 bytes, sha256
+`287e770bff140f6d8b191b4d28c6e5d631fd5ac030ac350e0a6a2bb0e571f0a7`.
+Output parity compared the rebuilt baseline binary
+`66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba` against the
+new binary on seven deterministic debug workloads covering all five formats
+(debug 10-run exports, negative zero, subnormal, maximum double, 12-decimal
+scan, parameter scan, and a two-command export): all 28 non-JSON files were
+byte-identical and all 7 JSON files were equal after replacing only top-level
+`start_time`; the two console debug reports also matched byte-for-byte. Two
+full differential runs into temporary reports (66.65 s and 66.96 s) recorded
+318 probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic) with 0
+per-probe status, candidate-effect, numeric-format, or repeat-consistency
+differences; `param_scan_decimal_12_places` stayed `diverge` and the committed
+differential report stayed unchanged.
+
+The refreshed scoreboard command `python3 bench/scoreboard-linux-x86_64.py
+--output bench/scoreboard-linux-x86_64.json` exited 0 in 98.18 s artifact time
+(wrapper 98.25 s) with `failures: []`, `aborted: false`,
+`temporary_directory_removed: true`, all provenance checks true, and ten
+workloads. The new artifact is 2,408,863 bytes, sha256
+`11c9683af6765afdfb73bdac624916dcdf091d36fe2c4485c4e0468f2a4966dd`.
+`export_json` candidate parent instructions changed from 3,238,631.7 (SD
+193,451.2) to 1,480,298.0 (SD 64,398.7), -1,758,333.7 (-54.29%), against
+refreshed reference 763,039.0 (SD 2,528.5); wall changed from 0.000858008 s
+(SD 0.000078322) to 0.000701318 s (SD 0.000052868), -0.000156690 s (-18.26%),
+against refreshed reference 0.000691452 s (SD 0.000079533); parent task-clock
+changed from 0.000719883 s to 0.000618833 s, -0.000101050 s (-14.04%), against
+refreshed reference 0.000595536 s; GNU-time RSS changed from 3,390,259.2 B to
+3,399,270.4 B, +9,011.2 B (+0.27%), against refreshed reference 3,571,302.4 B.
+Other workload instruction means changed between -2.73% and +1.26%, and the
+full refreshed and before/after tables with variance are in
+[JSON export fix and scoreboard refresh](measurement.md#json-export-fix-and-scoreboard-refresh).
+
+F12 remains Open with a reduced gap: the refreshed candidate `export_json`
+parent instructions and wall remain above the refreshed reference by
++717,259.0 instructions (ratio 1.94) and +0.000009866 s wall (+1.43%) under
+the recorded conditions; closing the residual requires changing the F1
+`format_shortest_decimal` per-value probe cost or adding a wider distinct-value
+cache beyond this bounded call-site fix. Startup decision: `--version` and
+`--help` were not added to the scoreboard in 3a, the ten-workload set was kept
+unchanged, F2's
+`bench/performance-profile-report-startup-linux-x86_64.json` remains the
+startup measurement record, and any startup workload addition needs a separate
+decision or charter. Expected CI time change is 0 s because no Makefile, test,
+or workflow file changed. Temporary debug builds, counterfactual sources, old
+source build, parity outputs, differential reports, and scoreboard captures
+were removed after measurement.
