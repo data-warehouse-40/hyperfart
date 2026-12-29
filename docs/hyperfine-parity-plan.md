@@ -6017,17 +6017,18 @@ and the macOS CI job's zero-step cancellations and timing failures observed on
 PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
 matrix and run the differential probes. F4 (permission-denied hardware-counter
 collection), F5 (Windows `cmd.exe` handling and progress spinner/console
-behavior), F7 (progress display-width exception), and F10 (`STATE.md`
-Decisions and Open-findings ledger reconciliation) are open. F1, F2, F6, F8,
-F9, and F11 are closed with recorded evidence.
+behavior), F7 (progress display-width exception), F10 (`STATE.md`
+Decisions and Open-findings ledger reconciliation), and F12 (JSON export
+parent instruction and wall gap) are open. F1, F2, F6, F8, F9, and F11 are
+closed with recorded evidence.
 
 `STATE.md` merged increments table records PR #37 through PR #42 through merge
 `bd1a9a5e412e782607fce55dc9eb96e994c437c2` and ledger commit
 `9fb4e8996e65bf5271514e9968ad5af9fd65a90d`. It still records `Decisions: None`
 and `Open findings: None`. The pending ledger entries are the settled decisions
 and explicit compatibility exceptions recorded in this plan, the deferred
-finding F3 with its restore condition, the open findings F4, F5, F7, and F10,
-and the closed findings F1, F2, F6, F8, F9, and F11 with their recorded
+finding F3 with its restore condition, the open findings F4, F5, F7, F10, and
+F12, and the closed findings F1, F2, F6, F8, F9, and F11 with their recorded
 evidence. `STATE.md` is not edited by this documentation
 update, and F10 tracks this gap.
 
@@ -6160,3 +6161,97 @@ Expected CI time change is 0 s because no Makefile, test, or workflow file
 changed and the scoreboard script is manual. The accuracy suite for known-true
 CPU and allocation workloads with `bench/ref_timer.c` remains a separate later
 increment.
+
+## Increment record: increment 2b accuracy suite
+
+This increment ran on branch `increment-2b-accuracy` from `main` at
+`4af7c782d02b3564cd2cfc5566b21ee0886e3b66`. Changed files:
+`bench/accuracy-linux-x86_64.py`, `bench/accuracy-linux-x86_64.json`,
+`bench/accuracy_helpers.c`, `docs/measurement.md`, `docs/FINDINGS.md`, and
+`docs/hyperfine-parity-plan.md`. Every existing `bench/**` file, including
+`bench/ref_timer.c`, `bench/scoreboard-linux-x86_64.py`,
+`bench/scoreboard-linux-x86_64.json`, and all historical `bench/*.json`
+artifacts, is unchanged. `STATE.md` (sha256
+`3561a366a1148d385c8453492dfbd69f8ec8817e0df4da8c75b61816fbe2227e`),
+`src/**`, `test/**`, `Makefile`, `.github/**`, `README.md`, `docs/usage.md`,
+`docs/output.md`, `docs/compatibility.md`, and `LICENSE-*` are unchanged.
+Existing artifact hashes remain `bench/scoreboard-linux-x86_64.json`
+`3b4269ba086244b362529ee979362ec323f0ff4032a7d17756fe184825a5c596`,
+`bench/differential-linux-x86_64.json`
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`, and
+`bench/baseline-final-tree-linux-x86_64.json`
+`3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`.
+
+The new manual suite uses only the Python 3 standard library and recorded
+system tools and is not added to `make test` or CI. It compiles
+`bench/ref_timer.c` unchanged and `bench/accuracy_helpers.c` with gcc into a
+script-owned temporary directory that is removed before exit. It measures four
+accuracy cases against known true values: the `ref_timer` waitpid/wait4
+calibration on `/bin/true` and direct `sleep 0.05`; sleeps at 0.01, 0.05, and
+0.25 s against an external `posix_spawnp` plus `wait4` `CLOCK_MONOTONIC`
+bracket (`end_to_end_true`) and a helper self-measured `clock_nanosleep`
+span (`sleep_only_true`), with three direct tool invocations per case and
+three shell-mode invocations for `sleep 0.05`; a 0.2 s user-space CPU-burn
+helper child whose self-measured `getrusage` `ru_utime` and `ru_stime` are
+compared with tool-reported child CPU; and 8 MiB and 32 MiB known-allocation
+helper children with an `alloc 0` baseline, compared with tool-reported peak
+RSS and cross-checked with GNU time and wrapper `wait4`. The script records
+raw samples, sample statistics, signed error, relative error, within-run and
+across-invocation variance, host, load, toolchain, provenance, instrument
+limits, and all command lines. It asserts provenance, structural completeness,
+successful exit codes, and the 600 s bound, and asserts no accuracy threshold.
+
+The artifact is `bench/accuracy-linux-x86_64.json` (sha256
+`d39f6aeb108d7d1b2b8597d1d3e080a5f94670546629cad8032565cd7db79d09`,
+758,875 bytes). `python3 bench/accuracy-linux-x86_64.py --output
+bench/accuracy-linux-x86_64.json` exited 0 in 45.35 s (wrapper 46 s) with
+`failures: []`, `aborted: false`, `temporary_directory_removed: true`, exit
+status 0, all provenance checks true, and the temporary directory removed. The
+`ref_timer` calibration, sleep true values, sleep error and variance tables,
+CPU-burn results, allocation results, cross-checks, instrument limits, host
+baseline status, and Phase 3 input are in
+[Accuracy suite](measurement.md#accuracy-suite).
+
+Host baseline status: increment 2a already satisfies the Phase 2 host baseline
+refresh with `bench/scoreboard-linux-x86_64.json` (sha256
+`3b4269ba086244b362529ee979362ec323f0ff4032a7d17756fe184825a5c596`). The
+scoreboard records host kernel, OS, libc, CPU, memory, `perf_event_paranoid`,
+load average before and after the run and per workload, toolchain versions,
+candidate provenance, and reference provenance with pin, clean checkout, size,
+sha256, stripped state, and version, measured on a tree whose source, build
+files, tests, and binary hash are unchanged at `4af7c78`. No new baseline
+artifact was produced; the pointer is recorded in `host_baseline_status` and
+the accuracy suite section.
+
+Phase 3 input: the accuracy artifact records `phase3_input` with finding F12
+from the scoreboard artifact. On `export_json`, candidate parent instructions
+mean 3,238,631.7 versus reference 763,553.0 (+2,475,078.7, ratio 4.24), wall
+mean 0.000858 s versus 0.000695 s (+0.000163 s, +23.5%), and GNU-time RSS mean
+3,390,259 B versus 3,528,704 B. On `export_csv`, candidate parent instructions
+mean 1,107,779 versus 724,332 (+383,447) and wall +0.000024 s. Markup exports
+show lower candidate parent instructions (about 0.50M versus 0.70M) and lower
+wall; `direct_true_r20`, `direct_sleep005_r10`, `shell_sleep005_r10`, and
+`parameter_scan_r2` also show lower candidate parent instructions and wall.
+These are measured values from the recorded artifact and are recorded as Phase
+3 input; no optimization is made in increment 2b. F12 is Open in
+[docs/FINDINGS.md](FINDINGS.md) with closure criterion a Phase 3 change
+recording before/after scoreboard `export_json` measurements with candidate
+parent instructions and wall at or below the reference under the recorded
+conditions, or a recorded architect decision accepting the difference; the
+falsifier is a rerun under the recorded conditions with candidate `export_json`
+parent instructions and wall at or below reference.
+
+Gates on the branch: `make clean && make build && make test` exited 0 in
+68 s (make build 3.40 s, make test 63.99 s) with 0 log lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`, logging `passed: leak audit (11 cases)` with
+no `skip: leak audit` line, `ok: pty progress rendering, phases, widths, and
+visibility`, and `ok: differential report consistency: 318 probes (231 match,
+83 diverge, 4 unavailable, 0 nondeterministic)`; `bin/hyperfart` remained
+390,192 bytes with sha256
+`66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba`.
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 and reported
+7 files, 79 links, and 60 anchors; `python3
+test/test_probe_definitions.py` exited 0. The full accuracy run finished in
+45.35 s, below the 600 s bound, and the temporary directory was removed.
+Expected CI time change is 0 s because no Makefile, test, or workflow file
+changed and the accuracy suite is manual only.

@@ -509,6 +509,325 @@ shared host. Raw calibration samples are in the artifact under
   `perf_event_paranoid` is changed, and `drop_caches` is not used. The
   measurements cover Linux x86_64 only and make no superiority claim.
 
+## Accuracy suite
+
+This section records the increment 2b accuracy suite on branch
+`increment-2b-accuracy` from `main` at
+`4af7c782d02b3564cd2cfc5566b21ee0886e3b66`. The artifact is
+`bench/accuracy-linux-x86_64.json` (sha256
+`d39f6aeb108d7d1b2b8597d1d3e080a5f94670546629cad8032565cd7db79d09`,
+758,875 bytes), produced by `python3 bench/accuracy-linux-x86_64.py --output
+bench/accuracy-linux-x86_64.json`. The script exited 0 in 45.35 s (wrapper
+46 s) and recorded `failures: []`, `aborted: false`,
+`temporary_directory_removed: true`, exit status 0, and all provenance checks
+true. The suite is manual and is not invoked by `make test` or CI. It compiles
+`bench/ref_timer.c` unchanged and `bench/accuracy_helpers.c` with gcc into a
+script-owned temporary directory that is removed before exit. The script
+asserts provenance, structural completeness, successful exit codes, and the
+600 s time bound, and asserts no accuracy threshold.
+
+### Host, toolchain, and provenance
+
+Host: Solus 4.9 Serenity with `Linux 7.3.8-378.current x86_64 GNU/Linux`,
+AMD Ryzen 9 9950X3D 16-Core Processor, 32 logical CPUs, `MemTotal`
+195,455,324 kB, `MemAvailable` 127,730,908 kB, `SwapTotal` 8,388,604 kB,
+`SwapFree` 224 kB, glibc 2.44, and `perf_event_paranoid = 2`. The host memory
+and swap values are recorded as observed and no memory pressure or swap state
+is controlled. Transparent hugepage `enabled` was `[always] madvise never`,
+`defrag` was `always defer defer+madvise [madvise] never`, and the helper page
+size was 4,096 bytes. Load average was `0.27 1.26 1.77 1/4574 43211` before
+the run and `0.20 1.10 1.69 2/4577 44318` after; per-case load averages are in
+the artifact. Readable `scaling_cur_freq` at capture was 624,194 kHz, which
+varies with host activity. Toolchain: GNU Fortran (Solus) 15.2.1 20260604,
+gcc (Solus) 15.2.1 20260604, GNU Make 4.4.1, file-5.48, GNU Time 1.10,
+Python 3.14.11, and `SC_CLK_TCK` 100. The host is shared; no CPU governor,
+frequency, affinity, cache state, or `perf_event_paranoid` value is changed,
+and `drop_caches` is not used.
+
+Candidate: `bin/hyperfart`, 390,192 bytes, sha256
+`66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba`,
+`hyperfart 0.1.0`, stripped. Reference:
+`/tmp/hf-ref-impl/target/release/hyperfine`, 1,390,536 bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+`hyperfine 2.0.0`, stripped, source checkout `/tmp/hf-ref-impl` at pin
+`c5161524980522320c7d3425e714cc0965a869a5` with clean status, build command
+`cargo +1.99.1 build --release --locked`. The artifact records all provenance
+checks as passed.
+
+### Host baseline status
+
+Increment 2a already satisfies the Phase 2 host baseline refresh with
+`bench/scoreboard-linux-x86_64.json` (sha256
+`3b4269ba086244b362529ee979362ec323f0ff4032a7d17756fe184825a5c596`). That
+artifact records host kernel, OS, libc, CPU, memory, `perf_event_paranoid`,
+load average before and after the run and per workload, toolchain versions,
+candidate provenance, and reference provenance with pin, clean checkout, size,
+sha256, stripped state, and version. The recorded scoreboard fields were
+measured on a tree whose source, build files, tests, and binary hash are
+unchanged at `4af7c782d02b3564cd2cfc5566b21ee0886e3b66`;
+`git diff --name-only e5c0ab0fd938ed29eae04ae0e5237370f3cfa6a0..HEAD -- src
+test Makefile .github` is empty and `bin/hyperfart` remains 390,192 bytes with
+sha256 `66b3a36a...`. No new baseline artifact was produced, and
+`bench/baseline-linux-x86_64.py` outputs and existing baseline artifacts are
+unchanged. The pointer is recorded in `host_baseline_status` in the accuracy
+artifact and in
+[Precision and host imprint scoreboard](#precision-and-host-imprint-scoreboard).
+
+### True-value definitions and validity conditions
+
+- `ref_timer` calibration. `bench/ref_timer.c` brackets `posix_spawnp` plus
+  wait with `clock_gettime(CLOCK_MONOTONIC)`, so each timed sample includes
+  spawn and wait overhead; this calibrates external timer overhead for the
+  sleep comparisons. The instrument cannot separate child-internal execution
+  from spawn and wait, or kernel scheduling delay and timer slack from wall
+  time. It is valid as an external overhead calibration when the workload is
+  measured through the same spawn-plus-wait path.
+- Sleep `end_to_end_true`. External `CLOCK_MONOTONIC` bracket around
+  `posix_spawnp` plus `wait4` of `/usr/bin/sleep D`, including spawn, exec,
+  loader, child exit, and wait overhead. The helper `bracket` mode uses the
+  same bracket as `bench/ref_timer.c` wait4 mode and prints one sample per
+  timed run. The instrument cannot see child-internal execution separate from
+  spawn and wait. It is valid when the sleep duration is far above spawn and
+  wait overhead and shared-host load is recorded; kernel timer slack and sleep
+  overshoot remain inside the bracket.
+- Sleep `sleep_only_true`. A helper child records
+  `clock_gettime(CLOCK_MONOTONIC)` immediately before and after
+  `clock_nanosleep(CLOCK_MONOTONIC)`, excluding process start, exec, loader,
+  exit, and wait. The instrument cannot separate kernel timer slack, sleep
+  overshoot, and scheduler wakeup delay from the span. It is valid when the
+  nominal sleep is far above clock and process overhead and shared-host load
+  is recorded.
+- Tool-reported sleep wall. The wall mean and per-run samples come from the
+  tool JSON export summary `time_wall_clock` and measurement values of
+  schema_version 2. Tool-reported wall covers the child launch and wait span,
+  not tool startup or report rendering; JSON export writing occurs after the
+  measured runs. In shell mode each invocation runs the 50-launch shell
+  calibration and the reported value uses calibrated shell startup
+  subtraction. The instrument is valid when the tool exits 0 and writes the
+  requested run count and metric fields, and run-to-run variance and
+  across-invocation variance are reported separately.
+- CPU-burn true value. The child busy-loops in user space until its own
+  `clock_gettime(CLOCK_PROCESS_CPUTIME_ID)` reaches 0.2 s, then records
+  `getrusage(RUSAGE_SELF)` `ru_utime` and `ru_stime` and its process CPU time
+  in a script-owned truth file; true user CPU is self-measured `ru_utime` and
+  true total CPU is `ru_utime + ru_stime`. The instrument cannot see an
+  external physical CPU-time standard because the true value and the
+  tool-reported CPU both derive from kernel CPU accounting; it tests tool
+  reporting and aggregation against the child's own kernel clock. It is valid
+  when the target is far above kernel CPU accounting granularity, the burn is
+  single-threaded user-space work, no CPU affinity or frequency control is
+  applied, and shared-host load is recorded. The measured `SC_CLK_TCK` is 100.
+- Allocation true value. The helper allocates N bytes with `malloc`, writes
+  one byte per 4,096-byte page, and exits 0; an `alloc 0` helper runs through
+  the same path as baseline. Excess is raw tool-reported peak RSS minus the
+  paired `alloc 0` baseline. The instrument cannot separate touched
+  allocation bytes from code, libraries, stack, heap metadata, page tables,
+  and inherited parent pages, and values near the process or inherited-parent
+  floor are not resolvable. It is valid for the recorded 8 MiB and 32 MiB
+  sizes above those floors, with every page touched and confirmed by helper
+  truth rows; available memory, swap state, page size, and transparent
+  hugepage state are recorded. The `alloc 0` baseline reports the tool
+  parent's inherited floor when that floor exceeds the helper child's own
+  resident set, so excess can understate N by that floor difference.
+- External allocation cross-checks. GNU time `-v` reports direct helper child
+  peak RSS with the GNU time parent floor, measured on `/bin/true` as mean
+  1,449,984 B with sample standard deviation 0 B over 5 runs. The helper
+  `alloc 0` baseline through GNU time is mean 1,985,740.8 B (sample standard
+  deviation 34,803.95 B, n = 5), so both sizes are above the floor. Python
+  `os.wait4` direct measurement records `ru_maxrss`, but its inherited-parent
+  floor in this run is 36,200,448 B (the `alloc 0` raw value, n = 5), which
+  exceeds the helper peaks near 10.5 MB and 35.6 MB; that cross-check cannot
+  resolve either allocation and is recorded with its limit. GNU time is the
+  resolving external cross-check.
+
+### `ref_timer` calibration results
+
+The compile command `gcc -O2 -Wall -Wextra -o <temp>/ref_timer
+bench/ref_timer.c` exited 0 with no output, and the source hash is recorded in
+the artifact. Each mode ran 2 warmup and 20 timed runs and printed one line
+with the command, mean, min, and max. Raw printed lines and command lines are
+in the artifact under `calibration.ref_timer.runs`.
+
+| Child | Mode | Mean s | Min s | Max s |
+| --- | --- | ---: | ---: | ---: |
+| `/usr/bin/true` | `waitpid` | 0.000148872 | 0.000141400 | 0.000169500 |
+| `/usr/bin/true` | `wait4` | 0.000154007 | 0.000147179 | 0.000171639 |
+| `/usr/bin/sleep 0.05` | `waitpid` | 0.051060986 | 0.050841765 | 0.051394473 |
+| `/usr/bin/sleep 0.05` | `wait4` | 0.051011022 | 0.050642806 | 0.051424273 |
+
+`wait4` minus `waitpid` for `/usr/bin/true` is mean +0.000005135 s, min
++0.000005779 s, max +0.000002139 s. For `/usr/bin/sleep 0.05` the difference is
+mean -0.000049964 s, min -0.000198959 s, max +0.000029800 s. The extrema are
+independent samples per mode; the differences are measurements for these 20
+sample runs and make no claim beyond the recorded dispersion.
+
+### Sleep true values and tool-reported errors
+
+Each true value used 2 warmup and 20 recorded samples. The artifact records
+raw samples, summaries, commands, and per-case load averages under
+`calibration.sleep_true_values` and in each accuracy case
+`true_value_definitions`.
+
+| Nominal s | True definition | Mean s | Sample sd s | Median s | Min s | Max s |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 0.01 | `end_to_end_true` | 0.010334573 | 0.000051537 | 0.010312021 | 0.010285770 | 0.010472409 |
+| 0.01 | `sleep_only_true` | 0.010053021 | 0.000000400 | 0.010053017 | 0.010052361 | 0.010053831 |
+| 0.05 | `end_to_end_true` | 0.051151992 | 0.000165669 | 0.051211245 | 0.050847835 | 0.051376242 |
+| 0.05 | `sleep_only_true` | 0.050238616 | 0.000169659 | 0.050168054 | 0.050052117 | 0.050549506 |
+| 0.25 | `end_to_end_true` | 0.251157044 | 0.000201808 | 0.251265018 | 0.250824430 | 0.251431767 |
+| 0.25 | `sleep_only_true` | 0.250279014 | 0.000132331 | 0.250329530 | 0.250050621 | 0.250507400 |
+
+Tool invocations used `--warmup 0 --runs 10 --style none --metrics
+time_wall_clock,time_cpu,time_user,time_system,memory_peak_resident
+--export-json <temp-file>` with a single positional command `sleep D`. Each
+tool and case was invoked 3 times. Signed error is tool-reported mean minus
+the true mean; relative error percent is signed error divided by the true
+mean; within-run variance is the sample variance of the 10 per-run reported
+wall values, averaged over the 3 invocations; across-invocation variance is
+the sample variance of the 3 reported invocation means. Raw per-run samples
+and all 3 invocation commands are in the artifact.
+
+| Case | Tool | Reported mean s | Signed error vs `end_to_end_true` s (%) | Signed error vs `sleep_only_true` s (%) | Within-run variance s² | Across-invocation variance s² |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| direct 0.01 | candidate | 0.010656912 | +0.000322338 (+3.119%) | +0.000603890 (+6.007%) | 2.0305e-06 | 2.6384e-07 |
+| direct 0.01 | reference | 0.010369944 | +0.000035371 (+0.342%) | +0.000316923 (+3.153%) | 1.8254e-09 | 1.1796e-09 |
+| direct 0.05 | candidate | 0.051104304 | -0.000047687 (-0.093%) | +0.000865688 (+1.723%) | 4.9907e-08 | 1.4660e-08 |
+| direct 0.05 | reference | 0.051103998 | -0.000047993 (-0.094%) | +0.000865382 (+1.723%) | 5.4257e-08 | 1.6384e-09 |
+| direct 0.25 | candidate | 0.251195627 | +0.000038583 (+0.015%) | +0.000916612 (+0.366%) | 2.5247e-08 | 8.7041e-10 |
+| direct 0.25 | reference | 0.251118149 | -0.000038895 (-0.015%) | +0.000839135 (+0.335%) | 2.4689e-08 | 2.8535e-09 |
+| shell 0.05 | candidate | 0.051285918 | +0.000133926 (+0.262%) | +0.001047301 (+2.085%) | 1.1832e-07 | 8.7912e-09 |
+| shell 0.05 | reference | 0.051386722 | +0.000234730 (+0.459%) | +0.001148105 (+2.285%) | 1.7055e-07 | 5.8792e-10 |
+
+The direct 0.01 candidate first recorded run was 0.020066 s while its other
+runs were 0.0103 to 0.0105 s; that first-run value dominates the candidate
+within-run variance for that case. Shell mode adds `-S` and each invocation
+runs the 50-launch shell calibration; the reported wall is compared against
+the same direct true definitions as the direct case. All three true-value and
+tool values are recorded without a superiority claim.
+
+### CPU-burn results
+
+The helper ran a single-threaded user-space busy loop to 0.2 s on
+`CLOCK_PROCESS_CPUTIME_ID`, with 3 tool invocations of 5 runs each for each
+tool. True user CPU is the child's self-measured `ru_utime` mean over the
+invocation's 5 runs; true total CPU is self-measured `ru_utime + ru_stime`.
+Reported user and total CPU come from the tool JSON summary `time_user` and
+`time_cpu` means and per-run measurement values. Raw truth rows and reported
+samples are in the artifact.
+
+| Metric | Tool | True mean s | Reported mean s | Signed error s (%) | Within-run variance s² | Across-invocation variance s² | True across-invocation variance s² |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| user CPU | candidate | 0.182733733 | 0.182783067 | +0.000049333 (+0.027%) | 1.4466e-05 | 1.4728e-07 | 1.5645e-07 |
+| user CPU | reference | 0.180673933 | 0.180728067 | +0.000054133 (+0.030%) | 1.4239e-05 | 4.6077e-06 | 4.6494e-06 |
+| total CPU | candidate | 0.200210933 | 0.200269800 | +0.000058867 (+0.029%) | 4.5172e-09 | 3.5336e-09 | 1.8120e-09 |
+| total CPU | reference | 0.200220533 | 0.200287333 | +0.000066800 (+0.033%) | 1.8263e-09 | 2.0264e-09 | 7.4745e-10 |
+
+The direct wrapper `os.posix_spawn` plus `wait4` cross-check over 5 helper
+runs measured external `ru_utime` mean 0.1797854 s against self `ru_utime`
+mean 0.1797336 s (difference +0.0000518 s) and external total CPU mean
+0.2003688 s against self total mean 0.2003014 s (difference +0.0000674 s).
+The true value and the tool-reported CPU both derive from kernel CPU
+accounting; the case tests tool reporting and aggregation against the child's
+own kernel clock, not against an external physical CPU-time standard. No CPU
+contention or frequency control is applied, and shared-host load is recorded.
+
+### Allocation results
+
+The helper allocated 0, 8 MiB (8,388,608 B), and 32 MiB (33,554,432 B) and
+touched every 4,096-byte page. Each tool ran 3 invocations of 5 runs per size;
+the `alloc 0` baseline ran through the same tool path. Raw peak, baseline
+peak, excess (raw minus paired baseline), signed error (excess minus N),
+relative error, and variance are listed. Raw per-run reported peak values and
+helper truth rows are in the artifact.
+
+| Tool | Size | Raw peak mean B | Baseline `alloc 0` mean B | Excess mean B | Signed error B (%) | Within-run excess variance B² | Across-invocation excess-mean variance B² |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| candidate | 8 MiB | 10,483,575.5 | 2,946,389.3 | 7,537,186.1 | -851,421.9 (-10.15%) | 9.0541e+08 | 1.1209e+09 |
+| candidate | 32 MiB | 35,643,118.9 | 2,946,389.3 | 32,696,729.6 | -857,702.4 (-2.56%) | 1.2426e+09 | 2.0616e+09 |
+| reference | 8 MiB | 10,481,664.0 | 3,246,762.7 | 7,234,901.3 | -1,153,706.7 (-13.75%) | 1.2924e+09 | 9.9349e+10 |
+| reference | 32 MiB | 35,627,281.1 | 3,246,762.7 | 32,380,518.4 | -1,173,913.6 (-3.50%) | 1.1509e+09 | 1.0430e+11 |
+
+The candidate `alloc 0` raw mean had across-invocation sample standard
+deviation 37,837.2 B and variance 1.4317e+09 B²; the reference `alloc 0` raw
+mean had across-invocation sample standard deviation 315,054.9 B and variance
+9.9260e+10 B². Within-run variance for `alloc 0` reported peak was 0 B² for
+both tools. Excess understates N by the difference between the tool's
+inherited-parent floor and the helper child's own baseline, which the artifact
+records under `excess.instrument_note`.
+
+GNU time direct helper cross-check over 5 runs per size:
+
+| Size | Raw mean B | Sample sd B | Excess mean B | Signed error B (%) |
+| --- | ---: | ---: | ---: | ---: |
+| `alloc 0` | 1,985,740.8 | 34,803.95 | n/a | n/a |
+| 8 MiB | 10,480,025.6 | 36,128.48 | 8,494,284.8 | +105,676.8 (+1.26%) |
+| 32 MiB | 35,658,137.6 | 28,905.11 | 33,672,396.8 | +117,964.8 (+0.35%) |
+
+GNU time `/bin/true` parent floor was mean 1,449,984 B with sample standard
+deviation 0 B. Python `os.wait4` direct cross-check recorded raw peak mean
+36,200,448 B for all three sizes because its inherited-parent floor exceeds
+the helper child peaks near 10.5 MB and 35.6 MB; both sizes are unresolvable by
+that cross-check and the exact limitation is recorded in the artifact.
+
+### Instrument limits
+
+- External wall instruments (`ref_timer` and the sleep bracket) include
+  spawn, exec, loader, child exit, and wait; they cannot separate
+  child-internal execution, kernel scheduling delay, timer slack, or wakeup
+  latency. They are valid when workload duration is far above spawn and wait
+  overhead and shared-host load is recorded.
+- The helper `sleep_only_true` span excludes process start, exec, loader,
+  exit, and wait; it includes kernel timer slack, sleep overshoot, and
+  scheduler wakeup delay inside the span.
+- Tool-reported wall excludes tool startup, reporting, and export writing;
+  shell mode adds a shell process layer and the 50-launch shell calibration.
+- CPU-burn truth and tool-reported CPU both derive from kernel CPU accounting;
+  the case cannot test against an external physical CPU-time standard and
+  applies no CPU contention or frequency control.
+- Peak RSS includes code, libraries, stack, heap metadata, page tables, and
+  inherited parent pages; values near the process or inherited-parent floor
+  are not resolvable. The `alloc 0` baseline is the tool parent's inherited
+  floor when that floor exceeds the helper's own baseline, so excess
+  understates N by that difference. The wrapper `wait4` cross-check floor of
+  36,200,448 B exceeds both helper peaks and cannot resolve either size;
+  GNU time resolves both sizes above its measured floor.
+- The host is shared; load averages, memory state, swap state, page size, and
+  transparent hugepage state are recorded and not controlled. No governed
+  frequency, affinity, cache state, or `perf_event_paranoid` value is changed,
+  and `drop_caches` is not used. The measurements cover Linux x86_64 only; no
+  macOS, Windows, or hardware-counter result is claimed. The artifact records
+  the complete structured limits under `instrument_limits`.
+- Tool JSON exports were parsed as schema_version 2 with the requested run
+  counts and metric fields; a schema mismatch or failed invocation is recorded
+  as a failure rather than substituted.
+
+### Phase 3 input and F12
+
+The accuracy artifact records `phase3_input` from
+`bench/scoreboard-linux-x86_64.json` (sha256
+`3b4269ba086244b362529ee979362ec323f0ff4032a7d17756fe184825a5c596`). On
+`export_json`, candidate parent instructions mean is 3,238,631.7 versus
+reference 763,553.0 (+2,475,078.7, ratio 4.24), candidate parent task-clock is
+0.000719883 s versus 0.000558389 s (+0.000161494 s), candidate wall mean is
+0.000858008 s versus 0.000694954 s (+0.000163055 s, +23.46%), and candidate
+GNU-time RSS mean is 3,390,259.2 B versus 3,528,704.0 B (-138,444.8 B). On
+`export_csv`, candidate parent instructions mean is 1,107,778.7 versus
+724,331.7 (+383,447.0, ratio 1.53), candidate wall mean is 0.000674408 s
+versus 0.000650399 s (+0.000024009 s, +3.69%), and parent task-clock is
+0.000520361 s versus 0.000570378 s (-0.000050017 s). Markup exports show lower
+candidate parent instructions (about 0.50M versus 0.70M) and lower candidate
+wall; `direct_true_r20`, `direct_sleep005_r10`, `shell_sleep005_r10`, and
+`parameter_scan_r2` also show lower candidate parent instructions and lower
+candidate wall. These are measured values from the recorded scoreboard
+artifact under its stated limits and are Phase 3 input; no optimization is
+made in increment 2b. The gap is tracked as finding F12 in
+[docs/FINDINGS.md](FINDINGS.md) with closure criterion: a Phase 3 change records
+before/after scoreboard `export_json` measurements with candidate parent
+instructions and wall at or below the reference under the recorded conditions,
+or a recorded architect decision accepts the difference. The falsifier for the
+recorded gap is a rerun under the recorded conditions with candidate
+`export_json` parent instructions and wall at or below the reference.
+
 ## Historical current-tree baseline
 
 This section records the historical increment 1 current-tree baseline run on
