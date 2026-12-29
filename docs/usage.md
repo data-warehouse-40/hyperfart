@@ -1063,7 +1063,9 @@ the same parameter name. A metric mismatch or parameter-name mismatch exits 1
 with an `Error:` diagnostic on stderr, empty stdout, and no SVG or HTML file
 written. Each result becomes one point: its parameter value, the selected
 metric mean, and the selected metric standard deviation matching the summary
-`Mean` and `StdDev` (`0.0` for one sample). Duplicate parameter values within a
+`Mean` and `StdDev` (`0.0` for one sample). The reference script passes a null
+summary standard deviation as `float("nan")` to the errorbar plot;
+`hyperfart-plot` uses `0.0` for one sample. Duplicate parameter values within a
 file are allowed, and command strings may differ across results and files. All
 parameter, metric, and document validation completes before any SVG or HTML
 file is written and before any stdout output. Hyperfart JSON exports without a
@@ -1252,8 +1254,12 @@ window and `plt.show()`, raster image output through `-o`/`--output`,
 short form for `--moving-average-width`, automatic histogram bins, the fixed
 reference metric label and unit table with MiB and counter display scaling,
 reference argparse diagnostics and exit behavior with JSON schema strictness
-differences, a Welch significance verdict and two-benchmark-only mode, and
-`--time-unit` display conversion. The
+differences and integer option bounds (`--bins` 1..100 versus unrestricted
+integer or auto; `--moving-average-width` 1..10000 versus unrestricted
+integer), a Welch significance verdict and two-benchmark-only mode,
+`--time-unit` display conversion, result `name` field handling (reference
+display names versus raw `command` text), and parametrized one-sample standard
+deviation null handling (`float("nan")` in the reference versus `0.0`). The
 [compatibility matrix](compatibility.md#hyperfart-plot-reference-scripts)
 records each reference script, the matching behavior, and the decision.
 Optional deterministic percentiles output (`P_05`, `P_25`, `P_75`, `P_95`,

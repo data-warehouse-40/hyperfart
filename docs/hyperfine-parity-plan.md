@@ -9693,23 +9693,32 @@ incomplete-beta implementation and all-commands-against-first degrees of
 freedom; Cohen's d; 95% confidence intervals and outlier counts; type-7
 quartiles and 1.5 IQR whisker fences; edge-padded moving-average math and
 default `max(1, N/5)`; explicit integer histogram bin count and count-sum
-rules; same-command and order comparison validation; parametrized
-one-parameter, same-name, shared-metric, and mean ± stddev validation;
-deterministic ASCII/SVG/HTML output and zero Python runtime dependency),
-21 deliberate documented divergences accepted without follow-up (matplotlib GUI
+rules; command-count and order comparison validation; parametrized
+one-parameter, same-name, and shared-metric validation; deterministic
+ASCII/SVG/HTML output and zero Python runtime dependency),
+23 deliberate documented divergences accepted without follow-up (matplotlib GUI
 `plt.show()`; raster `-o`/`--output` images; `--title`; `--labels`;
 `--legend-location`; `--type`; `--min`/`--t-min`; `--max`/`--t-max`;
 `--log-count`; `--sort-by`; `--benchmark-names`; `--titles`; `--log-x`;
 `--log-y`/`--log-time`; deprecated `--parameter-name`; `-w` short form for
 `--moving-average-width`; automatic histogram bins; fixed reference metric
 label/unit table with MiB and counter display scaling; reference argparse
-diagnostics and exit behavior with JSON schema strictness differences; Welch
+diagnostics and exit behavior with JSON schema strictness differences and
+integer option bounds (`--bins` 1..100 versus unrestricted integer or auto;
+`--moving-average-width` 1..10000 versus unrestricted integer); Welch
 significance verdict and two-benchmark-only mode; `--time-unit` display
-conversion), and 1 follow-up tracked as F21 (optional deterministic percentiles
-output `P_05`, `P_25`, `P_75`, `P_95`, IQR, with proposed phase 4 increment 2
-using type-7 quantiles without changing existing default output, charts, or
-unit formatting). Every table option and behavior claim was checked against the
-pinned scripts, current source, `--help`, and `test/test_hyperfart_plot.py`.
+conversion; result `name` field handling (reference display names versus raw
+`command` text); and parametrized one-sample standard deviation null handling
+(`float("nan")` in the reference versus `0.0`)), and 1 follow-up tracked as F21
+(optional deterministic percentiles output `P_05`, `P_25`, `P_75`, `P_95`, IQR,
+with proposed phase 4 increment 2 using type-7 quantiles without changing
+existing default output, charts, or unit formatting). Every table option and
+behavior claim was checked against the pinned scripts, current source,
+`--help`, and `test/test_hyperfart_plot.py`. The final matrix records result
+name-field handling as a deliberate divergence, compares reference display
+names with `hyperfart-plot` raw `command` strings in the comparison row, and
+records parametrized one-sample standard deviation null handling (`float("nan")`
+in the reference versus `0.0`).
 `docs/usage.md` replaces the incomplete four-option deferred sentence with the
 complete unimplemented reference options and behaviors, the deterministic
 terminal/SVG/HTML and zero-runtime-dependency design, a link to the
