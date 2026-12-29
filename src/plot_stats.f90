@@ -15,7 +15,8 @@ module plot_stats_mod
             student_t_two_sided_p, regularized_incomplete_beta, &
             cohens_d_effect, beta_continued_fraction_max_iterations, &
             moving_average_width_min, moving_average_width_max, &
-            default_moving_average_width, compute_moving_average
+            default_moving_average_width, compute_moving_average, &
+            whisker_t, compute_whisker
 
   integer, parameter :: moving_average_width_min = 1
   integer, parameter :: moving_average_width_max = 10000
@@ -42,6 +43,22 @@ module plot_stats_mod
     real(real64) :: df = 0.0_real64
     real(real64) :: p = 0.0_real64
   end type welch_result_t
+
+  type :: whisker_t
+    integer :: sample_count = 0
+    integer :: flier_count = 0
+    real(real64) :: minimum = 0.0_real64
+    real(real64) :: q1 = 0.0_real64
+    real(real64) :: median = 0.0_real64
+    real(real64) :: q3 = 0.0_real64
+    real(real64) :: maximum = 0.0_real64
+    real(real64) :: iqr = 0.0_real64
+    real(real64) :: lower_fence = 0.0_real64
+    real(real64) :: upper_fence = 0.0_real64
+    real(real64) :: whisker_low = 0.0_real64
+    real(real64) :: whisker_high = 0.0_real64
+    real(real64), allocatable :: fliers(:)
+  end type whisker_t
 
 contains
 
@@ -100,6 +117,122 @@ contains
        average(i) = total / real(effective_width, real64)
     end do
   end subroutine compute_moving_average
+
+  pure subroutine compute_whisker(values, whisk)
+    real(real64), intent(in) :: values(:)
+    type(whisker_t), intent(out) :: whisk
+    real(real64), allocatable :: sorted(:)
+    integer :: n, i, j, count
+
+    whisk = whisker_t()
+    n = size(values)
+    if (n < 1) return
+    whisk%sample_count = n
+    allocate(sorted(n))
+    sorted = values
+    call sort_ascending_real(sorted)
+    whisk%minimum = sorted(1)
+    whisk%maximum = sorted(n)
+    call type7_quantile(sorted, 0.25_real64, whisk%q1)
+    call type7_quantile(sorted, 0.5_real64, whisk%median)
+    call type7_quantile(sorted, 0.75_real64, whisk%q3)
+    whisk%iqr = whisk%q3 - whisk%q1
+    whisk%lower_fence = whisk%q1 - 1.5_real64 * whisk%iqr
+    whisk%upper_fence = whisk%q3 + 1.5_real64 * whisk%iqr
+    whisk%whisker_low = sorted(n)
+    do i = 1, n
+       if (sorted(i) >= whisk%lower_fence) then
+          whisk%whisker_low = sorted(i)
+          exit
+       end if
+    end do
+    whisk%whisker_high = sorted(1)
+    do i = n, 1, -1
+       if (sorted(i) <= whisk%upper_fence) then
+          whisk%whisker_high = sorted(i)
+          exit
+       end if
+    end do
+    count = 0
+    do i = 1, n
+       if (sorted(i) < whisk%lower_fence .or. &
+           sorted(i) > whisk%upper_fence) then
+          count = count + 1
+       end if
+    end do
+    whisk%flier_count = count
+    allocate(whisk%fliers(count))
+    j = 0
+    do i = 1, n
+       if (sorted(i) < whisk%lower_fence .or. &
+           sorted(i) > whisk%upper_fence) then
+          j = j + 1
+          whisk%fliers(j) = sorted(i)
+       end if
+    end do
+  end subroutine compute_whisker
+
+  pure subroutine type7_quantile(sorted, p, q)
+    real(real64), intent(in) :: sorted(:), p
+    real(real64), intent(out) :: q
+    integer :: n, k
+    real(real64) :: h, fraction
+
+    n = size(sorted)
+    if (n < 1) then
+       q = 0.0_real64
+       return
+    end if
+    h = 1.0_real64 + real(n - 1, real64) * p
+    k = int(floor(h))
+    fraction = h - real(k, real64)
+    if (k >= n) then
+       q = sorted(n)
+    else
+       q = sorted(k) + fraction * (sorted(k + 1) - sorted(k))
+    end if
+  end subroutine type7_quantile
+
+  pure subroutine sort_ascending_real(values)
+    real(real64), intent(inout) :: values(:)
+    integer :: n, i, end_index
+    real(real64) :: temp
+
+    n = size(values)
+    if (n < 2) return
+    do i = n / 2, 1, -1
+       call sift_down(values, i, n)
+    end do
+    do end_index = n, 2, -1
+       temp = values(1)
+       values(1) = values(end_index)
+       values(end_index) = temp
+       call sift_down(values, 1, end_index - 1)
+    end do
+  end subroutine sort_ascending_real
+
+  pure subroutine sift_down(values, start, finish)
+    real(real64), intent(inout) :: values(:)
+    integer, intent(in) :: start, finish
+    integer :: root, child
+    real(real64) :: temp
+
+    root = start
+    do while (2 * root <= finish)
+       child = 2 * root
+       if (child < finish) then
+          if (values(child) < values(child + 1)) child = child + 1
+       end if
+       if (values(root) < values(child)) then
+          temp = values(root)
+          values(root) = values(child)
+          values(child) = temp
+          root = child
+       else
+          exit
+       end if
+    end do
+  end subroutine sift_down
 
   pure subroutine cohens_d_effect(sample, reference, d, valid)
     real(real64), intent(in) :: sample(:), reference(:)

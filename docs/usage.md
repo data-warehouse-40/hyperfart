@@ -563,13 +563,13 @@ in [output](output.md#export).
 files produced by hyperfine 2.0.0 or hyperfart schema version 2, computes
 summary statistics and two-sided Welch t-tests against the first command in each
 file, and prints a deterministic terminal summary. It can also print
-deterministic ASCII terminal histograms and progression charts and write a
-self-contained SVG histogram or progression chart. It uses only the Fortran
-runtime and libc; it does not invoke Python, gnuplot, shells, or other external
-commands.
+deterministic ASCII terminal histograms, progression charts, and
+box-and-whisker charts, and write a self-contained SVG histogram, progression,
+or whisker chart. It uses only the Fortran runtime and libc; it does not invoke
+Python, gnuplot, shells, or other external commands.
 
 ```text
-hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--moving-average-width N] [--no-moving-average] [--svg FILE] [--help] [--version] FILE...
+hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--moving-average-width N] [--no-moving-average] [--whisker] [--svg FILE] [--help] [--version] FILE...
 ```
 
 - `--metric NAME`, `--metric=NAME`: select `NAME` from every measurement in
@@ -582,6 +582,10 @@ hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--movin
   command after that command's summary fields and after its histogram when
   `--histogram` is also set. Works with one or more input files. Repeating the
   option exits 2.
+- `--whisker`: print one deterministic ASCII-only box-and-whisker chart per
+  command after that command's summary fields and after its histogram and
+  progression charts when those are also set. Works with one or more input
+  files. Repeating the option exits 2.
 - `--moving-average-width N`, `--moving-average-width=N`: moving-average window
   width, an integer from 1 to 10000 inclusive. Duplicate, empty, non-integer, or
   out-of-range values exit 2. Requires `--progression`; using it without
@@ -595,33 +599,40 @@ hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--movin
 - `--bins N`, `--bins=N`: histogram bin count, an integer from 1 to 100
   inclusive, default 10. Duplicate, empty, non-integer, or out-of-range values
   exit 2. `--bins` requires `--histogram` or a histogram `--svg` output
-  (`--svg` without `--progression`); it exits 2 with progression-only output or
-  progression SVG output.
+  (`--svg` without `--progression` and without `--whisker`); it exits 2 with
+  progression-only, whisker-only, progression SVG, or whisker SVG output.
 - `--svg FILE`, `--svg=FILE`: write a deterministic self-contained SVG chart to
-  `FILE`. With `--progression`, the file is a progression chart; without
-  `--progression`, with or without `--histogram`, the file is the existing
-  histogram chart. Requires exactly one input file; zero or multiple input
-  files exit 2. The terminal summary is still printed on stdout, and with
-  `--progression` the terminal progression chart is also printed. `FILE` is
-  written only after every input file validates and analysis completes; if
-  `FILE` cannot be opened, written, or closed, the program exits 1 with an
-  `Error:` diagnostic and prints no stdout summary. `--svg -` and `--svg=-` exit
-  2 with an `error:` diagnostic and usage on stderr, print no stdout, and create
-  no file named `-`. Redirecting SVG output to stdout is unsupported; a literal
-  file named `-` requires an explicit path such as `./-`.
+  `FILE`. With `--progression`, the file is a progression chart; with
+  `--whisker`, the file is a whisker chart; with neither, with or without
+  `--histogram`, the file is the existing histogram chart. Combining `--svg`
+  with two or more of `--histogram`, `--progression`, and `--whisker` exits 2.
+  Requires exactly one input file; zero or multiple input files exit 2. The
+  terminal summary is still printed on stdout, and with `--progression` the
+  terminal progression chart or with `--whisker` the terminal whisker chart is
+  also printed. `FILE` is written only after every input file validates and
+  analysis completes; if `FILE` cannot be opened, written, or closed, the
+  program exits 1 with an `Error:` diagnostic and prints no stdout summary.
+  `--svg -` and `--svg=-` exit 2 with an `error:` diagnostic and usage on
+  stderr, print no stdout, and create no file named `-`. Redirecting SVG output
+  to stdout is unsupported; a literal file named `-` requires an explicit path
+  such as `./-`.
 - `--help`: print usage and exit 0.
 - `--version`: print `hyperfart-plot 0.1.0` and exit 0.
 - `FILE...`: one or more input paths, processed in argument order. Each file
   produces its own section, and commands are never compared across files.
 
-Option interactions: `--histogram` and `--progression` without `--svg` print,
-per command, the summary fields first, then the histogram, then the progression
-chart. Combining `--histogram`, `--progression`, and `--svg` exits 2. With
-`--progression --svg FILE`, the terminal summary and terminal progression chart
-are still printed. `--moving-average-width` and `--no-moving-average` require
-`--progression`; `--no-moving-average` suppresses the curve even when
-`--moving-average-width` is also given. `--bins` is accepted with `--histogram`
-or with `--svg` when `--progression` is absent.
+Option interactions: without `--svg`, each command prints summary fields first,
+then its histogram when `--histogram` is set, then its progression chart when
+`--progression` is set, then its whisker chart when `--whisker` is set. With
+`--svg`, the chart type is histogram when none or only `--histogram` is set,
+progression when only `--progression` is set, and whisker when only `--whisker`
+is set; two or more of `--histogram`, `--progression`, and `--whisker` with
+`--svg` exit 2. With `--progression --svg FILE` or `--whisker --svg FILE`, the
+terminal summary and that terminal chart are still printed.
+`--moving-average-width` and `--no-moving-average` require `--progression`;
+`--no-moving-average` suppresses the curve even when `--moving-average-width`
+is also given. `--bins` is accepted with `--histogram`, or with `--svg` when
+neither `--progression` nor `--whisker` is set.
 
 ### Supported JSON scope
 
@@ -775,16 +786,108 @@ external links, external images, CSS imports, embedded or referenced fonts,
 runtime-generated IDs, timestamps, or random values, and ends with a newline.
 Identical input and options produce byte-identical SVG bytes.
 
+### Whisker statistics
+
+`--whisker` computes box-and-whisker statistics over a command's `N` samples
+`v(1..N)` in measurement order. The samples are sorted ascending to
+`s(1) <= ... <= s(N)`. Quartiles use Hyndman-Fan type 7 linear interpolation,
+the rule used by NumPy and matplotlib: for `p` in `{0.25, 0.5, 0.75}`,
+`h = 1 + (N - 1) * p`, `k = floor(h)`, and `fraction = h - k`; the quantile is
+`s(k) + fraction * (s(k + 1) - s(k))` when `k < N`, and `s(N)` when `k == N`.
+The median equals the summary `Median` for the same samples.
+
+`IQR = Q3 - Q1`. The lower fence is `Q1 - 1.5 * IQR` and the upper fence is
+`Q3 + 1.5 * IQR`. The lower whisker is the smallest sample value at or above
+the lower fence; the upper whisker is the largest sample value at or below the
+upper fence. Fliers are sample values strictly below the lower fence or strictly
+above the upper fence, listed in ascending order. All-equal samples give
+`Q1 = median = Q3 = lower whisker = upper whisker = value` with no fliers.
+
+| Samples | Q1 | Median | Q3 | IQR | Lower fence | Upper fence | Lower whisker | Upper whisker | Fliers |
+|---|---|---|---|---|---|---|---|---|---|
+| `[1,2,3,4,5]` | `2` | `3` | `4` | `2` | `-1` | `7` | `1` | `5` | none |
+| `[1,2,3,4,100]` | `2` | `3` | `4` | `2` | `-1` | `7` | `1` | `4` | `100` |
+| `[1,2]` | `1.25` | `1.5` | `1.75` | `0.5` | `0.5` | `2.5` | `1` | `2` | none |
+| `[5,5]` | `5` | `5` | `5` | `0` | `5` | `5` | `5` | `5` | none |
+| `[7]` | `7` | `7` | `7` | `0` | `7` | `7` | `7` | `7` | none |
+| `[-5,-4,-3]` | `-4.5` | `-4` | `-3.5` | `1` | `-6` | `-2` | `-5` | `-3` | none |
+
+Terminal and SVG values use the same ASCII scientific notation as the rest of
+`hyperfart-plot`.
+
+### Terminal whisker output
+
+`--whisker` prints, after each command's summary fields and optional histogram
+and progression charts:
+
+```text
+  Whisker for Command 1 (samples=5):
+    min=1.000000E+000 q1=2.000000E+000 median=3.000000E+000
+    q3=4.000000E+000 max=5.000000E+000
+    lower_whisker=1.000000E+000 upper_whisker=5.000000E+000
+    iqr=2.000000E+000
+    fliers=0 none
+    plot [<------========|========------->]
+```
+
+For `[1,2,3,4,100]` the flier line is `    fliers=1 1.000000E+002` and the
+plot line is `    plot [|..............................x]`.
+
+The header names the command index and sample count. The following lines print
+`min`, `q1`, `median`, `q3`, `max`, `lower_whisker`, `upper_whisker`, `iqr`,
+the flier count and ascending flier values (`none` when zero), and one
+32-column horizontal plot. Each value maps to column
+`min(31, max(0, floor((value - min) / (max - min) * 31)))`, or column 0 when
+`max <= min`. Markers are `.` background, `-` whisker span between the whisker
+endpoints, `=` box from Q1 to Q3, `<` lower whisker endpoint, `>` upper whisker
+endpoint, `x` flier, and `|` median. Markers overwrite in increasing precedence:
+whisker span `-`, box `=`, lower endpoint `<`, upper endpoint `>`, flier `x`,
+median `|`. When both endpoints share a column, `>` overrides `<`.
+
+Flier values wrap onto continuation lines with six-space indentation so every
+line is at most 80 columns. Output is ASCII-only and independent of locale,
+host, terminal width, and time; repeated runs produce byte-identical output.
+
+### SVG whisker output
+
+`--whisker --svg FILE` writes one SVG document with an XML declaration,
+`xmlns`, explicit `width`, `height`, and `viewBox`, a `<title>`, a background
+rectangle, and one stacked `<g>` panel per command. Each panel contains the
+command text, the metric label, a subtitle with sample count, `min`, `q1`,
+`median`, `q3`, `max`, `lower_whisker`, `upper_whisker`, `iqr`, flier count, and
+`flier_values` when fliers exist, an axis baseline `<line>`, a box `<rect>`
+spanning Q1 to Q3, a median `<line>`, lower and upper whisker `<line>` elements,
+two end-cap `<line>` elements, and one `<circle>` per flier. Each panel
+contains six `<line>` elements.
+
+All panels share one vertical value scale computed from the global minimum and
+global maximum of all sample values across the input file. Panel height is 220
+units with the first panel top at 50, plot left at 40, plot right at 760, plot
+height 100, and baseline at top + 170. The box is centered at x 400 with width
+160 (x 320 to 480), and end caps span x 360 to 440. For global minimum `gmin`,
+global maximum `gmax`, and `span = gmax - gmin`, a value `v` maps to
+`offset = clamp(floor((v - gmin) / span * 100), 0, 100)` and
+`y = baseline - offset` when `span > 0`; when `span <= 0`, every marker uses the
+vertical midpoint `y = baseline - 50`. The box rectangle spans from `y(Q3)` to
+`y(Q1)` with height `y(Q1) - y(Q3)`. Flier circles have radius 3 at x 400.
+
+Palette and stroke values are fixed constants (`#ffffff` background, `#4c72b0`
+box fill, `#dd8452` flier fill, `#333333` axes and whisker lines, `#000000`
+command text and median line). The document contains no `<script>`, external
+links, external images, CSS imports, embedded or referenced fonts,
+runtime-generated IDs, timestamps, or random values, and ends with a newline.
+Identical input and options produce byte-identical SVG bytes.
+
 ### XML escaping and control characters
 
-SVG text in both histogram and progression output escapes `&`, `<`, `>`, `"`,
-and `'` as `&amp;`, `&lt;`, `&gt;`, `&quot;`, and `&apos;`. ASCII control bytes
-`0x00`-`0x08`, `0x0B`, `0x0C`, and `0x0E`-`0x1F` are replaced with U+FFFD encoded
-as UTF-8 bytes `EF BF BD`; tab (`0x09`), line feed (`0x0A`), and carriage return
-(`0x0D`) are preserved. This filtering applies to every SVG text field that
-uses the escaper, including histogram and progression command and metric text.
-Raw non-ASCII bytes are preserved without UTF-8 validation; that remains a known
-limit.
+SVG text in histogram, progression, and whisker output escapes `&`, `<`, `>`,
+`"`, and `'` as `&amp;`, `&lt;`, `&gt;`, `&quot;`, and `&apos;`. ASCII control
+bytes `0x00`-`0x08`, `0x0B`, `0x0C`, and `0x0E`-`0x1F` are replaced with U+FFFD
+encoded as UTF-8 bytes `EF BF BD`; tab (`0x09`), line feed (`0x0A`), and
+carriage return (`0x0D`) are preserved. This filtering applies to every SVG text
+field that uses the escaper, including histogram, progression, and whisker
+command, metric, and subtitle text. Raw non-ASCII bytes are preserved without
+UTF-8 validation; that remains a known limit.
 
 ### Exit status and deferred work
 
@@ -793,17 +896,17 @@ schema, missing metrics, non-numeric values, other document errors, or SVG file
 open, write, or close errors; and 2 on missing input files, unknown, duplicate,
 or incomplete options, invalid `--bins` values, invalid `--moving-average-width`
 values, `--moving-average-width` or `--no-moving-average` without
-`--progression`, `--bins` without an allowed histogram chart, combining
-`--histogram`, `--progression`, and `--svg`, `--svg -` or `--svg=-`, or `--svg`
-with zero or multiple input files. Exit status 1 prints an `Error:` diagnostic
-on stderr and no stdout output; exit status 2 prints a lowercase `error:`
-diagnostic and usage on stderr. Processing validates all input files and writes
-any requested SVG file before printing, so a later file error or an SVG write
-error produces no partial summary.
+`--progression`, `--bins` without an allowed histogram chart, combining `--svg`
+with two or more of `--histogram`, `--progression`, and `--whisker`, `--svg -`
+or `--svg=-`, or `--svg` with zero or multiple input files. Exit status 1 prints
+an `Error:` diagnostic on stderr and no stdout output; exit status 2 prints a
+lowercase `error:` diagnostic and usage on stderr. Processing validates all
+input files and writes any requested SVG file before printing, so a later file
+error or an SVG write error produces no partial summary.
 
-Terminal histograms, terminal progression charts, the self-contained SVG
-histogram, and the self-contained SVG progression chart are implemented in this
-slice. Whisker, parametrized, and benchmark-comparison plots, HTML output, and
-any gnuplot-over-CSV fallback decision remain follow-up work; no gnuplot
-fallback is introduced here. F7 Unicode width parity also remains a separate
-follow-up.
+Terminal histograms, terminal progression charts, terminal whisker charts, the
+self-contained SVG histogram, the self-contained SVG progression chart, and the
+self-contained SVG whisker chart are implemented in this slice. Parametrized
+and benchmark-comparison plots, HTML output, any gnuplot-over-CSV fallback
+decision, and F7 Unicode width parity remain follow-up work; no gnuplot fallback
+is introduced here.

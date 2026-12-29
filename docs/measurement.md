@@ -5503,3 +5503,96 @@ benchmark-comparison plots, HTML output, any gnuplot-over-CSV fallback
 decision, and F7 Unicode width parity; raw non-ASCII bytes remain preserved
 without UTF-8 validation, the plot binary remains Fortran/libc-only, and
 `docs/FINDINGS.md` is unchanged.
+
+## Increment 13 record: box-and-whisker charts
+
+This increment runs on branch `increment-13-plot-whisker` from `main` at
+`b8c7062cea1f67eaeb3b032a5b531452b6c41428`. Changed files:
+`src/plot_stats.f90` (Hyndman-Fan type 7 quartiles, 1.5 IQR fences, whisker
+endpoints, and ascending fliers), `src/plot_render.f90` (32-column ASCII
+whisker chart, SVG whisker chart with shared vertical scale, and XML escaping
+through the existing escaper), `src/hyperfart_plot.f90` (`--whisker` option,
+chart ordering, SVG chart selection, `--bins` interaction, and duplicate
+rejection), `test/test_plot.f90` (whisker statistics, exact terminal layout,
+collision precedence, flier wrapping, and SVG structure/coordinate unit
+checks), `test/test_hyperfart_plot.py` (whisker CLI, fixtures, fliers, combined
+chart order, SVG structure, shared scale, control-byte handling, determinism,
+and option errors), `README.md`, `docs/usage.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No new source file was added and `Makefile`,
+all non-plot `src/` files, `src/plot_json.f90`, `bench/` artifacts, `doc/`
+files, `.github/`, `STATE.md`, `docs/FINDINGS.md`, `docs/output.md`,
+`docs/compatibility.md`, and non-plot test files are unchanged. `bin/hyperfart`
+remains 394,320 bytes sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`;
+bench/scoreboard-linux-x86_64.json remains sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`;
+bench/accuracy-linux-x86_64.json remains sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`;
+bench/differential-linux-x86_64.json remains sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`; and
+bench/performance-profile-debug-report-linux-x86_64.json remains sha256
+`6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`.
+
+`bin/hyperfart-plot` is 146,840 bytes sha256
+`6971f8679a8c0830567a14532a6caa2d6a580712ae0df45e9264e00c8dd1c196`.
+Quartiles use `h = 1 + (N - 1) * p`, `k = floor(h)`, and
+`s(k) + (h - k) * (s(k + 1) - s(k))` for `k < N`, with `s(N)` when `k == N`, and
+fences `Q1 - 1.5 * IQR` and `Q3 + 1.5 * IQR`. Unit fixtures cover
+`[1,2,3,4,5]` (`Q1=2`, median `3`, `Q3=4`, `IQR=2`, whiskers `1..5`, no
+fliers), `[1,2,3,4,100]` (whiskers `1..4`, flier `100`, upper fence `7`),
+`[1,2]` (`Q1=1.25`, median `1.5`, `Q3=1.75`, `IQR=0.5`, whiskers `1..2`),
+`[5,5]` (all `5`, no fliers), `[7]` (all `7`, no fliers), and `[-5,-4,-3]`
+(`Q1=-4.5`, median `-4`, `Q3=-3.5`, `IQR=1`, fences `-6` and `-2`, whiskers
+`-5..-3`). Median equality with the summary `Median` is checked for odd and
+even counts, and a 40-sample fixture checks eight ascending fliers and
+continuation-line wrapping.
+
+Terminal whisker output has a header with command index and sample count,
+numeric lines for all whisker fields, a flier line (`none` when zero), and a
+32-column plot with column formula
+`min(31, max(0, floor((value - min) / (max - min) * 31)))` and column 0 when
+`max <= min`. Markers are `.`, `-`, `=`, `<`, `>`, `x`, and `|`; draw precedence
+is `-`, `=`, `<`, `>`, `x`, `|`, so median wins ties and fliers win over
+whisker endpoints. Output is ASCII-only, lines are at most 80 columns, and the
+`[1,2,3,4,5]` layout is pinned in docs and unit/CLI tests. SVG whisker output
+has one XML declaration, `xmlns`, explicit `width`, `height`, and `viewBox`, a
+`<title>`, a background rectangle, and one `<g>` panel per command with command
+text, metric label, numeric subtitle, axis line, six `<line>` elements, a box
+`<rect>`, and one `<circle>` per flier. All panels share one global minimum and
+maximum scale with `offset = clamp(floor((v - gmin) / span * 100), 0, 100)` and
+`y = baseline - offset`, or midpoint `baseline - 50` when `span <= 0`. On a
+two-command fixture `[1,2,3,4,5]` and `[10,20,30,40,100]`, the second panel box
+is at `y=401`, height `20`, with median `y=411` and flier `cy=340`; a
+per-command scale would place them at `y=407`, height `22`, median `y=418`, and
+flier `cy=340`. Unit and CLI tests check escaping, U+FFFD replacement of
+disallowed C0 bytes, absence of `<script>`, xlink, images, CSS imports, URLs,
+and fonts, valid XML, deterministic bytes, and the final newline.
+
+Deterministic repeat evidence: on `/tmp/inc13-fixture.json`, two `--whisker`
+runs produced byte-identical stdout sha256
+`c65d9413365a3557a8e932792dc2f36dfb8207614843f7fcfe1455ad8134aeca`; two
+`--whisker --svg` runs produced byte-identical stdout and SVG files sha256
+`f43507e273978175d3fe5456859d42159f1e1e810a30d11e3a2df68a09dd6539`.
+`--whisker --svg -` and `--svg=-` exited 2 with empty stdout and created no `-`
+file. On the same fixture, default summary, `--histogram`, `--progression`,
+`--svg` histogram, `--bins 3 --svg` histogram, and `--progression --svg`
+outputs were byte-identical to the pre-change binary (`cmp` exited 0 for all).
+
+Local gates: `make clean && make build && make test` exited 0 in 75.44 s with
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, `passed: leak audit (11
+cases)`, `pty progress rendering ok`, `ok: pty progress rendering, phases,
+widths, and visibility`, the 318-probe differential marker (231 match, 83
+diverge, 4 unavailable, 0 nondeterministic), `passed: install target checks`,
+`passed: plot json, statistics, welch, and render tests`, and `passed:
+hyperfart-plot cli tests`. The Fortran plot unit test took 0.00 s and the Python
+CLI test took 0.09 s. `sh test/test_install.sh ./bin/hyperfart` exited 0 in
+0.04 s; `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in
+0.05 s with 7 files, 92 links, 72 anchors, 27 help options, 30 documented
+options, and 3 documented exceptions; `python3 test/test_probe_definitions.py`
+exited 0 in 0.04 s; `git diff --check` exited 0. Expected CI time change is about
++1-2 s from compiling the extended plot modules and tests, with no workflow or
+job file changes. Deferred work remains parametrized and benchmark-comparison
+plots, HTML output, any gnuplot-over-CSV fallback decision, and F7 Unicode width
+parity; raw non-ASCII bytes remain preserved without UTF-8 validation, the plot
+binary remains Fortran/libc-only, the reference sort, label, and title script
+options are not implemented, and `docs/FINDINGS.md` is unchanged.

@@ -6,13 +6,15 @@ program test_plot
                             welch_t_test, student_t_two_sided_p, &
                             regularized_incomplete_beta, cohens_d_effect, &
                             moving_average_width_min, moving_average_width_max, &
-                            default_moving_average_width, compute_moving_average
+                            default_moving_average_width, compute_moving_average, &
+                            whisker_t, compute_whisker
   use plot_render_mod, only: histogram_t, command_histogram_t, &
                              compute_histogram, render_terminal_histogram, &
                              render_svg_histogram, xml_escape, progression_t, &
                              command_progression_t, &
                              render_terminal_progression, &
-                             render_svg_progression
+                             render_svg_progression, command_whisker_t, &
+                             render_terminal_whisker, render_svg_whisker
   implicit none
 
   integer :: failures
@@ -27,6 +29,8 @@ program test_plot
   call test_render()
   call test_moving_average()
   call test_progression_render()
+  call test_whisker_stats()
+  call test_whisker_render()
 
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, &
@@ -696,6 +700,294 @@ contains
     call check_text(render_svg_progression('time & <metric>', items), svg, &
                     'progression svg deterministic')
   end subroutine test_progression_render
+
+  subroutine test_whisker_stats()
+    type(whisker_t) :: whisk
+    type(summary_stats_t) :: stats
+
+    call compute_whisker([1.0_real64, 2.0_real64, 3.0_real64, 4.0_real64, &
+                          5.0_real64], whisk)
+    call check_int(whisk%sample_count, 5, 'whisker fixture 1 count')
+    call check_close(whisk%minimum, 1.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 1 min')
+    call check_close(whisk%q1, 2.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 1 q1')
+    call check_close(whisk%median, 3.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 1 median')
+    call check_close(whisk%q3, 4.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 1 q3')
+    call check_close(whisk%maximum, 5.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 1 max')
+    call check_close(whisk%iqr, 2.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 1 iqr')
+    call check_close(whisk%lower_fence, -1.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 1 lower fence')
+    call check_close(whisk%upper_fence, 7.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 1 upper fence')
+    call check_close(whisk%whisker_low, 1.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 1 lower whisker')
+    call check_close(whisk%whisker_high, 5.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 1 upper whisker')
+    call check_int(whisk%flier_count, 0, 'whisker fixture 1 flier count')
+    call compute_summary([1.0_real64, 2.0_real64, 3.0_real64, 4.0_real64, &
+                          5.0_real64], stats)
+    call check_close(whisk%median, stats%median, 1.0e-12_real64, &
+                     'whisker median equals summary median odd')
+    call compute_whisker([5.0_real64, 1.0_real64, 4.0_real64, 2.0_real64, &
+                          3.0_real64], whisk)
+    call check_close(whisk%q1, 2.0_real64, 1.0e-12_real64, &
+                     'whisker unsorted q1')
+    call check_close(whisk%median, 3.0_real64, 1.0e-12_real64, &
+                     'whisker unsorted median')
+    call check_close(whisk%q3, 4.0_real64, 1.0e-12_real64, &
+                     'whisker unsorted q3')
+
+    call compute_whisker([1.0_real64, 2.0_real64, 3.0_real64, 4.0_real64, &
+                          100.0_real64], whisk)
+    call check_close(whisk%q1, 2.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 2 q1')
+    call check_close(whisk%median, 3.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 2 median')
+    call check_close(whisk%q3, 4.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 2 q3')
+    call check_close(whisk%iqr, 2.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 2 iqr')
+    call check_close(whisk%upper_fence, 7.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 2 upper fence')
+    call check_close(whisk%whisker_low, 1.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 2 lower whisker')
+    call check_close(whisk%whisker_high, 4.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 2 upper whisker')
+    call check_int(whisk%flier_count, 1, 'whisker fixture 2 flier count')
+    call check_close(whisk%fliers(1), 100.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 2 flier value')
+
+    call compute_whisker([1.0_real64, 2.0_real64], whisk)
+    call check_close(whisk%q1, 1.25_real64, 1.0e-12_real64, &
+                     'whisker fixture 3 q1')
+    call check_close(whisk%median, 1.5_real64, 1.0e-12_real64, &
+                     'whisker fixture 3 median')
+    call check_close(whisk%q3, 1.75_real64, 1.0e-12_real64, &
+                     'whisker fixture 3 q3')
+    call check_close(whisk%iqr, 0.5_real64, 1.0e-12_real64, &
+                     'whisker fixture 3 iqr')
+    call check_close(whisk%whisker_low, 1.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 3 lower whisker')
+    call check_close(whisk%whisker_high, 2.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 3 upper whisker')
+    call check_int(whisk%flier_count, 0, 'whisker fixture 3 flier count')
+    call compute_summary([1.0_real64, 2.0_real64], stats)
+    call check_close(whisk%median, stats%median, 1.0e-12_real64, &
+                     'whisker median equals summary median even')
+
+    call compute_whisker([5.0_real64, 5.0_real64], whisk)
+    call check_close(whisk%q1, 5.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 4 q1')
+    call check_close(whisk%median, 5.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 4 median')
+    call check_close(whisk%q3, 5.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 4 q3')
+    call check_close(whisk%whisker_low, 5.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 4 lower whisker')
+    call check_close(whisk%whisker_high, 5.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 4 upper whisker')
+    call check_int(whisk%flier_count, 0, 'whisker fixture 4 flier count')
+
+    call compute_whisker([7.0_real64], whisk)
+    call check_close(whisk%q1, 7.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 5 q1')
+    call check_close(whisk%median, 7.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 5 median')
+    call check_close(whisk%q3, 7.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 5 q3')
+    call check_close(whisk%whisker_low, 7.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 5 lower whisker')
+    call check_close(whisk%whisker_high, 7.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 5 upper whisker')
+    call check_int(whisk%flier_count, 0, 'whisker fixture 5 flier count')
+
+    call compute_whisker([-5.0_real64, -4.0_real64, -3.0_real64], whisk)
+    call check_close(whisk%q1, -4.5_real64, 1.0e-12_real64, &
+                     'whisker fixture 6 q1')
+    call check_close(whisk%median, -4.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 6 median')
+    call check_close(whisk%q3, -3.5_real64, 1.0e-12_real64, &
+                     'whisker fixture 6 q3')
+    call check_close(whisk%iqr, 1.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 6 iqr')
+    call check_close(whisk%lower_fence, -6.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 6 lower fence')
+    call check_close(whisk%upper_fence, -2.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 6 upper fence')
+    call check_close(whisk%whisker_low, -5.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 6 lower whisker')
+    call check_close(whisk%whisker_high, -3.0_real64, 1.0e-12_real64, &
+                     'whisker fixture 6 upper whisker')
+    call check_int(whisk%flier_count, 0, 'whisker fixture 6 flier count')
+  end subroutine test_whisker_stats
+
+  subroutine test_whisker_render()
+    type(whisker_t) :: whisk
+    type(command_whisker_t) :: items(2)
+    character(len=:), allocatable :: text, svg, expected, replacement
+    real(real64), allocatable :: many(:)
+    character(len=1), parameter :: nl = achar(10)
+    integer :: i
+
+    replacement = char(239) // char(191) // char(189)
+    call compute_whisker([1.0_real64, 2.0_real64, 3.0_real64, 4.0_real64, &
+                          5.0_real64], whisk)
+    text = render_terminal_whisker(1, whisk)
+    expected = &
+         '  Whisker for Command 1 (samples=5):' // nl // &
+         '    min=1.000000E+000 q1=2.000000E+000 median=3.000000E+000' // nl // &
+         '    q3=4.000000E+000 max=5.000000E+000' // nl // &
+         '    lower_whisker=1.000000E+000 upper_whisker=5.000000E+000' // nl // &
+         '    iqr=2.000000E+000' // nl // &
+         '    fliers=0 none' // nl // &
+         '    plot [<------========|========------->]'
+    call check_text(text, expected, 'terminal whisker exact layout')
+    call check_true(all_ascii(text), 'terminal whisker is ASCII only')
+    call check_true(max_line_length(text) <= 80, &
+                    'terminal whisker lines at most 80 columns')
+    call check_text(render_terminal_whisker(1, whisk), text, &
+                    'terminal whisker deterministic')
+
+    call compute_whisker([1.0_real64, 2.0_real64, 3.0_real64, 4.0_real64, &
+                          100.0_real64], whisk)
+    text = render_terminal_whisker(2, whisk)
+    expected = &
+         '  Whisker for Command 2 (samples=5):' // nl // &
+         '    min=1.000000E+000 q1=2.000000E+000 median=3.000000E+000' // nl // &
+         '    q3=4.000000E+000 max=1.000000E+002' // nl // &
+         '    lower_whisker=1.000000E+000 upper_whisker=4.000000E+000' // nl // &
+         '    iqr=2.000000E+000' // nl // &
+         '    fliers=1 1.000000E+002' // nl // &
+         '    plot [|..............................x]'
+    call check_text(text, expected, 'terminal whisker flier layout')
+    call check_true(all_ascii(text), 'terminal whisker flier ASCII only')
+    call check_true(max_line_length(text) <= 80, &
+                    'terminal whisker flier lines at most 80 columns')
+
+    call compute_whisker([5.0_real64, 5.0_real64], whisk)
+    text = render_terminal_whisker(3, whisk)
+    call check_true(index(text, '    plot [|...............................]') > 0, &
+                    'terminal whisker all-equal median precedence')
+    call check_true(index(text, '    fliers=0 none') > 0, &
+                    'terminal whisker all-equal no fliers')
+
+    whisk = whisker_t()
+    whisk%sample_count = 2
+    whisk%minimum = 0.0_real64
+    whisk%maximum = 31.0_real64
+    whisk%q1 = 10.0_real64
+    whisk%median = 15.0_real64
+    whisk%q3 = 20.0_real64
+    whisk%iqr = 10.0_real64
+    whisk%lower_fence = -5.0_real64
+    whisk%upper_fence = 35.0_real64
+    whisk%whisker_low = 0.0_real64
+    whisk%whisker_high = 31.0_real64
+    whisk%flier_count = 1
+    allocate(whisk%fliers(1))
+    whisk%fliers(1) = 0.0_real64
+    text = render_terminal_whisker(4, whisk)
+    call check_true(index(text, &
+         '    plot [x---------=====|=====---------->]') > 0, &
+         'terminal whisker flier beats whisker endpoint on collision')
+
+    allocate(many(40))
+    many(1:32) = 1.0_real64
+    do i = 1, 8
+       many(32 + i) = 100.0_real64 + real(i - 1, real64)
+    end do
+    call compute_whisker(many, whisk)
+    call check_int(whisk%flier_count, 8, 'whisker many flier count')
+    call check_close(whisk%fliers(1), 100.0_real64, 1.0e-12_real64, &
+                     'whisker many first flier')
+    call check_close(whisk%fliers(8), 107.0_real64, 1.0e-12_real64, &
+                     'whisker many last flier')
+    text = render_terminal_whisker(5, whisk)
+    call check_true(index(text, '    fliers=8 1.000000E+002') > 0, &
+                    'terminal whisker many fliers start')
+    call check_true(index(text, '      1.040000E+002') > 0, &
+                    'terminal whisker many fliers wrap')
+    call check_true(all_ascii(text), &
+                    'terminal whisker many fliers ASCII only')
+    call check_true(max_line_length(text) <= 80, &
+                    'terminal whisker many fliers lines at most 80 columns')
+
+    items(1)%command = 'a & <b> "c" ''d''' // achar(1)
+    call compute_whisker([1.0_real64, 2.0_real64, 3.0_real64, 4.0_real64, &
+                          5.0_real64], items(1)%whisk)
+    items(2)%command = 'plain'
+    call compute_whisker([10.0_real64, 20.0_real64, 30.0_real64, &
+                          40.0_real64, 100.0_real64], items(2)%whisk)
+    svg = render_svg_whisker('time & <metric>', items)
+    call check_true(index(svg, '<?xml version="1.0" encoding="UTF-8"?>') == 1, &
+                    'whisker svg xml declaration')
+    call check_true(index(svg, '<svg xmlns="http://www.w3.org/2000/svg"') > 0, &
+                    'whisker svg namespace')
+    call check_true(index(svg, 'width="800" height="510" viewBox="0 0 800 510"') > 0, &
+                    'whisker svg dimensions')
+    call check_true(index(svg, &
+         '<title>hyperfart-plot whisker: time &amp; &lt;metric&gt;</title>') > 0, &
+         'whisker svg title')
+    call check_true(index(svg, &
+         'a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;' // replacement) > 0, &
+         'whisker svg escaped command with replacement')
+    call check_true(index(svg, 'Metric: time &amp; &lt;metric&gt;') > 0, &
+                    'whisker svg escaped metric')
+    call check_int(count_substring(svg, '<g>'), 2, &
+                   'whisker svg two command panels')
+    call check_int(count_substring(svg, '<line '), 12, &
+                   'whisker svg six lines per panel')
+    call check_int(count_substring(svg, '<circle '), 1, &
+                   'whisker svg flier circles')
+    call check_int(count_substring(svg, '<rect '), 3, &
+                   'whisker svg background and box rects')
+    call check_true(index(svg, &
+         '<rect x="320" y="217" width="160" height="2" fill="#4c72b0"/>') > 0, &
+         'whisker svg shared scale panel 1 box')
+    call check_true(index(svg, &
+         '<rect x="320" y="401" width="160" height="20" fill="#4c72b0"/>') > 0, &
+         'whisker svg shared scale panel 2 box')
+    call check_true(index(svg, &
+         '<line x1="320" y1="411" x2="480" y2="411" stroke="#000000" stroke-width="2"/>') > 0, &
+         'whisker svg panel 2 median')
+    call check_true(index(svg, &
+         '<circle cx="400" cy="340" r="3" fill="#dd8452"/>') > 0, &
+         'whisker svg panel 2 flier coordinate')
+    call check_true(index(svg, 'fliers=0') > 0, &
+                    'whisker svg absent flier count')
+    call check_true(index(svg, 'fliers=1') > 0, &
+                    'whisker svg present flier count')
+    call check_true(index(svg, '<script') == 0, 'whisker svg no script')
+    call check_true(index(svg, 'xlink') == 0, 'whisker svg no xlink')
+    call check_true(index(svg, '<image') == 0, 'whisker svg no image')
+    call check_true(index(svg, '@import') == 0, 'whisker svg no css import')
+    call check_true(index(svg, 'url(') == 0, 'whisker svg no css url')
+    call check_true(index(svg, 'font-family') == 0, &
+                    'whisker svg no font reference')
+    call check_true(index(svg, achar(1)) == 0, &
+                    'whisker svg no raw control byte')
+    call check_true(svg(len(svg):len(svg)) == nl, &
+                    'whisker svg ends with newline')
+    call check_text(render_svg_whisker('time & <metric>', items), svg, &
+                    'whisker svg deterministic')
+
+    items(1)%command = 'equal'
+    call compute_whisker([5.0_real64, 5.0_real64], items(1)%whisk)
+    svg = render_svg_whisker('m', items(1:1))
+    call check_true(index(svg, &
+         '<rect x="320" y="170" width="160" height="0" fill="#4c72b0"/>') > 0, &
+         'whisker svg all-equal midpoint box')
+    call check_true(index(svg, &
+         '<line x1="320" y1="170" x2="480" y2="170" stroke="#000000" stroke-width="2"/>') > 0, &
+         'whisker svg all-equal midpoint median')
+    call check_int(count_substring(svg, '<circle '), 0, &
+                   'whisker svg all-equal no fliers')
+  end subroutine test_whisker_render
 
   subroutine build_progression(prog, values, width, enabled)
     type(progression_t), intent(out) :: prog

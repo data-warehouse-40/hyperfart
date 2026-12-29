@@ -1,5 +1,6 @@
 module plot_render_mod
   use, intrinsic :: iso_fortran_env, only: real64, int64
+  use plot_stats_mod, only: whisker_t
   implicit none
   private
 
@@ -8,13 +9,16 @@ module plot_render_mod
             histogram_bin_count_min, histogram_bin_count_max, &
             histogram_bar_width, progression_t, command_progression_t, &
             render_terminal_progression, render_svg_progression, &
-            progression_plot_width
+            progression_plot_width, command_whisker_t, &
+            render_terminal_whisker, render_svg_whisker, &
+            whisker_plot_width
 
   ! Bounded bin count accepted by the CLI and the renderer.
   integer, parameter :: histogram_bin_count_min = 1
   integer, parameter :: histogram_bin_count_max = 100
   integer, parameter :: histogram_bar_width = 40
   integer, parameter :: progression_plot_width = 32
+  integer, parameter :: whisker_plot_width = 32
   integer, parameter :: svg_width = 800
   integer, parameter :: svg_margin = 40
   integer, parameter :: svg_top = 50
@@ -52,6 +56,11 @@ module plot_render_mod
     character(len=:), allocatable :: command
     type(progression_t) :: prog
   end type command_progression_t
+
+  type :: command_whisker_t
+    character(len=:), allocatable :: command
+    type(whisker_t) :: whisk
+  end type command_whisker_t
 
 contains
 
@@ -478,6 +487,266 @@ contains
     if (offset > svg_plot_height) offset = svg_plot_height
     y = baseline - offset
   end function progression_svg_y
+
+  pure function whisker_column(value, minimum, maximum) result(column)
+    real(real64), intent(in) :: value, minimum, maximum
+    integer :: column
+    real(real64) :: relative
+
+    if (.not. (maximum > minimum)) then
+       column = 0
+       return
+    end if
+    relative = (value - minimum) / (maximum - minimum)
+    column = int(floor(relative * real(whisker_plot_width - 1, real64)))
+    if (column < 0) column = 0
+    if (column > whisker_plot_width - 1) column = whisker_plot_width - 1
+  end function whisker_column
+
+  function format_whisker_fliers(whisk) result(text)
+    type(whisker_t), intent(in) :: whisk
+    character(len=:), allocatable :: text, current, value_text
+    character(len=1), parameter :: nl = achar(10)
+    integer :: i
+
+    current = '    fliers=' // int_to_text(whisk%flier_count)
+    if (whisk%flier_count <= 0) then
+       text = current // ' none'
+       return
+    end if
+    text = ''
+    do i = 1, whisk%flier_count
+       value_text = format_hist_number(whisk%fliers(i))
+       if (len(current) + 1 + len(value_text) <= 80) then
+          current = current // ' ' // value_text
+       else
+          if (len(text) > 0) text = text // nl
+          text = text // current
+          current = '      ' // value_text
+       end if
+    end do
+    if (len(text) > 0) text = text // nl
+    text = text // current
+  end function format_whisker_fliers
+
+  function render_terminal_whisker(command_index, whisk) result(text)
+    integer, intent(in) :: command_index
+    type(whisker_t), intent(in) :: whisk
+    character(len=:), allocatable :: text
+    character(len=1), parameter :: nl = achar(10)
+    character(len=whisker_plot_width) :: plot
+    integer :: i, column, low_col, high_col, q1_col, q3_col, med_col
+
+    text = '  Whisker for Command ' // int_to_text(command_index) // &
+           ' (samples=' // int_to_text(whisk%sample_count) // '):'
+    text = text // nl // '    min=' // format_hist_number(whisk%minimum) // &
+           ' q1=' // format_hist_number(whisk%q1) // &
+           ' median=' // format_hist_number(whisk%median)
+    text = text // nl // '    q3=' // format_hist_number(whisk%q3) // &
+           ' max=' // format_hist_number(whisk%maximum)
+    text = text // nl // '    lower_whisker=' // &
+           format_hist_number(whisk%whisker_low) // &
+           ' upper_whisker=' // format_hist_number(whisk%whisker_high)
+    text = text // nl // '    iqr=' // format_hist_number(whisk%iqr)
+    text = text // nl // format_whisker_fliers(whisk)
+
+    plot = repeat('.', whisker_plot_width)
+    if (whisk%sample_count > 0) then
+       low_col = whisker_column(whisk%whisker_low, whisk%minimum, &
+                                whisk%maximum)
+       high_col = whisker_column(whisk%whisker_high, whisk%minimum, &
+                                 whisk%maximum)
+       q1_col = whisker_column(whisk%q1, whisk%minimum, whisk%maximum)
+       q3_col = whisker_column(whisk%q3, whisk%minimum, whisk%maximum)
+       med_col = whisker_column(whisk%median, whisk%minimum, whisk%maximum)
+       do column = min(low_col, high_col), max(low_col, high_col)
+          plot(column + 1:column + 1) = '-'
+       end do
+       do column = min(q1_col, q3_col), max(q1_col, q3_col)
+          plot(column + 1:column + 1) = '='
+       end do
+       plot(low_col + 1:low_col + 1) = '<'
+       plot(high_col + 1:high_col + 1) = '>'
+       do i = 1, whisk%flier_count
+          column = whisker_column(whisk%fliers(i), whisk%minimum, &
+                                  whisk%maximum)
+          plot(column + 1:column + 1) = 'x'
+       end do
+       plot(med_col + 1:med_col + 1) = '|'
+    end if
+    text = text // nl // '    plot [' // plot // ']'
+  end function render_terminal_whisker
+
+  function render_svg_whisker(metric, commands) result(svg)
+    character(len=*), intent(in) :: metric
+    type(command_whisker_t), intent(in) :: commands(:)
+    character(len=:), allocatable :: svg
+    character(len=1), parameter :: nl = achar(10)
+    integer :: total_height, i
+    logical :: has_values
+    real(real64) :: global_min, global_max, span
+
+    has_values = .false.
+    global_min = 0.0_real64
+    global_max = 0.0_real64
+    do i = 1, size(commands)
+       if (commands(i)%whisk%sample_count > 0) then
+          if (.not. has_values) then
+             global_min = commands(i)%whisk%minimum
+             global_max = commands(i)%whisk%maximum
+             has_values = .true.
+          else
+             if (commands(i)%whisk%minimum < global_min) then
+                global_min = commands(i)%whisk%minimum
+             end if
+             if (commands(i)%whisk%maximum > global_max) then
+                global_max = commands(i)%whisk%maximum
+             end if
+          end if
+       end if
+    end do
+    span = global_max - global_min
+
+    total_height = svg_top + max(1, size(commands)) * svg_panel_height + 20
+    svg = '<?xml version="1.0" encoding="UTF-8"?>' // nl // &
+          '<svg xmlns="http://www.w3.org/2000/svg" width="' // &
+          int_to_text(svg_width) // '" height="' // &
+          int_to_text(total_height) // '" viewBox="0 0 ' // &
+          int_to_text(svg_width) // ' ' // int_to_text(total_height) // '">' // nl // &
+          '<title>hyperfart-plot whisker: ' // xml_escape(metric) // &
+          '</title>' // nl // &
+          '<rect x="0" y="0" width="' // int_to_text(svg_width) // &
+          '" height="' // int_to_text(total_height) // &
+          '" fill="#ffffff"/>' // nl
+    do i = 1, size(commands)
+       call append_svg_whisker_panel(svg, i, metric, commands(i), &
+                                     global_min, span)
+    end do
+    svg = svg // '</svg>' // nl
+  end function render_svg_whisker
+
+  subroutine append_svg_whisker_panel(svg, command_index, metric, item, &
+                                      global_min, span)
+    character(len=:), allocatable, intent(inout) :: svg
+    integer, intent(in) :: command_index
+    character(len=*), intent(in) :: metric
+    type(command_whisker_t), intent(in) :: item
+    real(real64), intent(in) :: global_min, span
+    character(len=1), parameter :: nl = achar(10)
+    integer, parameter :: center_x = 400
+    integer, parameter :: box_left = 320
+    integer, parameter :: box_width = 160
+    integer, parameter :: cap_left = 360
+    integer, parameter :: cap_right = 440
+    integer :: top, baseline, plot_left, plot_right
+    integer :: i, y_q1, y_q3, y_med, y_low, y_high, y_flier
+    integer :: box_y, box_height
+    character(len=:), allocatable :: text
+
+    top = svg_top + (command_index - 1) * svg_panel_height
+    baseline = top + svg_axis_offset
+    plot_left = svg_margin
+    plot_right = svg_width - svg_margin
+
+    svg = svg // '<g>' // nl
+    svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
+          int_to_text(top + 24) // '" font-size="14" fill="#000000">' // &
+          'Command ' // int_to_text(command_index) // ': ' // &
+          xml_escape(item%command) // '</text>' // nl
+    svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
+          int_to_text(top + 44) // '" font-size="12" fill="#333333">' // &
+          'Metric: ' // xml_escape(metric) // '</text>' // nl
+    text = 'samples=' // int_to_text(item%whisk%sample_count) // &
+           ' min=' // format_hist_number(item%whisk%minimum) // &
+           ' q1=' // format_hist_number(item%whisk%q1) // &
+           ' median=' // format_hist_number(item%whisk%median) // &
+           ' q3=' // format_hist_number(item%whisk%q3) // &
+           ' max=' // format_hist_number(item%whisk%maximum) // &
+           ' lower_whisker=' // format_hist_number(item%whisk%whisker_low) // &
+           ' upper_whisker=' // format_hist_number(item%whisk%whisker_high) // &
+           ' iqr=' // format_hist_number(item%whisk%iqr) // &
+           ' fliers=' // int_to_text(item%whisk%flier_count)
+    if (item%whisk%flier_count > 0) then
+       text = text // ' flier_values='
+       do i = 1, item%whisk%flier_count
+          if (i > 1) text = text // ','
+          text = text // format_hist_number(item%whisk%fliers(i))
+       end do
+    end if
+    svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
+          int_to_text(top + 60) // '" font-size="10" fill="#333333">' // &
+          xml_escape(text) // '</text>' // nl
+    svg = svg // '<line x1="' // int_to_text(plot_left) // '" y1="' // &
+          int_to_text(baseline) // '" x2="' // int_to_text(plot_right) // &
+          '" y2="' // int_to_text(baseline) // &
+          '" stroke="#333333" stroke-width="1"/>' // nl
+
+    if (item%whisk%sample_count > 0) then
+       y_q1 = whisker_svg_y(item%whisk%q1, global_min, span, baseline)
+       y_q3 = whisker_svg_y(item%whisk%q3, global_min, span, baseline)
+       y_med = whisker_svg_y(item%whisk%median, global_min, span, baseline)
+       y_low = whisker_svg_y(item%whisk%whisker_low, global_min, span, &
+                             baseline)
+       y_high = whisker_svg_y(item%whisk%whisker_high, global_min, span, &
+                              baseline)
+       box_y = y_q3
+       box_height = y_q1 - y_q3
+       if (box_height < 0) then
+          box_y = y_q1
+          box_height = y_q3 - y_q1
+       end if
+       svg = svg // '<line x1="' // int_to_text(center_x) // '" y1="' // &
+             int_to_text(y_q1) // '" x2="' // int_to_text(center_x) // &
+             '" y2="' // int_to_text(y_low) // &
+             '" stroke="#333333" stroke-width="1"/>' // nl
+       svg = svg // '<line x1="' // int_to_text(center_x) // '" y1="' // &
+             int_to_text(y_q3) // '" x2="' // int_to_text(center_x) // &
+             '" y2="' // int_to_text(y_high) // &
+             '" stroke="#333333" stroke-width="1"/>' // nl
+       svg = svg // '<line x1="' // int_to_text(cap_left) // '" y1="' // &
+             int_to_text(y_low) // '" x2="' // int_to_text(cap_right) // &
+             '" y2="' // int_to_text(y_low) // &
+             '" stroke="#333333" stroke-width="1"/>' // nl
+       svg = svg // '<line x1="' // int_to_text(cap_left) // '" y1="' // &
+             int_to_text(y_high) // '" x2="' // int_to_text(cap_right) // &
+             '" y2="' // int_to_text(y_high) // &
+             '" stroke="#333333" stroke-width="1"/>' // nl
+       svg = svg // '<rect x="' // int_to_text(box_left) // '" y="' // &
+             int_to_text(box_y) // '" width="' // int_to_text(box_width) // &
+             '" height="' // int_to_text(box_height) // &
+             '" fill="#4c72b0"/>' // nl
+       svg = svg // '<line x1="' // int_to_text(box_left) // '" y1="' // &
+             int_to_text(y_med) // '" x2="' // &
+             int_to_text(box_left + box_width) // '" y2="' // &
+             int_to_text(y_med) // &
+             '" stroke="#000000" stroke-width="2"/>' // nl
+       do i = 1, item%whisk%flier_count
+          y_flier = whisker_svg_y(item%whisk%fliers(i), global_min, span, &
+                                  baseline)
+          svg = svg // '<circle cx="' // int_to_text(center_x) // &
+                '" cy="' // int_to_text(y_flier) // &
+                '" r="3" fill="#dd8452"/>' // nl
+       end do
+    end if
+    svg = svg // '</g>' // nl
+  end subroutine append_svg_whisker_panel
+
+  pure integer function whisker_svg_y(value, minimum, span, baseline) result(y)
+    real(real64), intent(in) :: value, minimum, span
+    integer, intent(in) :: baseline
+    integer :: offset
+    real(real64) :: relative
+
+    if (.not. (span > 0.0_real64)) then
+       y = baseline - svg_plot_height / 2
+       return
+    end if
+    relative = (value - minimum) / span
+    offset = int(floor(relative * real(svg_plot_height, real64)))
+    if (offset < 0) offset = 0
+    if (offset > svg_plot_height) offset = svg_plot_height
+    y = baseline - offset
+  end function whisker_svg_y
 
   pure function xml_escape(text) result(out)
     character(len=*), intent(in) :: text
