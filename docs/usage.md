@@ -1240,7 +1240,21 @@ self-contained SVG histogram, the self-contained SVG progression chart, the
 self-contained SVG whisker chart, the self-contained SVG comparison chart, the
 self-contained SVG parametrized errorbar chart, and the self-contained HTML
 histogram, progression, whisker, comparison, and parametrized errorbar charts
-are implemented in this slice. The gnuplot-over-CSV fallback was not taken
-because `hyperfart-plot` succeeded, and no gnuplot fallback is implemented.
-The reference plotting script options `--log-x`, `--log-y`, `--titles`, and
-the deprecated `--parameter-name` are not implemented.
+are implemented, and no gnuplot-over-CSV fallback is implemented.
+
+`hyperfart-plot` produces deterministic terminal, SVG, and HTML output and has
+no Python or plotting-library runtime dependency. Reference hyperfine script
+options and behaviors that are absent or differ are the matplotlib interactive
+window and `plt.show()`, raster image output through `-o`/`--output`,
+`--title`, `--labels`, `--legend-location`, `--type`, `--min`/`--t-min`,
+`--max`/`--t-max`, `--log-count`, `--sort-by`, `--benchmark-names`, `--titles`,
+`--log-x`, `--log-y`/`--log-time`, the deprecated `--parameter-name`, the `-w`
+short form for `--moving-average-width`, automatic histogram bins, the fixed
+reference metric label and unit table with MiB and counter display scaling,
+reference argparse diagnostics and exit behavior with JSON schema strictness
+differences, a Welch significance verdict and two-benchmark-only mode, and
+`--time-unit` display conversion. The
+[compatibility matrix](compatibility.md#hyperfart-plot-reference-scripts)
+records each reference script, the matching behavior, and the decision.
+Optional deterministic percentiles output (`P_05`, `P_25`, `P_75`, `P_95`,
+IQR) is a tracked follow-up (F21).
