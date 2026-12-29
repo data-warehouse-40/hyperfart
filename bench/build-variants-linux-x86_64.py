@@ -32,6 +32,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from functools import partial
 from pathlib import Path
 from bench_common import (
     ExperimentError,
@@ -39,7 +40,6 @@ from bench_common import (
     extract_link_command,
     load_baseline_module as load_baseline_module_impl,
     parse_stripped_state,
-    partial,
     run_measurement_pass_build_variants,
     run_read_command_build_variants as run_read_command,
     run_shell_build_variants as run_shell,

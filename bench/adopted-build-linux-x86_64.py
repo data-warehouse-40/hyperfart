@@ -27,13 +27,13 @@ import os
 import re
 import shlex
 import sys
+from functools import partial
 from pathlib import Path
 from bench_common import (
     ExperimentError,
     describe_binary_adopted_build as describe_binary,
     extract_link_command,
     load_baseline_module as load_baseline_module_impl,
-    partial,
     run_measurement_pass_adopted,
     run_read_command_adopted as run_read_command,
     run_shell_adopted as run_shell,

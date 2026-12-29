@@ -7218,8 +7218,9 @@ script, or R2 gate file changed. Six helper names moved to
 the helpers with direct imports, aliases, or `functools.partial`, preserving
 call forms and zero-argument module attributes; no local `FunctionDef` or
 `ClassDef` with the six moved names remains in the two scripts, and `main` and
-`parse_args` stay local. `partial` is re-exported from `bench_common.py` so the
-R2 import counts stay unchanged.
+`parse_args` stay local. The two scripts import `functools.partial` directly,
+and `bench_common.py` imports `argparse` for the `run_measurement_pass_adopted`
+`args` annotation.
 
 Variant differences preserved: `ExperimentError` is the shared
 `bench_common.ExperimentError` class in both scripts, subclasses
@@ -7292,12 +7293,12 @@ six moved names and 0 of the 28 previously migrated names, 4 remaining names
 with 14 occurrences (`instrument_description` 3, `run_bounded_invocation` 2,
 `run_command` 5, `run_workload` 4), and only `main`, `parse_args`, and those 4
 names repeated across scripts. `python3 -m py_compile bench/*.py` exited 0,
-and no unused imports remain; adopted-build pruned `importlib.util`,
-`subprocess`, `tempfile`, and `time`, build-variants pruned `importlib.util`,
-and all still-used imports remain. R2 scans exited 0 with `passed: python
-standard-library import gate (18 files, 208 imports: 201 stdlib, 7 local)` and
-`passed: python standard-library import gate (8 files, 130 imports: 123
-stdlib, 7 local)`.
+and no unused imports remain in the three edited scripts; adopted-build pruned
+`importlib.util`, `subprocess`, `tempfile`, and `time`, build-variants pruned
+`importlib.util`, and all still-used imports remain. R2 scans exited 0 with
+`passed: python standard-library import gate (18 files, 210 imports: 203
+stdlib, 7 local)` and `passed: python standard-library import gate (8 files,
+132 imports: 125 stdlib, 7 local)`.
 
 Artifact, binary, and ledger hashes are unchanged from `ca4b66ac`: all 19
 `bench/*.json` files, including scoreboard
@@ -7328,20 +7329,20 @@ through PR #70 rows, merge
 
 Gates: `python3 -m py_compile bench/*.py` exited 0; `python3
 test/test_python_imports.py` exited 0 with `passed: python standard-library
-import gate (18 files, 208 imports: 201 stdlib, 7 local)`; `python3
+import gate (18 files, 210 imports: 203 stdlib, 7 local)`; `python3
 test/test_python_imports.py bench` exited 0 with `passed: python
-standard-library import gate (8 files, 130 imports: 123 stdlib, 7 local)`;
+standard-library import gate (8 files, 132 imports: 125 stdlib, 7 local)`;
 `python3 test/test_probe_definitions.py` exited 0; `git diff --check` exited
 0; and `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 with 7
 files, 117 links, 96 anchors; 27 help options, 30 documented options, 3
 documented exceptions; 27 long options, 17 short options, 8 man sections, 3
 completions; and 318 probes (231 match, 83 diverge, 4 unavailable, 0
-nondeterministic). `make clean && make build && make test` exited 0 in 75.14 s
+nondeterministic). `make clean && make build && make test` exited 0 in 77.22 s
 with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all markers
 intact, including `passed: leak audit (11 cases)`, `pty style layouts ok`,
 `pty progress rendering ok`, `passed: install target checks`, `passed:
 hyperfart-plot cli tests`, `passed: runtime dependency gate (2 binaries, 25
 product source files, ...)`, `passed: python standard-library import gate (18
-files, 208 imports: 201 stdlib, 7 local)`, the 318-probe differential marker
+files, 210 imports: 203 stdlib, 7 local)`, the 318-probe differential marker
 (`231 match, 83 diverge, 4 unavailable, 0 nondeterministic`), and
 documentation verification.
