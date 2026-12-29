@@ -47,6 +47,11 @@ charts or write a self-contained SVG histogram, progression, whisker,
 comparison, or parametrized errorbar chart; see
 [usage](docs/usage.md#hyperfart-plot). Tests include unit and integration
 checks; the Fortran test modules and programs are compiled with `-fcheck=all`.
+Two development-only gates verify that product sources are only C and Fortran
+files, that both binaries are ELF executables linking only glibc, the GNU
+Fortran runtime, and the loader, that both start with `PATH=/nonexistent`, and
+that Python scripts under `test/` and `bench/` import only standard-library or
+repository-local modules.
 
 ## Install
 
