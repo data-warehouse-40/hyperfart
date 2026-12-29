@@ -10162,3 +10162,124 @@ product behavior, CLI, report, export, parameter, probe, or reference pin, and
 does not overwrite any existing artifact. Expected CI time change is 0 s
 because no workflow, Makefile, source, or test file changed; the existing
 Ubuntu job remains far below the 30-minute timeout.
+
+## Phase 2 increment 1 record: hyperfart-plot divergence ranking
+
+This documentation-only increment ran on branch
+`phase-2-increment-1-plot-divergence-ranking` from `main` at
+`2019b0ecd606c9ad968c3bbb050c613fc7919c8b`. Changed files: `docs/measurement.md`,
+`docs/compatibility.md`, `docs/usage.md`, and
+`docs/hyperfine-parity-plan.md`. No product source, test, workflow, `doc/`,
+`bin/`, `bench/`, `STATE.md`, or `docs/FINDINGS.md` change occurred, and no
+branch was deleted or merged.
+
+Baseline verification before edits: `main` head
+`2019b0ecd606c9ad968c3bbb050c613fc7919c8b` with clean worktree; candidate
+`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`; plot binary
+`bin/hyperfart-plot` 212,760 bytes sha256
+`e4dd7c80123c37cd05bf581618849571842af0dc8e2dd0f1e819de326bb89fed`; reference
+`/tmp/hf-ref-impl/target/release/hyperfine` 1,390,536 bytes sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, `hyperfine
+2.0.0` at pin `c5161524980522320c7d3425e714cc0965a869a5`; `/tmp/hf-ref-impl/scripts/`
+eight Python files totaling 715 lines at the pinned commit; canonical
+scoreboard `bench/scoreboard-linux-x86_64.json` 2,405,268 bytes sha256
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`; accuracy
+`bench/accuracy-linux-x86_64.json` 760,301 bytes sha256
+`b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`;
+differential `bench/differential-linux-x86_64.json` 931,424 bytes sha256
+`a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`;
+current-tree baseline
+`bench/baseline-phase-2-current-tree-linux-x86_64.json` 173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`; and
+`STATE.md` 306 bytes sha256
+`7fd410ba9f827e596ab9182d8d23d02eeb2cee744bb8eccdd79bc8c03d3626a6`.
+
+The record in `docs/measurement.md`
+(`## Phase 2 increment 1 record: hyperfart-plot divergence ranking`) extracts
+the 23 documented divergences from `docs/compatibility.md` `Matrix decisions`,
+reads the eight pinned reference scripts, records reference behavior with file
+and line ranges, current behavior with source and test lines, the Linux
+task or observable limitation, boundedness, test surface, and documentation
+impact for every item once, and assigns decision groups: 1 first extension, 13
+queued, and 9 accepted divergences. No divergence status or count changed in
+`docs/compatibility.md`; `docs/usage.md` gains a pointer to the ranking without
+changing option semantics, and `docs/compatibility.md` gains a pointer while
+keeping the 23-item list intact.
+
+Ranking summary: the first extension candidate is `--sort-by median` for
+`--whisker` (bounded option parsing and validation, stable median ordering in
+`src/hyperfart_plot.f90` `write_whisker_output` plus an optional pure helper in
+`src/plot_stats.f90`, clear tests in `test/test_plot.f90` and
+`test/test_hyperfart_plot.py`, no new dependency, deterministic terminal, SVG,
+and HTML output, and no default-output change without the option). Queued
+items are result `name` handling, `--time-unit` conversion, `-w` short form,
+`--min`/`--t-min`, `--max`/`--t-max`, `--title`, `--log-count`, `--log-x`,
+`--log-y`/`--log-time`, `--labels`, `--benchmark-names`, `--titles`, and the
+fixed metric label/unit table with MiB and counter scaling. Accepted
+divergences are matplotlib GUI `plt.show()`, raster `-o`/`--output` images,
+`--legend-location`, `--type`, deprecated `--parameter-name`, automatic
+histogram bins, reference argparse diagnostics with schema strictness and
+integer bounds, Welch significance verdict with two-benchmark-only mode, and
+parametrized one-sample standard deviation null handling.
+
+Recommendation: the first extension increment should implement `--sort-by
+median` for `--whisker`, with missing, invalid, duplicate, and without-
+`--whisker` values exiting 2, stable ascending median order across terminal,
+SVG, and HTML whisker output, unchanged default `--whisker` bytes, and updates
+to the plot tests, `docs/usage.md`, `docs/compatibility.md`, `README.md`, and
+the two record documents. Expected artifact effect: `bin/hyperfart-plot` bytes
+and sha256 change and require updating the plot size and hash references in
+`README.md:42-44`, `docs/compatibility.md:938`, `docs/measurement.md:157-159,9154-9158`,
+and `docs/hyperfine-parity-plan.md:9991-9995,10147-10148`; `bin/hyperfart` is
+unchanged and the `bench/*.json` artifacts track `bin/hyperfart` only, with the
+extension charter required to re-verify whether any measurement refresh is
+needed.
+
+Commands run for this increment:
+
+```sh
+make clean && make build && make test
+python3 test/verify_documentation.py ./bin/hyperfart
+python3 test/test_probe_definitions.py
+python3 test/test_python_imports.py
+python3 test/test_python_imports.py bench
+git diff --check
+```
+
+Gates and CI: `make clean && make build && make test` exited 0 in 77.58 s with
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all existing markers
+intact, including `passed: statistics and outliers`, `passed: plot json,
+statistics, welch, and render tests`, `passed: leak audit (11 cases)`, `ok: pty
+progress rendering, phases, widths, and visibility`, `passed: install target
+checks`, `passed: hyperfart-plot cli tests`, `passed: runtime dependency gate (2
+binaries, 25 product source files, dependencies: ld-linux-x86-64.so.2,
+libc.so.6, libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`,
+`passed: python standard-library import gate (20 files, 212 imports: 205 stdlib,
+7 local)`, and `ok: differential report consistency: 318 probes (231 match, 83
+diverge, 4 unavailable, 0 nondeterministic)`. `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.05 s with 7 files,
+160 links, 136 anchors; 27 help options, 30 documented options, 3 documented
+exceptions; 27 long options, 17 short options, 8 man sections, 3 completions;
+and 318 probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic).
+`python3 test/test_probe_definitions.py` exited 0 in 0.04 s with `ok:
+automatic-unit report probes use stable sleep workloads`; `python3
+test/test_python_imports.py` exited 0 in 0.16 s with `20 files, 212 imports:
+205 stdlib, 7 local`; `python3 test/test_python_imports.py bench` exited 0 in
+0.08 s with `8 files, 124 imports: 117 stdlib, 7 local`; and `git diff --check`
+exited 0 after the trailing blank-line cleanup. Observed CI durations on the
+current `main` sequence are merge run `52601336260` `test (ubuntu-latest)`
+success in 149 s (run span 156 s) and ledger run `52601350262` success in 108 s
+(run span 115 s); this documentation-only increment adds no job, gate, test,
+workflow step, source file, or dependency, so expected CI duration change is
+0 s within the observed 108-149 s host variance and the job remains far below
+the 30-minute timeout. The observed PR CI job duration is recorded in the PR
+report.
+
+No-refresh determination: no product behavior, CLI, report, export, parameter,
+probe, reference pin, or product source changed, so no scoreboard, accuracy,
+differential, or baseline refresh is required and none was performed; all
+canonical and repeat artifact hashes remain unchanged, `STATE.md` and
+`docs/FINDINGS.md` remain unchanged, and only the four allowed documentation
+files changed. Expected CI duration change is 0 s within the observed 108-149
+s host variance for the single `test (ubuntu-latest)` job.

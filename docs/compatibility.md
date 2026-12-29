@@ -987,6 +987,11 @@ charts, SVG/HTML bytes, or unit formatting. The reference prints
 `P_05 .. P_95`, `P_25 .. P_75`, and `IQR = P_75 - P_25`
 (`scripts/advanced_statistics.py:45-60`).
 
+The ranked review of these 23 divergences, with reference script line
+evidence, current source and test evidence, boundedness, test surface, and the
+recommended first extension, is in [Measurement](measurement.md#phase-2-increment-1-record-hyperfart-plot-divergence-ranking).
+This increment keeps all 23 items accepted, unchanged in count and status.
+
 ## Explicit compatibility exceptions
 
 - **12-decimal parameter scan range.** Scope: decimal parameter scans with up

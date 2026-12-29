@@ -1285,4 +1285,7 @@ type-7 percentile bands), and the decision. Optional deterministic percentiles
 output (`P_05`, `P_25`, `P_75`, `P_95`, `IQR`) is implemented with
 `--percentiles`; `--time-unit` display conversion, 3-decimal/range-line
 formatting, and 17-significant-digit scientific notation remain documented
-divergences.
+divergences. The ranked review of these 23 divergences, including reference
+script lines, current source and test evidence, boundedness, test surface, and
+the recommended first extension, is in
+[Measurement](measurement.md#phase-2-increment-1-record-hyperfart-plot-divergence-ranking).
