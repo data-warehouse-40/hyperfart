@@ -5,6 +5,7 @@ program hyperfart_plot
                            result_display_name
   use plot_stats_mod, only: summary_stats_t, welch_result_t, compute_summary, &
                             welch_t_test, cohens_d_effect, &
+                            is_time_metric, convert_time_value, &
                             moving_average_width_min, moving_average_width_max, &
                             default_moving_average_width, compute_moving_average, &
                             percentiles_t, compute_percentiles, &
@@ -56,6 +57,7 @@ program hyperfart_plot
   logical :: whisker_requested, comparison_requested, parametrized_requested
   logical :: sort_by_median
   logical :: percentiles_requested
+  logical :: time_unit_set, time_unit_milliseconds
   logical :: chart_output_set
   integer :: svg_selector_count
   integer :: bins_count, moving_average_width
@@ -81,6 +83,8 @@ program hyperfart_plot
   comparison_requested = .false.
   parametrized_requested = .false.
   percentiles_requested = .false.
+  time_unit_set = .false.
+  time_unit_milliseconds = .false.
   moving_average_width_set = .false.
   moving_average_width = 0
   no_moving_average = .false.
@@ -122,6 +126,26 @@ program hyperfart_plot
         if (len(metric) == 0) then
            call fail_cli("option '--metric' requires a non-empty value")
         end if
+     else if (arg == '--time-unit') then
+        if (time_unit_set) then
+           call fail_cli("option '--time-unit' specified more than once")
+        end if
+        if (i == argc) call fail_cli("option '--time-unit' requires a value")
+        i = i + 1
+        call get_argument(i, arg, arg_ok)
+        if (.not. arg_ok) call fail_cli('could not read command-line argument')
+        call parse_time_unit_value(arg, time_unit_milliseconds)
+        time_unit_set = .true.
+     else if (len(arg) >= 12 .and. arg(1:12) == '--time-unit=') then
+        if (time_unit_set) then
+           call fail_cli("option '--time-unit' specified more than once")
+        end if
+        if (len(arg) > 12) then
+           call parse_time_unit_value(arg(13:), time_unit_milliseconds)
+        else
+           call parse_time_unit_value('', time_unit_milliseconds)
+        end if
+        time_unit_set = .true.
      else if (arg == '--histogram') then
         if (histogram_requested) then
            call fail_cli("option '--histogram' specified more than once")
@@ -374,6 +398,17 @@ program hyperfart_plot
      end do
   end do
 
+  if (time_unit_set) then
+     do file_index = 1, nfiles
+        if (.not. is_time_metric(analyses(file_index)%doc%metric)) then
+           call fail_cli( &
+                "option '--time-unit' can only be used with a time_ " // &
+                "metric; selected metric is '" // &
+                analyses(file_index)%doc%metric // "'")
+        end if
+     end do
+  end if
+
   if (comparison_requested) then
      do file_index = 2, nfiles
         if (analyses(file_index)%doc%metric /= analyses(1)%doc%metric) then
@@ -449,6 +484,23 @@ program hyperfart_plot
   flush(output_unit)
 
 contains
+
+  subroutine parse_time_unit_value(token, milliseconds)
+    character(len=*), intent(in) :: token
+    logical, intent(out) :: milliseconds
+
+    if (len(token) == 0) then
+       call fail_cli("option '--time-unit' requires a non-empty value")
+    end if
+    if (token == 'second') then
+       milliseconds = .false.
+    else if (token == 'millisecond') then
+       milliseconds = .true.
+    else
+       call fail_cli( &
+            "option '--time-unit' requires the value 'second' or 'millisecond'")
+    end if
+  end subroutine parse_time_unit_value
 
   subroutine parse_sort_by_value(token)
     character(len=*), intent(in) :: token
@@ -820,15 +872,15 @@ contains
        write(output_unit, '(A,I0,A)') 'Command ', idx, ': ' // &
             result_display_name(analysis%doc%results(idx))
        write(output_unit, '(A,I0)') '  Count: ', analysis%commands(idx)%stats%count
-       call write_real_line('  Mean: ', analysis%commands(idx)%stats%mean)
-       call write_real_line('  StdDev: ', analysis%commands(idx)%stats%stddev)
-       call write_real_line('  Median: ', analysis%commands(idx)%stats%median)
-       call write_real_line('  Min: ', analysis%commands(idx)%stats%minimum)
-       call write_real_line('  Max: ', analysis%commands(idx)%stats%maximum)
-       call write_optional_real_line('  Ci95Lower: ', &
+       call write_time_line('  Mean: ', analysis%commands(idx)%stats%mean)
+       call write_time_line('  StdDev: ', analysis%commands(idx)%stats%stddev)
+       call write_time_line('  Median: ', analysis%commands(idx)%stats%median)
+       call write_time_line('  Min: ', analysis%commands(idx)%stats%minimum)
+       call write_time_line('  Max: ', analysis%commands(idx)%stats%maximum)
+       call write_optional_time_line('  Ci95Lower: ', &
             analysis%commands(idx)%stats%ci_lower, &
             analysis%commands(idx)%stats%ci_valid)
-       call write_optional_real_line('  Ci95Upper: ', &
+       call write_optional_time_line('  Ci95Upper: ', &
             analysis%commands(idx)%stats%ci_upper, &
             analysis%commands(idx)%stats%ci_valid)
        write(output_unit, '(A,I0)') '  Outliers: ', &
@@ -836,11 +888,11 @@ contains
        if (percentiles_requested) then
           call compute_percentiles(analysis%doc%results(idx)%values, &
                                    percentiles)
-          call write_real_line('  P_05: ', percentiles%p05)
-          call write_real_line('  P_25: ', percentiles%p25)
-          call write_real_line('  P_75: ', percentiles%p75)
-          call write_real_line('  P_95: ', percentiles%p95)
-          call write_real_line('  IQR: ', percentiles%iqr)
+          call write_time_line('  P_05: ', percentiles%p05)
+          call write_time_line('  P_25: ', percentiles%p25)
+          call write_time_line('  P_75: ', percentiles%p75)
+          call write_time_line('  P_95: ', percentiles%p95)
+          call write_time_line('  IQR: ', percentiles%iqr)
        end if
        if (idx > 1) then
           call write_optional_real_line('  WelchT: ', &
@@ -892,6 +944,37 @@ contains
 
     write(output_unit, '(A)') label // format_real(value)
   end subroutine write_real_line
+
+  subroutine write_time_line(label, value)
+    character(len=*), intent(in) :: label
+    real(real64), intent(in) :: value
+    character(len=:), allocatable :: text, suffix
+
+    if (.not. time_unit_set) then
+       call write_real_line(label, value)
+       return
+    end if
+    if (time_unit_milliseconds) then
+       suffix = ' ms'
+    else
+       suffix = ' s'
+    end if
+    text = format_real(convert_time_value(value, time_unit_milliseconds)) // &
+         suffix
+    write(output_unit, '(A)') label // text
+  end subroutine write_time_line
+
+  subroutine write_optional_time_line(label, value, valid)
+    character(len=*), intent(in) :: label
+    real(real64), intent(in) :: value
+    logical, intent(in) :: valid
+
+    if (valid) then
+       call write_time_line(label, value)
+    else
+       write(output_unit, '(A)') label // 'N/A'
+    end if
+  end subroutine write_optional_time_line
 
   subroutine write_optional_real_line(label, value, valid)
     character(len=*), intent(in) :: label
@@ -956,7 +1039,8 @@ contains
 
   subroutine print_help()
     write(output_unit, '(A)') &
-         'Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] ' // &
+         'Usage: hyperfart-plot [--metric NAME] ' // &
+         '[--time-unit second|millisecond] [--bins N] [--histogram] ' // &
          '[--progression] [--moving-average-width N] [--no-moving-average] ' // &
          '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
          '[--percentiles] [--svg FILE] [--html FILE] [--help] [--version] ' // &
@@ -978,6 +1062,8 @@ contains
     write(output_unit, '(A)') 'Options:'
     write(output_unit, '(A)') &
          '  --metric NAME  select NAME from every measurement (default: primary_metric)'
+    write(output_unit, '(A)') &
+         '  --time-unit second|millisecond  convert time_* summary fields to seconds or milliseconds'
     write(output_unit, '(A)') &
          '  --histogram    print a deterministic ASCII histogram per command'
     write(output_unit, '(A)') &
@@ -1014,7 +1100,8 @@ contains
 
     write(error_unit, '(A)') 'error: ' // message
     write(error_unit, '(A)') &
-         'Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] ' // &
+         'Usage: hyperfart-plot [--metric NAME] ' // &
+         '[--time-unit second|millisecond] [--bins N] [--histogram] ' // &
          '[--progression] [--moving-average-width N] [--no-moving-average] ' // &
          '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
          '[--percentiles] [--svg FILE] [--html FILE] [--help] [--version] ' // &

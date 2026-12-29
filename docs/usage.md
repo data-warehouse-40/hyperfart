@@ -574,12 +574,31 @@ parametrized errorbar chart. It uses only the Fortran runtime and libc; it does
 not invoke Python, gnuplot, shells, or other external commands.
 
 ```text
-hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--progression] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--percentiles] [--svg FILE] [--html FILE] [--help] [--version] FILE...
+hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--histogram] [--progression] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--percentiles] [--svg FILE] [--html FILE] [--help] [--version] FILE...
 ```
 
 - `--metric NAME`, `--metric=NAME`: select `NAME` from every measurement in
   every file instead of each file's `primary_metric`. The metric must be present
   with a numeric value in every measurement of every file.
+- `--time-unit second|millisecond`, `--time-unit=second`,
+  `--time-unit=millisecond`: convert per-file terminal summary time fields for
+  `time_*` metrics. The only accepted values are `second` and `millisecond`,
+  case-sensitive, and the default is no conversion. Missing, empty, unsupported,
+  or duplicate values exit 2 with a lowercase `error:` diagnostic and usage
+  line. After all input files parse and selected metrics are resolved, every
+  selected metric (explicit `--metric` or that file's `primary_metric`) must
+  start with `time_`; otherwise the program exits 2 with a lowercase `error:`
+  diagnostic and usage line, empty stdout, and no SVG or HTML file written.
+  `second` keeps values in seconds and appends ` s`; `millisecond` multiplies
+  values by 1000 and appends ` ms`, preserving the existing
+  17-significant-digit scientific notation. The conversion applies to terminal
+  summary fields `Mean`, `StdDev`, `Median`, `Min`, `Max`, valid `Ci95Lower` and
+  `Ci95Upper`, and, with `--percentiles`, `P_05`, `P_25`, `P_75`, `P_95`, and
+  `IQR`; `N/A` fields remain `N/A` without a suffix, and `Count`, `Outliers`,
+  `WelchT`, `WelchDf`, `WelchP`, `CohensD`, headings, display names, terminal
+  charts, comparison and parametrized sections, and SVG and HTML chart bytes
+  are unchanged. It works with one or more input files whose selected metrics
+  are all `time_*`; each file converts independently.
 - `--histogram`: print deterministic ASCII-only histograms after each command's
   summary fields. Works with one or more input files. Repeating the option
   exits 2.
@@ -798,11 +817,25 @@ d fields for commands after the first, and before any chart blocks. Quantiles
 use Hyndman-Fan type 7 linear interpolation on the sorted samples with
 `h = 1 + (n - 1) * p`, `k = floor(h)`, and linear interpolation between
 `sorted(k)` and `sorted(k + 1)`, or `sorted(n)` when `k >= n`; `IQR = P_75`
-minus `P_25`. Values use the same 17-significant-digit scientific notation and
-base units as the other summary fields. For `[1, 2, 3, 4, 5]`, the quantile
-values are `1.2`, `2`, `4`, `4.8`, and `2`; for `[1, 2]` they are `1.05`,
-`1.25`, `1.75`, `1.95`, and `0.5`; for `[5]` all four quantiles are `5` and
-`IQR` is `0`. Without `--percentiles`, no percentile field is printed.
+minus `P_25`. Without `--time-unit`, values use the same 17-significant-digit
+scientific notation and base units as the other summary fields. For
+`[1, 2, 3, 4, 5]`, the quantile values are `1.2`, `2`, `4`, `4.8`, and `2`; for
+`[1, 2]` they are `1.05`, `1.25`, `1.75`, `1.95`, and `0.5`; for `[5]` all four
+quantiles are `5` and `IQR` is `0`. Without `--percentiles`, no percentile
+field is printed.
+
+With `--time-unit second` or `--time-unit millisecond`, each per-file terminal
+summary time field for a selected `time_*` metric appends ` s` or ` ms`
+respectively, and millisecond values are multiplied by 1000 before formatting.
+The conversion covers `Mean`, `StdDev`, `Median`, `Min`, `Max`, valid
+`Ci95Lower` and `Ci95Upper`, and the optional `P_05`, `P_25`, `P_75`, `P_95`, and
+`IQR` fields; `N/A` optional fields remain `N/A` without a suffix. `Count`,
+`Outliers`, `WelchT`, `WelchDf`, `WelchP`, `CohensD`, headings, display names,
+terminal histograms, progression charts, whisker charts, comparison sections,
+parametrized sections, and SVG and HTML chart bytes remain identical to the
+same invocation without `--time-unit`. The existing
+17-significant-digit scientific notation is preserved; the reference 3-decimal
+and range-line formatting remains a divergence.
 
 ### Histogram binning
 
@@ -1284,7 +1317,9 @@ parametrized parameter, parameter-name, and
 metric validation errors, or SVG or HTML file open, write, or close errors; and 2
 on missing input files, unknown, duplicate, or incomplete options, invalid
 `--bins` values, invalid `--moving-average-width` values, invalid `--sort-by`
-values or `--sort-by` without `--whisker`,
+values or `--sort-by` without `--whisker`, invalid, missing, empty, or duplicate
+`--time-unit` values or `--time-unit` with a selected metric that does not start
+with `time_`,
 `--moving-average-width` or `--no-moving-average` without `--progression`,
 `--bins` without an allowed histogram chart, combining `--svg` and `--html`,
 combining `--svg` or `--html` with two or more of `--histogram`,
@@ -1318,17 +1353,19 @@ reference metric label and unit table with MiB and counter display scaling,
 reference argparse diagnostics and exit behavior with JSON schema strictness
 differences and integer option bounds (`--bins` 1..100 versus unrestricted
 integer or auto; `--moving-average-width` 1..10000 versus unrestricted
-integer), a Welch significance verdict and two-benchmark-only mode,
-`--time-unit` display conversion, and parametrized one-sample standard
-deviation null handling (`float("nan")` in the reference versus `0.0`). The
+integer), a Welch significance verdict and two-benchmark-only mode, and
+parametrized one-sample standard deviation null handling (`float("nan")` in the
+reference versus `0.0`). The
 [compatibility matrix](compatibility.md#hyperfart-plot-reference-scripts)
 records each reference script, the matching behavior (including `--percentiles`
-type-7 percentile bands and `--sort-by median` whisker panel ordering), and the
+type-7 percentile bands, `--sort-by median` whisker panel ordering, and
+`--time-unit` summary conversion), and the
 decision. Optional deterministic percentiles output (`P_05`, `P_25`, `P_75`,
-`P_95`, `IQR`) is implemented with `--percentiles`, and optional stable ascending
-whisker median ordering is implemented with `--sort-by median`; `--time-unit`
-display conversion, 3-decimal/range-line formatting, and
-17-significant-digit scientific notation remain documented divergences. The
+`P_95`, `IQR`) is implemented with `--percentiles`, optional stable ascending
+whisker median ordering is implemented with `--sort-by median`, and optional
+`--time-unit second|millisecond` conversion for `time_*` metrics is implemented;
+3-decimal/range-line reference formatting and 17-significant-digit scientific
+notation remain documented divergences. The
 ranked review of the phase 2 increment 1 divergences, including the implemented
 `--sort-by median` first extension, is in
 [Measurement](measurement.md#phase-2-increment-1-record-hyperfart-plot-divergence-ranking).

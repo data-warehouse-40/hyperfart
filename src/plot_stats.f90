@@ -14,6 +14,7 @@ module plot_stats_mod
   public :: summary_stats_t, welch_result_t, compute_summary, welch_t_test, &
             student_t_two_sided_p, regularized_incomplete_beta, &
             cohens_d_effect, beta_continued_fraction_max_iterations, &
+            is_time_metric, convert_time_value, &
             moving_average_width_min, moving_average_width_max, &
             default_moving_average_width, compute_moving_average, &
             percentiles_t, compute_percentiles, &
@@ -138,6 +139,28 @@ contains
     stats%ci_valid = valid
     stats%outliers = stats_count_outliers(values)
   end subroutine compute_summary
+
+  pure function is_time_metric(metric) result(is_time)
+    character(len=*), intent(in) :: metric
+    logical :: is_time
+
+    is_time = .false.
+    if (len(metric) >= 5) then
+       is_time = metric(1:5) == 'time_'
+    end if
+  end function is_time_metric
+
+  pure function convert_time_value(value, milliseconds) result(converted)
+    real(real64), intent(in) :: value
+    logical, intent(in) :: milliseconds
+    real(real64) :: converted
+
+    if (milliseconds) then
+       converted = value * 1000.0_real64
+    else
+       converted = value
+    end if
+  end function convert_time_value
 
   pure function default_moving_average_width(sample_count) result(width)
     integer, intent(in) :: sample_count
