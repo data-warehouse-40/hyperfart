@@ -6066,15 +6066,15 @@ host-baseline check fix and the refreshed accuracy run at clean commit
 `d466031e34ec0372cbe37cbbdc961d9b45ef88f7`, artifact sha256
 `f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`.
 
-`STATE.md` merged increments table records PR #47 through PR #58 through merge
-`66a0984fd100045203f7bc248562aef0c30ee0d8`. It still records `Decisions: None`
+`STATE.md` merged increments table records PR #47 through PR #61 through merge
+`bdd55c92098488de3c0a3b1b90d622f1743424dd`. It still records `Decisions: None`
 and `Open findings: None`. The pending ledger entries are the settled decisions
 and explicit compatibility exceptions recorded in this plan, the deferred
 finding F3 with its restore condition, the open findings F4, F5, F10, F15,
 F16, F17, F19, and F20, and the closed findings F1, F2, F6, F7, F8, F9, F11,
 F12, F13, F14, and F18 with their recorded evidence. `STATE.md` is not edited by this
 documentation update, and F10 tracks this gap; the merge and ledger state was
-re-checked by reading `STATE.md` read-only in increment 17.
+re-checked by reading `STATE.md` read-only in increment 20.
 
 Final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json` (sha256
 `3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`) records the
