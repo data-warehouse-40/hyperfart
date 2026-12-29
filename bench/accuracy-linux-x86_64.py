@@ -50,8 +50,8 @@ import time
 from pathlib import Path
 
 
-CANDIDATE_SHA256 = "66b3a36ab7f9c9b738ac7f7f056f96e05739d747f2709937239ce1ae53c6c1ba"
-CANDIDATE_SIZE_BYTES = 390192
+CANDIDATE_SHA256 = "ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d"
+CANDIDATE_SIZE_BYTES = 394320
 CANDIDATE_VERSION = "hyperfart 0.1.0"
 REFERENCE_SHA256 = "81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf"
 REFERENCE_SIZE_BYTES = 1390536
@@ -62,9 +62,7 @@ REFERENCE_TOOLCHAIN = (
     "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
 )
 SCOREBOARD_ARTIFACT = "bench/scoreboard-linux-x86_64.json"
-SCOREBOARD_SHA256 = "3b4269ba086244b362529ee979362ec323f0ff4032a7d17756fe184825a5c596"
-HOST_BASELINE_COMMIT = "4af7c782d02b3564cd2cfc5566b21ee0886e3b66"
-HOST_BASELINE_BASE_COMMIT = "e5c0ab0fd938ed29eae04ae0e5237370f3cfa6a0"
+SCOREBOARD_SHA256 = "3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800"
 GNU_TIME_PATH = "/usr/bin/time"
 METRICS_LIST = (
     "time_wall_clock,time_cpu,time_user,time_system,memory_peak_resident"
@@ -2682,22 +2680,28 @@ def collect_host_baseline_status(
         "observed_artifact_sha256": None,
         "artifact_sha256_matches": False,
         "no_new_baseline_artifact_needed": True,
-        "source_and_binary_unchanged_at": {
-            "commit": HOST_BASELINE_COMMIT,
-            "base_commit": HOST_BASELINE_BASE_COMMIT,
-            "condition": (
-                "Source, build files, tests, and bin/hyperfart (390,192 "
-                "bytes, sha256 "
-                f"{CANDIDATE_SHA256}) are unchanged from {HOST_BASELINE_BASE_COMMIT} "
-                f"through {HOST_BASELINE_COMMIT}; only docs and the two "
-                "scoreboard files were added."
-            ),
-            "candidate_sha256_matches_base": candidate["sha256"]
-            == CANDIDATE_SHA256,
-            "git_diff_command": None,
-            "git_diff_name_only": None,
-            "source_unchanged_from_base": None,
-        },
+        "repo_head_commit_at_run_time": None,
+        "repo_branch_at_run_time": None,
+        "repo_worktree_status_at_run_time": None,
+        "repo_worktree_clean_at_run_time": None,
+        "candidate_source_commit_note": (
+            "Candidate identity is established by expected size "
+            f"{CANDIDATE_SIZE_BYTES} bytes and sha256 {CANDIDATE_SHA256}; "
+            "repo_head_commit_at_run_time is the repository HEAD at run time "
+            "and is not the candidate source commit when the worktree is dirty. "
+            "The worktree status is recorded in repo_worktree_status_at_run_time."
+        ),
+        "condition": (
+            "Current-state check: the refreshed scoreboard artifact matches "
+            f"SCOREBOARD_SHA256, its recorded candidate provenance sha256 and "
+            f"size match the candidate constants ({CANDIDATE_SIZE_BYTES} bytes, "
+            f"{CANDIDATE_SHA256}), its provenance all_checks_passed is true, and "
+            "the recorded host fields, candidate provenance, and reference "
+            "provenance are present. Candidate identity is established by size "
+            "and sha256; repo_head_commit_at_run_time is not the candidate "
+            "source commit when the worktree is dirty."
+        ),
+        "checks": {},
         "recorded_artifact_fields": None,
         "satisfies_phase_2_host_baseline_refresh": False,
         "pointer": "docs/measurement.md#precision-and-host-imprint-scoreboard",
@@ -2730,6 +2734,9 @@ def collect_host_baseline_status(
                 },
                 "candidate_provenance": provenance.get("candidate", {}).get(
                     "provenance"
+                ),
+                "candidate_metadata": provenance.get("candidate", {}).get(
+                    "metadata"
                 ),
                 "reference_provenance": provenance.get("reference", {}).get(
                     "provenance"
@@ -2768,53 +2775,118 @@ def collect_host_baseline_status(
 
     git_available = (repo_root / ".git").exists()
     if git_available:
-        command = [
-            "git",
-            "-C",
-            str(repo_root),
-            "diff",
-            "--name-only",
-            f"{HOST_BASELINE_BASE_COMMIT}..HEAD",
-            "--",
-            "src",
-            "test",
-            "Makefile",
-            ".github",
-        ]
-        result = run_command(command, timeout=15.0)
+        result = run_command(
+            ["git", "-C", str(repo_root), "rev-parse", "HEAD"],
+            timeout=15.0,
+        )
         if result.get("exit_code") == 0:
-            diff_text = result.get("stdout", "").strip()
-            status["source_and_binary_unchanged_at"][
-                "git_diff_command"
-            ] = shlex.join(command)
-            status["source_and_binary_unchanged_at"][
-                "git_diff_name_only"
-            ] = diff_text
-            status["source_and_binary_unchanged_at"][
-                "source_unchanged_from_base"
-            ] = diff_text == ""
-            if diff_text != "":
-                record_failure(
-                    failures,
-                    "host_baseline_status.git_diff",
-                    None,
-                    None,
-                    None,
-                    f"source/build tree differs from base: {diff_text}",
-                )
+            status["repo_head_commit_at_run_time"] = result.get(
+                "stdout", ""
+            ).strip()
+        branch_result = run_command(
+            ["git", "-C", str(repo_root), "rev-parse", "--abbrev-ref", "HEAD"],
+            timeout=15.0,
+        )
+        if branch_result.get("exit_code") == 0:
+            status["repo_branch_at_run_time"] = branch_result.get(
+                "stdout", ""
+            ).strip()
+        status_result = run_command(
+            ["git", "-C", str(repo_root), "status", "--porcelain"],
+            timeout=15.0,
+        )
+        if status_result.get("exit_code") == 0:
+            porcelain = status_result.get("stdout", "")
+            status["repo_worktree_status_at_run_time"] = porcelain
+            status["repo_worktree_clean_at_run_time"] = porcelain.strip() == ""
     fields = status.get("recorded_artifact_fields") or {}
+    candidate_provenance = fields.get("candidate_provenance") or {}
+    candidate_metadata = fields.get("candidate_metadata") or {}
+    checks = {
+        "host_fields_present": bool(
+            fields.get("kernel_release")
+            and fields.get("loadavg_before_run")
+            and fields.get("loadavg_after_run")
+            and fields.get("toolchain_first_lines")
+        ),
+        "candidate_provenance_present": bool(candidate_provenance),
+        "reference_provenance_present": bool(fields.get("reference_provenance")),
+        "candidate_sha256_matches": bool(
+            candidate_provenance.get("expected_sha256") == CANDIDATE_SHA256
+            and candidate_metadata.get("sha256") == CANDIDATE_SHA256
+            and candidate_provenance.get("sha256_matches_expected") is True
+        ),
+        "candidate_size_matches": bool(
+            candidate_provenance.get("expected_size_bytes") == CANDIDATE_SIZE_BYTES
+            and candidate_metadata.get("size_bytes") == CANDIDATE_SIZE_BYTES
+            and candidate_provenance.get("size_matches_expected") is True
+        ),
+        "scoreboard_provenance_all_checks_passed": bool(
+            fields.get("all_checks_passed") is True
+        ),
+    }
+    status["checks"] = checks
+    if not checks["host_fields_present"]:
+        record_failure(
+            failures,
+            "host_baseline_status.fields",
+            None,
+            None,
+            None,
+            "scoreboard artifact is missing required host fields",
+        )
+    if not checks["candidate_provenance_present"]:
+        record_failure(
+            failures,
+            "host_baseline_status.candidate_provenance",
+            None,
+            None,
+            None,
+            "scoreboard artifact is missing candidate provenance",
+        )
+    if not checks["reference_provenance_present"]:
+        record_failure(
+            failures,
+            "host_baseline_status.reference_provenance",
+            None,
+            None,
+            None,
+            "scoreboard artifact is missing reference provenance",
+        )
+    if not checks["candidate_sha256_matches"]:
+        record_failure(
+            failures,
+            "host_baseline_status.candidate_sha256",
+            None,
+            None,
+            None,
+            "scoreboard candidate sha256 "
+            f"{candidate_provenance.get('expected_sha256')} / "
+            f"{candidate_metadata.get('sha256')} does not match {CANDIDATE_SHA256}",
+        )
+    if not checks["candidate_size_matches"]:
+        record_failure(
+            failures,
+            "host_baseline_status.candidate_size",
+            None,
+            None,
+            None,
+            "scoreboard candidate size "
+            f"{candidate_provenance.get('expected_size_bytes')} / "
+            f"{candidate_metadata.get('size_bytes')} does not match "
+            f"{CANDIDATE_SIZE_BYTES}",
+        )
+    if not checks["scoreboard_provenance_all_checks_passed"]:
+        record_failure(
+            failures,
+            "host_baseline_status.provenance",
+            None,
+            None,
+            None,
+            "scoreboard provenance all_checks_passed is not true",
+        )
     status["satisfies_phase_2_host_baseline_refresh"] = bool(
-        status["artifact_sha256_matches"]
-        and status["source_and_binary_unchanged_at"][
-            "candidate_sha256_matches_base"
-        ]
-        and fields.get("kernel_release")
-        and fields.get("loadavg_before_run")
-        and fields.get("loadavg_after_run")
-        and fields.get("toolchain_first_lines")
-        and fields.get("candidate_provenance")
-        and fields.get("reference_provenance")
-        and fields.get("all_checks_passed") is True
+        status["artifact_sha256_matches"] and all(checks.values())
     )
     if not status["satisfies_phase_2_host_baseline_refresh"]:
         record_failure(

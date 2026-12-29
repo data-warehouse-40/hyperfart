@@ -6017,33 +6017,38 @@ and the macOS CI job's zero-step cancellations and timing failures observed on
 PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
 matrix and run the differential probes. F4 (permission-denied hardware-counter
 collection), F5 (Windows `cmd.exe` handling and progress spinner/console
-behavior), F7 (progress display-width exception), F10 (`STATE.md`
-Decisions and Open-findings ledger reconciliation), and F13 (`debug_report`
-parent-instruction gap and falsified report-path hypothesis) are open. F1, F2,
-F6, F8, F9, F11, and F12 are closed with recorded evidence; F12 closed with the
-increment 3b decimal formatting redesign and refreshed scoreboard artifact
-(sha256 `416f03d9c5f7b59491ce13eb7008d176a98d73d4630999db5dea256b4fac0edf`).
+behavior), F7 (progress display-width exception), and F10 (`STATE.md`
+Decisions and Open-findings ledger reconciliation) are open. F1, F2, F6, F8,
+F9, F11, F12, F13, and F14 are closed with recorded evidence; F12 closed with
+the increment 3b decimal formatting redesign and remains supported by the
+refreshed increment 7 scoreboard artifact (sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`), where
+`export_json` candidate parent instructions are 678,110.3 versus reference
+763,000.6 and wall 0.000687572 s versus 0.000742917 s, and `export_csv`
+candidate instructions are 540,511.8 versus reference 725,585.9 and wall
+0.000692273 s versus 0.000738251 s.
 
-F13 is open with the recorded diagnosis artifact
+F13 is closed with the increment 7 evidence. The increment 6 diagnosis artifact
 `bench/performance-profile-debug-report-linux-x86_64.json` (46,023 bytes,
-sha256 `6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`).
-The report-path hypothesis is falsified on both clauses: the full report
-output path is 214,052 callgrind Ir (16.29%) and 193,462.25 native instructions
-(15.59%), the native candidate excess is 247,662.83 instructions (24.94%), and
-the candidate `--style none` control mean 1,047,362.83 is above the reference
-full-report mean 993,162.25 and the scoreboard reference mean 992,937.0. The
-dominant measured work is loader startup, per-iteration environment setting,
-mock-command float parsing, statistics and outliers, and command assembly
-outside `src/report.f90`; closing the gap requires a charter over those source
-files or a recorded architect decision.
+sha256 `6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`)
+falsified the report-path hypothesis on both clauses. Increment 7 gated the
+debug-mode `HYPERFINE_ITERATION` environment updates in `src/main.f90`; the
+refreshed scoreboard records `debug_report` candidate parent instructions
+964,370.8 ± 13.1 versus reference 992,921.4 ± 336.0 (candidate below reference
+by 28,550.6, -2.87%) with unchanged output bytes, differential statuses, and
+leak audit. F14 (stale accuracy-script constants and impossible commit-interval
+host-baseline assertion) is closed by the bounded `bench/accuracy-linux-x86_64.py`
+host-baseline check fix and the refreshed accuracy run at clean commit
+`d466031e34ec0372cbe37cbbdc961d9b45ef88f7`, artifact sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`.
 
 `STATE.md` merged increments table records PR #37 through PR #42 through merge
 `bd1a9a5e412e782607fce55dc9eb96e994c437c2` and ledger commit
 `9fb4e8996e65bf5271514e9968ad5af9fd65a90d`. It still records `Decisions: None`
 and `Open findings: None`. The pending ledger entries are the settled decisions
 and explicit compatibility exceptions recorded in this plan, the deferred
-finding F3 with its restore condition, the open findings F4, F5, F7, F10, and
-F13, and the closed findings F1, F2, F6, F8, F9, F11, and F12 with their
+finding F3 with its restore condition, the open findings F4, F5, F7, and F10,
+and the closed findings F1, F2, F6, F8, F9, F11, F12, F13, and F14 with their
 recorded evidence. `STATE.md` is not edited by this documentation
 update, and F10 tracks this gap.
 
@@ -6638,6 +6643,192 @@ Ranked follow-up bottlenecks (proposals, not implemented in this increment):
    14.34% on `report1` and 18.58% on `report2`; this increment records 14.39%
    and 18.71%. The residual overlaps F13 and does not account for the
    `debug_report` excess; no bounded `src/report.f90` change is proposed.
+6. **Open findings unchanged.** F4 (permission-denied hardware counters), F5
+   (Windows `cmd.exe` handling), F7 (progress display-width exception), and
+   F10 (`STATE.md` reconciliation) remain open with their recorded owners,
+   reproducers, triggers, and closure criteria. F3 remains deferred with its
+   restore condition.
+
+## Increment record: increment 7 debug-report iteration-environment skip
+
+This increment runs on branch `increment-7-debug-report-skip-iteration` from
+`main` at `f13739202ea78f8cbc43e2c61ec0a763403057d7`. The changed files are
+`src/main.f90`, `test/test_iteration.py`,
+`bench/scoreboard-linux-x86_64.py`, refreshed
+`bench/scoreboard-linux-x86_64.json`, `bench/accuracy-linux-x86_64.py`,
+refreshed `bench/accuracy-linux-x86_64.json`, `docs/measurement.md`,
+`docs/FINDINGS.md`, and `docs/hyperfine-parity-plan.md`. `STATE.md`,
+`bench/differential-linux-x86_64.json` (sha256
+`8ce1eab45bfd20a2a2e5c982f6e724cc6694afb1dd11bee7dc3acf926a8c836c`),
+`test/differential_hyperfine.py` (sha256
+`992eabaf67adb34502eabbf02592032191b53ae8768b7236b26cd68b9c49aaa6`), the
+reference pin, `Makefile`, `.github/`, and all frozen historical artifacts are
+unchanged. The F13 diagnosis artifact remains 46,023 bytes, sha256
+`6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`.
+
+The hypothesis was that debug mode never spawns a child and never reads
+`HYPERFINE_ITERATION` after setting it, so gating the per-iteration
+`set_iteration` calls on `.not. cmd_opts%debug_mode` removes the F13
+`set_iteration` cost (285,855 Ir, 21.76%, 50 `set_process_environment`
+calls) and brings `debug_report` parent instructions at or below the reference
+mean with unchanged output bytes and non-debug behavior. Reference evidence is
+`/tmp/hf-ref-impl/src/benchmark/executor.rs:352`, where
+`MockExecutor::run_command_and_measure` ignores `_iteration:
+BenchmarkIteration` and does not touch the process environment. Source evidence
+is that every debug path in `src/main.f90` calls `run_mock_command` and skips
+all `prepare_child` and `run_prepared_command` calls; no debug path reads
+`HYPERFINE_ITERATION`. `src/main.f90` gates `set_iteration` in
+`run_warmup_phase`, `measure_initial_run`, and `collect_run_samples`, and gates
+the top-level `get_process_environment` save and `restore_iteration` on
+`.not. cmd_opts%debug_mode` with initialized dummy outputs. Non-debug iteration
+values, warmup prefixes, save and restore behavior, lifecycle behavior, and
+`src/posix.f90` are unchanged. `test/test_iteration.py` adds exact byte
+assertions for the debug-report workload (463 bytes, sha256
+`19dbea86f4eb4d18969ae34eb4cd782f682063b3304abb31265c8d5a9d7f1816`), the
+invalid debug command error, and a debug lifecycle case with parent
+`HYPERFINE_ITERATION=parent-sentinel` (462 bytes, sha256
+`13f24afce452d147885a96b90c3653e6e027ad59c92b1065afc0ecd7fa5c472d`, exit 0).
+The falsifier is a refreshed scoreboard `debug_report` candidate mean above
+reference, callgrind without the `set_iteration` removal, or changed output
+bytes, differential statuses, or leak audit; all checks passed.
+
+Production baseline `make clean && make build` took 3.49 s with 0 warning or
+error lines and produced `bin/hyperfart` 394,320 bytes, sha256
+`b3fea464ee77f806f8a7325a7a8891cd126c714369167872253f9307d551a72a`. Candidate
+production build took 3.52 s with 0 warning or error lines and produced 394,320
+bytes, sha256
+`ce7b966c2cbcfe72cef2014c311ca013ae9dd042369b05a3edde5f133543651d`.
+Recorded no-strip debug flags were
+`FFLAGS='-std=f2023 -Wall -Wextra -I src -g -Os'`, `CFLAGS='-g -Os'`, and
+`PRODUCTION_LDFLAGS=`; baseline debug build took 3.97 s at
+`/tmp/hf-inc7-baseline-debug/bin/hyperfart`, 694,792 bytes, sha256
+`beb3a077bad2b0e39d52337d37371bb37e6fa6f101440642ab8a9219fda4efd9`;
+candidate debug build took 4.07 s at
+`/tmp/hf-inc7-candidate-debug/bin/hyperfart`, 695,184 bytes, sha256
+`23ca725ca69540d320fc2b97aab456fa26e3ba8806374d54f7f1276ddcd1e967`. Host was
+Solus 4.9 with `Linux 7.3.8-378.current x86_64`, AMD Ryzen 9 9950X3D, 32
+logical CPUs, glibc 2.44, gfortran/gcc 15.2.1, Python 3.14.11, valgrind 3.28.1,
+and perf 7.3.11; callgrind and perf removed `LC_ALL`, set `LC_NUMERIC=C`, kept
+other variables inherited, ran from the repository root, and sent stdout to
+`/dev/null`.
+
+Callgrind three repeats per workload produced identical totals (sample SD 0):
+baseline `debug_report` 1,315,758 Ir to candidate 1,021,565 Ir (-294,193,
+-22.36%), and baseline `--style none` 1,102,074 Ir to candidate 807,554 Ir
+(-294,520, -26.73%). `set_iteration` fell from 288,227 Ir over 50 calls to 0,
+and `set_process_environment` fell from 277,260 Ir over 50 calls to 0. On
+candidate `debug_report`, `_dl_start` is 328,170 Ir (32.12%), `MAIN__` 664,003
+(65.00%), `collect_run_samples` 255,664 (25.03%), `run_mock_command` 229,423
+(22.45%), `parse_mock_sleep` 225,873 (22.11%), `parse_float_value` 202,773
+(19.85%), `render_report` 190,586 (18.66%), `assemble_command_result` 105,986
+(10.37%), `median` 84,238 (8.25%), `count_outliers` 44,450 (4.35%), and
+`render_report_table` 73,744 (7.22%).
+
+Native perf used 12 alternating pairs for baseline versus candidate and 12 fresh
+alternating pairs for candidate versus reference per workload. Candidate
+`debug_report` parent instructions changed from 1,241,502.75 ± 1.48 to
+964,047.42 ± 8.75 (-277,455.33, -22.35%), below fresh reference 993,182.33
+± 332.98 by 29,134.92 (-2.93%) and below the refreshed scoreboard reference
+mean 992,921.4. Candidate `--style none` instructions changed from
+1,048,040.50 ± 0.90 to 770,294.67 ± 1.37 (-277,745.83, -26.50%), still above
+reference control 560,054.75. Candidate full-vs-none delta is 193,752.75
+(20.10%) versus reference 433,127.58 (43.61%). Task-clock sample dispersion is
+large on the shared host; instruction rows are stable and task-clock is not the
+closure signal.
+
+Output parity between baseline `b3fea464...` and candidate `ce7b966c...`
+matched exit status, stdout, and stderr for `debug_report`, `report1`,
+`report2`, `--version`, `--help`, debug `--metrics all`, invalid debug commands,
+and debug lifecycle fixtures with parent `HYPERFINE_ITERATION` and `--metrics
+all`. Deterministic exports were byte-identical for CSV 346 bytes, Markdown
+111, AsciiDoc 111, and org-mode 111; JSON was equal after normalizing only
+top-level `start_time`. `make clean && make build && make test` exited 0 in
+67.75 s with 0 warning or error lines, `passed: leak audit (11 cases)` with no
+skip line, PTY marker, and 318-probe differential marker. Two full differential
+runs used the recorded reference provenance flags into temporary reports,
+exited 0 in 66.83 s and 66.71 s, recorded 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic), and had 0 per-probe differences against
+`bench/differential-linux-x86_64.json` on `status`, `effect`,
+`effect_numeric_formats`, and `repeat_consistent`; the temporary reports were
+removed and the committed report and probe-definition hashes stayed unchanged.
+
+`bench/scoreboard-linux-x86_64.py` updated `CANDIDATE_SHA256` and
+`CANDIDATE_SIZE_BYTES` only. The refresh exited 0 in 97.28 s (bound 900 s) with
+`failures: []`, `aborted: false`, `temporary_directory_removed: true`, all
+provenance checks true, ten workloads, and artifact 2,408,060 bytes, sha256
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`. The
+`debug_report` row records candidate parent instructions 964,370.8 ± 13.1
+versus reference 992,921.4 ± 336.0 (candidate below reference by 28,550.6,
+-2.87%), wall 0.000448802 s versus 0.000538335 s, parent task-clock 0.000493053
+s versus 0.000592758 s, and GNU-time RSS 3,264,102.4 B versus 3,326,771.2 B.
+`export_json` candidate instructions 678,110.3 versus reference 763,000.6 and
+wall 0.000687572 s versus 0.000742917 s, and `export_csv` candidate 540,511.8
+versus 725,585.9 instructions and 0.000692273 s versus 0.000738251 s wall, remain
+at or below reference; F12's closure evidence stands with the refreshed
+scoreboard pointer. The ten-workload rows and variance are in
+[measurement.md](measurement.md#debug-report-iteration-environment-skip-and-artifact-refresh).
+
+F14 records the stale accuracy-script constants and impossible commit-interval
+host-baseline assertion. The pre-fix script on `main` at `f137392` recorded
+`host_baseline_status.sha256`, `host_baseline_status.git_diff`, and
+`host_baseline_status.satisfied` failures. `bench/accuracy-linux-x86_64.py`
+now sets `SCOREBOARD_SHA256` to the refreshed scoreboard hash and candidate
+constants to the new binary, removes `HOST_BASELINE_COMMIT`,
+`HOST_BASELINE_BASE_COMMIT`, the commit-interval `git diff` check, and
+`source_unchanged_from_base`, and checks the on-disk scoreboard hash, candidate
+provenance and metadata sha256/size, `all_checks_passed`, and presence of host
+fields, candidate provenance, and reference provenance; it records
+`repo_head_commit_at_run_time`, `repo_branch_at_run_time`,
+`repo_worktree_status_at_run_time`, `repo_worktree_clean_at_run_time`, and
+`candidate_source_commit_note`, and preserves failure recording. The initial
+run recorded HEAD `f137392` before source/test commit; the corrected run used
+clean commit `d466031e34ec0372cbe37cbbdc961d9b45ef88f7` containing the
+candidate source and script label, with `bin/hyperfart` rebuilt to 394,320
+bytes sha256 `ce7b966c...`. `python3 bench/accuracy-linux-x86_64.py --output
+bench/accuracy-linux-x86_64.json` exited 0 in 45.23 s (bound 600 s) with
+`failures: []`, `aborted: false`, `temporary_directory_removed: true`,
+provenance all true, six host-baseline checks true,
+`satisfies_phase_2_host_baseline_refresh: true`,
+`repo_head_commit_at_run_time` `d466031e34ec0372cbe37cbbdc961d9b45ef88f7`,
+`repo_branch_at_run_time` `increment-7-debug-report-skip-iteration`, empty
+`repo_worktree_status_at_run_time`, `repo_worktree_clean_at_run_time: true`,
+`phase3_input.source_artifact_sha256`
+`3bdaf18d083e1c44584b8888d2821e54fb2b05a4e2bc06d84d12a67304519800`, and artifact
+760,214 bytes sha256
+`f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`. F14 is
+closed; the accuracy suite remains manual and asserts no accuracy threshold.
+
+Final local gates after documentation edits and `git diff --check` are recorded
+in the implementer report; `verify_documentation.py` and
+`test_probe_definitions.py` must exit 0. Expected CI time change is near 0 s:
+no Makefile, CI job, or workflow file changed, and the new regression test adds
+three no-child debug-mode invocations measured under 0.01 s.
+
+Ranked follow-up bottlenecks (proposals, not implemented in this increment):
+
+1. **Mock-command float parsing.** After the iteration-environment removal,
+   `parse_float_value` is the largest single non-loader, non-report function in
+   callgrind `debug_report` at 202,773 Ir (19.85%) over 50 calls
+   (`run_mock_command` 229,423, 22.45%; `parse_mock_sleep` 225,873, 22.11%).
+   A charter would need a decimal-to-binary64 parser with parity for accepted
+   syntax, rounding, and error diagnostics, plus exact output-byte tests; it is
+   parity-sensitive and not bounded to a quick change.
+2. **Statistics and outliers.** `median` is 84,238 Ir (8.25%) over 11 calls and
+   `count_outliers` is 44,450 Ir (4.35%) over 5 calls in `debug_report`;
+   changes need parity checks on sorting, median selection, MAD, and outlier
+   counting across all workloads.
+3. **Command assembly.** `assemble_command_result` is 105,986 Ir (10.37%) in
+   `debug_report` and appears on every workload; a bounded task could inspect
+   allocation and copy paths with the same parity and scoreboard discipline.
+4. **Report formatting residual.** `render_report` is 190,586 Ir (18.66%) of
+   `debug_report` after the change, and F2 records `render_report` 14.34% on
+   `report1` and 18.58% on `report2`; this is below the closed F13 gap and
+   overlaps existing report-layout parity constraints.
+5. **Export syscall counts and startup.** The deterministic candidate-above-
+   reference parent syscall counts on export workloads and the loader-dominated
+   `--version`/`--help` paths remain recorded limits from prior increments; no
+   wall cost was measured for the syscall count difference and source-level
+   startup work is below 12% on `--version` and below 20% on `--help`.
 6. **Open findings unchanged.** F4 (permission-denied hardware counters), F5
    (Windows `cmd.exe` handling), F7 (progress display-width exception), and
    F10 (`STATE.md` reconciliation) remain open with their recorded owners,

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Integration checks for HYPERFINE_ITERATION and lifecycle environments."""
 
+import base64
 import json
 import os
 from pathlib import Path
@@ -177,6 +178,57 @@ def run_offset_cases():
         print("ok: randomized offset presence, range, variation, override, and calibration")
 
 
+def run_debug_mode_byte_cases():
+    debug_report = base64.b64decode(
+        "G1sxbUJlbmNobWFyayAxG1swbTogG1sxOzM3bXNsZWVwIDAuMDAxG1swbSAbWzJtKDUwIHJ1bnMp"
+        "G1swbQogICAgICAgICAgICAgICAgG1szMm1tZWFuG1swbSAgICAgwrEgICAgICAgG1szMm3Pgxtb"
+        "MG0gICAgICAgICAgG1szNm1taW4bWzBtICAgICDigKYgICAgIBtbMzVtbWF4G1swbQogIBtbMW1X"
+        "YWxsIFRpbWUgICAgICAbWzMybTEuMCBtcxtbMG0bWzFtICDCsSAgICAgG1szMm0wLjAgbXMbWzBt"
+        "G1sxbSAgICAgICAbWzM2bTEuMCBtcxtbMG0bWzFtICDigKYgICAgIBtbMzVtMS4wIG1zG1swbRtb"
+        "MW0bWzBtCiAgTWVtb3J5ICAgICAgICAgG1szMm0wLjAgQhtbMG0gICDCsSAgICAgG1szMm0wLjAg"
+        "QhtbMG0gICAgICAgIBtbMzZtMC4wIEIbWzBtICAg4oCmICAgICAbWzM1bTAuMCBCG1swbQpPdXRs"
+        "aWVyczogV2FsbCBUaW1lIDAsIE1lbW9yeSAwCjk1JSBDSSBbbXNdOiAxLjAwMDAwMCAuLiAxLjAw"
+        "MDAwMAogCg==")
+    lifecycle_report = base64.b64decode(
+        "G1sxbUJlbmNobWFyayAxG1swbTogG1sxOzM3bXNsZWVwIDAuMDAxG1swbSAbWzJtKDIgcnVucykb"
+        "WzBtCiAgICAgICAgICAgICAgICAbWzMybW1lYW4bWzBtICAgICDCsSAgICAgICAbWzMybc+DG1sw"
+        "bSAgICAgICAgICAbWzM2bW1pbhtbMG0gICAgIOKApiAgICAgG1szNW1tYXgbWzBtCiAgG1sxbVdh"
+        "bGwgVGltZSAgICAgIBtbMzJtMS4wIG1zG1swbRtbMW0gIMKxICAgICAbWzMybTAuMCBtcxtbMG0b"
+        "WzFtICAgICAgIBtbMzZtMS4wIG1zG1swbRtbMW0gIOKApiAgICAgG1szNW0xLjAgbXMbWzBtG1sx"
+        "bRtbMG0KICBNZW1vcnkgICAgICAgICAbWzMybTAuMCBCG1swbSAgIMKxICAgICAbWzMybTAuMCBC"
+        "G1swbSAgICAgICAgG1szNm0wLjAgQhtbMG0gICDigKYgICAgIBtbMzVtMC4wIEIbWzBtCk91dGxp"
+        "ZXJzOiBXYWxsIFRpbWUgMCwgTWVtb3J5IDAKOTUlIENJIFttc106IDEuMDAwMDAwIC4uIDEuMDAw"
+        "MDAwCiAK")
+    env = os.environ.copy()
+    env.pop("LC_ALL", None)
+    env["LC_NUMERIC"] = "C"
+    env.pop("HYPERFINE_ITERATION", None)
+    result = subprocess.run(
+        [binary, "--debug-mode", "--warmup", "0", "--runs", "50", "--style", "full",
+         "sleep 0.001"], env=env, text=True, capture_output=True, timeout=30)
+    assert result.returncode == 0, (result.returncode, result.stderr)
+    assert result.stdout.encode("utf-8") == debug_report, "debug_report report bytes differ"
+    assert result.stderr == "", result.stderr
+    result = subprocess.run(
+        [binary, "--debug-mode", "-r", "1", "badcmd"], env=env,
+        text=True, capture_output=True, timeout=30)
+    assert result.returncode == 1, result.returncode
+    assert result.stdout == "", result.stdout
+    assert result.stderr == (
+        "Error: Invalid --debug-mode command 'badcmd': expected 'sleep <seconds>'\n"
+    ), result.stderr
+    env["HYPERFINE_ITERATION"] = "parent-sentinel"
+    result = subprocess.run(
+        [binary, "--debug-mode", "--warmup", "0", "--runs", "2", "--style", "full",
+         "--setup", "sleep 0.001", "--prepare", "sleep 0.001",
+         "--conclude", "sleep 0.001", "--cleanup", "sleep 0.001",
+         "sleep 0.001"], env=env, text=True, capture_output=True, timeout=30)
+    assert result.returncode == 0, (result.returncode, result.stderr)
+    assert result.stdout.encode("utf-8") == lifecycle_report, "debug lifecycle report bytes differ"
+    assert result.stderr == "", result.stderr
+    print("ok: debug-mode iteration skip preserves exact report, error, and lifecycle bytes")
+
+
 def run_decimal_boundary_case():
     with tempfile.TemporaryDirectory(prefix="hyperfart-boundary-") as temp:
         root = Path(temp)
@@ -204,6 +256,7 @@ def run_decimal_boundary_case():
 
 run_offset_cases()
 run_decimal_boundary_case()
+run_debug_mode_byte_cases()
 
 for mode in ("direct", "shell"):
     run_case(mode, None, None)
