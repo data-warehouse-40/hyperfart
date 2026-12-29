@@ -39,9 +39,9 @@ built with `make clean && make build` and flags `-std=f2023 -Wall -Wextra -I src
 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5` built with
 `cargo +1.99.1 build --release --locked`. `bin/hyperfart` is 992,120 bytes
 smaller (28.65% of the reference binary size, -71.35%). The whole shipped
-binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (212,760 bytes, sha256
-`e4dd7c80123c37cd05bf581618849571842af0dc8e2dd0f1e819de326bb89fed`), is
-611,176 bytes, 43.95% of the reference binary size; this second comparison sums
+binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (216,856 bytes, sha256
+`efd0de4221a8b6a3c5f0b97e51ea4a5398c575e562bdbd38a22f442a14abe99b`), is
+615,272 bytes, 44.25% of the reference binary size; this second comparison sums
 two candidate binaries against the reference binary alone.
 
 The scoreboard artifact `bench/scoreboard-linux-x86_64.json` (2,405,268 bytes,
@@ -248,6 +248,7 @@ runtime tools:
 ./bin/hyperfart-plot --progression results.json
 ./bin/hyperfart-plot --progression --moving-average-width 5 results.json
 ./bin/hyperfart-plot --whisker results.json
+./bin/hyperfart-plot --whisker --sort-by median results.json
 ./bin/hyperfart-plot --comparison results-a.json results-b.json
 ./bin/hyperfart-plot --parametrized results-a.json results-b.json
 ./bin/hyperfart-plot --svg histogram.svg results.json
@@ -264,7 +265,8 @@ type-7 percentile fields `P_05`, `P_25`, `P_75`, `P_95`, and `IQR` with
 `--percentiles`. It prints deterministic ASCII histograms with `--histogram`,
 deterministic ASCII
 progression charts with `--progression`, deterministic ASCII box-and-whisker
-charts with `--whisker`, a deterministic ASCII comparison of each command's
+charts with `--whisker` (optionally median-ordered across panels with
+`--sort-by median`), a deterministic ASCII comparison of each command's
 selected metric mean across input files with `--comparison`, and a
 deterministic ASCII parametrized errorbar chart with `--parametrized`. It writes
 a self-contained, deterministic SVG or HTML histogram, progression, or whisker

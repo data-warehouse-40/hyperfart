@@ -7,8 +7,8 @@ program hyperfart_plot
                             moving_average_width_min, moving_average_width_max, &
                             default_moving_average_width, compute_moving_average, &
                             percentiles_t, compute_percentiles, &
-                            whisker_t, compute_whisker, comparison_data_t, &
-                            parametrized_data_t
+                            whisker_t, compute_whisker, stable_median_order, &
+                            comparison_data_t, parametrized_data_t
   use plot_render_mod, only: histogram_t, command_histogram_t, &
                              compute_histogram, render_terminal_histogram, &
                              render_svg_histogram, progression_t, &
@@ -53,6 +53,7 @@ program hyperfart_plot
   logical :: histogram_requested, bins_set, svg_set, html_set
   logical :: progression_requested, moving_average_width_set, no_moving_average
   logical :: whisker_requested, comparison_requested, parametrized_requested
+  logical :: sort_by_median
   logical :: percentiles_requested
   logical :: chart_output_set
   integer :: svg_selector_count
@@ -75,6 +76,7 @@ program hyperfart_plot
   bins_count = 10
   progression_requested = .false.
   whisker_requested = .false.
+  sort_by_median = .false.
   comparison_requested = .false.
   parametrized_requested = .false.
   percentiles_requested = .false.
@@ -134,6 +136,26 @@ program hyperfart_plot
            call fail_cli("option '--whisker' specified more than once")
         end if
         whisker_requested = .true.
+     else if (arg == '--sort-by') then
+        if (sort_by_median) then
+           call fail_cli("option '--sort-by' specified more than once")
+        end if
+        if (i == argc) call fail_cli("option '--sort-by' requires a value")
+        i = i + 1
+        call get_argument(i, arg, arg_ok)
+        if (.not. arg_ok) call fail_cli('could not read command-line argument')
+        call parse_sort_by_value(arg)
+        sort_by_median = .true.
+     else if (len(arg) >= 10 .and. arg(1:10) == '--sort-by=') then
+        if (sort_by_median) then
+           call fail_cli("option '--sort-by' specified more than once")
+        end if
+        if (len(arg) > 10) then
+           call parse_sort_by_value(arg(11:))
+        else
+           call parse_sort_by_value('')
+        end if
+        sort_by_median = .true.
      else if (arg == '--comparison') then
         if (comparison_requested) then
            call fail_cli("option '--comparison' specified more than once")
@@ -318,6 +340,9 @@ program hyperfart_plot
      call fail_cli("option '" // chart_option // &
           "' requires exactly one input file")
   end if
+  if (sort_by_median .and. .not. whisker_requested) then
+     call fail_cli("option '--sort-by' requires '--whisker'")
+  end if
 
   allocate(analyses(nfiles))
   do file_index = 1, nfiles
@@ -423,6 +448,17 @@ program hyperfart_plot
   flush(output_unit)
 
 contains
+
+  subroutine parse_sort_by_value(token)
+    character(len=*), intent(in) :: token
+
+    if (len(token) == 0) then
+       call fail_cli("option '--sort-by' requires a non-empty value")
+    end if
+    if (token /= 'median') then
+       call fail_cli("option '--sort-by' requires the value 'median'")
+    end if
+  end subroutine parse_sort_by_value
 
   subroutine parse_bins_value(token, value)
     character(len=*), intent(in) :: token
@@ -618,14 +654,33 @@ contains
     character(len=*), intent(in) :: path
     logical, intent(in) :: html_mode
     type(command_whisker_t), allocatable :: items(:)
+    type(whisker_t) :: whisk
+    real(real64), allocatable :: medians(:)
+    integer, allocatable :: order(:)
     character(len=:), allocatable :: svg
     integer :: idx
 
     allocate(items(size(analysis%doc%results)))
-    do idx = 1, size(analysis%doc%results)
-       items(idx)%command = analysis%doc%results(idx)%command
-       call compute_whisker(analysis%doc%results(idx)%values, items(idx)%whisk)
-    end do
+    if (sort_by_median) then
+       allocate(medians(size(analysis%doc%results)))
+       do idx = 1, size(analysis%doc%results)
+          call compute_whisker(analysis%doc%results(idx)%values, whisk)
+          medians(idx) = whisk%median
+       end do
+       call stable_median_order(medians, order)
+       do idx = 1, size(order)
+          items(idx)%command = &
+               analysis%doc%results(order(idx))%command
+          call compute_whisker( &
+               analysis%doc%results(order(idx))%values, items(idx)%whisk)
+       end do
+    else
+       do idx = 1, size(analysis%doc%results)
+          items(idx)%command = analysis%doc%results(idx)%command
+          call compute_whisker(analysis%doc%results(idx)%values, &
+                               items(idx)%whisk)
+       end do
+    end if
     svg = render_svg_whisker(analysis%doc%metric, items)
     call write_chart_output(path, svg, &
          'hyperfart-plot whisker: ' // analysis%doc%metric, html_mode)
@@ -749,6 +804,8 @@ contains
     type(progression_t) :: prog
     type(percentiles_t) :: percentiles
     type(whisker_t) :: whisk
+    real(real64), allocatable :: medians(:)
+    integer, allocatable :: order(:)
     integer :: idx
     character(len=:), allocatable :: provider
 
@@ -807,11 +864,25 @@ contains
           call fill_progression(analysis%doc%results(idx)%values, prog)
           write(output_unit, '(A)') render_terminal_progression(idx, prog)
        end if
-       if (whisker_requested) then
+       if (whisker_requested .and. .not. sort_by_median) then
           call compute_whisker(analysis%doc%results(idx)%values, whisk)
           write(output_unit, '(A)') render_terminal_whisker(idx, whisk)
        end if
     end do
+    if (whisker_requested .and. sort_by_median) then
+       allocate(medians(size(analysis%doc%results)))
+       do idx = 1, size(analysis%doc%results)
+          call compute_whisker(analysis%doc%results(idx)%values, whisk)
+          medians(idx) = whisk%median
+       end do
+       call stable_median_order(medians, order)
+       do idx = 1, size(order)
+          call compute_whisker(analysis%doc%results(order(idx))%values, &
+                               whisk)
+          write(output_unit, '(A)') &
+               render_terminal_whisker(order(idx), whisk)
+       end do
+    end if
   end subroutine write_file_analysis
 
   subroutine write_real_line(label, value)
@@ -886,8 +957,9 @@ contains
     write(output_unit, '(A)') &
          'Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] ' // &
          '[--progression] [--moving-average-width N] [--no-moving-average] ' // &
-         '[--whisker] [--comparison] [--parametrized] [--percentiles] ' // &
-         '[--svg FILE] [--html FILE] [--help] [--version] FILE...'
+         '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
+         '[--percentiles] [--svg FILE] [--html FILE] [--help] [--version] ' // &
+         'FILE...'
     write(output_unit, '(A)') ''
     write(output_unit, '(A)') &
          'Read hyperfine 2.0 or hyperfart schema-version-2 JSON exports and print'
@@ -918,6 +990,8 @@ contains
     write(output_unit, '(A)') &
          '  --whisker      print a deterministic ASCII box-and-whisker chart per command'
     write(output_unit, '(A)') &
+         '  --sort-by median  sort whisker panels by median (requires --whisker)'
+    write(output_unit, '(A)') &
          '  --comparison   print a deterministic ASCII comparison across input files'
     write(output_unit, '(A)') &
          '  --parametrized print a deterministic ASCII parametrized errorbar chart'
@@ -941,8 +1015,9 @@ contains
     write(error_unit, '(A)') &
          'Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] ' // &
          '[--progression] [--moving-average-width N] [--no-moving-average] ' // &
-         '[--whisker] [--comparison] [--parametrized] [--percentiles] ' // &
-         '[--svg FILE] [--html FILE] [--help] [--version] FILE...'
+         '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
+         '[--percentiles] [--svg FILE] [--html FILE] [--help] [--version] ' // &
+         'FILE...'
     flush(error_unit)
     flush(output_unit)
     call exit_with_code(2)

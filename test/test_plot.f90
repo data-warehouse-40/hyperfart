@@ -10,7 +10,8 @@ program test_plot
                             moving_average_width_min, moving_average_width_max, &
                             default_moving_average_width, compute_moving_average, &
                             percentiles_t, compute_percentiles, &
-                            whisker_t, compute_whisker, comparison_data_t, &
+                            whisker_t, compute_whisker, stable_median_order, &
+                            comparison_data_t, &
                             comparison_bar_width, comparison_svg_y, &
                             parametrized_data_t, &
                             parametrized_terminal_column, &
@@ -49,6 +50,7 @@ program test_plot
   call test_progression_render()
   call test_whisker_stats()
   call test_percentiles()
+  call test_median_order()
   call test_whisker_render()
   call test_comparison_render()
   call test_parametrized_json()
@@ -1412,6 +1414,35 @@ contains
                      'whisker fixture 6 upper whisker')
     call check_int(whisk%flier_count, 0, 'whisker fixture 6 flier count')
   end subroutine test_whisker_stats
+
+  subroutine test_median_order()
+    integer, allocatable :: order(:)
+
+    call stable_median_order([3.0_real64, 1.0_real64, 2.0_real64], order)
+    call check_int(size(order), 3, 'median order ascending count')
+    call check_int(order(1), 2, 'median order ascending first')
+    call check_int(order(2), 3, 'median order ascending second')
+    call check_int(order(3), 1, 'median order ascending third')
+
+    call stable_median_order([2.0_real64, 1.0_real64, 2.0_real64, &
+                               1.0_real64, 3.0_real64], order)
+    call check_int(size(order), 5, 'median order ties count')
+    call check_int(order(1), 2, 'median order ties first')
+    call check_int(order(2), 4, 'median order ties second')
+    call check_int(order(3), 1, 'median order ties third')
+    call check_int(order(4), 3, 'median order ties fourth')
+    call check_int(order(5), 5, 'median order ties fifth')
+
+    call stable_median_order([7.0_real64], order)
+    call check_int(size(order), 1, 'median order single count')
+    call check_int(order(1), 1, 'median order single first')
+
+    call stable_median_order([4.0_real64, 4.0_real64, 4.0_real64], order)
+    call check_int(size(order), 3, 'median order all equal count')
+    call check_int(order(1), 1, 'median order all equal first')
+    call check_int(order(2), 2, 'median order all equal second')
+    call check_int(order(3), 3, 'median order all equal third')
+  end subroutine test_median_order
 
   subroutine test_percentiles()
     type(percentiles_t) :: percentiles

@@ -154,11 +154,11 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
 
 The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`) plus
-`bin/hyperfart-plot` (212,760 bytes, sha256
-`e4dd7c80123c37cd05bf581618849571842af0dc8e2dd0f1e819de326bb89fed`), totaling
-611,176 bytes, 43.95% of the 1,390,536-byte reference binary size; the plot
-binary grew 64 bytes from 212,696 and `bin/hyperfart` remains 28.65% of the
-reference (-71.35%). This supersedes the earlier 611,112-byte shipped-set
+`bin/hyperfart-plot` (216,856 bytes, sha256
+`efd0de4221a8b6a3c5f0b97e51ea4a5398c575e562bdbd38a22f442a14abe99b`), totaling
+615,272 bytes, 44.25% of the 1,390,536-byte reference binary size; the plot
+binary grew 4,096 bytes from 212,760 and `bin/hyperfart` remains 28.65% of the
+reference (-71.35%). This supersedes the earlier 611,176-byte shipped-set
 measurement in historical increment records and the Phase 2 claims record;
 those records remain historical for their recorded commits.
 
@@ -9620,3 +9620,151 @@ before claiming no refresh. No new dependency, workflow, or gate is needed.
   option, or lacks a clear test. A falsifier for a reference behavior cell is a
   pinned script line that contradicts the cited option syntax, default,
   validation, or effect.
+
+## Phase 2 increment 2 record: hyperfart-plot `--sort-by median` for `--whisker`
+
+This increment ran on branch `phase-2-increment-2-plot-whisker-sort-by-median`
+from `main` at `4c4f72508f1d958362fe7fbb781e84ff07af37d0`. Changed files:
+`src/hyperfart_plot.f90`, `src/plot_stats.f90`, `test/test_plot.f90`,
+`test/test_hyperfart_plot.py`, `README.md`, `docs/usage.md`,
+`docs/compatibility.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No `src/plot_render.f90`, other `src/**`,
+other `test/**`, `Makefile`, `.github/**`, `doc/**`, `bin/**` tracked content,
+`bench/**`, `STATE.md`, or `docs/FINDINGS.md` edit occurred. No branch was
+deleted or merged.
+
+Baseline verification before edits: `main` head
+`4c4f72508f1d958362fe7fbb781e84ff07af37d0` with clean worktree; candidate
+`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`; plot binary
+`bin/hyperfart-plot` 212,760 bytes sha256
+`e4dd7c80123c37cd05bf581618849571842af0dc8e2dd0f1e819de326bb89fed`; reference
+`/tmp/hf-ref-impl/target/release/hyperfine` 1,390,536 bytes sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, `hyperfine
+2.0.0` at pin `c5161524980522320c7d3425e714cc0965a869a5`; canonical scoreboard
+`bench/scoreboard-linux-x86_64.json` 2,405,268 bytes sha256
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`; accuracy
+`bench/accuracy-linux-x86_64.json` 760,301 bytes sha256
+`b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`;
+differential `bench/differential-linux-x86_64.json` 931,424 bytes sha256
+`a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`;
+current-tree baseline
+`bench/baseline-phase-2-current-tree-linux-x86_64.json` 173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`; repeat
+artifacts scoreboard repeat 2 `d1a9d6b5...` 2,406,579 B, repeat 3 `96b34bcf...`
+2,408,274 B, accuracy repeat 2 `f7c999ed...` 759,335 B, repeat 3 `95702d5c...`
+760,542 B; `STATE.md` 407 bytes sha256
+`80fa357e32846c1476df106a380bac8677b354a0c6845eed8d0799fa8370b392`; and
+`docs/FINDINGS.md` sha256
+`f941f1fc934cdb1b8ae060c6ef279c2c05e2303615604df17e5b8e3f166d9ca4`.
+The pinned reference `scripts/plot_whisker.py:30,49-53` uses
+`--sort-by` with `choices=["median"]`, default none, and stable ascending
+`summary[metric]["median"]` ordering; the charter ordering rule uses each
+command's computed type-7 median, which the existing `compute_whisker` median
+produces.
+
+Pre-change failure evidence: the pre-change plot binary saved outside the
+repository (`212,760` bytes sha256 `e4dd7c80...`) exited 2 on
+`hyperfart-plot --whisker --sort-by median whisker.json` with
+`error: unknown option '--sort-by'` and the pre-change usage line. Compiling a
+`stable_median_order` caller against the pre-change `plot_stats_mod` exited 1
+with `Error: Symbol 'stable_median_order' referenced at (1) not found in module
+'plot_stats_mod'`. Running the new `test/test_hyperfart_plot.py` against the
+pre-change binary exited 1 at the updated `--help` usage assertion.
+
+Implementation: `src/plot_stats.f90` exports pure
+`stable_median_order(medians, order)`, which initializes indices `1..N` and
+insertion-sorts them ascending with strict `>` shifts so equal medians keep
+input order. `src/hyperfart_plot.f90` accepts `--sort-by median` and
+`--sort-by=median`, rejects duplicate, missing, empty, and non-`median` values
+with exit 2 and a lowercase `error:` plus usage line, and rejects `--sort-by`
+without `--whisker` with exit 2 after the existing chart-selector and input
+validation so existing conflict rules stay in place. `write_whisker_output`
+populates `command_whisker_t` items in stable ascending median order before
+`render_svg_whisker`; `write_file_analysis` keeps summary, histogram, and
+progression output in input order and, with `--sort-by median`, emits each
+file's terminal whisker panels after those summaries and non-whisker charts in
+stable ascending median order with the original input index in each
+`Whisker for Command N` header. The default path without `--sort-by` is
+unchanged and `src/plot_render.f90` was not modified.
+
+Default byte invariance: for `whisker.json` with commands `whisker-1` through
+`whisker-7` and medians `3, 3, 1.5, 5, 7, -4, 1`, the pre-change and post-change
+bytes are identical: terminal `--whisker` output 4,863 bytes sha256
+`7895b99840e8c3e997b9d344fa746b828b61874068c3bb40e2cf58754ab8a559`,
+`--whisker --svg` 7,491 bytes sha256
+`72529abf29955d41c0b9b6ca98b2cb516331f4da6e421624cd9d1f8382bd6c2e`, and
+`--whisker --html` 7,601 bytes sha256
+`51a9af0bcb0ece7e33ab6118f3cb94969d1d263206caf8a4e7782246dc8a2ccb`; terminal
+stdout from the SVG and HTML runs also matched the default terminal bytes. The
+Python CLI test pins the terminal size and normalized layout sha256 (3,779
+normalized bytes, sha256
+`966540c95bb524e5b18feba830d99899d2f598ae9f03c3015e3f80040ca576ac`, with
+`ES24.16E3` scientific tokens replaced by `<FLOAT>` for host-independent layout
+pinning) plus the exact SVG and HTML sizes and sha256 values. With `--sort-by
+median`, the ordered whisker command indices are `6, 7, 3, 1, 2, 4, 5`; the tie
+between `whisker-1` and `whisker-2` at median 3 keeps input order `1` before
+`2`, and terminal summaries remain `1` through `7` in input order.
+
+Tests added: `test/test_plot.f90` calls `test_median_order` for ascending order
+`[3,1,2] -> 2,3,1`, equal-median ties `[2,1,2,1,3] -> 2,4,1,3,5`, single sample
+`[7] -> 1`, and all-equal `[4,4,4] -> 1,2,3`; `test_plot` prints 835 `ok:`
+lines and `passed: plot json, statistics, welch, and render tests`.
+`test/test_hyperfart_plot.py` adds the new `ok:` groups for terminal, SVG, and
+HTML panel order with equals form and repeat determinism; default pre-change
+byte hashes; validation errors with no output file; and combined
+`--histogram`/`--comparison` order invariance; the CLI test exits 0 in 0.19 s
+with 34 `ok:` lines and `passed: hyperfart-plot cli tests`.
+
+Build and gates: `make clean && make build` exited 0 in 5.19 s with zero lines
+matching `Warning:|Error:|:[0-9]+:[0-9]+:`; `make clean && make build && make
+test` exited 0 in 75.59 s with zero matching warning or error lines and all
+existing markers intact, including `passed: plot json, statistics, welch, and
+render tests`, `passed: leak audit (11 cases)`, `ok: pty progress rendering,
+phases, widths, and visibility`, `passed: install target checks`, `passed:
+hyperfart-plot cli tests`, `passed: runtime dependency gate (2 binaries, 25
+product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
+libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, `passed: python
+standard-library import gate (20 files, 213 imports: 206 stdlib, 7 local)`, and
+`ok: differential report consistency: 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic)`. `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 in 0.05 s with 7 files, 163 links, 139 anchors; 27
+help options, 30 documented options, 3 documented exceptions; 27 long options,
+17 short options, 8 man sections, 3 completions; and 318 probes.
+`python3 test/test_probe_definitions.py` exited 0 in 0.04 s with `ok:
+automatic-unit report probes use stable sleep workloads`; `python3
+test/test_python_imports.py` exited 0 in 0.13 s with `20 files, 213 imports: 206
+stdlib, 7 local`; `python3 test/test_python_imports.py bench` exited 0 in 0.07 s
+with `8 files, 124 imports: 117 stdlib, 7 local`; and `git diff --check` exited
+0 in 0.01 s.
+
+After-state size, hashes, and compatibility: `bin/hyperfart` remains 398,416
+bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` is 216,856 bytes sha256
+`efd0de4221a8b6a3c5f0b97e51ea4a5398c575e562bdbd38a22f442a14abe99b`, 4,096
+bytes above the 212,760-byte baseline. The whole shipped set is 615,272 bytes,
+44.25% of the 1,390,536-byte reference (615,272 / 1,390,536 =
+44.2473...%). `docs/compatibility.md` moves `--sort-by` out of the
+`plot_whisker.py` divergence list into match/extension for stable ascending
+type-7 median ordering with default none and validation requiring `--whisker`
+and rejecting missing, empty, invalid, and duplicate values with exit 2;
+`Matrix decisions` records 12 match/extension items and 22 deliberate
+documented divergences; the historical phase 2 increment 1 ranking record stays
+unchanged. `docs/usage.md` and `README.md` document the option, ordering,
+validation, exit status, and example; `docs/FINDINGS.md` was not edited, with F3
+deferred, F4 and F10 open, and F21 closed.
+
+Artifact no-refresh determination: all 24 `bench/*.json` hashes are unchanged,
+including scoreboard `264ac8d...`, accuracy `b696c5b...`, differential
+`a257e75...`, current-tree baseline `80be620...`, and the four repeat artifacts;
+`STATE.md` and `docs/FINDINGS.md` hashes are unchanged. The literal grep
+command `grep -R -n -E
+"hyperfart-plot|e4dd7c80|212760|212,760" bench/*.json` returns one line,
+`bench/build-variants-linux-x86_64.json:30255`, where the measured value
+`"time_wall_clock_median": "0.050521276000000004"` contains the digit
+substring `212760`; no `bench/*.json` file contains `hyperfart-plot`, the old
+plot hash `e4dd7c80`, or the old plot size reference. No measurement artifact
+refresh is required or was performed. Expected CI change is test-run overhead
+only with no workflow, Makefile, or dependency change; observed PR CI job time
+is recorded in the PR report.
