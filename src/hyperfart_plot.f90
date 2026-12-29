@@ -4,6 +4,9 @@ program hyperfart_plot
   use plot_json_mod, only: plot_document_t, parse_export_json, read_text_file
   use plot_stats_mod, only: summary_stats_t, welch_result_t, compute_summary, &
                             welch_t_test, cohens_d_effect
+  use plot_render_mod, only: histogram_t, command_histogram_t, &
+                             compute_histogram, render_terminal_histogram, &
+                             render_svg_histogram
   implicit none
 
   interface
@@ -33,6 +36,9 @@ program hyperfart_plot
   integer :: argc, i, nfiles, file_index, cmd_index, rcount
   character(len=:), allocatable :: arg, metric, errmsg, text
   logical :: arg_ok, metric_set, ok, d_valid
+  logical :: histogram_requested, bins_set, svg_set
+  integer :: bins_count
+  character(len=:), allocatable :: svg_path
   type(path_arg_t), allocatable :: files(:)
   type(file_analysis_t), allocatable :: analyses(:)
   real(real64) :: d_value
@@ -42,6 +48,11 @@ program hyperfart_plot
   nfiles = 0
   metric = ''
   metric_set = .false.
+  histogram_requested = .false.
+  bins_set = .false.
+  bins_count = 10
+  svg_set = .false.
+  svg_path = ''
 
   i = 1
   do while (i <= argc)
@@ -76,6 +87,45 @@ program hyperfart_plot
         if (len(metric) == 0) then
            call fail_cli("option '--metric' requires a non-empty value")
         end if
+     else if (arg == '--histogram') then
+        if (histogram_requested) then
+           call fail_cli("option '--histogram' specified more than once")
+        end if
+        histogram_requested = .true.
+     else if (arg == '--bins') then
+        if (bins_set) call fail_cli("option '--bins' specified more than once")
+        if (i == argc) call fail_cli("option '--bins' requires a value")
+        i = i + 1
+        call get_argument(i, arg, arg_ok)
+        if (.not. arg_ok) call fail_cli('could not read command-line argument')
+        call parse_bins_value(arg, bins_count)
+        bins_set = .true.
+     else if (len(arg) >= 7 .and. arg(1:7) == '--bins=') then
+        if (bins_set) call fail_cli("option '--bins' specified more than once")
+        call parse_bins_value(arg(8:), bins_count)
+        bins_set = .true.
+     else if (arg == '--svg') then
+        if (svg_set) call fail_cli("option '--svg' specified more than once")
+        if (i == argc) call fail_cli("option '--svg' requires a value")
+        i = i + 1
+        call get_argument(i, arg, arg_ok)
+        if (.not. arg_ok) call fail_cli('could not read command-line argument')
+        if (len(arg) == 0) then
+           call fail_cli("option '--svg' requires a non-empty value")
+        end if
+        svg_path = arg
+        svg_set = .true.
+     else if (len(arg) >= 6 .and. arg(1:6) == '--svg=') then
+        if (svg_set) call fail_cli("option '--svg' specified more than once")
+        if (len(arg) > 6) then
+           svg_path = arg(7:)
+        else
+           svg_path = ''
+        end if
+        if (len(svg_path) == 0) then
+           call fail_cli("option '--svg' requires a non-empty value")
+        end if
+        svg_set = .true.
      else if (len(arg) > 0 .and. arg(1:1) == '-') then
         call fail_cli("unknown option '" // arg // "'")
      else
@@ -85,7 +135,18 @@ program hyperfart_plot
      i = i + 1
   end do
 
-  if (nfiles == 0) call fail_cli('no input files')
+  if (bins_set .and. .not. (histogram_requested .or. svg_set)) then
+     call fail_cli("option '--bins' requires '--histogram' or '--svg'")
+  end if
+  if (nfiles == 0) then
+     if (svg_set) then
+        call fail_cli("option '--svg' requires exactly one input file")
+     end if
+     call fail_cli('no input files')
+  end if
+  if (svg_set .and. nfiles /= 1) then
+     call fail_cli("option '--svg' requires exactly one input file")
+  end if
 
   allocate(analyses(nfiles))
   do file_index = 1, nfiles
@@ -115,6 +176,8 @@ program hyperfart_plot
      end do
   end do
 
+  if (svg_set) call write_svg_output(analyses(1), bins_count, svg_path)
+
   do file_index = 1, nfiles
      if (file_index > 1) write(output_unit, '(A)') ''
      call write_file_analysis(analyses(file_index))
@@ -123,8 +186,63 @@ program hyperfart_plot
 
 contains
 
+  subroutine parse_bins_value(token, value)
+    character(len=*), intent(in) :: token
+    integer, intent(out) :: value
+    integer :: j
+
+    if (len(token) == 0) then
+       call fail_cli("option '--bins' requires a non-empty value")
+    end if
+    value = 0
+    do j = 1, len(token)
+       if (token(j:j) < '0' .or. token(j:j) > '9') then
+          call fail_cli("option '--bins' requires an integer between 1 and 100")
+       end if
+       value = value * 10 + ichar(token(j:j)) - ichar('0')
+       if (value > 100) then
+          call fail_cli("option '--bins' must be between 1 and 100")
+       end if
+    end do
+    if (value < 1) then
+       call fail_cli("option '--bins' must be between 1 and 100")
+    end if
+  end subroutine parse_bins_value
+
+  subroutine write_svg_output(analysis, n_bins, path)
+    type(file_analysis_t), intent(in) :: analysis
+    integer, intent(in) :: n_bins
+    character(len=*), intent(in) :: path
+    type(command_histogram_t), allocatable :: items(:)
+    character(len=:), allocatable :: svg
+    integer :: idx, unit, ios
+
+    allocate(items(size(analysis%doc%results)))
+    do idx = 1, size(analysis%doc%results)
+       items(idx)%command = analysis%doc%results(idx)%command
+       call compute_histogram(analysis%doc%results(idx)%values, n_bins, &
+                              items(idx)%hist)
+    end do
+    svg = render_svg_histogram(analysis%doc%metric, items)
+    open(newunit=unit, file=path, access='stream', form='unformatted', &
+         status='replace', action='write', iostat=ios)
+    if (ios /= 0) then
+       call fail_runtime("Error: could not open file '" // path // "' for writing")
+    end if
+    write(unit, iostat=ios) svg
+    if (ios /= 0) then
+       close(unit)
+       call fail_runtime("Error: could not write SVG file '" // path // "'")
+    end if
+    close(unit, iostat=ios)
+    if (ios /= 0) then
+       call fail_runtime("Error: could not close SVG file '" // path // "'")
+    end if
+  end subroutine write_svg_output
+
   subroutine write_file_analysis(analysis)
     type(file_analysis_t), intent(in) :: analysis
+    type(histogram_t) :: hist
     integer :: idx
     character(len=:), allocatable :: provider
 
@@ -164,6 +282,11 @@ contains
           call write_optional_real_line("  CohensD: ", &
                analysis%commands(idx)%cohens_d_value, &
                analysis%commands(idx)%cohens_d_valid)
+       end if
+       if (histogram_requested) then
+          call compute_histogram(analysis%doc%results(idx)%values, bins_count, &
+                                 hist)
+          write(output_unit, '(A)') render_terminal_histogram(idx, hist)
        end if
     end do
   end subroutine write_file_analysis
@@ -229,7 +352,8 @@ contains
 
   subroutine print_help()
     write(output_unit, '(A)') &
-         'Usage: hyperfart-plot [--metric NAME] [--help] [--version] FILE...'
+         'Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] ' // &
+         '[--svg FILE] [--help] [--version] FILE...'
     write(output_unit, '(A)') ''
     write(output_unit, '(A)') &
          'Read hyperfine 2.0 or hyperfart schema-version-2 JSON exports and print'
@@ -238,11 +362,19 @@ contains
     write(output_unit, '(A)') &
          'confidence intervals, outlier counts, Cohen''s d, and two-sided Welch'
     write(output_unit, '(A)') &
-         't-tests against the first command in each file.'
+         't-tests against the first command in each file, with optional terminal'
+    write(output_unit, '(A)') &
+         'histograms and a self-contained SVG histogram.'
     write(output_unit, '(A)') ''
     write(output_unit, '(A)') 'Options:'
     write(output_unit, '(A)') &
          '  --metric NAME  select NAME from every measurement (default: primary_metric)'
+    write(output_unit, '(A)') &
+         '  --histogram    print a deterministic ASCII histogram per command'
+    write(output_unit, '(A)') &
+         '  --bins N       histogram bin count, 1..100 (default: 10)'
+    write(output_unit, '(A)') &
+         '  --svg FILE     write a self-contained SVG histogram to FILE (one input)'
     write(output_unit, '(A)') &
          '  --help         print this help and exit 0'
     write(output_unit, '(A)') &
@@ -255,7 +387,8 @@ contains
 
     write(error_unit, '(A)') 'error: ' // message
     write(error_unit, '(A)') &
-         'Usage: hyperfart-plot [--metric NAME] [--help] [--version] FILE...'
+         'Usage: hyperfart-plot [--metric NAME] [--bins N] [--histogram] ' // &
+         '[--svg FILE] [--help] [--version] FILE...'
     flush(error_unit)
     flush(output_unit)
     call exit_with_code(2)

@@ -562,17 +562,31 @@ in [output](output.md#export).
 `$(PREFIX)/bin/hyperfart-plot` with mode 0755. It reads one or more JSON export
 files produced by hyperfine 2.0.0 or hyperfart schema version 2, computes
 summary statistics and two-sided Welch t-tests against the first command in each
-file, and prints a deterministic terminal summary. It uses only the Fortran
-runtime and libc; it does not invoke Python, gnuplot, shells, or other external
-commands.
+file, and prints a deterministic terminal summary. It can also print
+deterministic ASCII terminal histograms and write a self-contained SVG
+histogram. It uses only the Fortran runtime and libc; it does not invoke Python,
+gnuplot, shells, or other external commands.
 
 ```text
-hyperfart-plot [--metric NAME] [--help] [--version] FILE...
+hyperfart-plot [--metric NAME] [--bins N] [--histogram] [--svg FILE] [--help] [--version] FILE...
 ```
 
 - `--metric NAME`, `--metric=NAME`: select `NAME` from every measurement in
   every file instead of each file's `primary_metric`. The metric must be present
   with a numeric value in every measurement of every file.
+- `--histogram`: print deterministic ASCII-only histograms after each command's
+  summary fields. Works with one or more input files. Repeating the option
+  exits 2.
+- `--bins N`, `--bins=N`: histogram bin count, an integer from 1 to 100
+  inclusive, default 10. Duplicate, empty, non-integer, or out-of-range values
+  exit 2. `--bins` without `--histogram` or `--svg` exits 2.
+- `--svg FILE`, `--svg=FILE`: write a deterministic self-contained SVG
+  histogram to `FILE`. Requires exactly one input file; zero or multiple input
+  files exit 2. The terminal summary is still printed on stdout. `FILE` is
+  written only after every input file validates and analysis completes; if
+  `FILE` cannot be opened, written, or closed, the program exits 1 with an
+  `Error:` diagnostic and prints no stdout summary. Mixing SVG output into
+  stdout with `--svg -` is not supported in this slice.
 - `--help`: print usage and exit 0.
 - `--version`: print `hyperfart-plot 0.1.0` and exit 0.
 - `FILE...`: one or more input paths, processed in argument order. Each file
@@ -626,17 +640,60 @@ a regularized incomplete beta continued fraction bounded at 400 iterations.
 Positive Welch t and Cohen's d mean the later command has a larger selected
 metric value than the first command.
 
+### Histogram binning
+
+Histogram binning uses a fixed bin count `N` in 1..100, default 10. For a
+command with finite values and distinct minimum and maximum, the bins have equal
+width over `[min, max]` and each value goes to bin
+`min(N - 1, floor((value - min) / (max - min) * N))`, so the minimum lands in
+the first bin and the maximum in the last bin. When all values are equal the
+histogram has one bin containing every value with that value as its range. Bin
+counts always sum to the command's sample count. Empty bins remain present with
+count 0. Range labels use deterministic ASCII scientific notation.
+
+### Terminal histogram output
+
+`--histogram` prints, after each command's summary fields:
+
+```text
+  Histogram for Command 1 (bins=2, samples=3):
+    bin 1 [0.000000E+000, 5.000000E-001) count=1 |####################
+    bin 2 [5.000000E-001, 1.000000E+000] count=2 |########################################
+```
+
+Each bin line has an ASCII range label, count, and a `#` bar scaled to at most
+40 characters by `max(1, floor(count * 40 / max_count))` for non-zero counts
+and an empty bar for count 0. The last bin closes with `]`; earlier bins close
+with `)`. Output is ASCII-only and independent of locale, host, terminal width,
+and time. Repeating the same invocation produces byte-identical output.
+
+### SVG histogram output
+
+`--svg FILE` writes one SVG document with an XML declaration, `xmlns`,
+explicit `width`, `height`, and `viewBox`, a `<title>`, a background rectangle,
+and one stacked `<g>` panel per command. Each panel contains the command text,
+the metric label, an axis baseline, one `<rect>` bar per bin, and a range/count
+label per bin. Text is escaped for `&`, `<`, `>`, `"`, and `'` in XML text and
+attributes. The document contains no `<script>`, external links, external
+images, CSS imports, embedded or referenced fonts, runtime-generated IDs, or
+network references, and ends with a newline. Identical input and options produce
+byte-identical SVG bytes. SVG output is limited to this one histogram chart
+type for one input file.
+
 ### Exit status and deferred work
 
-Exit status is 0 on success, 1 on file read errors, malformed JSON, unsupported
-schema, missing metrics, non-numeric values, or other document errors, and 2 on
-missing input files or unknown, duplicate, or incomplete options. Exit status 1
-prints an `Error:` diagnostic on stderr and no stdout output; exit status 2
-prints a lowercase `error:` diagnostic and usage on stderr. Processing validates
-all input files before printing, so a later file error produces no partial
-summary.
+Exit status is 0 on success; 1 on file read errors, malformed JSON, unsupported
+schema, missing metrics, non-numeric values, other document errors, or SVG file
+open, write, or close errors; and 2 on missing input files, unknown, duplicate,
+or incomplete options, invalid `--bins` values, `--bins` without a chart option,
+or `--svg` with zero or multiple input files. Exit status 1 prints an `Error:`
+diagnostic on stderr and no stdout output; exit status 2 prints a lowercase
+`error:` diagnostic and usage on stderr. Processing validates all input files
+and writes any requested SVG file before printing, so a later file error or an
+SVG write error produces no partial summary.
 
-This slice prints no charts. SVG and HTML plots, terminal histograms,
-whisker/progression/parametrized plots, and the gnuplot-over-CSV fallback
-decision remain follow-up work. F7 Unicode width parity also remains a separate
-follow-up.
+Terminal histograms and the self-contained SVG histogram are implemented in
+this slice. Whisker, progression, parametrized, and benchmark-comparison plots,
+HTML output, and any gnuplot-over-CSV fallback decision remain follow-up work;
+no gnuplot fallback is introduced here. F7 Unicode width parity also remains a
+separate follow-up.
