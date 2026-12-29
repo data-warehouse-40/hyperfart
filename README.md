@@ -40,7 +40,7 @@ built with `make clean && make build` and flags `-std=f2023 -Wall -Wextra -I src
 `cargo +1.99.1 build --release --locked`. `bin/hyperfart` is 992,120 bytes
 smaller (28.65% of the reference binary size, -71.35%). The whole shipped
 binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (225,048 bytes, sha256
-`407160afd0bb63900c67e570d231e6fcebf49c034976a280bae9431b5b32b3aa`), is
+`3dec4e862f4c459cab2c010ebd5d05fb3f396d3062feb7c706c7963fa9c8dfa1`), is
 623,464 bytes, 44.84% of the reference binary size; this second comparison sums
 two candidate binaries against the reference binary alone.
 
@@ -247,6 +247,8 @@ runtime tools:
 ./bin/hyperfart-plot --percentiles results.json
 ./bin/hyperfart-plot --histogram --bins 20 results.json
 ./bin/hyperfart-plot --histogram --min 0.05 results.json
+./bin/hyperfart-plot --histogram --max 0.10 results.json
+./bin/hyperfart-plot --histogram --min 0.05 --max 0.10 results.json
 ./bin/hyperfart-plot --progression results.json
 ./bin/hyperfart-plot --progression --moving-average-width 5 results.json
 ./bin/hyperfart-plot --progression -w 5 results.json
@@ -276,9 +278,11 @@ display name in terminal summary, comparison, and parametrized headings, SVG
 and HTML chart labels, and comparison matching; when `name` is absent the
 display name is `command`, and a non-string `name` exits 1 with an `Error:`
 diagnostic. It prints deterministic ASCII histograms with `--histogram`
-(accepting `--min VALUE` or `--t-min VALUE` as a finite decimal lower bound,
-binning each command over `[VALUE, data maximum]`, excluding samples below
-the bound, and leaving default histogram bytes unchanged), deterministic ASCII
+(accepting `--min VALUE`/`--t-min VALUE` as a finite decimal lower bound and
+`--max VALUE`/`--t-max VALUE` as a finite decimal upper bound, binning each
+command over the effective `[lower, upper]` range with the data minimum or
+maximum used for any omitted bound, excluding out-of-range samples, including
+endpoints, and leaving default histogram bytes unchanged), deterministic ASCII
 progression charts with `--progression` (accepting `-w N`, `-wN`, and `-w=N` as
 aliases for `--moving-average-width N`), deterministic ASCII box-and-whisker
 charts with `--whisker` (optionally median-ordered across panels with

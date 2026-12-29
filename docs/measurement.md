@@ -155,11 +155,11 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
 The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`) plus
 `bin/hyperfart-plot` (225,048 bytes, sha256
-`407160afd0bb63900c67e570d231e6fcebf49c034976a280bae9431b5b32b3aa`), totaling
+`3dec4e862f4c459cab2c010ebd5d05fb3f396d3062feb7c706c7963fa9c8dfa1`), totaling
 623,464 bytes, 44.84% of the 1,390,536-byte reference binary size; the plot
 binary is 225,048 bytes, 8,192 bytes above the 216,856-byte Phase 2 increment 3
-baseline, with an updated sha256 from the Phase 2 increment 6
-`--min`/`--t-min` histogram lower-bound change, and `bin/hyperfart` remains
+baseline, with an updated sha256 from the Phase 2 increment 7
+`--max`/`--t-max` histogram upper-bound change, and `bin/hyperfart` remains
 28.65% of the reference
 (-71.35%). This supersedes the earlier 611,176-byte shipped-set measurement in
 historical increment records and the Phase 2 claims record; those records
@@ -10418,4 +10418,209 @@ any progression, whisker, comparison, parametrized, or non-histogram chart byte
 change, any wrong range, exclusion, count, or label, any accepted invalid,
 duplicate, non-finite, `lower >= data_max`, or histogram-less invocation, or
 any help, usage, compatibility, current-hash, or artifact drift would refute
+the behavior and documentation claims; no such mismatch was observed.
+
+## Phase 2 increment 7 record: hyperfart-plot `--max`/`--t-max` histogram upper bound
+
+This increment ran on branch `phase-2-increment-7-plot-histogram-max` from
+`main` at `54118dda82cc09f33b7400f18f6453489923742b` and changed
+`src/plot_render.f90`, `src/hyperfart_plot.f90`, `src/plot_stats.f90`,
+`test/test_plot.f90`, `test/test_hyperfart_plot.py`, `README.md`,
+`docs/usage.md`, `docs/compatibility.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No other `src/**`, other `test/**`,
+`Makefile`, `.github/**`, `doc/**`, `bin/**` tracked content, `bench/**`,
+`STATE.md`, or `docs/FINDINGS.md` edit occurred, and no branch was deleted or
+merged.
+
+Reference behavior: pinned `/tmp/hf-ref-impl/scripts/plot_histogram.py` at
+`c5161524980522320c7d3425e714cc0965a869a5` lines 60-66 register `--max` and
+`--t-max` as `float` options with destination `value_max`; lines 91-95 default
+`value_max` to the data maximum when absent; and line 106 passes
+`range=(value_min, value_max)` to `plt.hist`. `hyperfart-plot` implements the
+bounded histogram upper-bound subpart and the combined `--min`/`--max` range,
+completing the histogram display range.
+
+Baseline verification before edits: `main` head
+`54118dda82cc09f33b7400f18f6453489923742b` with clean worktree; candidate
+`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`; plot binary
+`bin/hyperfart-plot` 225,048 bytes sha256
+`407160afd0bb63900c67e570d231e6fcebf49c034976a280bae9431b5b32b3aa`; shipped
+set 623,464 bytes, 44.84% of the 1,390,536-byte reference; reference
+`/tmp/hf-ref-impl/target/release/hyperfine` 1,390,536 bytes sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, `hyperfine
+2.0.0` at pin `c5161524980522320c7d3425e714cc0965a869a5`; canonical scoreboard
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`, accuracy
+`b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`,
+differential `a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`,
+and current-tree baseline
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`; repeat
+artifacts scoreboard repeat 2 `d1a9d6b5...` 2,406,579 B, repeat 3 `96b34bcf...`
+2,408,274 B, accuracy repeat 2 `f7c999ed...` 759,335 B, repeat 3 `95702d5c...`
+760,542 B; `STATE.md` 912 bytes sha256
+`ae47f31a60f19c299a3869b5ab1a3449d8bb3e1b1542fed0109a618f8dafbbc1`; and
+`docs/FINDINGS.md` sha256
+`f941f1fc934cdb1b8ae060c6ef279c2c05e2303615604df17e5b8e3f166d9ca4`.
+
+Implementation: `src/plot_stats.f90` adds pure
+`histogram_upper_bound_valid(upper_bound, data_min)`, which requires both values
+finite and `data_min < upper_bound`, and pure
+`histogram_range_valid(lower_bound, upper_bound)`, which requires both values
+finite and `lower_bound < upper_bound`; `histogram_lower_bound_valid` is
+unchanged. `src/plot_render.f90` adds optional `upper_bound` after optional
+`lower_bound` to `compute_histogram`. Without either bound, the existing
+`[min, max]` path, counts, labels, and all-equal one-bin behavior are unchanged.
+With a bound, the effective range is `[lower_bound, upper_bound]` with each
+omitted bound taken from the command's data minimum or maximum; it requires the
+effective upper bound above the effective lower bound, excludes samples strictly
+outside the inclusive endpoints, keeps `sample_count` as the total input count,
+keeps empty bins with count 0, bins all-equal data with `upper > value` over
+`[value, upper]` with the requested bin count and values at the lower endpoint in
+the first bin, and returns `N` bins with all counts 0 when the combined range
+contains no samples. `src/hyperfart_plot.f90` parses `--max VALUE`, `--max=VALUE`,
+`--t-max VALUE`, and `--t-max=VALUE` through a shared finite-decimal bound
+parser; rejects missing, empty, invalid, `nan`, `inf`, `-inf`, overflowing
+non-finite, and duplicate same or mixed alias forms with exit 2, a lowercase
+`error:` diagnostic, and usage; requires `--histogram` or histogram
+`--svg`/`--html` output with none of `--progression`, `--whisker`,
+`--comparison`, and `--parametrized`; and after parsing all input files validates
+before any stdout or chart file write that `lower < upper` when both bounds are
+set, `lower < data maximum` when only the lower bound is set (unchanged), and
+`data minimum < upper` when only the upper bound is set, exiting 2 with empty
+stdout and no chart file on failure. The bounds are passed to terminal histogram
+calls and `write_histogram_output` for SVG/HTML histogram output; progression,
+whisker, comparison, parametrized, and non-histogram chart output paths are
+unchanged. `print_help` and `fail_cli` add `[--max VALUE]` to the usage line, and
+help adds `  --max VALUE, --t-max VALUE  histogram upper bound; bins span [data
+minimum, VALUE] and exclude samples above VALUE (default: data maximum)`.
+
+Pre-change failure evidence with saved
+`/tmp/hf-plot-inc7/hyperfart-plot-pre` (225,048 bytes sha256 `407160af...`): the
+old binary exited 2 with empty stdout on `--histogram --max 1 invariance.json`
+and `--histogram --t-max 1 invariance.json` with `error: unknown option '--max'`
+and `error: unknown option '--t-max'` plus the pre-change usage line. Compiling
+updated `test/test_plot.f90` against the saved pre-change plot modules with
+`gfortran -std=f2023 -Wall -Wextra -I src -Os -fcheck=all -I
+/tmp/hf-plot-inc7/oldmod -I build-test/mod -c test/test_plot.f90` exited 1 with
+`Symbol 'histogram_upper_bound_valid' referenced at (1) not found in module
+'plot_stats_mod'`, the same missing symbol for `histogram_range_valid`, and
+`Keyword argument 'upper_bound' ... is not in the procedure` for the four
+upper-bound calls. Running updated `test/test_hyperfart_plot.py` against the
+pre-change binary exited 1 at the updated `--help` usage assertion.
+
+Default and lower-bound invariance: direct `cmp` against the pre-change binary
+confirmed identical default histogram bytes for `invariance.json` commands
+`max-a` `[-2, 0, 1, 2, 3, 4]`, `max-b` `[5, 5, 5, 5]`, `max-c` `[-1, 0, 2, 4,
+8]`, and `max-d` `[-3, 0, 5, 10]`: terminal `--histogram` output 4,028 bytes
+sha256 `d708bd3d2d455444854e1451aa064c89f313eebdbd7f652525267bcb3d044866`,
+histogram SVG 6,144 bytes sha256
+`3b8aa41e6f0322da869d8b81f8d31165fb96a0988b885d081a662c1a3316069a`, and
+histogram HTML 6,256 bytes sha256
+`529ace670abf93bc3954976578964e3d86d16c0ca00e776e49b28320086705ab`. Direct
+`cmp` also confirmed identical pre-change and post-change `--min 0 --bins 4`
+output: terminal 3,037 bytes sha256
+`1eb109d5d7018131dcdfd343a7568920c6b3d79c7685ab031f03b3d3b327f77c`, SVG
+3,778 bytes sha256
+`8969a699a8fb7553b7091bfa9b36248c2f91ce0e49150c590167681d09727416`, and HTML
+3,890 bytes sha256
+`d8683d97a6aa4a89b3af7a295bad6558460f7222ad9a5bd48df34593ff29bc5b`. The
+Python CLI test pins those six sizes and hashes.
+
+Post-change behavior: `--max 6`, `--max=6`, `--t-max 6`, and `--t-max=6` with
+`--histogram --bins 4 invariance.json` produced identical bytes. Command `max-a`
+produced counts `[1, 2, 2, 1]` with `samples=6` and labels from
+`[-2.000000E+000, 0.000000E+000)` through `[4.000000E+000, 6.000000E+000]`;
+all-equal `max-b` produced `[4, 0, 0, 0]` with `samples=4` over `[5, 6]` and
+labels `[5.000000E+000, 5.250000E+000)` through
+`[5.750000E+000, 6.000000E+000]`; `max-c` excluded 8 above the upper bound and
+`max-d` excluded 10. Combined `--min`/`--max` forms (`--min 0 --max 4`,
+`--min=0 --t-max=4`, `--t-min 0 --max=4`, `--min=0 --max=4`) with `--bins 4`
+produced identical bytes; `max-a` produced counts `[1, 1, 1, 2]` with
+`samples=6`, including endpoints 0 and 4 and excluding -2, with labels
+`[0.000000E+000, 1.000000E+000)` through `[3.000000E+000, 4.000000E+000]`;
+`max-b` outside `[0, 4]` produced `[0, 0, 0, 0]` with `samples=4`. Combined
+bounds `[11, 20]` with `--bins 3` produced all-zero counts for every command
+while retaining each total sample header, with labels
+`[1.100000E+001, 1.400000E+001)` through `[1.700000E+001, 2.000000E+001]`.
+Multi-file `--max 6 --bins 4 invariance.json max-second.json` used each command's
+own data minimum; `max-e` `[-4, 0, 5, 12]` produced counts `[1, 1, 0, 1]` with
+labels `[-4.000000E+000, -1.500000E+000)` through
+`[3.500000E+000, 6.000000E+000]`. Progression, comparison, and parametrized
+sections were byte-identical with and without `--max` or combined bounds;
+terminal, SVG, and HTML upper and combined runs repeated byte-identically, and
+the SVG and HTML fixtures parsed as valid XML/HTML with the expected bars,
+labels, and counts. Validation cases for missing, empty, invalid, `nan`, `inf`,
+`-inf`, overflow non-finite, duplicate same and mixed aliases, `upper <=
+data_min` on the first, equal, below, later-file, SVG, and HTML commands, `--min
+>= --max`, `--max` without histogram output, progression, whisker, comparison,
+and parametrized selectors, their SVG variants, and conflicting selectors all
+exited 2 with empty stdout, a lowercase `error:` diagnostic, usage line, and no
+chart file.
+
+Tests and gates: `./bin/test_plot` exited 0 in 0.00 s with 967 `ok:` lines and
+`passed: plot json, statistics, welch, and render tests`;
+`python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in 0.31 s
+with 64 `ok:` lines and `passed: hyperfart-plot cli tests`. `make clean && make
+build && make test` exited 0 in 73.61 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact, including `passed:
+leak audit (11 cases)`, `ok: pty progress rendering, phases, widths, and
+visibility`, `passed: install target checks`, `passed: hyperfart-plot cli
+tests`, `passed: runtime dependency gate (2 binaries, 25 product source files,
+dependencies: ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1,
+libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, `passed: python
+standard-library import gate (20 files, 213 imports: 206 stdlib, 7 local)`, and
+`ok: differential report consistency: 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic)`. `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 in 0.05 s with 7 files, 164 links, 140 anchors; 27
+help options, 30 documented options, 3 documented exceptions; 27 long options,
+17 short options, 8 man sections, 3 completions; and 318 probes (231 match, 83
+diverge, 4 unavailable, 0 nondeterministic). `python3
+test/test_probe_definitions.py` exited 0 in 0.03 s; `python3
+test/test_python_imports.py` exited 0 in 0.14 s with 20 files, 213 imports: 206
+stdlib, 7 local; `python3 test/test_python_imports.py bench` exited 0 in 0.07 s
+with 8 files, 124 imports: 117 stdlib, 7 local; `sh test/test_install.sh
+./bin/hyperfart` exited 0 in 0.03 s; and `git diff --check` exited 0 in 0.00 s.
+
+After-state size, hashes, and compatibility: `bin/hyperfart` remains 398,416
+bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` is 225,048 bytes sha256
+`3dec4e862f4c459cab2c010ebd5d05fb3f396d3062feb7c706c7963fa9c8dfa1`, unchanged in
+size from the 225,048-byte baseline with a changed hash from `407160af...`. The
+whole shipped set is 623,464 bytes, 44.84% of the 1,390,536-byte reference
+(623,464 / 1,390,536 = 44.8362358112...%). `docs/compatibility.md` moves
+`--max`/`--t-max` out of the `plot_histogram.py` deliberate divergence list into
+match/extension with finite-value validation, histogram-output requirement,
+effective upper and combined bounds, out-of-range exclusion, and unchanged
+default bytes; `Matrix decisions` records 17 match/extension items and 18
+deliberate documented divergences, removing `--max`/`--t-max` while keeping
+automatic bins, `--title`, `--labels`, `--log-count`, `--benchmark-names`,
+`--titles`, log axes, deprecated `--parameter-name`, the fixed metric table,
+argparse diagnostics/cli-bounds, the Welch verdict, 3-decimal formatting, and
+parametrized one-sample null handling unchanged; the ranking paragraph notes
+phase 2 increment 7 completes the histogram display range; the historical phase
+2 increment 1 ranking and increment 2 through 6 records remain unchanged.
+`docs/usage.md`, `README.md`, and the current-tree record document the range,
+validation, exclusion, examples, and current plot hash. `STATE.md` and
+`docs/FINDINGS.md` were not edited; F3 remains deferred, F4 and F10 remain open,
+and F21 remains closed.
+
+Artifact no-refresh determination: all 24 `bench/*.json` hashes are unchanged,
+including scoreboard `264ac8d...`, accuracy `b696c5b...`, differential
+`a257e75...`, current-tree baseline `80be620...`, and the four repeat
+artifacts; `STATE.md` 912 bytes sha256 `ae47f31a...` and `docs/FINDINGS.md`
+sha256 `f941f1fc...` are unchanged. The literal grep command `grep -R -n -E
+"hyperfart-plot|407160af|3dec4e86|225048|225,048" bench/*.json` returned no
+matches (exit 1), so no measurement artifact refresh was required or performed.
+This increment changes plot source, tests, and docs only with no workflow,
+Makefile, gate, job, or dependency change; expected CI duration change is small
+test-run overhead only, about 0-5 s within the observed 108-150 s host variance
+for the single `test (ubuntu-latest)` job, which remains far below the
+30-minute timeout, and the observed PR CI job duration is recorded in the PR
+report. Falsifiers: any default histogram terminal, SVG, or HTML byte change,
+any existing `--min` lower-bound byte change, any progression, whisker,
+comparison, parametrized, or non-histogram chart byte change, any wrong range,
+exclusion, count, label, or all-equal behavior, any accepted invalid, duplicate,
+non-finite, `upper <= data_min`, `min >= upper`, or histogram-less invocation,
+or any help, usage, compatibility, current-hash, or artifact drift would refute
 the behavior and documentation claims; no such mismatch was observed.

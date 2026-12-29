@@ -78,14 +78,16 @@ module plot_render_mod
 
 contains
 
-  pure subroutine compute_histogram(values, n_bins, hist, lower_bound)
+  pure subroutine compute_histogram(values, n_bins, hist, lower_bound, &
+                                    upper_bound)
     real(real64), intent(in) :: values(:)
     integer, intent(in) :: n_bins
     type(histogram_t), intent(out) :: hist
-    real(real64), intent(in), optional :: lower_bound
+    real(real64), intent(in), optional :: lower_bound, upper_bound
     integer :: i, idx, count
-    real(real64) :: minimum, maximum, range_lower, span, width, position
-    logical :: has_lower
+    real(real64) :: minimum, maximum, range_lower, range_upper
+    real(real64) :: span, width, position
+    logical :: has_lower, has_upper, has_bounds
 
     hist = histogram_t()
     count = size(values)
@@ -102,13 +104,12 @@ contains
     end do
     hist%maximum = maximum
     has_lower = present(lower_bound)
+    has_upper = present(upper_bound)
+    has_bounds = has_lower .or. has_upper
 
-    if (has_lower) then
-       range_lower = lower_bound
-       if (.not. (maximum > range_lower)) return
-       hist%minimum = range_lower
-    else
+    if (.not. has_bounds) then
        range_lower = minimum
+       range_upper = maximum
        hist%minimum = minimum
        if (.not. (maximum > minimum)) then
           hist%all_equal = .true.
@@ -121,6 +122,20 @@ contains
           hist%highs(1) = minimum
           return
        end if
+    else
+       if (has_lower) then
+          range_lower = lower_bound
+       else
+          range_lower = minimum
+       end if
+       if (has_upper) then
+          range_upper = upper_bound
+       else
+          range_upper = maximum
+       end if
+       if (.not. (range_upper > range_lower)) return
+       hist%minimum = range_lower
+       hist%maximum = range_upper
     end if
 
     hist%bin_count = n_bins
@@ -129,18 +144,18 @@ contains
     allocate(hist%highs(n_bins))
     hist%counts = 0
 
-    span = maximum - range_lower
+    span = range_upper - range_lower
     width = span / real(n_bins, real64)
     do i = 1, n_bins
        hist%lows(i) = range_lower + width * real(i - 1, real64)
        hist%highs(i) = range_lower + width * real(i, real64)
     end do
     hist%lows(1) = range_lower
-    hist%highs(n_bins) = maximum
+    hist%highs(n_bins) = range_upper
 
     do i = 1, count
-       if (has_lower) then
-          if (values(i) < range_lower) cycle
+       if (has_bounds) then
+          if (values(i) < range_lower .or. values(i) > range_upper) cycle
        end if
        position = (values(i) - range_lower) / span * real(n_bins, real64)
        idx = int(floor(position))

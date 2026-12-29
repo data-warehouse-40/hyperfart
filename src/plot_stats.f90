@@ -19,7 +19,8 @@ module plot_stats_mod
             default_moving_average_width, compute_moving_average, &
             percentiles_t, compute_percentiles, &
             whisker_t, compute_whisker, stable_median_order, &
-            histogram_lower_bound_valid, &
+            histogram_lower_bound_valid, histogram_upper_bound_valid, &
+            histogram_range_valid, &
             comparison_data_t, &
             comparison_label_t, comparison_bar_width, comparison_svg_y, &
             parametrized_point_t, parametrized_file_t, &
@@ -592,5 +593,21 @@ contains
     ok = ieee_is_finite(lower_bound) .and. ieee_is_finite(data_max) .and. &
          data_max > lower_bound
   end function histogram_lower_bound_valid
+
+  pure logical function histogram_upper_bound_valid(upper_bound, data_min) &
+       result(ok)
+    real(real64), intent(in) :: upper_bound, data_min
+
+    ok = ieee_is_finite(upper_bound) .and. ieee_is_finite(data_min) .and. &
+         upper_bound > data_min
+  end function histogram_upper_bound_valid
+
+  pure logical function histogram_range_valid(lower_bound, upper_bound) &
+       result(ok)
+    real(real64), intent(in) :: lower_bound, upper_bound
+
+    ok = ieee_is_finite(lower_bound) .and. ieee_is_finite(upper_bound) .and. &
+         upper_bound > lower_bound
+  end function histogram_range_valid
 
 end module plot_stats_mod
