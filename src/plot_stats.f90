@@ -28,8 +28,12 @@ module plot_stats_mod
             parametrized_point_t, parametrized_file_t, &
             parametrized_data_t, parametrized_terminal_column, &
             parametrized_svg_x, parametrized_svg_y, &
-            parametrized_file_label
+            parametrized_file_label, &
+            reference_metric_count, reference_metric_info, &
+            reference_metric_axis_label, reference_metric_scale, &
+            reference_metric_scale_values
 
+  integer, parameter :: reference_metric_count = 10
   integer, parameter :: label_list_ok = 0
   integer, parameter :: label_list_empty = 1
   integer, parameter :: label_list_empty_element = 2
@@ -152,6 +156,94 @@ contains
     stats%ci_valid = valid
     stats%outliers = stats_count_outliers(values)
   end subroutine compute_summary
+
+  pure subroutine reference_metric_info(name, found, label, unit, scale)
+    character(len=*), intent(in) :: name
+    logical, intent(out) :: found
+    character(len=:), allocatable, intent(out) :: label, unit
+    real(real64), intent(out) :: scale
+
+    found = .false.
+    label = ''
+    unit = ''
+    scale = 1.0_real64
+    if (len(name) == 15 .and. name == 'time_wall_clock') then
+       found = .true.
+       label = 'Wall-clock time'
+       unit = 's'
+    else if (len(name) == 8 .and. name == 'time_cpu') then
+       found = .true.
+       label = 'Total CPU time'
+       unit = 's'
+    else if (len(name) == 9 .and. name == 'time_user') then
+       found = .true.
+       label = 'User CPU time'
+       unit = 's'
+    else if (len(name) == 11 .and. name == 'time_system') then
+       found = .true.
+       label = 'System CPU time'
+       unit = 's'
+    else if (len(name) == 20 .and. name == 'memory_peak_resident') then
+       found = .true.
+       label = 'Peak resident memory'
+       unit = 'MiB'
+       scale = 1024.0_real64 ** 2
+    else if (len(name) == 10 .and. name == 'cpu_cycles') then
+       found = .true.
+       label = 'CPU cycles'
+    else if (len(name) == 12 .and. name == 'instructions') then
+       found = .true.
+       label = 'Completed CPU instructions'
+    else if (len(name) == 16 .and. name == 'cache_references') then
+       found = .true.
+       label = 'Cache references'
+    else if (len(name) == 12 .and. name == 'cache_misses') then
+       found = .true.
+       label = 'Cache misses'
+    else if (len(name) == 13 .and. name == 'branch_misses') then
+       found = .true.
+       label = 'Mispredicted branches'
+    end if
+  end subroutine reference_metric_info
+
+  pure subroutine reference_metric_axis_label(name, found, axis_label)
+    character(len=*), intent(in) :: name
+    logical, intent(out) :: found
+    character(len=:), allocatable, intent(out) :: axis_label
+    character(len=:), allocatable :: label, unit
+    real(real64) :: scale
+
+    call reference_metric_info(name, found, label, unit, scale)
+    if (.not. found) then
+       axis_label = ''
+       return
+    end if
+    if (len(unit) > 0) then
+       axis_label = label // ' [' // unit // ']'
+    else
+       axis_label = label
+    end if
+  end subroutine reference_metric_axis_label
+
+  pure subroutine reference_metric_scale(name, found, scale)
+    character(len=*), intent(in) :: name
+    logical, intent(out) :: found
+    real(real64), intent(out) :: scale
+    character(len=:), allocatable :: label, unit
+
+    call reference_metric_info(name, found, label, unit, scale)
+  end subroutine reference_metric_scale
+
+  pure subroutine reference_metric_scale_values(name, found, values)
+    character(len=*), intent(in) :: name
+    logical, intent(out) :: found
+    real(real64), intent(inout) :: values(:)
+    real(real64) :: scale
+
+    call reference_metric_scale(name, found, scale)
+    if (.not. found) return
+    values = values / scale
+  end subroutine reference_metric_scale_values
 
   pure function is_time_metric(metric) result(is_time)
     character(len=*), intent(in) :: metric

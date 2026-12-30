@@ -574,7 +574,7 @@ parametrized errorbar chart. It uses only the Fortran runtime and libc; it does
 not invoke Python, gnuplot, shells, or other external commands.
 
 ```text
-hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--min VALUE] [--max VALUE] [--histogram] [--log-count] [--progression] [-w N] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--log-x] [--log-y|--log-time] [--labels TEXT] [--benchmark-names TEXT] [--titles TEXT] [--percentiles] [--title TEXT] [--svg FILE] [--html FILE] [--help] [--version] FILE...
+hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--min VALUE] [--max VALUE] [--histogram] [--log-count] [--progression] [-w N] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--log-x] [--log-y|--log-time] [--labels TEXT] [--benchmark-names TEXT] [--titles TEXT] [--reference-metrics] [--percentiles] [--title TEXT] [--svg FILE] [--html FILE] [--help] [--version] FILE...
 ```
 
 - `--metric NAME`, `--metric=NAME`: select `NAME` from every measurement in
@@ -857,6 +857,84 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   `hyperfart-plot --parametrized --titles baseline,candidate results-a.json results-b.json`
   and
   `hyperfart-plot --parametrized --svg parametrized.svg --titles baseline,candidate results-a.json results-b.json`.
+- `--reference-metrics`: opt-in exact flag that applies the pinned reference
+  metric label, unit, and scale table, restricts selected metric names to that
+  table, and scales displayed metric values. Only the exact flag form
+  `--reference-metrics` is accepted; repeating it exits 2 with `error: option
+  '--reference-metrics' specified more than once`, and `--reference-metrics=1`
+  remains an unknown option and exits 2. It does not select a chart and works
+  with terminal summary output alone or with any chart and option combination.
+  Metric names are matched case-sensitively as exact lowercase underscore
+  strings with no aliases or normalization; the table is:
+
+  | Metric name | Label | Unit | Scale | Axis label |
+  |---|---|---:|---:|---|
+  | `time_wall_clock` | Wall-clock time | `s` | 1 | `Wall-clock time [s]` |
+  | `time_cpu` | Total CPU time | `s` | 1 | `Total CPU time [s]` |
+  | `time_user` | User CPU time | `s` | 1 | `User CPU time [s]` |
+  | `time_system` | System CPU time | `s` | 1 | `System CPU time [s]` |
+  | `memory_peak_resident` | Peak resident memory | `MiB` | `1024**2` (`1048576`) | `Peak resident memory [MiB]` |
+  | `cpu_cycles` | CPU cycles | none | 1 | `CPU cycles` |
+  | `instructions` | Completed CPU instructions | none | 1 | `Completed CPU instructions` |
+  | `cache_references` | Cache references | none | 1 | `Cache references` |
+  | `cache_misses` | Cache misses | none | 1 | `Cache misses` |
+  | `branch_misses` | Mispredicted branches | none | 1 | `Mispredicted branches` |
+
+  With `--reference-metrics`, an explicit `--metric NAME` that is not in the
+  table exits 2 with a lowercase `error:` diagnostic and usage line before
+  input files are read. When `--metric` is omitted, each input file's
+  selected `primary_metric` is checked against the table after that file
+  parses; an unknown name exits 2 with a lowercase `error:` diagnostic and
+  usage line before any stdout or chart file is written. Extra unselected
+  metrics in measurements are ignored; a table metric missing from any
+  measurement remains the existing exit 1 `Error:` schema behavior, and a
+  missing or malformed `primary_metric` remains the existing exit 1 schema
+  behavior. Per-file independent primary metrics for independent summaries
+  remain accepted, while comparison and parametrized shared-metric rules and
+  diagnostics keep using the raw metric names.
+
+  Under `--reference-metrics`, every value of the selected metric in each file
+  is divided by the table scale after parsing and validation and before
+  summaries, Welch t-tests, Cohen's d, histogram binning and counts,
+  progression, whisker statistics, comparison means, and parametrized points.
+  `memory_peak_resident` values become MiB by exact division by `1048576`; time
+  metrics stay in seconds and hardware counters stay as unscaled counts because
+  their scale is 1. All displayed numeric metric fields, chart values and
+  ranges, subtitles, and `--min`/`--max` bounds therefore operate in display
+  units (`MiB` for memory, seconds for time, counts for counters), so
+  `--min`/`--max` values are given in display units under the flag. `--bins`,
+  bin counts, `--log-count` scaling, `--log-x` parameter values,
+  `--sort-by median`, `--labels`, `--benchmark-names`, `--titles`,
+  `--percentiles`, `--comparison`, and `--parametrized` work on the scaled
+  display values; Welch `T`/`Df`/`P` and Cohen's `d` remain scale-invariant, and
+  `--log-y` positive-bound validation and log mapping use the scaled values.
+
+  Under `--reference-metrics`, every human-readable metric label uses the table
+  axis label (`label [unit]` when the unit is non-empty, otherwise the label):
+  the terminal summary `Metric:` line, SVG and HTML histogram, progression,
+  whisker, comparison, and parametrized `Metric:`/`metric=` labels, the
+  comparison terminal `Comparison (metric: ...)` header and SVG subtitle, the
+  parametrized terminal header and SVG metric label, and default SVG and HTML
+  titles (`hyperfart-plot <chart>: <axis_label>` and parametrized `<parameter>
+  vs <axis_label>`). A user `--title` still overrides the SVG and HTML title
+  exactly as before. Raw metric names remain in validation and error
+  diagnostics. Table labels are ASCII and pass through the existing XML escaper.
+  For a time metric combined with `--time-unit millisecond`, the terminal
+  summary `Metric:` line prints `<label> [ms]` while charts and SVG/HTML labels
+  keep the table `<label> [s]` because `--time-unit` leaves chart bytes
+  unchanged; `--time-unit second` uses `[s]`, and millisecond conversion still
+  scales only terminal summary time fields by 1000 with the ` ms` suffix.
+
+  Value formatting stays the existing deterministic 17-significant-digit
+  scientific notation; memory values are scaled exactly by `1048576` before
+  formatting, hardware counters have no unit suffix and are unscaled, and time
+  values keep existing seconds and `--time-unit` behavior. HTML embeds the same
+  SVG as `--svg`; repeat runs are byte-identical. Without `--reference-metrics`,
+  all default terminal, SVG, and HTML bytes, arbitrary metric names, raw metric
+  labels, and base-unit values (`memory_peak_resident` in bytes, counters as raw
+  counts) remain unchanged. For example,
+  `hyperfart-plot --reference-metrics --metric memory_peak_resident results.json`
+  prints `Metric: Peak resident memory [MiB]` and MiB-scaled values.
 - `--percentiles`: print five deterministic ASCII-only percentile fields
   immediately after each command's `Outliers` field and before any Welch,
   Cohen's d, or chart output: `P_05`, `P_25`, `P_75`, `P_95`, and `IQR`.
@@ -1079,6 +1157,11 @@ available memory.
 Each file section begins with `File:`, `Schema:`, `Version:`, and `Metric:`.
 Fields follow for each command in file order: `Command N:`, `Count`, `Mean`,
 `StdDev`, `Median`, `Min`, `Max`, `Ci95Lower`, `Ci95Upper`, and `Outliers`.
+Under `--reference-metrics`, the `Metric:` line prints the table axis label
+and every numeric metric field is computed from display-unit values (`MiB`
+for `memory_peak_resident`, seconds for `time_*`, unscaled counts for hardware
+counters) in the same 17-significant-digit scientific notation; without the
+flag the raw metric name and base-unit values remain unchanged.
 The `Command N:` heading prints the result display name: its optional string
 `name` when present, otherwise `command`. Histogram and whisker terminal panel
 headers and SVG/HTML panel labels use that display name unless `--labels`
@@ -1108,7 +1191,8 @@ use Hyndman-Fan type 7 linear interpolation on the sorted samples with
 `h = 1 + (n - 1) * p`, `k = floor(h)`, and linear interpolation between
 `sorted(k)` and `sorted(k + 1)`, or `sorted(n)` when `k >= n`; `IQR = P_75`
 minus `P_25`. Without `--time-unit`, values use the same 17-significant-digit
-scientific notation and base units as the other summary fields. For
+scientific notation and base units as the other summary fields, or display
+units under `--reference-metrics` (including MiB for `memory_peak_resident`). For
 `[1, 2, 3, 4, 5]`, the quantile values are `1.2`, `2`, `4`, `4.8`, and `2`; for
 `[1, 2]` they are `1.05`, `1.25`, `1.75`, `1.95`, and `0.5`; for `[5]` all four
 quantiles are `5` and `IQR` is `0`. Without `--percentiles`, no percentile
@@ -1117,6 +1201,9 @@ field is printed.
 With `--time-unit second` or `--time-unit millisecond`, each per-file terminal
 summary time field for a selected `time_*` metric appends ` s` or ` ms`
 respectively, and millisecond values are multiplied by 1000 before formatting.
+Under `--reference-metrics`, the summary `Metric:` line uses `<label> [ms]` for
+millisecond conversion on a time metric and `<label> [s]` otherwise, while SVG
+and HTML metric labels and titles keep the table `<label> [s]`.
 The conversion covers `Mean`, `StdDev`, `Median`, `Min`, `Max`, valid
 `Ci95Lower` and `Ci95Upper`, and the optional `P_05`, `P_25`, `P_75`, `P_95`, and
 `IQR` fields; `N/A` optional fields remain `N/A` without a suffix. `Count`,
@@ -1128,6 +1215,13 @@ same invocation without `--time-unit`. The existing
 and range-line formatting remains a divergence.
 
 ### Histogram binning
+
+Under `--reference-metrics`, histogram binning operates on display-unit values:
+`memory_peak_resident` samples are divided by `1048576` into MiB before data
+minimum, data maximum, `--min`/`--max` comparisons, bin edges, counts, and range
+labels are computed; time and counter samples keep scale 1. Thus `--min` and
+`--max` values are display units under the flag, and without the flag all
+binning remains in base units.
 
 Histogram binning uses a fixed bin count `N` in 1..100, default 10. Without
 `--min`/`--t-min` and `--max`/`--t-max`, for a command with finite values and
@@ -1199,7 +1293,9 @@ produces byte-identical output. With `--labels`, the panel header becomes
 `  Histogram for Command N: <label> (bins=..., samples=...):` with the raw label
 text before the metadata parenthesis; bin lines, counts, bars, and line counts
 are unchanged, and the per-file terminal summary `Command N:` headings keep
-the result display name.
+the result display name. Under `--reference-metrics`, bin range labels and
+counts use display-unit samples, while all header, label, and bar formatting
+stays unchanged.
 
 ### SVG histogram output
 
@@ -1222,7 +1318,9 @@ labels, colors, and title text stay unchanged. With `--labels`, each panel's
 command label is the comma-separated label for that input result, XML-escaped
 and control-byte filtered through the existing escaper in
 `Command N: <label>`, while bin bars, counts, ranges, metric labels, and title
-text stay unchanged. `--svg FILE` without `--progression`, `--whisker`,
+text stay unchanged. Under `--reference-metrics`, histogram SVG/HTML panel
+metric labels and default titles use the table axis label and bin ranges and
+counts use display-unit samples; a user `--title` still overrides the title. `--svg FILE` without `--progression`, `--whisker`,
 `--comparison`, or `--parametrized`, with or without `--histogram`, writes this
 histogram chart for one input file.
 
@@ -1261,7 +1359,10 @@ exact layout for `[1,2,3,4,5]` and width 3:
 ```
 
 The header lines name the command index, sample count, moving-average width or
-`none`, and the series minimum and maximum in ASCII scientific notation. Each
+`none`, and the series minimum and maximum in ASCII scientific notation. Under
+`--reference-metrics`, sample values and the series minimum and maximum are
+display-unit values (MiB for memory), while the layout and formatting stay
+unchanged. Each
 sample in run order has one row with the 1-based index, sample value, optional
 moving-average value, and a 32-column plot. The plot column for a value is 0
 when `max <= min`, otherwise
@@ -1291,7 +1392,10 @@ background, `#4c72b0` samples and histogram bars, `#dd8452` moving average,
 `#333333` axes, `#000000` command text). The document contains no `<script>`,
 external links, external images, CSS imports, embedded or referenced fonts,
 runtime-generated IDs, timestamps, or random values, and ends with a newline.
-Identical input and options produce byte-identical SVG bytes.
+Identical input and options produce byte-identical SVG bytes. Under
+`--reference-metrics`, progression SVG/HTML panel metric labels and default
+titles use the table axis label, and sample values and subtitle minimum and
+maximum use display-unit values; a user `--title` still overrides the title.
 
 ### Whisker statistics
 
@@ -1320,7 +1424,9 @@ above the upper fence, listed in ascending order. All-equal samples give
 | `[-5,-4,-3]` | `-4.5` | `-4` | `-3.5` | `1` | `-6` | `-2` | `-5` | `-3` | none |
 
 Terminal and SVG values use the same ASCII scientific notation as the rest of
-`hyperfart-plot`.
+`hyperfart-plot`. Under `--reference-metrics`, whisker statistics, fliers, and
+SVG subtitle values use display-unit samples (MiB for memory), and SVG/HTML
+metric labels and default titles use the table axis label.
 
 ### Terminal whisker output
 
@@ -1435,7 +1541,10 @@ Comparison (metric: time_wall_clock):
     c2.json  4.0000000000000000E+001 |########################################
 ```
 
-The header names the shared metric. For each command in file order, a line
+The header names the shared metric. Under `--reference-metrics`, the header
+prints the table axis label and all means and bars use display-unit values
+(MiB for memory); raw metric names remain in validation diagnostics. Without
+the flag the raw metric name and base-unit values remain unchanged. For each command in file order, a line
 names the command index and command display name, then one row per input file in
 argument order prints the input path as given (or the supplied
 `--benchmark-names` label when set), the command's mean in ASCII scientific
@@ -1462,7 +1571,10 @@ order (or `f: <label>` when `--benchmark-names` is set), an axis baseline
 `<line>`, one `<rect>` bar per input file in argument order, and one text label
 `f: <mean>` per bar with the 1-based file index and the mean in ASCII scientific
 notation. The title is `hyperfart-plot comparison: <metric>` by default, or the
-escaped `--title` text when `--title` is set.
+escaped `--title` text when `--title` is set. Under `--reference-metrics`, the
+default title, panel `Metric:` label, and `metric=` subtitle use the table axis
+label, and bars and mean labels use display-unit values; `--title` still
+overrides the title.
 
 All panels share one vertical value scale computed from all command means across
 all files. For global minimum mean `gmin` and global maximum mean `gmax`, define
@@ -1567,7 +1679,11 @@ Parametrized (parameter: p, metric: time_wall_clock):
       plot [.......................----*----]
 ```
 
-The header names the parameter name and shared metric. For each input file in
+The header names the parameter name and shared metric. Under
+`--reference-metrics`, the header and SVG metric label use the table axis
+label, and means, standard deviations, and y bounds use display-unit values;
+log-y validation uses the scaled bounds while error diagnostics keep raw
+metric names. For each input file in
 argument order a `File:` line names the path as given, or the raw supplied
 `--titles` title when that option is set, then for each result in
 file order a `Command N:` line naming the result display name, a data line with
@@ -1612,7 +1728,9 @@ more input files. The document contains an XML declaration, `<svg>` with
 `xmlns`, explicit `width`, `height`, and `viewBox`, a `<title>` naming the
 parameter and metric as `hyperfart-plot parametrized: <parameter> vs <metric>`,
 a background rectangle, and one stacked `<g>` panel per input file in argument
-order. Each panel contains the file path text `File: <path>`, or `File:
+order. Under `--reference-metrics`, the SVG title and panel metric label use
+the table axis label and point means, standard deviations, and y bounds are
+display-unit values. Each panel contains the file path text `File: <path>`, or `File:
 <title>` when `--titles` is set, the text
 `Parameter: <parameter> Metric: <metric>`, a subtitle `points=N x_min=...
 x_max=... y_min=... y_max=...`, an axis baseline `<line>`, and for each result
@@ -1719,7 +1837,10 @@ lines use no indentation and are:
 The `<title>` text names the chart and selected metric by default:
 `hyperfart-plot histogram: <metric>`, `hyperfart-plot progression: <metric>`,
 `hyperfart-plot whisker: <metric>`, `hyperfart-plot comparison: <metric>`, or
-`hyperfart-plot parametrized: <parameter> vs <metric>`. With `--title TEXT` on
+`hyperfart-plot parametrized: <parameter> vs <metric>`. Under
+`--reference-metrics`, default titles and panel metric labels use the table
+axis label and displayed values are display-unit values; `--title` still
+overrides the title for histogram, progression, whisker, and comparison output. With `--title TEXT` on
 histogram, progression, whisker, or comparison output, both the HTML document
 `<title>` and the inline SVG `<title>` contain the escaped `TEXT` with no
 prefix; parametrized output has no `--title` option. Title text uses the XML
@@ -1759,7 +1880,11 @@ parametrized parameter, parameter-name, and
 metric validation errors, non-positive or non-finite parametrized parameters
 with `--log-x`, non-positive or non-finite parametrized y bounds with
 `--log-y`/`--log-time`, or SVG or HTML file open, write, or close errors; and 2
-on missing input files, unknown, duplicate, or incomplete options, invalid
+on missing input files, unknown, duplicate, or incomplete options, unknown
+selected metric names under `--reference-metrics` (explicit `--metric` checked
+before input files are read, or an omitted-metric file's `primary_metric`
+checked after that file parses and before any stdout or chart file is written),
+duplicate `--reference-metrics`, invalid
 `--bins` values, invalid, missing, empty, non-finite, or duplicate `--min`/`--t-min`
 values, a `--min`/`--t-min` value greater than or equal to any command's data
 maximum, `--min`/`--t-min` without an allowed histogram chart, invalid, missing,
@@ -1795,7 +1920,10 @@ input files for histogram, progression, or whisker output, or zero input files
 for comparison or parametrized output. Exit status 1 prints an `Error:`
 diagnostic on stderr and no stdout output; exit status 2 prints a lowercase
 `error:` diagnostic and usage on stderr. Processing validates all input files,
-histogram bounds when `--min`/`--t-min` or `--max`/`--t-max` is set,
+`--reference-metrics` explicit `--metric` table membership before reading
+inputs and each parsed file's omitted-metric `primary_metric` table membership
+before output, histogram bounds when `--min`/`--t-min` or `--max`/`--t-max` is
+set,
 log-count and `--labels` chart eligibility, `--labels` single-input-file
 scope, and `--titles` parametrized requirement and input-file count, and
 `--benchmark-names` comparison requirement and input-file count
@@ -1823,8 +1951,12 @@ options and behaviors that are absent or differ are the matplotlib interactive
 window and `plt.show()`, raster image output through `-o`/`--output`,
 `--legend-location`, `--type`,
 the deprecated `--parameter-name`,
-automatic histogram bins, the fixed
-reference metric label and unit table with MiB and counter display scaling,
+automatic histogram bins, the
+default raw metric labels, base units, and arbitrary metric-name acceptance
+when `--reference-metrics` is absent (the opt-in `--reference-metrics` flag
+implements the fixed reference 10-entry table, axis labels, `1024**2` MiB and
+unscaled counter display scaling, selected-metric restriction, and display-unit
+bounds),
 reference argparse diagnostics and exit behavior with JSON schema strictness
 differences and integer option bounds (`--bins` 1..100 versus unrestricted
 integer or auto; `--moving-average-width` 1..10000 versus unrestricted
@@ -1865,7 +1997,10 @@ element, duplicate option or duplicate identical title, count mismatch,
 zero files, and parametrized output required exit 2), raw terminal and
 XML-escaped SVG/HTML panel labels, unchanged per-file summary paths, command
 and point labels, comparison matching, title, metrics, subtitles, geometry, and
-default bytes, and `--title`
+default bytes, `--reference-metrics` opt-in reference metric table labels,
+axis labels, `1024**2` MiB scaling, unscaled counters, case-sensitive metric
+restriction, display-unit bounds, and unchanged default bytes, raw labels,
+base units, and arbitrary metric names without the flag, and `--title`
 SVG/HTML chart titles for histogram, progression, whisker, and comparison output
 with stricter validation), and the
 decision. Optional deterministic percentiles output (`P_05`, `P_25`, `P_75`,
@@ -1881,7 +2016,9 @@ parametrized parameter x mapping for SVG and HTML is implemented, the
 SVG, and HTML is implemented, the `--labels` comma-separated histogram and
 whisker labels are implemented, the `--benchmark-names` comma-separated
 comparison file labels are implemented, the `--titles` comma-separated
-parametrized file titles are implemented, and the `--title` chart title is
+parametrized file titles are implemented, the `--reference-metrics` opt-in
+reference metric labels, units, `1024**2` MiB scaling, unscaled counters, and
+metric-name restriction are implemented, and the `--title` chart title is
 implemented for SVG and HTML output;
 3-decimal/range-line reference formatting and 17-significant-digit scientific
 notation remain documented divergences. The

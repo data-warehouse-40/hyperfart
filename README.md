@@ -39,9 +39,9 @@ built with `make clean && make build` and flags `-std=f2023 -Wall -Wextra -I src
 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5` built with
 `cargo +1.99.1 build --release --locked`. `bin/hyperfart` is 992,120 bytes
 smaller (28.65% of the reference binary size, -71.35%). The whole shipped
-binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (249,688 bytes, sha256
-`d12a2331da3ad738f82bb23116d81045d0cee319cf87c21124fa815d767ad06d`), is
-648,104 bytes, 46.61% of the reference binary size; this second comparison sums
+binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (253,784 bytes, sha256
+`42e24c767e7ec629c3cc9f60d6654774d0911c7bd5033e600eee5567812409bd`), is
+652,200 bytes, 46.90% of the reference binary size; this second comparison sums
 two candidate binaries against the reference binary alone.
 
 The scoreboard artifact `bench/scoreboard-linux-x86_64.json` (2,405,268 bytes,
@@ -243,6 +243,8 @@ runtime tools:
 ./bin/hyperfart --runs 5 --export-json=results.json 'sleep 0.05'
 ./bin/hyperfart-plot results.json
 ./bin/hyperfart-plot --metric memory_peak_resident results.json
+./bin/hyperfart-plot --reference-metrics --metric memory_peak_resident results.json
+./bin/hyperfart-plot --reference-metrics --histogram --svg memory.svg results.json
 ./bin/hyperfart-plot --time-unit millisecond results.json
 ./bin/hyperfart-plot --percentiles results.json
 ./bin/hyperfart-plot --histogram --bins 20 results.json
@@ -325,7 +327,32 @@ and point display names, comparison matching, parameter/mean/stddev and
 subtitle text, SVG titles, metrics, geometry, and default input-path labels
 stay unchanged, and `--titles` combines with `--parametrized`, `--log-x`,
 `--log-y`/`--log-time`, `--benchmark-names`, `--labels`, and `--progression`
-without enabling `--parametrized` or `--comparison`. It prints
+without enabling `--parametrized` or `--comparison`. Opt-in
+`--reference-metrics` (exact flag only; duplicates and `--reference-metrics=1`
+exit 2) applies the pinned reference 10-entry metric label, unit, and scale
+table: `time_wall_clock` (`Wall-clock time [s]`), `time_cpu` (`Total CPU time
+[s]`), `time_user` (`User CPU time [s]`), `time_system` (`System CPU time [s]`),
+`memory_peak_resident` (`Peak resident memory [MiB]`, values divided by
+`1024**2` = `1048576`), and unitless unscaled counters `cpu_cycles` (`CPU
+cycles`), `instructions` (`Completed CPU instructions`), `cache_references`
+(`Cache references`), `cache_misses` (`Cache misses`), and `branch_misses`
+(`Mispredicted branches`). Under the flag, selected metric names are restricted
+case-sensitively to those 10 exact names: an unknown explicit `--metric` exits
+2 before inputs are read, an omitted-metric unknown `primary_metric` exits 2
+after that file parses and before stdout or chart files, extra unselected
+metrics stay ignored, missing table metric measurements remain exit 1 `Error:`,
+and comparison/parametrized shared-metric rules stay unchanged. All displayed
+values (summary fields, histogram ranges and counts, progression, whisker
+statistics and fliers, comparison means, parametrized means/stddev/y bounds, and
+`--min`/`--max` display-unit bounds) use display-unit values, all human-readable
+metric labels and default SVG/HTML titles use the table axis labels, `--title`
+still overrides titles, raw metric names remain in diagnostics, and
+`--time-unit millisecond` on a time metric prints `<label> [ms]` on the terminal
+summary `Metric:` line while chart/SVG/HTML labels keep `<label> [s]`. Value
+formatting stays 17-significant-digit scientific notation; HTML embeds the same
+SVG as `--svg`; repeated runs are byte-identical. Without `--reference-metrics`,
+all default terminal, SVG, and HTML bytes, arbitrary metric names, raw metric
+labels, and base-unit values remain unchanged. It prints
 deterministic ASCII histograms with `--histogram`
 (accepting `--min VALUE`/`--t-min VALUE` as a finite decimal lower bound and
 `--max VALUE`/`--t-max VALUE` as a finite decimal upper bound, binning each

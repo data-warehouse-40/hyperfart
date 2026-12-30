@@ -23,7 +23,11 @@ program test_plot
                             parametrized_data_t, &
                             parametrized_terminal_column, &
                             parametrized_svg_x, parametrized_svg_y, &
-                            parametrized_file_label
+                            parametrized_file_label, &
+                            reference_metric_count, reference_metric_info, &
+                            reference_metric_axis_label, &
+                            reference_metric_scale, &
+                            reference_metric_scale_values
   use plot_render_mod, only: histogram_t, command_histogram_t, &
                              compute_histogram, render_terminal_histogram, &
                              render_svg_histogram, histogram_log_bar, &
@@ -76,6 +80,7 @@ program test_plot
   call test_parametrized_file_titles()
   call test_parametrized_log_x()
   call test_parametrized_log_y()
+  call test_reference_metric_table()
 
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, &
@@ -4095,6 +4100,193 @@ contains
                      -250.0_real64, 0.0_real64, &
                      'millisecond scaling negative')
   end subroutine test_time_unit_helpers
+
+  subroutine check_reference_metric_entry(name, expected_label, expected_unit, &
+                                           expected_scale, expected_axis)
+    character(len=*), intent(in) :: name, expected_label, expected_unit
+    real(real64), intent(in) :: expected_scale
+    character(len=*), intent(in) :: expected_axis
+    logical :: found
+    character(len=:), allocatable :: label, unit, axis_label
+    real(real64) :: scale, direct_scale
+
+    call reference_metric_info(name, found, label, unit, scale)
+    call reference_metric_axis_label(name, found, axis_label)
+    call check_true(found, 'reference metric found ' // name)
+    call check_text(label, expected_label, 'reference label ' // name)
+    call check_text(unit, expected_unit, 'reference unit ' // name)
+    call check_close(scale, expected_scale, 0.0_real64, &
+                     'reference scale ' // name)
+    call check_text(axis_label, expected_axis, 'reference axis ' // name)
+    call reference_metric_scale(name, found, direct_scale)
+    call check_close(direct_scale, expected_scale, 0.0_real64, &
+                     'reference scale helper ' // name)
+  end subroutine check_reference_metric_entry
+
+  subroutine test_reference_metric_table()
+    logical :: found
+    character(len=:), allocatable :: label, unit, axis_label, svg, text
+    real(real64) :: scale
+    real(real64) :: values(2)
+    type(command_histogram_t) :: hitems(1)
+    type(command_progression_t) :: pitems(1)
+    type(command_whisker_t) :: witems(1)
+    type(comparison_data_t) :: cdata
+    type(parametrized_data_t) :: pdata
+
+    call check_int(reference_metric_count, 10, 'reference metric table count')
+    call check_reference_metric_entry('time_wall_clock', 'Wall-clock time', &
+         's', 1.0_real64, 'Wall-clock time [s]')
+    call check_reference_metric_entry('time_cpu', 'Total CPU time', &
+         's', 1.0_real64, 'Total CPU time [s]')
+    call check_reference_metric_entry('time_user', 'User CPU time', &
+         's', 1.0_real64, 'User CPU time [s]')
+    call check_reference_metric_entry('time_system', 'System CPU time', &
+         's', 1.0_real64, 'System CPU time [s]')
+    call check_reference_metric_entry('memory_peak_resident', &
+         'Peak resident memory', 'MiB', 1048576.0_real64, &
+         'Peak resident memory [MiB]')
+    call check_reference_metric_entry('cpu_cycles', 'CPU cycles', &
+         '', 1.0_real64, 'CPU cycles')
+    call check_reference_metric_entry('instructions', &
+         'Completed CPU instructions', '', 1.0_real64, &
+         'Completed CPU instructions')
+    call check_reference_metric_entry('cache_references', &
+         'Cache references', '', 1.0_real64, 'Cache references')
+    call check_reference_metric_entry('cache_misses', 'Cache misses', &
+         '', 1.0_real64, 'Cache misses')
+    call check_reference_metric_entry('branch_misses', &
+         'Mispredicted branches', '', 1.0_real64, 'Mispredicted branches')
+
+    call reference_metric_info('Memory_Peak_Resident', found, label, unit, &
+                               scale)
+    call check_true(.not. found, 'reference metric rejects uppercase')
+    call reference_metric_info('TIME_WALL_CLOCK', found, label, unit, scale)
+    call check_true(.not. found, 'reference metric rejects case variant')
+    call reference_metric_info('time_wall_clock ', found, label, unit, scale)
+    call check_true(.not. found, 'reference metric rejects trailing blank')
+    call reference_metric_info('', found, label, unit, scale)
+    call check_true(.not. found, 'reference metric rejects empty name')
+    call reference_metric_axis_label('unknown', found, axis_label)
+    call check_true(.not. found, 'reference axis label rejects unknown')
+    call check_text(axis_label, '', 'reference unknown axis label empty')
+
+    values = [1048576.0_real64, 2097152.0_real64]
+    call reference_metric_scale_values('memory_peak_resident', found, values)
+    call check_true(found, 'reference scale values memory found')
+    call check_close(values(1), 1.0_real64, 0.0_real64, &
+                     'reference scale values 1 MiB')
+    call check_close(values(2), 2.0_real64, 0.0_real64, &
+                     'reference scale values 2 MiB')
+    values = [123.0_real64, 456.0_real64]
+    call reference_metric_scale_values('cpu_cycles', found, values)
+    call check_true(found, 'reference scale values counter found')
+    call check_close(values(1), 123.0_real64, 0.0_real64, &
+                     'reference scale values counter unchanged 1')
+    call check_close(values(2), 456.0_real64, 0.0_real64, &
+                     'reference scale values counter unchanged 2')
+    values = [1.5_real64, 0.25_real64]
+    call reference_metric_scale_values('time_wall_clock', found, values)
+    call check_true(found, 'reference scale values time found')
+    call check_close(values(1), 1.5_real64, 0.0_real64, &
+                     'reference scale values time unchanged 1')
+    call check_close(values(2), 0.25_real64, 0.0_real64, &
+                     'reference scale values time unchanged 2')
+    values = [7.0_real64, 8.0_real64]
+    call reference_metric_scale_values('unknown', found, values)
+    call check_true(.not. found, 'reference scale values rejects unknown')
+    call check_close(values(1), 7.0_real64, 0.0_real64, &
+                     'reference scale values unknown unchanged 1')
+    call check_close(values(2), 8.0_real64, 0.0_real64, &
+                     'reference scale values unknown unchanged 2')
+
+    hitems(1)%command = 'cmd'
+    call compute_histogram([0.0_real64, 1.0_real64, 2.0_real64], 2, &
+                           hitems(1)%hist)
+    svg = render_svg_histogram('Peak resident memory [MiB]', hitems)
+    call check_true(index(svg, &
+         '<title>hyperfart-plot histogram: Peak resident memory [MiB]</title>') > 0, &
+         'reference histogram svg title')
+    call check_true(index(svg, &
+         'Metric: Peak resident memory [MiB]') > 0, &
+         'reference histogram svg metric label')
+    svg = render_svg_histogram('metric&<m>', hitems)
+    call check_true(index(svg, 'Metric: metric&amp;&lt;m&gt;') > 0, &
+                    'default histogram svg raw metric escaped')
+
+    pitems(1)%command = 'cmd'
+    pitems(1)%prog%sample_count = 2
+    pitems(1)%prog%minimum = 0.0_real64
+    pitems(1)%prog%maximum = 1.0_real64
+    allocate(pitems(1)%prog%values(2))
+    pitems(1)%prog%values = [0.0_real64, 1.0_real64]
+    svg = render_svg_progression('Wall-clock time [s]', pitems)
+    call check_true(index(svg, &
+         '<title>hyperfart-plot progression: Wall-clock time [s]</title>') > 0, &
+         'reference progression svg title')
+    call check_true(index(svg, 'Metric: Wall-clock time [s]') > 0, &
+                    'reference progression svg metric label')
+
+    witems(1)%command = 'cmd'
+    call compute_whisker([1.0_real64, 2.0_real64, 3.0_real64], &
+                         witems(1)%whisk)
+    svg = render_svg_whisker('CPU cycles', witems)
+    call check_true(index(svg, &
+         '<title>hyperfart-plot whisker: CPU cycles</title>') > 0, &
+         'reference whisker svg title')
+    call check_true(index(svg, 'Metric: CPU cycles') > 0, &
+                    'reference whisker svg metric label')
+
+    cdata%metric = 'Peak resident memory [MiB]'
+    cdata%command_count = 1
+    cdata%file_count = 1
+    allocate(cdata%commands(1), cdata%paths(1), cdata%means(1, 1))
+    cdata%commands(1)%text = 'cmd'
+    cdata%paths(1)%text = 'a.json'
+    cdata%means(1, 1) = 2048.0_real64
+    cdata%global_min_mean = 2048.0_real64
+    cdata%global_max_mean = 2048.0_real64
+    text = render_terminal_comparison(cdata)
+    call check_true(index(text, &
+         'Comparison (metric: Peak resident memory [MiB]):') == 1, &
+         'reference comparison terminal metric label')
+    svg = render_svg_comparison(cdata)
+    call check_true(index(svg, &
+         '<title>hyperfart-plot comparison: Peak resident memory [MiB]</title>') > 0, &
+         'reference comparison svg title')
+    call check_true(index(svg, 'Metric: Peak resident memory [MiB]') > 0, &
+                    'reference comparison svg metric label')
+    call check_true(index(svg, &
+         'files=1 metric=Peak resident memory [MiB]') > 0, &
+         'reference comparison svg metric subtitle')
+
+    pdata%metric = 'Peak resident memory [MiB]'
+    pdata%parameter_name = 'threads'
+    pdata%file_count = 1
+    pdata%point_count = 1
+    pdata%x_min = 1.0_real64
+    pdata%x_max = 1.0_real64
+    pdata%y_min = 1.0_real64
+    pdata%y_max = 3.0_real64
+    allocate(pdata%files(1))
+    pdata%files(1)%path = 'a.json'
+    allocate(pdata%files(1)%points(1))
+    pdata%files(1)%points(1)%command = 'cmd'
+    pdata%files(1)%points(1)%parameter = 1.0_real64
+    pdata%files(1)%points(1)%mean = 2.0_real64
+    pdata%files(1)%points(1)%stddev = 1.0_real64
+    text = render_terminal_parametrized(pdata)
+    call check_true(index(text, &
+         'Parametrized (parameter: threads, metric: Peak resident memory [MiB]):') == 1, &
+         'reference parametrized terminal metric label')
+    svg = render_svg_parametrized(pdata)
+    call check_true(index(svg, &
+         '<title>hyperfart-plot parametrized: threads vs Peak resident memory [MiB]</title>') > 0, &
+         'reference parametrized svg title')
+    call check_true(index(svg, &
+         'Parameter: threads Metric: Peak resident memory [MiB]') > 0, &
+         'reference parametrized svg metric label')
+  end subroutine test_reference_metric_table
 
   subroutine check_close(actual, expected, tolerance, label)
     real(real64), intent(in) :: actual, expected, tolerance

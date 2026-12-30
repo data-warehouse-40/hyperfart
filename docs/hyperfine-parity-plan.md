@@ -12021,3 +12021,150 @@ invocation, any rejected valid whitespace-preserving title list, any change to
 `bin/hyperfart` or any `bench/*.json` hash, or any help, usage, compatibility,
 current-hash, or artifact drift would refute the behavior and documentation
 claims; no such mismatch was observed.
+
+## Phase 2 increment 15 record: hyperfart-plot --reference-metrics reference metric table labels, units, and MiB scaling
+
+This increment ran on branch `phase-2-increment-15-plot-reference-metrics`
+from `main` at `3559b38f69adb7a77ee3ce7caba6f9f4b3117654` and changed
+`src/plot_stats.f90`, `src/hyperfart_plot.f90`, `test/test_plot.f90`,
+`test/test_hyperfart_plot.py`, `README.md`, `docs/usage.md`,
+`docs/compatibility.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. Housekeeping verified the phase 2 increment 14
+squash-merge tree equality at `7da2ccbab0a2f28c41d111532e8a3dc357280193` and the
+remote branch head at `3514fd374dfea18ba2ca8dc9ef898f65456ff74d`, then deleted
+only the local `phase-2-increment-14-plot-titles` branch; no remote branch or
+remote-tracking ref changed.
+
+Reference behavior at pinned hyperfine 2.0.0 commit
+`c5161524980522320c7d3425e714cc0965a869a5`: `scripts/plot_utils.py:7-14`
+defines `Metric(label, unit="", scale=1)` and `axis_label` as `label [unit]` or
+`label`; lines `17-28` define the exact 10-entry table: `time_wall_clock`
+(`Wall-clock time`, `s`, 1, `Wall-clock time [s]`), `time_cpu` (`Total CPU
+time`, `s`, 1, `Total CPU time [s]`), `time_user` (`User CPU time`, `s`, 1,
+`User CPU time [s]`), `time_system` (`System CPU time`, `s`, 1, `System CPU
+time [s]`), `memory_peak_resident` (`Peak resident memory`, `MiB`, `1024**2` =
+`1048576`, `Peak resident memory [MiB]`), and unitless unscaled counters
+`cpu_cycles` (`CPU cycles`), `instructions` (`Completed CPU instructions`),
+`cache_references` (`Cache references`), `cache_misses` (`Cache misses`), and
+`branch_misses` (`Mispredicted branches`). Lines `31-39` restrict `--metric`
+choices to the table and describe times in seconds, memory in MiB, and hardware
+counters as unscaled counts; lines `41-47` reject a metric absent from any
+result `summary`; lines `59-69` default to `primary_metric` (or
+`time_wall_clock`), reject differing primary metrics across files, and reject
+unknown table names. The reference scripts divide values by `metric_info.scale`
+and print `metric_info.axis_label` (`plot_histogram.py:75,82,115`,
+`plot_whisker.py:38,45,66`, `plot_progression.py:53,57,86`,
+`plot_benchmark_comparison.py:39,58,81`, `plot_parametrized.py:48,94-96,103`,
+`advanced_statistics.py:28-43,53`). Pre-increment `hyperfart-plot` accepted
+arbitrary metric names, printed raw labels and base-unit values, and had no
+metric table or MiB scaling.
+
+Baseline binaries: `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` 249,688 bytes sha256
+`d12a2331da3ad738f82bb23116d81045d0cee319cf87c21124fa815d767ad06d`; shipped set
+648,104 bytes, 46.61% of the 1,390,536-byte reference binary. The pre-change
+plot binary was saved at `/tmp/hf-plot-inc15/hyperfart-plot-pre`.
+
+Implementation: `src/plot_stats.f90` exports pure
+`reference_metric_info`, `reference_metric_axis_label`,
+`reference_metric_scale`, `reference_metric_scale_values`, and
+`reference_metric_count = 10` for the exact table with case-sensitive
+length-checked matching and scale `1024.0_real64 ** 2` for
+`memory_peak_resident`. `src/hyperfart_plot.f90` adds exact boolean
+`--reference-metrics` parsing (duplicate exits 2 with `error: option
+'--reference-metrics' specified more than once`; `--reference-metrics=1` is an
+unknown option exit 2), validation of explicit and omitted-metric table names
+with exit 2 before reads or output, value division by the table scale before all
+statistics and chart computations, table axis labels in terminal, SVG, and HTML
+metric labels and default titles, raw metric names in diagnostics, and
+`Metric: <label> [ms]` on the terminal summary only for time metrics with
+`--time-unit millisecond`; help and usage lines add `[--reference-metrics]` and
+`  --reference-metrics  use reference metric labels, units, and MiB scaling (10
+metrics)`. Without the flag, raw labels, base units, arbitrary metric names,
+and all existing bytes are unchanged.
+
+Pre-change failures: the saved pre-change binary exited 2 with
+`error: unknown option '--reference-metrics'` and empty stdout; the updated
+Fortran test failed to compile against the pre-change `plot_stats_mod` with
+missing symbols `reference_metric_count`, `reference_metric_info`,
+`reference_metric_axis_label`, `reference_metric_scale`, and
+`reference_metric_scale_values`; the updated Python test against the pre-change
+binary failed at the updated `--help` synopsis assertion.
+
+Measured behavior: all 10 entries produced the exact axis labels and titles
+listed above in terminal, SVG, and HTML output on a fixture with extra
+unselected metrics; counters stayed unscaled and unitless, and times stayed in
+seconds. Memory bytes `[1048576, 2097152]` produced summary mean
+`1.5000000000000000E+000` MiB and `Metric: Peak resident memory [MiB]`, while
+default output without the flag produced `Metric: memory_peak_resident` and mean
+`1.5728640000000000E+006`. Under the flag, `--histogram --bins 4 --min 2 --max 6`
+produced MiB bin ranges `[2.000000E+000, 3.000000E+000)` through
+`[5.000000E+000, 6.000000E+000]`, progression and whisker values and fliers,
+percentiles, `--log-count`, comparison means, parametrized means/stddev/y bounds
+with `--log-x --log-y`, and HTML inline SVG matching `--svg` all used scaled
+values. `--min`/`--max` values were display units: `--histogram --max 6`
+succeeded under the flag and exited 2 without it. Explicit unknown `--metric`
+exited 2 before reads; omitted unknown `primary_metric` exited 2 after parse
+with empty stdout and no chart file; missing table metric measurement remained
+exit 1 `Error:`; mixed-table independent summaries succeeded while comparison
+and parametrized shared-metric mismatches remained exit 1 with raw metric names.
+`--time-unit millisecond` printed `Wall-clock time [ms]` on the summary with
+`1.5000000000000000E+003 ms` and kept chart/SVG/HTML labels at
+`Wall-clock time [s]` with chart bytes equal to the no-time-unit run. Duplicate
+`--reference-metrics` and `--reference-metrics=1` exited 2 with empty stdout,
+lowercase error, usage line, and no chart file. A 19-case default invocation
+comparison between the saved pre-change and new binaries matched in exit
+status, stdout, stderr, and chart bytes (0 mismatches), including custom metric
+`metric&<m>` raw labels and 3906-byte SVG output.
+
+Tests and gates: `make clean && make build && make test` exited 0 in 75.59 s
+with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all markers
+intact; `./bin/test_plot` exited 0 in 0.00 s with 1,609 `ok:` lines;
+`python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in 0.57 s
+with 86 `ok:` lines; `python3 test/verify_documentation.py ./bin/hyperfart`
+exited 0 in 0.06 s with 7 files, 164 links, 140 anchors and the unchanged
+27-help-option, 30-documented-option, 3-documented-exception, 27-long-option,
+17-short-option, 8-man-section, 3-completion, and 318-probe counts;
+`python3 test/test_probe_definitions.py` exited 0 in 0.04 s; `python3
+test/test_python_imports.py` exited 0 in 0.18 s (20 files, 213 imports: 206
+stdlib, 7 local); `python3 test/test_python_imports.py bench` exited 0 in
+0.07 s (8 files, 124 imports: 117 stdlib, 7 local); `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot` exited
+0 in 0.02 s; `sh test/test_install.sh ./bin/hyperfart` exited 0 in 0.04 s; and
+`git diff --check` exited 0 in 0.01 s.
+
+After-state and artifact no-refresh determination: `bin/hyperfart` remains
+398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` is 253,784 bytes sha256
+`42e24c767e7ec629c3cc9f60d6654774d0911c7bd5033e600eee5567812409bd`, 4,096
+bytes above the 249,688-byte Phase 2 increment 14 binary; the whole shipped set
+is 652,200 bytes, 46.90% of the 1,390,536-byte reference. `docs/compatibility.md`
+records 25 match/extension items and 11 deliberate documented divergences,
+moves the opt-in reference metric table into the `plot_utils.py`
+match/extension entry, rewords the divergence to default raw metric
+labels/base units/arbitrary metric names absent the flag, updates the current
+plot hash, and keeps the 9 accepted non-goals, 17-digit formatting divergence,
+and absent-option behavior unchanged. All 24 `bench/*.json` hashes are
+unchanged, including scoreboard `264ac8d...`, accuracy `b696c5b...`,
+differential `a257e75...`, current-tree baseline `80be620...`, and the four
+repeat artifacts; `STATE.md` 912 bytes sha256 `bd2a9e45...` and
+`docs/FINDINGS.md` 82,002 bytes sha256 `f941f1fc...` are unchanged, with F3
+deferred, F4 and F10 open, and F21 closed. The literal grep command `grep -R -n
+-E "hyperfart-plot|d12a2331|42e24c76|253784|253,784|249688|249,688"
+bench/*.json` returned no matches (exit 1), so no artifact refresh was required
+or performed. This increment changes plot source, tests, and docs only with no
+workflow, Makefile, gate, job, or dependency change; expected CI duration change
+is about 0-5 s, within the observed 104-317 s host variance for the single
+`test (ubuntu-latest)` job, far below the 1,800 s timeout and 1,440 s 80%
+threshold; observed PR CI duration is recorded in the PR report. Falsifiers: any
+default byte, raw label, base-unit value, or arbitrary-metric behavior change
+without the flag; any table label, unit, axis label, or scale differing from
+the reference table; any accepted unknown or case-variant metric; any memory
+value not divided by `1048576` or any scaled time/counter value; any summary,
+chart, comparison, parametrized, subtitle, or display-unit bound mismatch; any
+`--time-unit` chart byte or summary `[ms]` label change; any change to exit 1
+schema behavior, shared-metric diagnostics, `bin/hyperfart`, any `bench/*.json`
+hash, or help, usage, compatibility, current-hash, or artifact drift would
+refute the claims; no such mismatch was observed.
