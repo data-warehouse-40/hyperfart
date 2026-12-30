@@ -250,9 +250,9 @@ three historical runs: `direct 0.01` is `+++` for both tools, `direct 0.05` is
 reference, and `shell 0.05` is `--+` for candidate and `+-+` for reference, in
 historical canonical, repeat 4, repeat 5 order; no end-to-end repeat claim is
 made. The current differential report
-`bench/differential-linux-x86_64.json` (942,299 bytes, sha256
-`0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`) records
-319 probes: 233 match, 83 diverge, 3 unavailable, and 0 nondeterministic.
+`bench/differential-linux-x86_64.json` (964,457 bytes, sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`) records
+333 probes: 236 match, 94 diverge, 3 unavailable, and 0 nondeterministic.
 
 The current-tree baseline artifact
 `bench/baseline-phase-2-current-tree-linux-x86_64.json` (173,644 bytes, sha256

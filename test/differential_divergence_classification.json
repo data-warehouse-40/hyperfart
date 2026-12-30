@@ -18,8 +18,8 @@
       "doc_markers": [
         "**JSON metadata identity.**"
       ],
-      "owner": "JSON export metadata identity decision; 23 out.json probe IDs and export_stdout_json recorded under Exports in docs/compatibility.md; tests test_export.f90 and test/cli_tests.sh.",
-      "reproducer": "Run the 24 mapped probes in bench/differential-linux-x86_64.json (export_json_basic, metrics_counter_json_shape, runs_auto_default_debug, export_stdout_json, and the others in this class) and compare JSON after substituting hyperfart_version 0.1.0 for hyperfine_version 2.0.0.",
+      "owner": "JSON export metadata identity decision; 24 out.json probe IDs and export_stdout_json (25 mapped assignments) recorded under Exports in docs/compatibility.md; tests test_export.f90 and test/cli_tests.sh.",
+      "reproducer": "Run the 25 mapped probes in bench/differential-linux-x86_64.json (export_json_basic, metrics_counter_json_shape, runs_auto_default_debug, debug_valid_lifecycle_export, export_stdout_json, and the others in this class) and compare JSON after substituting hyperfart_version 0.1.0 for hyperfine_version 2.0.0.",
       "trigger": "Any JSON output comparison between hyperfine 2.0.0 and hyperfart 0.1.0 that includes the metadata version field.",
       "status": "explicit compatibility exception"
     },
@@ -29,8 +29,8 @@
         "**Retained confidence interval and Cohen's d in the console report.**",
         "**Retained outlier counts in the console report.**"
       ],
-      "owner": "Console report retained-line additions for 95% CI, Cohen's d, and Outliers; 38 probe assignments recorded under Report summary and normalization and Console report in docs/compatibility.md; tests test/cli_tests.sh, test/test_export.f90, and test/test_streams.py.",
-      "reproducer": "Run the 38 mapped probes in bench/differential-linux-x86_64.json (report_default_nontty, life_failure_cleanup, the 16 non-debug JSON file-effect probes, export_stdout_json, and the others in this class) and inspect stdout for Outliers:, 95% CI, and Cohen's d lines.",
+      "owner": "Console report retained-line additions for 95% CI, Cohen's d, and Outliers; 39 probe assignments recorded under Report summary and normalization and Console report in docs/compatibility.md; tests test/cli_tests.sh, test/test_export.f90, and test/test_streams.py.",
+      "reproducer": "Run the 39 mapped probes in bench/differential-linux-x86_64.json (report_default_nontty, life_failure_cleanup, life_failure_cleanup_signal, the 16 non-debug JSON file-effect probes, export_stdout_json, and the others in this class) and inspect stdout for Outliers:, 95% CI, and Cohen's d lines.",
       "trigger": "Any console report standard output produced by a mapped probe where hyperfart prints the retained Outliers:, 95% CI, or Cohen's d lines and the reference does not.",
       "status": "explicit compatibility exception"
     },
@@ -42,6 +42,16 @@
       "owner": "Tiny 12-decimal parameter scan acceptance decision; probe param_scan_decimal_12_places recorded under Parameters, names, shells, and guards in docs/compatibility.md; tests test_cli.f90 and test/cli_tests.sh.",
       "reproducer": "Run -P d 0.123456789012 0.123456789013 -D 0.000000000001 as recorded by param_scan_decimal_12_places in bench/differential-linux-x86_64.json and compare exit status and exported parameter values.",
       "trigger": "Decimal parameter scans with up to 12 decimal places whose value count is at most 100000, where hyperfart accepts the range and hyperfine exits 1 with Parameter range is too large.",
+      "status": "explicit compatibility exception"
+    },
+    "invalid_debug_input": {
+      "label": "Invalid debug input diagnostic",
+      "doc_markers": [
+        "**Invalid debug input diagnostic.**"
+      ],
+      "owner": "Invalid debug-mode input diagnostic decision; 9 debug probe IDs recorded under Run-count selection and bounds and the explicit compatibility exceptions in docs/compatibility.md; tests test/cli_tests.sh and test/test_iteration.py.",
+      "reproducer": "Run the 9 mapped probes in bench/differential-linux-x86_64.json (debug_invalid_command, debug_invalid_sleep_parse, debug_invalid_sleep_empty, debug_invalid_shell_overhead, debug_invalid_shell_overhead_parse, debug_invalid_setup_command, debug_invalid_prepare_command, debug_invalid_conclude_command, debug_invalid_cleanup_command) and compare exit status and diagnostic text.",
+      "trigger": "Invalid debug benchmark, shell-overhead, or lifecycle input where the reference exits 101 with a Rust panic in MockExecutor::extract_time and hyperfart exits 1 with an Error: Invalid --debug-mode ... diagnostic.",
       "status": "explicit compatibility exception"
     }
   },
@@ -117,6 +127,36 @@
     ],
     "cli_version_with_command": [
       "program_identity"
+    ],
+    "debug_invalid_cleanup_command": [
+      "invalid_debug_input"
+    ],
+    "debug_invalid_command": [
+      "invalid_debug_input"
+    ],
+    "debug_invalid_conclude_command": [
+      "invalid_debug_input"
+    ],
+    "debug_invalid_prepare_command": [
+      "invalid_debug_input"
+    ],
+    "debug_invalid_setup_command": [
+      "invalid_debug_input"
+    ],
+    "debug_invalid_shell_overhead": [
+      "invalid_debug_input"
+    ],
+    "debug_invalid_shell_overhead_parse": [
+      "invalid_debug_input"
+    ],
+    "debug_invalid_sleep_empty": [
+      "invalid_debug_input"
+    ],
+    "debug_invalid_sleep_parse": [
+      "invalid_debug_input"
+    ],
+    "debug_valid_lifecycle_export": [
+      "json_metadata_identity"
     ],
     "exit_cleanup_repeated": [
       "program_identity"
@@ -219,6 +259,9 @@
       "retained_console_lines"
     ],
     "life_failure_cleanup_export": [
+      "retained_console_lines"
+    ],
+    "life_failure_cleanup_signal": [
       "retained_console_lines"
     ],
     "metrics_counter_json_shape": [
