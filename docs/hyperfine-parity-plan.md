@@ -6353,8 +6353,8 @@ signed error bounded comparably to the reference or an architect-accepted
 bound, or a recorded architect decision closes, bounds, or defers the residual
 with evidence.
 
-`STATE.md` (1123 bytes, sha256
-`6414cba79f57e588b781d5b98aaa01adeb3442ee0100240f5cb446685f24cdba`) records
+`STATE.md` (1225 bytes, sha256
+`2d619e518ac152895203f6469f919df591258ee313408812037e46adde3f4e38`) records
 merged PR #107 at merge commit `aacc54f7b1a2e639e2d8d2ebe46fb6740a9318c6`,
 reviewed commit `a42e74a0d8cc4f741baef6e55bbe794ccad128b8`, review message 1559,
 merged PR #108 at merge commit `7f3ef431a1767ddb8f1f3b01fc0c1485497313cb`,
@@ -6373,16 +6373,20 @@ and merged PR #114 at merge commit `a9feb25a7fc81436053de8116890cf939de412ae`,
 reviewed commit `29fb4d30ad96cde7d4d1807f8c5807cdc2497206`, review message 1689,
 and merged PR #115 at merge commit `f590d595ac3bea2300404213771f749ab2459ec5`,
 reviewed commit `aa0d24e7d3e5d83b36ad9800eee6114878926a8a`, review message 1713,
+and merged PR #116 at merge commit `eff1b4d304e14ec176065bb4e733dfa4b75727fc`,
+reviewed commit `5f96ea25fba3c8a7a2c566c7aca43b17c0c3cd61`, review message 1733,
 `Decisions: None`, and `Open findings: None`. The pending ledger entries are the
 settled decisions and
 explicit compatibility exceptions recorded in this plan, the deferred finding
-F3 with its restore condition, the open findings F10, F24, F25, and F26, and the
+F3 with its restore condition, the open findings F10, F24, F25, F26, and F27, and the
 closed findings F1, F2, F4, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16,
 F17, F18, F19, F20, F21, F22, and F23 with their recorded evidence. F21, the
 optional
 deterministic percentiles output for `advanced_statistics.py` parity, is closed
 by the phase 4 increment 2 `--percentiles` implementation. F26 tracks the
-deferred measured plot size candidates `-Oz` and `-flto`. `STATE.md` is not
+deferred measured plot size candidates `-Oz` and `-flto`. F27 tracks the
+`hyperfart-plot` SVG, HTML, and summary JSON write and close failure defect on
+a full device. `STATE.md` is not
 edited by this documentation update, and F10 tracks this gap.
 
 Historical final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json`
@@ -14217,3 +14221,132 @@ automatic-unit report probes use stable sleep workloads`. Expected CI time
 change is about 0–1 s from the added Fortran assertions and three added Python
 invocations; current CI is about 2m14s–2m25s, far below the 1,800 s timeout and
 1,440 s (80%) threshold.
+
+## Phase 1 increment 11 record: signal-handling and exit-code coverage audit
+
+This increment ran on branch `phase-1-increment-11-signal-exit-code-audit`
+from `main` at `9e63f8d4eced2f6d087cc2d2f310250bb758330f` (parent
+`eff1b4d304e14ec176065bb4e733dfa4b75727fc`, merged PR #116). Changed files:
+`test/test_signals_exit_codes.py` (new), `Makefile` (one line in the `test:`
+target), `docs/FINDINGS.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. `STATE.md`, `src/**`, `bin/**`,
+`bench/**`, `docs/output.md`, `docs/usage.md`, `docs/compatibility.md`,
+`doc/**`, existing test files, `test/verify_documentation.py`,
+`test/leak_audit.sh`, `test/test_probe_definitions.py`, and `.github/**` are
+unchanged. No production source or binary changed, and the other local merged
+increment branches were left untouched.
+
+Coverage audit: `hyperfart` exit 0, exit 1 (parse, runtime, guard, export,
+lifecycle, and later-command failures), and exit 2 cases are already covered by
+`test/cli_tests.sh`, `test/test_streams.py`, `test/test_iteration.py`,
+`test/test_export_roundtrip.py`, `test/leak_audit.sh`, and the differential
+probes. Child-signal mapping is covered by `test/test_posix.f90`
+(`decode_wait_status` for exit 5, signal 9 to `137` with and without the
+core-dump bit, signal 15 to `143`, and status 127; spawn integration for
+`sh -c 'kill -TERM $$'` giving status 1 and exit code 143), `test/cli_tests.sh`
+lines 1780–1810 and 3523–3564 (`-i` with JSON `exit_code` 143,
+`--ignore-failure=137` accepting SIGKILL, and unaccepted SIGTERM exiting 1), and
+the differential `fail_signal_*`, `fail_ignored_*`, and `life_failure_*_signal`
+probes. `hyperfart-plot` exit 0, exit 1 (input, schema, JSON, metric,
+comparison, parametrized, and output open failures), and exit 2 cases are
+covered by `test/test_hyperfart_plot.py` (including the adversarial groups and
+`--summary-json` validation and write failure cases) and `test/leak_audit.sh`;
+`test/test_plot.f90` checks parser validation paths. Existing markers include
+`passed: hyperfart-plot cli tests`, `ok: SVG write and input errors exit 1
+without partial output`, `ok: HTML write and input errors exit 1 without
+partial output`, `ok: file, JSON, schema, metric, and value errors exit 1`,
+`ok: adversarial JSON reader cases`, and `ok: adversarial CLI filesystem and
+option errors`. These paths already have coverage, so no tests were added for
+them.
+
+New bounded tests: `test/test_signals_exit_codes.py` takes the two binary paths,
+uses only the Python standard library, a 10.0 s per-invocation timeout, a 0.3 s
+pre-signal wait, a `tempfile.TemporaryDirectory`, and `finally` cleanup with
+`kill` on timeout. It covers 8 cases in 2 groups. Own-process signal cases send
+SIGTERM and SIGINT after asserting the process is still running to
+`hyperfart --runs 1 --warmup 0 --style none 'sleep 2'` and to
+`hyperfart-plot <fifo>` blocked opening an `os.mkfifo` path; measured return
+codes are `-15` and `-2` with empty stdout and stderr. SIGPIPE cases close the
+read end of an `os.pipe()` before spawn with `restore_signals=True` for
+`hyperfart --version`, `hyperfart --runs 1 --warmup 0 true` (default style),
+`hyperfart-plot --version`, and `hyperfart-plot <minimal schema-2 JSON
+fixture>`; measured return codes are `-13` with empty stderr. The markers are
+`ok: own-process SIGTERM and SIGINT terminate hyperfart and hyperfart-plot by
+signal`, `ok: closed stdout pipe terminates hyperfart and hyperfart-plot with
+SIGPIPE`, and `passed: signal and exit-code checks (8 cases: 4 own-process
+signals, 4 closed-pipe SIGPIPE)`. `python3 test/test_signals_exit_codes.py
+./bin/hyperfart ./bin/hyperfart-plot` exited 0 in 1.22 s and left no temporary
+directory or child process. `Makefile` adds the one line `python3
+test/test_signals_exit_codes.py ./$(BIN_DIR)/hyperfart
+./$(BIN_DIR)/hyperfart-plot` to `test:`; no build-rule or compile-flag change.
+
+F27 evidence: `docs/usage.md` lines 1094 and 1295 and `doc/hyperfart-plot.1`
+lines 264, 296, 305, and 336 document exit 1 with an `Error:` diagnostic and no
+stdout summary for SVG, HTML, and summary JSON open, write, or close failures.
+Measured on the current `bin/hyperfart-plot` with the schema-2 input fixture at
+`/tmp/hf-plot-input2.json`, `--svg /dev/full`, `--html /dev/full`, and
+`--summary-json /dev/full` each exited 0 with empty stderr and printed the
+327-byte stdout summary; `/dev/full` is character device `crw-rw-rw- 1,7`. A
+minimal Fortran stream reproducer under GNU Fortran 15.2.1 reports `ios=0` at
+open, write, and close; the full source and measured output are in the Phase 1
+increment 11 record in `docs/measurement.md`. This contradicts the documented
+exit 1 contract; F27 is recorded Open with owner `implementation`, trigger, and
+closure criterion in `docs/FINDINGS.md`, and no failing `/dev/full` test or
+source change was added. Related observation: `hyperfart --runs 1 --warmup 0
+true` with stdout redirected to `/dev/full` exits 0 with empty stderr; the docs
+do not promise a nonzero exit for console stdout write failure, so it is
+recorded only.
+
+Gates: `make clean && make build` exited 0 in 6.02 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and unchanged `bin/hyperfart` 398,416 bytes
+sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 307,032 bytes sha256
+`61329ffc82219d14b74a40f0463a10dbe7f8c9dc553dd5145a603f4e2d599562`.
+`make clean && make build && make test` exited 0 in 82.32 s with zero lines
+matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and all markers intact,
+including `passed: leak audit (11 hyperfart cases, 18 hyperfart-plot cases)`,
+`passed: install target checks`, `passed: runtime dependency gate (2 binaries,
+25 product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
+libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, `passed: python
+standard-library import gate (21 files, 225 imports: 218 stdlib, 7 local)`,
+`ok: markdown links and anchors: 7 files, 200 links, 176 anchors`, `ok: plot
+man page and completions match --help: 30 long options, 1 short option, 8 man
+sections, 3 completions`, `ok: differential report consistency: 333 probes (236
+match, 94 diverge, 3 unavailable, 0 nondeterministic)`, and `ok: differential
+divergence classification: 94 diverging probes, 5 exception classes`.
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 with those
+counts, and `git diff --check` exited 0. Artifact no-refresh determination: no
+source or binary changed, so no scoreboard, accuracy, or differential refresh
+is required; all 29 `bench/*.json` files and `bench/bench_common.py` (sha256
+`f6a9dd39dfacb2ea1123668992ce7c239a6b7d4dae9bfb92061cd74f805a92bb`) are
+unchanged; canonical scoreboard remains `bfb0e620...` (2,962,565 bytes),
+accuracy `d49858f8...` (856,927 bytes), differential `6aa3c7e4...` (964,457
+bytes), and baseline `80be6206...` (173,644 bytes).
+
+Documentation and ledger: `docs/FINDINGS.md` updates F10 and both current-state
+`STATE.md` observations to 1225 bytes sha256
+`2d619e518ac152895203f6469f919df591258ee313408812037e46adde3f4e38` with the
+PR #116 row (merge `eff1b4d304e14ec176065bb4e733dfa4b75727fc`, reviewed
+`5f96ea25fba3c8a7a2c566c7aca43b17c0c3cd61`, review message 1733), keeps F10,
+F24, F25, and F26 Open, adds F27 Open with owner `implementation`, keeps F23
+Closed, and keeps F3 deferred. This plan updates the live `STATE.md`
+observation to the same bytes, hash, and PR #116 row, updates the live open
+findings list to F10, F24, F25, F26, and F27, and appends this record;
+`docs/measurement.md` appends the matching record; `STATE.md` is not edited.
+Historical increment records, including the increment 10 record, were not
+rewritten. `STATE.md` observation: re-measured read-only at 1225 bytes sha256
+`2d619e518ac152895203f6469f919df591258ee313408812037e46adde3f4e38`; it records
+merged PR #107 through PR #116, including merged PR #116 at merge commit
+`eff1b4d304e14ec176065bb4e733dfa4b75727fc`, reviewed commit
+`5f96ea25fba3c8a7a2c566c7aca43b17c0c3cd61`, review message 1733,
+`Decisions: None`, and `Open findings: None`; it was not edited.
+
+Final acceptance on the final tree: `make clean && make build && make test`
+exited 0 in 82.07 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact, including the two new
+signal markers, `passed: leak audit (11 hyperfart cases, 18 hyperfart-plot
+cases)`, `passed: install target checks`, the runtime dependency and Python
+import markers, the documentation summaries, and `ok: automatic-unit report
+probes use stable sleep workloads`. Expected CI time change is about +1–3 s
+from the new bounded test script, well below the 1,800 s timeout and 1,440 s
+(80%) threshold; current CI is about 2m14s–2m25s.
