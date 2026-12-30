@@ -1306,7 +1306,7 @@ Decisions recorded 2026-12-29:
   syscall count difference (F15), the loader-dominated `--version` and `--help`
   paths (F16), and the GNU time tool-process peak RSS instrument limit (F17)
   are accepted and closed with the recorded evidence in `docs/FINDINGS.md`
-  against the current scoreboard artifact
+  against the then-current scoreboard artifact
   `264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb` and
   profile artifact
   `4ddd211375df70476cdf813aeccc1654420afd92ee9212c9baf5842ef64dabfd`.
@@ -6124,17 +6124,23 @@ are closed with recorded evidence; F5 is closed by the 2026-12-29 architect
 decision that
 Windows support is out of scope, with the platform exception removed from
 tracked deferrals. F12 closed with the increment 3b decimal formatting
-redesign and remains supported by the current scoreboard artifact (sha256
-`6a411878f3ef0d88b518c683cfec014a1c01d67e1fe127aee034fa075a541b24`,
-2,686,532 bytes), where `export_json` candidate parent instructions are
-674,007.5 versus reference 762,787.9 and wall 0.000676857 s versus
-0.000728065 s, and `export_csv` candidate instructions are 540,093.0 versus
-reference 725,776.3 while candidate wall mean is 0.000782518 s versus
-0.000706473 s (+10.76%, one candidate sample 0.001414945 s); the `export_csv`
-wall sign flip and outlier were closed as F23 by the 2026-12-30 architect
-decision after repeat 4 recorded candidate `export_csv` wall at or below
-reference without a single-sample outlier; see the Phase 1 increment 3
-export_csv repeat and F23 disposition record in [measurement](measurement.md#phase-1-increment-3-export_csv-repeat-and-f23-disposition-record) and
+redesign and remains supported by the current canonical scoreboard artifact
+(sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`,
+2,962,565 bytes), where `export_json` candidate parent instructions are
+674,639.1 versus reference 763,706.0 and wall 0.000702323 s versus 0.000739604
+s, and `export_csv` candidate instructions are 544,398.2 versus reference
+728,093.0 while candidate wall mean is 0.000676754 s versus 0.000725110 s
+(-6.67%). The earlier Phase 1 increment 2 artifact `6a41187...` (2,686,532 bytes)
+recorded `export_json` candidate parent instructions 674,007.5 versus reference
+762,787.9 and wall 0.000676857 s versus 0.000728065 s, and `export_csv`
+candidate instructions 540,093.0 versus reference 725,776.3 while candidate
+wall mean was 0.000782518 s versus 0.000706473 s (+10.76%, one candidate sample
+0.001414945 s); that historical `export_csv` wall sign flip and outlier were
+closed as F23 by the 2026-12-30 architect decision after repeat 4 recorded
+candidate `export_csv` wall at or below reference without a single-sample
+outlier; see the Phase 1 increment 3 export_csv repeat and F23 disposition
+record in [measurement](measurement.md#phase-1-increment-3-export_csv-repeat-and-f23-disposition-record) and
 [hyperfine-parity-plan](#phase-1-increment-3-export_csv-repeat-and-f23-disposition-record).
 
 F7 is closed with the increment 20 evidence: `unicode_display_width` is wired
@@ -6146,9 +6152,12 @@ and three rows, and the refreshed scoreboard (sha256
 (sha256 `9aaf1c7e04b4f9779df91e3c30da4c3a5c88f4e0aa9990dc5ee86bb45acf3546`), and
 differential report (sha256
 `0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`, 319 probes:
-233 match, 83 diverge, 3 unavailable, 0 nondeterministic) carry the
+233 match, 83 diverge, 3 unavailable, 0 nondeterministic) carried the
 `bin/hyperfart` identity (398,416 bytes, sha256
-`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`). F20 is
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`); the
+current canonical scoreboard (`bfb0e620...`, 2,962,565 bytes) and accuracy
+(`fc7844ea...`, 761,209 bytes) artifacts and the unchanged differential report
+carry the same candidate identity. F20 is
 closed by the architect decision recorded 2026-12-29 accepting the documented
 residual `unicode-width 0.2.2` sequence limit; the F20 row in
 `docs/FINDINGS.md`, the explicit compatibility exception above, and the Phase 1
@@ -6166,8 +6175,8 @@ the filter denies `perf_event_open` with EACCES at the syscall boundary,
 kernel-side capability, cgroup, and paranoid checks are not exercised.
 
 F15, F16, and F17 are closed with architect decisions recorded 2026-12-29
-against the current scoreboard `6a41187...` and profile artifact
-`4ddd2113...`. F15 accepts the export workload parent syscall count difference:
+against the then-current 11-workload scoreboard `6a41187...` (historical for
+those decisions) and profile artifact `4ddd2113...`. F15 accepts the export workload parent syscall count difference:
 in `6a41187...`, candidate parent syscall totals are 126 versus 120 on
 `export_json` and 125 versus 118 on `export_csv`, `export_markdown`,
 `export_asciidoc`, and `export_orgmode`, with all five candidate trace pairs
@@ -6186,24 +6195,28 @@ inclusive 328,247 (81.45%), `MAIN__` 44,060 (10.93%), and `parse_cli` 12,686
 (77.69%), `MAIN__` 63,584 (15.05%), `usage_text` 9,169 (2.17%), and
 `parse_cli` 12,566 (2.97%); source-level work is below 20% on both paths and
 below 12% on `--version`. F17 accepts the GNU time tool-process peak RSS
-instrument limit: in `6a41187...` candidate mean is below reference on seven
-workloads (ratios 0.8551 to 0.9581), equal on `direct_sleep005_r10` and
-`full_report_two_commands_r10` at 4,374,118.4 B each, and above on two near-equal
-workloads; the `parameter_scan_r2` difference of 1,228.8 B is 0.57 candidate
-sample standard deviations and 0.71 reference sample standard deviations, and
-the `shell_sleep005_r10` difference of 5,734.4 B is 0.65 candidate sample
-standard deviations and 0.78 reference sample standard deviations; GNU time
+instrument limit: in the historical `6a41187...` artifact candidate mean is
+below reference on seven workloads (ratios 0.8551 to 0.9581), equal on
+`direct_sleep005_r10` and `full_report_two_commands_r10` at 4,374,118.4 B each,
+and above on two near-equal workloads; the `parameter_scan_r2` difference of
+1,228.8 B is 0.57 candidate sample standard deviations and 0.71 reference
+sample standard deviations, and the `shell_sleep005_r10` difference of 5,734.4
+B is 0.65 candidate sample standard deviations and 0.78 reference sample
+standard deviations; the current canonical 12-workload artifact `bfb0e620...`
+records candidate below reference on nine workloads, equal on two, and above by
+2,457.6 B on `shell_sleep005_r10` (0.19 candidate sample standard deviations,
+0.31 reference sample standard deviations); GNU time
 tool-process peak RSS does not resolve tool-specific RSS near the
 inherited-parent floor.
 
-F18 is closed because the current scoreboard `6a41187...` records
+F18 is closed because the historical 11-workload scoreboard `6a41187...` records
 `parameter_scan_r2` candidate wall 0.062372763 ± 0.000233325 s versus
 reference 0.063607547 ± 0.003506796 s and candidate median 0.062330426 s
 versus reference 0.062472460 s, so the earlier single-sample outlier was not
 reproduced; the reference row contains one sample of 0.073567046 s and
 candidate wall mean remains below reference.
 
-The phase 1 increment 2 scoreboard refresh (`bench/scoreboard-linux-x86_64.json`,
+The historical phase 1 increment 2 scoreboard refresh (`bench/scoreboard-linux-x86_64.json`,
 2,686,532 bytes, sha256
 `6a411878f3ef0d88b518c683cfec014a1c01d67e1fe127aee034fa075a541b24`, exited 0 in
 101.97 s) records eleven workloads, adding `full_report_two_commands_r10`
@@ -6237,38 +6250,77 @@ sha256 `d4429d5b4af4c4de9f3a0eed282ca26045ffabb7dbc414f8ec6c4561b9b420b9`)
 complete the three-run current-hash accuracy record; see the Phase 1 increment 5
 record below.
 
+The current canonical scoreboard refresh in the [Phase 1 increment 6 record:
+12-workload scoreboard and accuracy
+refresh](#phase-1-increment-6-record-12-workload-scoreboard-and-accuracy-refresh)
+(`bench/scoreboard-linux-x86_64.json`, 2,962,565 bytes, sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`, exited 0 in
+118.37 s) records twelve workloads, adding `direct_sleep010_r20`
+(`--warmup 1 --runs 20 'sleep 0.01'`) with candidate parent instructions
+1,402,527.9 ± 28,980.6 versus reference 5,280,231.4 ± 11,688.2 (-73.44%) and
+wall 0.218812350 ± 0.000681995 s versus reference 0.219530597 ± 0.000682217 s
+(-0.33%). Across the twelve workloads candidate parent instructions are below
+reference on all twelve; candidate wall is below reference on all twelve. The
+refreshed accuracy artifact `bench/accuracy-linux-x86_64.json` (761,209 bytes,
+sha256 `fc7844eafdd791281f4020e4bf0ae129213f418897d9f98fe60bd78585c6e59f`) records
+`phase3_input.source_artifact_sha256` `bfb0e620...`, all six
+`host_baseline_status.checks` true, and
+`satisfies_phase_2_host_baseline_refresh: true`; the baseline and differential
+artifacts remain unchanged, the repeat-2 through repeat-6 scoreboard artifacts,
+the repeat-2 through repeat-5 accuracy artifacts, and the superseded canonical
+scoreboard `6a41187...` and accuracy `9aaf1c7e...` remain unchanged and
+historical for their recorded artifacts. The new canonical 12-workload
+scoreboard and accuracy runs are single runs, and the four-run 11-workload /
+three-run accuracy repeatability statements remain scoped to those historical
+artifacts.
+
 F13 is closed with the increment 7 evidence. The increment 6 diagnosis artifact
 `bench/performance-profile-debug-report-linux-x86_64.json` (46,023 bytes,
 sha256 `6e680165aa4c49efcac6950fab7be0a6caab9826c2c40d99ccfdcf42be7153b7`)
 falsified the report-path hypothesis on both clauses. Increment 7 gated the
 debug-mode `HYPERFINE_ITERATION` environment updates in `src/main.f90`; the
-current scoreboard records `debug_report` candidate parent instructions
-964,364.3 ± 1.2 versus reference 992,970.2 ± 494.3 (candidate below reference
-by 28,605.9, -2.88%) with unchanged output bytes, differential statuses, and
-leak audit. F14 (stale accuracy-script constants and impossible commit-interval
+current canonical scoreboard `bfb0e620...` records `debug_report` candidate
+parent instructions 964,807.8 ± 11.0 versus reference 993,836.3 ± 280.0
+(candidate below reference by 29,028.5, -2.92%) with unchanged output bytes,
+differential statuses, and leak audit. F14 (stale accuracy-script constants and impossible commit-interval
 host-baseline assertion) is closed by the bounded `bench/accuracy-linux-x86_64.py`
 host-baseline check fix and the refreshed accuracy run at clean commit
 `d466031e34ec0372cbe37cbbdc961d9b45ef88f7`, artifact sha256
 `f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`.
 
-F24 is open for `export_orgmode` wall sign instability. Across canonical
-`6a41187...`, repeat 4 `823ac135...`, repeat 5 `b6b1cb20...`, and repeat 6
-`f9e3bf81...`, the observed `export_orgmode` wall signs are `-`, `-`, `-`, `+`;
-repeat-6 candidate mean is 0.0006892452 s versus reference 0.0006836661 s
-(+0.816%), the four-run candidate mean is 0.000675684 ± 0.0000215973 s versus
-reference 0.000704503 ± 0.0000353751 s (-4.09%), and the extreme-sample checks
-give -0.962% with the candidate maximum removed and -0.030% with the reference
-minimum removed, while both extreme samples stay below the 3 SD threshold (1.579
-SD and 1.614 SD). The predeclared single-extreme rule fired STOP on repeat 6;
-repeat 6 remains valid and is retained. The 2026-12-30 architect decision
-accepts the mixed sign for the current four-run record under the
-no-general-superiority caveat and tracks F24; F23 remains closed with the
-repeat-4 evidence and the 2026-12-30 architect decision.
+F24 is open for `export_orgmode` wall sign instability. Across the historical
+11-workload canonical `6a41187...`, repeat 4 `823ac135...`, repeat 5
+`b6b1cb20...`, and repeat 6 `f9e3bf81...`, the observed `export_orgmode` wall
+signs are `-`, `-`, `-`, `+`; repeat-6 candidate mean is 0.0006892452 s versus
+reference 0.0006836661 s (+0.816%), the historical four-run candidate mean is
+0.000675684 ± 0.0000215973 s versus reference 0.000704503 ± 0.0000353751 s
+(-4.09%), and the extreme-sample checks give -0.962% with the candidate maximum
+removed and -0.030% with the reference minimum removed, while both extreme
+samples stay below the 3 SD threshold (1.579 SD and 1.614 SD). The predeclared
+single-extreme rule fired STOP on repeat 6; repeat 6 remains valid and is
+retained. The 2026-12-30 architect decision accepts the mixed sign for the
+historical four-run record under the no-general-superiority caveat and tracks
+F24. The current canonical 12-workload artifact `bfb0e620...` records
+`export_orgmode` candidate wall 0.000683865 ± 0.000030716 s versus reference
+0.000819092 ± 0.000293939 s (-16.51%), candidate range 0.000110780 s (min
+0.000639277 s, max 0.000750057 s), reference range 0.000958626 s (min
+0.000694807 s, max 0.001653433 s at sample index 5; median candidate
+0.000677467 s versus reference 0.000727312 s, -6.85%; excluding the reference
+maximum, candidate mean 0.000683865 s versus reference mean 0.000726387 s,
+-5.85%), and parent instructions 505,015.6 ± 7,779.3 versus reference
+705,121.8 ± 2,504.6 (-28.38%). F24 remains
+Open because its recorded closure criterion requires candidate `export_orgmode`
+wall mean at or below reference in every recorded full 11-workload run under
+recorded conditions, or a recorded architect decision; the current canonical
+path now holds the 12-workload artifact and `6a41187...` is historical. F23
+remains closed with the repeat-4 evidence and the 2026-12-30 architect decision.
 
-`STATE.md` (307 bytes, sha256
-`4d054e6085e5134fd0e5c260a7d3ebd4e6c9d633ba15df860ac560a0d851d7a6`) records
+`STATE.md` (409 bytes, sha256
+`3c04d7de992e7816120f4396bedb6275e59b8db20146d995c855dc00bb891ddd`) records
 merged PR #107 at merge commit `aacc54f7b1a2e639e2d8d2ebe46fb6740a9318c6`,
 reviewed commit `a42e74a0d8cc4f741baef6e55bbe794ccad128b8`, review message 1559,
+and merged PR #108 at merge commit `7f3ef431a1767ddb8f1f3b01fc0c1485497313cb`,
+reviewed commit `9020c32d6b01b5709308f3100b067679063bfa28`, review message 1601,
 `Decisions: None`, and `Open findings: None`. The pending ledger entries are the
 settled decisions and
 explicit compatibility exceptions recorded in this plan, the deferred finding
@@ -13209,3 +13261,126 @@ Expected CI change is about 0-2 s from documentation-only edits; observed PR
 #107 jobs were 122 s and 130 s, far below the 1,800 s timeout and 1,440 s 80%
 threshold. No workflow, Makefile, source, test, script, binary, or artifact
 change occurred.
+
+## Phase 1 increment 6 record: 12-workload scoreboard and accuracy refresh
+
+This measurement increment ran on branch `phase-1-increment-6-12-workload-scoreboard`
+from `main` at `6624c230bb590fe5a3e39559ccba887c0590faaf` with a clean worktree
+and no pull request at run time. Changed files: `bench/scoreboard-linux-x86_64.py`
+(appended `direct_sleep010_r20` after the existing eleven `WORKLOADS` entries),
+`bench/accuracy-linux-x86_64.py` (`SCOREBOARD_SHA256` only),
+`bench/scoreboard-linux-x86_64.json` (refreshed canonical 12-workload
+artifact), `bench/accuracy-linux-x86_64.json` (refreshed canonical accuracy
+artifact), `README.md`, `docs/measurement.md`,
+`docs/hyperfine-parity-plan.md`, and `docs/FINDINGS.md`. No product source,
+test, binary, workflow, Makefile, `doc/`, `STATE.md`, baseline, differential,
+leak-audit, profile, or historical repeat artifact changed. The two script and
+scoreboard changes were committed first at
+`b6b0294e92cc9253e8a68dbcb7296b55d3025332`; docs and the accuracy artifact
+followed.
+
+The new workload `direct_sleep010_r20` runs `--warmup 1 --runs 20 'sleep 0.01'`
+with no export suffix and asks whether, on a non-debug direct default console
+report with 20 internal recorded runs, the candidate retains lower parent
+user-space instruction mean and lower external wall mean than the pinned
+reference, and what within-run sample variance and 95%
+confidence-interval/outlier report the workload records under the recorded
+conditions. Candidate parent instructions are 1,402,527.9 ± 28,980.6 versus
+reference 5,280,231.4 ± 11,688.2 (-73.44%); candidate wall is 0.218812350 ±
+0.000681995 s versus reference 0.219530597 ± 0.000682217 s (-0.33%). The
+candidate preflight default report for the 20 internal runs records wall 10.5
+ms ± 0.2 ms, min 10.4 ms, max 11.5 ms, `Outliers: Wall Time 1, Memory 6`, and
+95% CI [ms] `10.378975 .. 10.596900`; the reference preflight report records
+10.4 ms ± 0.1 ms, min 10.3 ms, max 10.7 ms. The falsifier is a rerun under the
+recorded conditions with candidate parent instructions or wall at or above
+reference on this workload.
+
+Commands:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 bench/scoreboard-linux-x86_64.py --output bench/scoreboard-linux-x86_64.json
+PYTHONDONTWRITEBYTECODE=1 python3 bench/accuracy-linux-x86_64.py --output bench/accuracy-linux-x86_64.json
+```
+
+The canonical scoreboard artifact `bench/scoreboard-linux-x86_64.json`
+(2,962,565 bytes, sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`) ran from
+`2026-12-30T14:39:58Z` to `2026-12-30T14:41:57Z` in 118.37 s with `failures: []`,
+`aborted: false`, `abort_reason: null`, `temporary_directory_removed: true`,
+`exit_status: 0`, `provenance.all_checks_passed: true`, 12 workloads, 24
+preflight entries all exit 0, all nine dimensions `measured`, 10 samples per
+workload and tool, warmup list length 2 per workload, and 2 valgrind traces per
+tool and workload. Across the twelve workloads candidate parent instructions
+are below reference on all twelve and candidate wall is below reference on all
+twelve. The `export_orgmode` reference wall includes one sample of 0.001653433 s
+(candidate median 0.000677467 s versus reference median 0.000727312 s, -6.85%;
+reference-max-excluded difference -5.85%). The `export_csv` row records
+candidate wall 0.000676754 ± 0.000019681 s versus reference 0.000725110 ±
+0.000013666 s (-6.67%). The `full_report_two_commands_r10` row remains in the
+12-workload set with unchanged id and args and refreshed values 1,695,511.5 ±
+37,139.1 versus reference 5,851,698.5 ± 18,988.4 parent instructions (-71.03%)
+and wall 0.041699144 ± 0.001763211 s versus reference 0.041786173 ± 0.000438312
+s (-0.21%).
+
+The canonical accuracy artifact `bench/accuracy-linux-x86_64.json` (761,209
+bytes, sha256 `fc7844eafdd791281f4020e4bf0ae129213f418897d9f98fe60bd78585c6e59f`)
+ran from `2026-12-30T14:42:18Z` to `2026-12-30T14:43:03Z` in 45.33 s with
+`failures: []`, `aborted: false`, `temporary_directory_removed: true`,
+`exit_status: 0`, `provenance.all_checks_passed: true`,
+`phase3_input.source_artifact_sha256` `bfb0e620...`,
+`host_baseline_status.expected_artifact_sha256` and `observed_artifact_sha256`
+equal to that hash, `artifact_sha256_matches: true`, all six
+`host_baseline_status.checks` true,
+`satisfies_phase_2_host_baseline_refresh: true`, empty
+`repo_worktree_status_at_run_time`, `repo_worktree_clean_at_run_time: true`,
+`repo_head_commit_at_run_time` `b6b0294e92cc9253e8a68dbcb7296b55d3025332`, and
+`repo_branch_at_run_time` `phase-1-increment-6-12-workload-scoreboard`.
+
+Historical scope and findings: `bench/scoreboard-linux-x86_64.json` and
+`bench/accuracy-linux-x86_64.json` were refreshed in place; the superseded
+hashes `6a41187...` and `9aaf1c7e...` and superseded script hashes
+`94ea0d23...` and `031d0205...` remain historical evidence, and no separate
+11-workload archive file was created. The repeat-2 through repeat-6 scoreboard
+artifacts and repeat-2 through repeat-5 accuracy artifacts remain unchanged.
+The four-run 11-workload scoreboard repeatability record and three-run
+current-hash accuracy record remain historical for those artifacts; the new
+canonical 12-workload scoreboard and accuracy runs are single runs, and no new
+cross-run repeatability claim is made for the 12-workload set. F24 remains Open
+with its historical 11-workload evidence and 11-workload closure criterion; the
+canonical path now holds the 12-workload artifact and `6a41187...` is
+historical. F23 remains Closed and F10 remains Open; `STATE.md` was not edited
+and remains 409 bytes sha256
+`3c04d7de992e7816120f4396bedb6275e59b8db20146d995c855dc00bb891ddd`.
+
+The full conditions, artifact table, results, and falsifiers are in the
+[Phase 1 increment 6 record: 12-workload scoreboard and accuracy
+refresh](measurement.md#phase-1-increment-6-record-12-workload-scoreboard-and-accuracy-refresh).
+Acceptance gates: `make clean && make build && make test` exited 0 in 79.46 s
+with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, the leak-audit
+marker `passed: leak audit (11 hyperfart cases, 16 hyperfart-plot cases)`, the
+PTY progress marker `ok: pty progress rendering, phases, widths, and
+visibility`, the install target marker `passed: install target checks`, the
+runtime dependency marker `passed: runtime dependency gate (2 binaries, 25
+product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
+libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, the Python
+import marker `passed: python standard-library import gate (20 files, 215
+imports: 208 stdlib, 7 local)`, and the documentation markers `ok: markdown
+links and anchors: 7 files, 192 links, 168 anchors`, `ok: differential report
+consistency: 319 probes (233 match, 83 diverge, 3 unavailable, 0
+nondeterministic)`, and `ok: differential divergence classification: 83
+diverging probes, 4 exception classes`. `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 with 7 files, 192 links,
+168 anchors; 27 help options, 30 documented options, 3 documented exceptions;
+27 long options, 17 short options, 8 man sections, 3 completions; plot 29 long
+options, 1 short option, 8 man sections, 3 completions; 319 probes (233 match,
+83 diverge, 3 unavailable, 0 nondeterministic); and classification 83 probes/4
+classes. `python3 test/test_python_imports.py bench` exited 0 with 8 files, 124
+imports: 117 stdlib, 7 local. `git diff --check` exited 0. After the build,
+`bin/hyperfart` remains 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` remains 261,976 bytes sha256
+`71c3c7c1cd26aa28aa4f6f9be8f19d2928607f013819e9bb83503efe6e1d614b`;
+`STATE.md` remains 409 bytes sha256
+`3c04d7de992e7816120f4396bedb6275e59b8db20146d995c855dc00bb891ddd`, and all
+historical repeat artifacts, baseline, differential, leak-audit, profile, and
+`bench/bench_common.py` hashes remain unchanged.
