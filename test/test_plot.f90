@@ -59,6 +59,7 @@ program test_plot
   call test_json_hyperfart()
   call test_result_display_name()
   call test_json_rejections()
+  call test_json_adversarial()
   call test_statistics()
   call test_welch()
   call test_welch_properties()
@@ -391,6 +392,212 @@ contains
     call check_true(.not. read_missing_file(), 'missing file read fails')
   end subroutine test_json_rejections
 
+  subroutine test_json_adversarial()
+    type(plot_document_t) :: doc
+    character(len=:), allocatable :: text, errmsg, token, expected
+    character(len=64) :: label
+    integer :: code
+    logical :: ok
+
+    text = minimal_export_with_extra(repeat('[', 63) // '1' // repeat(']', 63))
+    call expect_success(text, 'depth 64 arrays')
+    text = minimal_export_with_extra(repeat('[', 64) // '1' // repeat(']', 64))
+    call expect_failure(text, '', 'maximum nesting depth exceeded', &
+                        'depth 65 arrays')
+    text = minimal_export_with_extra(repeat('{"a":', 63) // '1' // &
+                                     repeat('}', 63))
+    call expect_success(text, 'depth 64 objects')
+    text = minimal_export_with_extra(repeat('{"a":', 64) // '1' // &
+                                     repeat('}', 64))
+    call expect_failure(text, '', 'maximum nesting depth exceeded', &
+                        'depth 65 objects')
+    text = minimal_export_with_extra(mixed_nested(63))
+    call expect_success(text, 'depth 64 mixed containers')
+    text = minimal_export_with_extra(mixed_nested(64))
+    call expect_failure(text, '', 'maximum nesting depth exceeded', &
+                        'depth 65 mixed containers')
+
+    do code = 0, 31
+       write(label, '(A,I0)') 'unescaped control byte ', code
+       text = minimal_export_with_extra('"' // char(code) // '"')
+       call expect_failure(text, '', 'unescaped control character in string', &
+                           trim(label))
+    end do
+    text = export_with_command('"DEL' // char(127) // '"')
+    call parse_export_json(text, '', doc, ok, errmsg)
+    call check_true(ok, 'DEL byte accepted')
+    if (ok) call check_text(doc%results(1)%command, 'DEL' // char(127), &
+                            'DEL byte preserved')
+
+    call expect_failure('{"a" 1}', '', &
+                        "expected ':' after object member name", &
+                        'missing colon')
+    call expect_failure('{"a": 1 "b": 2}', '', &
+                        "expected ',' or '}' in object", &
+                        'missing comma in object')
+    call expect_failure('{"a": [1 2]}', '', &
+                        "expected ',' or ']' in array", &
+                        'missing comma in array')
+    call expect_failure('{"a": 1', '', 'unexpected end of input in object', &
+                        'EOF inside object')
+    call expect_failure('{"a": [1', '', 'unexpected end of input in array', &
+                        'EOF inside array')
+    call expect_failure('{"a": "x\', '', 'unterminated escape sequence', &
+                        'unterminated escape sequence')
+    call expect_failure('{"a": "\u12', '', &
+                        'incomplete unicode escape in string', &
+                        'incomplete unicode escape')
+    call expect_failure('{"a": "\u12g4"}', '', &
+                        'invalid unicode escape in string', &
+                        'invalid unicode escape hex')
+    call expect_failure('{"a": "\uD800x"}', '', &
+                        'unpaired high surrogate in string', &
+                        'high surrogate followed by non-low')
+    call expect_failure('{"a": "\uD800\uZZZZ"}', '', &
+                        'invalid unicode escape in string', &
+                        'high surrogate followed by invalid low escape')
+    call expect_failure('{"a": "\uD800\u0041"}', '', &
+                        'invalid low surrogate in string', &
+                        'high surrogate followed by non-surrogate low')
+    call expect_failure('{"a": "\uD800', '', &
+                        'incomplete surrogate pair in string', &
+                        'high surrogate at EOF')
+    call expect_failure('{"a": tru}', '', 'invalid literal', &
+                        'truncated true literal')
+    call expect_failure('{"a": fals}', '', 'invalid literal', &
+                        'truncated false literal')
+    call expect_failure('{"a": nul}', '', 'invalid literal', &
+                        'truncated null literal')
+
+    call expect_failure('', '', 'unexpected end of input', &
+                        'empty document adversarial')
+    call expect_failure(' ' // achar(9) // achar(10) // achar(13), '', &
+                        'unexpected end of input', 'whitespace-only document')
+    call expect_failure('1', '', 'top-level JSON value must be an object', &
+                        'top-level numeric primitive')
+    call expect_failure('true', '', 'top-level JSON value must be an object', &
+                        'top-level boolean primitive')
+    call expect_failure('"x"', '', 'top-level JSON value must be an object', &
+                        'top-level string primitive')
+    call expect_failure(char(239) // char(187) // char(191) // &
+                        minimal_export('2'), '', 'unexpected character', &
+                        'UTF-8 BOM')
+    text = minimal_export('2') // minimal_export('2')
+    call expect_failure(text, '', 'trailing data after JSON value', &
+                        'trailing second JSON value')
+
+    token = '"\"\\\/\b\f\n\r\t\u0000\u001F\u00e9\u00E9' // &
+         '\uD83D\uDE00' // char(195) // char(169) // char(233) // &
+         char(255) // '"'
+    text = export_with_command(token)
+    call parse_export_json(text, '', doc, ok, errmsg)
+    call check_true(ok, 'all escapes command string parses')
+    if (ok) then
+       expected = '"' // '\' // '/' // achar(8) // achar(12) // &
+            achar(10) // achar(13) // achar(9) // achar(0) // achar(31) // &
+            char(195) // char(169) // char(195) // char(169) // &
+            char(240) // char(159) // char(152) // char(128) // &
+            char(195) // char(169) // char(233) // char(255)
+       call check_text(doc%results(1)%command, expected, &
+                       'all escapes command exact decoded value')
+       call check_int(len(doc%results(1)%command), len(expected), &
+                      'all escapes command decoded length')
+    end if
+
+    call expect_failure(minimal_export_with_extra('-'), '', &
+                        'invalid number', 'lone minus number')
+    call expect_failure(minimal_export_with_extra('1e'), '', &
+                        'invalid number exponent', 'exponent missing digits')
+    call expect_failure(minimal_export_with_extra('1e+'), '', &
+                        'invalid number exponent', 'exponent sign only')
+    call expect_failure(minimal_export_with_extra('.5'), '', &
+                        'unexpected character', 'leading-dot number')
+    call expect_failure(minimal_export_with_extra('1.'), '', &
+                        'invalid number fraction', 'trailing-dot number')
+    call expect_failure(minimal_export_with_extra('1.e2'), '', &
+                        'invalid number fraction', &
+                        'empty fraction before exponent')
+    call expect_failure(minimal_export_with_extra('-1e999'), '', &
+                        'non-finite number', 'negative overflowing number')
+    call expect_failure(minimal_export_with_extra('NaN'), '', &
+                        'unexpected character', 'bare NaN token')
+    call expect_failure(minimal_export_with_extra('Infinity'), '', &
+                        'unexpected character', 'bare Infinity token')
+    call expect_failure(export_with_metric_value('1.7976931348623159e308'), &
+                        '', 'non-finite number', &
+                        'number above maximum finite')
+
+    text = export_with_metric_value('1e-999')
+    call parse_export_json(text, '', doc, ok, errmsg)
+    call check_true(ok, 'underflow number')
+    if (ok) call check_close(doc%results(1)%values(1), 0.0_real64, &
+                             0.0_real64, 'underflow number decodes to zero')
+    text = export_with_metric_value('-0')
+    call parse_export_json(text, '', doc, ok, errmsg)
+    call check_true(ok, 'negative zero integer')
+    if (ok) call check_close(doc%results(1)%values(1), 0.0_real64, &
+                             0.0_real64, 'negative zero integer value')
+    text = export_with_metric_value('-0.0')
+    call parse_export_json(text, '', doc, ok, errmsg)
+    call check_true(ok, 'negative zero decimal')
+    if (ok) call check_close(doc%results(1)%values(1), 0.0_real64, &
+                             0.0_real64, 'negative zero decimal value')
+    text = export_with_metric_value('1.7976931348623157e308')
+    call parse_export_json(text, '', doc, ok, errmsg)
+    call check_true(ok, 'maximum finite number')
+    if (ok) call check_rel(doc%results(1)%values(1), huge(1.0_real64), &
+                           1.0e-15_real64, 'maximum finite number value')
+
+    call expect_success(minimal_export('2.0'), 'schema version 2.0')
+    call expect_success(minimal_export('2e0'), 'schema version 2e0')
+    call expect_failure(minimal_export('2.000000000000001'), '', &
+                        'unsupported schema_version', &
+                        'schema version 2.000000000000001')
+    call expect_failure(minimal_export('0'), '', 'unsupported schema_version', &
+                        'schema version 0')
+    call expect_failure(minimal_export('-2'), '', 'unsupported schema_version', &
+                        'schema version -2')
+    call expect_failure(minimal_export('true'), '', &
+                        "field 'schema_version' must be a number", &
+                        'schema version boolean')
+    call expect_failure(minimal_export('null'), '', &
+                        "field 'schema_version' must be a number", &
+                        'schema version null')
+
+    call expect_failure( &
+         '{"schema_version": 2, "metadata": {"hyperfart_version": null}, ' // &
+         '"primary_metric": "time_wall_clock", "results": []}', '', &
+         "metadata field 'hyperfart_version' must be a string", &
+         'null hyperfart_version')
+    call expect_failure( &
+         '{"schema_version": 2, ' // &
+         '"metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": null, "results": []}', '', &
+         "field 'primary_metric' must be a string", &
+         'null primary_metric')
+    call expect_failure(export_with_command('null'), '', &
+                        "result 1 field 'command' must be a string", &
+                        'null command')
+    call expect_failure( &
+         '{"schema_version": 2, ' // &
+         '"metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", "results": null}', '', &
+         "field 'results' must be an array", 'null results')
+    call expect_failure( &
+         '{"schema_version": 2, ' // &
+         '"metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", ' // &
+         '"results": [{"command": "a", "measurements": null}]}', '', &
+         "result 1 field 'measurements' must be an array", &
+         'null measurements')
+
+    call expect_success(minimal_export_with_extra('[]'), &
+                        'unknown empty array')
+    call expect_success(minimal_export_with_extra('{}'), &
+                        'unknown empty object')
+    call expect_success(minimal_export_with_extra('null'), 'unknown null')
+  end subroutine test_json_adversarial
+
   logical function read_missing_file()
     character(len=:), allocatable :: text, errmsg
     logical :: ok
@@ -423,6 +630,19 @@ contains
                        label // ' diagnostic mentions ' // expected)
     end if
   end subroutine expect_failure
+
+  subroutine expect_success(text, label)
+    character(len=*), intent(in) :: text, label
+    type(plot_document_t) :: doc
+    character(len=:), allocatable :: errmsg
+    logical :: ok
+
+    call parse_export_json(text, '', doc, ok, errmsg)
+    call check_true(ok, label // ' accepted')
+    if (.not. ok) then
+       write(error_unit, '(A,A)') 'adversarial diagnostic: ', errmsg
+    end if
+  end subroutine expect_success
 
   subroutine test_statistics()
     type(summary_stats_t) :: stats
@@ -4081,6 +4301,51 @@ contains
          '{"time_wall_clock": {"value": 1.0}}]}], ' // &
          '"extra": ' // extra_value // '}'
   end function minimal_export_with_extra
+
+  function export_with_command(command_token) result(text)
+    character(len=*), intent(in) :: command_token
+    character(len=:), allocatable :: text
+
+    text = '{"schema_version": 2, ' // &
+         '"metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", ' // &
+         '"results": [{"command": ' // command_token // ', ' // &
+         '"measurements": [{"time_wall_clock": {"value": 1.0}}]}]}'
+  end function export_with_command
+
+  function export_with_metric_value(value_token) result(text)
+    character(len=*), intent(in) :: value_token
+    character(len=:), allocatable :: text
+
+    text = '{"schema_version": 2, ' // &
+         '"metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", ' // &
+         '"results": [{"command": "a", "measurements": [' // &
+         '{"time_wall_clock": {"value": ' // value_token // '}}]}]}'
+  end function export_with_metric_value
+
+  function mixed_nested(levels) result(text)
+    integer, intent(in) :: levels
+    character(len=:), allocatable :: text
+    integer :: idx
+
+    text = ''
+    do idx = 1, levels
+       if (mod(idx, 2) == 1) then
+          text = text // '{"a":'
+       else
+          text = text // '['
+       end if
+    end do
+    text = text // '1'
+    do idx = levels, 1, -1
+       if (mod(idx, 2) == 1) then
+          text = text // '}'
+       else
+          text = text // ']'
+       end if
+    end do
+  end function mixed_nested
 
   subroutine test_time_unit_helpers()
     call check_true(is_time_metric('time_wall_clock'), &
