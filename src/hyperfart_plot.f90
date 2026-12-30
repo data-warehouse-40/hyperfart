@@ -18,7 +18,10 @@ program hyperfart_plot
                             comparison_data_t, parametrized_data_t, &
                             split_label_list, label_item_t, label_list_ok, &
                             label_list_empty, label_list_empty_element, &
-                            label_list_duplicate, parametrized_file_label
+                            label_list_duplicate, parametrized_file_label, &
+                            reference_metric_info, &
+                            reference_metric_axis_label, &
+                            reference_metric_scale_values
   use plot_render_mod, only: histogram_t, command_histogram_t, &
                              compute_histogram, render_terminal_histogram, &
                              render_svg_histogram, progression_t, &
@@ -71,7 +74,9 @@ program hyperfart_plot
   logical :: sort_by_median
   logical :: percentiles_requested
   logical :: time_unit_set, time_unit_milliseconds
+  logical :: reference_metrics_requested
   logical :: chart_output_set
+  logical :: metric_found
   integer :: svg_selector_count
   integer :: bins_count, moving_average_width
   character(len=:), allocatable :: svg_path, html_path, chart_option, title
@@ -110,6 +115,7 @@ program hyperfart_plot
   percentiles_requested = .false.
   time_unit_set = .false.
   time_unit_milliseconds = .false.
+  reference_metrics_requested = .false.
   moving_average_width_set = .false.
   moving_average_width = 0
   no_moving_average = .false.
@@ -294,6 +300,12 @@ program hyperfart_plot
            call parse_titles_value('')
         end if
         titles_set = .true.
+     else if (arg == '--reference-metrics') then
+        if (reference_metrics_requested) then
+           call fail_cli( &
+                "option '--reference-metrics' specified more than once")
+        end if
+        reference_metrics_requested = .true.
      else if (arg == '--moving-average-width' .or. arg == '-w') then
         if (moving_average_width_set) then
            call fail_cli( &
@@ -654,6 +666,10 @@ program hyperfart_plot
      call fail_cli("option '--sort-by' requires '--whisker'")
   end if
 
+  if (reference_metrics_requested .and. metric_set) then
+     call require_reference_metric(metric)
+  end if
+
   allocate(analyses(nfiles))
   do file_index = 1, nfiles
      call read_text_file(files(file_index)%value, text, ok, errmsg)
@@ -665,6 +681,14 @@ program hyperfart_plot
      end if
      analyses(file_index)%path = files(file_index)%value
      rcount = size(analyses(file_index)%doc%results)
+     if (reference_metrics_requested) then
+        call require_reference_metric(analyses(file_index)%doc%metric)
+        do cmd_index = 1, rcount
+           call reference_metric_scale_values( &
+                analyses(file_index)%doc%metric, metric_found, &
+                analyses(file_index)%doc%results(cmd_index)%values)
+        end do
+     end if
      allocate(analyses(file_index)%commands(rcount))
      do cmd_index = 1, rcount
         call compute_summary(analyses(file_index)%doc%results(cmd_index)%values, &
@@ -810,6 +834,55 @@ program hyperfart_plot
   flush(output_unit)
 
 contains
+
+  subroutine require_reference_metric(name)
+    character(len=*), intent(in) :: name
+    logical :: found
+    character(len=:), allocatable :: label, unit
+    real(real64) :: scale
+
+    call reference_metric_info(name, found, label, unit, scale)
+    if (.not. found) then
+       call fail_cli("unknown metric '" // name // "' for --reference-metrics")
+    end if
+  end subroutine require_reference_metric
+
+  function chart_metric_label(raw) result(label)
+    character(len=*), intent(in) :: raw
+    character(len=:), allocatable :: label
+    logical :: found
+
+    if (.not. reference_metrics_requested) then
+       label = raw
+       return
+    end if
+    call reference_metric_axis_label(raw, found, label)
+    if (.not. found) label = raw
+  end function chart_metric_label
+
+  function summary_metric_label(raw) result(label)
+    character(len=*), intent(in) :: raw
+    character(len=:), allocatable :: label
+    logical :: found
+    character(len=:), allocatable :: base_label, unit
+    real(real64) :: scale
+
+    if (.not. reference_metrics_requested) then
+       label = raw
+       return
+    end if
+    call reference_metric_info(raw, found, base_label, unit, scale)
+    if (.not. found) then
+       label = raw
+       return
+    end if
+    if (is_time_metric(raw) .and. time_unit_set .and. &
+        time_unit_milliseconds) then
+       label = base_label // ' [ms]'
+    else
+       call reference_metric_axis_label(raw, found, label)
+    end if
+  end function summary_metric_label
 
   subroutine parse_labels_value(token)
     character(len=*), intent(in) :: token
@@ -1130,7 +1203,7 @@ contains
     type(comparison_data_t), intent(out) :: data
     integer :: f, c
 
-    data%metric = analyses(1)%doc%metric
+    data%metric = chart_metric_label(analyses(1)%doc%metric)
     data%command_count = size(analyses(1)%doc%results)
     data%file_count = size(analyses)
     allocate(data%commands(data%command_count))
@@ -1184,7 +1257,7 @@ contains
     character(len=*), intent(in) :: path
     logical, intent(in) :: html_mode
     type(command_progression_t), allocatable :: items(:)
-    character(len=:), allocatable :: svg
+    character(len=:), allocatable :: svg, metric_label
     integer :: idx
 
     allocate(items(size(analysis%doc%results)))
@@ -1192,13 +1265,14 @@ contains
        items(idx)%command = result_display_name(analysis%doc%results(idx))
        call fill_progression(analysis%doc%results(idx)%values, items(idx)%prog)
     end do
+    metric_label = chart_metric_label(analysis%doc%metric)
     if (title_set) then
-       svg = render_svg_progression(analysis%doc%metric, items, title)
+       svg = render_svg_progression(metric_label, items, title)
        call write_chart_output(path, svg, title, html_mode)
     else
-       svg = render_svg_progression(analysis%doc%metric, items)
+       svg = render_svg_progression(metric_label, items)
        call write_chart_output(path, svg, &
-            'hyperfart-plot progression: ' // analysis%doc%metric, html_mode)
+            'hyperfart-plot progression: ' // metric_label, html_mode)
     end if
   end subroutine write_progression_output
 
@@ -1210,7 +1284,7 @@ contains
     type(whisker_t) :: whisk
     real(real64), allocatable :: medians(:)
     integer, allocatable :: order(:)
-    character(len=:), allocatable :: svg
+    character(len=:), allocatable :: svg, metric_label
     integer :: idx
 
     allocate(items(size(analysis%doc%results)))
@@ -1243,13 +1317,14 @@ contains
                                items(idx)%whisk)
        end do
     end if
+    metric_label = chart_metric_label(analysis%doc%metric)
     if (title_set) then
-       svg = render_svg_whisker(analysis%doc%metric, items, title)
+       svg = render_svg_whisker(metric_label, items, title)
        call write_chart_output(path, svg, title, html_mode)
     else
-       svg = render_svg_whisker(analysis%doc%metric, items)
+       svg = render_svg_whisker(metric_label, items)
        call write_chart_output(path, svg, &
-            'hyperfart-plot whisker: ' // analysis%doc%metric, html_mode)
+            'hyperfart-plot whisker: ' // metric_label, html_mode)
     end if
   end subroutine write_whisker_output
 
@@ -1259,7 +1334,7 @@ contains
     character(len=*), intent(in) :: path
     logical, intent(in) :: html_mode
     type(command_histogram_t), allocatable :: items(:)
-    character(len=:), allocatable :: svg
+    character(len=:), allocatable :: svg, metric_label
     integer :: idx
 
     allocate(items(size(analysis%doc%results)))
@@ -1283,23 +1358,24 @@ contains
                                  items(idx)%hist)
        end if
     end do
+    metric_label = chart_metric_label(analysis%doc%metric)
     if (title_set) then
        if (log_count_requested) then
-          svg = render_svg_histogram(analysis%doc%metric, items, title, &
+          svg = render_svg_histogram(metric_label, items, title, &
                                      .true.)
        else
-          svg = render_svg_histogram(analysis%doc%metric, items, title)
+          svg = render_svg_histogram(metric_label, items, title)
        end if
        call write_chart_output(path, svg, title, html_mode)
     else
        if (log_count_requested) then
-          svg = render_svg_histogram(analysis%doc%metric, items, &
+          svg = render_svg_histogram(metric_label, items, &
                                      log_count=.true.)
        else
-          svg = render_svg_histogram(analysis%doc%metric, items)
+          svg = render_svg_histogram(metric_label, items)
        end if
        call write_chart_output(path, svg, &
-            'hyperfart-plot histogram: ' // analysis%doc%metric, html_mode)
+            'hyperfart-plot histogram: ' // metric_label, html_mode)
     end if
   end subroutine write_histogram_output
 
@@ -1387,7 +1463,7 @@ contains
     real(real64) :: low_value, high_value
     logical :: have_point
 
-    data%metric = analyses(1)%doc%metric
+    data%metric = chart_metric_label(analyses(1)%doc%metric)
     data%parameter_name = analyses(1)%doc%results(1)%parameter_name
     data%file_count = size(analyses)
     allocate(data%files(data%file_count))
@@ -1451,7 +1527,8 @@ contains
     write(output_unit, '(A,I0)') 'Schema: ', analysis%doc%schema_version
     write(output_unit, '(A)') 'Version: ' // provider // ' ' // &
                               analysis%doc%version_value
-    write(output_unit, '(A)') 'Metric: ' // analysis%doc%metric
+    write(output_unit, '(A)') 'Metric: ' // &
+                              summary_metric_label(analysis%doc%metric)
     do idx = 1, size(analysis%doc%results)
        write(output_unit, '(A,I0,A)') 'Command ', idx, ': ' // &
             result_display_name(analysis%doc%results(idx))
@@ -1670,7 +1747,8 @@ contains
          '[--no-moving-average] ' // &
          '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
          '[--log-x] [--log-y|--log-time] [--labels TEXT] ' // &
-         '[--benchmark-names TEXT] [--titles TEXT] [--percentiles] ' // &
+         '[--benchmark-names TEXT] [--titles TEXT] [--reference-metrics] ' // &
+         '[--percentiles] ' // &
          '[--title TEXT] ' // &
          '[--svg FILE] [--html FILE] [--help] [--version] FILE...'
     write(output_unit, '(A)') ''
@@ -1690,6 +1768,9 @@ contains
     write(output_unit, '(A)') 'Options:'
     write(output_unit, '(A)') &
          '  --metric NAME  select NAME from every measurement (default: primary_metric)'
+    write(output_unit, '(A)') &
+         '  --reference-metrics  use reference metric labels, units, and ' // &
+         'MiB scaling (10 metrics)'
     write(output_unit, '(A)') &
          '  --time-unit second|millisecond  convert time_* summary fields to seconds or milliseconds'
     write(output_unit, '(A)') &
@@ -1760,7 +1841,8 @@ contains
          '[--no-moving-average] ' // &
          '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
          '[--log-x] [--log-y|--log-time] [--labels TEXT] ' // &
-         '[--benchmark-names TEXT] [--titles TEXT] [--percentiles] ' // &
+         '[--benchmark-names TEXT] [--titles TEXT] [--reference-metrics] ' // &
+         '[--percentiles] ' // &
          '[--title TEXT] ' // &
          '[--svg FILE] [--html FILE] [--help] [--version] FILE...'
     flush(error_unit)

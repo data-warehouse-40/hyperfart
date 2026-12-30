@@ -154,13 +154,14 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
 
 The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`) plus
-`bin/hyperfart-plot` (249,688 bytes, sha256
-`d12a2331da3ad738f82bb23116d81045d0cee319cf87c21124fa815d767ad06d`), totaling
-648,104 bytes, 46.61% of the 1,390,536-byte reference binary size; the plot
-binary is 249,688 bytes, 32,832 bytes above the 216,856-byte Phase 2 increment 3
-baseline and 16,448 bytes above the 233,240-byte Phase 2 increment 11 baseline,
-with an updated sha256 from the Phase 2 increment 14
-`--titles` parametrized file title change (size unchanged), and
+`bin/hyperfart-plot` (253,784 bytes, sha256
+`42e24c767e7ec629c3cc9f60d6654774d0911c7bd5033e600eee5567812409bd`), totaling
+652,200 bytes, 46.90% of the 1,390,536-byte reference binary size; the plot
+binary is 253,784 bytes, 36,928 bytes above the 216,856-byte Phase 2 increment 3
+baseline and 20,544 bytes above the 233,240-byte Phase 2 increment 11 baseline,
+4,096 bytes above the 249,688-byte Phase 2 increment 14 binary, with an updated
+sha256 from the Phase 2 increment 15 `--reference-metrics` reference metric
+table, labels, and MiB scaling change, and
 `bin/hyperfart` remains
 28.65% of the reference
 (-71.35%). This supersedes the earlier 611,176-byte shipped-set measurement in
@@ -12067,3 +12068,269 @@ invocation, any rejected valid whitespace-preserving title list, any change to
 `bin/hyperfart` or any `bench/*.json` hash, or any help, usage, compatibility,
 current-hash, or artifact drift would refute the behavior and documentation
 claims; no such mismatch was observed.
+
+## Phase 2 increment 15 record: hyperfart-plot --reference-metrics reference metric table labels, units, and MiB scaling
+
+This increment runs on branch `phase-2-increment-15-plot-reference-metrics`
+from `main` at `3559b38f69adb7a77ee3ce7caba6f9f4b3117654` and changes
+`src/plot_stats.f90`, `src/hyperfart_plot.f90`, `test/test_plot.f90`,
+`test/test_hyperfart_plot.py`, `README.md`, `docs/usage.md`,
+`docs/compatibility.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No `src/plot_json.f90`, `src/plot_render.f90`,
+other `src/**`, other `test/**`, `Makefile`, `.github/**`, `doc/**`,
+`bench/**`, `STATE.md`, or `docs/FINDINGS.md` change occurred. Housekeeping
+before edits verified the phase 2 increment 14 squash-merge evidence:
+`git rev-parse 3514fd374dfea18ba2ca8dc9ef898f65456ff74d^{tree}` and
+`git rev-parse 2a13fe1ee4629b0b4586fc6e9d7219fb7b035ace^{tree}` both returned
+`7da2ccbab0a2f28c41d111532e8a3dc357280193`, and `git ls-remote --heads origin
+phase-2-increment-14-plot-titles` returned
+`3514fd374dfea18ba2ca8dc9ef898f65456ff74d`; the local
+`phase-2-increment-14-plot-titles` branch was deleted with `git branch -D`, and
+no remote branch or remote-tracking ref was changed.
+
+Reference behavior at pinned hyperfine 2.0.0 commit
+`c5161524980522320c7d3425e714cc0965a869a5`: `scripts/plot_utils.py:7-14`
+defines `Metric(label, unit="", scale=1)` with `axis_label = f"{label}
+[{unit}]"` when the unit is non-empty and `label` otherwise; lines `17-28`
+define the exact 10-entry table: `time_wall_clock` (`Wall-clock time`, `s`, 1,
+`Wall-clock time [s]`), `time_cpu` (`Total CPU time`, `s`, 1, `Total CPU time
+[s]`), `time_user` (`User CPU time`, `s`, 1, `User CPU time [s]`),
+`time_system` (`System CPU time`, `s`, 1, `System CPU time [s]`),
+`memory_peak_resident` (`Peak resident memory`, `MiB`, `1024**2` = `1048576`,
+`Peak resident memory [MiB]`), `cpu_cycles` (`CPU cycles`, no unit, 1, `CPU
+cycles`), `instructions` (`Completed CPU instructions`, no unit, 1,
+`Completed CPU instructions`), `cache_references` (`Cache references`, no unit,
+1, `Cache references`), `cache_misses` (`Cache misses`, no unit, 1, `Cache
+misses`), and `branch_misses` (`Mispredicted branches`, no unit, 1,
+`Mispredicted branches`). Lines `31-39` restrict `--metric` choices to that
+table and describe times in seconds, memory in MiB, and hardware counters as
+unscaled counts; lines `41-47` reject a metric absent from any result `summary`
+with `parser.error` exit 2 naming `result.get("name", result["command"])`; lines
+`59-69` default to `primary_metric` (or `time_wall_clock`), reject differing
+primary metrics across files and unknown table names with `parser.error` exit
+2. The plotting scripts divide values by `metric_info.scale` and print
+`metric_info.axis_label` (`plot_histogram.py:75,82,115`, `plot_whisker.py:38,45,66`,
+`plot_progression.py:53,57,86`, `plot_benchmark_comparison.py:39,58,81`,
+`plot_parametrized.py:48,94-96,103`, and `advanced_statistics.py:28-43,53`).
+The current `hyperfart-plot` before this increment accepted arbitrary metric
+names, printed raw metric names and base-unit values, and had no metric table
+or MiB scaling.
+
+Baseline hashes and state before edits: `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` 249,688 bytes sha256
+`d12a2331da3ad738f82bb23116d81045d0cee319cf87c21124fa815d767ad06d`; shipped set
+648,104 bytes, 46.61% of the 1,390,536-byte reference binary
+`/tmp/hf-ref-impl/target/release/hyperfine` sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`; canonical
+scoreboard `bench/scoreboard-linux-x86_64.json` sha256
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`, accuracy
+`bench/accuracy-linux-x86_64.json` sha256
+`b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`,
+differential `bench/differential-linux-x86_64.json` sha256
+`a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`, and
+current-tree baseline
+`bench/baseline-phase-2-current-tree-linux-x86_64.json` sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`; `STATE.md`
+912 bytes sha256
+`bd2a9e4596e9ac84d4e9229b76ec50f1df0c9d631b8cb61cf95c0cc26f5ae960`;
+`docs/FINDINGS.md` 82,002 bytes sha256
+`f941f1fc934cdb1b8ae060c6ef279c2c05e2303615604df17e5b8e3f166d9ca4`.
+The pre-change plot binary was saved outside the repository as
+`/tmp/hf-plot-inc15/hyperfart-plot-pre` (249,688 bytes sha256
+`d12a2331da3ad738f82bb23116d81045d0cee319cf87c21124fa815d767ad06d`).
+
+Implementation: `src/plot_stats.f90` exports pure `reference_metric_info(name,
+found, label, unit, scale)`, `reference_metric_axis_label(name, found,
+axis_label)`, `reference_metric_scale(name, found, scale)`,
+`reference_metric_scale_values(name, found, values)`, and
+`reference_metric_count = 10`, with exact case-sensitive length-checked name
+matching for the 10 entries, axis labels `label [unit]` for non-empty units and
+`label` for unitless counters, and scale `1024.0_real64 ** 2` for
+`memory_peak_resident` and `1.0_real64` for other entries.
+`src/hyperfart_plot.f90` parses the exact flag `--reference-metrics` (duplicate
+exits 2 with `error: option '--reference-metrics' specified more than once`;
+`--reference-metrics=1` remains unknown option exit 2), rejects an unknown
+explicit `--metric` with exit 2 before input reads, validates each parsed file's
+omitted-metric `primary_metric` with exit 2 before output, divides selected
+metric values by the table scale before summaries, Welch, Cohen's d, histogram,
+progression, whisker, comparison, and parametrized computation, and replaces
+human-readable metric labels and default titles with table axis labels while
+keeping raw metric names in diagnostics; `--time-unit millisecond` on a time
+metric keeps chart/SVG/HTML labels at `[s]` and prints `Metric: <label> [ms]` in
+the terminal summary. `print_help` and `fail_cli` usage lines add
+`[--reference-metrics]` after `[--titles TEXT]` and an option line
+`  --reference-metrics  use reference metric labels, units, and MiB scaling (10
+metrics)`. Without the flag, the existing label and base-unit paths are
+unchanged.
+
+Pre-change failure evidence: `/tmp/hf-plot-inc15/hyperfart-plot-pre
+--reference-metrics --metric memory_peak_resident missing.json` exited 2 with
+empty stdout and stderr `error: unknown option '--reference-metrics'` plus the
+pre-change usage line; `--help` contained zero `reference-metrics` matches.
+The updated `./bin/test_plot` compiled against the saved pre-change
+`plot_stats_mod` (compiled from `git show main:src/plot_stats.f90` into
+`/tmp/hf-plot-inc15/premod`) failed to compile with `Error: Symbol
+'reference_metric_count' ... not found in module 'plot_stats_mod'` and the same
+missing-symbol errors for `reference_metric_info`,
+`reference_metric_axis_label`, `reference_metric_scale`, and
+`reference_metric_scale_values`. `python3 test/test_hyperfart_plot.py
+/tmp/hf-plot-inc15/hyperfart-plot-pre` exited 1 at the updated `--help` synopsis
+assertion (`main` line 2296, missing `[--reference-metrics]`).
+
+Default-byte invariance: the 19 invocation pairs in
+`/tmp/hf-plot-inc15/compare_default.py` compared the saved pre-change binary and
+the new binary without `--reference-metrics` across summary time and memory,
+custom metric `metric&<m>`, percentiles, time-unit millisecond, histogram with
+bounds, `--log-count`, progression, `--whisker --sort-by median`, comparison,
+parametrized `--log-x --log-y`, `--labels`, and SVG/HTML charts with `--title`;
+all 19 pairs matched in exit status, stdout, stderr, and chart bytes (0
+mismatches). Representative measured outputs: custom metric summary and SVG
+stdout 760 bytes sha256
+`2baa758f8c5a8075cd22610413d7fb02f0ec9dbd054d783f3ce3575b8e037ab1` and SVG
+3906 bytes with raw `metric&amp;&lt;m&gt;`; default memory summary 767 bytes
+sha256 `79c558f36c6a8e851d30a8c4b40878ef34245adbac5c25838970ba7582c80de9` with
+`Metric: memory_peak_resident` and mean `1.5728640000000000E+006`; `--title`
+whisker SVG 2090 bytes; histogram HTML 6093 bytes; progression SVG 5344 bytes;
+comparison SVG 5783 bytes; parametrized SVG 5893 bytes; titled histogram HTML
+5839 bytes. The updated Python test's existing pinned hashes for all five chart
+types and all existing option defaults passed unchanged.
+
+Reference-metrics behavior evidence: each of the 10 table entries was run with
+`--reference-metrics --metric NAME`, `--svg`, and `--html` over a two-sample
+fixture with extra unselected `unknown_metric`. Measured terminal `Metric:`
+lines and SVG `<title>` text were exactly: `Wall-clock time [s]` (mean
+1.5000000000000000E+000), `Total CPU time [s]`
+(2.0000000000000001E-001), `User CPU time [s]`
+(1.0000000000000001E-001), `System CPU time [s]`
+(2.0000000000000000E-002), `Peak resident memory [MiB]`
+(1.5000000000000000E+000), `CPU cycles` (1.5000000000000000E+002),
+`Completed CPU instructions` (2.0000000000000000E+003), `Cache references`
+(2.0000000000000000E+001), `Cache misses` (2.0000000000000000E+000), and
+`Mispredicted branches` (4.0000000000000000E+000). Counters had no unit
+brackets and stayed unscaled; time metrics stayed in seconds. HTML inline SVG
+matched `--svg` byte for byte after XML declaration removal for all 10 entries,
+and repeated invocations were byte-identical.
+
+Memory scaling evidence: for a fixture with memory bytes `[1,2,3,4,100]` and
+`[4,8]` times `1048576`, `--reference-metrics` printed `Metric: Peak resident
+memory [MiB]` and summary mean `1.5000000000000000E+000` for bytes
+`[1048576, 2097152]`, while without the flag the same file printed `Metric:
+memory_peak_resident` and mean `1.5728640000000000E+006` bytes. With
+`--histogram --bins 4 --min 2 --max 6`, bin ranges were `[2.000000E+000,
+3.000000E+000)`, `[3.000000E+000, 4.000000E+000)`, `[4.000000E+000,
+5.000000E+000)`, and `[5.000000E+000, 6.000000E+000]` with counts 1,1,1,0;
+without the flag `--histogram --max 6` exited 2 because the minimum sample was
+1,048,576 bytes, while under the flag the same bound succeeded. Progression
+samples and min/max, whisker min/q1/median/q3/max/whiskers/IQR/fliers (flier
+`100` MiB), percentiles, `--log-count` bars, `--sort-by median` panels, and
+comparison means all matched scaled MiB values. Comparison with the flag printed
+`Comparison (metric: Peak resident memory [MiB]):` and means 3, 12, 7, 18 MiB
+versus default bytes means 3,145,728, 12,582,912, 7,340,032, 18,874,368.
+Parametrized terminal and SVG printed `Parametrized (parameter: p, metric: Peak
+resident memory [MiB]):`, `Parameter: p Metric: Peak resident memory [MiB]`,
+subtitle `points=2 x_min=1.000000E+000 x_max=4.000000E+000
+y_min=1.585786E+000 y_max=2.082843E+001`, and scaled means/stddev; HTML inline
+SVG matched `--svg`; `--log-y` validation exited 1 with `Error:` naming raw
+metric `memory_peak_resident` for zero bounds.
+
+Metric-name restriction, interactions, and validation evidence: explicit
+`--metric unknown` with a missing input file exited 2 with empty stdout,
+`error: unknown metric 'unknown' for --reference-metrics`, usage line, no chart
+file, and no file-read error. Omitted-metric `metric&<m>` exited 2 after parse
+with empty stdout, `error: unknown metric 'metric&<m>' for --reference-metrics`,
+usage line, and no chart file. A valid explicit table metric with unknown
+`primary_metric` succeeded with label `Wall-clock time [s]`; extra unselected
+metrics were ignored; missing selected table metric measurement exited 1 with
+`Error: ... missing metric 'memory_peak_resident'`; missing `primary_metric`
+exited 1; mixed-table independent multi-file summaries succeeded with each
+file's axis label, while comparison and parametrized shared-metric mismatches
+exited 1 with `Error: input files select different metrics: 'time_wall_clock'
+and 'memory_peak_resident'`. `--time-unit second` printed `Wall-clock time [s]`
+with ` s` fields, `--time-unit millisecond` printed `Wall-clock time [ms]` with
+`1.5000000000000000E+003 ms`, and its SVG retained `<title>hyperfart-plot
+histogram: Wall-clock time [s]</title>` and `Metric: Wall-clock time [s]` with
+bytes equal to the no-time-unit SVG. `--reference-metrics` combined with
+`--histogram`, `--progression`, `--whisker`, `--comparison`, `--parametrized`,
+`--percentiles`, `--labels`, `--benchmark-names`, `--titles`, `--log-count`,
+`--log-x`, `--log-y`, `--log-time`, `--min`, `--max`, and `--title`; duplicate
+`--reference-metrics` exited 2 with `error: option '--reference-metrics'
+specified more than once`, and `--reference-metrics=1` exited 2 with `error:
+unknown option '--reference-metrics=1'`, both with empty stdout, usage line,
+and no chart file. Terminal summary-only invocation without a chart selector
+succeeded.
+
+Tests and gates: `make clean && make build && make test` exited 0 in 75.59 s
+with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all markers
+intact, including `passed: leak audit (11 cases)`, `ok: pty progress rendering,
+phases, widths, and visibility`, `passed: install target checks`, `passed:
+hyperfart-plot cli tests`, `passed: runtime dependency gate (2 binaries, 25
+product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
+libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, `passed: python
+standard-library import gate (20 files, 213 imports: 206 stdlib, 7 local)`, and
+`ok: differential report consistency: 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic)`. `./bin/test_plot` exited 0 in 0.00 s with
+1,609 `ok:` lines and `passed: plot json, statistics, welch, and render tests`;
+`python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in 0.57 s
+with 86 `ok:` lines and `passed: hyperfart-plot cli tests`. `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.06 s with 7 files,
+164 links, 140 anchors; 27 help options, 30 documented options, 3 documented
+exceptions; 27 long options, 17 short options, 8 man sections, 3 completions;
+and 318 probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic).
+`python3 test/test_probe_definitions.py` exited 0 in 0.04 s; `python3
+test/test_python_imports.py` exited 0 in 0.18 s with 20 files, 213 imports: 206
+stdlib, 7 local; `python3 test/test_python_imports.py bench` exited 0 in 0.07 s
+with 8 files, 124 imports: 117 stdlib, 7 local; `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot` exited
+0 in 0.02 s; `sh test/test_install.sh ./bin/hyperfart` exited 0 in 0.04 s; and
+`git diff --check` exited 0 in 0.01 s.
+
+After-state size, hashes, and compatibility: `bin/hyperfart` remains 398,416
+bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` is 253,784 bytes sha256
+`42e24c767e7ec629c3cc9f60d6654774d0911c7bd5033e600eee5567812409bd`, 4,096
+bytes above the 249,688-byte Phase 2 increment 14 binary, 36,928 bytes above the
+216,856-byte Phase 2 increment 3 baseline, and 20,544 bytes above the
+233,240-byte Phase 2 increment 11 baseline. The whole shipped set is 652,200
+bytes, 46.90% of the 1,390,536-byte reference (652,200 / 1,390,536 =
+46.9027770586...%). `docs/compatibility.md` updates the `plot_utils.py` row and
+`Matrix decisions` to record opt-in `--reference-metrics` match/extension for
+the exact 10-entry labels/units/axis labels, `1024**2` MiB scaling, unscaled
+unitless counter labels, selected-metric table restriction, reference labels
+across terminal/SVG/HTML output, and display-unit bounds, with match/extension
+count 25 and deliberate documented divergence count 11, rewording the
+fixed-table item to default raw metric labels, base units, and arbitrary
+metric-name acceptance when the flag is absent while keeping argparse
+ diagnostics/schema, formatting, and other items, the 9 accepted non-goals,
+`plot_utils.py` reference behavior, 17-digit formatting divergence, and absent-
+option behavior unchanged; `doc/hyperfart.1` and `doc/completions/*` stay
+unchanged.
+
+Artifact no-refresh determination: all 24 `bench/*.json` hashes are unchanged,
+including scoreboard `264ac8d...`, accuracy `b696c5b...`, differential
+`a257e75...`, current-tree baseline `80be620...`, and the four repeat
+artifacts; `STATE.md` 912 bytes sha256 `bd2a9e45...` and `docs/FINDINGS.md`
+82,002 bytes sha256 `f941f1fc...` are unchanged, with F3 deferred, F4 and F10
+open, and F21 closed. The literal grep command `grep -R -n -E
+"hyperfart-plot|d12a2331|42e24c76|253784|253,784|249688|249,688" bench/*.json`
+returned no matches (exit 1), so no measurement artifact refresh was required
+or performed. This increment changes plot source, tests, and docs only with no
+workflow, Makefile, gate, job, or dependency change; expected CI duration change
+is about 0-5 s from added Fortran and Python tests, within the observed
+104-317 s host variance for the single `test (ubuntu-latest)` job, which remains
+far below the 1,800 s timeout and the 1,440 s 80% threshold; the observed PR CI
+job duration is recorded in the PR report. Falsifiers: any default terminal,
+SVG, or HTML byte change when `--reference-metrics` is absent, any change to
+arbitrary metric names, raw metric labels, or base-unit values by default, any
+change to existing pinned hashes or assertions, any table entry label, unit,
+axis label, or scale differing from the reference 10-entry table, any case or
+unknown metric accepted under the flag, any memory value not divided by
+`1048576` or counter/time value scaled under the flag, any chart, summary,
+comparison, parametrized, subtitle, or bounds value not in display units, any
+change to `--time-unit` chart bytes or millisecond summary label interaction,
+any change to comparison/parametrized shared-metric diagnostics or missing
+metric exit 1 schema behavior, any change to `bin/hyperfart` or any
+`bench/*.json` hash, or any help, usage, compatibility, current-hash, or
+artifact drift would refute the behavior and documentation claims; no such
+mismatch was observed.

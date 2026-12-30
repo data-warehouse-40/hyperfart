@@ -67,6 +67,38 @@ PERCENTILE_LINE_RE = re.compile(
     r"(?m)^  (?:P_05|P_25|P_75|P_95|IQR): [^\n]*\n"
 )
 T_CRITICAL_95_DF1 = 12.7062
+T_CRITICAL_95_TABLE = (
+    12.7062,
+    4.3027,
+    3.1824,
+    2.7764,
+    2.5706,
+    2.4469,
+    2.3646,
+    2.3060,
+    2.2622,
+    2.2281,
+    2.2010,
+    2.1788,
+    2.1604,
+    2.1448,
+    2.1314,
+    2.1199,
+    2.1098,
+    2.1009,
+    2.0930,
+    2.0860,
+    2.0796,
+    2.0739,
+    2.0687,
+    2.0639,
+    2.0595,
+    2.0555,
+    2.0518,
+    2.0484,
+    2.0452,
+    2.0423,
+)
 OUTLIER_THRESHOLD = 1.4826 * 10.0
 DEFAULT_WHISKER_TERMINAL_NORMALIZED_SHA256 = (
     "966540c95bb524e5b18feba830d99899d2f598ae9f03c3015e3f80040ca576ac"
@@ -268,7 +300,19 @@ def expected_summary(values: list[float]) -> dict:
         if abs((value - med) / mad) > OUTLIER_THRESHOLD
     )
     if n >= 2:
-        half = T_CRITICAL_95_DF1 * stddev / math.sqrt(n)
+        df = n - 1
+        if df <= 30:
+            critical = T_CRITICAL_95_TABLE[df - 1]
+        else:
+            z = 1.959963984540054
+            z3 = z * z * z
+            z5 = z3 * z * z
+            critical = (
+                z
+                + (z3 + z) / (4.0 * df)
+                + (5.0 * z5 + 16.0 * z3 + 3.0 * z) / (96.0 * df * df)
+            )
+        half = critical * stddev / math.sqrt(n)
         ci_lower = mean - half
         ci_upper = mean + half
     else:
@@ -2257,7 +2301,8 @@ def main() -> int:
             "[--moving-average-width N] [--no-moving-average] "
             "[--whisker] [--sort-by median] [--comparison] [--parametrized] "
             "[--log-x] [--log-y|--log-time] [--labels TEXT] "
-            "[--benchmark-names TEXT] [--titles TEXT] [--percentiles] "
+            "[--benchmark-names TEXT] [--titles TEXT] "
+            "[--reference-metrics] [--percentiles] "
             "[--title TEXT] [--svg FILE] [--html FILE] [--help] "
             "[--version] FILE..."
         ) in help_run.stdout
@@ -2285,6 +2330,7 @@ def main() -> int:
             "--labels TEXT",
             "--benchmark-names TEXT",
             "--titles TEXT",
+            "--reference-metrics",
             "--percentiles",
             "--title TEXT",
             "--svg",
@@ -2348,6 +2394,10 @@ def main() -> int:
         assert (
             "  --titles TEXT  comma-separated parametrized file titles "
             "(one per file)" in help_run.stdout
+        )
+        assert (
+            "  --reference-metrics  use reference metric labels, units, and "
+            "MiB scaling (10 metrics)" in help_run.stdout
         )
         assert help_run.stderr == "", help_run.stderr
 
@@ -13391,6 +13441,1278 @@ def main() -> int:
         print(
             "ok: --log-y/--log-time validation errors exit 2 without stdout "
             "or chart files and non-positive or non-finite y bounds exit 1"
+        )
+
+    with tempfile.TemporaryDirectory() as reference_temp_dir:
+        ref_root = Path(reference_temp_dir)
+        ref_table = {
+            "time_wall_clock": ("Wall-clock time [s]", [1.0, 2.0]),
+            "time_cpu": ("Total CPU time [s]", [0.1, 0.3]),
+            "time_user": ("User CPU time [s]", [0.05, 0.15]),
+            "time_system": ("System CPU time [s]", [0.01, 0.03]),
+            "memory_peak_resident": (
+                "Peak resident memory [MiB]",
+                [1048576.0, 2097152.0],
+            ),
+            "cpu_cycles": ("CPU cycles", [100.0, 200.0]),
+            "instructions": (
+                "Completed CPU instructions",
+                [1000.0, 3000.0],
+            ),
+            "cache_references": ("Cache references", [10.0, 30.0]),
+            "cache_misses": ("Cache misses", [1.0, 3.0]),
+            "branch_misses": ("Mispredicted branches", [2.0, 6.0]),
+        }
+        ref_measurements = []
+        for sample_index in range(2):
+            ref_measurement = {}
+            for metric_name, (_, raw_values) in ref_table.items():
+                if metric_name.startswith("time_"):
+                    ref_measurement[metric_name] = {
+                        "value": raw_values[sample_index],
+                        "unit": "second",
+                    }
+                elif metric_name == "memory_peak_resident":
+                    ref_measurement[metric_name] = {
+                        "value": raw_values[sample_index],
+                        "unit": "byte",
+                    }
+                else:
+                    ref_measurement[metric_name] = {
+                        "value": raw_values[sample_index]
+                    }
+            ref_measurement["unknown_metric"] = {"value": 99.0}
+            ref_measurement["exit_code"] = 0
+            ref_measurements.append(ref_measurement)
+        ref_all_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {"command": "ref-cmd", "measurements": ref_measurements}
+            ],
+        }
+        ref_all_path = ref_root / "reference-all.json"
+        ref_all_path.write_text(json.dumps(ref_all_doc), encoding="utf-8")
+
+        for metric_name, (expected_axis, raw_values) in ref_table.items():
+            scale = 1048576.0 if metric_name == "memory_peak_resident" else 1.0
+            scaled_values = [value / scale for value in raw_values]
+            ref_summary = run_plot(
+                binary,
+                [
+                    "--reference-metrics",
+                    "--metric",
+                    metric_name,
+                    str(ref_all_path),
+                ],
+            )
+            assert ref_summary.returncode == 0, (
+                metric_name,
+                ref_summary.stderr,
+            )
+            assert ref_summary.stderr == "", (metric_name, ref_summary.stderr)
+            ref_sections = parse_output(ref_summary.stdout)
+            assert len(ref_sections) == 1, metric_name
+            check_section(
+                ref_sections[0],
+                str(ref_all_path),
+                "hyperfine 2.0.0",
+                expected_axis,
+                ["ref-cmd"],
+                {"ref-cmd": scaled_values},
+                "reference summary %s" % metric_name,
+            )
+            assert ref_sections[0]["metric"] == expected_axis, (
+                metric_name,
+                ref_sections[0]["metric"],
+            )
+            ref_svg_path = ref_root / ("reference-" + metric_name + ".svg")
+            ref_svg_run = run_plot(
+                binary,
+                [
+                    "--reference-metrics",
+                    "--metric",
+                    metric_name,
+                    "--svg",
+                    str(ref_svg_path),
+                    str(ref_all_path),
+                ],
+            )
+            assert ref_svg_run.returncode == 0, (
+                metric_name,
+                ref_svg_run.stderr,
+            )
+            assert ref_svg_run.stderr == "", (
+                metric_name,
+                ref_svg_run.stderr,
+            )
+            assert ref_svg_run.stdout == ref_summary.stdout, metric_name
+            ref_svg_text = check_svg(
+                ref_svg_path,
+                expected_axis,
+                ["ref-cmd"],
+                {"ref-cmd": scaled_values},
+                10,
+                "reference svg %s" % metric_name,
+            )
+            assert (
+                "<title>hyperfart-plot histogram: %s</title>" % expected_axis
+            ) in ref_svg_text, metric_name
+            assert "Metric: %s" % expected_axis in ref_svg_text, metric_name
+            ref_html_path = ref_root / (
+                "reference-" + metric_name + ".html"
+            )
+            ref_html_run = run_plot(
+                binary,
+                [
+                    "--reference-metrics",
+                    "--metric",
+                    metric_name,
+                    "--html",
+                    str(ref_html_path),
+                    str(ref_all_path),
+                ],
+            )
+            assert ref_html_run.returncode == 0, (
+                metric_name,
+                ref_html_run.stderr,
+            )
+            assert ref_html_run.stderr == "", (
+                metric_name,
+                ref_html_run.stderr,
+            )
+            assert ref_html_run.stdout == ref_summary.stdout, metric_name
+            check_html_file(
+                ref_html_path,
+                ref_svg_path,
+                "hyperfart-plot histogram: %s" % expected_axis,
+                "reference html %s" % metric_name,
+            )
+
+        ref_time_second = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--metric",
+                "time_wall_clock",
+                "--time-unit",
+                "second",
+                str(ref_all_path),
+            ],
+        )
+        assert ref_time_second.returncode == 0, ref_time_second.stderr
+        assert ref_time_second.stderr == "", ref_time_second.stderr
+        ref_time_second_sections = parse_output(ref_time_second.stdout)
+        assert ref_time_second_sections[0]["metric"] == "Wall-clock time [s]"
+        check_time_unit_command(
+            ref_time_second_sections[0]["commands"][0],
+            [1.0, 2.0],
+            False,
+            "reference time unit second",
+        )
+
+        ref_time_ms = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--metric",
+                "time_wall_clock",
+                "--time-unit",
+                "millisecond",
+                str(ref_all_path),
+            ],
+        )
+        assert ref_time_ms.returncode == 0, ref_time_ms.stderr
+        assert ref_time_ms.stderr == "", ref_time_ms.stderr
+        ref_time_ms_sections = parse_output(ref_time_ms.stdout)
+        assert ref_time_ms_sections[0]["metric"] == "Wall-clock time [ms]"
+        check_time_unit_command(
+            ref_time_ms_sections[0]["commands"][0],
+            [1.0, 2.0],
+            True,
+            "reference time unit millisecond",
+        )
+        ref_time_plain_svg = ref_root / "reference-time-plain.svg"
+        ref_time_ms_svg = ref_root / "reference-time-ms.svg"
+        ref_time_plain_svg_run = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--metric",
+                "time_wall_clock",
+                "--svg",
+                str(ref_time_plain_svg),
+                str(ref_all_path),
+            ],
+        )
+        assert ref_time_plain_svg_run.returncode == 0, (
+            ref_time_plain_svg_run.stderr
+        )
+        ref_time_ms_svg_run = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--metric",
+                "time_wall_clock",
+                "--time-unit",
+                "millisecond",
+                "--svg",
+                str(ref_time_ms_svg),
+                str(ref_all_path),
+            ],
+        )
+        assert ref_time_ms_svg_run.returncode == 0, (
+            ref_time_ms_svg_run.stderr
+        )
+        assert ref_time_ms_svg.read_bytes() == ref_time_plain_svg.read_bytes()
+        ref_time_ms_svg_sections = parse_output(ref_time_ms_svg_run.stdout)
+        assert (
+            ref_time_ms_svg_sections[0]["metric"] == "Wall-clock time [ms]"
+        )
+        assert "Metric: Wall-clock time [s]" in ref_time_ms_svg.read_text(
+            encoding="utf-8"
+        )
+        assert (
+            "<title>hyperfart-plot histogram: Wall-clock time [s]</title>"
+            in ref_time_ms_svg.read_text(encoding="utf-8")
+        )
+
+        ref_raw_memory = run_plot(
+            binary,
+            ["--metric", "memory_peak_resident", str(ref_all_path)],
+        )
+        assert ref_raw_memory.returncode == 0, ref_raw_memory.stderr
+        ref_raw_sections = parse_output(ref_raw_memory.stdout)
+        assert ref_raw_sections[0]["metric"] == "memory_peak_resident"
+        check_section(
+            ref_raw_sections[0],
+            str(ref_all_path),
+            "hyperfine 2.0.0",
+            "memory_peak_resident",
+            ["ref-cmd"],
+            {"ref-cmd": [1048576.0, 2097152.0]},
+            "default raw memory metric",
+        )
+
+        ref_mem_commands = ["mem-a", "mem-b"]
+        ref_mem_mib = {
+            "mem-a": [1.0, 2.0, 3.0, 4.0, 100.0],
+            "mem-b": [4.0, 8.0],
+        }
+        ref_mem_bytes = {
+            command: [value * 1048576.0 for value in values]
+            for command, values in ref_mem_mib.items()
+        }
+        ref_mem_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "memory_peak_resident",
+            "results": [
+                {
+                    "command": command,
+                    "measurements": [
+                        {
+                            "memory_peak_resident": {
+                                "value": value,
+                                "unit": "byte",
+                            }
+                        }
+                        for value in ref_mem_bytes[command]
+                    ],
+                }
+                for command in ref_mem_commands
+            ],
+        }
+        ref_mem_path = ref_root / "reference-memory.json"
+        ref_mem_path.write_text(json.dumps(ref_mem_doc), encoding="utf-8")
+
+        ref_mem_summary = run_plot(
+            binary, ["--reference-metrics", str(ref_mem_path)]
+        )
+        assert ref_mem_summary.returncode == 0, ref_mem_summary.stderr
+        assert ref_mem_summary.stderr == "", ref_mem_summary.stderr
+        ref_mem_sections = parse_output(ref_mem_summary.stdout)
+        assert len(ref_mem_sections) == 1
+        assert ref_mem_sections[0]["metric"] == (
+            "Peak resident memory [MiB]"
+        )
+        assert len(ref_mem_sections[0]["commands"]) == len(
+            ref_mem_commands
+        )
+        for index, command in enumerate(ref_mem_commands):
+            fields = ref_mem_sections[0]["commands"][index]["fields"]
+            summary = expected_summary(ref_mem_mib[command])
+            assert parse_int(fields, "Count") == summary["count"]
+            for field_key in ("Mean", "StdDev", "Median", "Min", "Max"):
+                assert_close(
+                    parse_real(fields, field_key),
+                    summary[field_key.lower()],
+                    "reference memory summary %s %s"
+                    % (command, field_key),
+                )
+            assert_close(
+                parse_real(fields, "Ci95Lower"),
+                summary["ci_lower"],
+                "reference memory summary %s ci lower" % command,
+            )
+            assert_close(
+                parse_real(fields, "Ci95Upper"),
+                summary["ci_upper"],
+                "reference memory summary %s ci upper" % command,
+            )
+            assert parse_int(fields, "Outliers") == summary["outliers"]
+        ref_mem_default = run_plot(binary, [str(ref_mem_path)])
+        assert ref_mem_default.returncode == 0, ref_mem_default.stderr
+        assert ref_mem_default.stderr == "", ref_mem_default.stderr
+        ref_mem_default_sections = parse_output(ref_mem_default.stdout)
+        assert (
+            ref_mem_default_sections[0]["metric"]
+            == "memory_peak_resident"
+        )
+        for field_key in WELCH_FIELD_ORDER:
+            assert_close(
+                parse_real(
+                    ref_mem_sections[0]["commands"][1]["fields"],
+                    field_key,
+                ),
+                parse_real(
+                    ref_mem_default_sections[0]["commands"][1]["fields"],
+                    field_key,
+                ),
+                "reference memory scale invariant %s" % field_key,
+            )
+        ref_mem_repeat = run_plot(
+            binary, ["--reference-metrics", str(ref_mem_path)]
+        )
+        assert ref_mem_repeat.returncode == 0, ref_mem_repeat.stderr
+        assert ref_mem_repeat.stdout == ref_mem_summary.stdout
+
+        ref_hist_run = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--histogram",
+                "--bins",
+                "4",
+                "--min",
+                "2",
+                "--max",
+                "6",
+                str(ref_mem_path),
+            ],
+        )
+        assert ref_hist_run.returncode == 0, ref_hist_run.stderr
+        ref_hist_sections = parse_output(ref_hist_run.stdout)
+        assert ref_hist_sections[0]["metric"] == (
+            "Peak resident memory [MiB]"
+        )
+        for index, command in enumerate(ref_mem_commands):
+            check_histogram(
+                ref_hist_sections[0]["commands"][index],
+                ref_mem_mib[command],
+                4,
+                "reference memory histogram %d" % (index + 1),
+                lower=2.0,
+                upper=6.0,
+            )
+        assert (
+            ref_hist_sections[0]["commands"][0]["histogram"]["rows"][0][
+                "range"
+            ]
+            == "[2.000000E+000, 3.000000E+000)"
+        )
+        assert (
+            ref_hist_sections[0]["commands"][0]["histogram"]["rows"][-1][
+                "range"
+            ]
+            == "[5.000000E+000, 6.000000E+000]"
+        )
+        ref_bounds_flag_ok = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--histogram",
+                "--max",
+                "6",
+                str(ref_mem_path),
+            ],
+        )
+        assert ref_bounds_flag_ok.returncode == 0, ref_bounds_flag_ok.stderr
+        ref_bounds_bytes_fail = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--max",
+                "6",
+                str(ref_mem_path),
+            ],
+        )
+        assert ref_bounds_bytes_fail.returncode == 2, (
+            ref_bounds_bytes_fail.returncode,
+            ref_bounds_bytes_fail.stderr,
+        )
+        assert ref_bounds_bytes_fail.stdout == ""
+        assert "error:" in ref_bounds_bytes_fail.stderr
+
+        ref_prog_run = run_plot(
+            binary, ["--reference-metrics", "--progression", str(ref_mem_path)]
+        )
+        assert ref_prog_run.returncode == 0, ref_prog_run.stderr
+        ref_prog_sections = parse_output(ref_prog_run.stdout)
+        for index, command in enumerate(ref_mem_commands):
+            check_progression(
+                ref_prog_sections[0]["commands"][index],
+                ref_mem_mib[command],
+                default_moving_average_width(len(ref_mem_mib[command])),
+                "reference memory progression %d" % (index + 1),
+            )
+
+        ref_whisk_run = run_plot(
+            binary, ["--reference-metrics", "--whisker", str(ref_mem_path)]
+        )
+        assert ref_whisk_run.returncode == 0, ref_whisk_run.stderr
+        ref_whisk_sections = parse_output(ref_whisk_run.stdout)
+        for index, command in enumerate(ref_mem_commands):
+            check_whisker(
+                ref_whisk_sections[0]["commands"][index],
+                ref_mem_mib[command],
+                "reference memory whisker %d" % (index + 1),
+            )
+        ref_whisk_sorted = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--whisker",
+                "--sort-by",
+                "median",
+                str(ref_mem_path),
+            ],
+        )
+        assert ref_whisk_sorted.returncode == 0, ref_whisk_sorted.stderr
+        ref_whisk_sorted_sections = parse_output(ref_whisk_sorted.stdout)
+        check_whisker(
+            ref_whisk_sorted_sections[0]["commands"][0],
+            ref_mem_mib["mem-a"],
+            "reference memory sorted whisker first",
+        )
+
+        ref_pct_run = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--percentiles",
+                str(ref_mem_path),
+            ],
+        )
+        assert ref_pct_run.returncode == 0, ref_pct_run.stderr
+        ref_pct_sections = parse_output(ref_pct_run.stdout)
+        for index, command in enumerate(ref_mem_commands):
+            check_percentiles(
+                ref_pct_sections[0]["commands"][index],
+                ref_mem_mib[command],
+                "reference memory percentiles %d" % (index + 1),
+            )
+
+        ref_log_count_run = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--histogram",
+                "--log-count",
+                str(ref_mem_path),
+            ],
+        )
+        assert ref_log_count_run.returncode == 0, ref_log_count_run.stderr
+        ref_log_count_sections = parse_output(ref_log_count_run.stdout)
+        for index, command in enumerate(ref_mem_commands):
+            check_log_histogram(
+                ref_log_count_sections[0]["commands"][index],
+                ref_mem_mib[command],
+                10,
+                "reference memory log histogram %d" % (index + 1),
+            )
+
+        ref_labels_run = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--histogram",
+                "--labels",
+                "A,B",
+                str(ref_mem_path),
+            ],
+        )
+        assert ref_labels_run.returncode == 0, ref_labels_run.stderr
+        ref_labels_sections = parse_output(ref_labels_run.stdout)
+        assert (
+            ref_labels_sections[0]["commands"][0]["histogram"]["label"]
+            == "A"
+        )
+        assert (
+            ref_labels_sections[0]["commands"][1]["histogram"]["label"]
+            == "B"
+        )
+
+        ref_title_svg = ref_root / "reference-title.svg"
+        ref_title_html = ref_root / "reference-title.html"
+        ref_title_svg_run = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--histogram",
+                "--log-count",
+                "--svg",
+                str(ref_title_svg),
+                "--title",
+                "custom <title>",
+                str(ref_mem_path),
+            ],
+        )
+        assert ref_title_svg_run.returncode == 0, ref_title_svg_run.stderr
+        ref_title_svg_text = ref_root.joinpath("reference-title.svg").read_text(
+            encoding="utf-8"
+        )
+        assert "<title>custom &lt;title&gt;</title>" in ref_title_svg_text
+        assert "Metric: Peak resident memory [MiB]" in ref_title_svg_text
+        ref_title_html_run = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--histogram",
+                "--log-count",
+                "--html",
+                str(ref_title_html),
+                "--title",
+                "custom <title>",
+                str(ref_mem_path),
+            ],
+        )
+        assert ref_title_html_run.returncode == 0, ref_title_html_run.stderr
+        check_html_file(
+            ref_title_html,
+            ref_title_svg,
+            "custom &lt;title&gt;",
+            "reference custom title html",
+        )
+
+        ref_comp_commands = ["comp-a", "comp-b"]
+        ref_comp_mib = {
+            "comp-a": [[2.0, 4.0], [10.0, 14.0]],
+            "comp-b": [[6.0, 8.0], [16.0, 20.0]],
+        }
+        ref_comp_paths = []
+        for file_index in range(2):
+            ref_comp_doc = {
+                "schema_version": 2,
+                "metadata": {"hyperfine_version": "2.0.0"},
+                "primary_metric": "memory_peak_resident",
+                "results": [
+                    {
+                        "command": command,
+                        "measurements": [
+                            {
+                                "memory_peak_resident": {
+                                    "value": value * 1048576.0,
+                                    "unit": "byte",
+                                }
+                            }
+                            for value in ref_comp_mib[command][
+                                file_index
+                            ]
+                        ],
+                    }
+                    for command in ref_comp_commands
+                ],
+            }
+            ref_comp_path = ref_root / ("reference-comp-%d.json" % file_index)
+            ref_comp_path.write_text(json.dumps(ref_comp_doc), encoding="utf-8")
+            ref_comp_paths.append(ref_comp_path)
+        ref_comp_means = [
+            [
+                sum(ref_comp_mib[command][file_index])
+                / len(ref_comp_mib[command][file_index])
+                for file_index in range(2)
+            ]
+            for command in ref_comp_commands
+        ]
+        ref_comp_run = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--comparison",
+                "--benchmark-names",
+                "A,B",
+                str(ref_comp_paths[0]),
+                str(ref_comp_paths[1]),
+            ],
+        )
+        assert ref_comp_run.returncode == 0, ref_comp_run.stderr
+        _, _, ref_comp_section = split_comparison_output(ref_comp_run.stdout)
+        check_comparison_section(
+            ref_comp_section,
+            "Peak resident memory [MiB]",
+            ref_comp_commands,
+            ["A", "B"],
+            ref_comp_means,
+            "reference memory comparison",
+        )
+        ref_comp_svg = ref_root / "reference-comparison.svg"
+        ref_comp_svg_run = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--comparison",
+                "--benchmark-names",
+                "A,B",
+                "--svg",
+                str(ref_comp_svg),
+                str(ref_comp_paths[0]),
+                str(ref_comp_paths[1]),
+            ],
+        )
+        assert ref_comp_svg_run.returncode == 0, ref_comp_svg_run.stderr
+        check_comparison_svg_file(
+            ref_comp_svg,
+            "Peak resident memory [MiB]",
+            ref_comp_commands,
+            ["A", "B"],
+            ref_comp_means,
+            "reference memory comparison svg",
+        )
+        ref_comp_html = ref_root / "reference-comparison.html"
+        ref_comp_html_run = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--comparison",
+                "--benchmark-names",
+                "A,B",
+                "--html",
+                str(ref_comp_html),
+                str(ref_comp_paths[0]),
+                str(ref_comp_paths[1]),
+            ],
+        )
+        assert ref_comp_html_run.returncode == 0, ref_comp_html_run.stderr
+        check_html_file(
+            ref_comp_html,
+            ref_comp_svg,
+            "hyperfart-plot comparison: Peak resident memory [MiB]",
+            "reference memory comparison html",
+        )
+        ref_comp_repeat = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--comparison",
+                "--benchmark-names",
+                "A,B",
+                "--svg",
+                str(ref_root / "reference-comparison-repeat.svg"),
+                str(ref_comp_paths[0]),
+                str(ref_comp_paths[1]),
+            ],
+        )
+        assert ref_comp_repeat.returncode == 0, ref_comp_repeat.stderr
+        assert (
+            (ref_root / "reference-comparison-repeat.svg").read_bytes()
+            == ref_comp_svg.read_bytes()
+        )
+
+        ref_param_specs = [
+            (
+                "A",
+                [("p-one", 1.0, [2.0, 4.0]), ("p-two", 2.0, [6.0, 8.0])],
+            ),
+            (
+                "B",
+                [
+                    ("p-one", 3.0, [10.0, 14.0]),
+                    ("p-two", 4.0, [16.0, 20.0]),
+                ],
+            ),
+        ]
+        ref_param_paths = []
+        ref_param_files_info = []
+        for file_index, (file_title, points) in enumerate(ref_param_specs):
+            ref_param_results = []
+            ref_param_point_info = []
+            for command, parameter, mib_values in points:
+                ref_param_results.append(
+                    {
+                        "command": command,
+                        "parameters": {"p": {"value": parameter}},
+                        "measurements": [
+                            {
+                                "memory_peak_resident": {
+                                    "value": value * 1048576.0,
+                                    "unit": "byte",
+                                }
+                            }
+                            for value in mib_values
+                        ],
+                    }
+                )
+                mean = sum(mib_values) / len(mib_values)
+                variance = sum(
+                    (value - mean) ** 2 for value in mib_values
+                ) / (len(mib_values) - 1)
+                ref_param_point_info.append(
+                    (command, parameter, mean, math.sqrt(variance))
+                )
+            ref_param_doc = {
+                "schema_version": 2,
+                "metadata": {"hyperfine_version": "2.0.0"},
+                "primary_metric": "memory_peak_resident",
+                "results": ref_param_results,
+            }
+            ref_param_path = ref_root / ("reference-param-%d.json" % file_index)
+            ref_param_path.write_text(json.dumps(ref_param_doc), encoding="utf-8")
+            ref_param_paths.append(ref_param_path)
+            ref_param_files_info.append(
+                {"path": file_title, "points": ref_param_point_info}
+            )
+        ref_param_run = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--parametrized",
+                "--titles",
+                "A,B",
+                "--log-x",
+                "--log-y",
+                str(ref_param_paths[0]),
+                str(ref_param_paths[1]),
+            ],
+        )
+        assert ref_param_run.returncode == 0, ref_param_run.stderr
+        _, ref_param_text = split_parametrized_output(ref_param_run.stdout)
+        assert ref_param_text == expected_parametrized_text(
+            "p",
+            "Peak resident memory [MiB]",
+            ref_param_files_info,
+            log_y=True,
+        )
+        ref_param_svg = ref_root / "reference-parametrized.svg"
+        ref_param_svg_run = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--parametrized",
+                "--titles",
+                "A,B",
+                "--log-x",
+                "--log-y",
+                "--svg",
+                str(ref_param_svg),
+                str(ref_param_paths[0]),
+                str(ref_param_paths[1]),
+            ],
+        )
+        assert ref_param_svg_run.returncode == 0, ref_param_svg_run.stderr
+        check_parametrized_svg_file(
+            ref_param_svg,
+            "p",
+            "Peak resident memory [MiB]",
+            ref_param_files_info,
+            "reference memory parametrized svg",
+            log_x=True,
+            log_y=True,
+        )
+        ref_param_html = ref_root / "reference-parametrized.html"
+        ref_param_html_run = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--parametrized",
+                "--titles",
+                "A,B",
+                "--log-x",
+                "--log-y",
+                "--html",
+                str(ref_param_html),
+                str(ref_param_paths[0]),
+                str(ref_param_paths[1]),
+            ],
+        )
+        assert ref_param_html_run.returncode == 0, ref_param_html_run.stderr
+        check_html_file(
+            ref_param_html,
+            ref_param_svg,
+            "hyperfart-plot parametrized: p vs Peak resident memory [MiB]",
+            "reference memory parametrized html",
+        )
+        ref_param_log_time = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--parametrized",
+                "--titles",
+                "A,B",
+                "--log-x",
+                "--log-time",
+                str(ref_param_paths[0]),
+                str(ref_param_paths[1]),
+            ],
+        )
+        assert ref_param_log_time.returncode == 0, (
+            ref_param_log_time.stderr
+        )
+        assert ref_param_log_time.stdout == ref_param_run.stdout
+        _, ref_param_log_time_text = split_parametrized_output(
+            ref_param_log_time.stdout
+        )
+        assert ref_param_log_time_text == ref_param_text
+
+        ref_zero_param_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "memory_peak_resident",
+            "results": [
+                {
+                    "command": "zero",
+                    "parameters": {"p": {"value": 1.0}},
+                    "measurements": [
+                        {
+                            "memory_peak_resident": {
+                                "value": 0.0,
+                                "unit": "byte",
+                            }
+                        },
+                        {
+                            "memory_peak_resident": {
+                                "value": 0.0,
+                                "unit": "byte",
+                            }
+                        },
+                    ],
+                }
+            ],
+        }
+        ref_zero_param_path = ref_root / "reference-param-zero.json"
+        ref_zero_param_path.write_text(
+            json.dumps(ref_zero_param_doc), encoding="utf-8"
+        )
+        ref_zero_log_y = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--parametrized",
+                "--log-y",
+                str(ref_zero_param_path),
+            ],
+        )
+        assert ref_zero_log_y.returncode == 1, ref_zero_log_y.returncode
+        assert ref_zero_log_y.stdout == ""
+        assert ref_zero_log_y.stderr.startswith("Error:"), (
+            ref_zero_log_y.stderr
+        )
+        assert "metric 'memory_peak_resident'" in ref_zero_log_y.stderr
+        assert "[MiB]" not in ref_zero_log_y.stderr
+
+        ref_unknown_metric = "metric&<m>"
+        ref_unknown_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": ref_unknown_metric,
+            "results": [
+                {
+                    "command": "cmd",
+                    "measurements": [
+                        {ref_unknown_metric: {"value": 1.0}},
+                        {ref_unknown_metric: {"value": 2.0}},
+                    ],
+                }
+            ],
+        }
+        ref_unknown_path = ref_root / "reference-unknown.json"
+        ref_unknown_path.write_text(
+            json.dumps(ref_unknown_doc), encoding="utf-8"
+        )
+        ref_unknown_with_time_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": ref_unknown_metric,
+            "results": [
+                {
+                    "command": "cmd",
+                    "measurements": [
+                        {
+                            ref_unknown_metric: {"value": 1.0},
+                            "time_wall_clock": {
+                                "value": 2.0,
+                                "unit": "second",
+                            },
+                        },
+                        {
+                            ref_unknown_metric: {"value": 2.0},
+                            "time_wall_clock": {
+                                "value": 4.0,
+                                "unit": "second",
+                            },
+                        },
+                    ],
+                }
+            ],
+        }
+        ref_unknown_with_time_path = (
+            ref_root / "reference-unknown-time.json"
+        )
+        ref_unknown_with_time_path.write_text(
+            json.dumps(ref_unknown_with_time_doc), encoding="utf-8"
+        )
+
+        ref_raw_custom = run_plot(binary, [str(ref_unknown_path)])
+        assert ref_raw_custom.returncode == 0, ref_raw_custom.stderr
+        ref_raw_custom_sections = parse_output(ref_raw_custom.stdout)
+        assert ref_raw_custom_sections[0]["metric"] == ref_unknown_metric
+        check_section(
+            ref_raw_custom_sections[0],
+            str(ref_unknown_path),
+            "hyperfine 2.0.0",
+            ref_unknown_metric,
+            ["cmd"],
+            {"cmd": [1.0, 2.0]},
+            "default custom metric unchanged",
+        )
+        ref_raw_custom_svg = ref_root / "reference-unknown.svg"
+        ref_raw_custom_svg_run = run_plot(
+            binary,
+            ["--svg", str(ref_raw_custom_svg), str(ref_unknown_path)],
+        )
+        assert ref_raw_custom_svg_run.returncode == 0, (
+            ref_raw_custom_svg_run.stderr
+        )
+        check_svg(
+            ref_raw_custom_svg,
+            ref_unknown_metric,
+            ["cmd"],
+            {"cmd": [1.0, 2.0]},
+            10,
+            "default custom metric svg unchanged",
+        )
+
+        ref_unknown_explicit = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--metric",
+                "unknown",
+                "--svg",
+                str(ref_root / "reference-unknown-explicit.svg"),
+                str(ref_root / "missing-input.json"),
+            ],
+        )
+        assert ref_unknown_explicit.returncode == 2, (
+            ref_unknown_explicit.returncode
+        )
+        assert ref_unknown_explicit.stdout == ""
+        assert ref_unknown_explicit.stderr.startswith("error:"), (
+            ref_unknown_explicit.stderr
+        )
+        assert "unknown metric 'unknown'" in ref_unknown_explicit.stderr
+        assert "Usage:" in ref_unknown_explicit.stderr
+        assert "could not open file" not in ref_unknown_explicit.stderr
+        assert not (ref_root / "reference-unknown-explicit.svg").exists()
+
+        ref_case_explicit = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--metric",
+                "TIME_WALL_CLOCK",
+                str(ref_all_path),
+            ],
+        )
+        assert ref_case_explicit.returncode == 2, (
+            ref_case_explicit.returncode
+        )
+        assert ref_case_explicit.stdout == ""
+        assert ref_case_explicit.stderr.startswith("error:")
+        assert "unknown metric 'TIME_WALL_CLOCK'" in ref_case_explicit.stderr
+
+        ref_unknown_primary_svg = ref_root / "reference-unknown-primary.svg"
+        ref_unknown_primary = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--svg",
+                str(ref_unknown_primary_svg),
+                str(ref_unknown_path),
+            ],
+        )
+        assert ref_unknown_primary.returncode == 2, (
+            ref_unknown_primary.returncode
+        )
+        assert ref_unknown_primary.stdout == ""
+        assert ref_unknown_primary.stderr.startswith("error:"), (
+            ref_unknown_primary.stderr
+        )
+        assert "unknown metric 'metric&<m>'" in ref_unknown_primary.stderr
+        assert "Usage:" in ref_unknown_primary.stderr
+        assert not ref_unknown_primary_svg.exists()
+
+        ref_explicit_known = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--metric",
+                "time_wall_clock",
+                str(ref_unknown_with_time_path),
+            ],
+        )
+        assert ref_explicit_known.returncode == 0, (
+            ref_explicit_known.stderr
+        )
+        ref_explicit_known_sections = parse_output(ref_explicit_known.stdout)
+        assert (
+            ref_explicit_known_sections[0]["metric"]
+            == "Wall-clock time [s]"
+        )
+
+        ref_missing_metric = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--metric",
+                "memory_peak_resident",
+                str(ref_unknown_with_time_path),
+            ],
+        )
+        assert ref_missing_metric.returncode == 1, ref_missing_metric.returncode
+        assert ref_missing_metric.stdout == ""
+        assert ref_missing_metric.stderr.startswith("Error:"), (
+            ref_missing_metric.stderr
+        )
+        assert "missing metric 'memory_peak_resident'" in (
+            ref_missing_metric.stderr
+        )
+
+        ref_schema_missing_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "results": [
+                {
+                    "command": "cmd",
+                    "measurements": [
+                        {"time_wall_clock": {"value": 1.0}}
+                    ],
+                }
+            ],
+        }
+        ref_schema_missing_path = ref_root / "reference-schema-missing.json"
+        ref_schema_missing_path.write_text(
+            json.dumps(ref_schema_missing_doc), encoding="utf-8"
+        )
+        ref_schema_missing = run_plot(
+            binary, ["--reference-metrics", str(ref_schema_missing_path)]
+        )
+        assert ref_schema_missing.returncode == 1
+        assert ref_schema_missing.stdout == ""
+        assert ref_schema_missing.stderr.startswith("Error:")
+        assert "missing required field 'primary_metric'" in (
+            ref_schema_missing.stderr
+        )
+
+        ref_mix_time_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "mix-cmd",
+                    "measurements": [
+                        {"time_wall_clock": {"value": 1.0, "unit": "second"}},
+                        {"time_wall_clock": {"value": 2.0, "unit": "second"}},
+                    ],
+                }
+            ],
+        }
+        ref_mix_mem_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "memory_peak_resident",
+            "results": [
+                {
+                    "command": "mix-cmd",
+                    "measurements": [
+                        {
+                            "memory_peak_resident": {
+                                "value": 3.0 * 1048576.0,
+                                "unit": "byte",
+                            }
+                        },
+                        {
+                            "memory_peak_resident": {
+                                "value": 5.0 * 1048576.0,
+                                "unit": "byte",
+                            }
+                        },
+                    ],
+                }
+            ],
+        }
+        ref_mix_time_path = ref_root / "reference-mix-time.json"
+        ref_mix_mem_path = ref_root / "reference-mix-mem.json"
+        ref_mix_time_path.write_text(json.dumps(ref_mix_time_doc), encoding="utf-8")
+        ref_mix_mem_path.write_text(json.dumps(ref_mix_mem_doc), encoding="utf-8")
+        ref_mix_run = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                str(ref_mix_time_path),
+                str(ref_mix_mem_path),
+            ],
+        )
+        assert ref_mix_run.returncode == 0, ref_mix_run.stderr
+        ref_mix_sections = parse_output(ref_mix_run.stdout)
+        assert len(ref_mix_sections) == 2
+        assert ref_mix_sections[0]["metric"] == "Wall-clock time [s]"
+        assert (
+            ref_mix_sections[1]["metric"]
+            == "Peak resident memory [MiB]"
+        )
+        check_section(
+            ref_mix_sections[0],
+            str(ref_mix_time_path),
+            "hyperfine 2.0.0",
+            "Wall-clock time [s]",
+            ["mix-cmd"],
+            {"mix-cmd": [1.0, 2.0]},
+            "reference mixed time summary",
+        )
+        check_section(
+            ref_mix_sections[1],
+            str(ref_mix_mem_path),
+            "hyperfine 2.0.0",
+            "Peak resident memory [MiB]",
+            ["mix-cmd"],
+            {"mix-cmd": [3.0, 5.0]},
+            "reference mixed memory summary",
+        )
+        ref_mix_comp = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--comparison",
+                str(ref_mix_time_path),
+                str(ref_mix_mem_path),
+            ],
+        )
+        assert ref_mix_comp.returncode == 1
+        assert ref_mix_comp.stdout == ""
+        assert ref_mix_comp.stderr.startswith("Error:")
+        assert "input files select different metrics: 'time_wall_clock' and " in (
+            ref_mix_comp.stderr
+        ), ref_mix_comp.stderr
+        assert "'memory_peak_resident'" in ref_mix_comp.stderr
+
+        ref_param_time_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "x",
+                    "parameters": {"p": {"value": 1.0}},
+                    "measurements": [
+                        {"time_wall_clock": {"value": 1.0, "unit": "second"}},
+                        {"time_wall_clock": {"value": 2.0, "unit": "second"}},
+                    ],
+                }
+            ],
+        }
+        ref_param_mem_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "memory_peak_resident",
+            "results": [
+                {
+                    "command": "x",
+                    "parameters": {"p": {"value": 1.0}},
+                    "measurements": [
+                        {
+                            "memory_peak_resident": {
+                                "value": 1.0 * 1048576.0,
+                                "unit": "byte",
+                            }
+                        },
+                        {
+                            "memory_peak_resident": {
+                                "value": 2.0 * 1048576.0,
+                                "unit": "byte",
+                            }
+                        },
+                    ],
+                }
+            ],
+        }
+        ref_param_time_path = ref_root / "reference-param-time.json"
+        ref_param_mem_path = ref_root / "reference-param-mem.json"
+        ref_param_time_path.write_text(
+            json.dumps(ref_param_time_doc), encoding="utf-8"
+        )
+        ref_param_mem_path.write_text(
+            json.dumps(ref_param_mem_doc), encoding="utf-8"
+        )
+        ref_mix_param = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--parametrized",
+                str(ref_param_time_path),
+                str(ref_param_mem_path),
+            ],
+        )
+        assert ref_mix_param.returncode == 1
+        assert ref_mix_param.stdout == ""
+        assert ref_mix_param.stderr.startswith("Error:")
+        assert "input files select different metrics: 'time_wall_clock' and " in (
+            ref_mix_param.stderr
+        ), ref_mix_param.stderr
+        assert "'memory_peak_resident'" in ref_mix_param.stderr
+
+        ref_duplicate = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--reference-metrics",
+                str(ref_all_path),
+            ],
+        )
+        assert ref_duplicate.returncode == 2
+        assert ref_duplicate.stdout == ""
+        assert ref_duplicate.stderr.startswith("error:")
+        assert (
+            "option '--reference-metrics' specified more than once"
+            in ref_duplicate.stderr
+        )
+        assert "Usage:" in ref_duplicate.stderr
+        ref_equals_target = ref_root / "reference-equals.svg"
+        ref_equals = run_plot(
+            binary,
+            [
+                "--reference-metrics=1",
+                "--svg",
+                str(ref_equals_target),
+                str(ref_all_path),
+            ],
+        )
+        assert ref_equals.returncode == 2
+        assert ref_equals.stdout == ""
+        assert ref_equals.stderr.startswith("error:")
+        assert "unknown option '--reference-metrics=1'" in ref_equals.stderr
+        assert "Usage:" in ref_equals.stderr
+        assert not ref_equals_target.exists()
+
+        print(
+            "ok: --reference-metrics tables, labels, MiB scaling, restrictions, "
+            "and option interactions"
+        )
+        print(
+            "ok: default raw metric labels, base units, and custom metric names "
+            "remain unchanged without --reference-metrics"
         )
 
     print("passed: hyperfart-plot cli tests")
