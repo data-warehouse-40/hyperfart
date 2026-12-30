@@ -1638,7 +1638,7 @@ counts are `wc -l` over tracked files.
 | `bench/adopted-build-linux-x86_64.py` | 610 | bench one-shot provenance script |
 | `bench/shell-cpu-separation-linux-x86_64.py` | 1,572 | bench one-shot provenance script |
 | `bench/tool-overhead-linux-x86_64.py` | 672 | bench one-shot provenance script |
-| `test/test_hyperfart_plot.py` | 14,502 | test suite (plot CLI) |
+| `test/test_hyperfart_plot.py` | 13,148 | test suite (plot CLI) |
 | `test/differential_hyperfine.py` | 2,888 | differential harness / gate |
 | `test/verify_documentation.py` | 1,219 | documentation verifier / gate |
 | `test/test_export_roundtrip.py` | 635 | test suite |
@@ -1656,16 +1656,16 @@ Footprint totals (measured with the commands above):
 
 - Bench Python: 8 files, 16,056 lines; harness and common 3 files 10,981 lines, and
   one-shot provenance scripts 5 files 5,075 lines.
-- Test Python: 13 files, 21,393 lines; gates, harness, and helper 6 files 4,725
-  lines, and test suites 7 files 16,668 lines.
-- Total dev-side Python: 21 files, 37,449 lines.
+- Test Python: 13 files, 20,039 lines; gates, harness, and helper 6 files 4,725
+  lines, and test suites 7 files 15,314 lines.
+- Total dev-side Python: 21 files, 36,095 lines.
 - Fortran: 21 `src/*.f90` files, 16,723 lines; dev-side Python to Fortran line
-  ratio 37,449 / 16,723 = 2.24x.
+  ratio 36,095 / 16,723 = 2.16x.
 - C, header, and include product sources: 4 files (`src/spawn_actions.c` 502
   lines and 3 `.inc` files), 672 lines total; 25 product source files across
   Fortran, C, and includes.
-- Goal snapshot difference: dev-side Python 36,374 to 37,449 lines (+1,075), of
-  which `test/test_hyperfart_plot.py` 14,723 to 14,502 (-221) and bench
+- Goal snapshot difference: dev-side Python 36,374 to 36,095 lines (-279), of
+  which `test/test_hyperfart_plot.py` 14,723 to 13,148 (-1,575) and bench
   15,802 to 16,056 (+254); Fortran 16,191 to 16,723 (+532).
 - Runtime dependency gate: `passed: runtime dependency gate (2 binaries, 25
   product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
@@ -1700,23 +1700,23 @@ the allowlisted local `bench_common` module.
 
 ### Target and deferral
 
-Step 19a of backlog item 19 is complete: `test/test_hyperfart_plot.py` is
-14,502 lines, down from 17,109 lines (-2,607, -15.2%), with all 99 `ok:`
-markers, 394 list-first case tuples, and 57 case tables preserved. The
-remaining bounded target is `test/test_hyperfart_plot.py` at or below 12,000
-lines (at least 2,502 lines, 17.3% further reduction from 14,502) through
-table-driven fixtures or by moving assertions into Fortran or shell tests while
-retaining case coverage; steps 19b (remaining repetitive option/chart sections,
-target at most 13,200 lines) and 19c (final consolidation to at most 12,000
-lines and F28 closure) remain pending.
+Steps 19a and 19b of backlog item 19 are complete: `test/test_hyperfart_plot.py`
+is 13,148 lines, down from 17,109 lines (-3,961, -23.2%), with all 99 `ok:`
+markers, 394 list-first case tuples, and 57 case tables preserved. Step 19a
+reduced 17,109 to 14,502 lines (-2,607, -15.2%) and step 19b reduced 14,502 to
+13,148 lines (-1,354, -9.3%). The remaining bounded target is
+`test/test_hyperfart_plot.py` at or below 12,000 lines (at least 1,148 lines,
+8.7% further reduction from 13,148) through table-driven fixtures or by moving
+assertions into Fortran or shell tests while retaining case coverage; step 19c
+(final consolidation to at most 12,000 lines and F28 closure) remains pending.
 
 Finding F28 in `docs/FINDINGS.md` tracks the remaining target:
 
 - Owner: `implementation`.
-- Reproducer: `wc -l test/test_hyperfart_plot.py` (14,502 lines; dev Python
-  37,449 lines across 21 files; Fortran 16,723 lines).
+- Reproducer: `wc -l test/test_hyperfart_plot.py` (13,148 lines; dev Python
+  36,095 lines across 21 files; Fortran 16,723 lines).
 - Trigger: `a test-reduction or dev-tooling increment (backlog item 19) or any
-  change that increases test/test_hyperfart_plot.py above 14,502 lines without
+  change that increases test/test_hyperfart_plot.py above 13,148 lines without
   recorded justification`.
 - Closure criterion: `test/test_hyperfart_plot.py at or below 12,000 lines with
   all existing test groups/cases retained and passing, make test green, dev
@@ -16603,6 +16603,120 @@ product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
 libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`; `python3
 test/test_probe_definitions.py` exited 0 in 0.049 s; `git diff --check` exited
 0; `make clean && make build && make test` exited 0 in 81.527 s with
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and unchanged
+binaries.
+
+Expected CI time change is about 0-1 s from the refactor plus documentation-only
+edits; current CI is about 2m02s-3m01s normally, far below the 1,800 s timeout
+and 1,440 s (80%) threshold.
+
+## Phase 1 increment 19 record: test_hyperfart_plot.py reduction step 19b
+
+Step 19b of backlog item 19 reduces `test/test_hyperfart_plot.py` from 14,502 to
+13,148 lines (-1,354, -9.3%) without changing any test case or expected output.
+Branch `phase-1-increment-19-plot-test-reduction-b` starts from `main` at
+`abd663acffb0c70f5dc6ae876d0fc63312c3a9aa` (parent
+`6831e2f8ce47ccc19d8eb9443ef9dbb360789069`, merged PR #124; `STATE.md` ledger
+commit `abd663ac`). Changed files: `test/test_hyperfart_plot.py`,
+`docs/measurement.md`, `docs/hyperfine-parity-plan.md`, and `docs/FINDINGS.md`.
+No source, binary, build rule, workflow, benchmark artifact, or `STATE.md`
+changed.
+
+Refactor details: `test/test_hyperfart_plot.py` removes the unused
+`run_clean_env` helper; adds `assert_same_stdout`, `assert_same_file_bytes`, and
+`plot_args`; extends `expect_usage_error`, `expect_runtime_error`, and
+`check_runtime_cases` with `stderr_excludes` and the `result_bounds_target`
+shape; centralizes the remaining repetitive option and chart sections
+(`--labels`, `--benchmark-names`, `--titles`, `--log-x`,
+`--log-y`/`--log-time`, `--reference-metrics`, `--summary-json`, and
+multi-metric) around shared argument builders, repeat/file assertions, and
+table-driven loops; routes the remaining direct failure loops through the
+shared error helpers; and replaces 79 multi-line flat option-list constructions
+and 53 redundant `str(...)` wrappers with `plot_args`. Direct `run_plot` calls
+fall from 81 to 19, `run_ok` calls from 102 to 98, and `run_checked` calls from
+314 to 267; failure-helper calls rise to 22 `check_usage_cases`, 4
+`check_runtime_cases`, 22 `expect_usage_error`, and 23 `expect_runtime_error`;
+`plot_args` is used 82 times, `assert_same_stdout` 14 times, and
+`assert_same_file_bytes` 7 times. `write_json` (102), `parse_output` (111), and
+`load_summary_json` (34) call counts are unchanged. The `assert` statement count
+falls from 1,441 to 1,211 because per-case conditions moved into the helper
+calls that execute them case by case; no substring downgrade, skipped branch,
+or removed count was introduced.
+
+Coverage preservation: before and after stdout of `python3
+test/test_hyperfart_plot.py ./bin/hyperfart-plot` is byte-identical, 100 lines
+with 99 `ok:` markers and one `passed: hyperfart-plot cli tests`, exit 0. All
+99 marker strings are present. The full list-first AST multiset is identical
+before and after: 404 list-first tuples and 19 list-first lists (423 nodes,
+0 missing, 0 added), which preserves the 394 list-first validation/error case
+tuple subset from step 19a; all 49 assigned table shapes and their case counts
+are unchanged. Every validation and error table retains its exact arguments,
+stderr prefix/contains/excludes markers, empty stdout check, and
+non-existence checks, and the optional second-argument legacy-binary
+fail-on-old-state block remains unchanged.
+
+Measured footprint with `git ls-files 'test/*.py' 'bench/*.py' | xargs wc -l |
+sort -n` and `find src -name '*.f90' -print0 | xargs -0 wc -l | tail -1`:
+`test/test_hyperfart_plot.py` 13,148 lines; Test Python 13 files 20,039 lines
+(gates, harness, and helper 4,725 lines; test suites 7 files 15,314 lines);
+Bench Python unchanged at 8 files 16,056 lines; total dev-side Python 21 files
+36,095 lines (from 37,449); Fortran unchanged at 21 files 16,723 lines; ratio
+36,095 / 16,723 = 2.16x (from 2.24x). Goal snapshot difference: dev-side Python
+36,374 to 36,095 lines (-279), of which `test/test_hyperfart_plot.py` 14,723 to
+13,148 (-1,575) and bench 15,802 to 16,056 (+254); Fortran 16,191 to 16,723
+(+532).
+
+Live documentation: `docs/measurement.md` updates the live Dev-side Python
+footprint table and totals to 13,148 lines, 20,039 test Python lines, 36,095
+dev-side Python lines, ratio 2.16x, and the revised goal-snapshot difference,
+and records steps 19a and 19b complete with step 19c pending toward the at most
+12,000-line target (at least 1,148 lines, 8.7% further from 13,148).
+`docs/FINDINGS.md` updates F10 to the re-measured `STATE.md` 2,041 bytes sha256
+`1daaf43a2f4d5761975ab15aad13bb9d8b94d253a6f8e53f85b63a95557b6417` with the
+PR #124 row (merge `6831e2f8ce47ccc19d8eb9443ef9dbb360789069`, reviewed
+`b8d36ba078d9e0adb869373f75c20fcdcd1e902a`, review message 1852), updates F28
+with 13,148 lines, 36,095 dev-side Python lines, 2.16x ratio, steps 19a and 19b
+progress, remaining at most 12,000-line target (at least 1,148 lines, 8.7%
+further), and F28 still Open, and updates its live open-findings lists while
+keeping F10/F24/F25/F26/F27/F28 open, F3 deferred, and F4/F23 closed.
+`docs/hyperfine-parity-plan.md` updates the live `STATE.md` observation and
+pending-ledger paragraph to the same values and appends this record; no
+existing link, anchor, archive notice, or historical record changed.
+
+No-refresh determination and unchanged hashes: no source, binary, build rule,
+workflow, or benchmark artifact changed, so no scoreboard, accuracy, or
+differential refresh is required. All 29 `bench/*.json` files and
+`bench/bench_common.py` (sha256
+`f6a9dd39dfacb2ea1123668992ce7c239a6b7d4dae9bfb92061cd74f805a92bb`) are
+unchanged; canonical scoreboard remains 2,962,565 bytes sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a` (12
+workloads), accuracy 856,927 bytes sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`,
+differential 964,457 bytes sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`, and
+baseline 173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`. The
+binaries remain `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 307,032 bytes sha256
+`61329ffc82219d14b74a40f0463a10dbe7f8c9dc553dd5145a603f4e2d599562`, and
+`STATE.md` remains 2,041 bytes sha256
+`1daaf43a2f4d5761975ab15aad13bb9d8b94d253a6f8e53f85b63a95557b6417`.
+
+Gates: `python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in
+0.67 s with the identical 100-line output; `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.08 s with `7
+files, 200 links, 176 anchors`, `333 probes (236 match, 94 diverge, 3
+unavailable, 0 nondeterministic)`, `94 diverging probes, 5 exception classes`,
+and `ok: historical archive notices: 2 docs, 13 bench records`; `python3
+test/test_python_imports.py` exited 0 in 0.17 s with `passed: python
+standard-library import gate (21 files, 225 imports: 218 stdlib, 7 local)`;
+`python3 test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot`
+exited 0 in 0.02 s with `passed: runtime dependency gate (2 binaries, 25
+product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
+libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`; `python3
+test/test_probe_definitions.py` exited 0 in 0.04 s; `git diff --check` exited
+0; `make clean && make build && make test` exited 0 in 81.87 s with
 zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and unchanged
 binaries.
 
