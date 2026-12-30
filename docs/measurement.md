@@ -14974,9 +14974,9 @@ Gates: `make clean && make build` exited 0 in 6.306 s with zero lines matching
 sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
 `bin/hyperfart-plot` 307,032 bytes sha256
 `61329ffc82219d14b74a40f0463a10dbe7f8c9dc553dd5145a603f4e2d599562`.
-`make bin/test_plot && ./bin/test_plot` exited 0 in 4.479 s with 1,894 `ok:`
-lines, 0 `FAIL:` lines, and `passed: plot json, statistics, welch, and render
-tests`. `python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in
+`make bin/test_plot && ./bin/test_plot` exited 0 in 4.479 s with 1,893 `ok:`
+lines plus the `passed:` line (1,894 total output lines), 0 `FAIL:` lines, and
+`passed: plot json, statistics, welch, and render tests`. `python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in
 0.648 s with `ok: adversarial JSON reader cases`, `ok: adversarial CLI
 filesystem and option errors`, and `passed: hyperfart-plot cli tests`.
 `sh test/leak_audit.sh ./bin/hyperfart ./bin/hyperfart-plot` exited 0 in
