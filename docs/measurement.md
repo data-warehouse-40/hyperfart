@@ -1619,6 +1619,107 @@ macOS printed `skip: leak audit (valgrind not installed)`. Ubuntu job durations
 were 83 s (push) and 85 s (pull_request); macOS job durations were 156 s (push)
 and 149 s (pull_request).
 
+## Dev-side Python footprint and boundary
+
+Measured on the current tree with `git ls-files 'test/*.py' 'bench/*.py' |
+xargs wc -l | sort -n`, `find src -name '*.f90' -print0 | xargs -0 wc -l |
+tail -1`, `find src \( -name '*.c' -o -name '*.h' -o -name '*.inc' \) -print0 |
+xargs -0 wc -l | tail -1`, `python3 test/test_python_imports.py`, and `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot`. Line
+counts are `wc -l` over tracked files.
+
+| File | Lines | Classification |
+| --- | ---: | --- |
+| `bench/bench_common.py` | 3,462 | bench harness common |
+| `bench/scoreboard-linux-x86_64.py` | 3,356 | bench harness |
+| `bench/accuracy-linux-x86_64.py` | 4,163 | bench harness |
+| `bench/baseline-linux-x86_64.py` | 971 | bench one-shot provenance script |
+| `bench/build-variants-linux-x86_64.py` | 1,250 | bench one-shot provenance script |
+| `bench/adopted-build-linux-x86_64.py` | 610 | bench one-shot provenance script |
+| `bench/shell-cpu-separation-linux-x86_64.py` | 1,572 | bench one-shot provenance script |
+| `bench/tool-overhead-linux-x86_64.py` | 672 | bench one-shot provenance script |
+| `test/test_hyperfart_plot.py` | 17,109 | test suite (plot CLI) |
+| `test/differential_hyperfine.py` | 2,888 | differential harness / gate |
+| `test/verify_documentation.py` | 1,219 | documentation verifier / gate |
+| `test/test_export_roundtrip.py` | 635 | test suite |
+| `test/test_locale_independence.py` | 551 | test suite |
+| `test/test_streams.py` | 289 | test suite |
+| `test/test_iteration.py` | 268 | test suite |
+| `test/test_runtime_dependencies.py` | 234 | runtime dependency gate |
+| `test/test_signals_exit_codes.py` | 219 | test suite |
+| `test/test_shell_syntax_edge.py` | 204 | test suite |
+| `test/test_probe_definitions.py` | 190 | probe-definition gate |
+| `test/test_python_imports.py` | 177 | Python import gate |
+| `test/rss_reference.py` | 17 | test helper |
+
+Footprint totals (measured with the commands above):
+
+- Bench Python: 8 files, 16,056 lines; harness and common 3 files 10,981 lines, and
+  one-shot provenance scripts 5 files 5,075 lines.
+- Test Python: 13 files, 24,000 lines; gates, harness, and helper 6 files 4,725
+  lines, and test suites 7 files 19,275 lines.
+- Total dev-side Python: 21 files, 40,056 lines.
+- Fortran: 21 `src/*.f90` files, 16,723 lines; dev-side Python to Fortran line
+  ratio 40,056 / 16,723 = 2.40x.
+- C, header, and include product sources: 4 files (`src/spawn_actions.c` 502
+  lines and 3 `.inc` files), 672 lines total; 25 product source files across
+  Fortran, C, and includes.
+- Goal snapshot difference: dev-side Python 36,374 to 40,056 lines (+3,682), of
+  which `test/test_hyperfart_plot.py` 14,723 to 17,109 (+2,386) and bench
+  15,802 to 16,056 (+254); Fortran 16,191 to 16,723 (+532).
+- Runtime dependency gate: `passed: runtime dependency gate (2 binaries, 25
+  product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
+  libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`; product source
+  extensions are `.f90` (21), `.c` (1), and `.inc` (3).
+- Import gate: `passed: python standard-library import gate (21 files, 225
+  imports: 218 stdlib, 7 local)`, with `bench_common` as the only allowlisted
+  local module in `test/test_python_imports.py`.
+
+### Boundary
+
+Product source and runtime stay Python-free: the 25 product source files are in
+C, Fortran, and includes, and both binaries link only the listed libc, Fortran,
+and loader dependencies. Dev-side Python lives only under `test/` and `bench/`
+and stays standard-library-only under `test/test_python_imports.py`, with only
+the allowlisted local `bench_common` module.
+
+### Reasons the remaining Python scripts stay
+
+- `test/differential_hyperfine.py` (2,888 lines) needs `ctypes` seccomp BPF
+  filter construction, subprocess and PTY orchestration, and per-probe
+  normalization across 333 probes as the parity-floor gate.
+- `test/test_probe_definitions.py` (190 lines) parses the harness AST to assert
+  probe definitions and stable sleep workloads.
+- `test/verify_documentation.py` (1,219 lines) parses Markdown links and anchors
+  and cross-checks CLI `--help`, man pages, completions, option lists,
+  divergence classification, and archive notices.
+- The bench harness and common code (10,981 lines) and the orchestration test
+  scripts stay Python standard library with reasons recorded in their existing
+  gates; backlog item 20 (one-shot bench scripts) and backlog item 21
+  (orchestration test scripts) hold the deferred reduction or port evaluations.
+
+### Target and deferral
+
+No reduction is implemented in this increment because this is an audit, and
+converting `test/test_hyperfart_plot.py` without a case inventory risks losing
+coverage. The bounded reduction target is `test/test_hyperfart_plot.py` from
+17,109 lines to at most 12,000 lines (at least 5,109 lines, 29.9% reduction)
+through table-driven fixtures or by moving assertions into Fortran or shell
+tests while retaining case coverage; this target is deferred to backlog item 19.
+
+Finding F28 in `docs/FINDINGS.md` tracks the deferred target:
+
+- Owner: `implementation`.
+- Reproducer: `wc -l test/test_hyperfart_plot.py` (17,109 lines; dev Python
+  40,056 lines across 21 files; Fortran 16,723 lines).
+- Trigger: `a test-reduction or dev-tooling increment (backlog item 19) or any
+  change that increases test/test_hyperfart_plot.py above 17,109 lines without
+  recorded justification`.
+- Closure criterion: `test/test_hyperfart_plot.py at or below 12,000 lines with
+  all existing test groups/cases retained and passing, make test green, dev
+  Python still standard-library-only, and runtime Python-free, with before/after
+  counts recorded`.
+
 > **Archived historical records begin.**
 
 ## Performance profiling
@@ -16274,3 +16375,129 @@ workloads`; `git diff --check` exited 0.
 Expected CI time change is about 0–1 s from the in-process documentation checks;
 current CI is about 2m02s–3m01s normally, far below the 1,800 s timeout and
 1,440 s (80%) threshold.
+
+## Phase 1 increment 17 record: dev-side Python reduction audit and boundary record
+
+This audit measures dev-side Python and records the runtime boundary, reduction
+target, and deferral. Branch `phase-1-increment-17-python-reduction-audit`
+starts from `main` at `408eedb7c0d0cdc285d73095707d827f4b769ef9` (parent
+`516dcc578e63a6803e6623017bcad975d8231c61`, merged PR #122; `STATE.md` ledger
+commit `408eedb7`). Changed files: `docs/measurement.md`,
+`docs/hyperfine-parity-plan.md`, and `docs/FINDINGS.md`. No source, binary,
+build rule, test, workflow, benchmark artifact, or `STATE.md` changed.
+
+Measured line counts with `git ls-files 'test/*.py' 'bench/*.py' | xargs wc -l
+| sort -n`, `find src -name '*.f90' -print0 | xargs -0 wc -l | tail -1`, and
+`find src \( -name '*.c' -o -name '*.h' -o -name '*.inc' \) -print0 | xargs -0
+wc -l | tail -1` (tracked files only):
+
+- Bench Python: 8 files, 16,056 lines; harness and common 3 files 10,981 lines
+  (`bench/bench_common.py` 3,462, `bench/scoreboard-linux-x86_64.py` 3,356,
+  `bench/accuracy-linux-x86_64.py` 4,163) and one-shot provenance scripts 5
+  files 5,075 lines.
+- Test Python: 13 files, 24,000 lines; gates, harness, and helper 6 files 4,725
+  lines and test suites 7 files 19,275 lines; `test/test_hyperfart_plot.py` is
+  17,109 lines.
+- Total dev-side Python: 21 files, 40,056 lines.
+- Fortran: 21 `src/*.f90` files, 16,723 lines; ratio 40,056 / 16,723 = 2.40x.
+- C, header, and include product sources: 4 files (`src/spawn_actions.c` 502
+  lines and 3 `.inc` files), 672 lines; 25 product source files total.
+- Goal snapshot difference: dev-side Python 36,374 to 40,056 lines (+3,682),
+  of which `test/test_hyperfart_plot.py` 14,723 to 17,109 (+2,386) and bench
+  15,802 to 16,056 (+254); Fortran 16,191 to 16,723 (+532).
+
+Runtime and import gates on the current tree: `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot` printed
+`passed: runtime dependency gate (2 binaries, 25 product source files,
+dependencies: ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1,
+libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, and product source extensions
+are `.f90` (21), `.c` (1), and `.inc` (3), with no Python in the product or
+runtime. `python3 test/test_python_imports.py` printed `passed: python
+standard-library import gate (21 files, 225 imports: 218 stdlib, 7 local)`,
+with `bench_common` as the only allowlisted local module. These gates show
+that product and runtime are Python-free, and dev-side Python under `test/`
+and `bench/` is standard-library-only.
+
+Boundary and target recorded in the live `docs/measurement.md` section
+"Dev-side Python footprint and boundary": product source and runtime stay
+Python-free; dev-side Python lives only under `test/` and `bench/` and stays
+standard-library-only under `test/test_python_imports.py` with only the
+allowlisted local `bench_common` module; `test/differential_hyperfine.py`
+(2,888 lines), `test/test_probe_definitions.py` (190 lines),
+`test/verify_documentation.py` (1,219 lines), the bench harness and common
+code (10,981 lines), and the orchestration test scripts have the recorded
+reasons to stay Python; the bounded target is `test/test_hyperfart_plot.py`
+from 17,109 lines to at most 12,000 lines (at least 5,109 lines, 29.9%
+reduction) via table-driven fixtures or moving assertions into Fortran or
+shell tests without losing case coverage, deferred to backlog item 19;
+backlog items 20 (one-shot bench scripts) and 21 (orchestration test scripts)
+hold deferred evaluations without separate findings. No reduction is
+implemented in this audit-only increment because converting
+`test/test_hyperfart_plot.py` without a case inventory risks losing coverage.
+
+`docs/FINDINGS.md` adds F28 after F27 with owner `implementation`, reproducer
+`wc -l test/test_hyperfart_plot.py` (17,109 lines; dev Python 40,056 lines
+across 21 files; Fortran 16,723 lines), trigger `a test-reduction or
+dev-tooling increment (backlog item 19) or any change that increases
+test/test_hyperfart_plot.py above 17,109 lines without recorded justification`,
+and closure criterion `test/test_hyperfart_plot.py at or below 12,000 lines
+with all existing test groups/cases retained and passing, make test green, dev
+Python still standard-library-only, and runtime Python-free, with before/after
+counts recorded`. Status preservation: F3 deferred; F4 and F23 closed;
+F10/F24/F25/F26/F27/F28 open. F10 updates record `STATE.md` 1,837 bytes sha256
+`2cf89c66b80b268e5ea2b7e2305134578809ede74396a2f36c3edef00f2b4002` with the
+PR #122 row in `docs/FINDINGS.md` and `docs/hyperfine-parity-plan.md`.
+
+No-refresh determination and unchanged hashes: no source, binary, build rule,
+test, workflow, or benchmark artifact changed, so no scoreboard, accuracy, or
+differential refresh is required. All 29 `bench/*.json` files and
+`bench/bench_common.py` (sha256
+`f6a9dd39dfacb2ea1123668992ce7c239a6b7d4dae9bfb92061cd74f805a92bb`) are
+unchanged; canonical scoreboard remains 2,962,565 bytes sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a` (12
+workloads), accuracy 856,927 bytes sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`,
+differential 964,457 bytes sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`, and
+baseline 173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`. The
+binaries remain `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 307,032 bytes sha256
+`61329ffc82219d14b74a40f0463a10dbe7f8c9dc553dd5145a603f4e2d599562`, and
+`STATE.md` remains 1,837 bytes sha256
+`2cf89c66b80b268e5ea2b7e2305134578809ede74396a2f36c3edef00f2b4002`. Hash
+comparison over `bin/hyperfart`, `bin/hyperfart-plot`, all 29 `bench/*.json`
+files, `bench/bench_common.py`, and `STATE.md` produced identical values before
+and after the documentation edits.
+
+Anchor and archive preservation: pre-existing anchor sets before the edits were
+`docs/measurement.md` 210, `docs/hyperfine-parity-plan.md` 168,
+`docs/FINDINGS.md` 3, and `docs/compatibility.md` 15. The new live section adds
+4 heading anchors to `docs/measurement.md`, the increment 17 H2 heading adds one
+anchor to each of `docs/measurement.md` and `docs/hyperfine-parity-plan.md`
+(215 and 169), `docs/FINDINGS.md` remains 3, and `docs/compatibility.md`
+remains 15; no existing anchor was removed or renamed, and no link was added or
+removed. `python3 test/verify_documentation.py ./bin/hyperfart` reports `7
+files, 200 links, 176 anchors` and `ok: historical archive notices: 2 docs, 13
+bench records`.
+
+Gates: `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in
+0.085 s with all summary lines unchanged; `python3 test/test_python_imports.py`
+exited 0 in 0.211 s; `python3 test/test_runtime_dependencies.py
+./bin/hyperfart ./bin/hyperfart-plot` exited 0 in 0.022 s; `python3
+test/test_probe_definitions.py` exited 0 in 0.053 s; `git diff --check`
+exited 0; `make clean && make build` exited 0 in 6.509 s with zero lines
+matching `Warning:|Error:|:[0-9]+:[0-9]+:` and produced unchanged binaries;
+`make clean && make build && make test` exited 0 in 84.886 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and markers including
+`passed: leak audit (11 hyperfart cases, 18 hyperfart-plot cases)`, `passed:
+install target checks`, `passed: signal and exit-code checks (8 cases: 4
+own-process signals, 4 closed-pipe SIGPIPE)`, the runtime and import gates
+above, the documentation summaries including `7 files, 200 links, 176 anchors`
+and `ok: historical archive notices: 2 docs, 13 bench records`, and `ok:
+automatic-unit report probes use stable sleep workloads`.
+
+Expected CI time change is about 0–2 s for this docs-only change; current CI is
+about 2m02s–3m01s normally, far below the 1,800 s timeout and 1,440 s (80%)
+threshold.
