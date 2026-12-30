@@ -21,8 +21,9 @@ static void print_usage(const char *prog) {
             "  %s bracket <warmup> <runs> <prog> [args...]\n"
             "  %s sleep_span <seconds> <truth-file>\n"
             "  %s burn <seconds> <truth-file>\n"
-            "  %s alloc <bytes> <truth-file>\n",
-            prog, prog, prog, prog);
+            "  %s alloc <bytes> <truth-file>\n"
+            "  %s clock_res\n",
+            prog, prog, prog, prog, prog);
 }
 
 static int parse_count(const char *text, int *value) {
@@ -353,6 +354,40 @@ static int run_burn(const char *prog, int argc, char **argv) {
     return 0;
 }
 
+static int run_clock_res(const char *prog, int argc, char **argv) {
+    struct timespec mono = {0, 0};
+    struct timespec cpu = {0, 0};
+    int64_t mono_ns;
+    int64_t cpu_ns;
+
+    if (argc != 2) {
+        print_usage(prog);
+        return 2;
+    }
+    (void)argv;
+    if (clock_getres(CLOCK_MONOTONIC, &mono) != 0) {
+        fprintf(stderr, "accuracy_helpers: clock_getres(CLOCK_MONOTONIC) "
+                        "failed: %s\n",
+                strerror(errno));
+        return 1;
+    }
+    if (clock_getres(CLOCK_PROCESS_CPUTIME_ID, &cpu) != 0) {
+        fprintf(stderr, "accuracy_helpers: "
+                        "clock_getres(CLOCK_PROCESS_CPUTIME_ID) failed: %s\n",
+                strerror(errno));
+        return 1;
+    }
+    mono_ns = (int64_t)mono.tv_sec * 1000000000LL + (int64_t)mono.tv_nsec;
+    cpu_ns = (int64_t)cpu.tv_sec * 1000000000LL + (int64_t)cpu.tv_nsec;
+    printf("mode=clock_res clock_name=CLOCK_MONOTONIC resolution_ns=%lld "
+           "resolution_seconds=%.9f\n",
+           (long long)mono_ns, (double)mono_ns / 1000000000.0);
+    printf("mode=clock_res clock_name=CLOCK_PROCESS_CPUTIME_ID "
+           "resolution_ns=%lld resolution_seconds=%.9f\n",
+           (long long)cpu_ns, (double)cpu_ns / 1000000000.0);
+    return 0;
+}
+
 static int run_alloc(const char *prog, int argc, char **argv) {
     unsigned long long bytes;
     long page_size;
@@ -402,6 +437,9 @@ static int run_alloc(const char *prog, int argc, char **argv) {
 }
 
 int main(int argc, char **argv) {
+    if (argc >= 2 && strcmp(argv[1], "clock_res") == 0) {
+        return run_clock_res(argv[0], argc, argv);
+    }
     if (argc < 4) {
         print_usage(argv[0]);
         return 2;

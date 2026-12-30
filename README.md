@@ -153,7 +153,7 @@ those unchanged artifacts. Wall differences on the fixed-duration sleep
 (`direct_sleep005_r10`, `shell_sleep005_r10`) and parameter-scan
 (`parameter_scan_r2`) workloads are small relative to the fixed workload
 duration or within the recorded run-to-run wall variation; wall time includes
-Python spawn and wait overhead. F10 and F24 are the open findings. The current
+Python spawn and wait overhead. F10, F24, and F25 are the open findings. The current
 canonical scoreboard artifact is single-host, single-run, and 12-workload; the
 historical repeatability evidence is single-host, four-run 11-workload
 scoreboard and three-run accuracy; none is a general speed claim.
@@ -212,17 +212,27 @@ record](docs/measurement.md#current-tree-measurement-record); the historical
 F12 and F13 records remain in [Measurement](docs/measurement.md).
 
 The current-tree accuracy suite artifact `bench/accuracy-linux-x86_64.json`
-(761,209 bytes, sha256
-`fc7844eafdd791281f4020e4bf0ae129213f418897d9f98fe60bd78585c6e59f`) matches
+(856,927 bytes, sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`) matches
 candidate `395e9f09...` and scoreboard `bfb0e620...` in its provenance, with
 `host_baseline_status.satisfies_phase_2_host_baseline_refresh: true`; its
 conditions, cases, and instrument limits are in [Accuracy
 suite](docs/measurement.md#accuracy-suite), and no accuracy superiority claim
 beyond that record is made. This canonical accuracy run was executed on a clean
-worktree at HEAD `b6b0294e92cc9253e8a68dbcb7296b55d3025332` on branch
-`phase-1-increment-6-12-workload-scoreboard`; it is a single run and no
-cross-run repeatability claim is made for the 12-workload set. Historical
-accuracy repeatability covers three unchanged full runs bound to scoreboard
+worktree at HEAD `1eefe24210431878f17f3739388878d2d3666c88` on branch
+`phase-1-increment-7-accuracy-clock-resolution-short-sleep`; it is a single run
+and no cross-run repeatability claim is made for the current accuracy artifact.
+The run records `clock_getres` resolutions of 1 ns for `CLOCK_MONOTONIC` and 1
+ns for `CLOCK_PROCESS_CPUTIME_ID`. For the direct `sleep 0.002` case the external
+bracket true value is 0.002375746 ± 0.000058567 s (min 0.002298112 s, max
+0.002493901 s, 20 runs) and the helper sleep-only true value is 0.002052350 ±
+0.000003077 s (min 0.002039553 s, max 0.002054842 s). Candidate tool-reported
+wall mean is 0.002809893 s (+18.27% against the external bracket and +36.91%
+against sleep-only), with one first-sample candidate outlier of 0.015561724 s in
+invocation 0; reference wall mean is 0.002354922 s (-0.88% and +14.74%).
+The candidate direct 0.002 s first-sample outlier and precision anomaly are
+tracked as open finding F25.
+Historical accuracy repeatability covers three unchanged full runs bound to scoreboard
 hash `6a41187...`: historical canonical accuracy `9aaf1c7e...`, repeat 4
 `1c14937f...` (`bench/accuracy-repeat-4-linux-x86_64.json`, 760,846 bytes), and
 repeat 5 `d4429d5b...` (`bench/accuracy-repeat-5-linux-x86_64.json`, 760,760
