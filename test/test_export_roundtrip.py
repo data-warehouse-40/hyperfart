@@ -403,6 +403,210 @@ def check_markup(
         ), max_row["mean"]
 
 
+SPECIAL_NAME = "café 😀 \"q\",b\\s|t`x=y\t\x01\x1f\x7f"
+NEWLINE_NAME = 'café 😀 "q",b\\s|t``x=y\n\r\t\x01\x1f\x7f'
+REAL_COMMAND = 'true \'a"b,c\\d|e`f=g\' café 😀'
+
+
+def export_paths(directory: Path) -> dict[str, Path]:
+    return {
+        "json": directory / "out.json",
+        "csv": directory / "out.csv",
+        "markdown": directory / "out.md",
+        "asciidoc": directory / "out.adoc",
+        "orgmode": directory / "out.org",
+    }
+
+
+def run_export_command(
+    binary: Path,
+    paths: dict[str, Path],
+    *,
+    debug_mode: bool,
+    name: str | None,
+    command: str,
+) -> subprocess.CompletedProcess[str]:
+    args = [str(binary)]
+    if debug_mode:
+        args.extend(["--debug-mode", "-r", "1", "--style", "none"])
+    else:
+        args.extend(["--style", "none", "-r", "1", "-w", "0"])
+    if name is not None:
+        args.extend(["-n", name])
+    args.extend(
+        [
+            "--export-json",
+            str(paths["json"]),
+            "--export-csv",
+            str(paths["csv"]),
+            "--export-markdown",
+            str(paths["markdown"]),
+            "--export-asciidoc",
+            str(paths["asciidoc"]),
+            "--export-orgmode",
+            str(paths["orgmode"]),
+        ]
+    )
+    args.append(command)
+    return subprocess.run(args, text=True, capture_output=True, timeout=30)
+
+
+def assert_csv_first_field(
+    path: Path,
+    expected_name: str,
+    *,
+    parse_with_newline: bool = True,
+) -> None:
+    if parse_with_newline:
+        with path.open(encoding="utf-8", newline="") as handle:
+            rows = list(csv.reader(handle))
+        assert rows[0] == CSV_HEADER, rows[0]
+        assert len(rows) == 2, len(rows)
+        assert len(rows[1]) == len(CSV_HEADER), len(rows[1])
+        assert rows[1][0] == expected_name, (rows[1][0], expected_name)
+    expected_field = '"' + expected_name.replace('"', '""') + '"'
+    header_bytes = (",".join(CSV_HEADER) + "\n").encode("utf-8")
+    expected_prefix = header_bytes + (expected_field + ",s,").encode("utf-8")
+    raw = path.read_bytes()
+    assert raw.startswith(expected_prefix), (raw[:260], expected_prefix[:260])
+
+
+def check_special_name_debug(binary: Path) -> None:
+    special_name = SPECIAL_NAME
+    with tempfile.TemporaryDirectory(prefix="hyperfart-special-") as temp:
+        paths = export_paths(Path(temp))
+        result = run_export_command(
+            binary,
+            paths,
+            debug_mode=True,
+            name=special_name,
+            command="sleep 0.1",
+        )
+        assert result.returncode == 0, (
+            "special-name debug",
+            result.returncode,
+            result.stderr,
+        )
+        data = json.loads(paths["json"].read_text(encoding="utf-8"))
+        assert len(data["results"]) == 1, len(data["results"])
+        record = data["results"][0]
+        assert record["command"] == "sleep 0.1", record["command"]
+        assert record["name"] == special_name, record["name"]
+        assert_csv_first_field(paths["csv"], special_name)
+
+        escaped = special_name.replace("|", "\\|")
+        expected_md = (
+            "| Command | Mean Wall Time [ms] | Change | Factor |\n"
+            "|:---|---:|---:|:---|\n"
+            f"| `` {escaped} `` | 100.0 |  |  |\n"
+        )
+        assert paths["markdown"].read_bytes().decode("utf-8") == expected_md
+        expected_adoc = (
+            '[cols="<,>,>,<"]\n'
+            "|===\n"
+            "| Command\n"
+            "| Mean Wall Time [ms]\n"
+            "| Change\n"
+            "| Factor\n"
+            "\n"
+            f"| `{escaped}`\n"
+            "| 100.0\n"
+            "|\n"
+            "|\n"
+            "|===\n"
+        )
+        assert paths["asciidoc"].read_bytes().decode("utf-8") == expected_adoc
+        expected_org = (
+            "| Command  |  Mean Wall Time [ms] |  Change |  Factor |\n"
+            "|--+--+--+--|\n"
+            f"| ={escaped}=  |  100.0 |   |   |\n"
+        )
+        assert paths["orgmode"].read_bytes().decode("utf-8") == expected_org
+
+
+def check_newline_name_debug(binary: Path) -> None:
+    newline_name = NEWLINE_NAME
+    with tempfile.TemporaryDirectory(prefix="hyperfart-special-newline-") as temp:
+        paths = export_paths(Path(temp))
+        result = run_export_command(
+            binary,
+            paths,
+            debug_mode=True,
+            name=newline_name,
+            command="sleep 0.1",
+        )
+        assert result.returncode == 0, (
+            "newline-name debug",
+            result.returncode,
+            result.stderr,
+        )
+        data = json.loads(paths["json"].read_text(encoding="utf-8"))
+        assert len(data["results"]) == 1, len(data["results"])
+        record = data["results"][0]
+        assert record["command"] == "sleep 0.1", record["command"]
+        assert record["name"] == newline_name, record["name"]
+        assert_csv_first_field(paths["csv"], newline_name)
+
+        escaped = newline_name.replace("|", "\\|")
+        markdown_text = paths["markdown"].read_bytes().decode("utf-8")
+        assert f"| ``` {escaped} ``` | " in markdown_text, markdown_text
+        asciidoc_text = paths["asciidoc"].read_bytes().decode("utf-8")
+        assert f"| `{escaped}`\n" in asciidoc_text, asciidoc_text
+        orgmode_text = paths["orgmode"].read_bytes().decode("utf-8")
+        assert f"| ={escaped}=  |  " in orgmode_text, orgmode_text
+
+
+def check_real_command(binary: Path) -> None:
+    command = REAL_COMMAND
+    with tempfile.TemporaryDirectory(prefix="hyperfart-special-real-") as temp:
+        paths = export_paths(Path(temp))
+        result = run_export_command(
+            binary,
+            paths,
+            debug_mode=False,
+            name=None,
+            command=command,
+        )
+        assert result.returncode == 0, (
+            "real command",
+            result.returncode,
+            result.stderr,
+        )
+        data = json.loads(paths["json"].read_text(encoding="utf-8"))
+        assert len(data["results"]) == 1, len(data["results"])
+        record = data["results"][0]
+        assert record["command"] == command, record["command"]
+        assert "name" not in record, record.get("name")
+        assert_csv_first_field(paths["csv"], command)
+
+        escaped = command.replace("|", "\\|")
+        markdown_lines = paths["markdown"].read_bytes().decode("utf-8").splitlines()
+        assert markdown_lines[1] == "|:---|---:|---:|:---|", markdown_lines[1]
+        assert markdown_lines[2].startswith(f"| `` {escaped} `` | "), markdown_lines[2]
+
+        asciidoc_lines = paths["asciidoc"].read_bytes().decode("utf-8").splitlines()
+        assert asciidoc_lines[:3] == ['[cols="<,>,>,<"]', "|===", "| Command"], asciidoc_lines
+        assert asciidoc_lines[3].startswith("| Mean Wall Time [") and asciidoc_lines[3].endswith(
+            "]"
+        ), asciidoc_lines[3]
+        assert asciidoc_lines[4:7] == ["| Change", "| Factor", ""], asciidoc_lines[4:7]
+        assert asciidoc_lines[7] == f"| `{escaped}`", asciidoc_lines[7]
+        assert asciidoc_lines[-1] == "|===", asciidoc_lines[-1]
+
+        orgmode_lines = paths["orgmode"].read_bytes().decode("utf-8").splitlines()
+        assert orgmode_lines[0].startswith("| Command  |  Mean Wall Time [") and orgmode_lines[0].endswith(
+            "] |  Change |  Factor |"
+        ), orgmode_lines[0]
+        assert orgmode_lines[1] == "|--+--+--+--|", orgmode_lines[1]
+        assert orgmode_lines[2].startswith(f"| ={escaped}=  |  "), orgmode_lines[2]
+
+
+def run_special_groups(binary: Path) -> None:
+    check_special_name_debug(binary)
+    check_newline_name_debug(binary)
+    check_real_command(binary)
+
+
 def main(argv: list[str]) -> int:
     binary = Path(argv[1]).resolve() if len(argv) > 1 else DEFAULT_BINARY.resolve()
     if not binary.exists():
@@ -417,6 +621,12 @@ def main(argv: list[str]) -> int:
         f"{value_count} values across {len(groups)} invocations; explicit edges, "
         f"12-decimal values, notation thresholds, and {RANDOM_COUNT} pseudo-random "
         f"values from seed {RANDOM_SEED}"
+    )
+    run_special_groups(binary)
+    print(
+        "ok: export special-character round-trip checks: JSON, CSV, Markdown, "
+        "AsciiDoc, org-mode; 3 invocations; special-name debug, newline-name "
+        "debug, and real command escaping"
     )
     return 0
 

@@ -48,6 +48,7 @@ program test_export
   call test_selected_csv_and_json()
   call test_command_names_exports()
   call test_environment_exports()
+  call test_special_character_exports()
   call test_unit_scaled_csv()
   call test_unit_scaled_markdown()
   call test_unit_scaled_report()
@@ -726,6 +727,178 @@ contains
     call check_false_contains(json_text, '"name"', &
                               'json omits name when equal to command')
   end subroutine test_environment_exports
+
+  subroutine test_special_character_exports()
+    type(command_result_t), allocatable :: results(:)
+    character(len=:), allocatable :: unicode_text, quoted_special, bare_special
+    character(len=:), allocatable :: equal_special, suffix_text, display_special
+    character(len=:), allocatable :: quoted_escaped, bare_escaped, equal_escaped
+    character(len=:), allocatable :: json_text, csv_text, md_text, adoc_text, org_text
+    character(len=:), allocatable :: expected_csv, expected_md, expected_adoc, expected_org
+    character(len=:), allocatable :: expected_json
+    character(len=1) :: tab, lf, cr, ctrl1, ctrl31, del
+    integer :: name_count
+
+    tab = achar(9)
+    lf = achar(10)
+    cr = achar(13)
+    ctrl1 = achar(1)
+    ctrl31 = achar(31)
+    del = achar(127)
+    unicode_text = 'caf' // char(195) // char(169) // ' ' // &
+         char(240) // char(159) // char(152) // char(128)
+    quoted_special = unicode_text // ' "q",b\s|t``x=y' // tab // lf // cr // &
+         ctrl1 // ctrl31 // del
+    bare_special = unicode_text // '\s|t`x=y' // tab // ctrl1 // ctrl31 // del
+    equal_special = 'eq"c,b\s|`=' // tab // ctrl1 // ctrl31 // del // unicode_text
+
+    allocate(results(3))
+    results(1)%command_text = 'sleep 0.1'
+    results(1)%name = quoted_special
+    allocate(results(1)%parameters(3))
+    results(1)%parameters(1)%name = 'A,b'
+    results(1)%parameters(1)%value = 'p,1"' // '\' // lf
+    results(1)%parameters(2)%name = 'B"q\s'
+    results(1)%parameters(2)%value = 'v\s' // tab // ctrl1 // ctrl31 // del // &
+         unicode_text
+    results(1)%parameters(3)%name = 'c' // unicode_text // tab // ctrl1 // &
+         ctrl31 // del
+    results(1)%parameters(3)%value = 'x"y\z,c' // cr
+    allocate(results(1)%environment(2))
+    results(1)%environment(1)%name = 'B'
+    results(1)%environment(1)%value = 'e"1,b\s' // lf // unicode_text // tab // &
+         ctrl1 // ctrl31 // del
+    results(1)%environment(2)%name = 'A'
+    results(1)%environment(2)%value = 'a\b"c,d' // cr // unicode_text // tab // &
+         ctrl1 // ctrl31 // del
+    suffix_text = ' (' // results(1)%parameters(1)%name // ' = ' // &
+         results(1)%parameters(1)%value // ', ' // &
+         results(1)%parameters(2)%name // ' = ' // &
+         results(1)%parameters(2)%value // ', ' // &
+         results(1)%parameters(3)%name // ' = ' // &
+         results(1)%parameters(3)%value // ')'
+    results(1)%display_text = quoted_special // suffix_text
+    call set_metrics(results(1), [1.0_real64], 1.0_real64, 0.0_real64, &
+         1.0_real64, 1.0_real64, 1.0_real64)
+
+    results(2)%command_text = bare_special
+    call set_metrics(results(2), [1.0_real64], 1.0_real64, 0.0_real64, &
+         1.0_real64, 1.0_real64, 1.0_real64)
+
+    results(3)%command_text = equal_special
+    results(3)%name = equal_special
+    call set_metrics(results(3), [1.0_real64], 1.0_real64, 0.0_real64, &
+         1.0_real64, 1.0_real64, 1.0_real64)
+
+    quoted_escaped = unicode_text // ' "q",b\s\|t``x=y' // tab // lf // cr // &
+         ctrl1 // ctrl31 // del
+    bare_escaped = unicode_text // '\s\|t`x=y' // tab // ctrl1 // ctrl31 // del
+    equal_escaped = 'eq"c,b\s\|`=' // tab // ctrl1 // ctrl31 // del // unicode_text
+    display_special = quoted_escaped // suffix_text
+
+    json_text = format_json(results, '2026-01-01T00:00:00Z', 'Linux', 'x86_64')
+    expected_json = unicode_text // ' \"q\",b\\s|t``x=y\t\n\r\u0001\u001F' // del
+    call check_contains(json_text, &
+         '"command": "sleep 0.1",' // lf // &
+         '      "name": "' // expected_json // '",' // lf // &
+         '      "measurements": [', &
+         'special json explicit name escaping')
+    call check_contains(json_text, &
+         '      "parameters": {' // lf // &
+         '        "A,b": {' // lf // &
+         '          "value": "p,1\"\\\n"' // lf // &
+         '        },' // lf // &
+         '        "B\"q\\s": {' // lf // &
+         '          "value": "v\\s\t\u0001\u001F' // del // unicode_text // &
+         '"' // lf // &
+         '        },' // lf // &
+         '        "c' // unicode_text // '\t\u0001\u001F' // del // '": {' // lf // &
+         '          "value": "x\"y\\z,c\r"' // lf // &
+         '        }' // lf // &
+         '      },', &
+         'special json parameter keys and values escaping')
+    call check_contains(json_text, &
+         '      "environment": {' // lf // &
+         '        "A": "a\\b\"c,d\r' // unicode_text // '\t\u0001\u001F' // &
+         del // '",' // lf // &
+         '        "B": "e\"1,b\\s\n' // unicode_text // '\t\u0001\u001F' // &
+         del // '"' // lf // &
+         '      },' // lf // &
+         '      "summary": {', &
+         'special json sorted environment escaping')
+    expected_json = unicode_text // '\\s|t`x=y\t\u0001\u001F' // del
+    call check_contains(json_text, &
+         '"command": "' // expected_json // '",' // lf // &
+         '      "measurements": [', &
+         'special json unnamed command escaping')
+    expected_json = 'eq\"c,b\\s|`=\t\u0001\u001F' // del // unicode_text
+    call check_contains(json_text, &
+         '"command": "' // expected_json // '",' // lf // &
+         '      "measurements": [', &
+         'special json equal name omitted and command escaping')
+    name_count = count_occurrences(json_text, '      "name": ')
+    call check_int(name_count, 1, 'special json emits name only for differing result')
+
+    expected_csv = 'command,time_wall_clock_unit,time_wall_clock_mean,' // &
+         'time_wall_clock_stddev,time_wall_clock_median,' // &
+         'time_wall_clock_min,time_wall_clock_max,' // &
+         'memory_peak_resident_unit,memory_peak_resident_mean,' // &
+         'memory_peak_resident_stddev,memory_peak_resident_median,' // &
+         'memory_peak_resident_min,memory_peak_resident_max,' // &
+         '"parameter_A,b","parameter_B""q\s",parameter_c' // unicode_text // &
+         tab // ctrl1 // ctrl31 // del // lf // &
+         '"' // unicode_text // ' ""q"",b\s|t``x=y' // tab // lf // cr // &
+         ctrl1 // ctrl31 // del // '",s,1,,1,1,1,B,1,,1,1,1,' // &
+         '"p,1""\' // lf // '",' // &
+         'v\s' // tab // ctrl1 // ctrl31 // del // unicode_text // ',' // &
+         '"x""y\z,c' // cr // '"' // lf // &
+         bare_special // ',s,1,,1,1,1,B,1,,1,1,1,,,' // lf // &
+         '"eq""c,b\s|`=' // tab // ctrl1 // ctrl31 // del // unicode_text // &
+         '",s,1,,1,1,1,B,1,,1,1,1,,,' // lf
+    csv_text = format_csv(results)
+    call check_eq(csv_text, expected_csv, 'special character CSV exact bytes')
+
+    expected_md = '| Command | Mean Wall Time [s] | Change | Factor |' // lf // &
+         '|:---|---:|---:|:---|' // lf // &
+         '| ``` ' // display_special // ' ``` | 1.000 |  |  |' // lf // &
+         '| `` ' // bare_escaped // ' `` | 1.000 | 0.0% |  |' // lf // &
+         '| `` ' // equal_escaped // ' `` | 1.000 | 0.0% |  |' // lf
+    md_text = format_markdown(results)
+    call check_eq(md_text, expected_md, 'special character markdown exact rows')
+
+    expected_adoc = '[cols="<,>,>,<"]' // lf // &
+         '|===' // lf // &
+         '| Command' // lf // &
+         '| Mean Wall Time [s]' // lf // &
+         '| Change' // lf // &
+         '| Factor' // lf // &
+         lf // &
+         '| `' // display_special // '`' // lf // &
+         '| 1.000' // lf // &
+         '|' // lf // &
+         '|' // lf // &
+         lf // &
+         '| `' // bare_escaped // '`' // lf // &
+         '| 1.000' // lf // &
+         '| 0.0%' // lf // &
+         '|' // lf // &
+         lf // &
+         '| `' // equal_escaped // '`' // lf // &
+         '| 1.000' // lf // &
+         '| 0.0%' // lf // &
+         '|' // lf // &
+         '|===' // lf
+    adoc_text = format_asciidoc(results)
+    call check_eq(adoc_text, expected_adoc, 'special character asciidoc exact rows')
+
+    expected_org = '| Command  |  Mean Wall Time [s] |  Change |  Factor |' // lf // &
+         '|--+--+--+--|' // lf // &
+         '| =' // display_special // '=  |  1.000 |   |   |' // lf // &
+         '| =' // bare_escaped // '=  |  1.000 |  0.0% |   |' // lf // &
+         '| =' // equal_escaped // '=  |  1.000 |  0.0% |   |' // lf
+    org_text = format_orgmode(results)
+    call check_eq(org_text, expected_org, 'special character orgmode exact rows')
+  end subroutine test_special_character_exports
 
   subroutine test_unit_scaled_csv()
     type(command_result_t), allocatable :: results(:)
