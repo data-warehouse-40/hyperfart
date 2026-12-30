@@ -1,7 +1,7 @@
 # Usage
 
 ```text
-hyperfart [OPTIONS] COMMAND...
+hyperfart [OPTIONS] <command>...
 ```
 
 Each positional argument is one command. Commands run sequentially in expanded
@@ -2217,7 +2217,9 @@ restriction, display-unit bounds, and unchanged default bytes, raw labels,
 base units, and arbitrary metric names without the flag, and `--title`
 SVG/HTML chart titles for histogram, progression, whisker, and comparison output
 with stricter validation), and the
-decision. Optional deterministic percentiles output (`P_05`, `P_25`, `P_75`,
+decision. Repeated `--metric` multi-metric selection in command-line order is
+implemented, deterministic summary JSON export with `--summary-json FILE` is
+implemented, optional deterministic percentiles output (`P_05`, `P_25`, `P_75`,
 `P_95`, `IQR`) is implemented with `--percentiles`, optional stable ascending
 whisker median ordering is implemented with `--sort-by median`, optional
 `--time-unit second|millisecond` conversion for `time_*` metrics is implemented,
