@@ -366,7 +366,7 @@ unchanged.
 The two permission-denied probes run on Linux under a seccomp BPF filter that
 returns `SECCOMP_RET_ERRNO | EACCES` for `perf_event_open` at the syscall
 boundary. The instrument is implemented in `test/differential_hyperfine.py`
-with Python standard-library `ctypes` and `struct`; the probed child calls
+with Python standard-library `ctypes` and `errno`; the probed child calls
 `prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)` then
 `prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog)` before `exec`. On x86_64 the
 filter checks audit arch `0xc000003e` and denies syscall 298; on aarch64 it

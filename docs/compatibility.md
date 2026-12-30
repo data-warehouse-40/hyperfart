@@ -1039,19 +1039,31 @@ default bytes, raw labels, base units, and arbitrary metric names without the
 flag; deterministic
 ASCII/SVG/HTML output and zero Python runtime dependency.
 
-Deliberate documented divergences accepted without follow-up (11 items):
-matplotlib GUI `plt.show()`; raster `-o`/`--output` images;
-`--legend-location`; `--type`;
-deprecated `--parameter-name`;
-automatic histogram bins;
-the default raw metric labels, base units, and arbitrary metric-name
-acceptance when `--reference-metrics` is absent; reference argparse diagnostics and exit behavior with JSON schema
-strictness differences and integer option bounds (`--bins` 1..100 versus
-unrestricted integer or auto; `--moving-average-width` 1..10000 versus
-unrestricted integer); the Welch significance verdict and two-benchmark-only
-mode; 3-decimal/range-line reference formatting and 17-significant-digit
-scientific notation in `hyperfart-plot`; and parametrized one-sample standard
-deviation null handling (`float("nan")` in the reference versus `0.0`).
+Deliberate documented divergences accepted without follow-up (11 items), split
+into 2 default-mode decisions and 9 accepted non-goal divergences:
+
+Default-mode decisions (2 items):
+
+1. The default raw metric labels, base units, and arbitrary metric-name
+   acceptance when `--reference-metrics` is absent.
+2. 3-decimal/range-line reference formatting and 17-significant-digit
+   scientific notation in `hyperfart-plot`.
+
+Accepted non-goal divergences (9 items):
+
+1. Matplotlib GUI `plt.show()`.
+2. Raster `-o`/`--output` images.
+3. `--legend-location`.
+4. `--type`.
+5. Deprecated `--parameter-name`.
+6. Automatic histogram bins.
+7. Reference argparse diagnostics and exit behavior with JSON schema
+   strictness differences and integer option bounds (`--bins` 1..100 versus
+   unrestricted integer or auto; `--moving-average-width` 1..10000 versus
+   unrestricted integer).
+8. The Welch significance verdict and two-benchmark-only mode.
+9. Parametrized one-sample standard deviation null handling (`float("nan")` in
+   the reference versus `0.0`).
 
 Follow-up: none (0 items). F21, optional deterministic percentiles output
 (`P_05`, `P_25`, `P_75`, `P_95`, `IQR`) for `advanced_statistics.py` parity, is
