@@ -6129,11 +6129,11 @@ Decisions and Open-findings ledger reconciliation), F24 (`export_orgmode` wall
 sign instability), F25 (very-short-sleep candidate first-run outlier and
 precision anomaly), F26 (deferred measured plot size candidates `-Oz` and
 `-flto`), F27 (`hyperfart-plot` output write and close failures exit 0 on a
-full device), and F28 (deferred dev-side Python reduction target for
-`test/test_hyperfart_plot.py`, with backlog items 20 and 21 deferred
-evaluations) are open; F23 (refreshed scoreboard `export_csv` wall sign flip
+full device) are open; F23 (refreshed scoreboard `export_csv` wall sign flip
 and candidate outlier) is closed with the recorded repeat-4 evidence and
-2026-12-30 architect decision; F21 (`hyperfart-plot` advanced-statistics percentiles
+2026-12-30 architect decision, and F28 (dev-side Python reduction target for
+`test/test_hyperfart_plot.py`, with backlog items 20 and 21 deferred
+evaluations) is closed with the at most 12,000-line target met at 11,940 lines; F21 (`hyperfart-plot` advanced-statistics percentiles
 follow-up) is closed by the phase 4 increment 2 `--percentiles` implementation
 with the evidence in `docs/FINDINGS.md` and the phase 4 increment 2 records;
 F20 (residual unported Unicode display-width sequence
@@ -6417,8 +6417,8 @@ signed error bounded comparably to the reference or an architect-accepted
 bound, or a recorded architect decision closes, bounds, or defers the residual
 with evidence.
 
-`STATE.md` (2,041 bytes, sha256
-`1daaf43a2f4d5761975ab15aad13bb9d8b94d253a6f8e53f85b63a95557b6417`) records
+`STATE.md` (2,143 bytes, sha256
+`66cca99ac8803bbb1750a2e3d77f3040e2d480daff6304eb6cc102b2fc9b3b89`) records
 merged PR #107 at merge commit `aacc54f7b1a2e639e2d8d2ebe46fb6740a9318c6`,
 reviewed commit `a42e74a0d8cc4f741baef6e55bbe794ccad128b8`, review message 1559,
 merged PR #108 at merge commit `7f3ef431a1767ddb8f1f3b01fc0c1485497313cb`,
@@ -6455,22 +6455,28 @@ and merged PR #123 at merge commit `57b9d3df099f27da35e74368d128b57d9b916c19`,
 reviewed commit `b1b38e6e1ac39b2060569e972a6b5a761c41fd8b`, review message 1840,
 and merged PR #124 at merge commit `6831e2f8ce47ccc19d8eb9443ef9dbb360789069`,
 reviewed commit `b8d36ba078d9e0adb869373f75c20fcdcd1e902a`, review message 1852,
+and merged PR #125 at merge commit `ee8246139ec09fca54d3e2f60df73058bee134e3`,
+reviewed commit `5660a3fd109a7315d551212bc8e789d0d129b36a`, review message 1864,
 `Decisions: None`, and `Open findings: None`. The pending ledger entries are the
 settled decisions and
 explicit compatibility exceptions recorded in this plan, the deferred finding
-F3 with its restore condition, the open findings F10, F24, F25, F26, F27, and F28, and the
+F3 with its restore condition, the open findings F10, F24, F25, F26, and F27, and the
 closed findings F1, F2, F4, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16,
-F17, F18, F19, F20, F21, F22, and F23 with their recorded evidence. F21, the
+F17, F18, F19, F20, F21, F22, F23, and F28 with their recorded evidence. F21, the
 optional
 deterministic percentiles output for `advanced_statistics.py` parity, is closed
 by the phase 4 increment 2 `--percentiles` implementation. F26 tracks the
 deferred measured plot size candidates `-Oz` and `-flto`. F27 tracks the
 `hyperfart-plot` SVG, HTML, and summary JSON write and close failure defect on
-a full device. F28 tracks the dev-side Python reduction target for
-`test/test_hyperfart_plot.py`; steps 19a and 19b are complete at 13,148 lines
-from 17,109 lines (-3,961, -23.2%), and step 19c remains toward the at most
-12,000-line target, with backlog items 20 (one-shot bench scripts) and 21
-(orchestration test scripts) holding deferred evaluations. `STATE.md` is not
+a full device. F28 is closed for the dev-side Python reduction target for
+`test/test_hyperfart_plot.py`; steps 19a, 19b, and 19c are complete at 11,940
+lines from 17,109 lines (-5,169, -30.2%), meeting the at most 12,000-line
+target with all 99 `ok:` markers, 394 list-first case tuples, 57 case tables,
+the 423-node list-first AST multiset, and all 49 assigned table shapes
+preserved, before/after stdout byte-identical, `make test` green, and dev
+Python standard-library-only and runtime Python-free, with backlog items 20
+(one-shot bench scripts) and 21 (orchestration test scripts) holding deferred
+evaluations. `STATE.md` is not
 edited by this documentation update, and F10 tracks this gap.
 
 Historical final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json`
@@ -15576,6 +15582,79 @@ zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:`. All 29
 retain their recorded hashes; canonical scoreboard `bfb0e620...` 2,962,565
 bytes, accuracy `d49858f8...` 856,927 bytes, differential `6aa3c7e4...`
 964,457 bytes, and baseline `80be6206...` 173,644 bytes are unchanged.
+
+Expected CI time change is about 0-1 s from the refactor plus documentation-only
+edits; current CI is about 2m02s-3m01s normally, far below the 1,800 s timeout
+and 1,440 s (80%) threshold.
+
+## Phase 1 increment 20 record: test_hyperfart_plot.py reduction step 19c
+
+Step 19c of backlog item 19 reduces `test/test_hyperfart_plot.py` from 13,148 to
+11,940 lines (-1,208, -9.2%), meeting the at most 12,000-line target and
+closing F28 with all 99 `ok:` markers, the full 423-node list-first AST
+multiset (404 tuples, 19 lists, including the 394 validation and error case
+tuple subset), and all 49 assigned table shapes preserved. Branch
+`phase-1-increment-20-plot-test-reduction-c` starts from `main` at
+`37be58caf321c3a683ca791067ce6372011caa67` (parent
+`ee8246139ec09fca54d3e2f60df73058bee134e3`, merged PR #125; `STATE.md` ledger
+commit `37be58ca`). Changed files: `test/test_hyperfart_plot.py`,
+`docs/measurement.md`, `docs/hyperfine-parity-plan.md`, and `docs/FINDINGS.md`.
+No source, binary, build rule, workflow, benchmark artifact, or `STATE.md`
+changed.
+
+The test file adds shared chart-line, SVG, histogram, summary, and pinned-byte
+helpers; centralizes reference-metrics, summary JSON, and multi-metric argument
+builders and loops; routes repeated repeat/equals chart runs and environment runs
+through shared assertion helpers; replaces inline fixtures with
+`make_document`, `time_result`, and `time_document`; consolidates repeated SVG
+and histogram validators; removes the repeated duplicate validation loops and
+duplicate assertions covered by shared helpers; and compacts 58 list-first case
+nodes to readable one-case-per-line form. Before and after stdout of `python3
+test/test_hyperfart_plot.py ./bin/hyperfart-plot` is byte-identical: 100 lines,
+99 `ok:` markers, one `passed: hyperfart-plot cli tests`, exit 0. All 99 marker
+strings are present, the list-first AST multiset is identical before and after
+(423 nodes, 0 missing, 0 added), all 49 assigned table shapes retain their case
+counts, and every validation and error table retains its exact arguments,
+stderr markers, empty stdout check, and non-existence checks.
+
+Measured footprint: `test/test_hyperfart_plot.py` 11,940 lines; Test Python 13
+files 18,831 lines; Bench Python unchanged 8 files 16,056 lines; total
+dev-side Python 21 files 34,887 lines (from 36,095); Fortran 21 `src/*.f90`
+files 16,723 lines; ratio 34,887 / 16,723 = 2.09x (from 2.16x). Goal snapshot
+difference: dev-side Python 36,374 to 34,887 (-1,487), with
+`test/test_hyperfart_plot.py` 14,723 to 11,940 (-2,783) and bench 15,802 to
+16,056 (+254). Cumulative backlog item 19 reduction is 17,109 to 11,940 lines
+(-5,169, -30.2%), with steps 19a, 19b, and 19c complete and F28 closed.
+
+Live documentation pointers: `STATE.md` was re-measured read-only at 2,143 bytes
+sha256 `66cca99ac8803bbb1750a2e3d77f3040e2d480daff6304eb6cc102b2fc9b3b89`,
+recording the PR #125 row (merge
+`ee8246139ec09fca54d3e2f60df73058bee134e3`, reviewed
+`5660a3fd109a7315d551212bc8e789d0d129b36a`, review message 1864),
+`Decisions: None`, and `Open findings: None`. The live `STATE.md` observation
+and pending-ledger paragraph above are updated to those values, and the current
+open list is F10/F24/F25/F26/F27 with F3 deferred and F4/F23/F28 closed.
+`docs/FINDINGS.md` updates F10 and F28 rows and live open-findings lists to the
+same observations and step 19c counts; `docs/measurement.md` updates the live
+Dev-side Python footprint table, totals, target, and F28 paragraph and appends
+the step 19c record. Neither document adds or removes a Markdown link; the
+archive notices and historical records are unchanged.
+
+Gates: `python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in
+0.59 s with identical output; `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 in 0.08 s with `7 files, 200 links, 176 anchors`,
+`333 probes (236 match, 94 diverge, 3 unavailable, 0 nondeterministic)`, `94
+diverging probes, 5 exception classes`, and `ok: historical archive notices: 2
+docs, 13 bench records`; `python3 test/test_python_imports.py` exited 0 in
+0.18 s; `python3 test/test_runtime_dependencies.py ./bin/hyperfart
+./bin/hyperfart-plot` exited 0 in 0.02 s; `python3
+test/test_probe_definitions.py` exited 0 in 0.05 s; `git diff --check` exited
+0; `make clean && make build && make test` exited 0 in 83.66 s with zero lines
+matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:`. All 29 `bench/*.json` files,
+`bench/bench_common.py`, both binaries, and `STATE.md` retain their recorded
+hashes; canonical scoreboard `bfb0e620...` 2,962,565 bytes, accuracy
+`d49858f8...` 856,927 bytes, differential `6aa3c7e4...` 964,457 bytes, and
+baseline `80be6206...` 173,644 bytes are unchanged.
 
 Expected CI time change is about 0-1 s from the refactor plus documentation-only
 edits; current CI is about 2m02s-3m01s normally, far below the 1,800 s timeout
