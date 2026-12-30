@@ -1,0 +1,7 @@
+# The shipped product is the Fortran and C source in src/ (see Makefile and
+# the runtime-dependency gate in test/test_runtime_dependencies.py). Test and
+# bench harnesses are development tooling, mostly Python and shell. Exclude
+# them from GitHub language statistics so the repository language bar reflects
+# the product rather than the tools used to build and measure it.
+test/** linguist-detectable=false
+bench/** linguist-detectable=false
