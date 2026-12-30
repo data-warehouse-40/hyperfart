@@ -13046,7 +13046,9 @@ historical text in that record changed.
 Findings changes: F23 is closed with the repeat-4 artifact hash, condition values
 `C`, `R`, and `M`, and the 2026-12-30 architect decision; Scope notes record F10
 as the remaining open finding and observe `STATE.md` at 307 bytes sha256
-`f0980e...`. The F10 row and all other finding rows are unchanged. Live text in
+`f0980e...`. The F10 row received only the authorized current-pointer
+correction to the observed `STATE.md` facts and open-finding status; its closure
+criterion and all other finding rows are unchanged. Live text in
 `README.md`, `docs/measurement.md`, `docs/hyperfine-parity-plan.md`, and
 `docs/FINDINGS.md` states F23 closed and F10 the remaining open finding, keeps
 the canonical artifact and its +10.76% `export_csv` row unchanged, and keeps
