@@ -101,24 +101,43 @@ maximum 0.000709417 s, 1.78 sample standard deviations above the mean;
 candidate mean excluding the maximum 0.000621972 s, below reference). The
 architect decision dated 2026-12-30 accepts the canonical `6a41187...`
 `export_csv` wall difference as not reproduced run-to-run variance under the
-recorded conditions and closes F23; F10 is the remaining open finding. The
-canonical artifact and its `export_csv` row remain unchanged. Across the three
-recorded full runs in the repeatability record
-(`docs/measurement.md#phase-1-increment-3-record-scoreboard-and-accuracy-repeatability`),
-which remain scoped to the unchanged repeat-2 and repeat-3 artifacts and their
-ten workloads, candidate parent instructions are below reference in all three
-runs on all ten workloads, while candidate wall is below reference in all three
-runs on nine workloads and in two of three runs on `export_asciidoc` (-5.296%,
-+0.401%, -7.502%; repeat 2 is positive). Repeat 4 is a separate 11-workload
-artifact and is not one of those three ten-workload runs. Wall differences on
-the fixed-duration sleep
+recorded conditions and closes F23; the canonical artifact and its `export_csv`
+row remain unchanged. The four 11-workload scoreboard runs are canonical
+`6a41187...`, repeat 4 `823ac135...`, repeat 5 `b6b1cb20...`
+(`bench/scoreboard-repeat-5-linux-x86_64.json`, 2,685,630 bytes), and repeat 6
+`f9e3bf81...` (`bench/scoreboard-repeat-6-linux-x86_64.json`, 2,687,584 bytes),
+recorded in the [Phase 1 increment 5
+record](docs/measurement.md#phase-1-increment-5-record-repeatability-record-completion-and-f24-disposition).
+Candidate mean parent instructions are below reference on all eleven workloads
+in each of the four runs (44 of 44 workload-run pairs). Candidate mean wall is
+below reference in all four runs on eight workloads; the remaining three rows
+are mixed. `shell_sleep005_r10` is negative in canonical, repeat 4, and repeat
+6 and positive in repeat 5 at +0.066% (candidate 0.593151391 s versus reference
+0.592759512 s), resolved by the predeclared single-extreme rule with
+candidate-max-excluded +0.000071% and reference-min-excluded +0.018674% both
+keeping the positive sign. `export_csv` is positive in canonical at +10.764% and
+negative in repeats 4, 5, and 6 (-6.175%, -7.387%, -9.739%); F23's existing
+closure and 2026-12-30 architect decision are unchanged. `export_orgmode` has
+observed wall signs `-`, `-`, `-`, `+` across canonical, repeat 4, repeat 5, and
+repeat 6 and carries no per-run sign claim: repeat-6 candidate mean is
+0.0006892452 s versus reference 0.0006836661 s (+0.816%), the four-run
+candidate mean is 0.000675684 ± 0.0000215973 s versus reference 0.000704503 ±
+0.0000353751 s (-4.09%), candidate range is 4.5356e-05 s and reference range
+7.7368e-05 s, removing the candidate maximum changes the difference to -0.962%
+and removing the reference minimum changes it to -0.030%, and both extreme
+samples are below the 3 SD threshold (1.579 SD and 1.614 SD). The architect
+decision accepts the mixed `export_orgmode` sign under the no-general-superiority
+caveat and tracks F24; repeat 6 remains valid and is retained. The older
+three-run ten-workload scoreboard repeat record
+(`bench/scoreboard-repeat-2-linux-x86_64.json`,
+`bench/scoreboard-repeat-3-linux-x86_64.json`) remains historical and scoped to
+those unchanged artifacts. Wall differences on the fixed-duration sleep
 (`direct_sleep005_r10`, `shell_sleep005_r10`) and parameter-scan
-(`parameter_scan_r2`) workloads, and the `export_asciidoc` sign change, are
-small relative to the fixed workload duration or within the recorded run-to-run
-wall variation; wall time includes Python spawn and wait overhead. These are
-single-host, three-full-run and ten-sample records for the unchanged
-ten-workload repeat artifacts, plus the single repeat-4 11-workload measurement,
-and are not general speed claims.
+(`parameter_scan_r2`) workloads are small relative to the fixed workload
+duration or within the recorded run-to-run wall variation; wall time includes
+Python spawn and wait overhead. F10 and F24 are the open findings. These are
+single-host, four-run 11-workload scoreboard and three-run accuracy records and
+are not general speed claims.
 
 The new workload `full_report_two_commands_r10` asks whether, on a non-debug
 multi-command full-style console report with two benchmark blocks and the
@@ -161,7 +180,23 @@ candidate `395e9f09...` and scoreboard `6a41187...` in its provenance, with
 `host_baseline_status.satisfies_phase_2_host_baseline_refresh: true`; its
 conditions, cases, and instrument limits are in [Accuracy
 suite](docs/measurement.md#accuracy-suite), and no accuracy superiority claim
-beyond that record is made. The current differential report
+beyond that record is made. Accuracy repeatability covers three full runs bound
+to scoreboard hash `6a41187...`: canonical accuracy `9aaf1c7e...`, repeat 4
+`1c14937f...` (`bench/accuracy-repeat-4-linux-x86_64.json`, 760,846 bytes), and
+repeat 5 `d4429d5b...` (`bench/accuracy-repeat-5-linux-x86_64.json`, 760,760
+bytes), recorded in the [Phase 1 increment 5
+record](docs/measurement.md#phase-1-increment-5-record-repeatability-record-completion-and-f24-disposition).
+The older accuracy repeat-2 and repeat-3 artifacts remain historical
+ten-workload/old-hash records and are not mixed into the current-hash tables.
+Across the three current-hash runs, signed error against `sleep_only_true` is
+positive in all eight sleep case and tool rows, CPU-burn signed error is
+positive in all four user and total rows, and allocation excess is below N
+(negative signed error) in all rows for both tools and both allocation sizes.
+End-to-end sleep signed-error directions are mixed: `direct 0.01` is `+++` for
+both tools, `direct 0.05` is `+-+` for both tools, `direct 0.25` is `+++` for
+candidate and `-+-` for reference, and `shell 0.05` is `--+` for candidate and
+`+-+` for reference, in canonical, repeat 4, repeat 5 order; no end-to-end
+repeat claim is made. The current differential report
 `bench/differential-linux-x86_64.json` (942,299 bytes, sha256
 `0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`) records
 319 probes: 233 match, 83 diverge, 3 unavailable, and 0 nondeterministic.
