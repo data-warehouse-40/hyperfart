@@ -204,11 +204,9 @@ the console output style as described under Options.
   for East Asian wide and fullwidth characters, combining marks, and wide
   emoji ZWJ clusters, matching reference clear-row counts for the documented
   40-column cases. Residual unported Unicode sequence rules are an accepted
-  compatibility limit by the 2026-12-29 architect decision (F20 closed),
-  recorded under the explicit compatibility exception in
-  [compatibility](compatibility.md#explicit-compatibility-exceptions) and in F20
-  in [FINDINGS](FINDINGS.md); see the Phase 1 F20 decision record in
-  [measurement](measurement.md#phase-1-f20-decision-record).
+  compatibility limit recorded under [explicit compatibility
+  exceptions](compatibility.md#explicit-compatibility-exceptions); the
+  display-width notes are in [output](output.md#styles-colors-and-compact-layout).
 - `--output WHERE`, `--output=WHERE`: child output policy. `null` redirects
   stdout and stderr to `/dev/null` (the default), `pipe` feeds stdout through a
   pipe that hyperfart drains and discards while stderr goes to `/dev/null`,
@@ -2096,7 +2094,7 @@ reference metric labels, units, `1024**2` MiB scaling, unscaled counters, and
 metric-name restriction are implemented, and the `--title` chart title is
 implemented for SVG and HTML output;
 3-decimal/range-line reference formatting and 17-significant-digit scientific
-notation remain documented divergences. The
-ranked review of the phase 2 increment 1 divergences, including the implemented
-`--sort-by median` first extension, is in
+notation remain documented divergences. The compatibility matrix above is the
+durable reference for each implemented option and accepted divergence. The
+historical hyperfart-plot divergence review is in
 [Measurement](measurement.md#phase-2-increment-1-record-hyperfart-plot-divergence-ranking).
