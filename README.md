@@ -137,7 +137,7 @@ Read the user documentation in this order:
 3. [Measurement](docs/measurement.md): timing, calibration, resource usage, statistics, current-tree records, accuracy records, and platform caveats.
 4. <a id="divergences-from-hyperfine"></a>[Compatibility](docs/compatibility.md): hyperfine compatibility, divergences, and explicit exceptions.
 5. [Findings](docs/FINDINGS.md): tracked deferrals, compatibility exceptions, the `STATE.md` ledger gap, and closed findings with recorded evidence.
-6. [MCP server](docs/mcp.md): stateless `2026-07-28` stdio protocol, read-only metric and schema discovery, summarize and compare export artifacts, and deferred increments.
+6. [MCP server](docs/mcp.md): stateless `2026-07-28` stdio protocol, read-only metric and schema discovery, summarize and compare export artifacts, benchmark runs, and deferred increments.
 
 For automation and agent contracts, see [Output for agents](docs/output.md#for-agents): non-interactive defaults, JSON schemas, exit codes, and verified error examples.
 

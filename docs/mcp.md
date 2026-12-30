@@ -1,10 +1,13 @@
 # MCP server
 
 `bin/hyperfart-mcp` is a stateless Model Context Protocol (MCP) stdio server for
-hyperfart metric, schema, and export summary and comparison discovery. The
-binary is written in Fortran and links only the existing libc, GNU Fortran
-runtime, and loader dependencies. It does not invoke Python, shells, or other
-external commands.
+hyperfart metric discovery, schema discovery, export summary and comparison,
+and benchmark runs through the sibling `bin/hyperfart`. The binary is written in
+Fortran with one C POSIX helper and links only the existing libc, GNU Fortran
+runtime, and loader dependencies. It does not use Python at runtime. The
+`benchmark` tool spawns the sibling binary directly as an argv array without a
+shell; lifecycle options passed to hyperfart are run through `sh` by
+hyperfart's CLI.
 
 ## Reference basis and scope
 
@@ -16,10 +19,10 @@ reference is the `@earendil-works/pi-mcp` package:
 - installed version `1.12.0` source and documentation at
   `/home/hakim/.pi/agent/install/releases/1.12.0/node_modules/@earendil-works/pi-mcp`
 
-The files used for this increment are `src/protocol/types.ts`,
-`src/protocol/stateless.ts`, `src/protocol/jsonrpc.ts`, `src/protocol/content.ts`,
-`src/client.ts` (`validateDiscoverResult`, `validateListPage`,
-`validateReadResourceResult`, `validateCallToolResult`),
+The files used for the protocol, summary, and benchmark increments are
+`src/protocol/types.ts`, `src/protocol/stateless.ts`, `src/protocol/jsonrpc.ts`,
+`src/protocol/content.ts`, `src/client.ts` (`validateDiscoverResult`,
+`validateListPage`, `validateReadResourceResult`, `validateCallToolResult`),
 `src/transports/lines.ts`, `test/client.test.ts` (stateless scenarios from line
 349 onward), `packages/coding-agent/docs/mcp.md`, and
 `packages/coding-agent/test/mcp-conformance/README.md`.
@@ -37,16 +40,21 @@ requests.
 ## Build, install, and command line
 
 `make build` produces `bin/hyperfart-mcp` from `src/hyperfart_mcp.f90`, the pure
-JSON helper module `src/mcp_json.f90`, and the pure analysis and summary JSON
-module `src/mcp_plot_tools.f90` with the existing `FFLAGS`. The binary links the
-existing `src/metrics.f90` module object and the pure plot modules
-`src/plot_json.f90`, `src/plot_stats.f90`, `src/statistics.f90`, and
-`src/outliers.f90`. It does not link `src/plot_render.f90` or
-`src/hyperfart_plot.f90`. `make install` installs `$(PREFIX)/bin/hyperfart-mcp`
-with mode 0755. This increment adds no man page or shell completions.
+JSON helper module `src/mcp_json.f90`, the pure analysis and summary JSON
+module `src/mcp_plot_tools.f90`, the benchmark module `src/mcp_bench.f90`, and
+the C POSIX helper `src/mcp_bench_posix.c` with the existing `FFLAGS` and
+`CFLAGS -Wall -Wextra`. The binary links the existing `src/metrics.f90` module
+object, the pure plot modules `src/plot_json.f90`, `src/plot_stats.f90`,
+`src/statistics.f90`, and `src/outliers.f90`, and the new `mcp_bench.o` and
+`mcp_bench_posix.o` objects. It does not link `src/plot_render.f90` or
+`src/hyperfart_plot.f90`, and the C helper adds no shared-library dependency.
+`make install` installs `$(PREFIX)/bin/hyperfart-mcp` with mode 0755. This
+increment adds no man page or shell completions.
 
 - `--version` prints `hyperfart-mcp 0.1.0` and exits 0.
-- `--help` prints usage and exits 0.
+- `--help` prints usage, including the server description that names metric
+discovery, summarize, compare, benchmark runs, and schema discovery, and exits
+0.
 - With no arguments, the binary reads JSON-RPC messages from stdin and writes
   responses to stdout.
 - An unsupported option or extra argument writes an `error:` diagnostic to
@@ -104,15 +112,15 @@ server policy checked against the cited client reference:
 
 - `supportedVersions`: `["2026-07-28"]`
 - `capabilities`: `{"tools": {}, "resources": {}}`
-- `instructions`: a string describing read-only metric, export summary, and
-  schema discovery
+- `instructions`: a string describing stateless metric and schema discovery,
+  summarize and compare export artifacts, and benchmark runs
 - `resultType`: `"complete"`
 - `_meta`: `{"io.modelcontextprotocol/serverInfo": {"name": "hyperfart-mcp", "version": "0.1.0"}}`
 
 ## Tools
 
-`tools/list` returns three tools in fixed order: `list_metrics`, `summarize`,
-and `compare`.
+`tools/list` returns four tools in fixed order: `list_metrics`, `summarize`,
+`compare`, and `benchmark`.
 
 ### list_metrics
 
@@ -268,23 +276,238 @@ CLI comparison summary document.
 
 ### Output schemas
 
-Both `summarize` and `compare` declare `outputSchema` equal to the parsed JSON
-object of the `hyperfart://schema/plot-summary/v1` document. The existing schema
-resource is unchanged. The success output schema applies to `isError: false`
+`summarize` and `compare` declare `outputSchema` equal to the parsed JSON
+object of the `hyperfart://schema/plot-summary/v1` document. `benchmark`
+declares `outputSchema` equal to the parsed JSON object of the
+`hyperfart://schema/mcp-benchmark-result/v1` document. The existing schema
+resources are unchanged. The success output schema applies to `isError: false`
 results; error results use the separate `structuredContent.error` shape defined
 above.
+
+### benchmark
+
+`benchmark` has `title` `"Benchmark command"`. Its description states that it
+runs one command without a shell through the sibling `bin/hyperfart` in direct
+mode, with explicit runs and warmup, a host benchmark mutex, a bounded wall
+timeout, host-load capture, and a schema-2 export artifact; lifecycle options
+are passed to hyperfart, whose CLI runs them through `sh`; commands with
+unquoted shell syntax are rejected by hyperfart's direct-mode guard. Its
+annotations are `title: "Benchmark command"`, `readOnlyHint: false`,
+`destructiveHint: true`, `idempotentHint: false`, and `openWorldHint: true`.
+The conservative hints reflect that an arbitrary user command can modify the
+host or use external resources; the server itself does not invoke a shell to
+construct the command.
+
+Its `inputSchema` is:
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["command", "runs"],
+  "properties": {
+    "command": {"type": "string", "minLength": 1, "maxLength": 4096},
+    "runs": {"type": "integer", "minimum": 1, "maximum": 1000},
+    "warmup": {"type": "integer", "minimum": 0, "maximum": 1000},
+    "timeoutSeconds": {"type": "integer", "minimum": 1, "maximum": 60},
+    "prepare": {"type": "string", "minLength": 1, "maxLength": 2048},
+    "setup": {"type": "string", "minLength": 1, "maxLength": 2048},
+    "conclude": {"type": "string", "minLength": 1, "maxLength": 2048},
+    "cleanup": {"type": "string", "minLength": 1, "maxLength": 2048}
+  }
+}
+```
+
+Defaults are `warmup` 0 and `timeoutSeconds` 30. `runs` is required so every
+MCP benchmark has a predictable run count and bounded output; automatic run
+selection is not exposed. Integer fields require integer JSON number tokens:
+fractional and exponent forms, booleans, strings, and out-of-range values are
+rejected. All strings reject NUL, empty values, and values over their byte
+length limits measured as decoded UTF-8 bytes. Unknown keys return
+`invalid_arguments`. Options not exposed in this increment are `metrics`,
+`style`, `shell`, `env`, `output`, `show-output`, `ignore-failure`,
+`command-name`, parameters, multiple commands, `debug-mode`,
+`min-benchmarking-time`, and extra exporters. The exported JSON includes all
+collected metrics and uses `time_wall_clock` as primary metric; use `summarize`
+or `compare` with `metric` to analyze another metric.
+
+#### Direct-mode invocation
+
+The server spawns the sibling hyperfart executable directly as an argv array
+with no shell:
+
+```text
+<hyperfart> --style none --export-json - --runs <R> --warmup <W>
+  [--prepare=<P>] [--setup=<S>] [--conclude=<C>] [--cleanup=<K>]
+  -- <command>
+```
+
+`<hyperfart>` is resolved from the running `hyperfart-mcp` path: when `argv[0]`
+contains `/`, the server uses the same directory with basename `hyperfart`;
+when `argv[0]` has no `/`, it spawns `hyperfart` through `PATH` with
+`posix_spawnp`. No user-supplied executable path or environment override is
+accepted. Lifecycle values use the `--prepare=<value>` equals form so values
+starting with `-` remain values; the command follows `--` as one argv element.
+The server passes no `-S` or `--shell`, relies on hyperfart's default direct
+mode, and does not call `sh -c`, `system`, `popen`, or string concatenation to
+build a shell command. Lifecycle options are passed verbatim to hyperfart,
+whose CLI runs them through `sh`; unquoted shell syntax in the main command is
+rejected by hyperfart's direct-mode guard. A command after `--` that starts
+with `-` is command text rather than an option.
+
+Hyperfart's stdin is `/dev/null`; stdout and stderr are captured through pipes
+rather than inherited from MCP stdout or stderr, keeping protocol stdout clean.
+Working directory and environment are inherited from the MCP process. Hyperfart
+`--export-json -` writes one leading blank line, the schema-2 export document,
+and one extra trailing newline. The server strips that transport wrapper,
+parses the document with `mcp_json`, and requires a JSON object with numeric
+`schema_version` equal to 2; on exit 0 the export document must be present or
+the tool returns `benchmark_failed`. Capture limits are 4,194,304 bytes of
+stdout and 65,536 bytes of stderr retained; exceeding either limit terminates
+the process group and returns `benchmark_failed`. Error diagnostics use at
+most the first 2,048 bytes of stderr with trailing whitespace trimmed.
+
+#### Result shape and artifact resource
+
+On success the result has `isError: false`, `resultType: "complete"`, and
+`structuredContent` shaped as:
+
+```json
+{
+  "metadata": {
+    "command": "<verbatim command argument>",
+    "runs": 1,
+    "warmup": 0,
+    "timeoutSeconds": 30,
+    "elapsedSeconds": 0.012345,
+    "prepare": "...",
+    "setup": "...",
+    "conclude": "...",
+    "cleanup": "...",
+    "hostLoad": {
+      "source": "/proc/loadavg",
+      "before": {"load1": 0.12, "load5": 0.34, "load15": 0.56, "running": 1, "total": 1234, "lastPid": 5678},
+      "after": {"load1": 0.12, "load5": 0.34, "load15": 0.56, "running": 1, "total": 1234, "lastPid": 5679}
+    }
+  },
+  "export": {"schema_version": 2, "...": "schema-2 export document"}
+}
+```
+
+Optional lifecycle keys appear only when their argument was supplied.
+`elapsedSeconds` is the monotonic wall duration of the hyperfart spawn through
+reap, finite and non-negative. `hostLoad.source` is `"/proc/loadavg"` when at
+least one sample parsed, otherwise `null`; `before` and `after` are either the
+six-field load sample object (`load1`, `load5`, `load15` numbers; `running`,
+`total`, `lastPid` integers) or `null` when `/proc/loadavg` cannot be read or
+parsed. `before` is captured after acquiring the mutex and before spawning
+hyperfart; `after` is captured after hyperfart and its process group have been
+cleaned up or reaped and before releasing the mutex. Host load is reported only
+on successful results; error results keep the common error shape described
+above.
+
+`content` has two blocks in fixed order. The first is a text block whose `text`
+is the compact JSON form of `structuredContent.metadata`. The second is an
+embedded resource block:
+
+```json
+{"type":"resource","resource":{"uri":"hyperfart://result/benchmark/v1","mimeType":"application/json","text":"<schema-2 export document text>"}}
+```
+
+The benchmark result artifact URI is fixed as
+`hyperfart://result/benchmark/v1`. It is embedded-only and is not listed by
+`resources/list` or `resources/templates/list`; the server retains no artifact
+store. `resources/read` on `hyperfart://result/benchmark/v1` returns `-32602`
+with a message stating that benchmark result artifacts are embedded in tool
+results only and cannot be recomputed statelessly. Existing `summarize` and
+`compare` result URIs and static schema reads keep their behavior.
+
+The static schema resource `hyperfart://schema/mcp-benchmark-result/v1`
+(`mcp-benchmark-result-schema-v1`) describes the wrapper above. Its `metadata`
+and `export` members are fully typed, and `export` reuses the schema-2 export
+document rules with local `$defs` references at the wrapper root. Tool
+`outputSchema` equals the parsed schema object; success `structuredContent`
+validates against it, and `structuredContent.export` plus the embedded export
+artifact validate against `hyperfart://schema/export-json/v2`.
+
+#### Host benchmark mutex
+
+The lock path is `<base>/hyperfart-mcp-<uid>-benchmark.lock`, where `<base>` is
+the `TMPDIR` environment value when non-empty and otherwise `/tmp`, and `<uid>`
+is the decimal effective user id from `getuid()`. Doubled separators are
+avoided. The server acquires the lock with
+`open(path, O_CREAT|O_RDWR|O_CLOEXEC|O_NOFOLLOW, 0600)` and
+`flock(fd, LOCK_EX|LOCK_NB)` before host-load capture and spawn, holds the
+descriptor for the whole benchmark, and releases it with `close`/`flock` on
+every path (success, timeout, spawn failure, malformed export, or lock setup
+failure). The descriptor is close-on-exec so hyperfart does not inherit it.
+
+Contention (`EWOULDBLOCK` or `EAGAIN`) returns `isError: true` with code
+`benchmark_busy` and a message naming the lock path; no host-load capture or
+spawn occurs. Other open or flock failures return `benchmark_failed` naming the
+path and errno text. The lock has no stale-lock timestamp or PID heuristics:
+`flock` is owned by the kernel and released when the holder exits or is killed,
+so the lock file may remain as a 0-byte 0600 file and is reused. This mutex
+coordinates `hyperfart-mcp` benchmark calls sharing the same user and `TMPDIR`
+only; it does not coordinate with the `bin/hyperfart` CLI or external tools,
+and a different `TMPDIR` or uid uses a different lock.
+
+#### Wall timeout and process cleanup
+
+`timeoutSeconds` bounds the single hyperfart invocation from immediately before
+spawn through reap. This increment spawns at most one hyperfart process per tool
+call, so the per-invocation and total wall timeout are the same value (default
+30 seconds, maximum 60 seconds). Hyperfart runs in its own process group whose
+id equals the child pid, set with `posix_spawn` attributes
+(`POSIX_SPAWN_SETPGROUP` with process group 0). The server uses `poll` and
+nonblocking pipe reads while polling child exit against monotonic time so large
+stdout does not deadlock; it does not use `posix_mod.run_prepared_command`,
+which blocks in `wait4` without a timeout for the unchanged hyperfart CLI.
+
+On timeout the server sends `SIGTERM` to the whole process group
+(`kill(-pgid, SIGTERM)`), waits up to 500 ms while polling for exit, sends
+`SIGKILL` to the group, and reaps hyperfart. It drains and closes the pipes,
+ensures no descendants remain in that process group, and returns
+`benchmark_timeout` with the timeout value in the message. On nonzero exit or
+capture overflow the server also cleans remaining group members with
+`SIGTERM`, a grace period, and `SIGKILL`. On exit 0, if members remain in the
+process group, it sends `SIGKILL` to the remaining group before returning.
+Descendants that call `setsid()` or `setpgid()` escape the group; this is an
+explicit limit. A parent `SIGKILL` cannot run cleanup.
+
+Spawn failure or wait or pipe failure returns `benchmark_failed` naming the
+executable or error. On hyperfart exit code N other than 0 the message is
+`hyperfart exited with status N: <stderr excerpt>`; signal termination includes
+the signal number; exit 2 parse errors from hyperfart also use
+`benchmark_failed` with the stderr excerpt. A benchmark command that exits
+nonzero makes hyperfart exit 1 and follows the same `benchmark_failed` path;
+`--ignore-failure` is not exposed.
+
+Benchmark error results use the common tool error contract: `isError: true`,
+`resultType: "complete"`,
+`structuredContent: {"error":{"code":"<code>","message":"<diagnostic>"}}`,
+and one text content block with compact JSON of that error object. Codes are
+`invalid_arguments` for input schema, type, range, length, NUL, unknown-key, or
+missing `command` or `runs` errors; `benchmark_busy` when the host benchmark
+lock is held; `benchmark_timeout` when wall timeout is reached and the process
+group is cleaned up; and `benchmark_failed` for missing executable,
+spawn/wait/pipe/lock-open failure, output cap exceeded, hyperfart nonzero or
+signal exit, or missing or invalid schema-2 export output. Protocol-level
+`-32602` remains for missing or non-string tool name, unknown tool name, and a
+present non-object `arguments` value; missing `arguments` or argument validation
+errors return `invalid_arguments`.
 
 ## Resources
 
 ### Static schema resources
 
 `resources/list` returns `{"resources": [...], "resultType": "complete"}` with
-no `nextCursor`. It returns exactly two static schema resources; each entry
+no `nextCursor`. It returns exactly three static schema resources; each entry
 records `uri`, `name`, `title`, `description`, `mimeType: "application/json"`,
 and the exact byte `size` of the returned document. `resources/templates/list`
 returns `{"resourceTemplates": [], "resultType": "complete"}` in this increment.
 
-The two static resources are:
+The three static resources are, in fixed order:
 
 - `hyperfart://schema/export-json/v2` (`export-json-schema-v2`): JSON Schema
   document for the hyperfart `--export-json` schema version 2 documented in
@@ -292,14 +515,17 @@ The two static resources are:
 - `hyperfart://schema/plot-summary/v1` (`plot-summary-schema-v1`): JSON Schema
   document for `hyperfart-plot --summary-json` schema
   `hyperfart-plot-summary/v1` documented in `docs/usage.md`.
+- `hyperfart://schema/mcp-benchmark-result/v1`
+  (`mcp-benchmark-result-schema-v1`): JSON Schema document for the benchmark
+  tool `structuredContent` wrapper defined above.
 
 The documents follow the field rules in `docs/output.md` and `docs/usage.md`;
-this page does not restate those rules. Both documents are deterministic and
+this page does not restate those rules. All documents are deterministic and
 ASCII, and `resources/read` returns the exact text whose byte length appears as
 `size` in `resources/list`. The measured sizes are 5,387 bytes for the export
-schema and 4,502 bytes for the plot summary schema;
-`test/test_hyperfart_mcp.py` asserts each size equals the returned text byte
-length.
+schema, 4,502 bytes for the plot summary schema, and 7,742 bytes for the
+benchmark result schema; `test/test_hyperfart_mcp.py` asserts each size equals
+the returned text byte length.
 
 ### Result artifact resources
 
@@ -316,10 +542,14 @@ forms are:
 `metric` parameter appears only when the argument was supplied. `file`
 parameters stay in input order.
 
-An artifact resource is the tool result's embedded resource content. Its URI
-identifies the tool, input paths, and optional metric; it is stateless and
-recomputable while the referenced input files remain unchanged. No server-side
-artifact registry exists.
+An artifact resource is the tool result's embedded resource content. For
+`summarize` and `compare`, its URI identifies the tool, input paths, and
+optional metric; it is stateless and recomputable while the referenced input
+files remain unchanged. No server-side artifact registry exists. The
+`benchmark` tool uses the fixed embedded-only URI
+`hyperfart://result/benchmark/v1`; `resources/read` on that URI returns
+`-32602` stating that benchmark result artifacts are embedded in tool results
+only and cannot be recomputed statelessly.
 
 `resources/read` accepts canonical result artifact URIs by decoding and
 validating the arguments, reading the referenced files, and recomputing the
@@ -356,14 +586,17 @@ The MCP work is split into three sequential increments:
    build and install integration, runtime dependency gate coverage, stdio
    framing, `server/discover`, `tools/list`, `tools/call list_metrics`, static
    schema resources, annotation hints, tests, and documentation.
-2. `summarize` and `compare` tools (implemented in this increment): pure
+2. `summarize` and `compare` tools (implemented): pure
    `src/plot_json.f90` and `src/plot_stats.f90` reuse through
    `src/mcp_plot_tools.f90`, typed output schemas, result artifact URIs and
    `resources/read` recomputation, tests, and documentation.
 3. `benchmark` tool spawning `bin/hyperfart`, host benchmark mutex, bounded wall
    time, host-load capture, safety guards, tests, and documented limits
-   (deferred).
+   (implemented in this increment).
 
 Man page, shell completions, leak-audit cases, and `subscriptions/listen`
-support remain later work and are deferred beyond this increment. This
-increment does not implement increment 3 or the deferred items.
+support remain later work and are deferred beyond this increment. Benchmark
+options not exposed in this increment (`metrics`, `style`, `shell`, `env`,
+`output`, `show-output`, `ignore-failure`, `command-name`, parameters, multiple
+commands, `debug-mode`, `min-benchmarking-time`, and extra exporters) remain
+deferred.

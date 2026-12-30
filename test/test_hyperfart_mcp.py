@@ -3,11 +3,16 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
+import math
+import os
 import select
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from urllib.parse import quote
 
@@ -35,6 +40,8 @@ EXPECTED_METRICS = [
 ]
 EXPORT_SCHEMA_URI = "hyperfart://schema/export-json/v2"
 PLOT_SCHEMA_URI = "hyperfart://schema/plot-summary/v1"
+BENCHMARK_SCHEMA_URI = "hyperfart://schema/mcp-benchmark-result/v1"
+BENCHMARK_RESULT_URI = "hyperfart://result/benchmark/v1"
 EXPORT_SCHEMA_TEXT = '''{
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "hyperfart://schema/export-json/v2",
@@ -291,6 +298,184 @@ PLOT_SCHEMA_TEXT = '''{
     }
   }
 }'''
+BENCHMARK_SCHEMA_TEXT = '''{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hyperfart://schema/mcp-benchmark-result/v1",
+  "title": "hyperfart-mcp benchmark result schema version 1",
+  "type": "object",
+  "required": ["metadata", "export"],
+  "additionalProperties": false,
+  "properties": {
+    "metadata": {"$ref": "#/$defs/metadata"},
+    "export": {"$ref": "#/$defs/export_document"}
+  },
+  "$defs": {
+    "load_sample": {
+      "type": "object",
+      "required": ["load1", "load5", "load15", "running", "total", "lastPid"],
+      "additionalProperties": false,
+      "properties": {
+        "load1": {"type": "number"},
+        "load5": {"type": "number"},
+        "load15": {"type": "number"},
+        "running": {"type": "integer"},
+        "total": {"type": "integer"},
+        "lastPid": {"type": "integer"}
+      }
+    },
+    "host_load": {
+      "type": "object",
+      "required": ["source", "before", "after"],
+      "additionalProperties": false,
+      "properties": {
+        "source": {"oneOf": [{"const": "/proc/loadavg"}, {"type": "null"}]},
+        "before": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/load_sample"}]},
+        "after": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/load_sample"}]}
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "required": ["command", "runs", "warmup", "timeoutSeconds", "elapsedSeconds", "hostLoad"],
+      "additionalProperties": false,
+      "properties": {
+        "command": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "runs": {"type": "integer", "minimum": 1, "maximum": 1000},
+        "warmup": {"type": "integer", "minimum": 0, "maximum": 1000},
+        "timeoutSeconds": {"type": "integer", "minimum": 1, "maximum": 60},
+        "elapsedSeconds": {"type": "number", "minimum": 0},
+        "prepare": {"type": "string", "minLength": 1, "maxLength": 2048},
+        "setup": {"type": "string", "minLength": 1, "maxLength": 2048},
+        "conclude": {"type": "string", "minLength": 1, "maxLength": 2048},
+        "cleanup": {"type": "string", "minLength": 1, "maxLength": 2048},
+        "hostLoad": {"$ref": "#/$defs/host_load"}
+      }
+    },
+    "export_document": {
+      "type": "object",
+      "required": ["schema_version", "metadata", "primary_metric", "results"],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {"const": 2},
+        "metadata": {
+          "type": "object",
+          "required": ["hyperfart_version", "start_time", "platform"],
+          "additionalProperties": false,
+          "properties": {
+            "hyperfart_version": {"type": "string"},
+            "start_time": {"type": "string"},
+            "platform": {
+              "type": "object",
+              "required": ["os", "architecture"],
+              "additionalProperties": false,
+              "properties": {
+                "os": {"type": "string"},
+                "architecture": {"type": "string"}
+              }
+            }
+          }
+        },
+        "primary_metric": {"type": "string"},
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["command", "measurements", "summary"],
+            "additionalProperties": false,
+            "properties": {
+              "command": {"type": "string"},
+              "name": {"type": "string"},
+              "measurements": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "time_wall_clock", "time_cpu", "time_user",
+                    "time_system", "memory_peak_resident", "exit_code"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "time_wall_clock": {"$ref": "#/$defs/time_value"},
+                    "time_cpu": {"$ref": "#/$defs/time_value"},
+                    "time_user": {"$ref": "#/$defs/time_value"},
+                    "time_system": {"$ref": "#/$defs/time_value"},
+                    "memory_peak_resident": {"$ref": "#/$defs/memory_value"},
+                    "cpu_cycles": {"$ref": "#/$defs/counter_value"},
+                    "instructions": {"$ref": "#/$defs/counter_value"},
+                    "cache_references": {"$ref": "#/$defs/counter_value"},
+                    "cache_misses": {"$ref": "#/$defs/counter_value"},
+                    "branch_misses": {"$ref": "#/$defs/counter_value"},
+                    "exit_code": {"type": "integer", "minimum": 0}
+                  }
+                }
+              },
+              "parameters": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "required": ["value"],
+                  "additionalProperties": false,
+                  "properties": {"value": {"type": "string"}}
+                }
+              },
+              "environment": {
+                "type": "object",
+                "additionalProperties": {"type": "string"}
+              },
+              "summary": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "branch_misses": {"$ref": "#/$defs/counter_summary"},
+                  "cache_misses": {"$ref": "#/$defs/counter_summary"},
+                  "cache_references": {"$ref": "#/$defs/counter_summary"},
+                  "cpu_cycles": {"$ref": "#/$defs/counter_summary"},
+                  "instructions": {"$ref": "#/$defs/counter_summary"},
+                  "memory_peak_resident": {"$ref": "#/$defs/memory_summary"},
+                  "time_cpu": {"$ref": "#/$defs/time_summary"},
+                  "time_system": {"$ref": "#/$defs/time_summary"},
+                  "time_user": {"$ref": "#/$defs/time_summary"},
+                  "time_wall_clock": {"$ref": "#/$defs/time_summary"}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "time_value": {"type": "object", "required": ["value", "unit"],
+      "additionalProperties": false,
+      "properties": {"value": {"type": "number"}, "unit": {"const": "second"}}},
+    "memory_value": {"type": "object", "required": ["value", "unit"],
+      "additionalProperties": false,
+      "properties": {"value": {"type": "number"}, "unit": {"const": "byte"}}},
+    "counter_value": {"type": "object", "required": ["value"],
+      "additionalProperties": false,
+      "properties": {"value": {"type": "integer"}}},
+    "time_summary": {"type": "object", "required":
+      ["unit", "count", "mean", "stddev", "median", "min", "max"],
+      "additionalProperties": false,
+      "properties": {"unit": {"const": "second"},
+      "count": {"type": "integer", "minimum": 1},
+      "mean": {"type": "number"}, "stddev": {"type": ["number", "null"]},
+      "median": {"type": "number"}, "min": {"type": "number"},
+      "max": {"type": "number"}}},
+    "memory_summary": {"type": "object", "required":
+      ["unit", "count", "mean", "stddev", "median", "min", "max"],
+      "additionalProperties": false,
+      "properties": {"unit": {"const": "byte"},
+      "count": {"type": "integer", "minimum": 1},
+      "mean": {"type": "number"}, "stddev": {"type": ["number", "null"]},
+      "median": {"type": "number"}, "min": {"type": "number"},
+      "max": {"type": "number"}}},
+    "counter_summary": {"type": "object", "required":
+      ["count", "mean", "stddev", "median", "min", "max"],
+      "additionalProperties": false,
+      "properties": {"count": {"type": "integer", "minimum": 1},
+      "mean": {"type": "number"}, "stddev": {"type": ["number", "null"]},
+      "median": {"type": "number"}, "min": {"type": "number"},
+      "max": {"type": "number"}}}
+  }
+}'''
 EXPECTED_RESOURCES = [
     {
         "uri": EXPORT_SCHEMA_URI,
@@ -308,18 +493,32 @@ EXPECTED_RESOURCES = [
         "mimeType": "application/json",
         "size": len(PLOT_SCHEMA_TEXT.encode("utf-8")),
     },
+    {
+        "uri": BENCHMARK_SCHEMA_URI,
+        "name": "mcp-benchmark-result-schema-v1",
+        "title": "MCP benchmark result schema version 1",
+        "description": "JSON Schema for hyperfart-mcp benchmark tool structuredContent output.",
+        "mimeType": "application/json",
+        "size": len(BENCHMARK_SCHEMA_TEXT.encode("utf-8")),
+    },
 ]
 EXPECTED_DOCUMENTS = {
     EXPORT_SCHEMA_URI: EXPORT_SCHEMA_TEXT,
     PLOT_SCHEMA_URI: PLOT_SCHEMA_TEXT,
+    BENCHMARK_SCHEMA_URI: BENCHMARK_SCHEMA_TEXT,
 }
+EXPORT_SCHEMA = json.loads(EXPORT_SCHEMA_TEXT)
 PLOT_SCHEMA = json.loads(PLOT_SCHEMA_TEXT)
+BENCHMARK_SCHEMA = json.loads(BENCHMARK_SCHEMA_TEXT)
 TOOL_ERROR_CODES = {
     "invalid_arguments",
     "input_unavailable",
     "input_too_large",
     "invalid_input_schema",
     "incompatible_inputs",
+    "benchmark_busy",
+    "benchmark_timeout",
+    "benchmark_failed",
 }
 MISSING = object()
 
@@ -455,7 +654,9 @@ def request_line(method, params=None, request_id=1, meta=None):
 
 
 class Server:
-    def __init__(self, binary):
+    def __init__(self, binary, env=None):
+        if env is None:
+            env = {"PATH": "/nonexistent"}
         self.process = subprocess.Popen(
             [str(binary)],
             stdin=subprocess.PIPE,
@@ -464,7 +665,7 @@ class Server:
             text=True,
             encoding="utf-8",
             errors="replace",
-            env={"PATH": "/nonexistent"},
+            env=env,
         )
 
     def send_raw(self, text):
@@ -688,6 +889,8 @@ def check_cli(binary):
     )
     assert result.returncode == 0, result.returncode
     assert result.stdout.startswith("Usage: hyperfart-mcp "), result.stdout
+    for token in ("metric", "summarize", "compare", "benchmark", "schema"):
+        assert token in result.stdout, (token, result.stdout)
     assert result.stderr == "", result.stderr
 
     result = subprocess.run(
@@ -819,11 +1022,12 @@ def check_tools(server):
     assert result["resultType"] == "complete", result
     assert "nextCursor" not in result, result
     tools = result["tools"]
-    assert len(tools) == 3, tools
+    assert len(tools) == 4, tools
     assert [item["name"] for item in tools] == [
         "list_metrics",
         "summarize",
         "compare",
+        "benchmark",
     ], tools
     tool = tools[0]
     assert tool["name"] == "list_metrics", tool
@@ -1081,6 +1285,7 @@ def check_plot_tool_listing(server):
         "list_metrics",
         "summarize",
         "compare",
+        "benchmark",
     ], tools
     summarize_tool = tools[1]
     compare_tool = tools[2]
@@ -1633,6 +1838,571 @@ def check_determinism(server, tmpdir):
     print("ok: summarize and compare responses and result URIs are deterministic and ordered")
 
 
+def benchmark_env(tmpdir):
+    return {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "TMPDIR": str(tmpdir),
+    }
+
+
+def expected_benchmark_input_schema():
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["command", "runs"],
+        "properties": {
+            "command": {"type": "string", "minLength": 1, "maxLength": 4096},
+            "runs": {"type": "integer", "minimum": 1, "maximum": 1000},
+            "warmup": {"type": "integer", "minimum": 0, "maximum": 1000},
+            "timeoutSeconds": {"type": "integer", "minimum": 1, "maximum": 60},
+            "prepare": {"type": "string", "minLength": 1, "maxLength": 2048},
+            "setup": {"type": "string", "minLength": 1, "maxLength": 2048},
+            "conclude": {"type": "string", "minLength": 1, "maxLength": 2048},
+            "cleanup": {"type": "string", "minLength": 1, "maxLength": 2048},
+        },
+    }
+
+
+def assert_benchmark_result(
+    result,
+    command,
+    runs,
+    warmup,
+    timeout_seconds,
+    lifecycle=None,
+    label="",
+):
+    assert result["resultType"] == "complete", (label, result)
+    assert result["isError"] is False, (label, result)
+    assert set(result) == {"content", "structuredContent", "isError", "resultType"}, (
+        label,
+        result,
+    )
+    structured = result["structuredContent"]
+    errors = validate_schema(structured, BENCHMARK_SCHEMA)
+    assert not errors, (label, errors)
+    metadata = structured["metadata"]
+    assert metadata["command"] == command, (label, metadata)
+    assert metadata["runs"] == runs, (label, metadata)
+    assert metadata["warmup"] == warmup, (label, metadata)
+    assert metadata["timeoutSeconds"] == timeout_seconds, (label, metadata)
+    elapsed = metadata["elapsedSeconds"]
+    assert isinstance(elapsed, (int, float)) and not isinstance(elapsed, bool), (
+        label,
+        metadata,
+    )
+    assert math.isfinite(elapsed) and elapsed >= 0, (label, metadata)
+    optional = [
+        name
+        for name in ("prepare", "setup", "conclude", "cleanup")
+        if lifecycle is not None and name in lifecycle
+    ]
+    expected_keys = {
+        "command",
+        "runs",
+        "warmup",
+        "timeoutSeconds",
+        "elapsedSeconds",
+        "hostLoad",
+    } | set(optional)
+    assert set(metadata) == expected_keys, (label, metadata)
+    for name in optional:
+        assert metadata[name] == lifecycle[name], (label, name, metadata)
+    host_load = metadata["hostLoad"]
+    assert set(host_load) == {"source", "before", "after"}, (label, host_load)
+    if sys.platform.startswith("linux") and Path("/proc/loadavg").exists():
+        assert host_load["source"] == "/proc/loadavg", (label, host_load)
+        for key in ("before", "after"):
+            sample = host_load[key]
+            assert isinstance(sample, dict), (label, key, sample)
+            assert set(sample) == {
+                "load1",
+                "load5",
+                "load15",
+                "running",
+                "total",
+                "lastPid",
+            }, (label, key, sample)
+            for name in ("load1", "load5", "load15"):
+                value = sample[name]
+                assert isinstance(value, (int, float)) and not isinstance(
+                    value, bool
+                ), (label, key, name, value)
+                assert math.isfinite(value), (label, key, name, value)
+            for name in ("running", "total", "lastPid"):
+                value = sample[name]
+                assert isinstance(value, int) and not isinstance(value, bool), (
+                    label,
+                    key,
+                    name,
+                    value,
+                )
+                assert value >= 0, (label, key, name, value)
+    else:
+        assert host_load["source"] in ("/proc/loadavg", None), (label, host_load)
+    content = result["content"]
+    assert isinstance(content, list) and len(content) == 2, (label, content)
+    metadata_block, resource_block = content
+    assert set(metadata_block) == {"type", "text"}, (label, metadata_block)
+    assert metadata_block["type"] == "text", (label, metadata_block)
+    assert json.loads(metadata_block["text"]) == metadata, (label, metadata_block)
+    assert set(resource_block) == {"type", "resource"}, (label, resource_block)
+    assert resource_block["type"] == "resource", (label, resource_block)
+    resource = resource_block["resource"]
+    assert set(resource) == {"uri", "mimeType", "text"}, (label, resource)
+    assert resource["uri"] == BENCHMARK_RESULT_URI, (label, resource)
+    assert resource["mimeType"] == "application/json", (label, resource)
+    artifact = json.loads(resource["text"])
+    assert artifact == structured["export"], (label, "resource differ")
+    errors = validate_schema(structured["export"], EXPORT_SCHEMA)
+    assert not errors, (label, errors)
+    errors = validate_schema(artifact, EXPORT_SCHEMA)
+    assert not errors, (label, errors)
+    assert artifact["schema_version"] == 2, (label, artifact)
+    assert artifact["primary_metric"] == "time_wall_clock", (label, artifact)
+    assert len(artifact["results"]) == 1, (label, artifact)
+    assert len(artifact["results"][0]["measurements"]) == runs, (label, artifact)
+    return resource
+
+
+def check_benchmark_listing(server):
+    response = server.request("tools/list", meta=META, request_id="tools-list-benchmark")
+    tools = response["result"]["tools"]
+    assert [tool["name"] for tool in tools] == [
+        "list_metrics",
+        "summarize",
+        "compare",
+        "benchmark",
+    ], tools
+    tool = tools[3]
+    assert tool["title"] == "Benchmark command", tool
+    assert tool["inputSchema"] == expected_benchmark_input_schema(), tool
+    assert tool["outputSchema"] == BENCHMARK_SCHEMA, tool
+    assert tool["annotations"] == {
+        "title": "Benchmark command",
+        "readOnlyHint": False,
+        "destructiveHint": True,
+        "idempotentHint": False,
+        "openWorldHint": True,
+    }, tool["annotations"]
+    description = tool["description"]
+    for token in (
+        "bin/hyperfart",
+        "direct mode",
+        "host benchmark mutex",
+        "host-load capture",
+        "schema-2 export artifact",
+        "Lifecycle",
+        "sh",
+        "direct-mode guard",
+        "time_wall_clock",
+        "summarize",
+        "compare",
+    ):
+        assert token in description, (token, description)
+    print(
+        "ok: tools/list exposes list_metrics, summarize, compare, benchmark with schemas and annotations"
+    )
+
+
+def check_benchmark_success(server, tmpdir):
+    response = call_tool(
+        server,
+        "benchmark",
+        {"command": "true", "runs": 2},
+        request_id="benchmark-success",
+    )
+    resource = assert_benchmark_result(
+        response["result"], "true", 2, 0, 30, label="benchmark success"
+    )
+    assert resource["uri"] == BENCHMARK_RESULT_URI, resource
+    read_response = server.request(
+        "resources/read",
+        {"uri": BENCHMARK_RESULT_URI},
+        request_id="read-benchmark-result",
+        meta=META,
+    )
+    assert "error" in read_response, read_response
+    assert read_response["error"]["code"] == -32602, read_response
+    message = read_response["error"]["message"]
+    assert message.startswith("Invalid params:"), message
+    assert "embedded in tool results only" in message, message
+    assert "cannot be recomputed statelessly" in message, message
+    listed = server.request(
+        "resources/list", meta=META, request_id="resources-after-benchmark"
+    )["result"]["resources"]
+    assert listed == EXPECTED_RESOURCES, listed
+    assert all(item["uri"] != BENCHMARK_RESULT_URI for item in listed), listed
+    templates = server.request(
+        "resources/templates/list", meta=META, request_id="templates-after-benchmark"
+    )["result"]
+    assert templates == {"resourceTemplates": [], "resultType": "complete"}, templates
+    print(
+        "ok: benchmark success validates wrapper and export schemas, host load, and embedded-only artifact read"
+    )
+
+
+def check_benchmark_lifecycle_and_failures(server, tmpdir):
+    work = Path(tmpdir) / "lifecycle"
+    work.mkdir()
+    lifecycle = {}
+    for name in ("setup", "prepare", "conclude", "cleanup"):
+        path = work / f"{name}.txt"
+        lifecycle[name] = f"printf {name} > '{path}'"
+    response = call_tool(
+        server,
+        "benchmark",
+        {
+            "command": "true",
+            "runs": 1,
+            "warmup": 0,
+            "timeoutSeconds": 30,
+            **lifecycle,
+        },
+        request_id="benchmark-lifecycle",
+    )
+    assert_benchmark_result(
+        response["result"],
+        "true",
+        1,
+        0,
+        30,
+        lifecycle=lifecycle,
+        label="benchmark lifecycle",
+    )
+    for name in lifecycle:
+        path = work / f"{name}.txt"
+        assert path.exists(), (name, path)
+        assert path.read_text(encoding="utf-8") == name, (name, path)
+    response = call_tool(
+        server,
+        "benchmark",
+        {"command": "false", "runs": 1},
+        request_id="benchmark-fail-command",
+    )
+    assert_tool_error(
+        response["result"],
+        "benchmark_failed",
+        ["hyperfart exited with status 1", "false"],
+        "benchmark fail command",
+    )
+    response = call_tool(
+        server,
+        "benchmark",
+        {"command": "true && true", "runs": 1},
+        request_id="benchmark-shell-syntax",
+    )
+    assert_tool_error(
+        response["result"],
+        "benchmark_failed",
+        ["contains unquoted shell syntax", "&&"],
+        "benchmark shell syntax",
+    )
+    response = call_tool(
+        server,
+        "benchmark",
+        {"command": "-dash", "runs": 1},
+        request_id="benchmark-dash-command",
+    )
+    assert_tool_error(
+        response["result"],
+        "benchmark_failed",
+        ["-dash", "Failed to run command"],
+        "benchmark dash command",
+    )
+    response = call_tool(
+        server,
+        "benchmark",
+        {"command": "true", "runs": 1, "setup": "false"},
+        request_id="benchmark-fail-setup",
+    )
+    assert_tool_error(
+        response["result"],
+        "benchmark_failed",
+        ["setup", "false"],
+        "benchmark fail setup",
+    )
+    print(
+        "ok: benchmark lifecycle option mapping, direct-mode shell guard, -- command handling, and stderr excerpts"
+    )
+
+
+def check_benchmark_argument_validation(server):
+    def expect(arguments, substrings, request_id):
+        response = call_tool(server, "benchmark", arguments, request_id=request_id)
+        assert "result" in response, (request_id, response)
+        assert_tool_error(
+            response["result"],
+            "invalid_arguments",
+            substrings,
+            label=request_id,
+        )
+
+    expect(MISSING, ["command"], "err-benchmark-missing-arguments")
+    expect({"runs": 1}, ["command"], "err-benchmark-missing-command")
+    expect({"command": "true"}, ["runs"], "err-benchmark-missing-runs")
+    expect(
+        {"command": "", "runs": 1}, ["command"], "err-benchmark-empty-command"
+    )
+    expect(
+        {"command": "tr\u0000ue", "runs": 1},
+        ["command", "NUL"],
+        "err-benchmark-nul-command",
+    )
+    expect(
+        {"command": "a" * 4097, "runs": 1},
+        ["command", "4096"],
+        "err-benchmark-long-command",
+    )
+    for index, value in enumerate([-1, 0, 1001, True, "1", 1.0]):
+        expect(
+            {"command": "true", "runs": value},
+            ["runs"],
+            f"err-benchmark-runs-{index}",
+        )
+    for field, values in (
+        ("warmup", [-1, 1001, True, "0", 1.0]),
+        ("timeoutSeconds", [0, 61, True, "30", 30.0]),
+    ):
+        for index, value in enumerate(values):
+            expect(
+                {"command": "true", "runs": 1, field: value},
+                [field],
+                f"err-benchmark-{field}-{index}",
+            )
+    for name in ("prepare", "setup", "conclude", "cleanup"):
+        for index, value in enumerate([1, "", "a" * 2049]):
+            expect(
+                {"command": "true", "runs": 1, name: value},
+                [name],
+                f"err-benchmark-{name}-{index}",
+            )
+    for key in ("unexpected", "metrics", "shell"):
+        expect(
+            {"command": "true", "runs": 1, key: 1},
+            [key],
+            f"err-benchmark-unknown-{key}",
+        )
+    line = request_line(
+        "tools/call",
+        {
+            "name": "benchmark",
+            "arguments": {"command": "true", "runs": 1},
+        },
+        request_id="err-benchmark-runs-exponent",
+        meta=META,
+    )
+    assert '"runs":1' in line, line
+    line = line.replace('"runs":1', '"runs":1e0', 1)
+    server.send_line(line)
+    response = json.loads(server.read_line())
+    assert "result" in response, response
+    assert_tool_error(
+        response["result"],
+        "invalid_arguments",
+        ["runs"],
+        "err-benchmark-runs-exponent",
+    )
+    response = call_tool(
+        server, "benchmark", [], request_id="err-benchmark-arguments-array"
+    )
+    assert response["error"]["code"] == -32602, response
+    response = call_tool(
+        server,
+        "benchmark_unknown",
+        {"command": "true", "runs": 1},
+        request_id="err-benchmark-unknown-tool",
+    )
+    assert response["error"]["code"] == -32602, response
+    print(
+        "ok: benchmark argument validation rejects missing, NUL, overlong, non-integer, out-of-range, unknown, and protocol errors"
+    )
+
+
+def check_benchmark_timeout(server, tmpdir):
+    work = Path(tmpdir) / "timeout"
+    work.mkdir()
+    pidfile = work / "child.pid"
+    script = work / "spawn-child.sh"
+    script.write_text(
+        "#!/bin/sh\nsleep 5 &\necho $! > '" + str(pidfile) + "'\nwait\n",
+        encoding="utf-8",
+    )
+    script.chmod(0o755)
+    start = time.monotonic()
+    response = call_tool(
+        server,
+        "benchmark",
+        {
+            "command": str(script),
+            "runs": 1,
+            "warmup": 0,
+            "timeoutSeconds": 1,
+        },
+        request_id="benchmark-timeout",
+    )
+    elapsed = time.monotonic() - start
+    assert_tool_error(
+        response["result"],
+        "benchmark_timeout",
+        ["timed out", "1"],
+        "benchmark timeout",
+    )
+    assert elapsed < 5.0, elapsed
+    assert pidfile.exists(), pidfile
+    child_pid = int(pidfile.read_text(encoding="utf-8").strip())
+    deadline = time.monotonic() + 1.0
+    survived = True
+    while time.monotonic() < deadline:
+        try:
+            os.kill(child_pid, 0)
+        except ProcessLookupError:
+            survived = False
+            break
+        time.sleep(0.02)
+    assert not survived, f"child process {child_pid} survived timeout cleanup"
+    response = call_tool(
+        server,
+        "benchmark",
+        {"command": "true", "runs": 1},
+        request_id="benchmark-after-timeout",
+    )
+    assert_benchmark_result(
+        response["result"], "true", 1, 0, 30, label="after timeout"
+    )
+    print(
+        "ok: benchmark timeout kills the process group, removes child sleep, and releases the lock"
+    )
+
+
+def check_benchmark_mutex(binary, tmpdir):
+    base = Path(tmpdir)
+    lock_dir = base / "mutex-lock"
+    lock_dir.mkdir()
+    work_dir = base / "mutex-work"
+    work_dir.mkdir()
+    server = Server(binary, env=benchmark_env(lock_dir))
+    lock_path = lock_dir / f"hyperfart-mcp-{os.getuid()}-benchmark.lock"
+    marker = work_dir / "marker"
+    script = work_dir / "marker-script.sh"
+    script.write_text(
+        f"#!/bin/sh\nprintf ran > '{marker}'\n", encoding="utf-8"
+    )
+    script.chmod(0o755)
+
+    def assert_lock_is_free():
+        fd = os.open(str(lock_path), os.O_RDWR)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+    try:
+        lock_fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
+        fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        start = time.monotonic()
+        response = call_tool(
+            server,
+            "benchmark",
+            {"command": str(script), "runs": 1},
+            request_id="benchmark-busy",
+        )
+        busy_elapsed = time.monotonic() - start
+        assert_tool_error(
+            response["result"],
+            "benchmark_busy",
+            [str(lock_path)],
+            "benchmark busy",
+        )
+        assert busy_elapsed < 2.0, busy_elapsed
+        assert not marker.exists(), "busy benchmark spawned a command"
+        fcntl.flock(lock_fd, fcntl.LOCK_UN)
+        os.close(lock_fd)
+        assert lock_path.exists()
+        response = call_tool(
+            server,
+            "benchmark",
+            {"command": str(script), "runs": 1},
+            request_id="benchmark-unlocked-file",
+        )
+        assert_benchmark_result(
+            response["result"],
+            str(script),
+            1,
+            0,
+            30,
+            label="unlocked lock file",
+        )
+        assert marker.exists() and marker.read_text(encoding="utf-8") == "ran"
+        assert_lock_is_free()
+        response = call_tool(
+            server,
+            "benchmark",
+            {"command": "false", "runs": 1},
+            request_id="benchmark-fail-lock",
+        )
+        assert_tool_error(
+            response["result"],
+            "benchmark_failed",
+            ["exited with status"],
+            "benchmark fail lock",
+        )
+        assert_lock_is_free()
+        assert lock_path.stat().st_size == 0
+        stdout_rest, stderr, returncode = server.close()
+        assert stdout_rest == "", stdout_rest
+        assert stderr == "", stderr
+        assert returncode == 0, returncode
+    finally:
+        server.terminate()
+    print(
+        "ok: benchmark mutex reports busy without spawn, accepts unlocked files, and releases after success and failure"
+    )
+
+
+def check_benchmark_missing_sibling(binary, tmpdir):
+    work = Path(tmpdir) / "missing-sibling"
+    work.mkdir()
+    copied = work / "hyperfart-mcp"
+    shutil.copy2(binary, copied)
+    copied.chmod(0o755)
+    server = Server(copied, env={"PATH": "/nonexistent", "TMPDIR": str(work)})
+    lock_path = work / f"hyperfart-mcp-{os.getuid()}-benchmark.lock"
+    try:
+        start = time.monotonic()
+        response = call_tool(
+            server,
+            "benchmark",
+            {"command": "true", "runs": 1},
+            request_id="benchmark-missing-sibling",
+        )
+        elapsed = time.monotonic() - start
+        assert_tool_error(
+            response["result"],
+            "benchmark_failed",
+            ["hyperfart", str(work / "hyperfart")],
+            "benchmark missing sibling",
+        )
+        assert elapsed < 2.0, elapsed
+        assert lock_path.exists(), lock_path
+        fd = os.open(str(lock_path), os.O_RDWR)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+        stdout_rest, stderr, returncode = server.close()
+        assert stdout_rest == "", stdout_rest
+        assert stderr == "", stderr
+        assert returncode == 0, returncode
+    finally:
+        server.terminate()
+    print(
+        "ok: benchmark reports a missing sibling executable quickly and releases the lock"
+    )
+
+
 def main(argv):
     binary = resolve_binary(argv[1] if len(argv) > 1 else str(DEFAULT_BINARY))
     check_cli(binary)
@@ -1659,6 +2429,22 @@ def main(argv):
         server.terminate()
 
     check_eof_final_records(binary)
+    with tempfile.TemporaryDirectory() as tmpdir:
+        bench_server = Server(binary, env=benchmark_env(tmpdir))
+        try:
+            check_benchmark_listing(bench_server)
+            check_benchmark_success(bench_server, tmpdir)
+            check_benchmark_lifecycle_and_failures(bench_server, tmpdir)
+            check_benchmark_argument_validation(bench_server)
+            check_benchmark_timeout(bench_server, tmpdir)
+            stdout_rest, stderr, returncode = bench_server.close()
+            assert stdout_rest == "", stdout_rest
+            assert stderr == "", stderr
+            assert returncode == 0, returncode
+        finally:
+            bench_server.terminate()
+        check_benchmark_mutex(binary, tmpdir)
+        check_benchmark_missing_sibling(binary, tmpdir)
     print("passed: hyperfart-mcp protocol tests")
     return 0
 

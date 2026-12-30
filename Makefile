@@ -209,13 +209,21 @@ $(BUILD_DIR)/mcp_plot_tools.o: src/mcp_plot_tools.f90 $(BUILD_DIR)/mcp_json.o $(
 	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(PLOT_BUILD_DIR) $(PLOT_MOD_DIR) $(BIN_DIR)
 	$(FC) $(FFLAGS) -J $(MOD_DIR) -I $(MOD_DIR) -I $(PLOT_MOD_DIR) -c $< -o $@
 
-$(BUILD_DIR)/hyperfart_mcp.o: src/hyperfart_mcp.f90 $(BUILD_DIR)/mcp_json.o $(BUILD_DIR)/mcp_plot_tools.o $(BUILD_DIR)/metrics.o
+$(BUILD_DIR)/mcp_bench.o: src/mcp_bench.f90 $(BUILD_DIR)/mcp_json.o
+	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) -J $(MOD_DIR) -I $(MOD_DIR) -c $< -o $@
+
+$(BUILD_DIR)/mcp_bench_posix.o: src/mcp_bench_posix.c
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(CFLAGS) -Wall -Wextra -c $< -o $@
+
+$(BUILD_DIR)/hyperfart_mcp.o: src/hyperfart_mcp.f90 $(BUILD_DIR)/mcp_json.o $(BUILD_DIR)/mcp_plot_tools.o $(BUILD_DIR)/mcp_bench.o $(BUILD_DIR)/metrics.o
 	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
 	$(FC) $(FFLAGS) -J $(MOD_DIR) -I $(MOD_DIR) -I $(PLOT_MOD_DIR) -c $< -o $@
 
-$(BIN_DIR)/hyperfart-mcp: $(BUILD_DIR)/metrics.o $(BUILD_DIR)/mcp_json.o $(BUILD_DIR)/mcp_plot_tools.o $(PLOT_BUILD_DIR)/plot_json.o $(PLOT_BUILD_DIR)/plot_stats.o $(BUILD_DIR)/statistics.o $(BUILD_DIR)/outliers.o $(BUILD_DIR)/hyperfart_mcp.o
+$(BIN_DIR)/hyperfart-mcp: $(BUILD_DIR)/metrics.o $(BUILD_DIR)/mcp_json.o $(BUILD_DIR)/mcp_plot_tools.o $(BUILD_DIR)/mcp_bench.o $(BUILD_DIR)/mcp_bench_posix.o $(PLOT_BUILD_DIR)/plot_json.o $(PLOT_BUILD_DIR)/plot_stats.o $(BUILD_DIR)/statistics.o $(BUILD_DIR)/outliers.o $(BUILD_DIR)/hyperfart_mcp.o
 	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
-	$(FC) $(FFLAGS) $(BUILD_DIR)/metrics.o $(BUILD_DIR)/mcp_json.o $(BUILD_DIR)/mcp_plot_tools.o $(PLOT_BUILD_DIR)/plot_json.o $(PLOT_BUILD_DIR)/plot_stats.o $(BUILD_DIR)/statistics.o $(BUILD_DIR)/outliers.o $(BUILD_DIR)/hyperfart_mcp.o $(PLATFORM_LDFLAGS) $(PRODUCTION_LDFLAGS) -o $@
+	$(FC) $(FFLAGS) $(BUILD_DIR)/metrics.o $(BUILD_DIR)/mcp_json.o $(BUILD_DIR)/mcp_plot_tools.o $(BUILD_DIR)/mcp_bench.o $(BUILD_DIR)/mcp_bench_posix.o $(PLOT_BUILD_DIR)/plot_json.o $(PLOT_BUILD_DIR)/plot_stats.o $(BUILD_DIR)/statistics.o $(BUILD_DIR)/outliers.o $(BUILD_DIR)/hyperfart_mcp.o $(PLATFORM_LDFLAGS) $(PRODUCTION_LDFLAGS) -o $@
 
 $(TEST_BUILD_DIR)/statistics.o: src/statistics.f90
 	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)

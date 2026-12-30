@@ -16744,3 +16744,121 @@ inputs, any schema or error-shape mismatch, any resource URI that fails to
 round-trip through `resources/read`, any changed `STATE.md` or canonical
 artifact, any modified `bench/**` file, or any broken documentation check
 refutes these claims; none was observed.
+
+## Phase 4 MCP increment 3 record: benchmark tool, host mutex, timeout, and host-load capture
+
+This increment ran on branch `phase-4-increment-3-mcp-benchmark` from `main`
+at `9181e3bb0e7c4c2d6c6e156fb92604f7464af7db`. Changed files: `Makefile` (MCP
+build and link rules only), `src/hyperfart_mcp.f90`, new `src/mcp_bench.f90`,
+new `src/mcp_bench_posix.c`, `test/test_hyperfart_mcp.py`, `docs/mcp.md`,
+`README.md` (one reading-order line), `docs/measurement.md` (live footprint,
+totals, gate summaries, and this record), and `docs/hyperfine-parity-plan.md`
+(this record). No other `src/**` file, `bin/**`, `bench/**`, `.github/**`,
+`doc/**`, `test/test_install.sh`, `test/test_runtime_dependencies.py`, `STATE.md`,
+`docs/FINDINGS.md`, `docs/usage.md`, `docs/output.md`,
+`docs/compatibility.md`, historical record, or archive marker changed.
+
+The baseline `bin/hyperfart-mcp` at `main` was 196,504 bytes sha256
+`5a7cbc6f2cf8a9c6bb3a009641d09ecc00d2eefc2609a59a4d463e9c953c5662`. The new
+`bin/hyperfart-mcp` is 258,328 bytes sha256
+`3222251bb4a525e79367d51b70793f674f9521a0be60ff24d7f8c42501aabb75`. The two
+`make clean && make build` runs exited 0 in 7.486 s and 7.465 s with zero
+lines matching `Warning:|Error:|warning:|error:|:[0-9]+:[0-9]+:` and reproduced
+the same `bin/hyperfart-mcp` size and hash together with unchanged
+`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 298,872 bytes sha256
+`436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`. `ldd
+bin/hyperfart-mcp` listed only `linux-vdso.so.1`, `libgfortran.so.5`,
+`libm.so.6`, `libgcc_s.so.1`, `libc.so.6`, and `ld-linux-x86-64.so.2`; the new C
+helper adds no shared-library dependency.
+
+The server now returns `list_metrics`, `summarize`, `compare`, and `benchmark`
+in that fixed order from `tools/list`. The `benchmark` tool validates the fixed
+input schema, spawns the sibling `bin/hyperfart` in direct mode as an argv array
+without a shell, acquires the host benchmark lock at
+`<base>/hyperfart-mcp-<uid>-benchmark.lock` with `open` and nonblocking
+`flock`, captures `/proc/loadavg` before and after the run, enforces the wall
+timeout and process-group cleanup through `posix_spawn` process-group actions,
+`poll`, nonblocking pipe reads, and `SIGTERM`/grace/`SIGKILL` cleanup, and
+returns metadata plus the schema-2 export artifact as structured content and an
+embedded resource with fixed URI `hyperfart://result/benchmark/v1`. The new
+static schema resource `hyperfart://schema/mcp-benchmark-result/v1` is 7,742
+bytes and appears after the unchanged 5,387-byte and 4,502-byte schema
+resources. `resources/read` on the benchmark result URI returns `-32602` with
+the embedded-only and cannot-be-recomputed-statelessly message. The new
+error codes are `benchmark_busy`, `benchmark_timeout`, and `benchmark_failed`
+alongside `invalid_arguments`; protocol-level `-32602` behavior for tool name
+and non-object arguments is unchanged.
+
+Live footprint updates in `docs/measurement.md`: the table records
+`test/test_hyperfart_mcp.py` at 2,453 lines. Test Python is 14 files and 21,313
+lines (gates, harness, and helper 6 files 4,726 lines; test suites 8 files
+16,587 lines); total dev-side Python is 24 files and 40,283 lines. Fortran is
+25 `src/*.f90` files and 20,257 lines, a dev-side Python to Fortran line ratio
+of 40,283 / 20,257 = 1.99x; C, header, and include sources are 5 files
+(`src/spawn_actions.c` 502 lines, `src/mcp_bench_posix.c` 783 lines, and 3
+`.inc` files), 1,455 lines total, giving 30 product source files (Fortran 25,
+C 2, includes 3). The runtime dependency gate summary is 3 binaries and 30
+product source files with the unchanged six libraries; the import gate summary
+is 24 files and 270 imports (261 stdlib, 9 local).
+
+Gates on this tree before appending this record (the appended records contain
+no Markdown links): `make test` exited 0 in 78.173 s with zero lines matching
+`warning:|error:|:[0-9]+:[0-9]+:|FAIL:` and all existing and new markers
+intact, including the existing MCP markers and the new markers for benchmark
+listing, success and schema validation, lifecycle and failure mapping,
+argument validation, timeout child cleanup, mutex behavior, and missing
+sibling executable handling. `python3 test/test_hyperfart_mcp.py
+./bin/hyperfart-mcp` exited 0 in 1.246 s with 22 `ok:` markers and `passed:
+hyperfart-mcp protocol tests`. `sh test/test_install.sh ./bin/hyperfart` exited
+0 in 0.055 s with `passed: install target checks`, mode 755 and source-byte
+equality for the MCP binary, `--version` and `--help` checks, and
+`skip: fish completion syntax (fish not installed)`. `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
+./bin/hyperfart-mcp` exited 0 in 0.026 s with `passed: runtime dependency gate
+(3 binaries, 30 product source files, dependencies: ld-linux-x86-64.so.2,
+libc.so.6, libgcc_s.so.1, libgfortran.so.5, libm.so.6,
+linux-vdso.so.1)`. `python3 test/test_python_imports.py` exited 0 in 0.211 s
+with `24 files, 270 imports: 261 stdlib, 9 local`. `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.085 s with all 10
+`ok:` lines (`8 files, 221 links, 188 anchors`; `27 help options, 30
+documented options, 3 documented exceptions`; `27 long options, 17 short
+options, 8 man sections, 3 completions`; plot `30 long options, 1 short
+option`; `2 binaries, 2 man pages`; `2 binaries, 4 completions`; `333 probes
+(236 match, 94 diverge, 3 unavailable, 0 nondeterministic)`; `94 diverging
+probes, 5 exception classes`; and `2 docs, 13 bench records`). `git diff
+--check` exited 0. The mutex test held the expected lock with `fcntl.flock` and
+observed `benchmark_busy` without spawning a marker script, then succeeded
+with an unlocked lock file present and acquired the lock after both success and
+failure; the timeout test ran a one-second `sleep 5` child script, returned
+`benchmark_timeout`, observed the child pid gone after a short grace, and
+succeeded on the next benchmark; the missing-sibling test copied `bin/hyperfart-mcp`
+alone with `PATH=/nonexistent` and observed `benchmark_failed` with the lock
+released. The test suite checks schema validity and host-load fields without
+asserting precise measured timings, and the benchmark tests add 1.25 s to the
+protocol suite. `STATE.md` sha256 remained
+`d624e5247955cf371a96b339da4ab902159dec17c5a316eb2e8b8400c107b2fe`; canonical
+artifacts remained `bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`
+(scoreboard), `d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`
+(accuracy), and `6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`
+(differential); `bench/**` is untouched and no benchmark lock file or child
+process remained after tests. A reference check with the installed
+`@earendil-works/pi-mcp` v1.12.0 `McpClient` and `StdioTransport` on protocol
+`2026-07-28` listed the four tools and three resources, called `benchmark` with
+`true` and `runs: 1`, received a schema-valid wrapper with the embedded
+`hyperfart://result/benchmark/v1` export resource, and read that URI as the
+documented `-32602` error.
+
+Expected CI duration change is about +3 to +8 s on the Ubuntu job for one new
+C helper and Fortran module compile and link, several fast `true` benchmarks,
+one one-second timeout test, mutex and missing-binary checks, and documentation
+updates, with no new CI job or matrix entry; the local full `make test` is
+78.173 s, far below the 1,800 s timeout and the 80% split threshold. Falsifier:
+any changed `bin/hyperfart` or `bin/hyperfart-plot` size or hash, any changed
+`STATE.md` or canonical artifact, any non-deterministic `bin/hyperfart-mcp`
+hash or size across clean builds, any disallowed binary dependency, any missing
+existing or new marker, any failure of benchmark argument validation, mutex,
+timeout cleanup, host-load, schema, or embedded-only resource behavior, any
+modified `bench/**` file, or any broken documentation check refutes these
+claims; none was observed.

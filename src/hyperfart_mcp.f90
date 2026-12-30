@@ -9,6 +9,9 @@ program hyperfart_mcp
        json_quote, json_compact
   use mcp_plot_tools_mod, only: mcp_path_t, mcp_max_files, mcp_plot_artifact, &
        mcp_build_result_uri, mcp_parse_result_uri
+  use mcp_bench_mod, only: benchmark_result_schema_text, benchmark_tool_json, &
+       benchmark_tool_result, mcp_benchmark_result_uri, &
+       mcp_benchmark_embedded_only_message
   implicit none
 
   interface
@@ -68,7 +71,8 @@ contains
   subroutine print_help()
     write(output_unit, '(A)') 'Usage: hyperfart-mcp [--version] [--help]'
     write(output_unit, '(A)') &
-         'Stateless MCP 2026-07-28 stdio server for hyperfart metric and schema discovery.'
+         'Stateless MCP 2026-07-28 stdio server for hyperfart metric discovery, ' // &
+         'summarize and compare export artifacts, benchmark runs, and schema discovery.'
     write(output_unit, '(A)') ''
     write(output_unit, '(A)') 'Options:'
     write(output_unit, '(A)') '  --version  print version and exit'
@@ -255,9 +259,16 @@ contains
        end if
        uri = doc%nodes(uri_idx)%text
        if (uri == 'hyperfart://schema/export-json/v2' .or. &
-           uri == 'hyperfart://schema/plot-summary/v1') then
+           uri == 'hyperfart://schema/plot-summary/v1' .or. &
+           uri == 'hyperfart://schema/mcp-benchmark-result/v1') then
           call resource_read_result(uri, structured, found)
           call send_success(id_json, structured)
+          return
+       end if
+       if (uri == mcp_benchmark_result_uri) then
+          call send_error_code(id_json, -32602, &
+               'Invalid params: ' // mcp_benchmark_embedded_only_message, &
+               '', .false.)
           return
        end if
        if (is_result_uri_candidate(uri)) then
@@ -307,6 +318,9 @@ contains
           call send_success(id_json, tool_result(structured, .false.))
        else if (name == 'summarize' .or. name == 'compare') then
           call call_plot_tool(doc, args_idx, name, id_json)
+       else if (name == 'benchmark') then
+          call benchmark_tool_result(doc, args_idx, structured)
+          call send_success(id_json, structured)
        else
           call send_error_code(id_json, -32602, &
                "Invalid params: unknown tool '" // name // "'", '', .false.)
@@ -683,8 +697,9 @@ contains
 
     text = '{"supportedVersions":["2026-07-28"],' // &
          '"capabilities":{"tools":{},"resources":{}},' // &
-         '"instructions":"Read-only hyperfart metric, export summary, and ' // &
-         'schema discovery for stateless MCP 2026-07-28.",' // &
+         '"instructions":"Stateless MCP 2026-07-28 server for hyperfart ' // &
+         'metric and schema discovery, summarize and compare export ' // &
+         'artifacts, and benchmark runs.",' // &
          '"resultType":"complete",' // &
          '"_meta":{"io.modelcontextprotocol/serverInfo":' // &
          '{"name":"hyperfart-mcp","version":"0.1.0"}}}'
@@ -705,7 +720,8 @@ contains
          'Parse two or more schema-2 export JSON files with matching ' // &
          'metrics and command lists and return a deterministic ' // &
          'hyperfart-plot-summary/v1 artifact with a comparison block.', &
-         2, output_schema) // &
+         2, output_schema) // ',' // &
+         benchmark_tool_json() // &
          '],"resultType":"complete"}'
   end function tools_list_result
 
@@ -805,9 +821,11 @@ contains
     character(len=:), allocatable :: text
     character(len=:), allocatable :: export_text
     character(len=:), allocatable :: summary_text
+    character(len=:), allocatable :: benchmark_text
 
     export_text = export_json_schema_text()
     summary_text = plot_summary_schema_text()
+    benchmark_text = benchmark_result_schema_text()
     text = '{"resources":[' // &
          '{"uri":"hyperfart://schema/export-json/v2",' // &
          '"name":"export-json-schema-v2",' // &
@@ -822,7 +840,14 @@ contains
          '"description":"JSON Schema for hyperfart-plot --summary-json ' // &
          'schema hyperfart-plot-summary/v1 output.",' // &
          '"mimeType":"application/json","size":' // &
-         int_to_text(len(summary_text)) // '}],' // &
+         int_to_text(len(summary_text)) // '},' // &
+         '{"uri":"hyperfart://schema/mcp-benchmark-result/v1",' // &
+         '"name":"mcp-benchmark-result-schema-v1",' // &
+         '"title":"MCP benchmark result schema version 1",' // &
+         '"description":"JSON Schema for hyperfart-mcp benchmark tool ' // &
+         'structuredContent output.",' // &
+         '"mimeType":"application/json","size":' // &
+         int_to_text(len(benchmark_text)) // '}],' // &
          '"resultType":"complete"}'
   end function resources_list_result
 
@@ -837,6 +862,8 @@ contains
        document = export_json_schema_text()
     else if (uri == 'hyperfart://schema/plot-summary/v1') then
        document = plot_summary_schema_text()
+    else if (uri == 'hyperfart://schema/mcp-benchmark-result/v1') then
+       document = benchmark_result_schema_text()
     else
        found = .false.
        result_text = ''
