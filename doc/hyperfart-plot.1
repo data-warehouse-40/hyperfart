@@ -87,10 +87,14 @@ optional sign and exponent. The default is each command's data minimum. Missing,
 empty, invalid, \fBnan\fR, \fBinf\fR, non\-finite, or duplicate values, including
 mixed aliases, exit 2. Requires \fB\-\-histogram\fR or a histogram \fB\-\-svg\fR
 or \fB\-\-html\fR output; otherwise it exits 2. After all input files parse,
-every command in every file must satisfy \fBVALUE < data maximum\fR; otherwise
-the program exits 2 with no output or chart file written. The effective range
-is \fB[VALUE, data maximum]\fR, samples strictly below \fBVALUE\fR are excluded
-from counts, samples equal to either endpoint are included, and the
+when \fB\-\-max\fR/\fB\-\-t\-max\fR is absent, every command in every file must
+satisfy \fBVALUE < data maximum\fR; when both bounds are set, every command must
+satisfy \fB\-\-min < \-\-max\fR. Otherwise the program exits 2 with no output or
+chart file written. With \fB\-\-max\fR/\fB\-\-t\-max\fR absent, the effective
+range is \fB[VALUE, data maximum]\fR; with both bounds set, the effective range
+is \fB[VALUE, \-\-max VALUE]\fR, and \fBVALUE\fR may exceed the data maximum and
+produce all\-zero bin counts. Samples strictly below the effective lower bound
+are excluded from counts, samples equal to either endpoint are included, and the
 \fBsamples=\fR header remains the total input sample count.
 .TP
 .BR \-\-max " " \fIVALUE\fR ", " \-\-t\-max " " \fIVALUE\fR
@@ -101,8 +105,10 @@ mixed aliases, exit 2. Requires \fB\-\-histogram\fR or a histogram \fB\-\-svg\fR
 or \fB\-\-html\fR output; otherwise it exits 2. After all input files parse,
 every command in every file must satisfy \fBdata minimum < VALUE\fR when
 \fB\-\-min\fR is absent, or \fB\-\-min < \-\-max\fR when both bounds are set;
-otherwise the program exits 2 with no output or chart file written. Samples
-strictly outside the effective range are excluded, equal endpoints are
+otherwise the program exits 2 with no output or chart file written. With
+\fB\-\-min\fR/\fB\-\-t\-min\fR absent, the effective range is \fB[data minimum,
+VALUE]\fR; with both bounds set, it is \fB[\-\-min VALUE, \-\-max VALUE]\fR.
+Samples strictly outside the effective range are excluded, equal endpoints are
 included, and a range containing no samples is allowed with all bin counts 0.
 .TP
 .B \-\-progression

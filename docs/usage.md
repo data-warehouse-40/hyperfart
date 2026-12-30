@@ -977,19 +977,24 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   diagnostic and usage line. Like `--bins`, it requires `--histogram` or a
   histogram `--svg` or `--html` output with none of `--progression`,
   `--whisker`, `--comparison`, and `--parametrized`; otherwise it exits 2. After
-  all input files parse, every command in every input file must satisfy
-  `VALUE < data maximum`, where the data maximum is that command's maximum
-  sample; otherwise the program exits 2 with a lowercase `error:` diagnostic and
-  usage line, empty stdout, and no SVG or HTML file written. The effective range
-  is `[VALUE, data maximum]`, with equal-width bins over that range (`--bins`,
-  default 10), the first bin starting at `VALUE` and the last bin ending at
-  `data maximum`. Samples strictly below `VALUE` are excluded from counts;
-  samples equal to `VALUE` or the data maximum are included; counts sum to the
-  number of in-range samples while the `samples=` header remains the total input
-  sample count, and empty lower bins remain with count 0. The bound applies to
-  terminal histograms and SVG/HTML histogram output for every command, using each
-  command's own data maximum. Progression, whisker, comparison, and parametrized
-  sections and non-histogram chart output stay unchanged. Without
+  all input files parse, when `--max`/`--t-max` is absent every command in every
+  input file must satisfy `VALUE < data maximum`, where the data maximum is that
+  command's maximum sample; when both bounds are set every command must satisfy
+  `--min < --max`. Otherwise the program exits 2 with a lowercase `error:`
+  diagnostic and usage line, empty stdout, and no SVG or HTML file written. With
+  `--max`/`--t-max` absent, the effective range is `[VALUE, data maximum]`; with
+  both bounds set, the effective range is `[VALUE, --max VALUE]`, and `VALUE` may
+  exceed the data maximum and produce all-zero bin counts. Equal-width bins span
+  the effective range (`--bins`, default 10), the first bin starts at the
+  effective lower bound and the last bin ends at the effective upper bound.
+  Samples strictly below the effective lower bound are excluded from counts;
+  samples equal to either endpoint are included; counts sum to the number of
+  in-range samples while the `samples=` header remains the total input sample
+  count, and empty lower bins remain with count 0. The bound applies to terminal
+  histograms and SVG/HTML histogram output for every command, using each
+  command's own data maximum when `--max`/`--t-max` is absent. Progression,
+  whisker, comparison, and parametrized sections and non-histogram chart output
+  stay unchanged. Without
   `--min`/`--t-min`, histogram output, including all-equal one-bin behavior, is
   unchanged.
 - `--max VALUE`, `--max=VALUE`, `--t-max VALUE`, `--t-max=VALUE`: histogram
