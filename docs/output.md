@@ -163,10 +163,9 @@ row clears for 26 CJK, 25 `a\u0301` pairs, and five family-ZWJ sequences match
 sequence rules (CRLF, VS16 and emoji presentation, keycaps and emoji
 modifiers, punctuation variation selectors, script ligatures, `Prepend`
 characters outside the five prepended marks, and unassigned-property edges)
-are an accepted compatibility limit by the 2026-12-29 architect decision
-(F20 closed), recorded under explicit compatibility exceptions in
-`docs/compatibility.md` and in F20 in `docs/FINDINGS.md`; see the Phase 1 F20
-decision record in `docs/measurement.md`. Progress is cleared
+are an accepted compatibility limit recorded under [explicit compatibility
+exceptions](compatibility.md#explicit-compatibility-exceptions). Progress is
+cleared
 before reports, warnings, exports, and error messages on both success and
 failure, with no residual progress text. Live ETA, elapsed, and estimate
 values and spinner tick timing or frame counts depend on scheduling; the
@@ -241,8 +240,9 @@ Linux runs collect the five time and memory metrics plus the five hardware
 counters when hardware permissions allow; shell runs collect the five time and
 memory metrics; debug-mode mock runs report the five time and memory metrics
 with zero CPU, user, system, and peak resident memory values and no counters;
-macOS direct runs report `cpu_cycles` and `instructions` when the system
-returns nonzero values. Each result contains:
+the retained macOS direct path is deferred and source-derived, reports
+`cpu_cycles` and `instructions` when the system returns nonzero values, and is
+not built in CI or verified against a macOS reference. Each result contains:
 
 - `command`, the substituted command line; `name` follows only when the base
   display name differs from the command line. The base name is the substituted
