@@ -64,6 +64,15 @@ HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 HELP_OPTION_RE = re.compile(r"^ {2,6}(?:-[A-Za-z0-9],\s+)?--([a-z][a-z0-9-]*)")
 SHORT_OPTION_HELP_RE = re.compile(r"^  (-[A-Za-z0-9])(?:,|\s|$)")
 LONG_OPTION_RE = re.compile(r"--[a-z][a-z0-9-]*")
+ARCHIVE_POLICY_MARKER = "**Archive policy.**"
+ARCHIVE_BEGIN_MARKER = "> **Archived historical records begin.**"
+ARCHIVE_END_MARKER = "> **End of archived historical records.**"
+ARCHIVE_RESUME_MARKER = "> **Archived historical records resume.**"
+BENCH_ARCHIVE_MARKER = "> Historical measurement record (archived)."
+ARCHIVE_DOCS = (
+    "docs/measurement.md",
+    "docs/hyperfine-parity-plan.md",
+)
 
 
 def mask_fenced_code(text):
@@ -777,6 +786,68 @@ def check_differential_divergence_classification():
     return summary_line, failures
 
 
+def check_archive_notices():
+    failures = []
+    for rel in ARCHIVE_DOCS:
+        path = ROOT / rel
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError as error:
+            failures.append("could not read %s: %s" % (rel, error))
+            continue
+        lines = text.splitlines()
+        policy_count = text.count(ARCHIVE_POLICY_MARKER)
+        if policy_count != 1:
+            failures.append(
+                "%s: %s appears %d times, expected 1"
+                % (rel, ARCHIVE_POLICY_MARKER, policy_count)
+            )
+        else:
+            first_h2 = next(
+                (index for index, line in enumerate(lines) if line.startswith("## ")),
+                None,
+            )
+            policy_line = next(
+                (
+                    index
+                    for index, line in enumerate(lines)
+                    if ARCHIVE_POLICY_MARKER in line
+                ),
+                None,
+            )
+            if first_h2 is None or policy_line is None or policy_line > first_h2:
+                failures.append(
+                    "%s: %s must appear before the first '## ' heading"
+                    % (rel, ARCHIVE_POLICY_MARKER)
+                )
+        markers = [ARCHIVE_BEGIN_MARKER]
+        if rel == "docs/hyperfine-parity-plan.md":
+            markers.extend((ARCHIVE_END_MARKER, ARCHIVE_RESUME_MARKER))
+        for marker in markers:
+            count = text.count(marker)
+            if count != 1:
+                failures.append(
+                    "%s: %s appears %d times, expected 1" % (rel, marker, count)
+                )
+    bench_files = sorted((ROOT / "bench").glob("*.md"))
+    if not bench_files:
+        failures.append("no bench/*.md files found")
+    for path in bench_files:
+        rel = path.relative_to(ROOT).as_posix()
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError as error:
+            failures.append("could not read %s: %s" % (rel, error))
+            continue
+        if BENCH_ARCHIVE_MARKER not in text:
+            failures.append("%s: missing %s" % (rel, BENCH_ARCHIVE_MARKER))
+    summary = "historical archive notices: %d docs, %d bench records" % (
+        len(ARCHIVE_DOCS),
+        len(bench_files),
+    )
+    return summary, failures
+
+
 def main(argv):
     if len(argv) > 2:
         print("usage: verify_documentation.py [binary-path]", file=sys.stderr)
@@ -790,6 +861,7 @@ def main(argv):
         check_plot_man_and_completions(binary_argument),
         check_differential_report(),
         check_differential_divergence_classification(),
+        check_archive_notices(),
     ]
     failed = False
     for summary_line, failures in checks:

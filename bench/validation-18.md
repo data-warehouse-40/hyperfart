@@ -1,5 +1,7 @@
 # hyperfart increment 18 pre-publication validation
 
+> Historical measurement record (archived). Retained for original measurements, commands, and artifact hashes; not current project state. Current-state measurements are in docs/measurement.md and the current bench artifacts.
+
 Recorded on 2026-12-17. This increment makes no production, test, Makefile, or
 README changes. It resolves the two open measurement findings with controlled
 sessions and restates the memory metric semantics in one document.

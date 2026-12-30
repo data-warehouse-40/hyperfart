@@ -1,5 +1,9 @@
 # Hyperfine compatibility plan
 
+**Archive policy.** Historical records in this document are retained in place as archives; measurements, commands, artifact hashes, tables, headings, and anchors are preserved. Role names, charter references, merge and review identifiers, and CI run details inside archived records are historical provenance, not current project state or instructions. Current behavior is defined by the repository code, Makefile, workflow, and user-facing documentation.
+
+Live sections are `Target and baseline` through `CI verification and refresh policy` plus `Current findings and pending ledger entries`. `Code overhaul` through `Tracked findings outside this increment`, the increment records between them, and all increment records after `Current findings and pending ledger entries` are archived.
+
 ## Target and baseline
 
 The compatibility target for the supported platform is Linux with glibc and
@@ -1659,6 +1663,8 @@ reference with Rust `1.99.1`, runs the two differential passes, verifies 0
 nondeterministic probes and matching statuses, and uploads the candidate report
 as an artifact for review; it requires a repository workflow owner and a
 testable review path before adoption.
+
+> **Archived historical records begin.**
 
 ## Code overhaul
 
@@ -6058,6 +6064,8 @@ F1, F6, F8, F9, and F11 remain closed. The final-tree verification and
 baseline are recorded in `docs/measurement.md` under Final-tree verification
 and baseline.
 
+> **End of archived historical records.**
+
 ## Current findings and pending ledger entries
 
 The current findings register is [docs/FINDINGS.md](FINDINGS.md). F3 (macOS
@@ -6353,8 +6361,8 @@ signed error bounded comparably to the reference or an architect-accepted
 bound, or a recorded architect decision closes, bounds, or defers the residual
 with evidence.
 
-`STATE.md` (1225 bytes, sha256
-`2d619e518ac152895203f6469f919df591258ee313408812037e46adde3f4e38`) records
+`STATE.md` (1327 bytes, sha256
+`e91647e0b87ec6dd9169bea8d61fe4345803e69ccf96375350fbe3bc29f366f6`) records
 merged PR #107 at merge commit `aacc54f7b1a2e639e2d8d2ebe46fb6740a9318c6`,
 reviewed commit `a42e74a0d8cc4f741baef6e55bbe794ccad128b8`, review message 1559,
 merged PR #108 at merge commit `7f3ef431a1767ddb8f1f3b01fc0c1485497313cb`,
@@ -6375,6 +6383,8 @@ and merged PR #115 at merge commit `f590d595ac3bea2300404213771f749ab2459ec5`,
 reviewed commit `aa0d24e7d3e5d83b36ad9800eee6114878926a8a`, review message 1713,
 and merged PR #116 at merge commit `eff1b4d304e14ec176065bb4e733dfa4b75727fc`,
 reviewed commit `5f96ea25fba3c8a7a2c566c7aca43b17c0c3cd61`, review message 1733,
+and merged PR #117 at merge commit `a7442688ad264ad90e09a313b87c6f47fc5a9e6c`,
+reviewed commit `f5e58bb9aa6182092ccfaa5cc7197abb9730fd39`, review message 1751,
 `Decisions: None`, and `Open findings: None`. The pending ledger entries are the
 settled decisions and
 explicit compatibility exceptions recorded in this plan, the deferred finding
@@ -6406,6 +6416,8 @@ match, 94 diverge, 3 unavailable, 0 nondeterministic; sha256
 `6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`), and probe
 definitions are sha256
 `6c16d6f357481b408570f67b7a2c0038757938e3360d0b4fa6ef248a6e2d9c33`.
+
+> **Archived historical records resume.**
 
 ## Increment record: increment 1 phase 1 Linux-first scope and CI policy
 
@@ -14361,3 +14373,129 @@ filtered for `sleep 2` printed no row, and `/tmp/hyperfart-signals-*` had no
 leftover directory. Expected CI time change is about +1–3 s
 from the new bounded test script, well below the 1,800 s timeout and 1,440 s
 (80%) threshold; current CI is about 2m14s–2m25s.
+
+## Phase 1 increment 12 record: historical documentation archive policy
+
+This increment applies an in-place archive policy to historical documentation
+and adds a documentation gate check for the notices. No production source,
+binary, build rule, or benchmark artifact changed. Branch
+`phase-1-increment-12-historical-doc-archive` starts from `main` at
+`77b9247e863938296765dadd825035cbf7acafea` (parent
+`a7442688ad264ad90e09a313b87c6f47fc5a9e6c`, merged PR #117). Changed files:
+`docs/measurement.md`, `docs/hyperfine-parity-plan.md`, `docs/FINDINGS.md`, 13
+`bench/*.md` files (`audit-15.md`, `audit-16.md`, `metrics-17.md`,
+`scoreboard-1.md` through `scoreboard-9.md`, and `validation-18.md`), and
+`test/verify_documentation.py`.
+
+Archive policy: historical records in both documents are retained in place as
+archives; measurements, commands, artifact hashes, tables, headings, and
+anchors are preserved. Role names, charter references, merge and review
+identifiers, and CI run details inside archived records are historical
+provenance, not current project state or instructions. Current behavior is
+defined by the repository code, Makefile, workflow, and user-facing
+documentation. Each document carries a bold `Archive policy` notice after
+its H1 title with its live-section list. In `docs/measurement.md`, live
+sections are `Timing`, `Shell calibration`, `Resource usage`, `Statistics`,
+`Current-tree measurement record`, `Permission-denied hardware-counter probe`,
+the current-tree summary in `Accuracy suite`, and `Leak and descriptor audit`,
+while the `Historical ...` sections and every section from `Performance
+profiling` onward are archived. In `docs/hyperfine-parity-plan.md`, live
+sections are `Target and baseline` through `CI verification and refresh
+policy` plus `Current findings and pending ledger entries`, while `Code
+overhaul` through `Tracked findings outside this increment`, the increment
+records between them, and all increment records after `Current findings and
+pending ledger entries` are archived. Notices use inline code only, with no
+markdown links and no new headings.
+
+Boundary labels: `docs/measurement.md` inserts the archived-records begin
+blockquote label immediately before `## Performance
+profiling`; `docs/hyperfine-parity-plan.md` inserts that begin label before
+`## Code overhaul`, the archived-records end blockquote label before
+`## Current findings and pending ledger entries`, and the archived-records
+resume blockquote label before `## Increment record: increment 1 phase 1
+Linux-first scope and CI policy`. Each of the 13 `bench/*.md` files inserts
+`> Historical measurement record (archived). Retained for original
+measurements, commands, and artifact hashes; not current project state.
+Current-state measurements are in docs/measurement.md and the current bench
+artifacts.` immediately after its H1 title. No historical measurement text,
+command, table, artifact hash, heading, or `<a id>` anchor was edited, moved,
+or deleted.
+
+Anchor stability: anchor sets were recorded before editing with
+`verify_documentation.markdown_anchors()`: `docs/measurement.md` 205 anchors,
+`docs/hyperfine-parity-plan.md` 163 anchors, and `docs/FINDINGS.md` 3 anchors.
+After editing, all 205, 163, and 3 pre-existing anchors remain present with
+none removed or renamed. The new increment 12 H2 heading adds one heading
+anchor to each of `docs/measurement.md` and `docs/hyperfine-parity-plan.md`,
+giving 206 and 164 anchors, with no anchor removed. `python3
+test/verify_documentation.py ./bin/hyperfart` reports `ok: markdown links and
+anchors: 7 files, 200 links, 176 anchors`, unchanged from the pre-change
+summary.
+
+Gate extension: `test/verify_documentation.py` adds the standard-library
+`check_archive_notices()` check. It requires the exact archive policy marker
+in `docs/measurement.md` and `docs/hyperfine-parity-plan.md`, appearing once
+and before the first `## ` heading; requires the archived-records begin label
+in both documents and the archived-records end and resume labels in
+`docs/hyperfine-parity-plan.md`, each appearing once; and requires the exact
+archive banner marker in every `bench/*.md` file, failing when a file lacks
+it or when no files exist. The check counts
+the actual `bench/*.md` files and prints `ok: historical archive notices: 2
+docs, 13 bench records`. Existing link, option, man-page, completion,
+differential, and classification checks and their output lines are unchanged.
+
+Live documentation pointers: `docs/FINDINGS.md` updates the live F10 row, the
+live current-state update paragraph, and the live F10 deferred paragraph to
+the re-measured `STATE.md` 1327 bytes sha256
+`e91647e0b87ec6dd9169bea8d61fe4345803e69ccf96375350fbe3bc29f366f6`, adding
+the PR #117 row (merge commit
+`a7442688ad264ad90e09a313b87c6f47fc5a9e6c`, reviewed commit
+`f5e58bb9aa6182092ccfaa5cc7197abb9730fd39`, review message 1751); F10, F24,
+F25, F26, and F27 remain Open, F23 remains Closed, and F3 remains deferred.
+`docs/hyperfine-parity-plan.md` updates only its live `STATE.md` observation
+to the same bytes, hash, and PR #117 row and keeps the live open-findings list
+unchanged. Historical increment records, including those citing older
+`STATE.md` values, were not rewritten. `STATE.md` was not edited and remains
+1327 bytes sha256
+`e91647e0b87ec6dd9169bea8d61fe4345803e69ccf96375350fbe3bc29f366f6`.
+
+Gates and artifacts: `make clean && make build` exited 0 in 6.04 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and produced unchanged
+`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 307,032 bytes sha256
+`61329ffc82219d14b74a40f0463a10dbe7f8c9dc553dd5145a603f4e2d599562`.
+`make test` exited 0 in 74.84 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and markers including `passed: leak
+audit (11 hyperfart cases, 18 hyperfart-plot cases)`, `passed: install target
+checks`, `passed: signal and exit-code checks (8 cases: 4 own-process signals,
+4 closed-pipe SIGPIPE)`, `passed: runtime dependency gate (2 binaries, 25
+product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
+libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, `passed:
+python standard-library import gate (21 files, 225 imports: 218 stdlib, 7
+local)`, the documentation summaries including `ok: historical archive
+notices: 2 docs, 13 bench records`, and `ok: automatic-unit report probes use
+stable sleep workloads`. `python3 test/test_probe_definitions.py` exited 0
+with that last line. `git diff --check` exited 0. Artifact no-refresh
+determination: no source, binary, Makefile, or workflow changed, so no
+scoreboard, accuracy, or differential refresh is required; `git diff
+--numstat` shows 0 deletions in `docs/measurement.md` and every `bench/*.md`
+(banner insertions only), and only live pointer updates in `docs/FINDINGS.md`
+and `docs/hyperfine-parity-plan.md`. All 29 `bench/*.json` files and
+`bench/bench_common.py` (sha256
+`f6a9dd39dfacb2ea1123668992ce7c239a6b7d4dae9bfb92061cd74f805a92bb`) are
+unchanged. Canonical scoreboard remains 2,962,565 bytes sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`, accuracy
+856,927 bytes sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`,
+differential 964,457 bytes sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`, and
+baseline 173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`.
+
+Final acceptance on the final tree: `make clean && make build && make test`
+exited 0 in 82.54 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and the markers above intact.
+Expected CI time change is about 0–1 s from the added in-process documentation
+check; current CI is about 2m14s–2m44s, below the 1,800 s timeout and 1,440 s
+(80%) threshold.

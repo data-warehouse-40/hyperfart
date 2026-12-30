@@ -1,5 +1,7 @@
 # hyperfart increment 16 audit closeout
 
+> Historical measurement record (archived). Retained for original measurements, commands, and artifact hashes; not current project state. Current-state measurements are in docs/measurement.md and the current bench artifacts.
+
 Recorded on 2026-12-17. Final binary: `bin/hyperfart`, size 397024 bytes,
 sha256 `0fc4e4e02b9e546ae75cd2b1e74d59ae1f1d088d89a586de1071c404e750e28b`,
 unchanged from increment 15. `FFLAGS` is `-std=f2023 -Wall -Wextra`.

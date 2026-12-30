@@ -1,5 +1,7 @@
 # hyperfart increment 7 scoreboard and shell validation
 
+> Historical measurement record (archived). Retained for original measurements, commands, and artifact hashes; not current project state. Current-state measurements are in docs/measurement.md and the current bench artifacts.
+
 This increment adds shell execution with 50-run startup calibration, moves JSON
 `metadata.start_time` to the session start, and re-runs the scoreboard and the
 shell validation on the new binary. Recorded on 2026-12-16. Final binary:

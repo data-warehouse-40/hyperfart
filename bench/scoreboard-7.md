@@ -1,5 +1,7 @@
 # hyperfart increment 10 prepare, parameterized benchmarks, and sleep 0.10 check
 
+> Historical measurement record (archived). Retained for original measurements, commands, and artifact hashes; not current project state. Current-state measurements are in docs/measurement.md and the current bench artifacts.
+
 This increment adds `--prepare` and parameterized benchmarks (`-L`, `-P`, `-D`),
 adds parameter fields to JSON, CSV, and Markdown exports, changes the low-run
 warning to singular for one run, and runs an alternating sleep 0.10 check
