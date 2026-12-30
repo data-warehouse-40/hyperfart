@@ -6,12 +6,17 @@ hyperfart candidate and a pinned hyperfine 2.0.0 reference binary:
 
 1.  A ``ref_timer`` calibration that compiles ``bench/ref_timer.c`` unchanged
     into a script-owned temporary directory and records waitpid/wait4 timing
-    of ``/bin/true`` and a direct ``sleep 0.05`` child.
-2.  Sleeps at nominal 0.01, 0.05, and 0.25 seconds with two labelled true
-    values: an external CLOCK_MONOTONIC bracket around posix_spawnp plus
-    wait4, and a helper child's self-measured CLOCK_MONOTONIC span around
-    clock_nanosleep.  Direct mode repeats each tool invocation three times,
-    and shell mode is measured for sleep 0.05.
+    of ``/bin/true`` and a direct ``sleep 0.05`` child, plus one
+    ``accuracy_helpers`` ``clock_res`` invocation recording
+    ``clock_getres`` for ``CLOCK_MONOTONIC`` and
+    ``CLOCK_PROCESS_CPUTIME_ID``.
+2.  Sleeps at nominal 0.002, 0.01, 0.05, and 0.25 seconds with two labelled
+    true values: an external CLOCK_MONOTONIC bracket around posix_spawnp
+    plus wait4, and a helper child's self-measured CLOCK_MONOTONIC span
+    around clock_nanosleep.  Direct mode repeats each tool invocation three
+    times, and shell mode is measured for sleep 0.05.  The 0.002 s sleep is
+    near process spawn and wait overhead (about 0.3 ms) and kernel timer
+    slack.
 3.  A CPU-burn helper child that runs until its own
     CLOCK_PROCESS_CPUTIME_ID reaches a target and records getrusage
     ru_utime and ru_stime, compared with the tool-reported child CPU.
@@ -78,7 +83,7 @@ GNU_TIME_PATH = "/usr/bin/time"
 METRICS_LIST = (
     "time_wall_clock,time_cpu,time_user,time_system,memory_peak_resident"
 )
-SLEEP_DURATIONS = ("0.01", "0.05", "0.25")
+SLEEP_DURATIONS = ("0.002", "0.01", "0.05", "0.25")
 SHELL_SLEEP_DURATION = "0.05"
 BURN_SECONDS = "0.2"
 BURN_INVOCATIONS = 3
@@ -331,7 +336,7 @@ def parse_kv_line(line: str) -> dict:
         if "=" not in token:
             continue
         key, value = token.split("=", 1)
-        if key in ("mode",):
+        if key in ("mode", "clock_name"):
             record[key] = value
             continue
         if key in ("run", "warmup", "target_seconds"):
@@ -518,6 +523,154 @@ def parse_gnu_time_report(text: str) -> dict:
         "max_rss_bytes": max_rss_kib * 1024,
         "exit_status": exit_status,
     }
+
+
+def parse_clock_res_stdout(stdout: str) -> dict:
+    parsed = {}
+    for line in stdout.splitlines():
+        if not line.strip():
+            continue
+        record = parse_kv_line(line)
+        if record.get("mode") != "clock_res":
+            raise ValueError(f"unexpected clock_res output line: {line!r}")
+        clock_name = record.get("clock_name")
+        resolution_ns = record.get("resolution_ns")
+        resolution_seconds = record.get("resolution_seconds")
+        if not isinstance(clock_name, str) or not clock_name:
+            raise ValueError(f"clock_res line missing clock_name: {line!r}")
+        if not isinstance(resolution_ns, (int, float)) or isinstance(
+            resolution_ns, bool
+        ):
+            raise ValueError(
+                f"clock_res line missing numeric resolution_ns: {line!r}"
+            )
+        if not isinstance(resolution_seconds, (int, float)) or isinstance(
+            resolution_seconds, bool
+        ):
+            raise ValueError(
+                "clock_res line missing numeric resolution_seconds: "
+                f"{line!r}"
+            )
+        if resolution_ns <= 0 or resolution_seconds <= 0:
+            raise ValueError(
+                f"{clock_name} resolution is not positive: "
+                f"resolution_ns={resolution_ns}, "
+                f"resolution_seconds={resolution_seconds}"
+            )
+        parsed[clock_name] = {
+            "resolution_ns": resolution_ns,
+            "resolution_seconds": float(resolution_seconds),
+        }
+    for clock_name in ("CLOCK_MONOTONIC", "CLOCK_PROCESS_CPUTIME_ID"):
+        if clock_name not in parsed:
+            raise ValueError(f"clock_res output missing {clock_name}")
+    return parsed
+
+
+def measure_clock_resolution(
+    helper: Path,
+    helper_source_sha256: str | None,
+    timeout_seconds: float,
+    deadline: float,
+    failures: list[dict],
+    abort_state: dict,
+    host_command_lines: list[str],
+) -> dict:
+    command = [str(helper), "clock_res"]
+    block = {
+        "status": "unavailable",
+        "definition": (
+            "Clock resolution reported by clock_getres(CLOCK_MONOTONIC) and "
+            "clock_getres(CLOCK_PROCESS_CPUTIME_ID) in one "
+            "bench/accuracy_helpers.c clock_res helper invocation."
+        ),
+        "instrument": (
+            "bench/accuracy_helpers.c clock_res mode calls clock_getres for "
+            "CLOCK_MONOTONIC and CLOCK_PROCESS_CPUTIME_ID and prints one "
+            "key=value record per clock with resolution_ns and "
+            "resolution_seconds."
+        ),
+        "helper_source": "bench/accuracy_helpers.c",
+        "helper_source_sha256": helper_source_sha256,
+        "command": command,
+        "command_string": shlex.join(command),
+        "start_utc": utc_now(),
+        "end_utc": None,
+        "loadavg_before": read_loadavg(),
+        "loadavg_after": None,
+        "exit_code": None,
+        "stdout": "",
+        "stderr": "",
+        "error": None,
+        "parse_failure": None,
+        "parsed": None,
+        "limits": (
+            "clock_getres reports the advertised clock resolution. It does "
+            "not measure timer slack, wakeup latency, or scheduling delay; "
+            "those components remain inside the sleep true-value spans and "
+            "tool-reported wall values."
+        ),
+    }
+    if abort_state["abort"]:
+        block["parse_failure"] = "aborted before clock_res invocation"
+        block["end_utc"] = utc_now()
+        block["loadavg_after"] = read_loadavg()
+        return block
+    if time.monotonic() > deadline:
+        detail = "time budget reached before clock_res invocation"
+        block["parse_failure"] = detail
+        block["end_utc"] = utc_now()
+        block["loadavg_after"] = read_loadavg()
+        record_failure(
+            failures,
+            "calibration.clock_resolution",
+            "clock_res",
+            "helper",
+            None,
+            detail,
+        )
+        abort_state["abort"] = True
+        abort_state["reason"] = detail
+        return block
+    host_command_lines.append(shlex.join(command))
+    result = run_command(command, timeout=timeout_seconds)
+    block["end_utc"] = utc_now()
+    block["loadavg_after"] = read_loadavg()
+    block["exit_code"] = result.get("exit_code")
+    block["stdout"] = result.get("stdout", "")
+    block["stderr"] = result.get("stderr", "")
+    block["error"] = result.get("error")
+    if result.get("exit_code") != 0:
+        detail = (
+            result.get("error")
+            or f"clock_res helper exited with status "
+            f"{result.get('exit_code')}: {result.get('stderr', '').strip()}"
+        )
+        block["parse_failure"] = detail
+        record_failure(
+            failures,
+            "calibration.clock_resolution",
+            "clock_res",
+            "helper",
+            None,
+            detail,
+        )
+        return block
+    try:
+        block["parsed"] = parse_clock_res_stdout(result.get("stdout", ""))
+    except ValueError as exc:
+        block["parse_failure"] = str(exc)
+        record_failure(
+            failures,
+            "calibration.clock_resolution.parse",
+            "clock_res",
+            "helper",
+            None,
+            str(exc),
+        )
+        return block
+    block["status"] = "measured"
+    return block
 
 
 def measure_wrapper_cross_check(
@@ -730,9 +883,16 @@ def measure_sleep_true_values(
                 "samples": e2e_timed,
                 "summary": summarize(e2e_samples),
                 "conditions_valid": [
-                    f"Nominal duration {duration} s is far above process "
-                    "spawn and wait overhead (about 0.3 ms measured by the "
-                    "true /bin/true bracket).",
+                    (
+                        f"Nominal duration {duration} s is near process "
+                        "spawn and wait overhead (about 0.3 ms measured by "
+                        "the true /bin/true bracket) and Linux kernel timer "
+                        "slack; the bracket includes those components."
+                        if duration == "0.002"
+                        else f"Nominal duration {duration} s is far above "
+                        "process spawn and wait overhead (about 0.3 ms "
+                        "measured by the true /bin/true bracket)."
+                    ),
                     "Shared host load is recorded before and after; no CPU "
                     "governor, frequency, or affinity is changed.",
                     "The bracket includes spawn, exec, loader, child exit, "
@@ -812,9 +972,20 @@ def measure_sleep_true_values(
                 "samples": timed_rows,
                 "summary": summarize(sleep_samples),
                 "conditions_valid": [
-                    f"The nominal {duration} s sleep is far above nanosecond "
-                    "clock and process overhead; kernel timer slack and "
-                    "wakeup latency are included in the span.",
+                    (
+                        f"The nominal {duration} s sleep is near process "
+                        "spawn and wait overhead (about 0.3 ms measured by "
+                        "the true /bin/true bracket) and kernel timer slack; "
+                        "kernel timer slack and wakeup latency are included "
+                        "in the span, and the measured CLOCK_MONOTONIC "
+                        "resolution is recorded in calibration.clock_resolution."
+                        if duration == "0.002"
+                        else f"The nominal {duration} s sleep is above the "
+                        "recorded CLOCK_MONOTONIC resolution and process "
+                        "overhead (about 0.3 ms measured by the true "
+                        "/bin/true bracket); kernel timer slack and wakeup "
+                        "latency are included in the span."
+                    ),
                     "Shared host load is recorded before and after; scheduling "
                     "delay can extend the span and is reported in the sample "
                     "dispersion.",
@@ -2670,6 +2841,24 @@ def collect_phase3_input(
 def build_instrument_limits() -> list[dict]:
     return [
         {
+            "instrument": "clock_getres calibration (accuracy_helpers clock_res mode)",
+            "measures": (
+                "clock_getres(CLOCK_MONOTONIC) and "
+                "clock_getres(CLOCK_PROCESS_CPUTIME_ID) resolutions reported "
+                "by one helper invocation."
+            ),
+            "cannot_see": [
+                "Observed timer wakeup granularity under load; it reports the "
+                "advertised clock resolution only.",
+                "Kernel timer slack applied to sleeps; slack is not part of "
+                "clock_getres output.",
+            ],
+            "validity_conditions": [
+                "Helper exits 0 and prints both clock names with positive "
+                "resolution values in nanoseconds and seconds.",
+            ],
+        },
+        {
             "instrument": "ref_timer calibration and external bracket",
             "measures": (
                 "CLOCK_MONOTONIC wall span around posix_spawnp plus wait4 of "
@@ -2683,8 +2872,9 @@ def build_instrument_limits() -> list[dict]:
                 "CPU frequency, cache, or governor state; none is changed.",
             ],
             "validity_conditions": [
-                "Sleep or workload duration is far above spawn and wait "
-                "overhead.",
+                "For ordinary direct sleeps (0.01 s and above), duration is "
+                "far above spawn and wait overhead; the 0.002 s case is near "
+                "that overhead (about 0.3 ms) and its bracket includes it.",
                 "Shared-host load is recorded; no affinity or frequency "
                 "control is applied.",
             ],
@@ -2701,7 +2891,10 @@ def build_instrument_limits() -> list[dict]:
                 "delay as separate components; they remain inside the span.",
             ],
             "validity_conditions": [
-                "Nominal sleep is far above clock and process overhead.",
+                "For ordinary direct sleeps (0.01 s and above), nominal sleep "
+                "is far above clock and process overhead; the 0.002 s case is "
+                "near process spawn and wait overhead (about 0.3 ms) and "
+                "kernel timer slack.",
                 "Shared-host load is recorded; scheduling delay can extend "
                 "the span and is recorded in the sample dispersion.",
             ],
@@ -3144,6 +3337,7 @@ def main(argv: list[str] | None = None) -> int:
                 record["status"] = "compiled"
             compile_records[name] = record
         calibration = {
+            "clock_resolution": {},
             "ref_timer": {
                 "source": "bench/ref_timer.c",
                 "source_sha256": compile_records.get("ref_timer", {}).get(
@@ -3186,6 +3380,17 @@ def main(argv: list[str] | None = None) -> int:
         true_path = shutil.which("true") or "/bin/true"
         ref_timer_runs = {}
         if not abort_state["abort"]:
+            calibration["clock_resolution"] = measure_clock_resolution(
+                helper_binary,
+                compile_records.get("accuracy_helpers", {}).get(
+                    "source_sha256"
+                ),
+                args.timeout_seconds,
+                deadline,
+                failures,
+                abort_state,
+                command_lines,
+            )
             for label, mode, child in (
                 ("true_waitpid", "waitpid", [true_path]),
                 ("true_wait4", "wait4", [true_path]),
@@ -3339,10 +3544,19 @@ def main(argv: list[str] | None = None) -> int:
                             "in calibration."
                         ),
                         "conditions_valid": [
-                            "Sleep duration is relative to spawn, timer, and "
-                            "scheduling overhead: 0.01 s is about 30x the "
-                            "measured /bin/true bracket, 0.05 s and 0.25 s "
-                            "are larger.",
+                            (
+                                "The nominal 0.002 s sleep is near process "
+                                "spawn and wait overhead (about 0.3 ms "
+                                "measured by the true /bin/true bracket) and "
+                                "Linux kernel timer slack; the external "
+                                "bracket and the sleep-only span include "
+                                "those components."
+                                if duration == "0.002"
+                                else "Sleep duration is relative to spawn, "
+                                "timer, and scheduling overhead: 0.01 s is "
+                                "about 30x the measured /bin/true bracket, "
+                                "0.05 s and 0.25 s are larger."
+                            ),
                             "Shared-host load is recorded before and after "
                             "each case and the whole run.",
                             "Kernel timer slack and sleep overshoot are "
@@ -3697,6 +3911,41 @@ def main(argv: list[str] | None = None) -> int:
                     None,
                     "ref_timer parsed result missing",
                 )
+        clock_resolution = calibration.get("clock_resolution") or {}
+        if clock_resolution.get("status") != "measured":
+            record_failure(
+                failures,
+                "structure.calibration.clock_resolution",
+                "clock_res",
+                "helper",
+                None,
+                "clock resolution calibration missing or not measured",
+            )
+        else:
+            clock_parsed = clock_resolution.get("parsed") or {}
+            for clock_name in (
+                "CLOCK_MONOTONIC",
+                "CLOCK_PROCESS_CPUTIME_ID",
+            ):
+                entry = clock_parsed.get(clock_name) or {}
+                resolution_ns = entry.get("resolution_ns")
+                resolution_seconds = entry.get("resolution_seconds")
+                if (
+                    not isinstance(resolution_ns, (int, float))
+                    or isinstance(resolution_ns, bool)
+                    or resolution_ns <= 0
+                    or not isinstance(resolution_seconds, (int, float))
+                    or isinstance(resolution_seconds, bool)
+                    or resolution_seconds <= 0
+                ):
+                    record_failure(
+                        failures,
+                        "structure.calibration.clock_resolution",
+                        "clock_res",
+                        "helper",
+                        clock_name,
+                        f"{clock_name} resolution missing or non-positive",
+                    )
         for duration in SLEEP_DURATIONS:
             true_values = calibration.get("sleep_true_values", {}).get(
                 duration
