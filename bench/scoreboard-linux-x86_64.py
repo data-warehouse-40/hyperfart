@@ -222,6 +222,23 @@ WORKLOADS = [
         ],
         "description": "Debug mode, 50 runs of 'sleep 0.001', full style.",
     },
+    {
+        "id": "full_report_two_commands_r10",
+        "args": [
+            "--warmup",
+            "1",
+            "--runs",
+            "10",
+            "--style",
+            "full",
+            "sleep 0.001",
+            "sleep 0.002",
+        ],
+        "description": (
+            "Non-debug full-style console report with two commands, 10 runs of "
+            "'sleep 0.001' and 'sleep 0.002', 1 internal warmup."
+        ),
+    },
 ]
 
 REQUIRED_DIMENSIONS = (
