@@ -23,9 +23,13 @@ prefix=/usr
 installed_bin="$stage$prefix/bin/hyperfart"
 installed_plot="$stage$prefix/bin/hyperfart-plot"
 installed_man="$stage$prefix/share/man/man1/hyperfart.1"
+installed_plot_man="$stage$prefix/share/man/man1/hyperfart-plot.1"
 installed_bash="$stage$prefix/share/bash-completion/completions/hyperfart"
+installed_plot_bash="$stage$prefix/share/bash-completion/completions/hyperfart-plot"
 installed_zsh="$stage$prefix/share/zsh/site-functions/_hyperfart"
+installed_plot_zsh="$stage$prefix/share/zsh/site-functions/_hyperfart-plot"
 installed_fish="$stage$prefix/share/fish/vendor_completions.d/hyperfart.fish"
+installed_plot_fish="$stage$prefix/share/fish/vendor_completions.d/hyperfart-plot.fish"
 
 run_install() {
     env -u MAKEFLAGS -u MFLAGS make -C "$root" install \
@@ -63,9 +67,13 @@ if [ "$install_ok" -eq 1 ]; then
     check_file "binary" "$installed_bin" 755
     check_file "plot binary" "$installed_plot" 755
     check_file "man page" "$installed_man" 644
+    check_file "plot man page" "$installed_plot_man" 644
     check_file "bash completion" "$installed_bash" 644
+    check_file "plot bash completion" "$installed_plot_bash" 644
     check_file "zsh completion" "$installed_zsh" 644
+    check_file "plot zsh completion" "$installed_plot_zsh" 644
     check_file "fish completion" "$installed_fish" 644
+    check_file "plot fish completion" "$installed_plot_fish" 644
 
     compare_file() {
         label=$1
@@ -81,9 +89,13 @@ if [ "$install_ok" -eq 1 ]; then
     compare_file "binary" "$root/bin/hyperfart" "$installed_bin"
     compare_file "plot binary" "$root/bin/hyperfart-plot" "$installed_plot"
     compare_file "man page" "$root/doc/hyperfart.1" "$installed_man"
+    compare_file "plot man page" "$root/doc/hyperfart-plot.1" "$installed_plot_man"
     compare_file "bash completion" "$root/doc/completions/hyperfart.bash" "$installed_bash"
+    compare_file "plot bash completion" "$root/doc/completions/hyperfart-plot.bash" "$installed_plot_bash"
     compare_file "zsh completion" "$root/doc/completions/hyperfart.zsh" "$installed_zsh"
+    compare_file "plot zsh completion" "$root/doc/completions/hyperfart-plot.zsh" "$installed_plot_zsh"
     compare_file "fish completion" "$root/doc/completions/hyperfart.fish" "$installed_fish"
+    compare_file "plot fish completion" "$root/doc/completions/hyperfart-plot.fish" "$installed_plot_fish"
 
     if [ -x "$installed_bin" ]; then
         version_out=$("$installed_bin" --version 2>"$work/version.err")
@@ -130,6 +142,18 @@ if [ "$install_ok" -eq 1 ]; then
         else
             fail "repeat install changed installed binary"
         fi
+        if cmp -s "$root/doc/hyperfart.1" "$installed_man" && \
+           cmp -s "$root/doc/hyperfart-plot.1" "$installed_plot_man" && \
+           cmp -s "$root/doc/completions/hyperfart.bash" "$installed_bash" && \
+           cmp -s "$root/doc/completions/hyperfart-plot.bash" "$installed_plot_bash" && \
+           cmp -s "$root/doc/completions/hyperfart.zsh" "$installed_zsh" && \
+           cmp -s "$root/doc/completions/hyperfart-plot.zsh" "$installed_plot_zsh" && \
+           cmp -s "$root/doc/completions/hyperfart.fish" "$installed_fish" && \
+           cmp -s "$root/doc/completions/hyperfart-plot.fish" "$installed_plot_fish"; then
+            pass "repeat install documentation is idempotent"
+        else
+            fail "repeat install changed installed documentation"
+        fi
     else
         rc=$?
         fail "repeat make install exited $rc"
@@ -143,6 +167,12 @@ if command -v bash >/dev/null 2>&1; then
         fail "bash completion syntax failed"
         sed -n '1,10p' "$work/bash-syntax.err" >&2
     fi
+    if bash -n "$root/doc/completions/hyperfart-plot.bash" >/dev/null 2>"$work/plot-bash-syntax.err"; then
+        pass "plot bash completion syntax (bash -n)"
+    else
+        fail "plot bash completion syntax failed"
+        sed -n '1,10p' "$work/plot-bash-syntax.err" >&2
+    fi
 else
     fail "bash is not installed"
 fi
@@ -154,6 +184,12 @@ if command -v zsh >/dev/null 2>&1; then
         fail "zsh completion syntax failed"
         sed -n '1,10p' "$work/zsh-syntax.err" >&2
     fi
+    if zsh -n "$root/doc/completions/hyperfart-plot.zsh" >/dev/null 2>"$work/plot-zsh-syntax.err"; then
+        pass "plot zsh completion syntax (zsh -n)"
+    else
+        fail "plot zsh completion syntax failed"
+        sed -n '1,10p' "$work/plot-zsh-syntax.err" >&2
+    fi
 else
     printf 'skip: zsh completion syntax (zsh not installed)\n'
 fi
@@ -164,6 +200,12 @@ if command -v fish >/dev/null 2>&1; then
     else
         fail "fish completion syntax failed"
         sed -n '1,10p' "$work/fish-syntax.err" >&2
+    fi
+    if fish -n "$root/doc/completions/hyperfart-plot.fish" >/dev/null 2>"$work/plot-fish-syntax.err"; then
+        pass "plot fish completion syntax (fish -n)"
+    else
+        fail "plot fish completion syntax failed"
+        sed -n '1,10p' "$work/plot-fish-syntax.err" >&2
     fi
 else
     printf 'skip: fish completion syntax (fish not installed)\n'

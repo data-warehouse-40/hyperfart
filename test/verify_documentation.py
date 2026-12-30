@@ -19,6 +19,14 @@ COMPLETION_PATHS = (
     ROOT / "doc" / "completions" / "hyperfart.zsh",
     ROOT / "doc" / "completions" / "hyperfart.fish",
 )
+PLOT_MAN_PAGE_PATH = ROOT / "doc" / "hyperfart-plot.1"
+PLOT_COMPLETION_PATHS = (
+    ROOT / "doc" / "completions" / "hyperfart-plot.bash",
+    ROOT / "doc" / "completions" / "hyperfart-plot.zsh",
+    ROOT / "doc" / "completions" / "hyperfart-plot.fish",
+)
+EXPECTED_PLOT_LONG_OPTIONS = 29
+EXPECTED_PLOT_SHORT_OPTIONS = ("-w",)
 
 EXPECTED_REFERENCE = {
     "commit": "c5161524980522320c7d3425e714cc0965a869a5",
@@ -199,6 +207,14 @@ def resolve_binary(argument):
     return (ROOT / candidate).resolve()
 
 
+def resolve_plot_binary(argument):
+    main_binary = resolve_binary(argument)
+    candidate = main_binary.parent / "hyperfart-plot"
+    if candidate.exists():
+        return candidate.resolve()
+    return (ROOT / "bin" / "hyperfart-plot").resolve()
+
+
 def check_option_list(binary_argument):
     failures = []
     usage_text = USAGE_PATH.read_text(encoding="utf-8")
@@ -358,6 +374,93 @@ def check_man_and_completions(binary_argument):
     return summary, failures
 
 
+def check_plot_man_and_completions(binary_argument):
+    failures = []
+    binary = resolve_plot_binary(binary_argument)
+    help_text = ""
+    try:
+        result = subprocess.run(
+            [str(binary), "--help"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if result.returncode != 0:
+            failures.append("%s --help exited %d" % (binary, result.returncode))
+        if not result.stdout.strip():
+            failures.append("%s --help produced empty output" % binary)
+        help_text = result.stdout
+    except (OSError, subprocess.SubprocessError) as error:
+        failures.append("could not run %s --help: %s" % (binary, error))
+
+    long_options = sorted(set(LONG_OPTION_RE.findall(help_text)))
+    short_options = sorted(extract_help_short_options(help_text))
+    if len(long_options) != EXPECTED_PLOT_LONG_OPTIONS:
+        failures.append(
+            "hyperfart-plot --help exposes %d long options, expected %d"
+            % (len(long_options), EXPECTED_PLOT_LONG_OPTIONS)
+        )
+    if tuple(short_options) != EXPECTED_PLOT_SHORT_OPTIONS:
+        failures.append(
+            "hyperfart-plot --help exposes short options %r, expected %r"
+            % (short_options, list(EXPECTED_PLOT_SHORT_OPTIONS))
+        )
+
+    if not PLOT_MAN_PAGE_PATH.is_file():
+        failures.append("missing plot man page doc/hyperfart-plot.1")
+    else:
+        plot_man_text = PLOT_MAN_PAGE_PATH.read_text(encoding="utf-8")
+        if not plot_man_text.strip():
+            failures.append("empty plot man page doc/hyperfart-plot.1")
+        else:
+            normalized_plot_man = normalize_roff(plot_man_text)
+            if not re.search(
+                r"^\.TH\s+HYPERFART-PLOT\s+1\b", plot_man_text, re.M
+            ):
+                failures.append("plot man page missing .TH HYPERFART-PLOT 1")
+            present_sections = set()
+            for line in plot_man_text.splitlines():
+                stripped = line.strip()
+                if stripped.startswith(".SH "):
+                    present_sections.add(stripped[4:].strip().strip('"\''))
+            for section in REQUIRED_MAN_SECTIONS:
+                if section not in present_sections:
+                    failures.append("plot man page missing section %s" % section)
+            for option in long_options + short_options:
+                if not contains_option(normalized_plot_man, option):
+                    failures.append("plot man page does not document %s" % option)
+
+    completion_count = 0
+    for path in PLOT_COMPLETION_PATHS:
+        rel = path.relative_to(ROOT).as_posix()
+        if not path.is_file():
+            failures.append("missing plot completion %s" % rel)
+            continue
+        text = path.read_text(encoding="utf-8")
+        if not text.strip():
+            failures.append("empty plot completion %s" % rel)
+            continue
+        completion_count += 1
+        check_text = normalize_fish_completions(text) if path.suffix == ".fish" else text
+        for option in long_options + short_options:
+            if not contains_option(check_text, option):
+                failures.append("%s does not complete %s" % (rel, option))
+
+    short_word = "short option" if len(short_options) == 1 else "short options"
+    summary = (
+        "plot man page and completions match --help: %d long options, "
+        "%d %s, %d man sections, %d completions"
+        % (
+            len(long_options),
+            len(short_options),
+            short_word,
+            len(REQUIRED_MAN_SECTIONS),
+            completion_count,
+        )
+    )
+    return summary, failures
+
+
 def normalized_counts(counts):
     return {key: value for key, value in counts.items() if value}
 
@@ -498,6 +601,7 @@ def main(argv):
         check_markdown_links(),
         check_option_list(binary_argument),
         check_man_and_completions(binary_argument),
+        check_plot_man_and_completions(binary_argument),
         check_differential_report(),
     ]
     failed = False

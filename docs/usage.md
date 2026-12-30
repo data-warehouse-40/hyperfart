@@ -573,6 +573,15 @@ a self-contained SVG or HTML histogram, progression, whisker, comparison, or
 parametrized errorbar chart. It uses only the Fortran runtime and libc; it does
 not invoke Python, gnuplot, shells, or other external commands.
 
+The manual page is `doc/hyperfart-plot.1`, installed by `make install` at
+`$(PREFIX)/share/man/man1/hyperfart-plot.1` with mode 0644 and readable with
+`man hyperfart-plot` or `man -l doc/hyperfart-plot.1`. The shell completions are
+`doc/completions/hyperfart-plot.bash`, `doc/completions/hyperfart-plot.zsh`, and
+`doc/completions/hyperfart-plot.fish`, installed at
+`$(PREFIX)/share/bash-completion/completions/hyperfart-plot`,
+`$(PREFIX)/share/zsh/site-functions/_hyperfart-plot`, and
+`$(PREFIX)/share/fish/vendor_completions.d/hyperfart-plot.fish` with mode 0644.
+
 ```text
 hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--min VALUE] [--max VALUE] [--histogram] [--log-count] [--progression] [-w N] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--log-x] [--log-y|--log-time] [--labels TEXT] [--benchmark-names TEXT] [--titles TEXT] [--reference-metrics] [--percentiles] [--title TEXT] [--svg FILE] [--html FILE] [--help] [--version] FILE...
 ```

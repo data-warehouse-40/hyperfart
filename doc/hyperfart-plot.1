@@ -1,0 +1,328 @@
+.TH HYPERFART-PLOT 1 "2026-12-30" "hyperfart-plot 0.1.0" "User Commands"
+.SH NAME
+hyperfart\-plot \- summarize and plot hyperfine JSON benchmark exports
+.SH SYNOPSIS
+.B hyperfart\-plot
+[\fIOPTIONS\fR] \fIFILE\fR...
+.SH DESCRIPTION
+.B hyperfart\-plot
+reads one or more JSON export files produced by hyperfine 2.0.0 or hyperfart
+schema version 2 and prints a deterministic terminal summary with per\-command
+statistics, 95% confidence intervals, outlier counts, Cohen's d, and two\-sided
+Welch t\-tests against the first command in each file. It can print deterministic
+ASCII histograms, progression charts, box\-and\-whisker charts, cross\-file
+comparison charts, and parametrized errorbar charts, and can write a
+self\-contained SVG or HTML chart. It uses only the Fortran runtime and libc and
+does not invoke Python, gnuplot, shells, or other external commands.
+.PP
+Each input file is processed in argument order and produces its own section.
+Commands are never compared across files except in the comparison section.
+Most options accept either
+.I \-\-name VALUE
+or
+.IR \-\-name=VALUE .
+Options that are described as flags accept only the exact flag form. Repeated
+options, missing values, empty values, and unknown options are parse errors
+unless the option description states otherwise.
+.SH OPTIONS
+.TP
+.BR \-\-metric " " \fINAME\fR
+Select \fINAME\fR from every measurement in every file instead of each file's
+\fBprimary_metric\fR. The metric must be present with a numeric value in every
+measurement of every file. A repeated or empty value exits 2.
+.TP
+.B \-\-reference\-metrics
+Opt\-in exact flag that applies the pinned reference metric label, unit, and
+scale table, restricts selected metric names to that 10\-entry table, and
+scales displayed metric values. The accepted names are
+\fBtime_wall_clock\fR, \fBtime_cpu\fR, \fBtime_user\fR, \fBtime_system\fR,
+\fBmemory_peak_resident\fR, \fBcpu_cycles\fR, \fBinstructions\fR,
+\fBcache_references\fR, \fBcache_misses\fR, and \fBbranch_misses\fR.
+\fBmemory_peak_resident\fR values are divided by 1048576 to MiB; time metrics
+stay in seconds and hardware counters stay unscaled. Metric names are matched
+case\-sensitively with no aliases or normalization. Histogram bounds
+\fB\-\-min\fR and \fB\-\-max\fR are given in display units under this flag.
+An explicit \fB\-\-metric\fR name outside the table exits 2 before input files
+are read; an omitted \fB\-\-metric\fR outside the table exits 2 after that file
+parses and before output or chart writing. Repeating the flag exits 2.
+.TP
+.BR \-\-time\-unit " " \fIsecond\fR|\fImillisecond\fR
+Convert time fields in each file's terminal summary for \fBtime_*\fR metrics.
+The only accepted values are \fBsecond\fR and \fBmillisecond\fR, case\-sensitive,
+and the default is no conversion. Missing, empty, unsupported, or duplicate
+values exit 2. Every selected metric in every file must start with
+\fBtime_\fR; otherwise the program exits 2 after all input files parse, with no
+output or chart file written. \fBsecond\fR appends \fB s\fR and
+\fBmillisecond\fR multiplies values by 1000 and appends \fB ms\fR to terminal
+summary fields \fBMean\fR, \fBStdDev\fR, \fBMedian\fR, \fBMin\fR, \fBMax\fR,
+valid confidence interval bounds, and the \fB--percentiles\fR fields. Terminal
+charts, comparison and parametrized sections, and SVG and HTML bytes are
+unchanged by this option.
+.TP
+.B \-\-histogram
+Print a deterministic ASCII\-only histogram per command after that command's
+summary fields. Works with one or more input files. Repeating the option exits
+2.
+.TP
+.B \-\-log\-count
+Scale histogram bars logarithmically from each command's own maximum bin count.
+Only the exact flag form is accepted; an equals form is an unknown option and
+exits 2, and repeating the flag exits 2. It requires \fB\-\-histogram\fR or a
+histogram \fB\-\-svg\fR or \fB\-\-html\fR output, where a histogram output is
+\fB\-\-svg\fR or \fB\-\-html\fR with none of \fB\-\-progression\fR,
+\fB\-\-whisker\fR, \fB\-\-comparison\fR, and \fB\-\-parametrized\fR; otherwise it
+exits 2 before input files are read and before any output is written. The
+maximum\-count bin maps to the full bar extent and every positive count maps to
+at least 1.
+.TP
+.BR \-\-bins " " \fIN\fR
+Histogram bin count, an integer from 1 to 100 inclusive. The default is 10.
+Duplicate, empty, non\-integer, or out\-of\-range values exit 2. Requires
+\fB\-\-histogram\fR or a histogram \fB\-\-svg\fR or \fB\-\-html\fR output;
+otherwise it exits 2.
+.TP
+.BR \-\-min " " \fIVALUE\fR ", " \-\-t\-min " " \fIVALUE\fR
+Histogram display lower bound, a finite decimal floating\-point value with
+optional sign and exponent. The default is each command's data minimum. Missing,
+empty, invalid, \fBnan\fR, \fBinf\fR, non\-finite, or duplicate values, including
+mixed aliases, exit 2. Requires \fB\-\-histogram\fR or a histogram \fB\-\-svg\fR
+or \fB\-\-html\fR output; otherwise it exits 2. After all input files parse,
+every command in every file must satisfy \fBVALUE < data maximum\fR; otherwise
+the program exits 2 with no output or chart file written. The effective range
+is \fB[VALUE, data maximum]\fR, samples strictly below \fBVALUE\fR are excluded
+from counts, samples equal to either endpoint are included, and the
+\fBsamples=\fR header remains the total input sample count.
+.TP
+.BR \-\-max " " \fIVALUE\fR ", " \-\-t\-max " " \fIVALUE\fR
+Histogram display upper bound, a finite decimal floating\-point value with
+optional sign and exponent. The default is each command's data maximum. Missing,
+empty, invalid, \fBnan\fR, \fBinf\fR, non\-finite, or duplicate values, including
+mixed aliases, exit 2. Requires \fB\-\-histogram\fR or a histogram \fB\-\-svg\fR
+or \fB\-\-html\fR output; otherwise it exits 2. After all input files parse,
+every command in every file must satisfy \fBdata minimum < VALUE\fR when
+\fB\-\-min\fR is absent, or \fB\-\-min < \-\-max\fR when both bounds are set;
+otherwise the program exits 2 with no output or chart file written. Samples
+strictly outside the effective range are excluded, equal endpoints are
+included, and a range containing no samples is allowed with all bin counts 0.
+.TP
+.B \-\-progression
+Print one deterministic ASCII\-only progression chart per command after that
+command's summary fields and after its histogram when \fB\-\-histogram\fR is
+also set. Works with one or more input files. Repeating the option exits 2.
+.TP
+.BR \-w " " \fIN\fR ", " \-\-moving\-average\-width " " \fIN\fR
+Moving\-average window width, an integer from 1 to 10000 inclusive. Forms
+\fB\-w N\fR, \fB\-wN\fR, \fB\-w=N\fR, \fB\-\-moving\-average\-width N\fR, and
+\fB\-\-moving\-average\-width=N\fR are accepted. The default for each command is
+\fBmax(1, N / 5)\fR with integer division, where \fBN\fR is that command's sample
+count. Missing, duplicate across any form, empty, non\-integer, or
+out\-of\-range values exit 2. Requires \fB\-\-progression\fR; using any form
+without it exits 2.
+.TP
+.B \-\-no\-moving\-average
+Omit the moving\-average curve from terminal and SVG progression charts.
+Repeating the option exits 2. Requires \fB\-\-progression\fR. Combined with a
+moving\-average width, the width value is still validated and the curve is not
+rendered.
+.TP
+.B \-\-whisker
+Print one deterministic ASCII\-only box\-and\-whisker chart per command. Without
+\fB\-\-sort\-by\fR, each chart follows that command's summary fields and optional
+histogram and progression charts. Works with one or more input files. Repeating
+the option exits 2.
+.TP
+.BR \-\-sort\-by " " \fImedian\fR
+Sort whisker panels by each command's computed type\-7 median in stable
+ascending order; equal medians preserve input result order. The only accepted
+value is \fBmedian\fR, case\-sensitive, and the default is no sorting. Missing,
+empty, unsupported, or duplicate values and use without \fB\-\-whisker\fR exit
+2.
+.TP
+.B \-\-comparison
+Print one deterministic ASCII\-only comparison section after all per\-file
+sections, comparing each command's selected metric mean across input files in
+argument order. Works with one or more input files. Repeating the option exits
+2. Every input file must resolve to the same selected metric name and contain
+the same number of commands with identical display names in the same order; a
+mismatch exits 1 with an \fBError:\fR diagnostic, empty stdout, and no SVG or
+HTML file written.
+.TP
+.B \-\-parametrized
+Print one deterministic ASCII\-only parametrized errorbar section after all
+per\-file sections and after the comparison section when \fB\-\-comparison\fR is
+also set. Each result must supply one numeric parameter value, the selected
+metric mean, and its standard deviation. Works with one or more input files;
+repeating the option exits 2. Every result must use the same parameter name and
+all input files must resolve to the same selected metric name; a missing or
+malformed parameter or a mismatch exits 1 with an \fBError:\fR diagnostic, empty
+stdout, and no chart file written.
+.TP
+.B \-\-log\-x
+Use a logarithmic parameter x axis for parametrized SVG and HTML output. Only
+the exact flag form is accepted; an equals form is an unknown option and exits
+2, and repeating the flag exits 2. Requires \fB\-\-parametrized\fR; using it
+without that option exits 2 before input files are read and before any output is
+written. After all input files parse, every result parameter must be finite and
+strictly greater than zero; otherwise the program exits 1 with an \fBError:\fR
+diagnostic, empty stdout, and no chart file written. Terminal parametrized output
+is unchanged by this flag.
+.TP
+.B \-\-log\-y ", " \-\-log\-time
+Aliases for one opt\-in logarithmic metric y axis for parametrized output. Only
+the exact flag forms are accepted; equals forms remain unknown options and exit
+2, and repeating either alias or mixing both aliases in either order exits 2.
+Either alias requires \fB\-\-parametrized\fR; using either without that option
+exits 2 before input files are read and before any output is written. After all
+input files parse, every result must have finite, strictly positive lower and
+upper errorbar bounds \fBmean \- stddev > 0\fR and \fBmean + stddev > 0\fR;
+otherwise the program exits 1 with an \fBError:\fR diagnostic, empty stdout, and
+no chart file written.
+.TP
+.BR \-\-labels " " \fITEXT\fR
+Comma\-separated histogram and whisker panel labels, one per input result in
+input result order. The value is split on commas with no trimming, so
+surrounding whitespace is preserved as part of each label. Missing, empty,
+duplicate\-option, or duplicate identical label values, empty comma\-separated
+elements, a label count mismatch with the single input file's result count, zero
+or multiple input files, and use without histogram or whisker output exit 2.
+The option requires exactly one input file and histogram or whisker output.
+Labels follow their commands when \fB\-\-sort\-by median\fR reorders whisker
+panels.
+.TP
+.BR \-\-benchmark\-names " " \fITEXT\fR
+Comma\-separated comparison file labels, one per input file in argument order,
+with the same comma splitting, whitespace preservation, and empty or duplicate
+label validation as \fB\-\-labels\fR. Missing, empty, duplicate\-option, or
+duplicate label values and a count mismatch with the input file count exit 2
+before input files are read or output is written. Requires
+\fB\-\-comparison\fR output; using it without that option exits 2. Labels
+replace only comparison file labels; per\-file paths, command labels, title
+text, and matching stay unchanged.
+.TP
+.BR \-\-titles " " \fITEXT\fR
+Comma\-separated parametrized file titles, one per input file in argument order,
+with the same comma splitting, whitespace preservation, and empty or duplicate
+title validation as \fB\-\-labels\fR. Missing, empty, duplicate\-option, or
+duplicate title values, zero input files with titles, and a count mismatch with
+the input file count exit 2 before input files are read or output is written.
+Requires \fB\-\-parametrized\fR output; using it without that option exits 2.
+Titles replace only parametrized \fBFile:\fR panel labels.
+.TP
+.B \-\-percentiles
+Print five deterministic ASCII\-only percentile fields immediately after each
+command's \fBOutliers\fR field and before any Welch, Cohen's d, or chart output:
+\fBP_05\fR, \fBP_25\fR, \fBP_75\fR, \fBP_95\fR, and \fBIQR\fR. Works with one
+or more input files, \fB\-\-metric\fR, and every chart option; it does not select
+a chart and does not change chart, SVG, or HTML bytes. Repeating the option exits
+2.
+.TP
+.BR \-\-svg " " \fIFILE\fR
+Write a deterministic self\-contained SVG chart to \fIFILE\fR. With
+\fB\-\-comparison\fR the file is a comparison chart, with \fB\-\-parametrized\fR
+a parametrized errorbar chart, with \fB\-\-progression\fR a progression chart,
+with \fB\-\-whisker\fR a whisker chart, and otherwise a histogram chart with or
+without \fB\-\-histogram\fR. Combining \fB\-\-svg\fR with two or more chart
+selectors exits 2. Histogram, progression, and whisker SVG output requires
+exactly one input file; zero or multiple input files exit 2. Comparison and
+parametrized SVG output accept one or more input files; zero input files exit 2.
+The terminal output is still printed, and \fIFILE\fR is written only after all
+input validation and analysis completes. Open, write, or close failures exit 1
+with an \fBError:\fR diagnostic and no stdout summary. \fB\-\-svg \-\fR and
+\fB\-\-svg=\-\fR exit 2 and create no file named \fB\-\fR.
+.TP
+.BR \-\-html " " \fIFILE\fR
+Write a deterministic self\-contained HTML5 document to \fIFILE\fR that embeds
+the selected chart's SVG inline. Chart selection, selector conflicts,
+input\-count rules, validation order, and exit statuses match \fB\-\-svg\fR.
+Duplicate, missing, or empty values exit 2; combining \fB\-\-svg\fR and
+\fB\-\-html\fR exits 2 with no file written. Open, write, or close failures exit
+1 with an \fBError:\fR diagnostic and no stdout summary. \fB\-\-html \-\fR and
+\fB\-\-html=\-\fR exit 2 and create no file named \fB\-\fR.
+.TP
+.BR \-\-title " " \fITEXT\fR
+Set the SVG or HTML chart title to \fITEXT\fR verbatim without trimming. Applies
+to histogram, progression, whisker, and comparison SVG and HTML charts. Missing,
+empty, or duplicate values exit 2 before input files are read or output is
+written. Requires \fB\-\-svg\fR or \fB\-\-html\fR; combining it with
+\fB\-\-parametrized\fR exits 2. Title text uses the XML escaper; raw non\-ASCII
+bytes are preserved without UTF\-8 validation.
+.TP
+.B \-\-help
+Print usage and exit 0.
+.TP
+.B \-\-version
+Print \fBhyperfart\-plot 0.1.0\fR and exit 0.
+.PP
+One or more \fIFILE\fR arguments are required. Missing input files exit 2.
+.SH "EXIT STATUS"
+.TP
+.B 0
+Success.
+.TP
+.B 1
+File read errors, malformed JSON, unsupported schema, missing metrics,
+non\-numeric values, non\-string result \fBname\fR fields, other document
+errors, comparison metric or display\-name mismatches, parametrized parameter,
+parameter\-name, and metric validation errors, non\-positive or non\-finite
+parametrized parameters with \fB\-\-log\-x\fR, non\-positive or non\-finite y
+bounds with \fB\-\-log\-y\fR or \fB\-\-log\-time\fR, and SVG or HTML file open,
+write, or close errors. Prints an \fBError:\fR diagnostic on standard error and
+no stdout summary.
+.TP
+.B 2
+Missing input files, unknown, duplicate, or incomplete options, invalid option
+values, cross\-option requirement violations, histogram range validation
+failures, unknown selected metric names under \fB\-\-reference\-metrics\fR,
+chart selector conflicts, and \fB\-\-svg\fR or \fB\-\-html\fR with \fB\-\fR as a
+path. Prints a lowercase \fBerror:\fR diagnostic and usage line on standard
+error, with no stdout output and no chart file written.
+.SH ENVIRONMENT
+No environment variables are required for normal operation.
+.B hyperfart\-plot
+does not read a configuration file.
+.SH EXAMPLES
+Summarize an export and select a metric:
+.PP
+.RS
+.nf
+hyperfart\-plot results.json
+hyperfart\-plot \-\-metric memory_peak_resident results.json
+.fi
+.RE
+.PP
+Scale memory values and write a histogram chart:
+.PP
+.RS
+.nf
+hyperfart\-plot \-\-reference\-metrics \-\-metric memory_peak_resident results.json
+hyperfart\-plot \-\-histogram \-\-bins 20 \-\-svg memory.svg results.json
+.fi
+.RE
+.PP
+Print progression, whisker, comparison, or parametrized charts:
+.PP
+.RS
+.nf
+hyperfart\-plot \-\-progression \-w 5 results.json
+hyperfart\-plot \-\-whisker \-\-sort\-by median results.json
+hyperfart\-plot \-\-comparison \-\-benchmark\-names baseline,candidate a.json b.json
+hyperfart\-plot \-\-parametrized \-\-titles baseline,candidate a.json b.json
+.fi
+.RE
+.PP
+Write an HTML chart with an explicit title:
+.PP
+.RS
+.nf
+hyperfart\-plot \-\-whisker \-\-svg whisker.svg \-\-title "baseline vs candidate" results.json
+.fi
+.RE
+.SH "SEE ALSO"
+.BR hyperfart (1),
+.BR hyperfine (1),
+.BR man (1)
+.PP
+The project documentation in the source tree includes the usage reference,
+compatibility matrix, measurement notes, and the companion
+.B hyperfart\-plot
+documentation and shell completions.
