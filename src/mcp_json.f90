@@ -24,7 +24,8 @@ module mcp_json_mod
      integer :: root = 0
   end type json_document
 
-  public :: json_parse, json_object_index, json_child_count, json_escape, json_quote
+  public :: json_parse, json_object_index, json_child_count, json_escape, json_quote, &
+            json_compact
 
 contains
 
@@ -613,6 +614,53 @@ contains
     character(len=:), allocatable :: quoted
     quoted = '"' // json_escape(text) // '"'
   end function json_quote
+
+  recursive function json_compact(doc, idx) result(text)
+    type(json_document), intent(in) :: doc
+    integer, intent(in) :: idx
+    character(len=:), allocatable :: text
+    character(len=:), allocatable :: part
+    integer :: child
+    character(len=:), allocatable :: key_text
+
+    select case (doc%nodes(idx)%kind)
+    case (json_null)
+       text = 'null'
+    case (json_bool)
+       if (doc%nodes(idx)%logical_value) then
+          text = 'true'
+       else
+          text = 'false'
+       end if
+    case (json_number)
+       text = doc%nodes(idx)%text
+    case (json_string)
+       text = json_quote(doc%nodes(idx)%text)
+    case (json_array)
+       text = '['
+       child = doc%nodes(idx)%first_child
+       do while (child /= 0)
+          if (len(text) > 1) text = text // ','
+          part = json_compact(doc, child)
+          text = text // part
+          child = doc%nodes(child)%next_sibling
+       end do
+       text = text // ']'
+    case (json_object)
+       text = '{'
+       child = doc%nodes(idx)%first_child
+       do while (child /= 0)
+          if (len(text) > 1) text = text // ','
+          key_text = doc%nodes(child)%key
+          part = json_compact(doc, child)
+          text = text // json_quote(key_text) // ':' // part
+          child = doc%nodes(child)%next_sibling
+       end do
+       text = text // '}'
+    case default
+       text = 'null'
+    end select
+  end function json_compact
 
   function hex_digit_char(value) result(ch)
     integer, intent(in) :: value

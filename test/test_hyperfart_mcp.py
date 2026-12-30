@@ -7,7 +7,9 @@ import json
 import select
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BINARY = ROOT / "bin" / "hyperfart-mcp"
@@ -311,6 +313,124 @@ EXPECTED_DOCUMENTS = {
     EXPORT_SCHEMA_URI: EXPORT_SCHEMA_TEXT,
     PLOT_SCHEMA_URI: PLOT_SCHEMA_TEXT,
 }
+PLOT_SCHEMA = json.loads(PLOT_SCHEMA_TEXT)
+TOOL_ERROR_CODES = {
+    "invalid_arguments",
+    "input_unavailable",
+    "input_too_large",
+    "invalid_input_schema",
+    "incompatible_inputs",
+}
+MISSING = object()
+
+
+def json_equal(left, right):
+    if isinstance(left, bool) or isinstance(right, bool):
+        return type(left) is type(right) and left == right
+    if isinstance(left, (int, float)) and isinstance(right, (int, float)):
+        return left == right
+    if isinstance(left, dict) and isinstance(right, dict):
+        return set(left) == set(right) and all(
+            json_equal(left[key], right[key]) for key in left
+        )
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(
+            json_equal(a, b) for a, b in zip(left, right)
+        )
+    return type(left) is type(right) and left == right
+
+
+def schema_type_matches(instance, type_name):
+    if type_name == "object":
+        return isinstance(instance, dict)
+    if type_name == "array":
+        return isinstance(instance, list)
+    if type_name == "string":
+        return isinstance(instance, str)
+    if type_name == "number":
+        return isinstance(instance, (int, float)) and not isinstance(instance, bool)
+    if type_name == "integer":
+        if isinstance(instance, bool):
+            return False
+        if isinstance(instance, int):
+            return True
+        return isinstance(instance, float) and instance.is_integer()
+    if type_name == "boolean":
+        return isinstance(instance, bool)
+    if type_name == "null":
+        return instance is None
+    return False
+
+
+def resolve_schema_ref(ref, root):
+    assert ref.startswith("#/"), ref
+    node = root
+    for segment in ref[2:].split("/"):
+        segment = segment.replace("~1", "/").replace("~0", "~")
+        node = node[segment]
+    return node
+
+
+def validate_schema(instance, schema, root=None):
+    if root is None:
+        root = schema
+    if "$ref" in schema:
+        return validate_schema(instance, resolve_schema_ref(schema["$ref"], root), root)
+    errors = []
+    if "type" in schema:
+        types = schema["type"] if isinstance(schema["type"], list) else [schema["type"]]
+        if not any(schema_type_matches(instance, name) for name in types):
+            errors.append(f"type {types!r} does not match {type(instance).__name__}")
+            return errors
+    if "const" in schema and not json_equal(instance, schema["const"]):
+        errors.append(f"const {schema['const']!r} does not match {instance!r}")
+    if "enum" in schema and not any(json_equal(instance, value) for value in schema["enum"]):
+        errors.append(f"enum {schema['enum']!r} does not match {instance!r}")
+    if "oneOf" in schema:
+        matches = 0
+        for branch in schema["oneOf"]:
+            if not validate_schema(instance, branch, root):
+                matches += 1
+        if matches != 1:
+            errors.append(f"oneOf matched {matches} branches")
+    if isinstance(instance, dict):
+        for key in schema.get("required", []):
+            if key not in instance:
+                errors.append(f"missing required property {key!r}")
+        properties = schema.get("properties", {})
+        for key, value in instance.items():
+            if key in properties:
+                errors.extend(
+                    f"{key}: {message}"
+                    for message in validate_schema(value, properties[key], root)
+                )
+            else:
+                additional = schema.get("additionalProperties", True)
+                if additional is False:
+                    errors.append(f"unexpected property {key!r}")
+                elif isinstance(additional, dict):
+                    errors.extend(
+                        f"{key}: {message}"
+                        for message in validate_schema(value, additional, root)
+                    )
+    if isinstance(instance, list):
+        if "minItems" in schema and len(instance) < schema["minItems"]:
+            errors.append("too few items")
+        if "maxItems" in schema and len(instance) > schema["maxItems"]:
+            errors.append("too many items")
+        if "items" in schema:
+            for index, item in enumerate(instance):
+                errors.extend(
+                    f"[{index}]: {message}"
+                    for message in validate_schema(item, schema["items"], root)
+                )
+    if isinstance(instance, str) and "minLength" in schema:
+        if len(instance) < schema["minLength"]:
+            errors.append("string shorter than minLength")
+    if isinstance(instance, (int, float)) and not isinstance(instance, bool):
+        if "minimum" in schema and instance < schema["minimum"]:
+            errors.append("number below minimum")
+    return errors
 
 
 def resolve_binary(argument):
@@ -367,6 +487,10 @@ class Server:
         assert response.get("jsonrpc") == "2.0", response
         return response
 
+    def request_raw(self, method, params=None, request_id=1, meta=None):
+        self.send_line(request_line(method, params, request_id, meta))
+        return self.read_line()
+
     def close(self):
         if self.process.stdin and not self.process.stdin.closed:
             self.process.stdin.close()
@@ -379,6 +503,167 @@ class Server:
         if self.process.poll() is None:
             self.process.kill()
             self.process.wait(timeout=5)
+
+
+def resolve_plot_binary(binary):
+    candidate = binary.parent / "hyperfart-plot"
+    if candidate.exists():
+        return candidate.resolve()
+    return (ROOT / "bin" / "hyperfart-plot").resolve()
+
+
+def call_tool(server, name, arguments=MISSING, request_id="tool"):
+    params = {"name": name}
+    if arguments is not MISSING:
+        params["arguments"] = arguments
+    return server.request("tools/call", params, request_id=request_id, meta=META)
+
+
+def assert_artifact_result(result, label):
+    assert result["resultType"] == "complete", (label, result)
+    assert result["isError"] is False, (label, result)
+    assert set(result) == {"content", "structuredContent", "isError", "resultType"}, (label, result)
+    structured = result["structuredContent"]
+    errors = validate_schema(structured, PLOT_SCHEMA)
+    assert not errors, (label, errors)
+    content = result["content"]
+    assert isinstance(content, list) and len(content) == 1, (label, content)
+    block = content[0]
+    assert set(block) == {"type", "resource"}, (label, block)
+    assert block["type"] == "resource", (label, block)
+    resource = block["resource"]
+    assert set(resource) == {"uri", "mimeType", "text"}, (label, resource)
+    assert resource["mimeType"] == "application/json", (label, resource)
+    assert isinstance(resource["uri"], str) and resource["uri"], (label, resource)
+    artifact = json.loads(resource["text"])
+    assert artifact == structured, (label, "resource text differs from structuredContent")
+    errors = validate_schema(artifact, PLOT_SCHEMA)
+    assert not errors, (label, errors)
+    assert len(resource["text"].encode("utf-8")) > 0, (label, resource)
+    return resource
+
+
+def assert_tool_error(result, expected_code, substrings=(), label=""):
+    assert result["resultType"] == "complete", (label, result)
+    assert result["isError"] is True, (label, result)
+    assert set(result) == {"content", "structuredContent", "isError", "resultType"}, (label, result)
+    structured = result["structuredContent"]
+    assert isinstance(structured, dict) and set(structured) == {"error"}, (label, structured)
+    error = structured["error"]
+    assert set(error) == {"code", "message"}, (label, error)
+    assert error["code"] == expected_code, (label, error)
+    assert error["code"] in TOOL_ERROR_CODES, (label, error)
+    assert isinstance(error["message"], str) and error["message"], (label, error)
+    for substring in substrings:
+        assert substring in error["message"], (label, substring, error["message"])
+    content = result["content"]
+    assert isinstance(content, list) and len(content) == 1, (label, content)
+    block = content[0]
+    assert set(block) == {"type", "text"}, (label, block)
+    assert block["type"] == "text", (label, block)
+    assert json.loads(block["text"]) == structured, (label, block)
+    assert block["text"] == json.dumps(structured, separators=(",", ":"), ensure_ascii=False), (
+        label,
+        block,
+    )
+
+
+def percent_encode(text):
+    return quote(text, safe="-._~")
+
+
+def write_export(path, document):
+    path.write_text(json.dumps(document), encoding="utf-8")
+    return path
+
+
+def export_document(primary_metric, commands, version_key="hyperfart_version", version_value="0.1.0"):
+    results = []
+    for spec in commands:
+        samples = spec["samples"]
+        sample_count = len(next(iter(samples.values())))
+        measurements = []
+        for index in range(sample_count):
+            measurement = {}
+            for metric, values in samples.items():
+                unit = "second" if metric.startswith("time_") else "byte"
+                measurement[metric] = {"value": values[index], "unit": unit}
+            measurement["exit_code"] = {"value": 0}
+            measurements.append(measurement)
+        result = {
+            "command": spec["command"],
+            "measurements": measurements,
+            "summary": {},
+        }
+        if "name" in spec:
+            result["name"] = spec["name"]
+        results.append(result)
+    return {
+        "schema_version": 2,
+        "metadata": {
+            version_key: version_value,
+            "start_time": "2026-01-01T00:00:00Z",
+            "platform": {"os": "linux", "architecture": "x86_64"},
+        },
+        "primary_metric": primary_metric,
+        "results": results,
+    }
+
+
+def base_commands():
+    return [
+        {
+            "command": "sleep 0.01",
+            "name": "alpha benchmark",
+            "samples": {
+                "time_wall_clock": [0.010, 0.012, 0.011, 0.013],
+                "time_cpu": [0.004, 0.005, 0.0045, 0.0055],
+                "memory_peak_resident": [1048576, 1049600, 1049088, 1049344],
+            },
+        },
+        {
+            "command": "sleep 0.02",
+            "samples": {
+                "time_wall_clock": [0.020, 0.023, 0.019, 0.022],
+                "time_cpu": [0.008, 0.009, 0.0085, 0.0095],
+                "memory_peak_resident": [2097152, 2098176, 2097664, 2097920],
+            },
+        },
+    ]
+
+
+def second_commands():
+    commands = base_commands()
+    commands[0]["samples"] = {
+        "time_wall_clock": [0.011, 0.013, 0.012, 0.014],
+        "time_cpu": [0.0045, 0.0055, 0.005, 0.006],
+        "memory_peak_resident": [1049600, 1050624, 1050112, 1050368],
+    }
+    commands[1]["samples"] = {
+        "time_wall_clock": [0.021, 0.024, 0.020, 0.023],
+        "time_cpu": [0.0085, 0.0095, 0.009, 0.010],
+        "memory_peak_resident": [2098176, 2099200, 2098688, 2098944],
+    }
+    return commands
+
+
+def plot_summary(plot_binary, output_path, files, metric=None, comparison=False):
+    args = [str(plot_binary), "--summary-json", str(output_path)]
+    if comparison:
+        args.append("--comparison")
+    if metric is not None:
+        args.extend(["--metric", metric])
+    args.extend(str(path) for path in files)
+    result = subprocess.run(
+        args,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+    )
+    assert result.returncode == 0, (args, result.returncode, result.stderr)
+    return json.loads(output_path.read_text(encoding="utf-8"))
 
 
 def check_cli(binary):
@@ -534,7 +819,12 @@ def check_tools(server):
     assert result["resultType"] == "complete", result
     assert "nextCursor" not in result, result
     tools = result["tools"]
-    assert len(tools) == 1, tools
+    assert len(tools) == 3, tools
+    assert [item["name"] for item in tools] == [
+        "list_metrics",
+        "summarize",
+        "compare",
+    ], tools
     tool = tools[0]
     assert tool["name"] == "list_metrics", tool
     assert isinstance(tool.get("title"), str), tool
@@ -767,15 +1057,598 @@ def check_eof_final_records(binary):
     print("ok: incomplete JSON at EOF returns -32700 parse error and exits 0")
 
 
+def expected_plot_input_schema(min_items):
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["files"],
+        "properties": {
+            "files": {
+                "type": "array",
+                "minItems": min_items,
+                "maxItems": 16,
+                "items": {"type": "string", "minLength": 1},
+            },
+            "metric": {"type": "string", "minLength": 1},
+        },
+    }
+
+
+def check_plot_tool_listing(server):
+    response = server.request("tools/list", meta=META, request_id="tools-list-plot")
+    tools = response["result"]["tools"]
+    assert [tool["name"] for tool in tools] == [
+        "list_metrics",
+        "summarize",
+        "compare",
+    ], tools
+    summarize_tool = tools[1]
+    compare_tool = tools[2]
+    assert summarize_tool["title"] == "Summarize export JSON", summarize_tool
+    assert "hyperfart-plot-summary/v1" in summarize_tool["description"], summarize_tool
+    assert "comparison" in summarize_tool["description"], summarize_tool
+    assert compare_tool["title"] == "Compare export JSON", compare_tool
+    assert "hyperfart-plot-summary/v1" in compare_tool["description"], compare_tool
+    assert "comparison" in compare_tool["description"], compare_tool
+    expected_annotations = {
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    }
+    for tool, min_items in ((summarize_tool, 1), (compare_tool, 2)):
+        assert tool["inputSchema"] == expected_plot_input_schema(min_items), tool
+        assert tool["annotations"] == expected_annotations, tool
+        assert tool["outputSchema"] == PLOT_SCHEMA, tool["name"]
+    print("ok: tools/list exposes list_metrics, summarize, compare with schemas and annotations")
+
+
+def check_plot_tools(server, plot_binary, tmpdir):
+    tmp = Path(tmpdir)
+    file1 = write_export(tmp / "run-one.json", export_document("time_wall_clock", base_commands()))
+    file2 = write_export(
+        tmp / "run-two.json",
+        export_document(
+            "time_wall_clock",
+            second_commands(),
+            version_key="hyperfine_version",
+            version_value="1.19.0",
+        ),
+    )
+    plot_out = tmp / "plot-summary.json"
+
+    response = call_tool(
+        server,
+        "summarize",
+        {"files": [str(file1)]},
+        request_id="summarize-one",
+    )
+    resource = assert_artifact_result(response["result"], "summarize one")
+    structured = response["result"]["structuredContent"]
+    assert "comparison" not in structured and "parametrized" not in structured, structured
+    assert structured == plot_summary(plot_binary, plot_out, [file1]), structured
+    assert structured["files"][0]["metric_label"] == "time_wall_clock", structured
+    assert structured["files"][0]["version_provider"] == "hyperfart", structured
+    assert resource["uri"] == (
+        "hyperfart://result/summarize/v1?file=" + percent_encode(str(file1))
+    ), resource
+    read_response = server.request(
+        "resources/read",
+        {"uri": resource["uri"]},
+        request_id="read-summarize-one",
+        meta=META,
+    )
+    assert read_response["result"] == {
+        "contents": [
+            {
+                "uri": resource["uri"],
+                "mimeType": "application/json",
+                "text": resource["text"],
+            }
+        ],
+        "resultType": "complete",
+    }, read_response
+
+    ordered_files = [file2, file1]
+    response = call_tool(
+        server,
+        "summarize",
+        {"files": [str(path) for path in ordered_files]},
+        request_id="summarize-two",
+    )
+    resource = assert_artifact_result(response["result"], "summarize two")
+    structured = response["result"]["structuredContent"]
+    assert structured == plot_summary(plot_binary, plot_out, ordered_files), structured
+    assert [entry["path"] for entry in structured["files"]] == [
+        str(file2),
+        str(file1),
+    ], structured
+    assert [entry["version_provider"] for entry in structured["files"]] == [
+        "hyperfine",
+        "hyperfart",
+    ], structured
+    assert resource["uri"] == (
+        "hyperfart://result/summarize/v1?file="
+        + percent_encode(str(file2))
+        + "&file="
+        + percent_encode(str(file1))
+    ), resource
+
+    metric = "memory_peak_resident"
+    response = call_tool(
+        server,
+        "summarize",
+        {"files": [str(file1), str(file2)], "metric": metric},
+        request_id="summarize-metric",
+    )
+    resource = assert_artifact_result(response["result"], "summarize metric")
+    structured = response["result"]["structuredContent"]
+    assert structured == plot_summary(
+        plot_binary, plot_out, [file1, file2], metric=metric
+    ), structured
+    assert all(
+        entry["metric"] == metric and entry["metric_label"] == metric
+        for entry in structured["files"]
+    ), structured
+    first_command = structured["files"][0]["commands"][0]
+    second_command = structured["files"][0]["commands"][1]
+    assert first_command["welch"] is None and first_command["cohens_d"] is None
+    assert isinstance(second_command["welch"], dict), second_command
+    assert set(second_command["welch"]) == {"t", "df", "p"}, second_command
+    assert isinstance(second_command["cohens_d"], (int, float)), second_command
+    assert structured["files"][0]["commands"][0]["mean"] > 1024 * 1024 * 0.5, structured
+    assert resource["uri"] == (
+        "hyperfart://result/summarize/v1?file="
+        + percent_encode(str(file1))
+        + "&file="
+        + percent_encode(str(file2))
+        + "&metric="
+        + percent_encode(metric)
+    ), resource
+
+    response = call_tool(
+        server,
+        "compare",
+        {"files": [str(file1), str(file2)]},
+        request_id="compare-two",
+    )
+    resource = assert_artifact_result(response["result"], "compare two")
+    structured = response["result"]["structuredContent"]
+    assert structured == plot_summary(
+        plot_binary, plot_out, [file1, file2], comparison=True
+    ), structured
+    assert "comparison" in structured and "parametrized" not in structured, structured
+    comparison = structured["comparison"]
+    assert comparison["metric"] == "time_wall_clock", comparison
+    assert comparison["metric_label"] == "time_wall_clock", comparison
+    assert comparison["commands"] == ["alpha benchmark", "sleep 0.02"], comparison
+    assert [entry["path"] for entry in comparison["files"]] == [
+        str(file1),
+        str(file2),
+    ], comparison
+    assert [entry["label"] for entry in comparison["files"]] == [
+        str(file1),
+        str(file2),
+    ], comparison
+    assert all(len(entry["means"]) == 2 for entry in comparison["files"]), comparison
+    assert resource["uri"] == (
+        "hyperfart://result/compare/v1?file="
+        + percent_encode(str(file1))
+        + "&file="
+        + percent_encode(str(file2))
+    ), resource
+
+    response = call_tool(
+        server,
+        "compare",
+        {"files": [str(file1), str(file2)], "metric": metric},
+        request_id="compare-metric",
+    )
+    resource = assert_artifact_result(response["result"], "compare metric")
+    structured = response["result"]["structuredContent"]
+    assert structured == plot_summary(
+        plot_binary, plot_out, [file1, file2], metric=metric, comparison=True
+    ), structured
+    comparison = structured["comparison"]
+    assert comparison["metric"] == metric, comparison
+    assert comparison["metric_label"] == metric, comparison
+    assert comparison["files"][0]["means"][0] > 1024 * 1024 * 0.5, comparison
+    assert resource["uri"] == (
+        "hyperfart://result/compare/v1?file="
+        + percent_encode(str(file1))
+        + "&file="
+        + percent_encode(str(file2))
+        + "&metric="
+        + percent_encode(metric)
+    ), resource
+
+    response = server.request("resources/list", meta=META, request_id="resources-after-results")
+    assert response["result"]["resources"] == EXPECTED_RESOURCES, response
+    response = server.request(
+        "resources/templates/list", meta=META, request_id="templates-after-results"
+    )
+    assert response["result"] == {
+        "resourceTemplates": [],
+        "resultType": "complete",
+    }, response
+    print("ok: summarize and compare match hyperfart-plot summary JSON against plot-summary/v1")
+
+
+def check_plot_tool_errors(server, tmpdir):
+    tmp = Path(tmpdir)
+    base = write_export(tmp / "error-base.json", export_document("time_wall_clock", base_commands()))
+    malformed = tmp / "malformed.json"
+    malformed.write_text("{", encoding="utf-8")
+    schema_one_document = export_document("time_wall_clock", base_commands())
+    schema_one_document["schema_version"] = 1
+    schema_one = write_export(tmp / "schema-one.json", schema_one_document)
+    missing_metric_document = export_document("time_wall_clock", base_commands())
+    for result in missing_metric_document["results"]:
+        for measurement in result["measurements"]:
+            measurement.pop("time_wall_clock", None)
+    missing_metric = write_export(tmp / "missing-metric.json", missing_metric_document)
+    cpu_file = write_export(tmp / "error-cpu.json", export_document("time_cpu", base_commands()))
+    one_command = write_export(
+        tmp / "one-command.json",
+        export_document("time_wall_clock", [base_commands()[0]]),
+    )
+    mismatch_commands = base_commands()
+    mismatch_commands[1]["name"] = "different display name"
+    mismatch_name = write_export(
+        tmp / "mismatch-name.json", export_document("time_wall_clock", mismatch_commands)
+    )
+    missing_path = tmp / "missing-file.json"
+    over_file = tmp / "over-limit.sparse"
+    with over_file.open("wb") as handle:
+        handle.truncate(8 * 1024 * 1024 + 1)
+    total_files = []
+    for index in range(3):
+        path = tmp / f"total-{index}.sparse"
+        with path.open("wb") as handle:
+            handle.truncate(6 * 1024 * 1024)
+        total_files.append(path)
+
+    def expect(name, arguments, expected_code, substrings, request_id):
+        response = call_tool(server, name, arguments, request_id=request_id)
+        assert "result" in response, (request_id, response)
+        assert_tool_error(
+            response["result"],
+            expected_code,
+            substrings=substrings,
+            label=request_id,
+        )
+
+    expect("summarize", MISSING, "invalid_arguments", ["files"], "err-missing-args")
+    expect(
+        "summarize",
+        {"metric": "time_wall_clock"},
+        "invalid_arguments",
+        ["files"],
+        "err-missing-files",
+    )
+    expect("summarize", {"files": []}, "invalid_arguments", ["files"], "err-empty-files")
+    expect("compare", {"files": [str(base)]}, "invalid_arguments", ["files"], "err-compare-one")
+    expect(
+        "summarize",
+        {"files": [str(tmp / f"missing-{index}.json") for index in range(17)]},
+        "invalid_arguments",
+        ["16"],
+        "err-too-many-files",
+    )
+    expect("summarize", {"files": [123]}, "invalid_arguments", ["files[1]"], "err-element-type")
+    expect("summarize", {"files": [""]}, "invalid_arguments", ["files[1]"], "err-empty-path")
+    expect(
+        "summarize",
+        {"files": [str(base)], "unexpected": 1},
+        "invalid_arguments",
+        ["unexpected"],
+        "err-unknown-key",
+    )
+    expect(
+        "summarize",
+        {"files": [str(base)], "metric": 5},
+        "invalid_arguments",
+        ["metric"],
+        "err-metric-type",
+    )
+    expect(
+        "summarize",
+        {"files": [str(base)], "metric": ""},
+        "invalid_arguments",
+        ["metric"],
+        "err-metric-empty",
+    )
+    print("ok: invalid_arguments tool error shapes and diagnostics")
+
+    expect(
+        "summarize",
+        {"files": [str(missing_path)]},
+        "input_unavailable",
+        [str(missing_path)],
+        "err-missing-path",
+    )
+    expect(
+        "summarize",
+        {"files": [str(over_file)]},
+        "input_too_large",
+        [str(over_file), "8388608"],
+        "err-over-file",
+    )
+    expect(
+        "summarize",
+        {"files": [str(path) for path in total_files]},
+        "input_too_large",
+        [str(total_files[2]), "16777216"],
+        "err-over-total",
+    )
+    print("ok: input_unavailable and input_too_large tool error shapes")
+
+    expect(
+        "summarize",
+        {"files": [str(malformed)]},
+        "invalid_input_schema",
+        [str(malformed)],
+        "err-malformed-json",
+    )
+    expect(
+        "summarize",
+        {"files": [str(schema_one)]},
+        "invalid_input_schema",
+        [str(schema_one), "schema_version"],
+        "err-schema-version",
+    )
+    expect(
+        "summarize",
+        {"files": [str(missing_metric)]},
+        "invalid_input_schema",
+        [str(missing_metric), "time_wall_clock"],
+        "err-missing-metric",
+    )
+    expect(
+        "summarize",
+        {"files": [str(base)], "metric": "no_such_metric"},
+        "invalid_input_schema",
+        [str(base), "no_such_metric"],
+        "err-selected-metric",
+    )
+    expect(
+        "compare",
+        {"files": [str(base), str(cpu_file)]},
+        "incompatible_inputs",
+        [str(base), str(cpu_file), "different metrics"],
+        "err-metric-mismatch",
+    )
+    expect(
+        "compare",
+        {"files": [str(base), str(one_command)]},
+        "incompatible_inputs",
+        [str(one_command), "expected 2"],
+        "err-command-count",
+    )
+    expect(
+        "compare",
+        {"files": [str(base), str(mismatch_name)]},
+        "incompatible_inputs",
+        [str(mismatch_name), "command 2"],
+        "err-command-name",
+    )
+    print("ok: invalid_input_schema and incompatible_inputs tool error shapes")
+
+
+def check_result_uri_behavior(server, tmpdir):
+    tmp = Path(tmpdir)
+    special_dir = tmp / "café dir & x=1?#%"
+    special_dir.mkdir()
+    special_file = write_export(
+        special_dir / "data 100% ?#&=.json",
+        export_document("time_wall_clock", base_commands()),
+    )
+    response = call_tool(
+        server,
+        "summarize",
+        {"files": [str(special_file)]},
+        request_id="special-path",
+    )
+    resource = assert_artifact_result(response["result"], "special path")
+    structured = response["result"]["structuredContent"]
+    assert structured["files"][0]["path"] == str(special_file), structured
+    expected_uri = "hyperfart://result/summarize/v1?file=" + percent_encode(str(special_file))
+    assert resource["uri"] == expected_uri, (resource["uri"], expected_uri)
+    for token in ("%2F", "%20", "%26", "%3D", "%3F", "%23", "%25", "%C3%A9"):
+        assert token in resource["uri"], (token, resource["uri"])
+    read_response = server.request(
+        "resources/read",
+        {"uri": resource["uri"]},
+        request_id="read-special-path",
+        meta=META,
+    )
+    assert read_response["result"]["contents"][0]["text"] == resource["text"], read_response
+
+    base = write_export(tmp / "uri-base.json", export_document("time_wall_clock", base_commands()))
+    encoded_base = percent_encode(str(base))
+    malformed_uris = [
+        ("hyperfart://result/unknown/v1?file=" + encoded_base, "unknown result tool"),
+        ("hyperfart://result/summarize/v2?file=" + encoded_base, "version"),
+        ("hyperfart://result/summarize/v1?file=%ZZ", "percent escape"),
+        ("hyperfart://result/summarize/v1?file=" + encoded_base + "&bogus=1", "unknown query key"),
+        (
+            "hyperfart://result/summarize/v1?file="
+            + encoded_base
+            + "&metric=time_wall_clock&metric=time_cpu",
+            "duplicate metric",
+        ),
+        ("hyperfart://result/summarize/v1?metric=time_wall_clock", "missing file"),
+        ("hyperfart://result/summarize/v1?file=", "empty file"),
+        ("hyperfart://result/compare/v1?file=" + encoded_base, "at least two files"),
+        ("hyperfart://result/summarize/v1?file=" + encoded_base + "&metric=", "empty metric"),
+        ("hyperfart://result", "prefix"),
+    ]
+    for index, (uri, reason) in enumerate(malformed_uris):
+        response = server.request(
+            "resources/read",
+            {"uri": uri},
+            request_id=f"malformed-result-uri-{index}",
+            meta=META,
+        )
+        assert "error" in response, (uri, response)
+        assert response["error"]["code"] == -32602, (uri, response)
+        message = response["error"]["message"]
+        assert message.startswith("Invalid params:"), (uri, message)
+        assert reason in message, (uri, reason, message)
+
+    deleted_file = write_export(tmp / "deleted-input.json", export_document("time_wall_clock", base_commands()))
+    response = call_tool(
+        server,
+        "summarize",
+        {"files": [str(deleted_file)]},
+        request_id="deleted-input-tool",
+    )
+    resource = assert_artifact_result(response["result"], "deleted input")
+    deleted_file.unlink()
+    response = server.request(
+        "resources/read",
+        {"uri": resource["uri"]},
+        request_id="read-deleted-input",
+        meta=META,
+    )
+    assert response["error"]["code"] == -32602, response
+    message = response["error"]["message"]
+    assert message.startswith("Invalid params:"), message
+    assert "input_unavailable" in message and str(deleted_file) in message, message
+
+    invalid_file = tmp / "invalid-recompute.json"
+    invalid_file.write_text("{", encoding="utf-8")
+    invalid_uri = (
+        "hyperfart://result/summarize/v1?file=" + percent_encode(str(invalid_file))
+    )
+    response = server.request(
+        "resources/read",
+        {"uri": invalid_uri},
+        request_id="read-invalid-recompute",
+        meta=META,
+    )
+    assert response["error"]["code"] == -32602, response
+    message = response["error"]["message"]
+    assert "invalid_input_schema" in message and str(invalid_file) in message, message
+
+    cpu_file = write_export(tmp / "uri-cpu.json", export_document("time_cpu", base_commands()))
+    mismatch_uri = (
+        "hyperfart://result/compare/v1?file="
+        + encoded_base
+        + "&file="
+        + percent_encode(str(cpu_file))
+    )
+    response = server.request(
+        "resources/read",
+        {"uri": mismatch_uri},
+        request_id="read-incompatible-recompute",
+        meta=META,
+    )
+    assert response["error"]["code"] == -32602, response
+    assert "incompatible_inputs" in response["error"]["message"], response
+    print("ok: result artifact URIs round-trip special paths and reject malformed or failed reads")
+
+
+def check_determinism(server, tmpdir):
+    tmp = Path(tmpdir)
+    file1 = write_export(tmp / "det-one.json", export_document("time_wall_clock", base_commands()))
+    file2 = write_export(
+        tmp / "det-two.json",
+        export_document("time_wall_clock", second_commands()),
+    )
+    summarize_params = {
+        "name": "summarize",
+        "arguments": {"files": [str(file1), str(file2)]},
+    }
+    raw_one = server.request_raw(
+        "tools/call", summarize_params, request_id="det-summarize", meta=META
+    )
+    raw_two = server.request_raw(
+        "tools/call", summarize_params, request_id="det-summarize", meta=META
+    )
+    assert raw_one == raw_two, "summarize response bytes differ"
+    response = json.loads(raw_one)
+    resource = assert_artifact_result(response["result"], "determinism summarize")
+    structured = response["result"]["structuredContent"]
+    assert [entry["path"] for entry in structured["files"]] == [
+        str(file1),
+        str(file2),
+    ], structured
+    assert resource["uri"] == (
+        "hyperfart://result/summarize/v1?file="
+        + percent_encode(str(file1))
+        + "&file="
+        + percent_encode(str(file2))
+    ), resource
+
+    reversed_response = call_tool(
+        server,
+        "summarize",
+        {"files": [str(file2), str(file1)]},
+        request_id="det-summarize-reversed",
+    )
+    reversed_structured = reversed_response["result"]["structuredContent"]
+    assert [entry["path"] for entry in reversed_structured["files"]] == [
+        str(file2),
+        str(file1),
+    ], reversed_structured
+
+    compare_params = {
+        "name": "compare",
+        "arguments": {"files": [str(file1), str(file2)]},
+    }
+    raw_one = server.request_raw(
+        "tools/call", compare_params, request_id="det-compare", meta=META
+    )
+    raw_two = server.request_raw(
+        "tools/call", compare_params, request_id="det-compare", meta=META
+    )
+    assert raw_one == raw_two, "compare response bytes differ"
+    response = json.loads(raw_one)
+    resource = assert_artifact_result(response["result"], "determinism compare")
+    structured = response["result"]["structuredContent"]
+    comparison = structured["comparison"]
+    assert [entry["path"] for entry in comparison["files"]] == [
+        str(file1),
+        str(file2),
+    ], comparison
+    assert resource["uri"] == (
+        "hyperfart://result/compare/v1?file="
+        + percent_encode(str(file1))
+        + "&file="
+        + percent_encode(str(file2))
+    ), resource
+
+    reversed_response = call_tool(
+        server,
+        "compare",
+        {"files": [str(file2), str(file1)]},
+        request_id="det-compare-reversed",
+    )
+    reversed_comparison = reversed_response["result"]["structuredContent"]["comparison"]
+    assert [entry["path"] for entry in reversed_comparison["files"]] == [
+        str(file2),
+        str(file1),
+    ], reversed_comparison
+    print("ok: summarize and compare responses and result URIs are deterministic and ordered")
+
+
 def main(argv):
     binary = resolve_binary(argv[1] if len(argv) > 1 else str(DEFAULT_BINARY))
     check_cli(binary)
+    plot_binary = resolve_plot_binary(binary)
 
     server = Server(binary)
     try:
         check_discover_and_metadata(server)
         check_tools(server)
         check_resources(server)
+        check_plot_tool_listing(server)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            check_plot_tools(server, plot_binary, tmpdir)
+            check_plot_tool_errors(server, tmpdir)
+            check_result_uri_behavior(server, tmpdir)
+            check_determinism(server, tmpdir)
         check_framing_and_errors(server)
         stdout_rest, stderr, returncode = server.close()
         assert stdout_rest == "", stdout_rest
