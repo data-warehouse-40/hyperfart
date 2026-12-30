@@ -31,7 +31,11 @@ time on all twelve. The historical four-run 11-workload scoreboard record
 has mixed wall
 signs on `shell_sleep005_r10`, `export_csv`, and `export_orgmode`; the
 2026-12-30 architect decisions close F23 for the historical `export_csv`
-outlier and track F24 for `export_orgmode` wall sign instability. The record
+outlier and close F24 for `export_orgmode` wall sign instability through the
+recorded architect-decision path on the Phase 1 increment 22 paired wall
+experiment (`bench/orgmode-wall-f24-linux-x86_64.json`, pooled -3.92%, block
+signs `-`, `-`, `-`, repeat 6 retained at +0.816%, historical four-run record
+and canonical artifacts unchanged). The record
 covers those binaries, workloads, host, and conditions only and does not
 support a general superiority claim across hosts, workloads, or platforms; the
 recorded results and limits are in [Measured record](#measured-record) and
@@ -147,9 +151,22 @@ four-run candidate mean is 0.000675684 ± 0.0000215973 s versus reference
 reference range 7.7368e-05 s, removing the candidate maximum changes the
 difference to -0.962% and removing the reference minimum changes it to -0.030%,
 and both extreme samples are below the 3 SD threshold (1.579 SD and 1.614 SD).
-The architect decision accepts the mixed `export_orgmode` sign under the
-no-general-superiority caveat and tracks F24; repeat 6 remains valid and is
-retained. These four-run statements are scoped to the four unchanged historical
+The 2026-12-30 architect decision accepts the mixed `export_orgmode` sign for
+the historical four-run record under the no-general-superiority caveat; repeat 6
+remains valid and is retained. F24 is closed through the recorded
+architect-decision path on the Phase 1 increment 22 paired wall experiment
+(`bench/orgmode-wall-f24-linux-x86_64.json`, 283,829 bytes, sha256
+`af9c396796b7e4eb1f9bec7f7e4facc5afc0f7f5897b64356b13a7d7cb37171b`, pooled
+candidate wall 0.000624848 ± 0.000070506 s versus reference 0.000650367 ±
+0.000049744 s, -3.92%, block signs `-`, `-`, `-`, paired differences 65
+negative, 25 positive, and 0 zero, repeat 6 retained at +0.816%, historical
+four-run record and canonical artifacts unchanged), not the historical
+every-recorded-full-11-workload-run clause; no per-run sign or general
+superiority claim is made. Falsifier: a later valid repeat under the recorded
+conditions with pooled candidate wall above reference by more than +1.0%, or all
+blocks positive with candidate median above reference, refutes the
+bounded-residual closure. These four-run statements are scoped to the four
+unchanged historical
 11-workload artifacts; the current canonical 12-workload artifact `bfb0e620...`
 is a single run and is not one of those four. The older three-run ten-workload
 scoreboard repeat record comprises the historical 10-workload canonical artifact
@@ -163,8 +180,10 @@ historical and are not mixed into the historical 11-workload or current
 (`direct_sleep005_r10`, `shell_sleep005_r10`) and parameter-scan
 (`parameter_scan_r2`) workloads are small relative to the fixed workload
 duration or within the recorded run-to-run wall variation; wall time includes
-Python spawn and wait overhead. F10, F24, F25, and F26 are the open
-findings; F27 is closed with the recorded write and close failure fix. F3 is deferred with its restore condition. The current
+Python spawn and wait overhead. F10, F25, and F26 are the open
+findings; F24 is closed by the recorded architect decision on the Phase 1
+increment 22 `export_orgmode` paired wall experiment and F27 is closed with the
+recorded write and close failure fix. F3 is deferred with its restore condition. The current
 canonical scoreboard artifact is single-host, single-run, and 12-workload; the
 historical repeatability evidence is single-host, four-run 11-workload
 scoreboard and three-run accuracy; none is a general speed claim.

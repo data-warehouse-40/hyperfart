@@ -6125,10 +6125,18 @@ and the macOS CI job's zero-step cancellations and timing failures observed on
 PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
 matrix and run the differential probes. F4 (permission-denied hardware-counter
 collection) is closed with the recorded seccomp-filter probes; F10 (`STATE.md`
-Decisions and Open-findings ledger reconciliation), F24 (`export_orgmode` wall
-sign instability), F25 (very-short-sleep candidate first-run outlier and
-precision anomaly), F26 (deferred measured plot size candidates `-Oz` and
-`-flto`) are open; F27 (`hyperfart-plot` output write and close failures on a
+Decisions and Open-findings ledger reconciliation), F25 (very-short-sleep
+candidate first-run outlier and precision anomaly), and F26 (deferred measured
+plot size candidates `-Oz` and `-flto`) are open; F24 (`export_orgmode` wall
+sign instability) is closed by the recorded architect decision on the Phase 1
+increment 22 paired wall experiment artifact
+`bench/orgmode-wall-f24-linux-x86_64.json` (283,829 bytes, sha256
+`af9c396796b7e4eb1f9bec7f7e4facc5afc0f7f5897b64356b13a7d7cb37171b`: 3 blocks
+x 30 pairs, pooled candidate wall 0.000624848 ± 0.000070506 s versus reference
+0.000650367 ± 0.000049744 s, -3.92%, block signs `-`, `-`, `-`, paired
+differences 65 negative, 25 positive, and 0 zero, repeat 6 retained at +0.816%,
+historical four-run record and canonical artifacts unchanged); see the F24 row
+and the Phase 1 increment 22 records; F27 (`hyperfart-plot` output write and close failures on a
 full device) is closed with the recorded C stdio write and close failure fix,
 test marker, before/after reproducer, binary hash, and gate evidence in the F27
 row and the Phase 1 increment 21 records; F23 (refreshed scoreboard `export_csv` wall sign flip
@@ -6377,32 +6385,38 @@ host-baseline check fix and the refreshed accuracy run at clean commit
 `d466031e34ec0372cbe37cbbdc961d9b45ef88f7`, artifact sha256
 `f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`.
 
-F24 is open for `export_orgmode` wall sign instability. Across the historical
-11-workload canonical `6a41187...`, repeat 4 `823ac135...`, repeat 5
-`b6b1cb20...`, and repeat 6 `f9e3bf81...`, the observed `export_orgmode` wall
-signs are `-`, `-`, `-`, `+`; repeat-6 candidate mean is 0.0006892452 s versus
-reference 0.0006836661 s (+0.816%), the historical four-run candidate mean is
-0.000675684 ± 0.0000215973 s versus reference 0.000704503 ± 0.0000353751 s
-(-4.09%), and the extreme-sample checks give -0.962% with the candidate maximum
-removed and -0.030% with the reference minimum removed, while both extreme
-samples stay below the 3 SD threshold (1.579 SD and 1.614 SD). The predeclared
-single-extreme rule fired STOP on repeat 6; repeat 6 remains valid and is
-retained. The 2026-12-30 architect decision accepts the mixed sign for the
-historical four-run record under the no-general-superiority caveat and tracks
-F24. The current canonical 12-workload artifact `bfb0e620...` records
-`export_orgmode` candidate wall 0.000683865 ± 0.000030716 s versus reference
-0.000819092 ± 0.000293939 s (-16.51%), candidate range 0.000110780 s (min
-0.000639277 s, max 0.000750057 s), reference range 0.000958626 s (min
-0.000694807 s, max 0.001653433 s at sample index 5; median candidate
-0.000677467 s versus reference 0.000727312 s, -6.85%; excluding the reference
-maximum, candidate mean 0.000683865 s versus reference mean 0.000726387 s,
--5.85%), and parent instructions 505,015.6 ± 7,779.3 versus reference
-705,121.8 ± 2,504.6 (-28.38%). F24 remains
-Open because its recorded closure criterion requires candidate `export_orgmode`
-wall mean at or below reference in every recorded full 11-workload run under
-recorded conditions, or a recorded architect decision; the current canonical
-path now holds the 12-workload artifact and `6a41187...` is historical. F23
-remains closed with the repeat-4 evidence and the 2026-12-30 architect decision.
+F24 is closed for `export_orgmode` wall sign instability through the recorded
+architect-decision path, not the historical every-recorded-full-11-workload-run
+clause. Across the historical 11-workload canonical `6a41187...`, repeat 4
+`823ac135...`, repeat 5 `b6b1cb20...`, and repeat 6 `f9e3bf81...`, the observed
+wall signs remain `-`, `-`, `-`, `+`; repeat-6 candidate mean is 0.0006892452 s
+versus reference 0.0006836661 s (+0.816%), the historical four-run candidate
+mean is 0.000675684 ± 0.0000215973 s versus reference 0.000704503 ±
+0.0000353751 s (-4.09%), and repeat 6 remains valid and is retained. The
+current canonical 12-workload artifact `bfb0e620...` records `export_orgmode`
+candidate wall 0.000683865 ± 0.000030716 s versus reference 0.000819092 ±
+0.000293939 s (-16.51%, median candidate 0.000677467 s versus reference
+0.000727312 s, -6.85%, reference-max-excluded -5.85%) and parent instructions
+505,015.6 ± 7,779.3 versus 705,121.8 ± 2,504.6 (-28.38%); both the historical
+and current canonical artifacts remain unchanged. The Phase 1 increment 22
+paired experiment artifact `bench/orgmode-wall-f24-linux-x86_64.json` (283,829
+bytes, sha256
+`af9c396796b7e4eb1f9bec7f7e4facc5afc0f7f5897b64356b13a7d7cb37171b`) records a
+valid 3-block x 30-pair measurement on the recorded host and binaries: 180
+timed invocations exited 0, failures `[]`, pooled candidate wall 0.000624848 ±
+0.000070506 s (median 0.000594658 s, range 0.000344559 s) versus reference
+0.000650367 ± 0.000049744 s (median 0.000632722 s, range 0.000230478 s),
+pooled delta -3.92% (sign `-`), block delta percent values -1.21%, -6.64%, and
+-3.90% (signs `-`, `-`, `-`), and paired differences 65 negative, 25 positive,
+and 0 zero with mean -0.000025519 ± 0.000075090 s. The predeclared rule 1 fired
+(pooled delta percent <= 0 and 3 of 3 block delta percent values <= 0); no
+per-run sign or general superiority claim is made, and F15, F16, and F17 limits
+are unchanged. Falsifier: a later valid repeat under the recorded conditions
+with pooled candidate wall above reference by more than +1.0%, or all blocks
+positive with candidate median above reference, refutes the bounded-residual
+closure. F23 remains closed with the repeat-4 evidence and the 2026-12-30
+architect decision. See the Phase 1 increment 22 record below and the F24 row in
+`docs/FINDINGS.md`.
 
 F25 is open for the very-short-sleep candidate first-run outlier and precision
 anomaly recorded in the refreshed accuracy artifact
@@ -6463,9 +6477,15 @@ reviewed commit `5660a3fd109a7315d551212bc8e789d0d129b36a`, review message 1864,
 `Decisions: None`, and `Open findings: None`. The pending ledger entries are the
 settled decisions and
 explicit compatibility exceptions recorded in this plan, the deferred finding
-F3 with its restore condition, the open findings F10, F24, F25, and F26, and the
+F3 with its restore condition, the open findings F10, F25, and F26, and the
 closed findings F1, F2, F4, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16,
-F17, F18, F19, F20, F21, F22, F23, F27, and F28 with their recorded evidence. F21, the
+F17, F18, F19, F20, F21, F22, F23, F24, F27, and F28 with their recorded
+evidence. F24 is closed by the recorded architect decision on the Phase 1
+increment 22 paired wall experiment `bench/orgmode-wall-f24-linux-x86_64.json`
+(283,829 bytes, sha256
+`af9c396796b7e4eb1f9bec7f7e4facc5afc0f7f5897b64356b13a7d7cb37171b`, pooled
+-3.92%, block signs `-`, `-`, `-`, repeat 6 retained at +0.816%, historical
+four-run record and canonical artifacts unchanged). F21, the
 optional
 deterministic percentiles output for `advanced_statistics.py` parity, is closed
 by the phase 4 increment 2 `--percentiles` implementation. F26 tracks the
@@ -15778,3 +15798,172 @@ The local full gate `make clean && make build && make test` took 82.12 s combine
 (6.06 s build plus 76.06 s test), compared with the 83.66 s recorded in the
 Phase 1 increment 20 record, and remains far below the 1,800 s job timeout and
 1,440 s (80%) threshold.
+
+## Phase 1 increment 22 record: export_orgmode wall experiment and F24 closure
+
+This increment ran on branch `phase-1-increment-22-orgmode-wall-f24` from
+`main` at `36c66edd40147521e47e58425c6d946f0fd51b2c`. Changed files:
+`bench/orgmode-wall-linux-x86_64.py` (new, 1,098 lines),
+`bench/orgmode-wall-f24-linux-x86_64.json` (new artifact, 283,829 bytes, sha256
+`af9c396796b7e4eb1f9bec7f7e4facc5afc0f7f5897b64356b13a7d7cb37171b`),
+`docs/FINDINGS.md`, `docs/measurement.md`, `docs/hyperfine-parity-plan.md`,
+and `README.md`. No product source, test, binary, workflow, Makefile, `doc/`,
+`STATE.md`, canonical scoreboard, accuracy, differential, baseline, repeat, or
+profile artifact changed; F25, F26, F27/F28, and branch cleanup were not
+changed.
+
+Defined measurement question: under the recorded shared host, unchanged
+candidate and pinned reference binaries, and the exact `export_orgmode`
+workload, is the candidate external wall-mean difference from reference
+reproduced beyond block-to-block noise, or is the historical sign instability
+bounded within the recorded sub-millisecond external wall variance?
+
+Command:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 bench/orgmode-wall-linux-x86_64.py \
+  --candidate ./bin/hyperfart \
+  --reference /tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e \
+  --output bench/orgmode-wall-f24-linux-x86_64.json \
+  --blocks 3 --pairs-per-block 30 --warmup-invocations 1
+```
+
+The script exited 0 in 0.19 s wrapper time (harness start and end
+`2026-12-30T21:05:44Z`, harness duration 0.15 s). Workload fixture per
+invocation: fresh temporary export path
+`<tool> --warmup 0 --runs 1 --style none --export-orgmode
+<temp>/<cand|ref>-<block>-<sample>.org true`, with no fixed input fixture.
+Instrument: external wall measured with `time.monotonic_ns()` immediately
+before `os.posix_spawn` and immediately after `os.wait4`,
+`wall_seconds = (end_ns - start_ns) / 1e9`; stdout and stderr duplicated to
+`/dev/null`; `setsid=True`; 30 s per-invocation timeout with `SIGKILL` to the
+process group; 120 s global deadline; one discarded warmup invocation per tool
+per block; three sequential blocks of 30 paired samples with alternating order
+by sample index (candidate first on even indexes, reference first on odd
+indexes).
+
+Conditions: host `Linux 7.3.8-378.current x86_64 GNU/Linux`, AMD Ryzen 9
+9950X3D 16-Core Processor, 32 logical CPUs, `MemTotal` 195,455,324 kB,
+`perf_event_paranoid=2`, readable `scaling_cur_freq` 624,194 kHz, CPython
+3.14.11; effective locale `LANG=en_DK.utf8`, `LC_NUMERIC=C`, `LC_ALL` unset,
+other `LC_*` inherited as `da_DK.utf8`; run load average
+`1.44 1.05 1.13 1/4624 146` to `1.44 1.05 1.13 2/4624 709`; block load averages
+`1.44 1.05 1.13 1/4624 151` to `1.44 1.05 1.13 2/4624 337`,
+`1.44 1.05 1.13 2/4624 337` to `1.44 1.05 1.13 2/4624 523`, and
+`1.44 1.05 1.13 2/4624 523` to `1.44 1.05 1.13 2/4624 709`. Candidate:
+`bin/hyperfart`, 398,416 bytes, sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`hyperfart 0.1.0`, stripped. Reference:
+`/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e`, 1,390,536
+bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+`hyperfine 2.0.0`, stripped, pin
+`c5161524980522320c7d3425e714cc0965a869a5`, build
+`cargo +1.99.1 build --release --locked`; reference source checkout unavailable
+(`git -C /tmp/hf-ref-impl rev-parse HEAD` exited 128), with reference identity
+recorded by path, size, sha256, version, and pin and no scoreboard provenance
+change.
+
+Validity: 3 blocks x 30 pairs complete, all 180 timed invocations exited 0 with
+no timeout or failure, all 6 warmup invocations completed, failures `[]`,
+expected size/sha256/version checks passed, temporary directory removed, and
+`exit_status: 0`.
+
+Statistics use candidate minus reference. Per-block candidate means ± SD were
+0.000641614 ± 0.000090716, 0.000610968 ± 0.000060551, and 0.000621961 ±
+0.000053493 s (medians 0.000595648, 0.000586298, and 0.000599358 s; ranges
+0.000340799, 0.000212719, and 0.000203299 s) versus reference 0.000649492 ±
+0.000043259, 0.000654435 ± 0.000065011, and 0.000647173 ± 0.000038311 s
+(medians 0.000631357, 0.000633123, and 0.000632017 s; ranges 0.000162509,
+0.000229088, and 0.000155510 s). Block delta percent values were -1.21%, -6.64%,
+and -3.90% (signs `-`, `-`, `-`), across-block mean -3.92% ± 2.71% (sample SD
+divisor 2) with range 5.43 percentage points; per-block paired differences had
+mean -0.000007878, -0.000043468, and -0.000025212 s with negative/positive/zero
+counts 22/8/0, 23/7/0, and 20/10/0.
+
+Pooled candidate wall is 0.000624848 ± 0.000070506 s (median 0.000594658 s, min
+0.000548598 s, max 0.000893157 s, range 0.000344559 s) versus reference
+0.000650367 ± 0.000049744 s (median 0.000632722 s, min 0.000599008 s, max
+0.000829486 s, range 0.000230478 s); pooled delta is -3.92% (sign `-`); pooled
+paired difference mean is -0.000025519 ± 0.000075090 s (median -0.000033381 s,
+min -0.000249540 s, max 0.000222980 s, range 0.000472520 s) with 65 negative,
+25 positive, and 0 zero differences. Sensitivity excluding the candidate maximum
+0.000893157 s gives candidate mean 0.000621833 s (-4.39% versus pooled
+reference); excluding the reference minimum 0.000599008 s gives reference mean
+0.000650944 s (-4.01% versus pooled candidate); these are not replacement
+results.
+
+Predeclared closure rule applied without post-hoc changes: rule 1 requires valid
+measurement with pooled delta percent <= 0 and at least 2 of 3 block delta
+percent values <= 0; rule 2 requires valid measurement with pooled delta percent
+positive but at most +1.0%, mixed block signs, and candidate median at or below
+reference median. Rule 1 fired (pooled -3.92% and 3 of 3 block deltas <= 0) and
+rule 2 did not fire. F24 is closed through the recorded architect-decision path,
+not the historical every-recorded-full-11-workload-run clause. Repeat 6 remains
+valid at +0.816%; the historical four-run record with signs `-`, `-`, `-`, `+`
+and the canonical artifacts are unchanged; no per-run sign or general
+superiority claim is made. Falsifier: a later valid repeat under the recorded
+conditions with pooled candidate wall above reference by more than +1.0%, or all
+blocks positive with candidate median above reference, refutes the
+bounded-residual closure. F15, F16, and F17 limits are unchanged; this
+experiment measures external wall only and makes no syscall-count, RSS, or
+parent-instruction claim.
+
+Unchanged hashes after the run and gates: `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` 307,064 bytes sha256
+`01e0715304d4e7b78299b1818d8a0b1d5dbf30c3662b6e451afbaaad89569a25`; `STATE.md`
+307 bytes sha256
+`440af3e492dfc5c96c599eebe77d553164395857464ba073a819ba85cf2ef451`; canonical
+scoreboard 2,962,565 bytes sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`; accuracy
+856,927 bytes sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`;
+differential 964,457 bytes sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`; baseline
+173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`.
+
+Documentation: `docs/FINDINGS.md` closes F24 with the artifact bytes and hash,
+command, host and load conditions, per-block and pooled statistics, paired
+counts, variance, rationale, F15–F17 limits unchanged, and falsifier, and removes
+F24 from all live open-findings lists and paragraphs while keeping historical
+records unchanged. `docs/measurement.md` updates the live F24 pointer in the
+export workloads paragraph and the live Dev-side Python footprint table,
+totals, ratio, and import gate for the new script (bench 9 files 17,154 lines;
+dev-side Python 22 files 36,013 lines; ratio 2.15x), and appends the Phase 1
+increment 22 record. `docs/hyperfine-parity-plan.md` closes F24 in the live
+Current findings and pending ledger entries section and appends this matching
+record. `README.md` removes F24 from the live open-findings sentence and updates
+the live `export_orgmode` closure pointer.
+
+Gates: `make clean && make build` exited 0 in 6.20 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`; `make test` exited 0 in 76.36 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and all markers intact,
+including `passed: hyperfart-plot cli tests`, `passed: leak audit (11 hyperfart
+cases, 18 hyperfart-plot cases)`, `passed: install target checks`, `passed:
+runtime dependency gate (2 binaries, 25 product source files, dependencies:
+ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1, libgfortran.so.5, libm.so.6,
+linux-vdso.so.1)`, `passed: python standard-library import gate (22 files, 240
+imports: 232 stdlib, 8 local)`, and `ok: markdown links and anchors: 7 files,
+203 links, 179 anchors`; `python3 test/verify_documentation.py ./bin/hyperfart`
+exited 0 in 0.09 s with all 10 `ok:` summary lines (`203 links, 179 anchors`,
+`333 probes (236 match, 94 diverge, 3 unavailable, 0 nondeterministic)`);
+`python3 test/test_python_imports.py` exited 0 in 0.18 s with 22 files, 240
+imports: 232 stdlib, 8 local; `python3 test/test_runtime_dependencies.py
+./bin/hyperfart ./bin/hyperfart-plot` exited 0 in 0.02 s; `wc -l
+bench/orgmode-wall-linux-x86_64.py` printed 1098; `sha256sum
+bench/orgmode-wall-f24-linux-x86_64.json` printed
+`af9c396796b7e4eb1f9bec7f7e4facc5afc0f7f5897b64356b13a7d7cb37171b`;
+`sha256sum bin/hyperfart bin/hyperfart-plot STATE.md
+bench/scoreboard-linux-x86_64.json bench/accuracy-linux-x86_64.json
+bench/differential-linux-x86_64.json` recorded the unchanged hashes above;
+`stat -c '%n %s' bin/hyperfart bin/hyperfart-plot
+bench/orgmode-wall-f24-linux-x86_64.json` printed 398416, 307064, and 283829;
+`git diff --check` exited 0. The full local gate `make clean && make build &&
+make test` took 82.56 s combined (6.20 s build plus 76.36 s test).
+
+Expected CI time change is about 0-1 s from one additional Python file in the
+import scan and documentation and link checks, with no new CI job, build
+target, or matrix entry. The recorded full local gate is about 82 s and CI
+stays far below the 1,800 s timeout.
