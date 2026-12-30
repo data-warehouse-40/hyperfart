@@ -17,6 +17,9 @@ program test_plot
                             histogram_range_valid, &
                             comparison_data_t, &
                             comparison_bar_width, comparison_svg_y, &
+                            split_label_list, label_item_t, label_list_ok, &
+                            label_list_empty, label_list_empty_element, &
+                            label_list_duplicate, &
                             parametrized_data_t, &
                             parametrized_terminal_column, &
                             parametrized_svg_x, parametrized_svg_y
@@ -62,7 +65,9 @@ program test_plot
   call test_time_unit_helpers()
   call test_whisker_render()
   call test_labels_render()
+  call test_label_list_parser()
   call test_comparison_render()
+  call test_comparison_file_labels_render()
   call test_title_render()
   call test_histogram_log_count()
   call test_parametrized_json()
@@ -2184,6 +2189,68 @@ contains
          'terminal histogram special label raw')
   end subroutine test_labels_render
 
+  subroutine test_label_list_parser()
+    type(label_item_t), allocatable :: values(:), repeat_values(:)
+    character(len=:), allocatable :: duplicate, repeat_duplicate
+    integer :: status, duplicate_index, repeat_status, repeat_index
+
+    call split_label_list('A,B', values, status, duplicate_index, duplicate)
+    call check_int(status, label_list_ok, 'label list split status')
+    call check_int(size(values), 2, 'label list split count')
+    call check_text(values(1)%value, 'A', 'label list first value')
+    call check_text(values(2)%value, 'B', 'label list second value')
+    call check_text(duplicate, '', 'label list no duplicate value')
+
+    call split_label_list('A, B', values, status, duplicate_index, duplicate)
+    call check_int(status, label_list_ok, 'label list whitespace status')
+    call check_int(size(values), 2, 'label list whitespace count')
+    call check_text(values(1)%value, 'A', 'label list whitespace first value')
+    call check_text(values(2)%value, ' B', 'label list whitespace preserved')
+
+    call split_label_list('A, A', values, status, duplicate_index, duplicate)
+    call check_int(status, label_list_ok, 'label list distinct whitespace status')
+    call check_int(size(values), 2, 'label list distinct whitespace count')
+    call check_text(values(1)%value, 'A', 'label list distinct whitespace first')
+    call check_text(values(2)%value, ' A', 'label list distinct whitespace second')
+
+    call split_label_list('A,A', values, status, duplicate_index, duplicate)
+    call check_int(status, label_list_duplicate, 'label list duplicate status')
+    call check_int(duplicate_index, 2, 'label list duplicate index')
+    call check_text(duplicate, 'A', 'label list duplicate value')
+
+    call split_label_list('', values, status, duplicate_index, duplicate)
+    call check_int(status, label_list_empty, 'label list empty token status')
+
+    call split_label_list('A,,B', values, status, duplicate_index, duplicate)
+    call check_int(status, label_list_empty_element, &
+                   'label list empty middle element status')
+    call split_label_list('A,', values, status, duplicate_index, duplicate)
+    call check_int(status, label_list_empty_element, &
+                   'label list trailing comma status')
+    call split_label_list(',A', values, status, duplicate_index, duplicate)
+    call check_int(status, label_list_empty_element, &
+                   'label list leading comma status')
+
+    call split_label_list('A,B,C', values, status, duplicate_index, duplicate)
+    call check_int(status, label_list_ok, 'label list three status')
+    call check_int(size(values), 3, 'label list three count')
+    call split_label_list('A,B,C', repeat_values, repeat_status, &
+                          repeat_index, repeat_duplicate)
+    call check_int(repeat_status, status, 'label list deterministic status')
+    call check_int(repeat_index, duplicate_index, &
+                   'label list deterministic duplicate index')
+    call check_text(repeat_duplicate, duplicate, &
+                    'label list deterministic duplicate value')
+    call check_int(size(repeat_values), size(values), &
+                   'label list deterministic count')
+    call check_text(repeat_values(1)%value, values(1)%value, &
+                    'label list deterministic first')
+    call check_text(repeat_values(2)%value, values(2)%value, &
+                    'label list deterministic second')
+    call check_text(repeat_values(3)%value, values(3)%value, &
+                    'label list deterministic third')
+  end subroutine test_label_list_parser
+
   subroutine test_comparison_render()
     type(comparison_data_t) :: data
     character(len=:), allocatable :: text, svg, expected, replacement
@@ -2372,6 +2439,71 @@ contains
     i = 1
     call check_true(i == 1, 'comparison test completed')
   end subroutine test_comparison_render
+
+  subroutine test_comparison_file_labels_render()
+    type(comparison_data_t) :: data
+    character(len=:), allocatable :: text, svg, html, inline_svg
+    character(len=:), allocatable :: special_name, escaped_name, replacement
+    character(len=1), parameter :: nl = achar(10)
+    character(len=8) :: commands(2)
+    character(len=12) :: paths(2)
+    real(real64) :: means(2, 2)
+
+    replacement = char(239) // char(191) // char(189)
+    special_name = 'a & <b> "c" ' // "'" // 'd' // "'" // achar(1)
+    escaped_name = 'a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;' // replacement
+    commands = ['echo one', 'echo two']
+    paths = ['/tmp/c1.json', '/tmp/c2.json']
+    means = reshape([2.0_real64, 20.0_real64, 4.0_real64, 40.0_real64], &
+                    [2, 2])
+    call fill_comparison(data, 'time_wall_clock', commands, paths, means)
+    data%paths(1)%text = special_name
+    data%paths(2)%text = 'candidate'
+    text = render_terminal_comparison(data)
+    call check_true(index(text, '    ' // special_name // &
+         '  2.0000000000000000E+000 |##......................................') > 0, &
+         'terminal comparison raw supplied file label')
+    call check_true(index(text, &
+         '    candidate  4.0000000000000000E+000 |####....................................') > 0, &
+         'terminal comparison supplied candidate label')
+    call check_text(text, render_terminal_comparison(data), &
+                    'terminal comparison supplied labels deterministic')
+    svg = render_svg_comparison(data)
+    call check_true(index(svg, '1: ' // escaped_name) > 0, &
+                    'comparison svg escapes supplied file label')
+    call check_true(index(svg, '2: candidate') > 0, &
+                    'comparison svg supplied second file label')
+    call check_true(index(svg, achar(1)) == 0, &
+                    'comparison svg supplied labels no raw control byte')
+    call check_true(index(svg, '/tmp/c1.json') == 0, &
+                    'comparison svg supplied label replaces path')
+    call check_int(count_substring(svg, '<g>'), 2, &
+                   'comparison svg supplied labels panel count')
+    call check_int(count_substring(svg, '<line '), 2, &
+                   'comparison svg supplied labels axis count')
+    call check_int(count_substring(svg, 'fill="#4c72b0"'), 4, &
+                   'comparison svg supplied labels bar count')
+    call check_int(count_substring(svg, 'fill="#000000"'), 14, &
+                   'comparison svg supplied labels text count')
+    call check_true(index(svg, &
+         '<rect x="85" y="251" width="270" height="5" fill="#4c72b0"/>') > 0, &
+         'comparison svg supplied labels geometry unchanged')
+    call check_true(index(svg, 'Command 1: echo one') > 0, &
+                    'comparison svg supplied labels command unchanged')
+    call check_true(index(svg, 'files=2 metric=time_wall_clock') > 0, &
+                    'comparison svg supplied labels subtitle unchanged')
+    call check_text(render_svg_comparison(data), svg, &
+                    'comparison svg supplied labels deterministic')
+    html = render_html_document('hyperfart-plot comparison: time_wall_clock', &
+                                svg)
+    inline_svg = svg(index(svg, nl) + 1:)
+    call check_true(index(html, inline_svg) > 0, &
+                    'comparison html embeds supplied-label svg')
+    call check_true(index(html, '1: ' // escaped_name) > 0, &
+                    'comparison html embeds escaped supplied label')
+    call check_true(index(html, achar(1)) == 0, &
+                    'comparison html supplied labels no raw control byte')
+  end subroutine test_comparison_file_labels_render
 
   subroutine test_title_render()
     type(command_histogram_t) :: hist_items(1)

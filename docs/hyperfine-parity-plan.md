@@ -11654,3 +11654,195 @@ mismatch, any HTML inline SVG mismatch, any accepted invalid `--labels` form,
 any rejected valid whitespace-preserving labels, changed `bin/hyperfart` or
 `bench/*.json` hash, or help, usage, compatibility, current-hash, or artifact
 drift would refute the claims; none was observed.
+
+
+## Phase 2 increment 13 record: hyperfart-plot --benchmark-names comparison file labels
+
+This increment ran on branch `phase-2-increment-13-plot-benchmark-names` from
+`main` at `551d6eda7043178619356358ba61378b35c551d5` and changed
+`src/plot_stats.f90`, `src/hyperfart_plot.f90`, `test/test_plot.f90`,
+`test/test_hyperfart_plot.py`, `README.md`, `docs/usage.md`,
+`docs/compatibility.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No other `src/**`, other `test/**`,
+`Makefile`, `.github/**`, `doc/**`, `bench/**`, `STATE.md`, or
+`docs/FINDINGS.md` change occurred. The merged local branch
+`phase-2-increment-12-plot-labels` was deleted after verifying that its tree
+`b2b2035a485814a29feef4381bfcbf46ec2b4443` matched the squash merge
+`5318c43872ecf27cedc5be47415f2787be93d5a6` tree and that
+`git ls-remote --heads origin phase-2-increment-12-plot-labels` returned
+`6b1c05b115c94dee9b1ef9a86257cee8a43c8f4a`; no remote branch or
+remote-tracking ref was changed and no merge to `main` occurred. Pinned
+`/tmp/hf-ref-impl/scripts/plot_benchmark_comparison.py` at
+`c5161524980522320c7d3425e714cc0965a869a5` registers `--benchmark-names` with
+`nargs="+"` and help `Names of the benchmark groups` at lines 32-34, asserts
+`len(args.files) == len(args.benchmark_names)` with message
+`Number of benchmark names must match the number of input files.` at lines
+45-48 (an `AssertionError`, not argparse exit 2), builds command display names
+`[b.get("name", b["command"]) for b in results]` and asserts equal command
+lists across files at lines 50-57, selects `args.benchmark_names[i]` or
+`filename.stem` for file labels at lines 59-62, and uses command display names
+for bar legends and file labels for x ticks at lines 71-82. Reference
+`--benchmark-names` tokens are space-separated argparse values: each token is
+one file label, internal whitespace is preserved, an empty token is accepted
+by argparse, a duplicate option occurrence keeps the last list, and
+`--benchmark-names baseline,candidate` for two files supplies one label and
+fails the count assertion. The script has no terminal output and no zero or
+negative numeric limit. Reference default file labels use `filename.stem`;
+hyperfart keeps input paths verbatim without `--benchmark-names`.
+
+Implementation: `src/plot_stats.f90` adds the pure helper `split_label_list`
+with `label_item_t`, status constants `label_list_ok`, `label_list_empty`,
+`label_list_empty_element`, and `label_list_duplicate`, and duplicate index and
+value outputs. It splits on commas with no trimming, preserves surrounding
+whitespace, and returns empty-token, empty-element, duplicate-label, or success
+status without I/O. `src/hyperfart_plot.f90` refactors `--labels` to call this
+helper while preserving its exact diagnostics, statuses, and output bytes, and
+adds `--benchmark-names TEXT` and `--benchmark-names=TEXT` with option-specific
+exit 2 diagnostics: `option '--benchmark-names' requires a value`,
+`requires a non-empty value`, `requires non-empty comma-separated labels`,
+`specified more than once`, `contains duplicate label '<value>'`, and
+`requires '--comparison'`; count validation exits 2 with `error: option
+'--benchmark-names' count does not match input file count` against input file
+count before input reads or chart writes, including zero input files.
+`build_comparison` sets `data%paths(f)%text` to the supplied label when set and
+keeps `analyses(f)%path` otherwise; comparison command labels, display-name
+matching, per-file `File:` paths, title, metric, subtitle, bar labels,
+geometry, colors, and XML structure stay unchanged. Terminal comparison rows
+print the supplied label raw; SVG/HTML comparison file lines print `f: <label>`
+through the existing XML escaper and control-byte filter. Help and usage add
+`[--benchmark-names TEXT]` and `  --benchmark-names TEXT  comma-separated
+comparison file labels (one per file)`.
+
+Baseline and pre-change evidence: before edits `bin/hyperfart` was 398,416 bytes
+sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`bin/hyperfart-plot` was 245,528 bytes sha256
+`fe100fc8eecd63fe8b3d8f294c1ae9b0ed7693bc7cb947c8ed17026368901e1a`, and the
+shipped set was 643,944 bytes, 46.31% of the 1,390,536-byte reference binary;
+canonical artifacts were scoreboard `264ac8d...`, accuracy `b696c5b...`,
+differential `a257e75...`, and current-tree baseline `80be620...`; `STATE.md`
+was 710 bytes sha256
+`3b104f9252fecdad3233ccad6695a18067b03b40eda400a11f28c547c394ff82` and
+`docs/FINDINGS.md` was 82,002 bytes sha256
+`f941f1fc934cdb1b8ae060c6ef279c2c05e2303615604df17e5b8e3f166d9ca4`. The saved
+pre-change binary `/tmp/hf-plot-inc13/hyperfart-plot-pre` exited 2 with empty
+stdout on `--comparison --benchmark-names baseline,candidate c1.json c2.json`,
+reporting `error: unknown option '--benchmark-names'` with the old usage line.
+Compiling updated `test/test_plot.f90` against the pre-change `plot_stats_mod`
+built from `main` exited 1 with `Error: Symbol 'split_label_list' referenced
+at (1) not found in module 'plot_stats_mod'` and missing `label_item_t` and
+`label_list_*` symbols starting at line 2197. Running updated
+`test/test_hyperfart_plot.py` against the pre-change binary exited 1 at the
+updated `--help` synopsis assertion at line 2252.
+
+Default-byte invariance and benchmark-names behavior: direct `cmp` against the
+saved pre-change binary on the two-file unnamed comparison fixture
+`c1.json`/`c2.json` produced identical bytes for terminal `--comparison`
+(1,950 bytes, sha256
+`35131bc57b9db3d5a8c8741d9ae29dccb77d4cc0dfaf8468135d425eccad176a`), SVG
+comparison (1,784 bytes, sha256
+`7365a04d9e89692d0667a1719eba163b7acf99a1bb76e090c3b9f63ac9229a72`), and HTML
+comparison (1,897 bytes, sha256
+`db5fbda30f39cd09607844d73086b72411e08645959ea748af28533216fabd26`); existing
+pinned default hashes for all five chart types in `test/test_hyperfart_plot.py`
+were unchanged and passed, and no `--labels` behavior or error message changed.
+With `--comparison --benchmark-names baseline,candidate named.json
+named-other.json`, terminal rows printed `baseline` and `candidate`, per-file
+sections kept `File: named.json` and `File: named-other.json`, summary and
+comparison command headings stayed `alpha task` and `beta task`, comparison
+matching and mismatch diagnostics still used display names, and `--benchmark-names=baseline,candidate`
+produced identical bytes. A three-file unnamed comparison with `A,B,C` accepted
+three labels, a single-file comparison with `only` succeeded, and whitespace
+was preserved (`baseline, candidate` produced `baseline` and ` candidate`).
+SVG and HTML comparison panels printed `1: baseline` and `2: candidate` with no
+input paths in those lines, HTML inline SVG matched `--svg` after XML
+declaration removal, and repeats were byte-identical. A special label
+`a & <b> "c" 'd'` plus control byte `0x01` printed raw in terminal rows and
+escaped as `a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;` with U+FFFD
+replacement in SVG and HTML without a raw control byte. `--benchmark-names`
+combined with `--title` (title text unchanged), with `--html`, and with
+`--histogram --progression --comparison --labels A,B --benchmark-names solo`,
+where histogram headers changed to labels `A`/`B` and the comparison row to
+`solo` while every other byte matched the unlabeled output after replacing only
+those labels. Validation exited 2 with empty stdout, lowercase `error:`, usage
+line, and no chart file for missing, empty, `--benchmark-names=`,
+empty-element, duplicate-option, duplicate-label, count-mismatch (small, large,
+zero files, SVG, and HTML), and `--benchmark-names` without `--comparison`
+alone or with `--histogram`, `--progression`, `--whisker`, `--parametrized`,
+`--labels`, `--log-count`, `--log-x`, `--log-y`, `--log-time`, `--svg`,
+`--html`, or `--histogram --svg`.
+
+Tests and gates: `make clean && make build && make test` exited 0 in 73.51 s
+with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all markers
+intact, including `passed: leak audit (11 cases)`, `ok: pty progress rendering,
+phases, widths, and visibility`, `passed: install target checks`, `passed:
+hyperfart-plot cli tests`, `passed: runtime dependency gate (2 binaries, 25
+product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
+libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, `passed: python
+standard-library import gate (20 files, 213 imports: 206 stdlib, 7 local)`, and
+`ok: differential report consistency: 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic)`. `./bin/test_plot` exited 0 in 0.00 s with
+1,479 `ok:` lines and `passed: plot json, statistics, welch, and render tests`;
+`python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in 0.53 s
+with 81 `ok:` lines and `passed: hyperfart-plot cli tests`. `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.05 s with 7 files,
+164 links, 140 anchors; 27 help options, 30 documented options, 3 documented
+exceptions; 27 long options, 17 short options, 8 man sections, 3 completions;
+and 318 probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic).
+`python3 test/test_probe_definitions.py` exited 0 in 0.04 s; `python3
+test/test_python_imports.py` exited 0 in 0.16 s with 20 files, 213 imports: 206
+stdlib, 7 local; `python3 test/test_python_imports.py bench` exited 0 in 0.07 s
+with 8 files, 124 imports: 117 stdlib, 7 local; `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot` exited
+0 in 0.02 s; `sh test/test_install.sh ./bin/hyperfart` exited 0 in 0.04 s; and
+`git diff --check` exited 0 in 0.01 s.
+
+After-state size, hashes, and compatibility: `bin/hyperfart` remains 398,416
+bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` is 249,688 bytes sha256
+`d56853ecaf7afbe7b0eab35a200f7802ded6f052576b7b39614d310ce4e679d8`, 32,832
+bytes above the 216,856-byte Phase 2 increment 3 baseline and 16,448 bytes above
+the 233,240-byte Phase 2 increment 11 baseline. The whole shipped set is
+648,104 bytes, 46.61% of the 1,390,536-byte reference (648,104 / 1,390,536 =
+46.6082143864...%). `docs/compatibility.md` adds `--benchmark-names` current
+behavior and match/extension entries to the `plot_benchmark_comparison.py` row,
+removes `--benchmark-names` from its divergence list while keeping
+`filename.stem` labels, `-o`/`--output`, and `plt.show()`, records 23
+match/extension items and 12 deliberate documented divergences in `Matrix
+decisions`, removes `--benchmark-names` from the divergence list, notes phase 2
+increment 13 covers `--benchmark-names`, updates the shared result `name`
+paragraph and current plot hash, and keeps the 9 accepted non-goals and
+`plot_utils.py` row unchanged. `docs/usage.md`, `README.md`, and the
+current-tree record document the option, comma splitting with preserved
+whitespace, validation, terminal and SVG/HTML file-label replacement, XML
+escaping, option combinations, examples, unchanged default bytes and result
+`name` fallback, and current plot hash; `doc/hyperfart.1` and
+`doc/completions/*` stay unchanged.
+
+Artifact no-refresh determination: all 24 `bench/*.json` hashes are unchanged,
+including scoreboard `264ac8d...`, accuracy `b696c5b...`, differential
+`a257e75...`, current-tree baseline `80be620...`, and the four repeat
+artifacts; `STATE.md` 710 bytes sha256 `3b104f92...` and `docs/FINDINGS.md`
+82,002 bytes sha256 `f941f1fc...` are unchanged, with F3 deferred, F4 and F10
+open, and F21 closed. The literal grep command `grep -R -n -E
+"hyperfart-plot|fe100fc8|d56853ec|245528|245,528|249688|249,688"
+bench/*.json` returned no matches (exit 1), so no measurement artifact refresh
+was required or performed. This increment changes plot source, tests, and docs
+only with no workflow, Makefile, gate, job, or dependency change; expected CI
+duration change is about 0-5 s from added Fortran and Python tests, within the
+observed 106-148 s host variance for the single `test (ubuntu-latest)` job,
+which remains far below the 1,800 s timeout and the 1,440 s 80% threshold; the
+observed PR CI job duration is recorded in the PR report. Falsifiers: any
+default terminal, SVG, or HTML byte change when `--benchmark-names` is absent,
+any change to `--labels` output or diagnostics, any change to result `name`
+display fallback or comparison matching, any change to per-file `File:` paths,
+command or legend labels, title, metric, subtitle, bar labels, geometry, or XML
+structure under `--benchmark-names`, any terminal or SVG/HTML file label
+inconsistent with raw terminal or XML-escaped and control-filtered output, any
+HTML inline SVG difference from `--svg`, any accepted missing, empty,
+empty-element, duplicate-option, duplicate-label, count-mismatch, or
+non-comparison `--benchmark-names` invocation, any rejected valid
+whitespace-preserving label list, any change to `bin/hyperfart` or any
+`bench/*.json` hash, or any help, usage, compatibility, current-hash, or
+artifact drift would refute the behavior and documentation claims; no such
+mismatch was observed.

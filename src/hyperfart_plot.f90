@@ -15,7 +15,10 @@ program hyperfart_plot
                             histogram_lower_bound_valid, &
                             histogram_upper_bound_valid, &
                             histogram_range_valid, &
-                            comparison_data_t, parametrized_data_t
+                            comparison_data_t, parametrized_data_t, &
+                            split_label_list, label_item_t, label_list_ok, &
+                            label_list_empty, label_list_empty_element, &
+                            label_list_duplicate
   use plot_render_mod, only: histogram_t, command_histogram_t, &
                              compute_histogram, render_terminal_histogram, &
                              render_svg_histogram, progression_t, &
@@ -59,7 +62,7 @@ program hyperfart_plot
   logical :: arg_ok, metric_set, ok, d_valid
   logical :: histogram_requested, bins_set, min_value_set, max_value_set
   logical :: log_count_requested
-  logical :: labels_set
+  logical :: labels_set, benchmark_names_set
   logical :: log_x_requested
   logical :: log_y_requested
   logical :: svg_set, html_set, title_set
@@ -74,7 +77,8 @@ program hyperfart_plot
   character(len=:), allocatable :: svg_path, html_path, chart_option, title
   character(len=:), allocatable :: chart_path
   type(path_arg_t), allocatable :: files(:)
-  type(path_arg_t), allocatable :: labels(:)
+  type(path_arg_t), allocatable :: labels(:), benchmark_names(:)
+  character(len=:), allocatable :: duplicate_value
   type(file_analysis_t), allocatable :: analyses(:)
   type(comparison_data_t) :: comparison
   type(parametrized_data_t) :: parametrized
@@ -88,6 +92,7 @@ program hyperfart_plot
   histogram_requested = .false.
   log_count_requested = .false.
   labels_set = .false.
+  benchmark_names_set = .false.
   log_x_requested = .false.
   log_y_requested = .false.
   bins_set = .false.
@@ -249,6 +254,29 @@ program hyperfart_plot
            call parse_labels_value('')
         end if
         labels_set = .true.
+     else if (arg == '--benchmark-names') then
+        if (benchmark_names_set) then
+           call fail_cli( &
+                "option '--benchmark-names' specified more than once")
+        end if
+        if (i == argc) call fail_cli("option '--benchmark-names' requires a value")
+        i = i + 1
+        call get_argument(i, arg, arg_ok)
+        if (.not. arg_ok) call fail_cli('could not read command-line argument')
+        call parse_benchmark_names_value(arg)
+        benchmark_names_set = .true.
+     else if (len(arg) >= 18 .and. &
+              arg(1:18) == '--benchmark-names=') then
+        if (benchmark_names_set) then
+           call fail_cli( &
+                "option '--benchmark-names' specified more than once")
+        end if
+        if (len(arg) > 18) then
+           call parse_benchmark_names_value(arg(19:))
+        else
+           call parse_benchmark_names_value('')
+        end if
+        benchmark_names_set = .true.
      else if (arg == '--moving-average-width' .or. arg == '-w') then
         if (moving_average_width_set) then
            call fail_cli( &
@@ -474,6 +502,9 @@ program hyperfart_plot
   else
      chart_option = ''
   end if
+  if (benchmark_names_set .and. .not. comparison_requested) then
+     call fail_cli("option '--benchmark-names' requires '--comparison'")
+  end if
   if (title_set .and. parametrized_requested) then
      call fail_cli("option '--title' cannot be combined with '--parametrized'")
   end if
@@ -568,6 +599,12 @@ program hyperfart_plot
      if (nfiles /= 1) then
         call fail_cli( &
              "option '--labels' requires exactly one input file")
+     end if
+  end if
+  if (benchmark_names_set) then
+     if (size(benchmark_names) /= nfiles) then
+        call fail_cli( &
+             "option '--benchmark-names' count does not match input file count")
      end if
   end if
   if (nfiles == 0) then
@@ -750,37 +787,52 @@ contains
 
   subroutine parse_labels_value(token)
     character(len=*), intent(in) :: token
-    integer :: start, pos, count, k, j
+    type(label_item_t), allocatable :: split_values(:)
+    integer :: status, duplicate_index, k
 
-    if (len(token) == 0) then
-       call fail_cli("option '--labels' requires a non-empty value")
-    end if
-    count = 1
-    do pos = 1, len(token)
-       if (token(pos:pos) == ',') count = count + 1
-    end do
-    allocate(labels(count))
-    start = 1
-    k = 0
-    do pos = 1, len(token) + 1
-       if (pos == len(token) + 1 .or. token(pos:pos) == ',') then
-          k = k + 1
-          if (pos == start) then
-             call fail_cli( &
-                  "option '--labels' requires non-empty comma-separated labels")
-          end if
-          labels(k)%value = token(start:pos - 1)
-          do j = 1, k - 1
-             if (labels(j)%value == labels(k)%value) then
-                call fail_cli( &
-                     "option '--labels' contains duplicate label '" // &
-                     labels(k)%value // "'")
-             end if
-          end do
-          start = pos + 1
-       end if
+    call split_label_list(token, split_values, status, duplicate_index, &
+                          duplicate_value)
+    call report_label_list_error(status, '--labels', duplicate_value)
+    allocate(labels(size(split_values)))
+    do k = 1, size(split_values)
+       labels(k)%value = split_values(k)%value
     end do
   end subroutine parse_labels_value
+
+  subroutine parse_benchmark_names_value(token)
+    character(len=*), intent(in) :: token
+    type(label_item_t), allocatable :: split_values(:)
+    integer :: status, duplicate_index, k
+
+    call split_label_list(token, split_values, status, duplicate_index, &
+                          duplicate_value)
+    call report_label_list_error(status, '--benchmark-names', duplicate_value)
+    allocate(benchmark_names(size(split_values)))
+    do k = 1, size(split_values)
+       benchmark_names(k)%value = split_values(k)%value
+    end do
+  end subroutine parse_benchmark_names_value
+
+  subroutine report_label_list_error(status, option_name, duplicate_value_arg)
+    integer, intent(in) :: status
+    character(len=*), intent(in) :: option_name, duplicate_value_arg
+
+    select case (status)
+    case (label_list_ok)
+       return
+    case (label_list_empty)
+       call fail_cli("option '" // option_name // &
+            "' requires a non-empty value")
+    case (label_list_empty_element)
+       call fail_cli("option '" // option_name // &
+            "' requires non-empty comma-separated labels")
+    case (label_list_duplicate)
+       call fail_cli("option '" // option_name // &
+            "' contains duplicate label '" // duplicate_value_arg // "'")
+    case default
+       call fail_cli("option '" // option_name // "' requires a value")
+    end select
+  end subroutine report_label_list_error
 
   subroutine parse_time_unit_value(token, milliseconds)
     character(len=*), intent(in) :: token
@@ -1048,7 +1100,11 @@ contains
        data%commands(c)%text = result_display_name(analyses(1)%doc%results(c))
     end do
     do f = 1, data%file_count
-       data%paths(f)%text = analyses(f)%path
+       if (benchmark_names_set) then
+          data%paths(f)%text = benchmark_names(f)%value
+       else
+          data%paths(f)%text = analyses(f)%path
+       end if
        do c = 1, data%command_count
           data%means(c, f) = analyses(f)%commands(c)%stats%mean
        end do
@@ -1568,7 +1624,8 @@ contains
          '[--moving-average-width N] ' // &
          '[--no-moving-average] ' // &
          '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
-         '[--log-x] [--log-y|--log-time] [--labels TEXT] [--percentiles] ' // &
+         '[--log-x] [--log-y|--log-time] [--labels TEXT] ' // &
+         '[--benchmark-names TEXT] [--percentiles] ' // &
          '[--title TEXT] ' // &
          '[--svg FILE] [--html FILE] [--help] [--version] FILE...'
     write(output_unit, '(A)') ''
@@ -1627,6 +1684,8 @@ contains
     write(output_unit, '(A)') &
          '  --labels TEXT  comma-separated histogram and whisker labels (one per result)'
     write(output_unit, '(A)') &
+         '  --benchmark-names TEXT  comma-separated comparison file labels (one per file)'
+    write(output_unit, '(A)') &
          '  --percentiles  print deterministic ASCII percentiles per command'
     write(output_unit, '(A)') &
          '  --svg FILE     write a self-contained SVG chart to FILE'
@@ -1653,7 +1712,8 @@ contains
          '[--moving-average-width N] ' // &
          '[--no-moving-average] ' // &
          '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
-         '[--log-x] [--log-y|--log-time] [--labels TEXT] [--percentiles] ' // &
+         '[--log-x] [--log-y|--log-time] [--labels TEXT] ' // &
+         '[--benchmark-names TEXT] [--percentiles] ' // &
          '[--title TEXT] ' // &
          '[--svg FILE] [--html FILE] [--help] [--version] FILE...'
     flush(error_unit)
