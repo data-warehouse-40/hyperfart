@@ -18,7 +18,9 @@ that prefix is red (`\x1b[31mError:\x1b[0m`); the reference's pre-style
 `EmptyRunsRange` and `UnknownOutputPolicy` errors keep the plain `Error:`
 prefix, and exit-2 parse errors keep the plain lowercase `error:` block.
 Diagnostics use `hyperfart` as the program name. `--style` parses and selects
-the console output style as described under Options.
+the console output style as described under Options. The machine-readable
+schemas, exit-code shapes, and verified agent-facing examples are collected in
+[output for agents](output.md#for-agents).
 
 ## Options
 

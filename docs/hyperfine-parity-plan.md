@@ -16347,3 +16347,66 @@ differential `6aa3c7e4...`; `git diff --check` exited 0. The full local gate was
 85.54 s. Expected CI duration change is about 0-1 s for documentation and link
 checks, with no new CI job, build target, or matrix entry; CI remains far below
 the 1,800 s timeout.
+
+## Phase 3 increment 4 record: agent-facing CLI contract audit and documentation
+
+This increment ran on branch `phase-3-increment-4-agent-cli-contract` from
+`main` at `3538951757afaad0af2bc750ec30c0bf49a14d7a`. Changed files:
+`docs/output.md`, `docs/usage.md`, `README.md`, `docs/measurement.md` (the
+matching appended record only), and `docs/hyperfine-parity-plan.md` (this
+appended record only). No `src/**`, `test/**`, `bin/**`, `Makefile`,
+`.github/**`, `doc/**`, `bench/**`, `STATE.md`, `docs/FINDINGS.md`,
+`docs/compatibility.md`, historical record, archive marker, or canonical
+artifact changed.
+
+The canonical agent-facing CLI contract is the new `## For agents` section in
+`docs/output.md`, linked from `docs/usage.md` and the README reading order. It
+documents non-interactive invocation and defaults; `--style none` stdout and
+stderr behavior; default `null` child output; non-TTY `auto` to `basic`; TTY
+progress conditions; `--runs`, `--warmup`, and automatic selection (minimum 10,
+unbounded maximum, 3.0 s minimum benchmarking time); lifecycle ordering and
+`HYPERFINE_ITERATION` values; schema-2 `--export-json` key order, fields,
+optional counters, `exit_code` with `128 + signal`, summary rules, LF
+two-space formatting, stdout export framing, and exporter rewrites;
+`hyperfart-plot --summary-json` v1 key order, comparison and parametrized
+blocks, null handling, 17-significant-digit scientific notation, escaping,
+repeat determinism, write order, and open/write/close diagnostics; and exit
+status 0/1/2 shapes, colored `Error:` rules, plain-text diagnostics, and
+benchmark failure versus tool failure.
+
+Evidence: field and key order was checked in `src/export.f90`,
+`src/plot_render.f90`, `src/hyperfart_plot.f90`, `test/test_export.f90`,
+`test/test_export_roundtrip.py`, and `test/test_hyperfart_plot.py`; defaults,
+lifecycle, exit codes, and warning shapes were checked in `src/main.f90`,
+`src/cli.f90`, `src/progress.f90`, `docs/usage.md`, `docs/output.md`,
+`test/cli_tests.sh`, `test/test_iteration.py`, and
+`test/test_signals_exit_codes.py`. Observed `./bin/hyperfart --style none
+--runs 0 true` exited 2 with lowercase `error:` and `For more information, try
+'--help'.` without a `Usage:` line, while repeated `--runs` exited 2 with
+`error:` and `Usage: hyperfart [OPTIONS] <command>...`; `hyperfart-plot` prints
+`Usage:` for every exit-2 error. The section records this exact distinction.
+Real `--export-json` runs vary in measured values, counter availability, and
+`metadata.start_time`; the section states the determinism boundary rather than
+claiming byte-identical real-run output. All required examples were run against
+the built binaries, including the F27 `/dev/full` paths: `--svg`, `--html`, and
+`--summary-json` each exited 1 with empty stdout and exact `Error: could not
+write SVG/HTML/summary JSON file '/dev/full'`; the combined SVG plus summary
+case exited 1 with no summary file.
+
+Compatibility and status preservation: 333 differential probes (236 match, 94
+diverge, 3 unavailable, 0 nondeterministic), 94 diverging probes, and 5
+exception classes; F10 and F25 open, F3 deferred, F23, F24, F26, F27, and F28
+closed; `2 docs, 13 bench records`; all unchanged. Gates before appending this
+record: `make clean && make build` exited 0 in 6.36 s with unchanged binary
+hashes `395e9f09...` 398,416 bytes and `436257fb...` 298,872 bytes; `make test`
+exited 0 in 77.99 s with all markers intact and zero warning/error/FAIL lines;
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.08 s with
+all 10 `ok:` lines (`7 files, 220 links, 188 anchors`, 27/30/3 options, plot
+30 long and 1 short option, 333 probes, 94 diverging probes, 2 docs and 13
+bench records); `test_python_imports.py` exited 0 in 0.19 s (`23 files, 257
+imports: 248 stdlib, 9 local`); `test_runtime_dependencies.py` exited 0 in
+0.02 s with the unchanged six-library list; `STATE.md`, canonical accuracy,
+scoreboard, and differential hashes are unchanged; `git diff --check` exited
+0. Expected CI duration change is about 0-1 s for documentation and link
+checks; the recorded full local gate was 84.35 s and CI remains far below the
+1,800 s timeout.
