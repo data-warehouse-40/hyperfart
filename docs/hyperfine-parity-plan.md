@@ -16553,3 +16553,84 @@ dependency, any missing existing or new test marker, any broken documentation
 link or anchor, any resource size or content mismatch, or any protocol error
 code or shape difference from the cited local reference refutes these claims;
 none was observed.
+
+## Phase 4 increment 1 review fix record: process unterminated final MCP records at EOF
+
+This bounded follow-up ran on branch `phase-4-increment-1-mcp-protocol-core`
+from prior PR head `5582886de2e87a0bd1480b22a7f0d974c3d51eb3` (base `main`
+`3e719cd4cd26db7e09203e5dd5b4b457c0127efd`). Changed files:
+`src/hyperfart_mcp.f90`, `test/test_hyperfart_mcp.py`, `docs/mcp.md`,
+`docs/measurement.md` (live counts and this record), and
+`docs/hyperfine-parity-plan.md` (this record). `Makefile`, `README.md`,
+`test/test_install.sh`, `test/test_runtime_dependencies.py`, existing `src/**`,
+`bin/**`, `bench/**`, `STATE.md`, `docs/FINDINGS.md`, and other docs were not
+changed.
+
+The review finding was that the prior commit dropped a final record without a
+trailing newline at EOF but `docs/mcp.md` claimed it was dropped inconsistently
+at the 4,096-byte read boundary. This fix applies Option B: `run_server`
+processes every unterminated final record consistently at short lengths below
+4,096 bytes, exact 4,096-byte length, and lengths above 4,096 bytes, writes the
+response, and exits 0 with empty stderr. A final unterminated record containing
+incomplete JSON returns the `-32700` parse error response and exits 0 with
+empty stderr. `docs/mcp.md` now states that the final unterminated record is
+processed at those lengths and that incomplete JSON at EOF returns `-32700`.
+The prior Phase 4 increment 1 record remains historical; this record supersedes
+its `bin/hyperfart-mcp` hash and its EOF drop behavior statement.
+
+`test/test_hyperfart_mcp.py` adds cases for final records without trailing LF at
+short, exact 4,096-byte, and 5,000-byte lengths plus incomplete JSON at EOF,
+while keeping all existing markers and assertions. The new markers are `ok:
+EOF processes unterminated final records at short, 4096-byte, and 5000-byte
+lengths` and `ok: incomplete JSON at EOF returns -32700 parse error and exits
+0`, followed by `passed: hyperfart-mcp protocol tests`. The test file is 794
+lines (up from 736). Fortran source count remains 23 `src/*.f90` files and
+18,308 lines because the `run_server` edit kept the file line count unchanged.
+Live footprint totals in this document are updated to Test Python 14 files and
+19,654 lines (gates, harness, and helper 6 files 4,726 lines; test suites 8
+files 14,928 lines), total dev-side Python 24 files and 38,624 lines, Fortran
+23 files and 18,308 lines, ratio 38,624 / 18,308 = 2.11x, 27 product source
+files, runtime dependency gate 3 binaries and 27 source files with the
+unchanged six libraries, and import gate 24 files and 263 imports (254
+stdlib, 9 local).
+
+Gates on this tree before appending this record (the appended records contain
+no Markdown links): `make clean && make build` ran twice, both exited 0 with
+zero lines matching `Warning:|Error:|warning:|error:|:[0-9]+:[0-9]+:` and both
+reproduced `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`bin/hyperfart-plot` 298,872 bytes sha256
+`436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`, and
+`bin/hyperfart-mcp` 92,888 bytes sha256
+`b2bfc79fd8249a2c591e8139e1bf1c34159f849b06ed916ec635b0423d59e3ee`; the
+second timed clean build took 6.492 s. `make test` exited 0 in 76.438 s with
+zero lines matching `warning:|error:|:[0-9]+:[0-9]+:|FAIL:` and all existing
+markers intact plus the two new EOF markers. `python3
+test/test_hyperfart_mcp.py ./bin/hyperfart-mcp` exited 0 in 0.026 s with eight
+`ok:` markers and the final `passed: hyperfart-mcp protocol tests`. `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
+./bin/hyperfart-mcp` exited 0 in 0.025 s with `passed: runtime dependency gate
+(3 binaries, 27 product source files, dependencies: ld-linux-x86-64.so.2,
+libc.so.6, libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`.
+`python3 test/test_python_imports.py` exited 0 in 0.183 s with `24 files, 263
+imports: 254 stdlib, 9 local`. `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 in 0.085 s with all 10 `ok:` lines (`8 files, 221
+links, 188 anchors`; `27 help options, 30 documented options, 3 documented
+exceptions`; `27 long options, 17 short options, 8 man sections, 3
+completions`; plot `30 long options, 1 short option`; `2 binaries, 2 man
+pages`; `2 binaries, 4 completions`; `333 probes (236 match, 94 diverge, 3
+unavailable, 0 nondeterministic)`; `94 diverging probes, 5 exception classes`;
+and `2 docs, 13 bench records`). `sha256sum` matched unchanged `STATE.md`
+`5d87048b50e446ce1051419bc15ecaaa577723e678725f02fde15c8476ded641`, accuracy
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`, scoreboard
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`, and
+differential `6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`;
+`git diff --check` exited 0. Expected CI duration change is negligible with no
+new CI job, build target, or matrix entry; the recorded full local gate is
+76.438 s and CI remains far below the 1,800 s timeout. Falsifier: any different
+`bin/hyperfart-mcp` size or hash across clean builds, any changed
+`bin/hyperfart`, `bin/hyperfart-plot`, `STATE.md`, or canonical artifact, any
+failure or dropped response for an unterminated final record at the short,
+4,096-byte, or 5,000-byte lengths, any wrong EOF error shape, any missing
+marker, or any broken documentation check refutes these claims; none was
+observed.

@@ -83,37 +83,37 @@ contains
     character(len=4096) :: chunk
     character(len=:), allocatable :: line
     integer :: ios, n
-    logical :: got_line
 
     do
        line = ''
-       got_line = .false.
        do
           chunk = ''
           n = 0
           read(input_unit, '(A)', advance='no', size=n, iostat=ios) chunk
+          if (n > 0) line = line // chunk(1:n)
           if (ios == iostat_eor) then
-             if (n > 0) line = line // chunk(1:n)
-             got_line = .true.
              exit
           else if (ios == iostat_end) then
-             if (n > 0) line = line // chunk(1:n)
-             return
+             ! Process any final unterminated record at EOF.
+             if (len(line) == 0) return
+             exit
           else if (ios /= 0) then
              write(error_unit, '(A)') 'error: failed to read stdin'
              return
-          else
-             if (n > 0) line = line // chunk(1:n)
           end if
        end do
-       if (.not. got_line) cycle
        if (len(line) > 0) then
           if (line(len(line):len(line)) == achar(13)) then
              line = line(1:len(line) - 1)
           end if
        end if
-       if (is_blank(line)) cycle
+       if (is_blank(line)) then
+          ! A blank final record at EOF ends the server cleanly.
+          if (ios == iostat_end) return
+          cycle
+       end if
        call handle_line(line)
+       if (ios == iostat_end) return
     end do
   end subroutine run_server
 

@@ -56,7 +56,11 @@ The transport is newline-delimited JSON-RPC 2.0 on stdin and stdout
 terminated, a trailing CR is stripped, and blank lines are ignored. Each line
 carries one JSON object. Batch arrays are rejected with `-32600`. Stdout carries
 protocol messages only; stderr carries diagnostics only. An incomplete final
-line without a newline at EOF is dropped, and the server exits 0.
+record without a trailing newline at EOF is processed like a newline-terminated
+record, including when its length is below, equal to, or above the 4,096-byte
+read chunk. The server writes any response and exits 0 at EOF. If the final
+unterminated record is incomplete JSON, the server writes the `-32700` parse
+error response and exits 0.
 
 A request has the shape
 `{"jsonrpc":"2.0","id":<string|number>,"method":<string>,"params":<object>?}`.

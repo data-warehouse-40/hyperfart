@@ -710,6 +710,63 @@ def check_framing_and_errors(server):
     print("ok: framing, blank lines, CR stripping, parse/invalid/unknown errors")
 
 
+def eof_request_of_length(request_id, length):
+    line = request_line("server/discover", meta=META, request_id=request_id)
+    assert len(line) <= length, (len(line), length)
+    return line + " " * (length - len(line))
+
+
+def check_eof_final_records(binary):
+    short_line = request_line("server/discover", meta=META, request_id="eof-short")
+    assert len(short_line) < 4096, len(short_line)
+    cases = (
+        ("short", short_line, "eof-short"),
+        ("4096", eof_request_of_length("eof-4096", 4096), "eof-4096"),
+        ("long", eof_request_of_length("eof-long", 5000), "eof-long"),
+    )
+    for label, payload, request_id in cases:
+        assert "\n" not in payload, label
+        result = subprocess.run(
+            [str(binary)],
+            input=payload,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env={"PATH": "/nonexistent"},
+            timeout=10,
+        )
+        assert result.returncode == 0, (label, result.returncode, result.stderr)
+        assert result.stderr == "", (label, result.stderr)
+        lines = result.stdout.splitlines()
+        assert len(lines) == 1, (label, lines)
+        response = json.loads(lines[0])
+        assert response["id"] == request_id, (label, response)
+        assert response["result"]["supportedVersions"] == [PROTOCOL_VERSION], (label, response)
+        assert response["result"]["resultType"] == "complete", (label, response)
+    print("ok: EOF processes unterminated final records at short, 4096-byte, and 5000-byte lengths")
+
+    incomplete = '{"jsonrpc":"2.0","id":1,"method":"server/discover"'
+    result = subprocess.run(
+        [str(binary)],
+        input=incomplete,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env={"PATH": "/nonexistent"},
+        timeout=10,
+    )
+    assert result.returncode == 0, (result.returncode, result.stderr)
+    assert result.stderr == "", result.stderr
+    lines = result.stdout.splitlines()
+    assert len(lines) == 1, lines
+    response = json.loads(lines[0])
+    assert response["id"] is None, response
+    assert response["error"]["code"] == -32700, response
+    print("ok: incomplete JSON at EOF returns -32700 parse error and exits 0")
+
+
 def main(argv):
     binary = resolve_binary(argv[1] if len(argv) > 1 else str(DEFAULT_BINARY))
     check_cli(binary)
@@ -728,6 +785,7 @@ def main(argv):
     finally:
         server.terminate()
 
+    check_eof_final_records(binary)
     print("passed: hyperfart-mcp protocol tests")
     return 0
 
