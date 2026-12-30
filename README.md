@@ -25,7 +25,10 @@ reference binary and the current canonical 12-workload scoreboard run
 (`bench/scoreboard-linux-x86_64.json`, sha256 `bfb0e620...`) records lower
 parent user-space instruction counts on all twelve workloads and lower wall
 time on all twelve. The historical four-run 11-workload scoreboard record
-(`6a41187...`, `823ac135...`, `b6b1cb20...`, `f9e3bf81...`) has mixed wall
+(`6a41187...`, `823ac135...`,
+`b6b1cb206ed454fff8c59b8698a987d15e69bb625e781d739a1d8b434357fcba`,
+`f9e3bf815351417958d41e9beb2844764f98fe863ee0f5e7057a9b5be2fba96c`)
+has mixed wall
 signs on `shell_sleep005_r10`, `export_csv`, and `export_orgmode`; the
 2026-12-30 architect decisions close F23 for the historical `export_csv`
 outlier and track F24 for `export_orgmode` wall sign instability. The record
@@ -118,9 +121,11 @@ architect decision dated 2026-12-30 accepts the historical `6a41187...`
 `export_csv` wall difference as not reproduced run-to-run variance under the
 recorded conditions and closes F23; the historical `6a41187...` artifact and
 its `export_csv` row remain unchanged. The four historical 11-workload
-scoreboard runs are `6a41187...`, repeat 4 `823ac135...`, repeat 5 `b6b1cb20...`
+scoreboard runs are `6a41187...`, repeat 4 `823ac135...`, repeat 5
+`b6b1cb206ed454fff8c59b8698a987d15e69bb625e781d739a1d8b434357fcba`
 (`bench/scoreboard-repeat-5-linux-x86_64.json`, 2,685,630 bytes), and repeat 6
-`f9e3bf81...` (`bench/scoreboard-repeat-6-linux-x86_64.json`, 2,687,584 bytes),
+`f9e3bf815351417958d41e9beb2844764f98fe863ee0f5e7057a9b5be2fba96c`
+(`bench/scoreboard-repeat-6-linux-x86_64.json`, 2,687,584 bytes),
 recorded in the [Phase 1 increment 5
 record](docs/measurement.md#phase-1-increment-5-record-repeatability-record-completion-and-f24-disposition).
 Candidate mean parent instructions are below reference on all eleven workloads
@@ -147,13 +152,19 @@ no-general-superiority caveat and tracks F24; repeat 6 remains valid and is
 retained. These four-run statements are scoped to the four unchanged historical
 11-workload artifacts; the current canonical 12-workload artifact `bfb0e620...`
 is a single run and is not one of those four. The older three-run ten-workload
-scoreboard repeat record (`bench/scoreboard-repeat-2-linux-x86_64.json`,
-`bench/scoreboard-repeat-3-linux-x86_64.json`) remains historical and scoped to
-those unchanged artifacts. Wall differences on the fixed-duration sleep
+scoreboard repeat record comprises the historical 10-workload canonical artifact
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb` (2,405,268
+bytes), repeat 2 `bench/scoreboard-repeat-2-linux-x86_64.json` (2,406,579 bytes,
+sha256 `d1a9d6b5d3bcbb03b281ce6f06e4b23524c3d8b3fd55bbd3242534a411379411`), and
+repeat 3 `bench/scoreboard-repeat-3-linux-x86_64.json` (2,408,274 bytes, sha256
+`96b34bcf6c72b4e4bd82b743ca86187775ef8489074de111807f73e7fb7c24da`); these are
+historical and are not mixed into the historical 11-workload or current
+12-workload tables. Wall differences on the fixed-duration sleep
 (`direct_sleep005_r10`, `shell_sleep005_r10`) and parameter-scan
 (`parameter_scan_r2`) workloads are small relative to the fixed workload
 duration or within the recorded run-to-run wall variation; wall time includes
-Python spawn and wait overhead. F10, F24, and F25 are the open findings. The current
+Python spawn and wait overhead. F10, F24, F25, F26, and F27 are the open
+findings. F3 is deferred with its restore condition. The current
 canonical scoreboard artifact is single-host, single-run, and 12-workload; the
 historical repeatability evidence is single-host, four-run 11-workload
 scoreboard and three-run accuracy; none is a general speed claim.
@@ -233,13 +244,21 @@ invocation 0; reference wall mean is 0.002354922 s (-0.88% and +14.74%).
 The candidate direct 0.002 s first-sample outlier and precision anomaly are
 tracked as open finding F25.
 Historical accuracy repeatability covers three unchanged full runs bound to scoreboard
-hash `6a41187...`: historical canonical accuracy `9aaf1c7e...`, repeat 4
-`1c14937f...` (`bench/accuracy-repeat-4-linux-x86_64.json`, 760,846 bytes), and
-repeat 5 `d4429d5b...` (`bench/accuracy-repeat-5-linux-x86_64.json`, 760,760
-bytes), recorded in the [Phase 1 increment 5
+hash `6a41187...`: historical canonical accuracy
+`9aaf1c7e04b4f9779df91e3c30da4c3a5c88f4e0aa9990dc5ee86bb45acf3546`, repeat 4
+`1c14937f9d27253113c58a26cc60dc1f4defda6e2d88c4fb7c85b9d2242bb078`
+(`bench/accuracy-repeat-4-linux-x86_64.json`, 760,846 bytes), and repeat 5
+`d4429d5b4af4c4de9f3a0eed282ca26045ffabb7dbc414f8ec6c4561b9b420b9`
+(`bench/accuracy-repeat-5-linux-x86_64.json`, 760,760 bytes), recorded in the
+[Phase 1 increment 5
 record](docs/measurement.md#phase-1-increment-5-record-repeatability-record-completion-and-f24-disposition).
-The older accuracy repeat-2 and repeat-3 artifacts remain historical
-ten-workload/old-hash records and are not mixed into current-hash tables.
+The older accuracy repeat-2 and repeat-3 artifacts,
+`bench/accuracy-repeat-2-linux-x86_64.json` (759,335 bytes, sha256
+`f7c999ed9c751f6ba405c899ac2641dfa48134ef119cfd70a7511c76e321bcb2`) and
+`bench/accuracy-repeat-3-linux-x86_64.json` (760,542 bytes, sha256
+`95702d5c6f57ee4d60cd0c7becbf742ffa6c2c6f798de97f6793e9ae51e7d660`), remain
+historical ten-workload/old-hash records bound to old scoreboard `264ac8d0...`,
+and are not mixed into current-hash tables.
 Across those three historical runs bound to `6a41187...`, signed error against
 `sleep_only_true` is positive in all eight sleep case and tool rows, CPU-burn
 signed error is positive in all four user and total rows, and allocation excess

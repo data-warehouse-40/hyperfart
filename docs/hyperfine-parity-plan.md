@@ -6361,8 +6361,8 @@ signed error bounded comparably to the reference or an architect-accepted
 bound, or a recorded architect decision closes, bounds, or defers the residual
 with evidence.
 
-`STATE.md` (1429 bytes, sha256
-`2964452a56b1ec22261427b4337321e073cc6b892bb03310ebd36a7d035f9bee`) records
+`STATE.md` (1531 bytes, sha256
+`0616ab6ee006d69ac999c311edce7c104cb4b310f6b826fd08d868df1ed9e4b9`) records
 merged PR #107 at merge commit `aacc54f7b1a2e639e2d8d2ebe46fb6740a9318c6`,
 reviewed commit `a42e74a0d8cc4f741baef6e55bbe794ccad128b8`, review message 1559,
 merged PR #108 at merge commit `7f3ef431a1767ddb8f1f3b01fc0c1485497313cb`,
@@ -6387,6 +6387,8 @@ and merged PR #117 at merge commit `a7442688ad264ad90e09a313b87c6f47fc5a9e6c`,
 reviewed commit `f5e58bb9aa6182092ccfaa5cc7197abb9730fd39`, review message 1751,
 and merged PR #118 at merge commit `b8c21b606dde18bf77868f1f86343bdfcd7d1c56`,
 reviewed commit `0fc00241619df7029fe7b687db7b8923d980e6ce`, review message 1763,
+and merged PR #119 at merge commit `9f1a597565dd81fa4b76074782a598f1fbd8b989`,
+reviewed commit `4454b97eb58270cd9da5426a3b6bc3bf990120e8`, review message 1778,
 `Decisions: None`, and `Open findings: None`. The pending ledger entries are the
 settled decisions and
 explicit compatibility exceptions recorded in this plan, the deferred finding
@@ -14694,3 +14696,186 @@ zsh completion syntax checks passed.
 Expected CI time change is about 0–1 s from the added in-process documentation
 checks; current CI is about 2m14s–2m44s, below the 1,800 s timeout and 1,440 s
 (80%) threshold.
+
+## Phase 1 increment 14 record: README measured-record wording and repeatability scope
+
+This change refreshes the README measured-record wording for the current
+12-workload scoreboard record and the historical repeatability scope, and
+updates live documentation pointers to the current `STATE.md` ledger. Branch
+`phase-1-increment-14-readme-measured-record` starts from `main` at
+`da82dfc70512d4e457a74acf9c39f2e115cf94d6` (parent
+`9f1a597565dd81fa4b76074782a598f1fbd8b989`, merged PR #119; `STATE.md` ledger
+commit `da82dfc`). Changed files: `README.md`, `docs/FINDINGS.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No source, binary,
+build rule, test, workflow, or benchmark artifact changed.
+
+Audit result: the README measured record is already current on the main
+12-workload record and repeatability scope. Verified values: `bin/hyperfart`
+398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` 307,032 bytes sha256
+`61329ffc82219d14b74a40f0463a10dbe7f8c9dc553dd5145a603f4e2d599562`; whole
+shipped set 705,448 bytes, 50.73% of the 1,390,536-byte reference; canonical
+scoreboard `bench/scoreboard-linux-x86_64.json` 2,962,565 bytes sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a` with 12
+workloads, `provenance.all_checks_passed: true`, and all 12 README table rows
+matching the artifact candidate and reference parent-instruction and wall
+means, SD, and percent deltas (parent instructions -2.92% on `debug_report` to
+-82.09% on `shell_sleep005_r10`; wall -0.06% on `direct_sleep005_r10` to
+-18.62% on `debug_report`); current accuracy `bench/accuracy-linux-x86_64.json`
+856,927 bytes sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac` with
+provenance candidate `395e9f09...`, scoreboard `bfb0e620...`, clean worktree
+HEAD `1eefe242...`, branch
+`phase-1-increment-7-accuracy-clock-resolution-short-sleep`, and
+`host_baseline_status.satisfies_phase_2_host_baseline_refresh: true`;
+differential `bench/differential-linux-x86_64.json` 964,457 bytes sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8` with 333
+probes (236 match, 94 diverge, 3 unavailable, 0 nondeterministic) and 5
+exception classes; baseline `bench/baseline-phase-2-current-tree-linux-x86_64.json`
+173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`; GNU time
+peak-RSS means equal at 4,374,118.4 B on `direct_sleep005_r10` and 4,374,528.0
+B on `full_report_two_commands_r10` and +2,457.6 B on `shell_sleep005_r10`;
+export parent syscall counts 126 versus 120 on `export_json` and 125 versus 118
+on `export_csv`, `export_markdown`, `export_asciidoc`, and `export_orgmode`.
+Historical 11-workload canonical scoreboard `6a41187...` is 2,686,532 bytes
+sha256 `6a411878f3ef0d88b518c683cfec014a1c01d67e1fe127aee034fa075a541b24`,
+with repeats 4-6 `bench/scoreboard-repeat-4-linux-x86_64.json` (2,685,395
+bytes, sha256
+`823ac135db71384b754af32d8f1991d86ad66f27485c534535460f96152f9771`),
+`bench/scoreboard-repeat-5-linux-x86_64.json` (2,685,630 bytes, sha256
+`b6b1cb206ed454fff8c59b8698a987d15e69bb625e781d739a1d8b434357fcba`), and
+`bench/scoreboard-repeat-6-linux-x86_64.json` (2,687,584 bytes, sha256
+`f9e3bf815351417958d41e9beb2844764f98fe863ee0f5e7057a9b5be2fba96c`).
+Historical three-run accuracy is bound to `6a41187...`: canonical accuracy
+`9aaf1c7e04b4f9779df91e3c30da4c3a5c88f4e0aa9990dc5ee86bb45acf3546`, repeat 4
+`bench/accuracy-repeat-4-linux-x86_64.json` (760,846 bytes, sha256
+`1c14937f9d27253113c58a26cc60dc1f4defda6e2d88c4fb7c85b9d2242bb078`), and repeat
+5 `bench/accuracy-repeat-5-linux-x86_64.json` (760,760 bytes, sha256
+`d4429d5b4af4c4de9f3a0eed282ca26045ffabb7dbc414f8ec6c4561b9b420b9`). The
+historical three-run ten-workload scoreboard record comprises the historical
+10-workload canonical artifact 2,405,268 bytes sha256
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`,
+`bench/scoreboard-repeat-2-linux-x86_64.json` (2,406,579 bytes, sha256
+`d1a9d6b5d3bcbb03b281ce6f06e4b23524c3d8b3fd55bbd3242534a411379411`), and
+`bench/scoreboard-repeat-3-linux-x86_64.json` (2,408,274 bytes, sha256
+`96b34bcf6c72b4e4bd82b743ca86187775ef8489074de111807f73e7fb7c24da`). The older
+accuracy repeats 2 and 3 are
+`bench/accuracy-repeat-2-linux-x86_64.json` (759,335 bytes, sha256
+`f7c999ed9c751f6ba405c899ac2641dfa48134ef119cfd70a7511c76e321bcb2`) and
+`bench/accuracy-repeat-3-linux-x86_64.json` (760,542 bytes, sha256
+`95702d5c6f57ee4d60cd0c7becbf742ffa6c2c6f798de97f6793e9ae51e7d660`), bound to
+the historical 10-workload scoreboard `264ac8d0...`.
+
+README edits: the open-findings line changes from `F10, F24, and F25 are the
+open findings.` to `F10, F24, F25, F26, and F27 are the open findings. F3 is
+deferred with its restore condition.` The historical ten-workload scoreboard
+sentence changes from `The older three-run ten-workload scoreboard repeat record
+(`bench/scoreboard-repeat-2-linux-x86_64.json`,
+`bench/scoreboard-repeat-3-linux-x86_64.json`) remains historical and scoped to
+those unchanged artifacts.` to a sentence naming the historical 10-workload
+canonical artifact `264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`
+(2,405,268 bytes), repeat 2 `bench/scoreboard-repeat-2-linux-x86_64.json`
+(2,406,579 bytes, sha256
+`d1a9d6b5d3bcbb03b281ce6f06e4b23524c3d8b3fd55bbd3242534a411379411`), and
+repeat 3 `bench/scoreboard-repeat-3-linux-x86_64.json` (2,408,274 bytes, sha256
+`96b34bcf6c72b4e4bd82b743ca86187775ef8489074de111807f73e7fb7c24da`), and
+states that these are historical and not mixed into the historical 11-workload
+or current 12-workload tables. The older accuracy sentence changes from `The
+older accuracy repeat-2 and repeat-3 artifacts remain historical
+ten-workload/old-hash records and are not mixed into current-hash tables.` to
+naming `bench/accuracy-repeat-2-linux-x86_64.json` (759,335 bytes, sha256
+`f7c999ed9c751f6ba405c899ac2641dfa48134ef119cfd70a7511c76e321bcb2`) and
+`bench/accuracy-repeat-3-linux-x86_64.json` (760,542 bytes, sha256
+`95702d5c6f57ee4d60cd0c7becbf742ffa6c2c6f798de97f6793e9ae51e7d660`), bound to
+old scoreboard `264ac8d0...` and not mixed into current-hash tables. The
+abbreviated hashes in README for the historical repeat artifacts are expanded:
+`b6b1cb20...` to
+`b6b1cb206ed454fff8c59b8698a987d15e69bb625e781d739a1d8b434357fcba`,
+`f9e3bf81...` to
+`f9e3bf815351417958d41e9beb2844764f98fe863ee0f5e7057a9b5be2fba96c`,
+`1c14937f...` to
+`1c14937f9d27253113c58a26cc60dc1f4defda6e2d88c4fb7c85b9d2242bb078`,
+`d4429d5b...` to
+`d4429d5b4af4c4de9f3a0eed282ca26045ffabb7dbc414f8ec6c4561b9b420b9`, and
+`9aaf1c7e...` to
+`9aaf1c7e04b4f9779df91e3c30da4c3a5c88f4e0aa9990dc5ee86bb45acf3546`. Existing
+canonical artifact full hashes, measured values, scope statements, section
+headings, explicit anchors, and links are unchanged.
+
+Fail-before/pass-after evidence: `git show HEAD:README.md | grep -n 'F10, F24,
+and F25'` printed `156:Python spawn and wait overhead. F10, F24, and F25 are the
+open findings. The current` before the edit; `grep -n 'F10, F24, and F25'
+README.md` after the edit exited 1 with no match, and `grep -n 'F10, F24, F25,
+F26, and F27' README.md` printed line 166. A grep for the expanded abbreviated
+hashes in README exited 1 with no match after the edit.
+
+Findings and live pointers: `STATE.md` re-measured read-only at 1,531 bytes
+sha256 `0616ab6ee006d69ac999c311edce7c104cb4b310f6b826fd08d868df1ed9e4b9`,
+with merged PR #119 row (merge commit
+`9f1a597565dd81fa4b76074782a598f1fbd8b989`, reviewed commit
+`4454b97eb58270cd9da5426a3b6bc3bf990120e8`, review message 1778), `Decisions:
+None`, and `Open findings: None`. `docs/FINDINGS.md` updates its live F10 row,
+live current-state update paragraph, and live F10 deferred paragraph to that
+observation; `docs/hyperfine-parity-plan.md` updates its live `STATE.md`
+observation to the same bytes, hash, and PR #119 row. F10, F24, F25, F26, and
+F27 remain Open, F23 remains Closed, F3 remains deferred, and no new finding is
+added. Historical increment records citing older `STATE.md` values are not
+rewritten, and `STATE.md` is not edited.
+
+No-refresh determination and unchanged hashes: no source, binary, build rule,
+test, workflow, or benchmark artifact changed, so no scoreboard, accuracy, or
+differential refresh is required. All 29 `bench/*.json` files and
+`bench/bench_common.py` (sha256
+`f6a9dd39dfacb2ea1123668992ce7c239a6b7d4dae9bfb92061cd74f805a92bb`) are
+unchanged; canonical scoreboard remains 2,962,565 bytes sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`, accuracy
+856,927 bytes sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`,
+differential 964,457 bytes sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`, and
+baseline 173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`. The
+binaries remain `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 307,032 bytes sha256
+`61329ffc82219d14b74a40f0463a10dbe7f8c9dc553dd5145a603f4e2d599562`, and
+`STATE.md` remains 1,531 bytes sha256
+`0616ab6ee006d69ac999c311edce7c104cb4b310f6b826fd08d868df1ed9e4b9`. Hash
+comparison over `bin/hyperfart`, `bin/hyperfart-plot`, all 29 `bench/*.json`
+files, `bench/bench_common.py`, and `STATE.md` produced identical values before
+and after the documentation edits.
+
+Anchor and archive preservation: anchor sets before the appended record edits
+were `docs/measurement.md` 207, `docs/hyperfine-parity-plan.md` 165,
+`docs/FINDINGS.md` 3, and `README.md` 14. After adding the increment 14 H2
+heading, all pre-existing anchors remain present with none removed or renamed,
+the new heading adds one anchor to each of `docs/measurement.md` and
+`docs/hyperfine-parity-plan.md` (208 and 166), `docs/FINDINGS.md` remains 3,
+and `README.md` remains 14 with unchanged headings and no new links.
+`python3 test/verify_documentation.py ./bin/hyperfart` still reports `7 files,
+200 links, 176 anchors` and `2 docs, 13 bench records`.
+
+Gates: `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.08
+s with every existing summary line unchanged; `python3
+test/test_python_imports.py` exited 0 in 0.19 s with `21 files, 225 imports`;
+`python3 test/test_probe_definitions.py` exited 0 in 0.05 s with `ok:
+automatic-unit report probes use stable sleep workloads`; `make clean && make
+build` exited 0 in 6.24 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and produced unchanged binaries; `make clean
+&& make build && make test` exited 0 in 83.7 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and markers including `passed: leak audit
+(11 hyperfart cases, 18 hyperfart-plot cases)`, `passed: install target
+checks`, `passed: signal and exit-code checks (8 cases: 4 own-process signals,
+4 closed-pipe SIGPIPE)`, `passed: runtime dependency gate (2 binaries, 25
+product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
+libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, `passed: python
+standard-library import gate (21 files, 225 imports: 218 stdlib, 7 local)`, the
+documentation summaries including `ok: historical archive notices: 2 docs, 13
+bench records`, and `ok: automatic-unit report probes use stable sleep
+workloads`; `git diff --check` exited 0.
+
+Expected CI time change is about 0–1 s from the in-process documentation checks;
+current CI is about 2m14s–2m44s, far below the 1,800 s timeout and 1,440 s (80%)
+threshold.
