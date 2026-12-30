@@ -3756,6 +3756,34 @@ def main() -> int:
         )
         print("ok: SVG write and input errors exit 1 without partial output")
 
+        if Path("/dev/full").exists():
+            for option in ("--svg", "--html", "--summary-json"):
+                failed = run_plot(
+                    binary, [option, "/dev/full", str(hyperfine_path)], cwd=root
+                )
+                assert failed.returncode == 1, (option, failed.returncode)
+                assert failed.stdout == "", (option, failed.stdout)
+                assert "Error:" in failed.stderr, (option, failed.stderr)
+            full_summary = root / "devfull-summary.json"
+            failed = run_plot(
+                binary,
+                [
+                    "--svg",
+                    "/dev/full",
+                    "--summary-json",
+                    str(full_summary),
+                    str(hyperfine_path),
+                ],
+                cwd=root,
+            )
+            assert failed.returncode == 1, failed.returncode
+            assert failed.stdout == "", failed.stdout
+            assert "Error:" in failed.stderr, failed.stderr
+            assert not full_summary.exists(), full_summary
+            print("ok: /dev/full SVG, HTML, and summary write failures exit 1 without stdout")
+        else:
+            print("skip: /dev/full SVG, HTML, and summary write failure cases")
+
         malformed_path = root / "malformed.json"
         malformed_path.write_text('{"schema_version": 2,', encoding="utf-8")
         trailing_path = root / "trailing.json"

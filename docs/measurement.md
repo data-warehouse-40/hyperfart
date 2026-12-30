@@ -179,17 +179,18 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
 
 The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`) plus
-`bin/hyperfart-plot` (307,032 bytes, sha256
-`61329ffc82219d14b74a40f0463a10dbe7f8c9dc553dd5145a603f4e2d599562`), totaling
-705,448 bytes, 50.73% of the 1,390,536-byte reference binary size; the plot
-binary is 307,032 bytes, 90,176 bytes above the 216,856-byte Phase 2 increment 3
-baseline, 73,792 bytes above the 233,240-byte Phase 2 increment 11 baseline, and
-57,344 bytes above the 249,688-byte Phase 2 increment 14 binary, with an updated
+`bin/hyperfart-plot` (307,064 bytes, sha256
+`01e0715304d4e7b78299b1818d8a0b1d5dbf30c3662b6e451afbaaad89569a25`), totaling
+705,480 bytes, 50.73% of the 1,390,536-byte reference binary size; the plot
+binary is 307,064 bytes, 90,208 bytes above the 216,856-byte Phase 2 increment 3
+baseline, 73,824 bytes above the 233,240-byte Phase 2 increment 11 baseline, and
+57,376 bytes above the 249,688-byte Phase 2 increment 14 binary, with an updated
 sha256 from the Phase 2 increment 15 `--reference-metrics` reference metric
 table, labels, and MiB scaling change, the later `hyperfart-plot` leak-audit
 teardown change, the `--summary-json` machine-readable summary JSON extension,
-the repeated `--metric` multi-metric selection extension, and the plot-only
-`-fno-asynchronous-unwind-tables` size reduction, and
+the repeated `--metric` multi-metric selection extension, the plot-only
+`-fno-asynchronous-unwind-tables` size reduction, and the F27 C stdio output
+write and close failure fix, and
 `bin/hyperfart` remains
 28.65% of the reference
 (-71.35%). This supersedes the earlier 611,176-byte shipped-set measurement in
@@ -1638,7 +1639,7 @@ counts are `wc -l` over tracked files.
 | `bench/adopted-build-linux-x86_64.py` | 610 | bench one-shot provenance script |
 | `bench/shell-cpu-separation-linux-x86_64.py` | 1,572 | bench one-shot provenance script |
 | `bench/tool-overhead-linux-x86_64.py` | 672 | bench one-shot provenance script |
-| `test/test_hyperfart_plot.py` | 11,940 | test suite (plot CLI) |
+| `test/test_hyperfart_plot.py` | 11,968 | test suite (plot CLI) |
 | `test/differential_hyperfine.py` | 2,888 | differential harness / gate |
 | `test/verify_documentation.py` | 1,219 | documentation verifier / gate |
 | `test/test_export_roundtrip.py` | 635 | test suite |
@@ -1656,16 +1657,16 @@ Footprint totals (measured with the commands above):
 
 - Bench Python: 8 files, 16,056 lines; harness and common 3 files 10,981 lines, and
   one-shot provenance scripts 5 files 5,075 lines.
-- Test Python: 13 files, 18,831 lines; gates, harness, and helper 6 files 4,725
-  lines, and test suites 7 files 14,106 lines.
-- Total dev-side Python: 21 files, 34,887 lines.
+- Test Python: 13 files, 18,859 lines; gates, harness, and helper 6 files 4,725
+  lines, and test suites 7 files 14,134 lines.
+- Total dev-side Python: 21 files, 34,915 lines.
 - Fortran: 21 `src/*.f90` files, 16,723 lines; dev-side Python to Fortran line
-  ratio 34,887 / 16,723 = 2.09x.
+  ratio 34,915 / 16,723 = 2.09x.
 - C, header, and include product sources: 4 files (`src/spawn_actions.c` 502
   lines and 3 `.inc` files), 672 lines total; 25 product source files across
   Fortran, C, and includes.
-- Goal snapshot difference: dev-side Python 36,374 to 34,887 lines (-1,487), of
-  which `test/test_hyperfart_plot.py` 14,723 to 11,940 (-2,783) and bench
+- Goal snapshot difference: dev-side Python 36,374 to 34,915 lines (-1,459), of
+  which `test/test_hyperfart_plot.py` 14,723 to 11,968 (-2,755) and bench
   15,802 to 16,056 (+254); Fortran 16,191 to 16,723 (+532).
 - Runtime dependency gate: `passed: runtime dependency gate (2 binaries, 25
   product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
@@ -1701,8 +1702,10 @@ the allowlisted local `bench_common` module.
 ### Target and deferral
 
 Steps 19a, 19b, and 19c of backlog item 19 are complete: `test/test_hyperfart_plot.py`
-is 11,940 lines, down from 17,109 lines (-5,169, -30.2%), with all 99 `ok:`
-markers, 394 list-first case tuples, and 57 case tables preserved. Step 19a
+is 11,968 lines at the current tree (11,940 lines at F28 closure; 28 lines added
+for the F27 `/dev/full` regression cases), down from 17,109 lines (-5,169,
+-30.2%), with all 99 existing `ok:` markers retained and one new marker added
+(100 `ok:` markers at the current tree). Step 19a
 reduced 17,109 to 14,502 lines (-2,607, -15.2%), step 19b reduced 14,502 to
 13,148 lines (-1,354, -9.3%), and step 19c reduced 13,148 to 11,940 lines
 (-1,208, -9.2%). The bounded at-most-12,000-line target is met with all
@@ -16859,3 +16862,118 @@ matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and unchanged binaries.
 Expected CI time change is about 0-1 s from the refactor plus documentation-only
 edits; current CI is about 2m02s-3m01s normally, far below the 1,800 s timeout
 and 1,440 s (80%) threshold.
+
+## Phase 1 increment 21 record: hyperfart-plot output write and close failures and F27 closure
+
+This increment ran on branch `phase-1-increment-21-plot-output-write-errors`
+from `main` at `92e32c180fc3c12fd5b8bb39294ab55f13299bd6`. Changed files:
+`src/hyperfart_plot.f90`, `test/test_hyperfart_plot.py`, `docs/FINDINGS.md`,
+`docs/measurement.md`, `docs/hyperfine-parity-plan.md`, `README.md`, and
+`docs/compatibility.md`. `STATE.md`, `bench/**`, `.github/**`, `Makefile`,
+`docs/usage.md`, `doc/**`, `test/verify_documentation.py`, other `src/**` and
+`test/**` files, and generated `build/**`, `build-test/**`, and `bin/**` outputs
+were not edited or committed. No branch was deleted or pruned.
+
+Root cause and change: `src/hyperfart_plot.f90` `write_chart_file` opened,
+wrote, and closed output with Fortran stream I/O and `iostat`. Under GNU
+Fortran (Solus) 15.2.1 20260604, the recorded Fortran stream reproducer reports
+`ios=0` at open, write, and close on `/dev/full`, so the old binary exited 0.
+The change replaces the Fortran stream calls with local `bind(c)` interfaces for
+`fopen`, `fwrite`, `fflush`, and `fclose`, using null-terminated
+`character(kind=c_char)` buffers for the path, mode `"w"`, and content. A
+short `fwrite` count or nonzero `fflush` closes the stream before reporting
+`Error: could not write <kind> file '<path>'`; nonzero `fclose` reports
+`Error: could not close <kind> file '<path>'`; a null stream keeps
+`Error: could not open file '<path>' for writing`. The existing `fail_runtime`
+exit 1 path and diagnostic wording are unchanged. The plot target does not link
+`posix_mod`, no source file or Makefile rule was added, and `ldd
+bin/hyperfart-plot` keeps the six recorded libraries `ld-linux-x86-64.so.2`,
+`libc.so.6`, `libgcc_s.so.1`, `libgfortran.so.5`, `libm.so.6`, and
+`linux-vdso.so.1`.
+
+Before and after evidence: using the schema-2 fixture `/tmp/hf-plot-input2.json`
+on `/dev/full` (`crw-rw-rw- 1,7`), the before commands `./bin/hyperfart-plot
+--svg /dev/full /tmp/hf-plot-input2.json`, `--html /dev/full
+/tmp/hf-plot-input2.json`, and `--summary-json /dev/full
+/tmp/hf-plot-input2.json` each exited 0 with 365-byte stdout and 0-byte stderr.
+After the change:
+
+| Command | Exit | stdout | stderr | Diagnostic |
+| --- | ---: | ---: | ---: | --- |
+| `./bin/hyperfart-plot --svg /dev/full /tmp/hf-plot-input2.json` | 1 | 0 B | 44 B | `Error: could not write SVG file '/dev/full'` |
+| `./bin/hyperfart-plot --html /dev/full /tmp/hf-plot-input2.json` | 1 | 0 B | 45 B | `Error: could not write HTML file '/dev/full'` |
+| `./bin/hyperfart-plot --summary-json /dev/full /tmp/hf-plot-input2.json` | 1 | 0 B | 53 B | `Error: could not write summary JSON file '/dev/full'` |
+| `./bin/hyperfart-plot --svg /dev/full --summary-json <tmp>/summary.json /tmp/hf-plot-input2.json` | 1 | 0 B | 44 B | `Error: could not write SVG file '/dev/full'`, no summary file created |
+
+Tests: `test/test_hyperfart_plot.py` adds one conditional `/dev/full`
+regression block near the SVG write error group that runs the three output
+modes plus the combined SVG and summary JSON case, asserts exit 1, empty
+stdout, `Error:` stderr, and no summary file, and prints `ok: /dev/full SVG,
+HTML, and summary write failures exit 1 without stdout`; an explicit `skip:`
+marker is printed only if `/dev/full` is absent. The file is 11,968 lines (+28
+from 11,940, below the 12,000-line bound), and the suite output has 101 lines
+with 100 `ok:` markers, retaining all 99 existing markers.
+
+Binary and artifact effect: `bin/hyperfart-plot` is 307,064 bytes, sha256
+`01e0715304d4e7b78299b1818d8a0b1d5dbf30c3662b6e451afbaaad89569a25` (+32 bytes
+from 307,032); `bin/hyperfart` remains 398,416 bytes, sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`. The shipped
+set is 705,480 bytes, 50.73% of the 1,390,536-byte reference; plot deltas are
+90,208 bytes above the 216,856-byte Phase 2 increment 3 baseline, 73,824 bytes
+above the 233,240-byte Phase 2 increment 11 baseline, and 57,376 bytes above
+the 249,688-byte Phase 2 increment 14 binary. No benchmark artifact changed:
+`STATE.md` remains 2,245 bytes sha256
+`7d3c0118c0307ac01882588ba6a78dd07cde0c40b38aa83c199eb89b8668e6f1`; canonical
+scoreboard remains 2,962,565 bytes sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`; accuracy
+remains 856,927 bytes sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`;
+differential remains 964,457 bytes sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`; baseline
+remains 173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`.
+
+Gates: `make clean && make build` exited 0 in 6.06 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`; `make test` exited 0 in 76.06 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and all markers intact,
+including `ok: /dev/full SVG, HTML, and summary write failures exit 1 without
+stdout`, `passed: hyperfart-plot cli tests`, `passed: leak audit (11 hyperfart
+cases, 18 hyperfart-plot cases)`, `passed: install target checks`, `passed:
+runtime dependency gate (2 binaries, 25 product source files, dependencies:
+ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1, libgfortran.so.5, libm.so.6,
+linux-vdso.so.1)`, and `passed: python standard-library import gate (21 files,
+225 imports: 218 stdlib, 7 local)`; `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 in 0.08 s with all 10 `ok:` summary lines (`7 files,
+200 links, 176 anchors`, `333 probes (236 match, 94 diverge, 3 unavailable, 0
+nondeterministic)`, `94 diverging probes, 5 exception classes`, `historical
+archive notices: 2 docs, 13 bench records`); `python3
+test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in 0.70 s with 101
+output lines and 100 `ok:` markers; `sha256sum` and `stat -c '%n %s'` recorded
+the binary values above; `wc -l test/test_hyperfart_plot.py` printed 11,968;
+`git diff --check` exited 0.
+
+Documentation: `docs/FINDINGS.md` moves F27 to Closed with the before/after
+evidence, test marker, fix path, binary facts, gate results, and closure
+statement, and removes F27 from all live open-findings lists (including the F10
+live pointer and the `STATE.md` observation paragraph). `docs/measurement.md`
+updates the live Current-tree measurement record for the new plot size, hash,
+shipped-set total, percentage, and deltas; updates the live Dev-side Python
+footprint table, totals, ratio, goal-snapshot difference, and target paragraph
+for 11,968 lines and 34,915 dev-side Python lines; and appends this record.
+`docs/hyperfine-parity-plan.md` closes F27 in the live Current findings and
+pending ledger entries section with the evidence pointer and appends the
+matching record. `README.md` updates the live shipped binary set at lines 51-53
+and removes F27 from the live open-findings sentence. `docs/compatibility.md`
+updates the live output and dependency row at line 980 to 307,064 bytes and
+sha256 `01e07153...` and keeps the six-library runtime dependency list matching
+`ldd bin/hyperfart-plot`. Historical records containing 307,032 bytes and
+`61329ffc...`, including the Phase 2 increment 15, Phase 5 increment 4, and
+Phase 1 increment 19 and 20 records and closed finding rows, were not
+rewritten; no Markdown link or anchor changed.
+
+Expected CI time change is about 0-2 s from four added subprocess invocations in
+`test/test_hyperfart_plot.py` with no new build target, CI job, or matrix entry.
+The local full gate `make clean && make build && make test` took 82.12 s combined
+(6.06 s build plus 76.06 s test), compared with the 83.66 s recorded in the
+Phase 1 increment 20 record, and remains far below the 1,800 s job timeout and
+1,440 s (80%) threshold.

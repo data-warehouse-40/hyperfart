@@ -1,6 +1,7 @@
 program hyperfart_plot
   use, intrinsic :: iso_fortran_env, only: real64, output_unit, error_unit
-  use, intrinsic :: iso_c_binding, only: c_int
+  use, intrinsic :: iso_c_binding, only: c_int, c_ptr, c_char, c_size_t, &
+       c_associated, c_null_char
   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, &
        ieee_set_flag, ieee_overflow
   use plot_json_mod, only: plot_document_t, parse_export_json, read_text_file, &
@@ -46,6 +47,33 @@ program hyperfart_plot
       import :: c_int
       integer(c_int), value :: status
     end subroutine c_exit
+
+    function c_fopen(path, mode) bind(c, name='fopen') result(stream)
+      import :: c_char, c_ptr
+      character(kind=c_char), intent(in) :: path(*)
+      character(kind=c_char), intent(in) :: mode(*)
+      type(c_ptr) :: stream
+    end function c_fopen
+
+    function c_fwrite(ptr, size, nmemb, stream) bind(c, name='fwrite') result(written)
+      import :: c_char, c_ptr, c_size_t
+      character(kind=c_char), intent(in) :: ptr(*)
+      integer(c_size_t), value :: size, nmemb
+      type(c_ptr), value :: stream
+      integer(c_size_t) :: written
+    end function c_fwrite
+
+    function c_fflush(stream) bind(c, name='fflush') result(rc)
+      import :: c_int, c_ptr
+      type(c_ptr), value :: stream
+      integer(c_int) :: rc
+    end function c_fflush
+
+    function c_fclose(stream) bind(c, name='fclose') result(rc)
+      import :: c_int, c_ptr
+      type(c_ptr), value :: stream
+      integer(c_int) :: rc
+    end function c_fclose
   end interface
 
   type :: path_arg_t
@@ -1261,21 +1289,45 @@ contains
 
   subroutine write_chart_file(path, content, kind)
     character(len=*), intent(in) :: path, content, kind
-    integer :: unit, ios
+    character(kind=c_char), allocatable :: c_path(:), c_mode(:), c_content(:)
+    type(c_ptr) :: stream
+    integer(c_size_t) :: count, written
+    integer(c_int) :: rc
+    integer :: i
 
-    open(newunit=unit, file=path, access='stream', form='unformatted', &
-         status='replace', action='write', iostat=ios)
-    if (ios /= 0) then
+    allocate(c_path(len(path) + 1))
+    do i = 1, len(path)
+       c_path(i) = path(i:i)
+    end do
+    c_path(len(path) + 1) = c_null_char
+    allocate(c_mode(2))
+    c_mode(1) = 'w'
+    c_mode(2) = c_null_char
+    allocate(c_content(len(content) + 1))
+    do i = 1, len(content)
+       c_content(i) = content(i:i)
+    end do
+    c_content(len(content) + 1) = c_null_char
+
+    stream = c_fopen(c_path, c_mode)
+    if (.not. c_associated(stream)) then
        call fail_runtime("Error: could not open file '" // path // "' for writing")
     end if
-    write(unit, iostat=ios) content
-    if (ios /= 0) then
-       close(unit)
+    count = int(len(content), c_size_t)
+    written = c_fwrite(c_content, 1_c_size_t, count, stream)
+    if (written /= count) then
+       rc = c_fclose(stream)
        call fail_runtime("Error: could not write " // kind // &
             " file '" // path // "'")
     end if
-    close(unit, iostat=ios)
-    if (ios /= 0) then
+    rc = c_fflush(stream)
+    if (rc /= 0) then
+       rc = c_fclose(stream)
+       call fail_runtime("Error: could not write " // kind // &
+            " file '" // path // "'")
+    end if
+    rc = c_fclose(stream)
+    if (rc /= 0) then
        call fail_runtime("Error: could not close " // kind // &
             " file '" // path // "'")
     end if
