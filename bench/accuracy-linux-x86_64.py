@@ -73,7 +73,7 @@ REFERENCE_TOOLCHAIN = (
     "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
 )
 SCOREBOARD_ARTIFACT = "bench/scoreboard-linux-x86_64.json"
-SCOREBOARD_SHA256 = "6a411878f3ef0d88b518c683cfec014a1c01d67e1fe127aee034fa075a541b24"
+SCOREBOARD_SHA256 = "bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a"
 GNU_TIME_PATH = "/usr/bin/time"
 METRICS_LIST = (
     "time_wall_clock,time_cpu,time_user,time_system,memory_peak_resident"
