@@ -16129,3 +16129,148 @@ workloads`; `git diff --check` exited 0.
 Expected CI time change is 0 s for this docs-only change; current CI is about
 2m02s–3m01s normally (with the two noted scheduling outliers), far below the
 1,800 s timeout and 1,440 s (80%) threshold.
+
+## Phase 1 increment 16 record: F3 restore-condition and F4/F10 pointer review
+
+This increment reviews the F3 restore condition and the F4 and F10 live pointers
+against the current tree. Branch `phase-1-increment-16-f3-f4-f10-pointer-review`
+starts from `main` at `236b37da114f57d0fe3c8e95fcb3091749e6780d` (parent
+`866475cf24591c2f5d1e752c4e7e3be2fda361bf`, merged PR #121; `STATE.md` ledger
+commit `236b37d`). Changed files: `docs/FINDINGS.md`,
+`docs/hyperfine-parity-plan.md`, `docs/compatibility.md`, and
+`docs/measurement.md`. No source, binary, build rule, test, workflow,
+benchmark artifact, or `STATE.md` changed.
+
+Re-verified environment and artifact facts (measured on
+`Linux 7.3.8-378.current x86_64` and read from the named files):
+
+- `.github/workflows/ci.yml` matrix is `os: [ubuntu-latest]` only and has no
+  `macos-26` job; no macOS host or macOS reference binary is present.
+- In `bench/differential-linux-x86_64.json` (964,457 bytes, sha256
+  `6aa3c7e4...`, 333 probes: 236 match, 94 diverge, 3 unavailable, 0
+  nondeterministic), `platform_macos_reference_unprobed` and
+  `metrics_cache_references_darwin_unavailable` are `unavailable`, and
+  `metrics_permission_denied` and `metrics_permission_denied_all_csv` are
+  `match`.
+- `/tmp/hf-ref-impl` contains only `.git/index` (7,209 bytes) and residual
+  `target/release/{build,deps}` directories, with no top-level
+  `target/release/hyperfine`; `/tmp/hf-ref-audit` also contains only residual
+  `target/release/{build,deps}` directories. The pinned Linux reference binary
+  remains at `/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e`
+  and `/tmp/hf-ref-audit/target/release/deps/hyperfine-489996c7328fcd0e`, each
+  1,390,536 bytes, sha256
+  `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+  `hyperfine 2.0.0`, Linux x86-64 ELF.
+- `/usr/bin/hyperfine` is 2.0.0, 1,440,664 bytes, sha256
+  `196976251aba6ab6b82fbc25f58b53f7bb21c9802af0d31151f2ca2abc25373d`, and is not
+  the pinned source-built reference.
+- `test/differential_hyperfine.py` (141,786 bytes, sha256
+  `6c16d6f357481b408570f67b7a2c0038757938e3360d0b4fa6ef248a6e2d9c33`) defines
+  the seccomp filter returning `SECCOMP_RET_ERRNO` with `EACCES` for
+  `perf_event_open` (x86_64 audit arch `0xc000003e`, syscall 298; aarch64 audit
+  arch `0xc00000b7`, syscall 241).
+- `/proc/sys/kernel/perf_event_paranoid` is `2`; a direct
+  `./bin/hyperfart --metrics all --runs 1 --warmup 0 --export-csv <tmp> true`
+  run exits 0 with all five counter groups in the CSV header; no restricted
+  account was used; kernel-side capability, cgroup, and paranoid checks are not
+  exercised; unsupported architectures mark both probes unavailable.
+- `STATE.md` is 1,735 bytes, sha256
+  `6501eabde31f3fc8db655e2dd68ca0b641b52412230957a401f977d337d3b22c`, with
+  merged PR #107 through PR #121, including PR #121 (merge commit
+  `866475cf24591c2f5d1e752c4e7e3be2fda361bf`, reviewed commit
+  `3103447dadd43f05c22440fafe002ca74469afbc`, review message 1805),
+  `Decisions: None`, and `Open findings: None`.
+
+Audit result by finding:
+
+- F3 (macOS reference parity) remains deferred; the restore condition is
+  unchanged. `docs/FINDINGS.md` F3 row, `docs/hyperfine-parity-plan.md`
+  reference-provenance paragraph and "Not probed and instrument limits" F3
+  bullet, and `docs/compatibility.md` "Windows and platform limits" record the
+  2026-12-30 re-verified host, CI matrix, probe status, reference-directory
+  state, pinned deps binary paths, and non-pinned `/usr/bin/hyperfine`. The F3
+  row now points to the live "Not probed and instrument limits" and "Current
+  findings and pending ledger entries" sections rather than archived deferrals
+  item 3.
+- F4 (permission-denied hardware-counter collection) remains closed. The F4 row
+  in `docs/FINDINGS.md` records the current report (964,457 bytes, sha256
+  `6aa3c7e4...`, 333 probes: 236 match, 94 diverge, 3 unavailable, 0
+  nondeterministic) and harness (141,786 bytes, sha256 `6c16d6f3...`) instead of
+  the historical 942,299-byte `0b7d0c12...` report with 319 probes and
+  `2ac6e57f...` harness, and points to `docs/measurement.md`
+  "Permission-denied hardware-counter probe" plus the live parity-plan
+  sections. Live parity-plan statements under metrics, "Not probed and
+  instrument limits", and the platform, permission, instrument, and remaining
+  limits decisions now record the seccomp probe evidence and F4 closed.
+- F10 (`STATE.md` ledger reconciliation) remains open. `docs/FINDINGS.md`
+  F10 row, live current-state paragraph, and live F10 deferred paragraph, and
+  `docs/hyperfine-parity-plan.md` live `STATE.md` observation and pending
+  ledger entry now record 1,735 bytes, sha256 `6501eabe...`, and the PR #121
+  row instead of 1,633 bytes, sha256 `df63741a...`, and PR #107 through PR #120.
+  The parity-plan "Current findings and pending ledger entries" section names
+  F10, F24, F25, F26, and F27 open; F3 deferred; F4 and F23 closed.
+- No new finding was discovered. Status preservation: F3 deferred, F4 closed,
+  F10/F24/F25/F26/F27 open, F23 closed.
+
+No-refresh determination and unchanged hashes: no source, binary, build rule,
+test, workflow, or benchmark artifact changed, so no scoreboard, accuracy, or
+differential refresh is required. All 29 `bench/*.json` files and
+`bench/bench_common.py` (sha256
+`f6a9dd39dfacb2ea1123668992ce7c239a6b7d4dae9bfb92061cd74f805a92bb`) are
+unchanged; canonical scoreboard remains 2,962,565 bytes sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a` (12
+workloads), accuracy 856,927 bytes sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`,
+differential 964,457 bytes sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`, and
+baseline 173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`. The
+binaries remain `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 307,032 bytes sha256
+`61329ffc82219d14b74a40f0463a10dbe7f8c9dc553dd5145a603f4e2d599562`, and
+`STATE.md` remains 1,735 bytes sha256
+`6501eabde31f3fc8db655e2dd68ca0b641b52412230957a401f977d337d3b22c`. Hash
+comparison over `bin/hyperfart`, `bin/hyperfart-plot`, all 29 `bench/*.json`
+files, `bench/bench_common.py`, and `STATE.md` produced identical values before
+and after the documentation edits.
+
+Anchor and archive preservation: pre-existing anchor sets before the appended
+record edits were `docs/measurement.md` 209,
+`docs/hyperfine-parity-plan.md` 167, `docs/FINDINGS.md` 3, and
+`docs/compatibility.md` 15. After adding the increment 16 H2 heading, all
+pre-existing anchors remain present with none removed or renamed, the new
+heading adds one anchor to each of `docs/measurement.md` and
+`docs/hyperfine-parity-plan.md` (210 and 168), `docs/FINDINGS.md` remains 3,
+and `docs/compatibility.md` remains 15 with no links added or removed. `python3
+test/verify_documentation.py ./bin/hyperfart` still reports `7 files, 200 links,
+176 anchors` and `ok: historical archive notices: 2 docs, 13 bench records`.
+
+Gates: `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.084
+s with every existing summary line unchanged (`7 files, 200 links, 176
+anchors`; `27 help options, 30 documented options, 3 documented exceptions`;
+`27 long options, 17 short options, 8 man sections, 3 completions`; `30 long
+options, 1 short option, 8 man sections, 3 completions`; `30 long options, 1
+short option`; `2 binaries, 2 man pages`; `2 binaries, 4 completions`; `333
+probes (236 match, 94 diverge, 3 unavailable, 0 nondeterministic)`; `94
+diverging probes, 5 exception classes`; `2 docs, 13 bench records`); `python3
+test/test_python_imports.py` exited 0 in 0.198 s with `21 files, 225 imports`;
+`python3 test/test_probe_definitions.py` exited 0 in 0.053 s with `ok:
+automatic-unit report probes use stable sleep workloads`; `make clean && make
+build` exited 0 in 6.140 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and produced unchanged binaries; `make clean
+&& make build && make test` exited 0 in 83.385 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and markers including `passed: leak audit
+(11 hyperfart cases, 18 hyperfart-plot cases)`, `passed: install target
+checks`, `passed: signal and exit-code checks (8 cases: 4 own-process signals,
+4 closed-pipe SIGPIPE)`, `passed: runtime dependency gate (2 binaries, 25
+product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
+libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, `passed: python
+standard-library import gate (21 files, 225 imports: 218 stdlib, 7 local)`, the
+documentation summaries including `ok: historical archive notices: 2 docs, 13
+bench records`, and `ok: automatic-unit report probes use stable sleep
+workloads`; `git diff --check` exited 0.
+
+Expected CI time change is about 0–1 s from the in-process documentation checks;
+current CI is about 2m02s–3m01s normally, far below the 1,800 s timeout and
+1,440 s (80%) threshold.
