@@ -16862,3 +16862,104 @@ existing or new marker, any failure of benchmark argument validation, mutex,
 timeout cleanup, host-load, schema, or embedded-only resource behavior, any
 modified `bench/**` file, or any broken documentation check refutes these
 claims; none was observed.
+
+## Phase 5 skill increment 1 record: hyperfart agent skill and external-skill drift check
+
+This increment ran on branch `phase-5-increment-1-hyperfart-skill-drift` from
+`main` at `10af4a00d6f008a5d5092f74c2d807942042f12a`. Changed files:
+`Makefile` (one `test:` invocation only), new `test/test_hyperfart_skill.py`,
+`docs/measurement.md` (live footprint, totals, and this record), and
+`docs/hyperfine-parity-plan.md` (this record). No other file changed; the
+skill lives in the external skills repository, and no copy of the skill or
+drift script is added to the hyperfart repository.
+
+The new `test/test_hyperfart_skill.py` is Python standard-library-only. It
+reads `--skill <path>` or `HYPERFART_SKILL_PATH` (CLI overrides the
+environment, and an explicit missing or unreadable path fails). With no path,
+it prints `skip: hyperfart skill drift check (set HYPERFART_SKILL_PATH or pass
+--skill; external skill checkout not available)` and exits 0 without printing
+an `ok:` or `passed:` drift marker. With a path, it extracts the marker-adjacent
+`json` contract block and `sh` command block from `skills/hyperfart/SKILL.md`,
+compares the pinned versions, sizes, and sha256 values against
+`bin/hyperfart`, `bin/hyperfart-plot`, and `bin/hyperfart-mcp`, runs the four
+pinned commands through `sh -c` with `tmp` set to a temporary directory, and
+validates the schema-2 export JSON and the `hyperfart-plot-summary/v1` summary
+and comparison JSON against fixed shapes. The runner requires exit 0 and
+rejects unexpected stderr; empty stderr or only the documented warning blocks
+are accepted because `--style none` keeps warnings on stderr and the first
+recorded sample can trigger the documented initial-run outlier warning.
+
+The external skill under test was `skills/hyperfart/SKILL.md` in the skills
+repository branch `docs/hyperfart-skill` at commit
+`35925749569bd625c89f22d52b89d9ca4ab6fb26` from `origin/main` at
+`8e3c816c94da49527b24b48b3a731471ee4e7b17`; the skill file sha256 was
+`d7cd11c6f161e96fc21e1c98d0c4543f95b1f348e4d9651220bc8edbdf4ea841`. The
+contract pins are `export_schema_version` 2, `plot_summary_schema`
+`hyperfart-plot-summary/v1`, and binaries `hyperfart 0.1.0` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`hyperfart-plot 0.1.0` 298,872 bytes sha256
+`436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`, and
+`hyperfart-mcp 0.1.0` 258,328 bytes sha256
+`3222251bb4a525e79367d51b70793f674f9521a0be60ff24d7f8c42501aabb75`.
+
+`make clean && make build` exited 0 in 7.57 s with zero lines matching
+`Warning:|Error:|warning:|error:|:[0-9]+:[0-9]+:` and reproduced the unchanged
+three binary sizes and hashes above. Direct default invocation with no skill
+path exited 0 in 0.025 s and printed only the skip marker. Direct full
+invocation with `HYPERFART_SKILL_PATH` exited 0 in 0.04 s and printed the three
+`ok:` drift markers and `passed: hyperfart skill drift check`. Negative drift
+proof: a temporary copy of the skill with the `hyperfart` sha256 pin replaced
+by 64 zeros ran with `--skill` and exited 1 with `FAIL:
+contract.binaries.hyperfart.sha256 mismatch: expected 0000...`, naming the
+mismatched field; the temporary copy was removed and is not in the repository.
+
+`HYPERFART_SKILL_PATH=<skills-worktree>/skills/hyperfart/SKILL.md make test`
+exited 0 in 61.36 s with zero lines matching
+`warning:|error:|:[0-9]+:[0-9]+:|FAIL:`, all existing markers intact, the
+three new drift `ok:` markers, and `passed: hyperfart skill drift check`.
+Plain `make test` with no skill path exited 0 in 61.39 s with zero matching
+disallowed lines, all existing markers intact, and only the explicit skip
+marker printed between `python3 test/test_hyperfart_skill.py` and the runtime
+dependency gate; no `ok:` or `passed:` drift marker was printed. CI runs the
+plain form without the external skills checkout, so CI does not validate the
+external skill file and only a local run with the skill path does.
+
+`sh test/test_install.sh ./bin/hyperfart` exited 0 in 0.06 s with all install
+checks and `skip: fish completion syntax (fish not installed)`; `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
+./bin/hyperfart-mcp` exited 0 in 0.02 s with `passed: runtime dependency gate
+(3 binaries, 30 product source files, dependencies: ld-linux-x86-64.so.2,
+libc.so.6, libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`;
+`python3 test/test_python_imports.py` exited 0 in 0.20 s with `passed: python
+standard-library import gate (25 files, 281 imports: 272 stdlib, 9 local)`;
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.08 s with
+all 10 `ok:` lines (`8 files, 221 links, 188 anchors`; `27 help options, 30
+documented options, 3 documented exceptions`; plot `30 long options, 1 short
+option`; `333 probes (236 match, 94 diverge, 3 unavailable, 0
+nondeterministic)`; `94 diverging probes, 5 exception classes`; `2 docs, 13
+bench records`); and `git diff --check` exited 0.
+
+Live footprint updates in `docs/measurement.md`: the table records
+`test/test_hyperfart_skill.py` at 853 lines. Test Python is 15 files and 22,166
+lines (gates, harness, and helper 7 files 5,579 lines; test suites 8 files
+16,587 lines); total dev-side Python is 25 files and 41,136 lines. Fortran is
+25 `src/*.f90` files and 20,257 lines, a dev-side Python to Fortran line ratio
+of 41,136 / 20,257 = 2.03x; C, header, and include sources remain 5 files and
+1,455 lines, giving 30 product source files. The runtime dependency gate
+remains 3 binaries and 30 product source files; the import gate is 25 files and
+281 imports (272 stdlib, 9 local). `STATE.md` remains 1,123 bytes sha256
+`d7dd1eccbf72069f9b832b0c80cf85e59438f4b4e89c480acc61f15ffd0c700a`; canonical
+artifacts remain `bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`
+(scoreboard), `d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`
+(accuracy), and `6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`
+(differential); `bench/**` is untouched.
+
+Expected CI duration change is the skip path only, under 0.1 s with no new job
+or matrix entry; the full local drift check adds about 0.04 s of commands plus
+Python startup. The local full `make test` was 61.36 s, far below the 1,800 s
+timeout and the 80% split threshold. Falsifier: any changed pinned version,
+size, or hash, any schema drift not rejected with a named diagnostic, any
+accepted unexpected stderr, any new `ok:` or `passed:` marker on the skip path,
+any changed `STATE.md` or canonical artifact, any modified `bench/**` file, any
+missing existing or drift marker, or any broken documentation check refutes
+these claims; none was observed.

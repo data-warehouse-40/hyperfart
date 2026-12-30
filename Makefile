@@ -83,6 +83,7 @@ test: build $(TEST_BINS)
 	python3 test/test_export_roundtrip.py ./$(BIN_DIR)/hyperfart
 	python3 test/test_hyperfart_plot.py ./$(BIN_DIR)/hyperfart-plot
 	python3 test/test_hyperfart_mcp.py ./$(BIN_DIR)/hyperfart-mcp
+	python3 test/test_hyperfart_skill.py
 	python3 test/test_runtime_dependencies.py ./$(BIN_DIR)/hyperfart ./$(BIN_DIR)/hyperfart-plot ./$(BIN_DIR)/hyperfart-mcp
 	python3 test/test_python_imports.py
 	python3 test/verify_documentation.py ./$(BIN_DIR)/hyperfart
