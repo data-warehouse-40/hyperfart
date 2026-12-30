@@ -21,11 +21,13 @@ their users.
 The project records measured comparisons against the pinned reference for the
 recorded host, binaries, build flags, commands, and conditions. Under the
 recorded conditions on the recorded host, `bin/hyperfart` is smaller than the
-reference binary and records lower parent user-space instruction counts and
-wall time on the ten scoreboard workloads. The record covers those binaries,
-workloads, host, and conditions only and does not support a general superiority
-claim across hosts, workloads, or platforms; the recorded results and limits
-are in [Measured record](#measured-record) and
+reference binary and records lower parent user-space instruction counts on all
+eleven scoreboard workloads and lower wall time on ten of the eleven; the
+`export_csv` wall mean is above reference in the current artifact (+10.76%,
+dominated by one candidate sample, tracked as F23). The record covers those
+binaries, workloads, host, and conditions only and does not support a general
+superiority claim across hosts, workloads, or platforms; the recorded results
+and limits are in [Measured record](#measured-record) and
 [Measurement](docs/measurement.md#current-tree-measurement-record).
 
 ## Measured record
@@ -44,45 +46,52 @@ binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (253,784 bytes, sha256
 652,200 bytes, 46.90% of the reference binary size; this second comparison sums
 two candidate binaries against the reference binary alone.
 
-The scoreboard artifact `bench/scoreboard-linux-x86_64.json` (2,405,268 bytes,
-sha256 `264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`,
-`provenance.all_checks_passed: true`) records ten workloads with n=10 samples
+The scoreboard artifact `bench/scoreboard-linux-x86_64.json` (2,686,532 bytes,
+sha256 `6a411878f3ef0d88b518c683cfec014a1c01d67e1fe127aee034fa075a541b24`,
+`provenance.all_checks_passed: true`) records eleven workloads with n=10 samples
 and 1 discarded warmup per workload and tool, alternating candidate-first on
 even sample indexes and reference-first on odd sample indexes. The recorded
 command is `python3 bench/scoreboard-linux-x86_64.py --output
-bench/scoreboard-linux-x86_64.json`. The measurement host is shared:
-Solus 4.9 / `Linux 7.3.8-378.current x86_64` / AMD Ryzen 9 9950X3D 16-Core
-with 32 logical CPUs / 195,455,324 kB RAM / glibc 2.44 /
-`perf_event_paranoid=2`; load average was `1.65 1.75 1.72 2/4614 87324` before
-and `0.76 1.43 1.61 1/4610 96333` after the run. Per-workload load averages and
+bench/scoreboard-linux-x86_64.json`, which exited 0 in 101.97 s. The measurement
+host is shared: Solus 4.9 / `Linux 7.3.8-378.current x86_64` / AMD Ryzen 9
+9950X3D 16-Core with 32 logical CPUs / 195,455,324 kB RAM / glibc 2.44 /
+`perf_event_paranoid=2`; load average was `1.24 1.19 1.10 2/4688 2557` before
+and `1.51 1.29 1.15 2/4825 13374` after the run. Per-workload load averages and
 workload commands are in the artifact and the [current-tree measurement
 record](docs/measurement.md#current-tree-measurement-record).
 
 | Workload | Parent instructions candidate ± SD | Parent instructions reference ± SD | Δ vs reference | Wall candidate ± SD (s) | Wall reference ± SD (s) | Δ vs reference |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `direct_true_r20` | 1,389,592.3 ± 56,253.2 | 4,915,994.6 ± 9,912.4 | -71.73% | 0.003997640 ± 0.000227698 | 0.004373893 ± 0.000306636 | -8.60% |
-| `direct_sleep005_r10` | 1,014,542.2 ± 45,952.5 | 3,080,510.2 ± 10,614.6 | -67.07% | 0.556036494 ± 0.000198814 | 0.556418645 ± 0.000252455 | -0.07% |
-| `shell_sleep005_r10` | 2,454,181.4 ± 44,968.4 | 13,487,015.7 ± 33,042.4 | -81.80% | 0.595678789 ± 0.001600400 | 0.597037503 ± 0.002060427 | -0.23% |
-| `parameter_scan_r2` | 996,847.9 ± 19,453.8 | 1,770,047.8 ± 6,500.7 | -43.68% | 0.062156171 ± 0.000258568 | 0.062314303 ± 0.000120887 | -0.25% |
-| `export_json` | 675,794.3 ± 11,342.0 | 763,379.5 ± 2,992.5 | -11.47% | 0.000683424 ± 0.000005472 | 0.000729812 ± 0.000013106 | -6.36% |
-| `export_csv` | 540,213.3 ± 5,876.7 | 724,680.4 ± 2,943.3 | -25.45% | 0.000666528 ± 0.000007084 | 0.000723748 ± 0.000015015 | -7.91% |
-| `export_markdown` | 507,140.7 ± 7,312.0 | 703,320.6 ± 2,660.9 | -27.89% | 0.000681741 ± 0.000015566 | 0.000724949 ± 0.000027428 | -5.96% |
-| `export_asciidoc` | 502,160.3 ± 5,273.0 | 703,723.2 ± 1,903.8 | -28.64% | 0.000685549 ± 0.000018702 | 0.000723882 ± 0.000025258 | -5.30% |
-| `export_orgmode` | 506,185.5 ± 6,622.0 | 702,644.3 ± 3,213.1 | -27.96% | 0.000674261 ± 0.000005134 | 0.000725305 ± 0.000024429 | -7.04% |
-| `debug_report` | 964,369.8 ± 11.3 | 992,843.3 ± 195.6 | -2.87% | 0.000441862 ± 0.000022972 | 0.000517578 ± 0.000014007 | -14.63% |
+| `direct_true_r20` | 1,396,561.6 ± 30,450.8 | 4,916,213.2 ± 10,510.1 | -71.59% | 0.003960196 ± 0.000166503 | 0.004533928 ± 0.000332419 | -12.65% |
+| `direct_sleep005_r10` | 1,022,488.7 ± 25,883.9 | 3,086,108.0 ± 6,861.5 | -66.87% | 0.556462416 ± 0.000646009 | 0.556657532 ± 0.000375809 | -0.04% |
+| `shell_sleep005_r10` | 2,384,763.3 ± 39,860.9 | 13,464,278.0 ± 25,495.5 | -82.29% | 0.591181919 ± 0.000755480 | 0.592938433 ± 0.000809178 | -0.30% |
+| `parameter_scan_r2` | 993,115.4 ± 13,748.9 | 1,773,123.1 ± 2,965.9 | -43.99% | 0.062372763 ± 0.000233325 | 0.063607547 ± 0.003506796 | -1.94% |
+| `export_json` | 674,007.5 ± 7,342.7 | 762,787.9 ± 2,612.2 | -11.64% | 0.000676857 ± 0.000069971 | 0.000728065 ± 0.000085456 | -7.03% |
+| `export_csv` | 540,093.0 ± 6,891.0 | 725,776.3 ± 2,301.4 | -25.58% | 0.000782518 ± 0.000242843 | 0.000706473 ± 0.000095822 | +10.76% |
+| `export_markdown` | 503,756.7 ± 6,474.1 | 704,453.1 ± 2,321.8 | -28.49% | 0.000658711 ± 0.000040816 | 0.000681040 ± 0.000033470 | -3.28% |
+| `export_asciidoc` | 503,959.4 ± 4,875.9 | 701,615.5 ± 3,202.6 | -28.17% | 0.000677373 ± 0.000097166 | 0.000727985 ± 0.000077764 | -6.95% |
+| `export_orgmode` | 504,046.1 ± 9,261.3 | 702,495.9 ± 2,758.7 | -28.25% | 0.000680425 ± 0.000055355 | 0.000744618 ± 0.000078920 | -8.62% |
+| `debug_report` | 964,364.3 ± 1.2 | 992,970.2 ± 494.3 | -2.88% | 0.000464399 ± 0.000083804 | 0.000531944 ± 0.000069949 | -12.70% |
+| `full_report_two_commands_r10` | 1,709,712.2 ± 53,036.3 | 5,803,159.5 ± 10,476.2 | -70.54% | 0.041462079 ± 0.000913284 | 0.041987672 ± 0.000824312 | -1.25% |
 
 SD is the sample standard deviation with divisor n - 1. Parent instructions come
 from `perf stat -j --no-inherit -e task-clock:u,cycles:u,instructions:u` and
 cover the parent tool process in user space only. Wall time is the external
 Python spawn and wait plus the tool and includes Python overhead. Percentages
 are candidate minus reference divided by the reference mean. In canonical artifact
-`264ac8d...`, candidate mean parent instructions are below reference on all ten
-workloads under the recorded conditions, ranging from -2.87% on `debug_report`
-to -81.80% on `shell_sleep005_r10`. Candidate mean wall is below reference on
-all ten workloads in that artifact, ranging from -0.07% on
-`direct_sleep005_r10` to -14.63% on `debug_report`. Across the three recorded
-full runs in the repeatability record
+`6a41187...`, candidate mean parent instructions are below reference on all
+eleven workloads under the recorded conditions, ranging from -2.88% on
+`debug_report` to -82.29% on `shell_sleep005_r10`. Candidate mean wall is below
+reference on ten of the eleven workloads in that artifact, ranging from -0.04%
+on `direct_sleep005_r10` to -12.70% on `debug_report`; `export_csv` is above
+reference at +10.76% (candidate 0.000782518 ± 0.000242843 s, reference
+0.000706473 ± 0.000095822 s), dominated by one candidate sample of 0.001414945 s
+(median candidate 0.000689123 s versus reference 0.000673538 s, +2.31%;
+excluding the maximum candidate sample the mean is 0.000712248 s, +0.82%).
+That sign flip and outlier are tracked as open finding F23. Across the three
+recorded full runs in the repeatability record
 (`docs/measurement.md#phase-1-increment-3-record-scoreboard-and-accuracy-repeatability`),
+which remain scoped to the unchanged repeat artifacts and their ten workloads,
 candidate parent instructions are below reference in all three runs on all ten
 workloads, while candidate wall is below reference in all three runs on nine
 workloads and in two of three runs on `export_asciidoc` (-5.296%, +0.401%,
@@ -94,11 +103,29 @@ wall variation; wall time includes Python spawn and wait overhead. These are
 single-host, three-full-run and ten-sample records and are not general speed
 claims.
 
-The five export workloads record parent instruction reductions from -11.47%
-(`export_json`) to -28.64% (`export_asciidoc`) and wall reductions from -5.30%
-(`export_asciidoc`) to -7.91% (`export_csv`); `debug_report` records -2.87%
-parent instructions and -14.63% wall. These rows are from artifact
-`264ac8d...`. The F12 and F13 closure evidence is in
+The new workload `full_report_two_commands_r10` asks whether, on a non-debug
+multi-command full-style console report with two benchmark blocks and the
+comparison and effect-size path, the candidate parent user-space instruction
+and external wall advantage hold under the recorded conditions. It runs
+`--warmup 1 --runs 10 --style full 'sleep 0.001' 'sleep 0.002'` with n=10
+scoreboard samples and 1 discarded external warmup per tool; host load was
+`1.55 1.30 1.15 2/4823 11618` before and `1.51 1.29 1.15 3/4825 13374` after
+the workload. Candidate parent instructions are 1,709,712.2 ± 53,036.3 versus
+reference 5,803,159.5 ± 10,476.2 (-70.54%), and candidate wall is
+0.041462079 ± 0.000913284 s versus reference 0.041987672 ± 0.000824312 s
+(-1.25%). The falsifier is a rerun under the recorded conditions with candidate
+parent instructions at or above reference or candidate wall at or above
+reference on this workload. The workload covers the non-debug two-command
+console report path that `debug_report` (debug mode, one command) and the
+five `--style none` export rows do not cover; the record remains single-host,
+Linux x86_64, and ten-sample, and wall includes Python spawn and wait overhead.
+
+The five export workloads record parent instruction reductions from -11.64%
+(`export_json`) to -28.49% (`export_markdown`) and wall reductions from -3.28%
+(`export_markdown`) to -8.62% (`export_orgmode`) on four of the five; `export_csv`
+wall is +10.76% and is tracked as F23. `debug_report` records -2.88% parent
+instructions and -12.70% wall. These rows are from artifact `6a41187...`. The
+F12 and F13 closure evidence is in
 [Findings](docs/FINDINGS.md), the [F12 closure
 record](docs/measurement.md#decimal-formatting-redesign-and-scoreboard-refresh),
 the [F13 closure
@@ -108,9 +135,10 @@ record](docs/measurement.md#current-tree-measurement-record); the historical
 F12 and F13 records remain in [Measurement](docs/measurement.md).
 
 The current-tree accuracy suite artifact `bench/accuracy-linux-x86_64.json`
-(760,301 bytes, sha256
-`b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`) matches
-candidate `395e9f09...` and scoreboard `264ac8d...` in its provenance; its
+(760,789 bytes, sha256
+`9aaf1c7e04b4f9779df91e3c30da4c3a5c88f4e0aa9990dc5ee86bb45acf3546`) matches
+candidate `395e9f09...` and scoreboard `6a41187...` in its provenance, with
+`host_baseline_status.satisfies_phase_2_host_baseline_refresh: true`; its
 conditions, cases, and instrument limits are in [Accuracy
 suite](docs/measurement.md#accuracy-suite), and no accuracy superiority claim
 beyond that record is made. The current differential report
@@ -133,10 +161,11 @@ commits.
 Limits recorded in the artifacts and retained in this record:
 
 - Peak RSS: GNU time tool-process peak RSS does not resolve tool-specific RSS
-  near the inherited-parent floor; candidate mean is below reference on eight
-  workloads and above by 2,048 B on `direct_sleep005_r10` and 6,144 B on
-  `shell_sleep005_r10` on two near-equal rows within about one sample standard
-  deviation (F17).
+  near the inherited-parent floor; candidate mean is below reference on seven
+  workloads, equal on `direct_sleep005_r10` and `full_report_two_commands_r10`
+  at 4,374,118.4 B each, and above by 1,228.8 B on `parameter_scan_r2` and
+  5,734.4 B on `shell_sleep005_r10` on two near-equal rows within about one
+  sample standard deviation (F17).
 - Startup: `--version` and `--help` are loader-dominated (`_dl_start` 81.45%
   and 77.69% inclusive in
   `bench/performance-profile-report-startup-linux-x86_64.json`, sha256
