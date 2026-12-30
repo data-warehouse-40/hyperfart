@@ -33,6 +33,40 @@ PLOT_COMPLETION_PATHS = (
 )
 EXPECTED_PLOT_LONG_OPTIONS = 30
 EXPECTED_PLOT_SHORT_OPTIONS = ("-w",)
+MAIN_COMPLETION_REQUIREMENTS = {
+    "-w": ("default: 0",),
+    "--warmup": ("default: 0",),
+    "--min-runs": ("default: 10",),
+    "--max-runs": ("default: no limit",),
+    "--setup": ("once per expanded benchmark",),
+    "--cleanup": ("once per expanded benchmark",),
+    "--style": ("default: auto",),
+    "--shell": ("default: none",),
+}
+PLOT_COMPLETION_REQUIREMENTS = {
+    "--metric": ("default: primary_metric",),
+    "--reference-metrics": ("10 metrics",),
+    "--time-unit": ("time_*", "seconds or milliseconds"),
+    "--bins": ("1..100", "default: 10"),
+    "--min": ("default: data minimum",),
+    "--t-min": ("default: data minimum",),
+    "--max": ("default: data maximum",),
+    "--t-max": ("default: data maximum",),
+    "--moving-average-width": ("1..10000", "default: samples/5"),
+    "--sort-by": ("requires --whisker",),
+    "--log-x": ("requires --parametrized",),
+    "--log-y": ("requires --parametrized",),
+    "--log-time": ("requires --parametrized",),
+    "--title": ("requires --svg or --html",),
+    "--summary-json": ("to FILE",),
+    "--labels": ("one per result",),
+    "--benchmark-names": ("one per file",),
+    "--titles": ("one per file",),
+    "--svg": ("to FILE",),
+    "--html": ("to FILE",),
+    "--help": ("exit 0",),
+    "--version": ("0.1.0", "exit 0"),
+}
 
 EXPECTED_REFERENCE = {
     "commit": "c5161524980522320c7d3425e714cc0965a869a5",
@@ -476,6 +510,306 @@ def check_plot_man_and_completions(binary_argument):
     return summary, failures
 
 
+def extract_plot_documented_options(usage_text):
+    lines = usage_text.splitlines()
+    try:
+        start = lines.index("## hyperfart-plot")
+    except ValueError:
+        return set()
+    token_re = re.compile(
+        r"(?<![A-Za-z0-9-])(--[a-z][a-z0-9-]*|-[A-Za-z0-9])(?![A-Za-z0-9-])"
+    )
+    options = set()
+    for line in lines[start + 1:]:
+        if line.startswith("## ") or line.startswith("### "):
+            break
+        if not line.startswith("- "):
+            continue
+        in_code = False
+        cut = len(line)
+        for index, ch in enumerate(line):
+            if ch == "`":
+                in_code = not in_code
+            elif ch == ":" and not in_code:
+                cut = index
+                break
+        options.update(token_re.findall(line[:cut]))
+    return options
+
+
+def check_plot_option_list(binary_argument):
+    failures = []
+    usage_text = USAGE_PATH.read_text(encoding="utf-8")
+    binary = resolve_plot_binary(binary_argument)
+    help_text = ""
+    try:
+        result = subprocess.run(
+            [str(binary), "--help"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if result.returncode != 0:
+            failures.append("%s --help exited %d" % (binary, result.returncode))
+        if not result.stdout.strip():
+            failures.append("%s --help produced empty output" % binary)
+        help_text = result.stdout
+    except (OSError, subprocess.SubprocessError) as error:
+        failures.append("could not run %s --help: %s" % (binary, error))
+
+    help_long = set(LONG_OPTION_RE.findall(help_text))
+    help_short = set(extract_help_short_options(help_text))
+    documented = extract_plot_documented_options(usage_text)
+    documented_long = {option for option in documented if option.startswith("--")}
+    documented_short = {option for option in documented if not option.startswith("--")}
+
+    for option in sorted(help_long - documented_long):
+        failures.append(
+            "plot help option %s is not documented in docs/usage.md plot option bullets"
+            % option
+        )
+    for option in sorted(documented_long - help_long):
+        failures.append(
+            "plot documented option %s is not in hyperfart-plot --help" % option
+        )
+    for option in sorted(help_short - documented_short):
+        failures.append(
+            "plot help short option %s is not documented in docs/usage.md plot option bullets"
+            % option
+        )
+    for option in sorted(documented_short - help_short):
+        failures.append(
+            "plot documented short option %s is not in hyperfart-plot --help" % option
+        )
+
+    short_word = "short option" if len(documented_short) == 1 else "short options"
+    summary = (
+        "plot option list matches --help: %d long options, %d %s"
+        % (len(documented_long), len(documented_short), short_word)
+    )
+    return summary, failures
+
+
+def run_usage_line(binary, failures):
+    try:
+        result = subprocess.run(
+            [str(binary), "--help"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if result.returncode != 0:
+            failures.append("%s --help exited %d" % (binary, result.returncode))
+        for line in result.stdout.splitlines():
+            if line.startswith("Usage: "):
+                return line[len("Usage: "):].strip()
+        failures.append("%s --help has no Usage line" % binary)
+    except (OSError, subprocess.SubprocessError) as error:
+        failures.append("could not run %s --help: %s" % (binary, error))
+    return None
+
+
+def extract_fenced_lines(text):
+    lines = []
+    in_fence = False
+    for line in text.splitlines():
+        stripped = line.lstrip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            lines.append(line)
+    return lines
+
+
+def extract_man_synopsis(path):
+    lines = []
+    in_synopsis = False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if stripped.startswith(".SH "):
+            section = stripped[4:].strip().strip('"\'')
+            in_synopsis = section == "SYNOPSIS"
+            continue
+        if in_synopsis:
+            lines.append(line)
+    return normalize_roff("\n".join(lines))
+
+
+def check_synopsis(binary_argument):
+    failures = []
+    usage_text = USAGE_PATH.read_text(encoding="utf-8")
+    fenced = extract_fenced_lines(usage_text)
+    binaries = (
+        ("hyperfart", resolve_binary(binary_argument), "COMMAND...", MAN_PAGE_PATH),
+        (
+            "hyperfart-plot",
+            resolve_plot_binary(binary_argument),
+            "FILE...",
+            PLOT_MAN_PAGE_PATH,
+        ),
+    )
+    man_pages_checked = 0
+    for name, binary, operand, man_path in binaries:
+        usage_line = run_usage_line(binary, failures)
+        synopsis_lines = [
+            line.strip()
+            for line in fenced
+            if line.startswith(name + " ")
+        ]
+        if not synopsis_lines:
+            failures.append("docs/usage.md has no %s synopsis line" % name)
+        elif len(synopsis_lines) > 1:
+            failures.append("docs/usage.md has multiple %s synopsis lines" % name)
+        elif usage_line is not None and synopsis_lines[0] != usage_line:
+            failures.append(
+                "docs/usage.md %s synopsis %r does not match --help usage %r"
+                % (name, synopsis_lines[0], usage_line)
+            )
+
+        rel = man_path.relative_to(ROOT).as_posix()
+        if not man_path.is_file():
+            failures.append("missing man page %s" % rel)
+            continue
+        man_pages_checked += 1
+        synopsis = extract_man_synopsis(man_path)
+        if "[OPTIONS]" not in synopsis:
+            failures.append("%s SYNOPSIS does not contain [OPTIONS]" % rel)
+        if not re.search(r"\b%s" % re.escape(operand), synopsis):
+            failures.append("%s SYNOPSIS does not contain operand %s" % (rel, operand))
+        enumerated = sorted(set(LONG_OPTION_RE.findall(synopsis)))
+        if enumerated:
+            failures.append(
+                "%s SYNOPSIS enumerates option(s): %s"
+                % (rel, ", ".join(enumerated))
+            )
+
+    summary = (
+        "synopsis matches --help and man SYNOPSIS: %d binaries, %d man pages"
+        % (len(binaries), man_pages_checked)
+    )
+    return summary, failures
+
+
+def parse_zsh_descriptions(text):
+    descriptions = {}
+    option_re = re.compile(
+        r"(?<![A-Za-z0-9-])(--[a-z][a-z0-9-]*|-[A-Za-z0-9])(?![A-Za-z0-9-])"
+    )
+    for line in text.splitlines():
+        if line.lstrip().startswith("#"):
+            continue
+        desc_start = line.find("[")
+        if desc_start == -1:
+            continue
+        desc_end = line.find("]", desc_start + 1)
+        if desc_end == -1:
+            continue
+        description = line[desc_start + 1:desc_end]
+        for option in option_re.findall(line[:desc_start]):
+            descriptions[option] = description
+    return descriptions
+
+
+def parse_fish_descriptions(text):
+    descriptions = {}
+    for line in text.splitlines():
+        if not line.strip().startswith("complete "):
+            continue
+        desc_match = re.search(r"-d\s+'([^']*)'", line)
+        if not desc_match:
+            continue
+        description = desc_match.group(1)
+        option_part = line[:desc_match.start()]
+        options = [
+            "--" + match.group(1)
+            for match in re.finditer(
+                r"(?:-l|--long-option)(?:=|\s+)([A-Za-z0-9-]+)", option_part
+            )
+        ]
+        options.extend(
+            "-" + match.group(1)
+            for match in re.finditer(r"-s(?:=|\s+)([A-Za-z0-9])", option_part)
+        )
+        for option in options:
+            descriptions[option] = description
+    return descriptions
+
+
+def check_completion_descriptions(binary_argument):
+    failures = []
+    groups = (
+        (
+            "hyperfart",
+            ROOT / "doc" / "completions" / "hyperfart.zsh",
+            ROOT / "doc" / "completions" / "hyperfart.fish",
+            MAIN_COMPLETION_REQUIREMENTS,
+        ),
+        (
+            "hyperfart-plot",
+            ROOT / "doc" / "completions" / "hyperfart-plot.zsh",
+            ROOT / "doc" / "completions" / "hyperfart-plot.fish",
+            PLOT_COMPLETION_REQUIREMENTS,
+        ),
+    )
+    completion_count = 0
+    for name, zsh_path, fish_path, requirements in groups:
+        parsed = []
+        for path in (zsh_path, fish_path):
+            rel = path.relative_to(ROOT).as_posix()
+            if not path.is_file():
+                failures.append("missing completion %s" % rel)
+                parsed.append(None)
+                continue
+            text = path.read_text(encoding="utf-8")
+            if not text.strip():
+                failures.append("empty completion %s" % rel)
+                parsed.append(None)
+                continue
+            completion_count += 1
+            if path.suffix == ".zsh":
+                parsed.append(parse_zsh_descriptions(text))
+            else:
+                parsed.append(parse_fish_descriptions(text))
+        zsh_descriptions, fish_descriptions = parsed
+        if zsh_descriptions is not None and fish_descriptions is not None:
+            zsh_rel = zsh_path.relative_to(ROOT).as_posix()
+            fish_rel = fish_path.relative_to(ROOT).as_posix()
+            for option in sorted(set(zsh_descriptions) & set(fish_descriptions)):
+                if zsh_descriptions[option] != fish_descriptions[option]:
+                    failures.append(
+                        "%s completion description mismatch for %s: "
+                        "zsh %r vs fish %r"
+                        % (
+                            name,
+                            option,
+                            zsh_descriptions[option],
+                            fish_descriptions[option],
+                        )
+                    )
+            for label, descriptions, rel in (
+                ("zsh", zsh_descriptions, zsh_rel),
+                ("fish", fish_descriptions, fish_rel),
+            ):
+                for option in sorted(requirements):
+                    if option not in descriptions:
+                        failures.append(
+                            "%s description for %s is missing" % (rel, option)
+                        )
+                        continue
+                    for token in requirements[option]:
+                        if token not in descriptions[option]:
+                            failures.append(
+                                "%s description for %s lacks required text %r"
+                                % (rel, option, token)
+                            )
+    summary = (
+        "completion descriptions match help defaults and requirements: "
+        "%d binaries, %d completions" % (len(groups), completion_count)
+    )
+    return summary, failures
+
+
 def normalized_counts(counts):
     return {key: value for key, value in counts.items() if value}
 
@@ -859,6 +1193,9 @@ def main(argv):
         check_option_list(binary_argument),
         check_man_and_completions(binary_argument),
         check_plot_man_and_completions(binary_argument),
+        check_plot_option_list(binary_argument),
+        check_synopsis(binary_argument),
+        check_completion_descriptions(binary_argument),
         check_differential_report(),
         check_differential_divergence_classification(),
         check_archive_notices(),

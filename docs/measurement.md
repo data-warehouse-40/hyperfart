@@ -15524,3 +15524,196 @@ exited 0 in 82.54 s with zero lines matching
 Expected CI time change is about 0–1 s from the added in-process documentation
 check; current CI is about 2m14s–2m44s, below the 1,800 s timeout and 1,440 s
 (80%) threshold.
+
+## Phase 1 increment 13 record: help, man page, completion, and usage consistency
+
+This change audits help text, man pages, shell completions, and
+`docs/usage.md` for wording and option consistency across `hyperfart` and
+`hyperfart-plot` and extends `test/verify_documentation.py`. Branch
+`phase-1-increment-13-doc-wording-consistency` starts from `main` at
+`53f52bc9ab2174c20f4b63351b9b6045d83e1b69` (parent
+`b8c21b606dde18bf77868f1f86343bdfcd7d1c56`, merged PR #118). Changed files:
+`docs/usage.md`, `doc/hyperfart-plot.1`,
+`doc/completions/hyperfart.zsh`, `doc/completions/hyperfart.fish`,
+`doc/completions/hyperfart-plot.zsh`,
+`doc/completions/hyperfart-plot.fish`,
+`test/verify_documentation.py`, `docs/FINDINGS.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No source,
+binary, build rule, workflow, other test, or benchmark artifact changed.
+
+Gap audit and decisions: option existence is already consistent for the 30
+plot long options and `-w`, the 27 main help options, 17 short options, `-S`,
+`-N`, and the three documented-only exceptions (`--debug-mode`,
+`--min-benchmarking-time`, and `--reference`); each appears in the
+corresponding `--help`, man page, three completions, and `docs/usage.md`
+option bullets, and hidden options stay absent from help, man pages, and
+completions. Value suggestions and option forms for `--style`, `--shell`,
+`--metrics`, `--ignore-failure`, `--time-unit`, and `--sort-by` agree between
+help, man pages, usage, and completions; the plot usage synopsis already
+equals the plot `--help` usage line; `doc/hyperfart.1`, `doc/hyperfart-plot.1`,
+and `docs/usage.md` agree on exit status 0/1/2 scopes; and man page examples use
+only current valid options. Decision: the main `--help` wording for `--style
+none` ("disable all the output of the tool") mirrors the reference clap help
+and is unchanged, while `docs/usage.md`, man pages, and completions carry the
+precise behavior (warnings on stderr and stdout exports still emit). No
+`src/**` help change is made because it would change binary hashes and reopen
+validation, and `test/test_hyperfart_plot.py` pins the exact plot `--help`
+synopsis.
+
+Documentation fixes: `docs/usage.md` line 4 synopsis changes from
+`hyperfart [OPTIONS] COMMAND...` to `hyperfart [OPTIONS] <command>...` matching
+`hyperfart --help`, and the `### Exit status and deferred work` implemented
+extensions list adds repeated `--metric` multi-metric selection in command-line
+order and deterministic summary JSON export with `--summary-json FILE`; no links
+or headings are added to the file. `doc/hyperfart-plot.1` SYNOPSIS changes from
+`hyperfart-plot [OPTIONS] [--summary-json FILE] FILE...` to `hyperfart-plot
+[OPTIONS] FILE...`, leaving option descriptions and the option set unchanged.
+The zsh and fish completions receive identical descriptions for every shared
+option with the documented defaults, ranges, and requirements; the bash
+completions are unchanged because they carry no descriptions. The main changed
+descriptions are `-w`/`--warmup` (`Perform NUM warmup runs (default: 0)`),
+`-m`/`--min-runs` (`Perform at least NUM runs for each command (default: 10)`),
+`-M`/`--max-runs` (`Perform at most NUM runs for each command (default: no
+limit)`), `-r`/`--runs` (`Perform exactly NUM runs for each command`),
+`-s`/`--setup` (`Execute CMD once per expanded benchmark before warmup and
+prepare`), `-c`/`--cleanup` (`Execute CMD once per expanded benchmark after the
+recorded runs`), `--style` (`Set the console output style (default: auto)`), and
+`--shell` (`Set the shell for benchmarked commands (default: none)`).
+
+Completion description table for `hyperfart` (identical in zsh and fish):
+
+| Option | Description | Required tokens |
+| --- | --- | --- |
+| `-w`, `--warmup` | `Perform NUM warmup runs (default: 0)` | `default: 0` |
+| `-m`, `--min-runs` | `Perform at least NUM runs for each command (default: 10)` | `default: 10` |
+| `-M`, `--max-runs` | `Perform at most NUM runs for each command (default: no limit)` | `default: no limit` |
+| `-r`, `--runs` | `Perform exactly NUM runs for each command` | none |
+| `-s`, `--setup` | `Execute CMD once per expanded benchmark before warmup and prepare` | `once per expanded benchmark` |
+| `-c`, `--cleanup` | `Execute CMD once per expanded benchmark after the recorded runs` | `once per expanded benchmark` |
+| `--style` | `Set the console output style (default: auto)` | `default: auto` |
+| `--shell` | `Set the shell for benchmarked commands (default: none)` | `default: none` |
+
+Completion description table for `hyperfart-plot` (identical in zsh and fish):
+
+| Option | Description | Required tokens |
+| --- | --- | --- |
+| `--metric` | `Select NAME from every measurement; repeat for multiple metrics in command-line order (default: primary_metric)` | `default: primary_metric` |
+| `--reference-metrics` | `Use reference metric labels, units, and MiB scaling (10 metrics)` | `10 metrics` |
+| `--time-unit` | `Convert time_* summary fields to seconds or milliseconds` | `time_*`, `seconds or milliseconds` |
+| `--bins` | `Histogram bin count, 1..100 (default: 10)` | `1..100`, `default: 10` |
+| `--min`, `--t-min` | `Histogram lower bound; bins span VALUE to data maximum (default: data minimum)` | `default: data minimum` |
+| `--max`, `--t-max` | `Histogram upper bound; bins span data minimum to VALUE (default: data maximum)` | `default: data maximum` |
+| `-w`, `--moving-average-width` | `Moving-average window width, 1..10000 (default: samples/5)` | `1..10000`, `default: samples/5` |
+| `--sort-by` | `Sort whisker panels by median (requires --whisker)` | `requires --whisker` |
+| `--log-x` | `Use a logarithmic parameter x axis (requires --parametrized)` | `requires --parametrized` |
+| `--log-y`, `--log-time` | `Use a logarithmic metric y axis (requires --parametrized)` | `requires --parametrized` |
+| `--title` | `Set the SVG and HTML chart title (requires --svg or --html)` | `requires --svg or --html` |
+| `--summary-json` | `Write a deterministic summary JSON file to FILE` | `to FILE` |
+| `--labels` | `Comma-separated histogram and whisker labels (one per result)` | `one per result` |
+| `--benchmark-names` | `Comma-separated comparison file labels (one per file)` | `one per file` |
+| `--titles` | `Comma-separated parametrized file titles (one per file)` | `one per file` |
+| `--svg` | `Write a self-contained SVG chart to FILE` | `to FILE` |
+| `--html` | `Write a self-contained HTML chart to FILE` | `to FILE` |
+| `--help` | `Print this help and exit 0` | `exit 0` |
+| `--version` | `Print hyperfart-plot 0.1.0 and exit 0` | `0.1.0`, `exit 0` |
+
+Verifier extensions: `test/verify_documentation.py` keeps every existing summary
+line and adds three standard-library checks. `check_plot_option_list()`
+extracts the 30 long options and one short option from `hyperfart-plot --help`
+and the option tokens from the `docs/usage.md` `## hyperfart-plot` option
+bullets before the first `###` subheading, fails on either set difference, and
+prints `ok: plot option list matches --help: 30 long options, 1 short option`.
+`check_synopsis()` runs both binaries `--help`, takes the `Usage: ` line, and
+requires the corresponding fenced `docs/usage.md` synopsis line to equal it with
+`Usage: ` stripped; it also extracts each man page `.SH SYNOPSIS` section,
+normalizes roff, requires `[OPTIONS]` plus the operand (`COMMAND...` main,
+`FILE...` plot), and requires no `--long` option tokens in the SYNOPSIS, printing
+`ok: synopsis matches --help and man SYNOPSIS: 2 binaries, 2 man pages`.
+`check_completion_descriptions()` parses zsh `[...]` descriptions and fish `-d`
+descriptions for both binaries, requires identical zsh and fish descriptions
+for every shared option, requires the tokens in the tables above in both
+completions, and prints `ok: completion descriptions match help defaults and
+requirements: 2 binaries, 4 completions`.
+
+Fail-on-old-state evidence: running the extended verifier against the pre-fix
+docs and completions exited 1 with 70 failures. The two synopsis failures were
+`FAIL: docs/usage.md hyperfart synopsis 'hyperfart [OPTIONS] COMMAND...' does not
+match --help usage 'hyperfart [OPTIONS] <command>...'` and `FAIL:
+doc/hyperfart-plot.1 SYNOPSIS enumerates option(s): --summary-json`. The other
+68 failures were missing-token failures in the completion descriptions: 16 for
+main (8 per zsh/fish file) and 52 for plot (26 per zsh/fish file).
+`check_plot_option_list()` already reported `ok: plot option list matches
+--help: 30 long options, 1 short option` on the old state because the plot
+option bullets already matched plot help, and all existing summary lines were
+unchanged. After the fixes the verifier exits 0 with the existing summary lines
+and the three new `ok:` lines above.
+
+Anchor and archive preservation: anchor sets recorded before the documentation
+record edits were `docs/measurement.md` 206, `docs/hyperfine-parity-plan.md`
+164, and `docs/FINDINGS.md` 3. After adding the increment 13 H2 heading, all
+pre-existing anchors remain present with none removed or renamed, and the new
+heading adds one anchor to each of `docs/measurement.md` and
+`docs/hyperfine-parity-plan.md` (207 and 165), with `docs/FINDINGS.md` unchanged
+at 3. `check_markdown_links()` still reports `7 files, 200 links, 176 anchors`,
+and `check_archive_notices()` still reports `2 docs, 13 bench records`. The new
+record has no markdown links and no new heading beyond its record heading.
+
+Live documentation pointers: the re-measured `STATE.md` is 1,429 bytes sha256
+`2964452a56b1ec22261427b4337321e073cc6b892bb03310ebd36a7d035f9bee` with the PR
+#118 row (merge `b8c21b606dde18bf77868f1f86343bdfcd7d1c56`, reviewed
+`0fc00241619df7029fe7b687db7b8923d980e6ce`, review message 1763), `Decisions:
+None`, and `Open findings: None`. `docs/FINDINGS.md` updates its live F10 row,
+live current-state update paragraph, and live F10 deferred paragraph to that
+observation, and `docs/hyperfine-parity-plan.md` updates its live `STATE.md`
+observation to the same bytes, hash, and PR #118 row. F10, F24, F25, F26, and
+F27 remain Open, F23 remains Closed, and F3 remains deferred; no new finding is
+added. Historical increment records citing older `STATE.md` values are not
+rewritten, and `STATE.md` is not edited.
+
+Gates and artifacts: `make clean && make build` exited 0 in 6.30 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and produced unchanged
+`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 307,032 bytes sha256
+`61329ffc82219d14b74a40f0463a10dbe7f8c9dc553dd5145a603f4e2d599562`.
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.08 s with
+the existing summary lines unchanged and the three new `ok:` lines above.
+`sh test/test_install.sh ./bin/hyperfart` exited 0 in 0.05 s with completion
+byte and syntax checks passing (bash and zsh syntax passed; fish syntax skipped
+because fish is not installed). `python3 test/test_python_imports.py` exited 0 in
+0.20 s with `21 files, 225 imports` unchanged. `python3
+test/test_probe_definitions.py` exited 0 in 0.05 s with `ok: automatic-unit
+report probes use stable sleep workloads`. `python3 test/test_hyperfart_plot.py
+./bin/hyperfart-plot` exited 0 in 0.61 s with the exact `--help` assertions
+unchanged, and `git diff --check` exited 0. No source, binary, Makefile,
+workflow, or other test changed, so no scoreboard, accuracy, or differential
+refresh is required: all 29 `bench/*.json` files and `bench/bench_common.py`
+remain unchanged, the canonical scoreboard remains 2,962,565 bytes sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`, accuracy
+856,927 bytes sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`,
+differential 964,457 bytes sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`, and
+baseline 173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`. The
+binary hashes and `STATE.md` 1,429 bytes sha256
+`2964452a56b1ec22261427b4337321e073cc6b892bb03310ebd36a7d035f9bee` are
+unchanged.
+
+Full test gate: `make clean && make build && make test` exited 0 in 83.37 s with
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and markers
+including `passed: leak audit (11 hyperfart cases, 18 hyperfart-plot cases)`,
+`passed: install target checks`, `passed: signal and exit-code checks (8 cases:
+4 own-process signals, 4 closed-pipe SIGPIPE)`, `passed: runtime dependency
+gate (2 binaries, 25 product source files, dependencies: ld-linux-x86-64.so.2,
+libc.so.6, libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`,
+`passed: python standard-library import gate (21 files, 225 imports: 218
+stdlib, 7 local)`, the documentation summaries including the three new `ok:`
+lines and `ok: historical archive notices: 2 docs, 13 bench records`, and `ok:
+automatic-unit report probes use stable sleep workloads`. The install check
+reported `skip: fish completion syntax (fish not installed)` while the bash and
+zsh completion syntax checks passed.
+
+Expected CI time change is about 0–1 s from the added in-process documentation
+checks; current CI is about 2m14s–2m44s, below the 1,800 s timeout and 1,440 s
+(80%) threshold.
