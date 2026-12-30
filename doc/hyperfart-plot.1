@@ -17,9 +17,13 @@ machine\-readable summary JSON document to \fIFILE\fR with
 \fB\-\-summary\-json\fR. It uses only the Fortran runtime and libc and does not
 invoke Python, gnuplot, shells, or other external commands.
 .PP
-Each input file is processed in argument order and produces its own section.
-Commands are never compared across files except in the comparison section.
-Most options accept either
+Each input file is processed in argument order and produces its own section per
+selected metric. Without repeated \fB\-\-metric\fR, each file produces one
+section for its \fBprimary_metric\fR or for the single explicit metric; with two
+or more \fB\-\-metric\fR values, sections appear in file-major, metric-major
+order (file 1 metric 1, file 1 metric 2, file 2 metric 1, and so on) separated by
+one blank line. Commands are never compared across files except in the comparison
+section. Most options accept either
 .I \-\-name VALUE
 or
 .IR \-\-name=VALUE .
@@ -30,8 +34,28 @@ unless the option description states otherwise.
 .TP
 .BR \-\-metric " " \fINAME\fR
 Select \fINAME\fR from every measurement in every file instead of each file's
-\fBprimary_metric\fR. The metric must be present with a numeric value in every
-measurement of every file. A repeated or empty value exits 2.
+\fBprimary_metric\fR. Both \fB\-\-metric NAME\fR and \fB\-\-metric=NAME\fR
+are accepted. Repeating the option with distinct names selects an ordered metric
+list in command-line order; each value is one raw metric name with no comma
+splitting. Every selected metric must be present with a numeric value in every
+measurement of every file, otherwise the program exits 1 with an \fBError:\fR
+diagnostic before writing stdout or a summary file. Duplicate exact metric names
+(including mixed separate and equals forms) exit 2 with
+\fBerror: option '\-\-metric' contains duplicate metric 'NAME'\fR and the usage
+line. Missing or empty values exit 2. With two or more selected metrics,
+\fB\-\-reference\-metrics\fR checks every selected metric against the table
+before input files are read, \fB\-\-time\-unit\fR requires every selected
+metric to start with \fBtime_\fR and otherwise exits 2 with the existing
+time-metric diagnostic for the first non-time metric, and combining repeated
+\fB\-\-metric\fR with any chart selector or chart output
+(\fB\-\-histogram\fR, \fB\-\-progression\fR, \fB\-\-whisker\fR,
+\fB\-\-comparison\fR, \fB\-\-parametrized\fR, \fB\-\-svg\fR, or
+\fB\-\-html\fR) exits 2 before input files are read with
+\fBerror: option '\-\-<chart>' cannot be combined with multiple metrics\fR and
+the usage line. Chart-only dependent options keep their existing validation
+errors when no chart selector or chart output is present. A single explicit
+\fB\-\-metric\fR keeps existing stdout, stderr, and summary JSON bytes
+unchanged.
 .TP
 .B \-\-reference\-metrics
 Opt\-in exact flag that applies the pinned reference metric label, unit, and
@@ -45,16 +69,21 @@ stay in seconds and hardware counters stay unscaled. Metric names are matched
 case\-sensitively with no aliases or normalization. Histogram bounds
 \fB\-\-min\fR and \fB\-\-max\fR are given in display units under this flag.
 An explicit \fB\-\-metric\fR name outside the table exits 2 before input files
-are read; an omitted \fB\-\-metric\fR outside the table exits 2 after that file
-parses and before output or chart writing. Repeating the flag exits 2.
+are read, and with repeated \fB\-\-metric\fR every selected name is checked
+before reads; an omitted \fB\-\-metric\fR outside the table exits 2 after that
+file parses and before output or chart writing. Labels, units, and MiB scaling
+apply independently to each selected metric. Repeating the flag exits 2.
 .TP
 .BR \-\-time\-unit " " \fIsecond\fR|\fImillisecond\fR
 Convert time fields in each file's terminal summary for \fBtime_*\fR metrics.
 The only accepted values are \fBsecond\fR and \fBmillisecond\fR, case\-sensitive,
 and the default is no conversion. Missing, empty, unsupported, or duplicate
-values exit 2. Every selected metric in every file must start with
-\fBtime_\fR; otherwise the program exits 2 after all input files parse, with no
-output or chart file written. \fBsecond\fR appends \fB s\fR and
+values exit 2. Every selected metric in every file (including every repeated
+\fB\-\-metric\fR value) must start with \fBtime_\fR; otherwise the program
+exits 2 after all input files parse with the existing diagnostic for the first
+non-time metric, empty stdout, and no output, chart, or summary file written.
+With repeated time metrics, the conversion applies independently to each metric
+section. \fBsecond\fR appends \fB s\fR and
 \fBmillisecond\fR multiplies values by 1000 and appends \fB ms\fR to terminal
 summary fields \fBMean\fR, \fBStdDev\fR, \fBMedian\fR, \fBMin\fR, \fBMax\fR,
 valid confidence interval bounds, and the \fB--percentiles\fR fields. Terminal
@@ -239,7 +268,14 @@ line feed and schema \fBhyperfart\-plot\-summary/v1\fR, recording tool identity,
 input files in argument order, per\-command statistics, type\-7 percentiles,
 optional confidence interval and Welch and Cohen fields as numbers or
 \fBnull\fR, and optional \fBcomparison\fR and \fBparametrized\fR blocks when
-those options are requested. Finite numbers use 17\-significant\-digit
+those options are requested. With two or more selected \fB\-\-metric\fR values,
+\fBfiles\fR contains one object per (input file, selected metric) pair in the
+same file\-major, metric\-major order as terminal output, keeping the existing
+v1 file keys with that pair's \fBmetric\fR, \fBmetric_label\fR, and
+\fBcommands\fR; no schema version or key is added, and comparison and
+parametrized blocks remain absent because repeated metrics reject those chart
+options. A single metric keeps the existing summary JSON bytes unchanged.
+Finite numbers use 17\-significant\-digit
 scientific notation; strings escape JSON control characters and preserve bytes
 at or above 0x20. Existing terminal, SVG, and HTML output and bytes are
 unchanged; repeated runs produce byte\-identical JSON, and when validation
@@ -301,12 +337,14 @@ summary JSON file open, write, or close errors. Prints an \fBError:\fR
 diagnostic on standard error and no stdout summary.
 .TP
 .B 2
-Missing input files, unknown, duplicate, or incomplete options, invalid option
-values, cross\-option requirement violations, histogram range validation
-failures, unknown selected metric names under \fB\-\-reference\-metrics\fR,
-chart selector conflicts, \fB\-\-svg\fR or \fB\-\-html\fR with \fB\-\fR as a
-path, and duplicate, missing, empty, or \fB\-\fR \fB\-\-summary\-json\fR
-values. Prints a lowercase \fBerror:\fR diagnostic and usage line on standard
+Missing input files, unknown, duplicate, or incomplete options, duplicate
+exact \fB\-\-metric\fR names, invalid option values, cross\-option requirement
+violations, histogram range validation failures, unknown selected metric names
+under \fB\-\-reference\-metrics\fR (including every repeated \fB\-\-metric\fR
+value before reads), repeated \fB\-\-metric\fR with any chart selector or chart
+output, \fB\-\-time\-unit\fR with any non\-time selected metric, chart selector
+conflicts, \fB\-\-svg\fR or \fB\-\-html\fR with \fB\-\fR as a path, and
+duplicate, missing, empty, or \fB\-\fR \fB\-\-summary\-json\fR values. Prints a lowercase \fBerror:\fR diagnostic and usage line on standard
 error, with no stdout output and no chart or summary file written.
 .SH ENVIRONMENT
 No environment variables are required for normal operation.
@@ -319,6 +357,7 @@ Summarize an export and select a metric:
 .nf
 hyperfart\-plot results.json
 hyperfart\-plot \-\-metric memory_peak_resident results.json
+hyperfart\-plot \-\-metric time_wall_clock \-\-metric memory_peak_resident results.json
 .fi
 .RE
 .PP

@@ -66,8 +66,9 @@ program hyperfart_plot
   end type file_analysis_t
 
   integer :: argc, i, nfiles, file_index, cmd_index, rcount
-  character(len=:), allocatable :: arg, metric, errmsg, text
-  logical :: arg_ok, metric_set, ok, d_valid
+  integer :: metric_count, metric_index, selection_count, analysis_index
+  character(len=:), allocatable :: arg, errmsg, text
+  logical :: arg_ok, ok, d_valid
   logical :: histogram_requested, bins_set, min_value_set, max_value_set
   logical :: log_count_requested
   logical :: labels_set, benchmark_names_set, titles_set
@@ -86,7 +87,7 @@ program hyperfart_plot
   integer :: bins_count, moving_average_width
   character(len=:), allocatable :: svg_path, html_path, chart_option, title
   character(len=:), allocatable :: chart_path, summary_path, summary_text
-  type(path_arg_t), allocatable :: files(:)
+  type(path_arg_t), allocatable :: files(:), metric_names(:)
   type(path_arg_t), allocatable :: labels(:), benchmark_names(:), titles(:)
   character(len=:), allocatable :: duplicate_value
   type(file_analysis_t), allocatable :: analyses(:)
@@ -94,14 +95,14 @@ program hyperfart_plot
   type(parametrized_data_t) :: parametrized
   real(real64) :: d_value, min_value, max_value
 
-  allocate(character(len=0) :: arg, metric, errmsg, text, svg_path, &
+  allocate(character(len=0) :: arg, errmsg, text, svg_path, &
            html_path, chart_option, title, chart_path, duplicate_value, &
            summary_path, summary_text)
   argc = command_argument_count()
   allocate(files(max(0, argc)))
+  allocate(metric_names(max(0, argc)))
   nfiles = 0
-  metric = ''
-  metric_set = .false.
+  metric_count = 0
   histogram_requested = .false.
   log_count_requested = .false.
   labels_set = .false.
@@ -148,26 +149,16 @@ program hyperfart_plot
         flush(output_unit)
         call exit_with_code(0)
      else if (arg == '--metric') then
-        if (metric_set) call fail_cli("option '--metric' specified more than once")
         if (i == argc) call fail_cli("option '--metric' requires a value")
         i = i + 1
         call get_argument(i, arg, arg_ok)
         if (.not. arg_ok) call fail_cli('could not read command-line argument')
-        metric = arg
-        metric_set = .true.
-        if (len(metric) == 0) then
-           call fail_cli("option '--metric' requires a non-empty value")
-        end if
+        call add_metric(arg)
      else if (len(arg) >= 9 .and. arg(1:9) == '--metric=') then
-        if (metric_set) call fail_cli("option '--metric' specified more than once")
         if (len(arg) > 9) then
-           metric = arg(10:)
+           call add_metric(arg(10:))
         else
-           metric = ''
-        end if
-        metric_set = .true.
-        if (len(metric) == 0) then
-           call fail_cli("option '--metric' requires a non-empty value")
+           call add_metric('')
         end if
      else if (arg == '--time-unit') then
         if (time_unit_set) then
@@ -569,6 +560,7 @@ program hyperfart_plot
      i = i + 1
   end do
 
+  if (metric_count > 1) call reject_multi_metric_chart()
   if (svg_set .and. html_set) then
      call fail_cli("options '--svg' and '--html' cannot be combined")
   end if
@@ -715,44 +707,63 @@ program hyperfart_plot
      call fail_cli("option '--sort-by' requires '--whisker'")
   end if
 
-  if (reference_metrics_requested .and. metric_set) then
-     call require_reference_metric(metric)
+  if (reference_metrics_requested .and. metric_count > 0) then
+     do metric_index = 1, metric_count
+        call require_reference_metric(metric_names(metric_index)%value)
+     end do
   end if
 
-  allocate(analyses(nfiles))
+  selection_count = max(1, metric_count)
+  allocate(analyses(nfiles * selection_count))
   do file_index = 1, nfiles
      call read_text_file(files(file_index)%value, text, ok, errmsg)
      if (.not. ok) call fail_runtime('Error: ' // errmsg)
-     call parse_export_json(text, metric, analyses(file_index)%doc, ok, errmsg, &
-                            require_parameters=parametrized_requested)
-     if (.not. ok) then
-        call fail_runtime('Error: ' // files(file_index)%value // ': ' // errmsg)
-     end if
-     analyses(file_index)%path = files(file_index)%value
-     rcount = size(analyses(file_index)%doc%results)
-     if (reference_metrics_requested) then
-        call require_reference_metric(analyses(file_index)%doc%metric)
-        do cmd_index = 1, rcount
-           call reference_metric_scale_values( &
-                analyses(file_index)%doc%metric, metric_found, &
-                analyses(file_index)%doc%results(cmd_index)%values)
-        end do
-     end if
-     allocate(analyses(file_index)%commands(rcount))
-     do cmd_index = 1, rcount
-        call compute_summary(analyses(file_index)%doc%results(cmd_index)%values, &
-                             analyses(file_index)%commands(cmd_index)%stats)
-        if (cmd_index > 1) then
-           call welch_t_test( &
-                analyses(file_index)%doc%results(cmd_index)%values, &
-                analyses(file_index)%doc%results(1)%values, &
-                analyses(file_index)%commands(cmd_index)%welch)
-           call cohens_d_effect( &
-                analyses(file_index)%doc%results(cmd_index)%values, &
-                analyses(file_index)%doc%results(1)%values, d_value, d_valid)
-           analyses(file_index)%commands(cmd_index)%cohens_d_value = d_value
-           analyses(file_index)%commands(cmd_index)%cohens_d_valid = d_valid
+     do metric_index = 1, selection_count
+        analysis_index = (file_index - 1) * selection_count + metric_index
+        if (metric_count == 0) then
+           call parse_export_json(text, '', analyses(analysis_index)%doc, ok, &
+                                  errmsg, &
+                                  require_parameters=parametrized_requested)
+        else
+           call parse_export_json(text, &
+                                  metric_names(metric_index)%value, &
+                                  analyses(analysis_index)%doc, ok, errmsg, &
+                                  require_parameters=parametrized_requested)
         end if
+        if (.not. ok) then
+           call fail_runtime('Error: ' // files(file_index)%value // ': ' // &
+                             errmsg)
+        end if
+        analyses(analysis_index)%path = files(file_index)%value
+        rcount = size(analyses(analysis_index)%doc%results)
+        if (reference_metrics_requested) then
+           call require_reference_metric(analyses(analysis_index)%doc%metric)
+           do cmd_index = 1, rcount
+              call reference_metric_scale_values( &
+                   analyses(analysis_index)%doc%metric, metric_found, &
+                   analyses(analysis_index)%doc%results(cmd_index)%values)
+           end do
+        end if
+        allocate(analyses(analysis_index)%commands(rcount))
+        do cmd_index = 1, rcount
+           call compute_summary( &
+                analyses(analysis_index)%doc%results(cmd_index)%values, &
+                analyses(analysis_index)%commands(cmd_index)%stats)
+           if (cmd_index > 1) then
+              call welch_t_test( &
+                   analyses(analysis_index)%doc%results(cmd_index)%values, &
+                   analyses(analysis_index)%doc%results(1)%values, &
+                   analyses(analysis_index)%commands(cmd_index)%welch)
+              call cohens_d_effect( &
+                   analyses(analysis_index)%doc%results(cmd_index)%values, &
+                   analyses(analysis_index)%doc%results(1)%values, &
+                   d_value, d_valid)
+              analyses(analysis_index)%commands(cmd_index)%cohens_d_value = &
+                   d_value
+              analyses(analysis_index)%commands(cmd_index)%cohens_d_valid = &
+                   d_valid
+           end if
+        end do
      end do
   end do
 
@@ -764,12 +775,12 @@ program hyperfart_plot
   end if
 
   if (time_unit_set) then
-     do file_index = 1, nfiles
-        if (.not. is_time_metric(analyses(file_index)%doc%metric)) then
+     do analysis_index = 1, size(analyses)
+        if (.not. is_time_metric(analyses(analysis_index)%doc%metric)) then
            call fail_cli( &
                 "option '--time-unit' can only be used with a time_ " // &
                 "metric; selected metric is '" // &
-                analyses(file_index)%doc%metric // "'")
+                analyses(analysis_index)%doc%metric // "'")
         end if
      end do
   end if
@@ -872,9 +883,9 @@ program hyperfart_plot
      call write_chart_file(summary_path, summary_text, 'summary JSON')
   end if
 
-  do file_index = 1, nfiles
-     if (file_index > 1) write(output_unit, '(A)') ''
-     call write_file_analysis(analyses(file_index))
+  do analysis_index = 1, size(analyses)
+     if (analysis_index > 1) write(output_unit, '(A)') ''
+     call write_file_analysis(analyses(analysis_index))
   end do
   if (comparison_requested) then
      write(output_unit, '(A)') ''
@@ -890,6 +901,47 @@ program hyperfart_plot
   call release_state()
 
 contains
+
+  subroutine add_metric(name)
+    character(len=*), intent(in) :: name
+    integer :: k
+
+    if (len(name) == 0) then
+       call fail_cli("option '--metric' requires a non-empty value")
+    end if
+    do k = 1, metric_count
+       if (metric_names(k)%value == name) then
+          call fail_cli("option '--metric' contains duplicate metric '" // &
+                        name // "'")
+       end if
+    end do
+    metric_count = metric_count + 1
+    metric_names(metric_count)%value = name
+  end subroutine add_metric
+
+  subroutine reject_multi_metric_chart()
+    character(len=:), allocatable :: option_name
+
+    if (histogram_requested) then
+       option_name = '--histogram'
+    else if (progression_requested) then
+       option_name = '--progression'
+    else if (whisker_requested) then
+       option_name = '--whisker'
+    else if (comparison_requested) then
+       option_name = '--comparison'
+    else if (parametrized_requested) then
+       option_name = '--parametrized'
+    else if (svg_set) then
+       option_name = '--svg'
+    else if (html_set) then
+       option_name = '--html'
+    else
+       return
+    end if
+    call fail_cli("option '" // option_name // &
+         "' cannot be combined with multiple metrics")
+  end subroutine reject_multi_metric_chart
 
   subroutine require_reference_metric(name)
     character(len=*), intent(in) :: name
@@ -1890,7 +1942,8 @@ contains
     write(output_unit, '(A)') ''
     write(output_unit, '(A)') 'Options:'
     write(output_unit, '(A)') &
-         '  --metric NAME  select NAME from every measurement (default: primary_metric)'
+         '  --metric NAME  select NAME from every measurement; repeat for ' // &
+         'multiple metrics in command-line order (default: primary_metric)'
     write(output_unit, '(A)') &
          '  --reference-metrics  use reference metric labels, units, and ' // &
          'MiB scaling (10 metrics)'
@@ -2000,6 +2053,7 @@ contains
 
   subroutine release_state()
     if (allocated(files)) deallocate(files)
+    if (allocated(metric_names)) deallocate(metric_names)
     if (allocated(labels)) deallocate(labels)
     if (allocated(benchmark_names)) deallocate(benchmark_names)
     if (allocated(titles)) deallocate(titles)
@@ -2013,7 +2067,6 @@ contains
     if (allocated(parametrized%parameter_name)) &
          deallocate(parametrized%parameter_name)
     if (allocated(arg)) deallocate(arg)
-    if (allocated(metric)) deallocate(metric)
     if (allocated(errmsg)) deallocate(errmsg)
     if (allocated(text)) deallocate(text)
     if (allocated(svg_path)) deallocate(svg_path)

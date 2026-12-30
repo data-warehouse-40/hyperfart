@@ -176,15 +176,15 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
 The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`) plus
 `bin/hyperfart-plot` (319,320 bytes, sha256
-`a76321f10dbfbfebbdbd589fcc3a976127cda6c8c10fd59f7ff8a3020f012397`), totaling
+`22d2626613906bdb57ed7ce871a7bc96bf3f3c72e09bb152fa5f95696e13435d`), totaling
 717,736 bytes, 51.62% of the 1,390,536-byte reference binary size; the plot
 binary is 319,320 bytes, 102,464 bytes above the 216,856-byte Phase 2 increment 3
 baseline, 86,080 bytes above the 233,240-byte Phase 2 increment 11 baseline, and
 69,632 bytes above the 249,688-byte Phase 2 increment 14 binary, with an updated
 sha256 from the Phase 2 increment 15 `--reference-metrics` reference metric
 table, labels, and MiB scaling change, the later `hyperfart-plot` leak-audit
-teardown change, and the `--summary-json` machine-readable summary JSON
-extension, and
+teardown change, the `--summary-json` machine-readable summary JSON extension,
+and the repeated `--metric` multi-metric selection extension, and
 `bin/hyperfart` remains
 28.65% of the reference
 (-71.35%). This supersedes the earlier 611,176-byte shipped-set measurement in
@@ -1561,7 +1561,7 @@ process. `src/main.f90` now passes `opts%style` or `''` directly to
 `resolve_output_style` and deallocates `shell_operator` after each command
 check.
 
-`test/leak_audit.sh` runs 11 `hyperfart` cases and 17 `hyperfart-plot` cases (28
+`test/leak_audit.sh` runs 11 `hyperfart` cases and 18 `hyperfart-plot` cases (29
 cases total) when `command -v valgrind` succeeds and is invoked from `make test`
 with `sh test/leak_audit.sh ./bin/hyperfart ./bin/hyperfart-plot`. The script
 checks 0 bytes in 0 blocks for definitely lost, indirectly lost, and possibly
@@ -1569,14 +1569,15 @@ lost, no new descriptor, the expected exit code, and `ERROR SUMMARY: 0 errors`.
 It exits nonzero rather than skipping when a supplied binary is missing,
 unreadable, or not executable, or when a temporary fixture cannot be created.
 The `hyperfart-plot` cases cover `--version`, `--help`, a basic schema-2 summary,
-`--summary-json` output to a file, `--histogram`, `--progression`,
-`--whisker --sort-by median`, `--percentiles`, `--comparison` across two files
-with matching command lists, `--parametrized`, `--svg`, `--html`, an invalid
-option, an invalid option value, a missing file, malformed JSON, and an
-unsupported schema version. CI runs the Linux
-`ubuntu-latest` job, where `.github/workflows/ci.yml` installs
-`gfortran python3 valgrind`, so `make test` runs the 28-case gate and logs
-`passed: leak audit (11 hyperfart cases, 17 hyperfart-plot cases)` with no
+`--summary-json` output to a file, repeated `--metric time_wall_clock --metric
+memory_peak_resident` with `--percentiles` and `--summary-json` on a two-metric
+fixture, `--histogram`, `--progression`, `--whisker --sort-by median`,
+`--percentiles`, `--comparison` across two files with matching command lists,
+`--parametrized`, `--svg`, `--html`, an invalid option, an invalid option
+value, a missing file, malformed JSON, and an unsupported schema version. CI
+runs the Linux `ubuntu-latest` job, where `.github/workflows/ci.yml` installs
+`gfortran python3 valgrind`, so `make test` runs the 29-case gate and logs
+`passed: leak audit (11 hyperfart cases, 18 hyperfart-plot cases)` with no
 `skip: leak audit` line. The `skip: leak audit (valgrind not installed)` path in
 `Makefile` and `skip: leak audit (valgrind not found)` path in
 `test/leak_audit.sh` remain for environments without valgrind and still run the
@@ -14376,3 +14377,140 @@ install target marker, the runtime dependency marker, the Python import marker,
 and the updated plot documentation summary. No workflow or CI file changed;
 expected CI time change is about 1-4 s for the added plot tests and one
 leak-audit case.
+
+## Phase 5 increment 3 record: hyperfart-plot multi-metric selection
+
+This increment runs on branch `phase-5-increment-3-plot-multi-metric` from
+`main` at `818e0d6b9df7de7dbc7a1401c845378597ab167b` (parent
+`0b037971e253a31647b2863a7a524aaab0669e45`, merged PR #111). Changed files:
+`src/hyperfart_plot.f90`, `test/test_hyperfart_plot.py`,
+`test/leak_audit.sh`, `doc/hyperfart-plot.1`,
+`doc/completions/hyperfart-plot.fish`, `doc/completions/hyperfart-plot.zsh`,
+`README.md`, `docs/usage.md`, `docs/compatibility.md`, `docs/measurement.md`,
+`docs/hyperfine-parity-plan.md`, and `docs/FINDINGS.md`. `STATE.md`,
+`Makefile`, `bench/**`, `.github/**`, `docs/output.md`, `doc/hyperfart.1`,
+main completions, `src/plot_json.f90`, `src/plot_stats.f90`,
+`src/plot_render.f90`, `test/test_plot.f90`, and all historical records are
+unchanged.
+
+Feature: `--metric NAME` and `--metric=NAME` can be repeated with distinct names
+to select an ordered metric list in command-line order; each value is one raw
+metric name with no comma splitting. Duplicate exact names including mixed forms
+exit 2 during option parsing with `error: option '--metric' contains duplicate
+metric 'NAME'` and the usage line. One or more analyses are built per (input
+file, selected metric) pair in file-major, metric-major order. Terminal output
+prints the existing per-file section format for each pair separated by one blank
+line, and single-metric stdout, stderr, and summary JSON bytes are unchanged.
+Every selected metric must be present with a numeric value in every measurement
+of every file; missing metrics exit 1 with the existing `Error: ... missing
+metric 'NAME'` diagnostic and empty stdout before any summary write. Repeated
+metrics combined with any chart selector or chart output (`--histogram`,
+`--progression`, `--whisker`, `--comparison`, `--parametrized`, `--svg`,
+`--html`) exit 2 before input reads with `error: option '<chart>' cannot be
+combined with multiple metrics` and the usage line; chart-only dependent options
+keep their existing validation errors when no chart selector or output is
+present. `--reference-metrics` checks every selected name against the 10-entry
+table before reads and scales and labels each metric independently.
+`--time-unit` requires every selected metric to start with `time_` and exits 2
+with the existing first-non-time-metric diagnostic otherwise, leaving summary
+JSON unchanged. `--summary-json` keeps schema `hyperfart-plot-summary/v1` and all
+existing keys, writing one file object per (input file, selected metric) pair in
+file-major, metric-major order with existing v1 file keys; comparison and
+parametrized blocks remain absent. `release_state` deallocates the new
+main-owned metric list array.
+
+Tests: `test/test_hyperfart_plot.py` adds coverage for single-metric byte
+preservation, repeated and mixed `--metric`/`--metric=` forms on one and two
+files, exact section order and blank-line concatenation against single-metric
+sections, determinism, per-metric stats, Welch/Cohen fields and `--percentiles`,
+duplicate/empty/missing metric diagnostics before reads, missing selected metrics
+with empty stdout and untouched preexisting summary files, multi-metric
+`--time-unit` and non-time rejection, multi-metric `--reference-metrics` scaling
+and pre-read unknown rejection, multi-metric `--summary-json` key order and
+file-major metric-major entries, each chart selector/output conflict including
+combined `--svg` plus `--summary-json`, chart-dependent validation preservation,
+and an optional legacy-binary comparison argument. `test/leak_audit.sh` adds a
+new two-metric fixture and the `plot-multi-metric` case using repeated `--metric`
+with `--percentiles` and `--summary-json`, raising the plot count to 18 and the
+gate to 29 cases.
+
+Fail-on-old-state: the saved pre-change `bin/hyperfart-plot` (319,320 bytes,
+sha256
+`a76321f10dbfbfebbdbd589fcc3a976127cda6c8c10fd59f7ff8a3020f012397`) exited 2
+with `error: option '--metric' specified more than once`, 0 stdout bytes, and no
+summary file on `--metric time_wall_clock --metric memory_peak_resident
+--summary-json <tmp>/old-summary.json <fixture>`. The new binary exits 0 with two
+`File:` sections and two summary file entries `time_wall_clock` and
+`memory_peak_resident` on the same command. Old and new single-metric default
+stdout/stderr bytes and explicit `--metric memory_peak_resident` summary JSON
+bytes matched on the same fixture; the optional legacy check in
+`test/test_hyperfart_plot.py ./bin/hyperfart-plot
+/tmp/hf-plot-inc3/hyperfart-plot-pre` exited 0 in 0.595 s.
+
+Binary identity and size: `bin/hyperfart` remains 398,416 bytes, sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`.
+`bin/hyperfart-plot` moved from 319,320 bytes, sha256
+`a76321f10dbfbfebbdbd589fcc3a976127cda6c8c10fd59f7ff8a3020f012397`, to 319,320
+bytes (+0 bytes), sha256
+`22d2626613906bdb57ed7ce871a7bc96bf3f3c72e09bb152fa5f95696e13435d`. The whole
+shipped set is 717,736 bytes (51.62% of the 1,390,536-byte reference binary),
+unchanged in bytes; the plot binary is 102,464 bytes above the 216,856-byte
+Phase 2 increment 3 baseline, 86,080 bytes above the 233,240-byte Phase 2
+increment 11 baseline, and 69,632 bytes above the 249,688-byte Phase 2 increment
+14 binary.
+
+Artifact no-refresh determination: scoreboard, accuracy, differential, baseline,
+and leak-audit artifacts track `bin/hyperfart` only and record no
+`hyperfart-plot` size or hash, so no artifact was refreshed. All 29
+`bench/*.json` files and `bench/bench_common.py` (sha256
+`f6a9dd39dfacb2ea1123668992ce7c239a6b7d4dae9bfb92061cd74f805a92bb`) are
+unchanged; canonical scoreboard remains sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`, accuracy
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`,
+differential `0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`,
+baseline `80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`,
+and leak-audit `3d247a7be3ddd87a5e5aced2e7594960c671a3b2aea4fdd0975a15a75bd41ce9`.
+No differential rerun is required. `STATE.md` is 715 bytes sha256
+`1865ab69a3d4432529ce4123e1b4550f0f30b4238e07a86673663ce71f98da8e`, read only
+and not edited; it records merged PR #111 at merge commit
+`0b037971e253a31647b2863a7a524aaab0669e45`, reviewed commit
+`0fa1af3ca393f7c8727155c8ff9dc9d4fd403936`, review message 1653. F10, F24, and
+F25 remain Open, F23 remains Closed, and no finding was added.
+
+Documentation: help text in `src/hyperfart_plot.f90` describes repeatable
+`--metric` with 30 long options preserved. `doc/hyperfart-plot.1` documents
+repeated `--metric`, ordering, conflicts, time-unit and reference-metric rules,
+and the summary JSON files extension; plot completion descriptions were aligned
+with no new option. `docs/usage.md` updates option, ordering, validation,
+conflict, and `hyperfart-plot-summary/v1` files rules. `docs/compatibility.md`
+updates the `plot_utils.py`, `advanced_statistics.py`, and output model rows,
+raises match/extension items from 26 to 27 for the repeated-metric extension,
+and keeps the 11 documented divergences unchanged. `README.md` adds a
+repeated-`--metric` example and the new plot binary hash. Live `STATE.md`
+observations and the F10 row in `docs/FINDINGS.md` and
+`docs/hyperfine-parity-plan.md` updated to 715 bytes `1865ab...` with PR #111.
+`docs/measurement.md` updates the live shipped-set and leak-audit paragraphs and
+appends this record; `docs/hyperfine-parity-plan.md` updates the live observation
+and appends the matching record.
+
+Acceptance gates: `make clean && make build` exited 0 with zero warning/error
+lines; `python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in
+0.590 s; `sh test/leak_audit.sh ./bin/hyperfart ./bin/hyperfart-plot` exited 0
+in 8.736 s with `passed: leak audit (11 hyperfart cases, 18 hyperfart-plot
+cases)`; `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 with
+`ok: markdown links and anchors: 7 files, 198 links, 174 anchors`, `ok: option
+list matches --help: 27 help options, 30 documented options, 3 documented
+exceptions`, `ok: man page and completions match --help: 27 long options, 17
+short options, 8 man sections, 3 completions`, `ok: plot man page and
+completions match --help: 30 long options, 1 short option, 8 man sections, 3
+completions`, `ok: differential report consistency: 319 probes (233 match, 83
+diverge, 3 unavailable, 0 nondeterministic)`, and `ok: differential divergence
+classification: 83 diverging probes, 4 exception classes`;
+`python3 test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot`
+exited 0 with the unchanged six-dependency list; `python3
+test/test_python_imports.py bench` exited 0 with 8 files, 124 imports: 117
+stdlib, 7 local; `sh test/test_install.sh ./bin/hyperfart` exited 0 with 10
+installed files and completion syntax checks; `git diff --check` exited 0.
+Final acceptance on the final tree: `make clean && make build && make test` exited 0 in 81 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact including `passed: leak audit (11 hyperfart cases, 18 hyperfart-plot cases)`, the 18-plot-case gate, install, runtime dependency, Python import, and updated plot documentation summaries. Expected CI time change is about 1-4 s for the added CLI
+groups and one leak-audit case on the current ~2m40s Ubuntu job, far below the
+1,800 s timeout and 1,440 s 80% threshold; no workflow or CI file changed.

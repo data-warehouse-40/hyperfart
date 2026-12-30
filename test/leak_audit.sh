@@ -188,6 +188,42 @@ write_fixture "$work/param.json" <<'JSON'
 }
 JSON
 
+write_fixture "$work/multi-metric.json" <<'JSON'
+{
+  "schema_version": 2,
+  "metadata": {"hyperfine_version": "2.0.0"},
+  "primary_metric": "time_wall_clock",
+  "results": [
+    {
+      "command": "echo multi-a",
+      "measurements": [
+        {
+          "time_wall_clock": {"value": 1.0, "unit": "second"},
+          "memory_peak_resident": {"value": 1048576.0, "unit": "byte"}
+        },
+        {
+          "time_wall_clock": {"value": 3.0, "unit": "second"},
+          "memory_peak_resident": {"value": 2097152.0, "unit": "byte"}
+        }
+      ]
+    },
+    {
+      "command": "echo multi-b",
+      "measurements": [
+        {
+          "time_wall_clock": {"value": 2.0, "unit": "second"},
+          "memory_peak_resident": {"value": 3145728.0, "unit": "byte"}
+        },
+        {
+          "time_wall_clock": {"value": 4.0, "unit": "second"},
+          "memory_peak_resident": {"value": 4194304.0, "unit": "byte"}
+        }
+      ]
+    }
+  ]
+}
+JSON
+
 write_fixture "$work/malformed.json" <<'JSON'
 {"schema_version": 2, "metadata": {
 JSON
@@ -297,6 +333,7 @@ run_case plot "$PLOT_BIN" plot-version 0 --version
 run_case plot "$PLOT_BIN" plot-help 0 --help
 run_case plot "$PLOT_BIN" plot-summary 0 "$work/summary.json"
 run_case plot "$PLOT_BIN" plot-summary-json 0 --summary-json "$work/summary-out.json" "$work/summary.json"
+run_case plot "$PLOT_BIN" plot-multi-metric 0 --metric time_wall_clock --metric memory_peak_resident --percentiles --summary-json "$work/multi-metric-out.json" "$work/multi-metric.json"
 run_case plot "$PLOT_BIN" plot-histogram 0 --histogram "$work/summary.json"
 run_case plot "$PLOT_BIN" plot-progression 0 --progression "$work/summary.json"
 run_case plot "$PLOT_BIN" plot-whisker-sort 0 --whisker --sort-by median "$work/summary.json"
