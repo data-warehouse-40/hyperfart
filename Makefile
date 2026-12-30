@@ -1,7 +1,7 @@
 FC = gfortran
 FFLAGS = -std=f2023 -Wall -Wextra -I src -Os
 TEST_FFLAGS = $(FFLAGS) -fcheck=all
-PLOT_FFLAGS = $(FFLAGS) -fno-asynchronous-unwind-tables
+PLOT_FFLAGS = $(FFLAGS) -Oz -fno-asynchronous-unwind-tables
 
 BUILD_DIR = build
 TEST_BUILD_DIR = build-test

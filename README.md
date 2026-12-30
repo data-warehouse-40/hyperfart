@@ -52,9 +52,9 @@ built with `make clean && make build` and flags `-std=f2023 -Wall -Wextra -I src
 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5` built with
 `cargo +1.99.1 build --release --locked`. `bin/hyperfart` is 992,120 bytes
 smaller (28.65% of the reference binary size, -71.35%). The whole shipped
-binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (307,064 bytes, sha256
-`01e0715304d4e7b78299b1818d8a0b1d5dbf30c3662b6e451afbaaad89569a25`), is
-705,480 bytes, 50.73% of the reference binary size; this second comparison sums
+binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (298,872 bytes, sha256
+`436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`), is
+697,288 bytes, 50.15% of the reference binary size; this second comparison sums
 two candidate binaries against the reference binary alone.
 
 The canonical scoreboard artifact `bench/scoreboard-linux-x86_64.json`
@@ -180,9 +180,13 @@ historical and are not mixed into the historical 11-workload or current
 (`direct_sleep005_r10`, `shell_sleep005_r10`) and parameter-scan
 (`parameter_scan_r2`) workloads are small relative to the fixed workload
 duration or within the recorded run-to-run wall variation; wall time includes
-Python spawn and wait overhead. F10, F25, and F26 are the open
+Python spawn and wait overhead. F10 and F25 are the open
 findings; F24 is closed by the recorded architect decision on the Phase 1
-increment 22 `export_orgmode` paired wall experiment and F27 is closed with the
+increment 22 `export_orgmode` paired wall experiment, F26 is closed by the
+measured landing of `-Oz` on the four plot production objects with the selected
+`-fno-asynchronous-unwind-tables` flag (`bin/hyperfart-plot` 298,872 bytes,
+sha256 `436257fb...`, deterministic and warning-clean; `-flto` rejected for its
+`lto-wrapper` warning), and F27 is closed with the
 recorded write and close failure fix. F3 is deferred with its restore condition. The current
 canonical scoreboard artifact is single-host, single-run, and 12-workload; the
 historical repeatability evidence is single-host, four-run 11-workload

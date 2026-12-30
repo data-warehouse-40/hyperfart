@@ -6125,9 +6125,14 @@ and the macOS CI job's zero-step cancellations and timing failures observed on
 PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
 matrix and run the differential probes. F4 (permission-denied hardware-counter
 collection) is closed with the recorded seccomp-filter probes; F10 (`STATE.md`
-Decisions and Open-findings ledger reconciliation), F25 (very-short-sleep
-candidate first-run outlier and precision anomaly), and F26 (deferred measured
-plot size candidates `-Oz` and `-flto`) are open; F24 (`export_orgmode` wall
+Decisions and Open-findings ledger reconciliation) and F25 (very-short-sleep
+candidate first-run outlier and precision anomaly) are open; F26 (plot size
+candidates `-Oz` and `-flto`) is closed by the measured landing of `-Oz`
+combined with the selected `-fno-asynchronous-unwind-tables` flag on the four
+plot production objects (`bin/hyperfart-plot` 307,064 bytes sha256 `01e07153...`
+to 298,872 bytes sha256 `436257fb...`, -8,192 bytes, -2.67%, with `bin/hyperfart`
+unchanged; `-flto` ineligible because its link emitted `lto-wrapper: warning:
+using serial compilation of 7 LTRANS jobs`); F24 (`export_orgmode` wall
 sign instability) is closed by the recorded architect decision on the Phase 1
 increment 22 paired wall experiment artifact
 `bench/orgmode-wall-f24-linux-x86_64.json` (283,829 bytes, sha256
@@ -6487,9 +6492,9 @@ reviewed commit `5660a3fd109a7315d551212bc8e789d0d129b36a`, review message 1864,
 `Decisions: None`, and `Open findings: None`. The pending ledger entries are the
 settled decisions and
 explicit compatibility exceptions recorded in this plan, the deferred finding
-F3 with its restore condition, the open findings F10, F25, and F26, and the
+F3 with its restore condition, the open findings F10 and F25, and the
 closed findings F1, F2, F4, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16,
-F17, F18, F19, F20, F21, F22, F23, F24, F27, and F28 with their recorded
+F17, F18, F19, F20, F21, F22, F23, F24, F26, F27, and F28 with their recorded
 evidence. F24 is closed by the recorded architect decision on the Phase 1
 increment 22 paired wall experiment `bench/orgmode-wall-f24-linux-x86_64.json`
 (283,829 bytes, sha256
@@ -6498,8 +6503,19 @@ increment 22 paired wall experiment `bench/orgmode-wall-f24-linux-x86_64.json`
 four-run record and canonical artifacts unchanged). F21, the
 optional
 deterministic percentiles output for `advanced_statistics.py` parity, is closed
-by the phase 4 increment 2 `--percentiles` implementation. F26 tracks the
-deferred measured plot size candidates `-Oz` and `-flto`. F27 is closed for the
+by the phase 4 increment 2 `--percentiles` implementation. F26 is closed by the
+measured landing of `-Oz` combined with the selected
+`-fno-asynchronous-unwind-tables` flag on the four plot production objects:
+`Makefile` now sets `PLOT_FFLAGS = $(FFLAGS) -Oz -fno-asynchronous-unwind-tables`,
+`bin/hyperfart-plot` is 298,872 bytes sha256
+`436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6` (-8,192
+bytes, -2.67% from 307,064 bytes sha256 `01e07153...`), `bin/hyperfart` remains
+398,416 bytes sha256 `395e9f09...`, two clean builds were byte-identical with
+zero warning/error lines, plot behavior parity passed with 100 `ok:` markers,
+and the runtime dependency list remained the six recorded libraries; `-flto`
+produced 289,384 bytes sha256 `e3377249...` but was ineligible because its link
+emitted one warning/error line `lto-wrapper: warning: using serial compilation of
+7 LTRANS jobs`; see the Phase 1 increment 24 record below. F27 is closed for the
 `hyperfart-plot` SVG, HTML, and summary JSON write and close failure defect on
 a full device with the test marker, before/after reproducer, binary hash, and
 gate evidence in the F27 row and the Phase 1 increment 21 records. F28 is closed for the dev-side Python reduction target for
@@ -16190,3 +16206,95 @@ bench/differential-linux-x86_64.json` recorded the unchanged hashes above;
 bench/sleep002-f25-linux-x86_64.json` printed 398416, 307064, and 530709;
 `git diff --check` exited 0. The full local gate `make clean && make build &&
 make test` took 82.81 s combined (6.37 s build plus 76.44 s test).
+
+## Phase 1 increment 24 record: plot optimization flags and F26 closure
+
+This increment ran on branch `phase-1-increment-24-f26-plot-candidates` from
+`main` at `4252bc5a815fe79315451c9fc1c5e817b5441987`. Changed files: `Makefile`,
+`README.md`, `docs/FINDINGS.md`, `docs/measurement.md`,
+`docs/hyperfine-parity-plan.md`, and `docs/compatibility.md`. `STATE.md`, all
+`src/**`, `test/**`, `bin/**`, `.github/**`, `doc/**`, `docs/usage.md`, and all
+`bench/**` artifacts are unchanged. Conditions: Linux x86-64 kernel
+`7.3.8-378.current`, AMD Ryzen 9 9950X3D 16-Core Processor with 32 logical CPUs,
+GNU Fortran (Solus) 15.2.1 20260604, GNU ld 2.47.0, GNU Make 4.4.1, CPython
+3.14.11, with load averages `1.19 0.99 0.96` through `1.53 1.10 1.00` across
+the baseline and candidate builds.
+
+Baseline: `make clean && make build` exited 0 in 6.09 s with zero lines matching
+`warning:|error:|:[0-9]+:[0-9]+:`; `bin/hyperfart` was 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` was 307,064 bytes sha256
+`01e0715304d4e7b78299b1818d8a0b1d5dbf30c3662b6e451afbaaad89569a25`.
+
+Candidate A `-Oz` combined with the selected unwind flag:
+`make clean && make build PLOT_FFLAGS='-std=f2023 -Wall -Wextra -I src -Os -Oz -fno-asynchronous-unwind-tables'`
+exited 0 twice (6.27 s and 6.37 s). Both clean builds produced
+`bin/hyperfart-plot` 298,872 bytes sha256
+`436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6` (-8,192
+bytes, -2.67% from baseline) and `bin/hyperfart` unchanged at 398,416 bytes
+sha256 `395e9f09...`; `cmp` verified the two plot binaries byte-identical.
+Compile warning/error line count was 0 and link warning/error line count was 0.
+`python3 test/test_hyperfart_plot.py /tmp/hf-f26/oz-cand/hyperfart-plot` exited 0
+in 0.62 s with 100 `ok:` markers; `python3 test/test_runtime_dependencies.py
+./bin/hyperfart /tmp/hf-f26/oz-cand/hyperfart-plot` exited 0 in 0.02 s with the
+unchanged six libraries `ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1,
+libgfortran.so.5, libm.so.6, linux-vdso.so.1`.
+
+Candidate B `-flto` combined with the selected unwind flag: `make clean`, `make
+bin/hyperfart`, `make build/plot/plot_json.o build/plot/plot_stats.o
+build/plot/plot_render.o build/plot/hyperfart_plot.o
+PLOT_FFLAGS='-std=f2023 -Wall -Wextra -I src -Os -flto -fno-asynchronous-unwind-tables'`,
+then `gfortran -std=f2023 -Wall -Wextra -I src -Os -flto -fno-asynchronous-unwind-tables
+build/plot/plot_json.o build/plot/plot_stats.o build/plot/plot_render.o
+build/plot/hyperfart_plot.o build/statistics.o build/outliers.o -Wl,-s -o
+/tmp/hf-f26/lto-plot` exited 0 twice (6.17 s per clean build: 3.57 s main build,
+0.54 s plot objects, 2.03 s and 2.04 s link). Both builds produced
+`/tmp/hf-f26/lto-plot` 289,384 bytes sha256
+`e337724967a4e37aa69415eb79deba1ff7b431a1c9cad04b150453ae7895c295` (-17,680
+bytes, -5.76% from baseline) and `bin/hyperfart` unchanged at 398,416 bytes
+sha256 `395e9f09...`; `cmp` verified the two plot binaries byte-identical.
+Compile warning/error line count was 0; link warning/error line count was 1 for
+`lto-wrapper: warning: using serial compilation of 7 LTRANS jobs` (the link also
+printed the non-matching line `lto-wrapper: note: see the ‘-flto’ option
+documentation for more information`). The candidate passed the 100-marker plot
+parity suite (0.63 s) and the six-library runtime dependency gate (0.02 s), but
+failed decision rule 1 because of the warning line. Full build and link logs
+were retained outside the repository under `/tmp/hf-f26/`.
+
+Predeclared decision rule applied without post-hoc changes: Candidate A met all
+five rules (build and link exit 0 with zero warning/error lines; two clean
+builds byte-identical; 298,872 bytes is 8,192 bytes below baseline 307,064 bytes
+and above the 4,096-byte threshold; `bin/hyperfart` unchanged; plot parity and
+the unchanged six-library runtime dependency list passed; only build flags
+changed). Candidate B failed rule 1, while its size delta, determinism, parity,
+and dependency results otherwise passed. The smaller eligible candidate was
+`-Oz`; `Makefile` now sets
+`PLOT_FFLAGS = $(FFLAGS) -Oz -fno-asynchronous-unwind-tables`, applied only to
+the four plot production object rules, with `FFLAGS`, `TEST_FFLAGS`, all
+`bin/hyperfart` rules, and the plot link flags unchanged. This is a size-only
+measurement; it does not establish runtime performance and makes no runtime
+speed win or regression claim.
+
+Final tree and gates: `bin/hyperfart` remains 398,416 bytes sha256
+`395e9f09...`; `bin/hyperfart-plot` is 298,872 bytes sha256 `436257fb...`; the
+final-tree `make clean && make build` exited 0 in 6.07 s with zero
+warning/error lines. `make test` exited 0 in 76.25 s with zero lines matching
+`warning:|error:|FAIL:` and all markers intact, including the plot suite with
+100 `ok:` markers, leak audit, install, locale, runtime dependency, Python
+import, and documentation gates (`7 files, 210 links, 186 anchors`, `333 probes
+(236 match, 94 diverge, 3 unavailable, 0 nondeterministic)`, `23 files, 257
+imports: 248 stdlib, 9 local`). The full experiment, logs, and gate outputs
+are recorded in [the Phase 1 increment 24 record](measurement.md#phase-1-increment-24-record-plot-optimization-flags-and-f26-closure)
+in `docs/measurement.md`. Live plot facts were updated in `README.md`,
+`docs/measurement.md`, and `docs/compatibility.md`, and `docs/FINDINGS.md`
+closes F26 with the decision and falsifier. `STATE.md` is 511 bytes sha256
+`c1486b6607f2423ba24dc978aee3f52a96b436e3475babe28ebaae67a057ba98` and was not
+edited; canonical accuracy `d49858f8...`, scoreboard `bfb0e620...`,
+differential `6aa3c7e4...`, and baseline `80be6206...` are unchanged. Falsifier:
+a repeated measurement under the same toolchain and flags producing a different
+candidate size or hash, a warning or error line, a determinism failure, a parity
+failure, a changed runtime dependency list, or a candidate meeting all
+eligibility rules when this decision rejected it refutes the recorded
+disposition. Expected CI duration change is about 0-1 s for the plot build-flag
+change, with no new CI job, target, or matrix entry; the recorded full local
+gate is about 82 s and CI stays far below the 1,800 s timeout.

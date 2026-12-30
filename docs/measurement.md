@@ -188,17 +188,18 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
 
 The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`) plus
-`bin/hyperfart-plot` (307,064 bytes, sha256
-`01e0715304d4e7b78299b1818d8a0b1d5dbf30c3662b6e451afbaaad89569a25`), totaling
-705,480 bytes, 50.73% of the 1,390,536-byte reference binary size; the plot
-binary is 307,064 bytes, 90,208 bytes above the 216,856-byte Phase 2 increment 3
-baseline, 73,824 bytes above the 233,240-byte Phase 2 increment 11 baseline, and
-57,376 bytes above the 249,688-byte Phase 2 increment 14 binary, with an updated
+`bin/hyperfart-plot` (298,872 bytes, sha256
+`436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`), totaling
+697,288 bytes, 50.15% of the 1,390,536-byte reference binary size; the plot
+binary is 298,872 bytes, 82,016 bytes above the 216,856-byte Phase 2 increment 3
+baseline, 65,632 bytes above the 233,240-byte Phase 2 increment 11 baseline, and
+49,184 bytes above the 249,688-byte Phase 2 increment 14 binary, with an updated
 sha256 from the Phase 2 increment 15 `--reference-metrics` reference metric
 table, labels, and MiB scaling change, the later `hyperfart-plot` leak-audit
 teardown change, the `--summary-json` machine-readable summary JSON extension,
 the repeated `--metric` multi-metric selection extension, the plot-only
-`-fno-asynchronous-unwind-tables` size reduction, and the F27 C stdio output
+`-fno-asynchronous-unwind-tables` size reduction, the F26 plot `-Oz` optimization
+flag, and the F27 C stdio output
 write and close failure fix, and
 `bin/hyperfart` remains
 28.65% of the reference
@@ -17427,3 +17428,160 @@ Expected CI time change is about 0-1 s from one additional Python file in the
 import scan and documentation and link checks, with no new CI job, build
 target, or matrix entry. The recorded full local gate is about 82 s and CI
 stays far below the 1,800 s timeout.
+
+## Phase 1 increment 24 record: plot optimization flags and F26 closure
+
+This increment ran on branch `phase-1-increment-24-f26-plot-candidates` from
+`main` at `4252bc5a815fe79315451c9fc1c5e817b5441987`. Changed files: `Makefile`,
+`README.md`, `docs/FINDINGS.md`, `docs/measurement.md`,
+`docs/hyperfine-parity-plan.md`, and `docs/compatibility.md`. `STATE.md`, all
+`src/**`, `test/**`, `bin/**`, `.github/**`, `doc/**`, `docs/usage.md`, and all
+`bench/**` artifacts are unchanged; no branch cleanup or README readability work
+was included.
+
+Conditions and instruments: Linux x86-64 kernel `7.3.8-378.current`, AMD Ryzen 9
+9950X3D 16-Core Processor with 32 logical CPUs, GNU Fortran (Solus) 15.2.1
+20260604, GNU ld (GNU Binutils) 2.47.0, GNU Make 4.4.1, gcc (Solus) 15.2.1
+20260604, and CPython 3.14.11. Load averages during the baseline and candidate
+builds ranged from `1.19 0.99 0.96 3/4644 182` to `1.53 1.10 1.00 2/4636 1842`;
+the pre-final-acceptance build ran at `1.49 1.12 1.01 4/4632 3069` to
+`1.53 1.14 1.02 2/4621 3175`. This experiment measures ELF file size, sha256,
+deterministic rebuilds, CLI behavior parity, and shared-library dependencies
+only; it does not measure plot runtime performance and makes no runtime speed win
+or regression claim.
+
+Baseline: `make clean && make build` exited 0 in 6.09 s, with zero lines
+matching the case-insensitive pattern `warning:|error:|:[0-9]+:[0-9]+:`.
+`stat -c '%n %s' bin/hyperfart bin/hyperfart-plot` printed `bin/hyperfart
+398416` and `bin/hyperfart-plot 307064`. `sha256sum bin/hyperfart
+bin/hyperfart-plot` printed
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f  bin/hyperfart`
+and
+`01e0715304d4e7b78299b1818d8a0b1d5dbf30c3662b6e451afbaaad89569a25  bin/hyperfart-plot`.
+The baseline plot binary was saved at `/tmp/hf-f26/baseline-plot`.
+
+Candidate A `-Oz` combined with the selected unwind flag:
+
+```sh
+make clean && make build \
+  PLOT_FFLAGS='-std=f2023 -Wall -Wextra -I src -Os -Oz -fno-asynchronous-unwind-tables'
+stat -c '%n %s' bin/hyperfart bin/hyperfart-plot
+sha256sum bin/hyperfart bin/hyperfart-plot
+cp bin/hyperfart-plot /tmp/hf-f26/oz-plot
+```
+
+Clean build 1 exited 0 in 6.27 s and produced `bin/hyperfart` 398,416 bytes
+sha256 `395e9f09...` and `bin/hyperfart-plot` 298,872 bytes sha256
+`436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`. Clean
+build 2 exited 0 in 6.37 s and produced the same sizes and hashes; `cmp` on the
+two `/tmp/hf-f26/oz-plot` and `/tmp/hf-f26/oz-plot-2` binaries exited 0 and
+verified them byte-identical, and `cmp` verified the two `bin/hyperfart`
+binaries byte-identical. The change from baseline is -8,192 bytes (-2.67%).
+The build 1 and build 2 logs in `/tmp/hf-f26/oz-build1.log` and
+`/tmp/hf-f26/oz-build2.log` record every compiler and linker command; all
+commands exited 0 and wrote no compiler stdout or stderr. Compile warning/error
+line count was 0 and link warning/error line count was 0 under the case-insensitive
+`warning:|error:|:[0-9]+:[0-9]+:` pattern.
+
+Candidate B `-flto` combined with the selected unwind flag:
+
+```sh
+make clean
+make bin/hyperfart
+make build/plot/plot_json.o build/plot/plot_stats.o build/plot/plot_render.o build/plot/hyperfart_plot.o \
+  PLOT_FFLAGS='-std=f2023 -Wall -Wextra -I src -Os -flto -fno-asynchronous-unwind-tables'
+gfortran -std=f2023 -Wall -Wextra -I src -Os -flto -fno-asynchronous-unwind-tables \
+  build/plot/plot_json.o build/plot/plot_stats.o build/plot/plot_render.o build/plot/hyperfart_plot.o \
+  build/statistics.o build/outliers.o -Wl,-s -o /tmp/hf-f26/lto-plot
+stat -c '%n %s' /tmp/hf-f26/lto-plot
+sha256sum /tmp/hf-f26/lto-plot
+```
+
+Clean build 1 exited 0 with 3.57 s for `make bin/hyperfart`, 0.54 s for the four
+plot objects, and 2.03 s for the link (6.17 s total). Clean build 2 exited 0
+with 0.54 s for the four plot objects and 2.04 s for the link, and the same
+`make bin/hyperfart` path; both produced `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`/tmp/hf-f26/lto-plot` 289,384 bytes sha256
+`e337724967a4e37aa69415eb79deba1ff7b431a1c9cad04b150453ae7895c295`. The change
+from baseline is -17,680 bytes (-5.76%). `cmp` verified the two candidate plot
+binaries `/tmp/hf-f26/lto-plot-1` and `/tmp/hf-f26/lto-plot-2` byte-identical.
+The logs `/tmp/hf-f26/lto-build1-*.log` and `/tmp/hf-f26/lto-build2-*.log`
+record every compiler and linker command; all commands exited 0. Compile
+warning/error line count was 0. Link warning/error line count was 1 on both
+builds for the line `lto-wrapper: warning: using serial compilation of 7 LTRANS
+jobs`; the link also printed the non-matching line `lto-wrapper: note: see the
+‘-flto’ option documentation for more information`. The compiler wrote no other
+stdout or stderr.
+
+Behavior parity and runtime dependencies for each candidate: candidate A copied
+to `/tmp/hf-f26/oz-cand/hyperfart-plot` and candidate B copied to
+`/tmp/hf-f26/lto-cand/hyperfart-plot` were each run with `python3
+test/test_hyperfart_plot.py <candidate-binary>` and `python3
+test/test_runtime_dependencies.py ./bin/hyperfart <candidate-binary>`. Candidate
+A exited 0 in 0.62 s with 100 `ok:` markers and printed
+`passed: runtime dependency gate (2 binaries, 25 product source files,
+dependencies: ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1, libgfortran.so.5,
+libm.so.6, linux-vdso.so.1)` in 0.02 s. Candidate B exited 0 in 0.63 s with 100
+`ok:` markers and printed the same six-library runtime dependency summary in
+0.02 s.
+
+Predeclared decision rule applied without post-hoc changes: Candidate A met all
+five eligibility rules (build and link exit 0 with zero warning/error lines;
+two clean builds byte-identical; 298,872 bytes is 8,192 bytes below baseline
+307,064 bytes and above the 4,096-byte threshold; `bin/hyperfart` unchanged at
+398,416 bytes sha256 `395e9f09...`; plot parity and the unchanged six-library
+runtime dependency list passed; only build flags changed). Candidate B failed
+rule 1 because its link emitted one warning/error line, although it was
+byte-identical across clean builds, was 17,680 bytes below baseline, left
+`bin/hyperfart` unchanged, passed plot parity with 100 `ok:` markers, and kept
+the six-library dependency list. The smaller eligible candidate was `-Oz`;
+`Makefile` now sets
+`PLOT_FFLAGS = $(FFLAGS) -Oz -fno-asynchronous-unwind-tables`, applied only to
+the four plot production object rules, with `FFLAGS`, `TEST_FFLAGS`, all
+`bin/hyperfart` rules, and the plot link flags unchanged. F26 is closed with
+the landed `-Oz` change. Falsifier: a repeated measurement under the same
+toolchain and flags producing a different candidate size or hash, a warning or
+error line, a determinism failure, a parity failure, a changed runtime
+dependency list, or a candidate meeting all eligibility rules when this
+decision rejected it refutes the recorded disposition.
+
+Unchanged artifact and ledger hashes after the run: `STATE.md` 511 bytes sha256
+`c1486b6607f2423ba24dc978aee3f52a96b436e3475babe28ebaae67a057ba98`; canonical
+accuracy 856,927 bytes sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`; canonical
+scoreboard 2,962,565 bytes sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`;
+differential 964,457 bytes sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`; baseline
+173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`. All
+`bench/**` artifacts remain unchanged; these artifacts track `bin/hyperfart`
+only and contain no `bin/hyperfart-plot` size or hash.
+
+Final acceptance on the final tree: `make clean && make build` exited 0 in 6.07 s
+with zero lines matching `warning:|error:|:[0-9]+:[0-9]+:` and produced
+`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 298,872 bytes sha256
+`436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`. `make
+test` exited 0 in 76.25 s with zero lines matching `warning:|error:|FAIL:` and
+all markers intact, including the plot suite with 100 `ok:` markers, the leak
+audit, install, locale, runtime dependency, Python import, and documentation
+gates. `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.08 s
+with all 10 `ok:` summary lines, including `ok: markdown links and anchors: 7
+files, 210 links, 186 anchors`, `ok: differential report consistency: 333
+probes (236 match, 94 diverge, 3 unavailable, 0 nondeterministic)`, and `ok:
+differential divergence classification: 94 diverging probes, 5 exception
+classes`. `python3 test/test_python_imports.py` exited 0 in 0.18 s with
+`passed: python standard-library import gate (23 files, 257 imports: 248
+stdlib, 9 local)`. `python3 test/test_runtime_dependencies.py ./bin/hyperfart
+./bin/hyperfart-plot` exited 0 in 0.02 s with `passed: runtime dependency gate
+(2 binaries, 25 product source files, dependencies: ld-linux-x86-64.so.2,
+libc.so.6, libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`. The
+unchanged artifact and ledger hashes are listed above, `stat -c '%n %s'
+bin/hyperfart bin/hyperfart-plot` printed `bin/hyperfart 398416` and
+`bin/hyperfart-plot 298872`, and `git diff --check` exited 0. Expected CI
+duration change is about 0-1 s for the plot build-flag change, with no new CI
+job, target, or matrix entry; the recorded full local gate is about 82.3 s and
+CI stays far below the 1,800 s timeout.
