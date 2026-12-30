@@ -13076,7 +13076,7 @@ HTML (5,841 bytes) chart files were byte-identical.
 
 This documentation increment ran on branch
 `phase-1-increment-5-repeatability-record` at
-`1973e4a001994db9f8c5d831b717225722e7a089` with a clean worktree, two prior
+`1973e4a001994db9f8c5d831b747225722e7a089` with a clean worktree, two prior
 artifact commits `f38890c` and `1973e4a0`, and no pull request. Changed files:
 `README.md`, `docs/measurement.md`, `docs/hyperfine-parity-plan.md`, and
 `docs/FINDINGS.md`. No scoreboard or accuracy rerun, new artifact, existing
