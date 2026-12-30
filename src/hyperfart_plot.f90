@@ -15,7 +15,8 @@ program hyperfart_plot
                             histogram_lower_bound_valid, &
                             histogram_upper_bound_valid, &
                             histogram_range_valid, &
-                            comparison_data_t, parametrized_data_t, &
+                            comparison_data_t, comparison_label_t, &
+                            parametrized_data_t, &
                             split_label_list, label_item_t, label_list_ok, &
                             label_list_empty, label_list_empty_element, &
                             label_list_duplicate, parametrized_file_label, &
@@ -33,7 +34,11 @@ program hyperfart_plot
                              render_svg_comparison, &
                              render_terminal_parametrized, &
                              render_svg_parametrized, &
-                             render_html_document
+                             render_html_document, &
+                             json_command_record, json_file_record, &
+                             json_comparison_member, &
+                             json_parametrized_member, &
+                             json_summary_document
   implicit none
 
   interface
@@ -68,7 +73,7 @@ program hyperfart_plot
   logical :: labels_set, benchmark_names_set, titles_set
   logical :: log_x_requested
   logical :: log_y_requested
-  logical :: svg_set, html_set, title_set
+  logical :: svg_set, html_set, title_set, summary_set
   logical :: progression_requested, moving_average_width_set, no_moving_average
   logical :: whisker_requested, comparison_requested, parametrized_requested
   logical :: sort_by_median
@@ -80,7 +85,7 @@ program hyperfart_plot
   integer :: svg_selector_count
   integer :: bins_count, moving_average_width
   character(len=:), allocatable :: svg_path, html_path, chart_option, title
-  character(len=:), allocatable :: chart_path
+  character(len=:), allocatable :: chart_path, summary_path, summary_text
   type(path_arg_t), allocatable :: files(:)
   type(path_arg_t), allocatable :: labels(:), benchmark_names(:), titles(:)
   character(len=:), allocatable :: duplicate_value
@@ -90,7 +95,8 @@ program hyperfart_plot
   real(real64) :: d_value, min_value, max_value
 
   allocate(character(len=0) :: arg, metric, errmsg, text, svg_path, &
-           html_path, chart_option, title, chart_path, duplicate_value)
+           html_path, chart_option, title, chart_path, duplicate_value, &
+           summary_path, summary_text)
   argc = command_argument_count()
   allocate(files(max(0, argc)))
   nfiles = 0
@@ -127,6 +133,8 @@ program hyperfart_plot
   html_path = ''
   title_set = .false.
   title = ''
+  summary_set = .false.
+  summary_path = ''
 
   i = 1
   do while (i <= argc)
@@ -513,6 +521,45 @@ program hyperfart_plot
         if (len(title) == 0) then
            call fail_cli("option '--title' requires a non-empty value")
         end if
+     else if (arg == '--summary-json') then
+        if (summary_set) then
+           call fail_cli( &
+                "option '--summary-json' specified more than once")
+        end if
+        if (i == argc) call fail_cli("option '--summary-json' requires a value")
+        i = i + 1
+        call get_argument(i, arg, arg_ok)
+        if (.not. arg_ok) call fail_cli('could not read command-line argument')
+        if (len(arg) == 0) then
+           call fail_cli( &
+                "option '--summary-json' requires a non-empty value")
+        end if
+        if (arg == '-') then
+           call fail_cli( &
+                "option '--summary-json' does not accept '-' as a file path")
+        end if
+        summary_path = arg
+        summary_set = .true.
+     else if (len(arg) >= 15 .and. &
+              arg(1:15) == '--summary-json=') then
+        if (summary_set) then
+           call fail_cli( &
+                "option '--summary-json' specified more than once")
+        end if
+        if (len(arg) > 15) then
+           summary_path = arg(16:)
+        else
+           summary_path = ''
+        end if
+        if (len(summary_path) == 0) then
+           call fail_cli( &
+                "option '--summary-json' requires a non-empty value")
+        end if
+        if (summary_path == '-') then
+           call fail_cli( &
+                "option '--summary-json' does not accept '-' as a file path")
+        end if
+        summary_set = .true.
      else if (len(arg) > 0 .and. arg(1:1) == '-') then
         call fail_cli("unknown option '" // arg // "'")
      else
@@ -817,6 +864,12 @@ program hyperfart_plot
         call write_histogram_output(analyses(1), bins_count, chart_path, &
                                     html_set)
      end if
+  end if
+
+  if (summary_set) then
+     call render_summary_json(summary_text, analyses, comparison, &
+                              parametrized)
+     call write_chart_file(summary_path, summary_text, 'summary JSON')
   end if
 
   do file_index = 1, nfiles
@@ -1514,6 +1567,72 @@ contains
     end do
   end subroutine build_parametrized
 
+  subroutine render_summary_json(output_text, analyses, comparison, &
+       parametrized)
+    character(len=:), allocatable, intent(out) :: output_text
+    type(file_analysis_t), intent(in) :: analyses(:)
+    type(comparison_data_t), intent(in) :: comparison
+    type(parametrized_data_t), intent(in) :: parametrized
+    type(comparison_label_t), allocatable :: raw_paths(:)
+    character(len=:), allocatable :: files_text, commands_text, record
+    character(len=:), allocatable :: comparison_member, parametrized_member
+    type(percentiles_t) :: percentiles
+    integer :: f, c
+
+    files_text = ''
+    do f = 1, size(analyses)
+       commands_text = ''
+       do c = 1, size(analyses(f)%doc%results)
+          call compute_percentiles( &
+               analyses(f)%doc%results(c)%values, percentiles)
+          record = json_command_record(c, &
+               result_display_name(analyses(f)%doc%results(c)), &
+               analyses(f)%commands(c)%stats, percentiles, &
+               analyses(f)%commands(c)%welch, &
+               analyses(f)%commands(c)%cohens_d_value, &
+               analyses(f)%commands(c)%cohens_d_valid, 8)
+          if (c > 1) commands_text = commands_text // ',' // achar(10)
+          commands_text = commands_text // record
+       end do
+       record = json_file_record(analyses(f)%path, &
+            analyses(f)%doc%schema_version, &
+            version_provider(analyses(f)%doc%version_key), &
+            analyses(f)%doc%version_value, analyses(f)%doc%metric, &
+            chart_metric_label(analyses(f)%doc%metric), commands_text, 4)
+       if (f > 1) files_text = files_text // ',' // achar(10)
+       files_text = files_text // record
+    end do
+
+    comparison_member = ''
+    if (comparison_requested) then
+       allocate(raw_paths(size(analyses)))
+       do f = 1, size(analyses)
+          raw_paths(f)%text = analyses(f)%path
+       end do
+       comparison_member = json_comparison_member( &
+            analyses(1)%doc%metric, &
+            chart_metric_label(analyses(1)%doc%metric), &
+            comparison, raw_paths, 2)
+       deallocate(raw_paths)
+    end if
+
+    parametrized_member = ''
+    if (parametrized_requested) then
+       allocate(raw_paths(size(analyses)))
+       do f = 1, size(analyses)
+          raw_paths(f)%text = analyses(f)%path
+       end do
+       parametrized_member = json_parametrized_member( &
+            analyses(1)%doc%metric, &
+            chart_metric_label(analyses(1)%doc%metric), &
+            parametrized, raw_paths, 2)
+       deallocate(raw_paths)
+    end if
+
+    output_text = json_summary_document(files_text, comparison_member, &
+         parametrized_member, comparison_requested, parametrized_requested)
+  end subroutine render_summary_json
+
   subroutine write_file_analysis(analysis)
     type(file_analysis_t), intent(in) :: analysis
     type(histogram_t) :: hist
@@ -1753,6 +1872,7 @@ contains
          '[--benchmark-names TEXT] [--titles TEXT] [--reference-metrics] ' // &
          '[--percentiles] ' // &
          '[--title TEXT] ' // &
+         '[--summary-json FILE] ' // &
          '[--svg FILE] [--html FILE] [--help] [--version] FILE...'
     write(output_unit, '(A)') ''
     write(output_unit, '(A)') &
@@ -1826,6 +1946,8 @@ contains
          '  --title TEXT   set the SVG and HTML chart title ' // &
          '(requires --svg or --html)'
     write(output_unit, '(A)') &
+         '  --summary-json FILE  write a deterministic summary JSON file to FILE'
+    write(output_unit, '(A)') &
          '  --help         print this help and exit 0'
     write(output_unit, '(A)') &
          '  --version      print hyperfart-plot 0.1.0 and exit 0'
@@ -1847,6 +1969,7 @@ contains
          '[--benchmark-names TEXT] [--titles TEXT] [--reference-metrics] ' // &
          '[--percentiles] ' // &
          '[--title TEXT] ' // &
+         '[--summary-json FILE] ' // &
          '[--svg FILE] [--html FILE] [--help] [--version] FILE...'
     flush(error_unit)
     flush(output_unit)
@@ -1899,6 +2022,8 @@ contains
     if (allocated(title)) deallocate(title)
     if (allocated(chart_path)) deallocate(chart_path)
     if (allocated(duplicate_value)) deallocate(duplicate_value)
+    if (allocated(summary_path)) deallocate(summary_path)
+    if (allocated(summary_text)) deallocate(summary_text)
   end subroutine release_state
 
 end program hyperfart_plot

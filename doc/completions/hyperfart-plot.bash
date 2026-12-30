@@ -6,7 +6,7 @@ _hyperfart_plot() {
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
 
-    local all_options="--metric --reference-metrics --time-unit --histogram --log-count --bins --min --t-min --max --t-max --progression -w --moving-average-width --no-moving-average --whisker --sort-by --comparison --parametrized --log-x --log-y --log-time --labels --benchmark-names --titles --percentiles --svg --html --title --help --version"
+    local all_options="--metric --reference-metrics --time-unit --histogram --log-count --bins --min --t-min --max --t-max --progression -w --moving-average-width --no-moving-average --whisker --sort-by --comparison --parametrized --log-x --log-y --log-time --labels --benchmark-names --titles --percentiles --svg --html --title --summary-json --help --version"
 
     case "$prev" in
         --time-unit)
@@ -17,7 +17,7 @@ _hyperfart_plot() {
             COMPREPLY=( $(compgen -W "median" -- "$cur") )
             return 0
             ;;
-        --svg|--html)
+        --svg|--html|--summary-json)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0
             ;;

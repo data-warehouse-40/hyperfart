@@ -28,6 +28,7 @@ complete -c hyperfart-plot -l percentiles -d 'Print deterministic ASCII percenti
 complete -c hyperfart-plot -l svg -d 'Write a self-contained SVG chart' -r -F
 complete -c hyperfart-plot -l html -d 'Write a self-contained HTML chart' -r -F
 complete -c hyperfart-plot -l title -d 'Set the SVG and HTML chart title' -r
+complete -c hyperfart-plot -l summary-json -d 'Write a deterministic summary JSON file' -r -F
 complete -c hyperfart-plot -l help -d 'Print help'
 complete -c hyperfart-plot -l version -d 'Print version'
 complete -c hyperfart-plot -F

@@ -296,6 +296,7 @@ run_case hyperfart "$BIN" debug-error 1 --debug-mode -r 1 badcmd
 run_case plot "$PLOT_BIN" plot-version 0 --version
 run_case plot "$PLOT_BIN" plot-help 0 --help
 run_case plot "$PLOT_BIN" plot-summary 0 "$work/summary.json"
+run_case plot "$PLOT_BIN" plot-summary-json 0 --summary-json "$work/summary-out.json" "$work/summary.json"
 run_case plot "$PLOT_BIN" plot-histogram 0 --histogram "$work/summary.json"
 run_case plot "$PLOT_BIN" plot-progression 0 --progression "$work/summary.json"
 run_case plot "$PLOT_BIN" plot-whisker-sort 0 --whisker --sort-by median "$work/summary.json"

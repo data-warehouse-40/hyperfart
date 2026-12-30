@@ -3,7 +3,7 @@
 hyperfart\-plot \- summarize and plot hyperfine JSON benchmark exports
 .SH SYNOPSIS
 .B hyperfart\-plot
-[\fIOPTIONS\fR] \fIFILE\fR...
+[\fIOPTIONS\fR] [\fB\-\-summary\-json\fR \fIFILE\fR] \fIFILE\fR...
 .SH DESCRIPTION
 .B hyperfart\-plot
 reads one or more JSON export files produced by hyperfine 2.0.0 or hyperfart
@@ -12,8 +12,10 @@ statistics, 95% confidence intervals, outlier counts, Cohen's d, and two\-sided
 Welch t\-tests against the first command in each file. It can print deterministic
 ASCII histograms, progression charts, box\-and\-whisker charts, cross\-file
 comparison charts, and parametrized errorbar charts, and can write a
-self\-contained SVG or HTML chart. It uses only the Fortran runtime and libc and
-does not invoke Python, gnuplot, shells, or other external commands.
+self\-contained SVG or HTML chart. It can also write a deterministic
+machine\-readable summary JSON document to \fIFILE\fR with
+\fB\-\-summary\-json\fR. It uses only the Fortran runtime and libc and does not
+invoke Python, gnuplot, shells, or other external commands.
 .PP
 Each input file is processed in argument order and produces its own section.
 Commands are never compared across files except in the comparison section.
@@ -222,6 +224,29 @@ or more input files, \fB\-\-metric\fR, and every chart option; it does not selec
 a chart and does not change chart, SVG, or HTML bytes. Repeating the option exits
 2.
 .TP
+.BR \-\-summary\-json " " \fIFILE\fR
+Write a deterministic machine\-readable summary JSON document to \fIFILE\fR.
+Both \fB\-\-summary\-json FILE\fR and \fB\-\-summary\-json=FILE\fR are
+accepted. The option is an independent non\-chart export, does not count
+toward chart\-selector conflicts, and may be combined with terminal charts and
+with \fB\-\-svg\fR or \fB\-\-html\fR. Missing, empty, duplicate, and
+\fB\-\fR values exit 2 and create no file. The file is written only after all
+input files parse, option and comparison or parametrized validation completes,
+and any requested SVG or HTML chart is written; open, write, or close failures
+exit 1 with an \fBError:\fR diagnostic and no stdout summary. The document is a
+fixed\-key\-order, two\-space\-indented UTF\-8 JSON object with one trailing
+line feed and schema \fBhyperfart\-plot\-summary/v1\fR, recording tool identity,
+input files in argument order, per\-command statistics, type\-7 percentiles,
+optional confidence interval and Welch and Cohen fields as numbers or
+\fBnull\fR, and optional \fBcomparison\fR and \fBparametrized\fR blocks when
+those options are requested. Finite numbers use 17\-significant\-digit
+scientific notation; strings escape JSON control characters and preserve bytes
+at or above 0x20. Existing terminal, SVG, and HTML output and bytes are
+unchanged; repeated runs produce byte\-identical JSON, and when validation
+succeeds \fB\-\-time\-unit\fR, \fB\-\-percentiles\fR, \fB\-\-log\-x\fR,
+\fB\-\-log\-y\fR, \fB\-\-log\-time\fR, \fB\-\-title\fR, and
+\fB\-\-labels\fR do not change summary JSON values, labels, or bytes.
+.TP
 .BR \-\-svg " " \fIFILE\fR
 Write a deterministic self\-contained SVG chart to \fIFILE\fR. With
 \fB\-\-comparison\fR the file is a comparison chart, with \fB\-\-parametrized\fR
@@ -271,17 +296,18 @@ non\-numeric values, non\-string result \fBname\fR fields, other document
 errors, comparison metric or display\-name mismatches, parametrized parameter,
 parameter\-name, and metric validation errors, non\-positive or non\-finite
 parametrized parameters with \fB\-\-log\-x\fR, non\-positive or non\-finite y
-bounds with \fB\-\-log\-y\fR or \fB\-\-log\-time\fR, and SVG or HTML file open,
-write, or close errors. Prints an \fBError:\fR diagnostic on standard error and
-no stdout summary.
+bounds with \fB\-\-log\-y\fR or \fB\-\-log\-time\fR, and SVG, HTML, or
+summary JSON file open, write, or close errors. Prints an \fBError:\fR
+diagnostic on standard error and no stdout summary.
 .TP
 .B 2
 Missing input files, unknown, duplicate, or incomplete options, invalid option
 values, cross\-option requirement violations, histogram range validation
 failures, unknown selected metric names under \fB\-\-reference\-metrics\fR,
-chart selector conflicts, and \fB\-\-svg\fR or \fB\-\-html\fR with \fB\-\fR as a
-path. Prints a lowercase \fBerror:\fR diagnostic and usage line on standard
-error, with no stdout output and no chart file written.
+chart selector conflicts, \fB\-\-svg\fR or \fB\-\-html\fR with \fB\-\fR as a
+path, and duplicate, missing, empty, or \fB\-\fR \fB\-\-summary\-json\fR
+values. Prints a lowercase \fBerror:\fR diagnostic and usage line on standard
+error, with no stdout output and no chart or summary file written.
 .SH ENVIRONMENT
 No environment variables are required for normal operation.
 .B hyperfart\-plot
@@ -321,6 +347,14 @@ Write an HTML chart with an explicit title:
 .RS
 .nf
 hyperfart\-plot \-\-whisker \-\-svg whisker.svg \-\-title "baseline vs candidate" results.json
+.fi
+.RE
+.PP
+Write a machine\-readable summary JSON document:
+.PP
+.RS
+.nf
+hyperfart\-plot \-\-summary\-json summary.json results.json
 .fi
 .RE
 .SH "SEE ALSO"

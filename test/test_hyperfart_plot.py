@@ -2166,6 +2166,158 @@ def file_summary_part(text: str) -> str:
     return text
 
 
+
+SUMMARY_JSON_REAL_RE = re.compile(r"^-?\d\.\d{16}E[+-]\d{3}$")
+SUMMARY_TOP_KEYS = ["schema", "tool", "tool_version", "files"]
+SUMMARY_FILE_KEYS = [
+    "path",
+    "schema_version",
+    "version_provider",
+    "version",
+    "metric",
+    "metric_label",
+    "commands",
+]
+SUMMARY_COMMAND_KEYS = [
+    "index",
+    "display_name",
+    "count",
+    "mean",
+    "stddev",
+    "median",
+    "min",
+    "max",
+    "ci95_lower",
+    "ci95_upper",
+    "outliers",
+    "percentiles",
+    "welch",
+    "cohens_d",
+]
+SUMMARY_PERCENTILE_KEYS = ["p05", "p25", "p75", "p95", "iqr"]
+SUMMARY_WELCH_KEYS = ["t", "df", "p"]
+
+
+def load_summary_json(path: Path) -> tuple[bytes, dict]:
+    raw = path.read_bytes()
+    assert raw.endswith(b"\n"), path
+    assert not raw.endswith(b"\n\n"), path
+    assert b"\r" not in raw, path
+    assert b"\t" not in raw, path
+    text = raw.decode("utf-8")
+
+    def parse_float(token: str) -> float:
+        assert SUMMARY_JSON_REAL_RE.fullmatch(token), token
+        return float(token)
+
+    def reject_constant(token: str) -> None:
+        raise AssertionError("non-finite JSON constant %s" % token)
+
+    data = json.loads(
+        text, parse_float=parse_float, parse_constant=reject_constant
+    )
+    for line in text.splitlines():
+        stripped = line.lstrip(" ")
+        indent = len(line) - len(stripped)
+        assert indent % 2 == 0, line
+    return raw, data
+
+
+def check_summary_command(
+    command: dict,
+    index: int,
+    display_name: str,
+    values: list[float],
+    reference_values: list[float],
+    label: str,
+) -> None:
+    assert list(command.keys()) == SUMMARY_COMMAND_KEYS, label
+    assert command["index"] == index, label
+    assert command["display_name"] == display_name, label
+    summary = expected_summary(values)
+    assert command["count"] == summary["count"], label
+    for key in ("mean", "stddev", "median", "min", "max"):
+        assert_close(command[key], summary[key], "%s %s" % (label, key))
+    assert command["outliers"] == summary["outliers"], label
+    if summary["ci_lower"] is None:
+        assert command["ci95_lower"] is None, label
+        assert command["ci95_upper"] is None, label
+    else:
+        assert_close(
+            command["ci95_lower"], summary["ci_lower"], label + " ci95_lower"
+        )
+        assert_close(
+            command["ci95_upper"], summary["ci_upper"], label + " ci95_upper"
+        )
+    percentiles = expected_percentiles(values)
+    assert list(command["percentiles"].keys()) == SUMMARY_PERCENTILE_KEYS, label
+    for source_key, json_key in (
+        ("P_05", "p05"),
+        ("P_25", "p25"),
+        ("P_75", "p75"),
+        ("P_95", "p95"),
+        ("IQR", "iqr"),
+    ):
+        assert_close(
+            command["percentiles"][json_key],
+            percentiles[source_key],
+            "%s %s" % (label, json_key),
+        )
+    if index == 1:
+        assert command["welch"] is None, label
+        assert command["cohens_d"] is None, label
+        return
+    expected_welch_value = expected_welch(values, reference_values)
+    if expected_welch_value is None:
+        assert command["welch"] is None, label
+    else:
+        assert list(command["welch"].keys()) == SUMMARY_WELCH_KEYS, label
+        for key in SUMMARY_WELCH_KEYS:
+            assert_close(
+                command["welch"][key],
+                expected_welch_value[key],
+                "%s welch %s" % (label, key),
+            )
+    expected_d = expected_cohens_d(values, reference_values)
+    if expected_d is None:
+        assert command["cohens_d"] is None, label
+    else:
+        assert_close(command["cohens_d"], expected_d, label + " cohens_d")
+
+
+def check_summary_file(
+    file_obj: dict,
+    path: str,
+    provider: str,
+    version: str,
+    metric: str,
+    metric_label: str,
+    command_specs: list[tuple[str, list[float]]],
+    label: str,
+) -> None:
+    assert list(file_obj.keys()) == SUMMARY_FILE_KEYS, label
+    assert file_obj["path"] == path, label
+    assert file_obj["schema_version"] == 2 and isinstance(
+        file_obj["schema_version"], int
+    ), label
+    assert file_obj["version_provider"] == provider, label
+    assert file_obj["version"] == version, label
+    assert file_obj["metric"] == metric, label
+    assert file_obj["metric_label"] == metric_label, label
+    commands = file_obj["commands"]
+    assert len(commands) == len(command_specs), label
+    reference_values = command_specs[0][1]
+    for index, (display_name, values) in enumerate(command_specs, start=1):
+        check_summary_command(
+            commands[index - 1],
+            index,
+            display_name,
+            values,
+            reference_values,
+            "%s command %d" % (label, index),
+        )
+
+
 def main() -> int:
     binary = resolve_binary(sys.argv[1] if len(sys.argv) > 1 else None)
     assert binary.is_file(), "missing binary %s" % binary
@@ -2303,8 +2455,8 @@ def main() -> int:
             "[--log-x] [--log-y|--log-time] [--labels TEXT] "
             "[--benchmark-names TEXT] [--titles TEXT] "
             "[--reference-metrics] [--percentiles] "
-            "[--title TEXT] [--svg FILE] [--html FILE] [--help] "
-            "[--version] FILE..."
+            "[--title TEXT] [--summary-json FILE] [--svg FILE] [--html FILE] "
+            "[--help] [--version] FILE..."
         ) in help_run.stdout
         for option in (
             "--metric",
@@ -2333,6 +2485,7 @@ def main() -> int:
             "--reference-metrics",
             "--percentiles",
             "--title TEXT",
+            "--summary-json",
             "--svg",
             "--html",
         ):
@@ -2370,6 +2523,10 @@ def main() -> int:
         assert (
             "  --title TEXT   set the SVG and HTML chart title "
             "(requires --svg or --html)" in help_run.stdout
+        )
+        assert (
+            "  --summary-json FILE  write a deterministic summary JSON file "
+            "to FILE" in help_run.stdout
         )
         assert (
             "  --log-count    scale histogram bars by log(count + 1)"
@@ -14713,6 +14870,833 @@ def main() -> int:
         print(
             "ok: default raw metric labels, base units, and custom metric names "
             "remain unchanged without --reference-metrics"
+        )
+
+        summary_root = ref_root / "summary-json"
+        summary_root.mkdir()
+        summary_hyperfine_path = summary_root / "hyperfine.json"
+        summary_hyperfart_path = summary_root / "hyperfart.json"
+        summary_hyperfine_path.write_text(
+            json.dumps(hyperfine_doc, indent=2), encoding="utf-8"
+        )
+        summary_hyperfart_path.write_text(
+            json.dumps(hyperfart_doc, indent=2), encoding="utf-8"
+        )
+        hyperfine_specs = [
+            (hyperfine_display[index], hyperfine_values["time_wall_clock"][command])
+            for index, command in enumerate(hyperfine_commands)
+        ]
+        hyperfart_specs = [
+            (command, hyperfart_values["memory_peak_resident"][command])
+            for command in hyperfart_commands
+        ]
+        base_hyperfine = run_plot(binary, [str(summary_hyperfine_path)])
+        summary_file = summary_root / "hyperfine-file.json"
+        summary_equals = summary_root / "hyperfine-equals.json"
+        summary_repeat = summary_root / "hyperfine-repeat.json"
+        run_file = run_plot(
+            binary, ["--summary-json", str(summary_file), str(summary_hyperfine_path)]
+        )
+        assert run_file.returncode == 0, run_file.stderr
+        assert run_file.stderr == "", run_file.stderr
+        assert run_file.stdout == base_hyperfine.stdout
+        run_equals = run_plot(
+            binary, ["--summary-json=" + str(summary_equals), str(summary_hyperfine_path)]
+        )
+        assert run_equals.returncode == 0, run_equals.stderr
+        assert run_equals.stdout == base_hyperfine.stdout
+        raw_file, doc_file = load_summary_json(summary_file)
+        raw_equals, doc_equals = load_summary_json(summary_equals)
+        assert raw_file == raw_equals
+        run_repeat = run_plot(
+            binary, ["--summary-json=" + str(summary_repeat), str(summary_hyperfine_path)]
+        )
+        assert run_repeat.returncode == 0, run_repeat.stderr
+        raw_repeat, _ = load_summary_json(summary_repeat)
+        assert raw_file == raw_repeat
+        assert list(doc_file.keys()) == SUMMARY_TOP_KEYS
+        assert doc_file["schema"] == "hyperfart-plot-summary/v1"
+        assert doc_file["tool"] == "hyperfart-plot"
+        assert doc_file["tool_version"] == "0.1.0"
+        assert len(doc_file["files"]) == 1
+        check_summary_file(
+            doc_file["files"][0],
+            str(summary_hyperfine_path),
+            "hyperfine",
+            "2.0.0",
+            "time_wall_clock",
+            "time_wall_clock",
+            hyperfine_specs,
+            "hyperfine summary",
+        )
+        assert b"NaN" not in raw_file and b"Infinity" not in raw_file
+        assert b'"mean": 2.0000000000000000E+000' in raw_file
+
+        base_hyperfart = run_plot(binary, [str(summary_hyperfart_path)])
+        summary_hyperfart = summary_root / "hyperfart-summary.json"
+        run_hyperfart = run_plot(
+            binary,
+            ["--summary-json", str(summary_hyperfart), str(summary_hyperfart_path)],
+        )
+        assert run_hyperfart.returncode == 0, run_hyperfart.stderr
+        assert run_hyperfart.stdout == base_hyperfart.stdout
+        _, doc_hyperfart = load_summary_json(summary_hyperfart)
+        assert list(doc_hyperfart.keys()) == SUMMARY_TOP_KEYS
+        check_summary_file(
+            doc_hyperfart["files"][0],
+            str(summary_hyperfart_path),
+            "hyperfart",
+            "0.1.0",
+            "memory_peak_resident",
+            "memory_peak_resident",
+            hyperfart_specs,
+            "hyperfart summary",
+        )
+
+        base_multi = run_plot(binary, [str(summary_hyperfine_path), str(summary_hyperfart_path)])
+        summary_multi = summary_root / "multi.json"
+        run_multi = run_plot(
+            binary,
+            [
+                "--summary-json",
+                str(summary_multi),
+                str(summary_hyperfine_path),
+                str(summary_hyperfart_path),
+            ],
+        )
+        assert run_multi.returncode == 0, run_multi.stderr
+        assert run_multi.stdout == base_multi.stdout
+        _, doc_multi = load_summary_json(summary_multi)
+        assert list(doc_multi.keys()) == SUMMARY_TOP_KEYS
+        assert [item["path"] for item in doc_multi["files"]] == [
+            str(summary_hyperfine_path),
+            str(summary_hyperfart_path),
+        ]
+        check_summary_file(
+            doc_multi["files"][0],
+            str(summary_hyperfine_path),
+            "hyperfine",
+            "2.0.0",
+            "time_wall_clock",
+            "time_wall_clock",
+            hyperfine_specs,
+            "multi hyperfine",
+        )
+        check_summary_file(
+            doc_multi["files"][1],
+            str(summary_hyperfart_path),
+            "hyperfart",
+            "0.1.0",
+            "memory_peak_resident",
+            "memory_peak_resident",
+            hyperfart_specs,
+            "multi hyperfart",
+        )
+
+        metric_summary = summary_root / "metric-space.json"
+        metric_equals = summary_root / "metric-equals.json"
+        run_metric = run_plot(
+            binary,
+            [
+                "--metric",
+                "memory_peak_resident",
+                "--summary-json",
+                str(metric_summary),
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert run_metric.returncode == 0, run_metric.stderr
+        run_metric_equals = run_plot(
+            binary,
+            [
+                "--metric=memory_peak_resident",
+                "--summary-json=" + str(metric_equals),
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert run_metric_equals.returncode == 0, run_metric_equals.stderr
+        raw_metric, doc_metric = load_summary_json(metric_summary)
+        raw_metric_equals, _ = load_summary_json(metric_equals)
+        assert raw_metric == raw_metric_equals
+        metric_specs = [
+            (
+                hyperfine_display[index],
+                hyperfine_values["memory_peak_resident"][command],
+            )
+            for index, command in enumerate(hyperfine_commands)
+        ]
+        check_summary_file(
+            doc_metric["files"][0],
+            str(summary_hyperfine_path),
+            "hyperfine",
+            "2.0.0",
+            "memory_peak_resident",
+            "memory_peak_resident",
+            metric_specs,
+            "explicit metric summary",
+        )
+
+        ref_memory_summary = summary_root / "ref-memory.json"
+        run_ref_memory = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--metric",
+                "memory_peak_resident",
+                "--summary-json",
+                str(ref_memory_summary),
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert run_ref_memory.returncode == 0, run_ref_memory.stderr
+        _, doc_ref_memory = load_summary_json(ref_memory_summary)
+        ref_memory_specs = [
+            (name, [value / 1048576.0 for value in values])
+            for name, values in metric_specs
+        ]
+        check_summary_file(
+            doc_ref_memory["files"][0],
+            str(summary_hyperfine_path),
+            "hyperfine",
+            "2.0.0",
+            "memory_peak_resident",
+            "Peak resident memory [MiB]",
+            ref_memory_specs,
+            "reference memory summary",
+        )
+        ref_time_summary = summary_root / "ref-time.json"
+        run_ref_time = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--metric",
+                "time_wall_clock",
+                "--summary-json",
+                str(ref_time_summary),
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert run_ref_time.returncode == 0, run_ref_time.stderr
+        _, doc_ref_time = load_summary_json(ref_time_summary)
+        check_summary_file(
+            doc_ref_time["files"][0],
+            str(summary_hyperfine_path),
+            "hyperfine",
+            "2.0.0",
+            "time_wall_clock",
+            "Wall-clock time [s]",
+            hyperfine_specs,
+            "reference time summary",
+        )
+
+        time_plain = summary_root / "time-plain.json"
+        time_second = summary_root / "time-second.json"
+        time_ms = summary_root / "time-ms.json"
+        for target, extra in (
+            (time_plain, []),
+            (time_second, ["--time-unit", "second"]),
+            (time_ms, ["--time-unit", "millisecond"]),
+        ):
+            result = run_plot(
+                binary,
+                [*extra, "--summary-json", str(target), str(summary_hyperfine_path)],
+            )
+            assert result.returncode == 0, result.stderr
+        raw_time_plain, _ = load_summary_json(time_plain)
+        assert raw_time_plain == load_summary_json(time_second)[0]
+        assert raw_time_plain == load_summary_json(time_ms)[0]
+        ref_time_ms = summary_root / "ref-time-ms.json"
+        run_ref_time_ms = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--time-unit",
+                "millisecond",
+                "--metric",
+                "time_wall_clock",
+                "--summary-json",
+                str(ref_time_ms),
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert run_ref_time_ms.returncode == 0, run_ref_time_ms.stderr
+        _, doc_ref_time_ms = load_summary_json(ref_time_ms)
+        assert load_summary_json(ref_time_ms)[0] == load_summary_json(
+            ref_time_summary
+        )[0]
+        assert doc_ref_time_ms["files"][0]["metric_label"] == "Wall-clock time [s]"
+
+        pct_off = summary_root / "pct-off.json"
+        pct_on = summary_root / "pct-on.json"
+        for target, extra in ((pct_off, []), (pct_on, ["--percentiles"])):
+            result = run_plot(
+                binary,
+                [*extra, "--summary-json", str(target), str(summary_hyperfine_path)],
+            )
+            assert result.returncode == 0, result.stderr
+        assert load_summary_json(pct_off)[0] == load_summary_json(pct_on)[0]
+
+        summary_compare_doc = json.loads(json.dumps(hyperfine_doc))
+        compare_values = {
+            command: [value + 1.0 for value in values]
+            for command, values in hyperfine_values["time_wall_clock"].items()
+        }
+        for result in summary_compare_doc["results"]:
+            for measurement in result["measurements"]:
+                measurement["time_wall_clock"]["value"] += 1.0
+        summary_compare_path = summary_root / "compare.json"
+        summary_compare_path.write_text(
+            json.dumps(summary_compare_doc, indent=2), encoding="utf-8"
+        )
+        comparison_summary = summary_root / "comparison.json"
+        comp_args = [
+            "--comparison",
+            "--benchmark-names",
+            "baseline,candidate",
+            str(summary_hyperfine_path),
+            str(summary_compare_path),
+        ]
+        base_comparison = run_plot(binary, comp_args)
+        assert base_comparison.returncode == 0, base_comparison.stderr
+        run_comparison = run_plot(
+            binary,
+            [
+                *comp_args[:3],
+                "--summary-json",
+                str(comparison_summary),
+                *comp_args[3:],
+            ],
+        )
+        assert run_comparison.returncode == 0, run_comparison.stderr
+        assert run_comparison.stdout == base_comparison.stdout
+        _, doc_comparison = load_summary_json(comparison_summary)
+        assert list(doc_comparison.keys()) == SUMMARY_TOP_KEYS + ["comparison"]
+        comparison = doc_comparison["comparison"]
+        assert list(comparison.keys()) == [
+            "metric",
+            "metric_label",
+            "commands",
+            "files",
+        ]
+        assert comparison["metric"] == "time_wall_clock"
+        assert comparison["metric_label"] == "time_wall_clock"
+        assert comparison["commands"] == hyperfine_display
+        assert len(comparison["files"]) == 2
+        expected_means = [
+            [expected_summary(hyperfine_values["time_wall_clock"][cmd])["mean"]
+             for cmd in hyperfine_commands],
+            [expected_summary(compare_values[cmd])["mean"]
+             for cmd in hyperfine_commands],
+        ]
+        for file_index, (expected_path, expected_label) in enumerate(
+            (
+                (str(summary_hyperfine_path), "baseline"),
+                (str(summary_compare_path), "candidate"),
+            )
+        ):
+            item = comparison["files"][file_index]
+            assert list(item.keys()) == ["path", "label", "means"]
+            assert item["path"] == expected_path
+            assert item["label"] == expected_label
+            assert len(item["means"]) == len(hyperfine_commands)
+            for command_index, expected_mean in enumerate(
+                expected_means[file_index]
+            ):
+                assert_close(
+                    item["means"][command_index],
+                    expected_mean,
+                    "comparison mean %d %d" % (file_index, command_index),
+                )
+        comparison_default = summary_root / "comparison-default.json"
+        run_comparison_default = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--summary-json",
+                str(comparison_default),
+                str(summary_hyperfine_path),
+                str(summary_compare_path),
+            ],
+        )
+        assert run_comparison_default.returncode == 0, run_comparison_default.stderr
+        _, doc_comparison_default = load_summary_json(comparison_default)
+        assert [
+            item["label"] for item in doc_comparison_default["comparison"]["files"]
+        ] == [str(summary_hyperfine_path), str(summary_compare_path)]
+
+        param_doc_1 = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "p10",
+                    "name": "param-ten",
+                    "parameters": {"size": {"value": 10}},
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in (1.0, 2.0, 3.0)
+                    ],
+                },
+                {
+                    "command": "p20",
+                    "name": "param-twenty",
+                    "parameters": {"size": {"value": 20}},
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in (2.0, 3.0, 4.0)
+                    ],
+                },
+            ],
+        }
+        param_doc_2 = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "p10",
+                    "name": "param-ten",
+                    "parameters": {"size": {"value": 10}},
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in (1.5, 2.5, 3.5)
+                    ],
+                },
+                {
+                    "command": "p20",
+                    "name": "param-twenty",
+                    "parameters": {"size": {"value": 20}},
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in (2.5, 3.5, 4.5)
+                    ],
+                },
+            ],
+        }
+        param_path_1 = summary_root / "param-1.json"
+        param_path_2 = summary_root / "param-2.json"
+        param_path_1.write_text(json.dumps(param_doc_1, indent=2), encoding="utf-8")
+        param_path_2.write_text(json.dumps(param_doc_2, indent=2), encoding="utf-8")
+        param_summary = summary_root / "parametrized.json"
+        param_args = [
+            "--parametrized",
+            "--titles",
+            "alpha,beta",
+            str(param_path_1),
+            str(param_path_2),
+        ]
+        base_param = run_plot(binary, param_args)
+        assert base_param.returncode == 0, base_param.stderr
+        run_param = run_plot(
+            binary,
+            [
+                *param_args[:3],
+                "--summary-json",
+                str(param_summary),
+                *param_args[3:],
+            ],
+        )
+        assert run_param.returncode == 0, run_param.stderr
+        assert run_param.stdout == base_param.stdout
+        _, doc_param = load_summary_json(param_summary)
+        assert list(doc_param.keys()) == SUMMARY_TOP_KEYS + ["parametrized"]
+        parametrized = doc_param["parametrized"]
+        assert list(parametrized.keys()) == [
+            "metric",
+            "metric_label",
+            "parameter_name",
+            "files",
+        ]
+        assert parametrized["metric"] == "time_wall_clock"
+        assert parametrized["metric_label"] == "time_wall_clock"
+        assert parametrized["parameter_name"] == "size"
+        assert len(parametrized["files"]) == 2
+        expected_param_rows = [
+            (
+                str(param_path_1),
+                "alpha",
+                [
+                    ("param-ten", 10.0, [1.0, 2.0, 3.0]),
+                    ("param-twenty", 20.0, [2.0, 3.0, 4.0]),
+                ],
+            ),
+            (
+                str(param_path_2),
+                "beta",
+                [
+                    ("param-ten", 10.0, [1.5, 2.5, 3.5]),
+                    ("param-twenty", 20.0, [2.5, 3.5, 4.5]),
+                ],
+            ),
+        ]
+        for file_index, (expected_path, expected_label, points) in enumerate(
+            expected_param_rows
+        ):
+            item = parametrized["files"][file_index]
+            assert list(item.keys()) == ["path", "label", "points"]
+            assert item["path"] == expected_path
+            assert item["label"] == expected_label
+            assert len(item["points"]) == len(points)
+            for point_index, (display_name, parameter, values) in enumerate(points):
+                point = item["points"][point_index]
+                assert list(point.keys()) == [
+                    "display_name",
+                    "parameter",
+                    "mean",
+                    "stddev",
+                ]
+                assert point["display_name"] == display_name
+                assert_close(
+                    point["parameter"],
+                    parameter,
+                    "parametrized parameter %d %d" % (file_index, point_index),
+                )
+                summary = expected_summary(values)
+                assert_close(
+                    point["mean"],
+                    summary["mean"],
+                    "parametrized mean %d %d" % (file_index, point_index),
+                )
+                assert_close(
+                    point["stddev"],
+                    summary["stddev"],
+                    "parametrized stddev %d %d" % (file_index, point_index),
+                )
+        param_default = summary_root / "parametrized-default.json"
+        run_param_default = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--summary-json",
+                str(param_default),
+                str(param_path_1),
+                str(param_path_2),
+            ],
+        )
+        assert run_param_default.returncode == 0, run_param_default.stderr
+        _, doc_param_default = load_summary_json(param_default)
+        assert [
+            item["label"] for item in doc_param_default["parametrized"]["files"]
+        ] == [str(param_path_1), str(param_path_2)]
+
+        param_plain_summary = summary_root / "parametrized-plain.json"
+        param_log_summary = summary_root / "parametrized-log.json"
+        for target, extra in (
+            (param_plain_summary, []),
+            (param_log_summary, ["--log-x", "--log-y"]),
+        ):
+            result = run_plot(
+                binary,
+                [
+                    "--parametrized",
+                    *extra,
+                    "--titles",
+                    "alpha,beta",
+                    "--summary-json",
+                    str(target),
+                    str(param_path_1),
+                    str(param_path_2),
+                ],
+            )
+            assert result.returncode == 0, result.stderr
+        assert load_summary_json(param_plain_summary)[0] == load_summary_json(
+            param_log_summary
+        )[0]
+
+        title_summary_a = summary_root / "title-a.json"
+        title_summary_b = summary_root / "title-b.json"
+        title_svg_a = summary_root / "title-a.svg"
+        title_svg_b = summary_root / "title-b.svg"
+        run_title_a = run_plot(
+            binary,
+            [
+                "--svg",
+                str(title_svg_a),
+                "--title",
+                "Title A",
+                "--summary-json",
+                str(title_summary_a),
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert run_title_a.returncode == 0, run_title_a.stderr
+        run_title_b = run_plot(
+            binary,
+            [
+                "--svg",
+                str(title_svg_b),
+                "--summary-json",
+                str(title_summary_b),
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert run_title_b.returncode == 0, run_title_b.stderr
+        assert load_summary_json(title_summary_a)[0] == load_summary_json(
+            title_summary_b
+        )[0]
+        assert title_svg_a.read_bytes() != title_svg_b.read_bytes()
+
+        combo_index = 0
+        for chart_args in (
+            [],
+            ["--histogram"],
+            ["--progression"],
+            ["--whisker"],
+            ["--histogram", "--progression", "--whisker"],
+        ):
+            combo_index += 1
+            combo_base = run_plot(binary, [*chart_args, str(summary_hyperfine_path)])
+            assert combo_base.returncode == 0, combo_base.stderr
+            combo_summary = summary_root / ("combo-%d.json" % combo_index)
+            combo_run = run_plot(
+                binary,
+                [
+                    *chart_args,
+                    "--summary-json",
+                    str(combo_summary),
+                    str(summary_hyperfine_path),
+                ],
+            )
+            assert combo_run.returncode == 0, combo_run.stderr
+            assert combo_run.stdout == combo_base.stdout
+            assert combo_run.stderr == ""
+            load_summary_json(combo_summary)
+        for chart_kind in ("--svg", "--html"):
+            suffix = "svg" if chart_kind == "--svg" else "html"
+            chart_base = summary_root / ("base.%s" % suffix)
+            chart_with = summary_root / ("with.%s" % suffix)
+            chart_summary = summary_root / ("chart-%s.json" % suffix)
+            base_chart_run = run_plot(
+                binary,
+                [chart_kind, str(chart_base), str(summary_hyperfine_path)],
+            )
+            assert base_chart_run.returncode == 0, base_chart_run.stderr
+            with_chart_run = run_plot(
+                binary,
+                [
+                    chart_kind,
+                    str(chart_with),
+                    "--summary-json",
+                    str(chart_summary),
+                    str(summary_hyperfine_path),
+                ],
+            )
+            assert with_chart_run.returncode == 0, with_chart_run.stderr
+            assert with_chart_run.stdout == base_chart_run.stdout
+            assert chart_with.read_bytes() == chart_base.read_bytes()
+            load_summary_json(chart_summary)
+
+        sort_summary = summary_root / "sort-median.json"
+        base_sort = run_plot(
+            binary,
+            ["--whisker", "--sort-by", "median", str(summary_hyperfine_path)],
+        )
+        assert base_sort.returncode == 0, base_sort.stderr
+        run_sort = run_plot(
+            binary,
+            [
+                "--whisker",
+                "--sort-by",
+                "median",
+                "--summary-json",
+                str(sort_summary),
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert run_sort.returncode == 0, run_sort.stderr
+        assert run_sort.stdout == base_sort.stdout
+        _, doc_sort = load_summary_json(sort_summary)
+        assert [
+            command["display_name"] for command in doc_sort["files"][0]["commands"]
+        ] == hyperfine_display
+        assert [
+            command["index"] for command in doc_sort["files"][0]["commands"]
+        ] == [1, 2, 3, 4]
+
+        bad_name_path = summary_root / "bad-name.json"
+        bad_name_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "x",
+                    "name": 5,
+                    "measurements": [
+                        {"time_wall_clock": {"value": 1.0, "unit": "second"}}
+                    ],
+                }
+            ],
+        }
+        bad_name_path.write_text(json.dumps(bad_name_doc), encoding="utf-8")
+        bad_name_summary = summary_root / "bad-name-summary.json"
+        bad_name_run = run_plot(
+            binary,
+            [
+                "--summary-json",
+                str(bad_name_summary),
+                str(bad_name_path),
+            ],
+        )
+        assert bad_name_run.returncode == 1
+        assert bad_name_run.stdout == ""
+        assert bad_name_run.stderr.startswith("Error:")
+        assert "name" in bad_name_run.stderr
+        assert not bad_name_summary.exists()
+
+        adversarial_a = summary_root / "adversarial-a.json"
+        adversarial_b = summary_root / "adversarial-b.json"
+        duplicate_cases = (
+            [
+                "--summary-json",
+                str(adversarial_a),
+                "--summary-json",
+                str(adversarial_b),
+                str(summary_hyperfine_path),
+            ],
+            [
+                "--summary-json=" + str(adversarial_a),
+                "--summary-json=" + str(adversarial_b),
+                str(summary_hyperfine_path),
+            ],
+            [
+                "--summary-json",
+                str(adversarial_a),
+                "--summary-json=" + str(adversarial_b),
+                str(summary_hyperfine_path),
+            ],
+        )
+        for args in duplicate_cases:
+            adversarial_a.unlink(missing_ok=True)
+            adversarial_b.unlink(missing_ok=True)
+            failed = run_plot(binary, args)
+            assert failed.returncode == 2, failed.stderr
+            assert failed.stdout == ""
+            assert failed.stderr.startswith("error:")
+            assert (
+                "option '--summary-json' specified more than once"
+                in failed.stderr
+            )
+            assert "Usage:" in failed.stderr
+            assert not adversarial_a.exists() and not adversarial_b.exists()
+
+        invalid_option_cases = (
+            (["--summary-json"], "requires a value"),
+            (["--summary-json", "", str(summary_hyperfine_path)], "non-empty value"),
+            (["--summary-json=", str(summary_hyperfine_path)], "non-empty value"),
+            (
+                ["--summary-json", str(adversarial_a)],
+                "no input files",
+            ),
+            (
+                ["--bins", "0", "--summary-json", str(adversarial_a),
+                 str(summary_hyperfine_path)],
+                "must be between 1 and 100",
+            ),
+        )
+        for args, expected_error in invalid_option_cases:
+            adversarial_a.unlink(missing_ok=True)
+            failed = run_plot(binary, args)
+            assert failed.returncode == 2, (args, failed.stderr)
+            assert failed.stdout == ""
+            assert failed.stderr.startswith("error:")
+            assert expected_error in failed.stderr, (args, failed.stderr)
+            assert "Usage:" in failed.stderr
+            assert not adversarial_a.exists()
+
+        dash_cases = (
+            (["--summary-json", "-", str(summary_hyperfine_path)], "--summary-json -"),
+            (
+                ["--summary-json=-", str(summary_hyperfine_path)],
+                "--summary-json=-",
+            ),
+        )
+        for args, label in dash_cases:
+            failed = run_plot(binary, args, cwd=summary_root)
+            assert failed.returncode == 2, (label, failed.stderr)
+            assert failed.stdout == ""
+            assert failed.stderr.startswith("error:")
+            assert "does not accept '-' as a file path" in failed.stderr
+            assert "Usage:" in failed.stderr
+            assert not (summary_root / "-").exists()
+
+        malformed_summary_path = summary_root / "malformed.json"
+        malformed_summary_path.write_text('{"schema_version": 2,', encoding="utf-8")
+        schema_summary_path = summary_root / "schema3.json"
+        schema_summary_path.write_text(
+            json.dumps(
+                {
+                    "schema_version": 3,
+                    "metadata": {"hyperfine_version": "2.0.0"},
+                    "primary_metric": "time_wall_clock",
+                    "results": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+        runtime_failure_cases = (
+            (
+                "missing input",
+                ["--summary-json", str(adversarial_a), str(summary_root / "missing.json")],
+                "Error:",
+            ),
+            (
+                "malformed json",
+                ["--summary-json", str(adversarial_a), str(malformed_summary_path)],
+                "Error:",
+            ),
+            (
+                "schema error",
+                ["--summary-json", str(adversarial_a), str(schema_summary_path)],
+                "Error:",
+            ),
+            (
+                "invalid metric",
+                ["--metric", "no_such_metric", "--summary-json",
+                 str(adversarial_a), str(summary_hyperfine_path)],
+                "Error:",
+            ),
+            (
+                "comparison mismatch",
+                ["--comparison", "--summary-json", str(adversarial_a),
+                 str(summary_hyperfine_path), str(summary_hyperfart_path)],
+                "Error:",
+            ),
+            (
+                "parametrized error",
+                ["--parametrized", "--summary-json", str(adversarial_a),
+                 str(summary_hyperfart_path)],
+                "Error:",
+            ),
+            (
+                "unwritable output",
+                ["--summary-json", str(summary_root / "missing-dir" / "summary.json"),
+                 str(summary_hyperfine_path)],
+                "Error:",
+            ),
+        )
+        for label, args, prefix in runtime_failure_cases:
+            adversarial_a.unlink(missing_ok=True)
+            failed = run_plot(binary, args)
+            assert failed.returncode == 1, (label, failed.stderr)
+            assert failed.stdout == "", label
+            assert failed.stderr.startswith(prefix), (label, failed.stderr)
+            assert not adversarial_a.exists(), label
+        unwritable_target = summary_root / "missing-dir" / "summary.json"
+        assert not unwritable_target.exists()
+
+        print(
+            "ok: --summary-json deterministic schema, key order, values, "
+            "metrics, scaling, and invariance"
+        )
+        print(
+            "ok: --summary-json combination, comparison, parametrized, "
+            "sort-order, and display-name coverage"
+        )
+        print(
+            "ok: --summary-json validation, duplicate, path, and write "
+            "failure cases exit as documented"
         )
 
     print("passed: hyperfart-plot cli tests")

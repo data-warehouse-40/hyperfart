@@ -15,7 +15,7 @@ program test_plot
                             histogram_lower_bound_valid, &
                             histogram_upper_bound_valid, &
                             histogram_range_valid, &
-                            comparison_data_t, &
+                            comparison_data_t, comparison_label_t, &
                             comparison_bar_width, comparison_svg_y, &
                             split_label_list, label_item_t, label_list_ok, &
                             label_list_empty, label_list_empty_element, &
@@ -42,7 +42,13 @@ program test_plot
                              render_svg_parametrized, &
                              render_html_document, &
                              parametrized_plot_width, &
-                             parametrized_cap_half_width
+                             parametrized_cap_half_width, &
+                             json_escape, json_string, json_number, &
+                             json_integer, json_optional_number, &
+                             json_command_record, json_file_record, &
+                             json_comparison_member, &
+                             json_parametrized_member, &
+                             json_summary_document
   implicit none
 
   integer :: failures
@@ -81,6 +87,7 @@ program test_plot
   call test_parametrized_log_x()
   call test_parametrized_log_y()
   call test_reference_metric_table()
+  call test_summary_json_helpers()
 
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, &
@@ -4287,6 +4294,268 @@ contains
          'Parameter: threads Metric: Peak resident memory [MiB]') > 0, &
          'reference parametrized svg metric label')
   end subroutine test_reference_metric_table
+
+  subroutine test_summary_json_helpers()
+    type(summary_stats_t) :: stats
+    type(percentiles_t) :: pct
+    type(welch_result_t) :: welch
+    type(comparison_data_t) :: cdata
+    type(parametrized_data_t) :: pdata
+    type(comparison_label_t) :: raw_paths(2)
+    type(plot_document_t) :: doc
+    character(len=:), allocatable :: text, expected, record, file_text, &
+         doc_text, errmsg, comp_text, param_text
+    character(len=1), parameter :: nl = achar(10)
+    character(len=8) :: commands(2)
+    character(len=12) :: cpaths(2)
+    real(real64) :: means(2, 2), d_value, nan_value, inf_value
+    logical :: ok, d_valid
+
+    nan_value = ieee_value(0.0_real64, ieee_quiet_nan)
+    inf_value = ieee_value(0.0_real64, ieee_positive_inf)
+
+    text = 'a"b' // achar(92) // 'c' // achar(8) // achar(9) // achar(10) // &
+           achar(11) // achar(12) // achar(13) // achar(1) // achar(31) // &
+           char(233) // 'z'
+    expected = '"a\"b\\c\b\t\n\u000b\f\r\u0001\u001f' // char(233) // 'z"'
+    call check_text(json_string(text), expected, &
+         'summary json string escaping and raw bytes')
+    call check_text(json_escape('plain'), 'plain', &
+         'summary json escape plain text')
+    call check_text(json_escape(achar(127)), achar(127), &
+         'summary json escape preserves DEL byte')
+    call check_text(json_number(2.0_real64), &
+         '2.0000000000000000E+000', 'summary json number positive')
+    call check_text(json_number(-0.5_real64), &
+         '-5.0000000000000000E-001', 'summary json number negative')
+    call check_text(json_number(0.0_real64), &
+         '0.0000000000000000E+000', 'summary json number zero')
+    call check_text(json_number(nan_value), 'null', &
+         'summary json number nonfinite nan is null')
+    call check_text(json_number(inf_value), 'null', &
+         'summary json number nonfinite inf is null')
+    call check_text(json_integer(-3), '-3', 'summary json integer')
+    call check_text(json_optional_number(1.5_real64, .false.), 'null', &
+         'summary json invalid optional number is null')
+    call check_text(json_optional_number(nan_value, .true.), 'null', &
+         'summary json nonfinite optional number is null')
+    call check_text(json_optional_number(1.5_real64, .true.), &
+         '1.5000000000000000E+000', 'summary json valid optional number')
+
+    call compute_summary([2.0_real64, 2.0_real64], stats)
+    call compute_percentiles([2.0_real64, 2.0_real64], pct)
+    call welch_t_test([2.0_real64, 2.0_real64], [3.0_real64, 3.0_real64], &
+                      welch)
+    call cohens_d_effect([2.0_real64, 2.0_real64], [3.0_real64, 3.0_real64], &
+                         d_value, d_valid)
+    record = json_command_record(1, 'cmd', stats, pct, welch, d_value, &
+                                 d_valid, 0)
+    expected = '{' // nl // &
+         '  "index": 1,' // nl // &
+         '  "display_name": "cmd",' // nl // &
+         '  "count": 2,' // nl // &
+         '  "mean": 2.0000000000000000E+000,' // nl // &
+         '  "stddev": 0.0000000000000000E+000,' // nl // &
+         '  "median": 2.0000000000000000E+000,' // nl // &
+         '  "min": 2.0000000000000000E+000,' // nl // &
+         '  "max": 2.0000000000000000E+000,' // nl // &
+         '  "ci95_lower": 2.0000000000000000E+000,' // nl // &
+         '  "ci95_upper": 2.0000000000000000E+000,' // nl // &
+         '  "outliers": 0,' // nl // &
+         '  "percentiles": {' // nl // &
+         '    "p05": 2.0000000000000000E+000,' // nl // &
+         '    "p25": 2.0000000000000000E+000,' // nl // &
+         '    "p75": 2.0000000000000000E+000,' // nl // &
+         '    "p95": 2.0000000000000000E+000,' // nl // &
+         '    "iqr": 0.0000000000000000E+000' // nl // &
+         '  },' // nl // &
+         '  "welch": null,' // nl // &
+         '  "cohens_d": null' // nl // &
+         '}'
+    call check_text(record, expected, &
+         'summary json command record exact key order and null zero variance')
+    call check_text(json_command_record(1, 'cmd', stats, pct, welch, &
+                                        d_value, d_valid, 0), record, &
+         'summary json command record deterministic')
+
+    call compute_summary([1.0_real64], stats)
+    call compute_percentiles([1.0_real64], pct)
+    call welch_t_test([1.0_real64], [2.0_real64], welch)
+    call cohens_d_effect([1.0_real64], [2.0_real64], d_value, d_valid)
+    record = json_command_record(1, 'single', stats, pct, welch, d_value, &
+                                 d_valid, 0)
+    call check_true(index(record, '"ci95_lower": null,') > 0, &
+                    'summary json single sample ci lower null')
+    call check_true(index(record, '"ci95_upper": null,') > 0, &
+                    'summary json single sample ci upper null')
+    call check_true(index(record, '"welch": null,') > 0, &
+                    'summary json single sample welch null')
+    call check_true(index(record, '"cohens_d": null') > 0, &
+                    'summary json single sample cohens null')
+
+    text = '{"schema_version": 2, ' // &
+         '"metadata": {"hyperfine_version": "2.0.0"}, ' // &
+         '"primary_metric": "time_wall_clock", ' // &
+         '"results": [' // &
+         '{"command": "raw-one", "name": "  named display  ", ' // &
+         '"measurements": [{"time_wall_clock": {"value": 1.0}}]}, ' // &
+         '{"command": "raw-two", ' // &
+         '"measurements": [{"time_wall_clock": {"value": 2.0}}]}' // &
+         ']}'
+    call parse_export_json(text, '', doc, ok, errmsg)
+    call check_true(ok, 'summary json display name fixture parses')
+    if (ok) then
+       call compute_summary(doc%results(1)%values, stats)
+       call compute_percentiles(doc%results(1)%values, pct)
+       record = json_command_record(1, result_display_name(doc%results(1)), &
+                                    stats, pct, welch, d_value, d_valid, 0)
+       call check_true(index(record, '"display_name": "  named display  ",') > 0, &
+                       'summary json keeps explicit display name')
+       call compute_summary(doc%results(2)%values, stats)
+       call compute_percentiles(doc%results(2)%values, pct)
+       record = json_command_record(2, result_display_name(doc%results(2)), &
+                                    stats, pct, welch, d_value, d_valid, 0)
+       call check_true(index(record, '"display_name": "raw-two",') > 0, &
+                       'summary json falls back to command')
+    end if
+
+    call compute_summary([2.0_real64, 2.0_real64], stats)
+    call compute_percentiles([2.0_real64, 2.0_real64], pct)
+    record = json_command_record(1, 'cmd', stats, pct, welch, d_value, &
+                                 d_valid, 8)
+    file_text = json_file_record('a.json', 2, 'hyperfine', '2.0.0', &
+         'time_cpu', 'Total CPU time [s]', record, 4)
+    doc_text = json_summary_document(file_text, '', '', .false., .false.)
+    expected = '{' // nl // &
+         '  "schema": "hyperfart-plot-summary/v1",' // nl // &
+         '  "tool": "hyperfart-plot",' // nl // &
+         '  "tool_version": "0.1.0",' // nl // &
+         '  "files": [' // nl // &
+         file_text // nl // &
+         '  ]' // nl // &
+         '}' // nl
+    call check_text(doc_text, expected, &
+         'summary json document exact key order indentation and trailing newline')
+    call check_text(json_summary_document(file_text, '', '', .false., &
+                                          .false.), doc_text, &
+         'summary json document deterministic')
+
+    commands = ['echo one', 'echo two']
+    cpaths = ['/tmp/c1.json', '/tmp/c2.json']
+    means = reshape([2.0_real64, 20.0_real64, 4.0_real64, 40.0_real64], &
+                    [2, 2])
+    call fill_comparison(cdata, 'time_wall_clock', commands, cpaths, means)
+    cdata%paths(1)%text = 'baseline'
+    cdata%paths(2)%text = 'candidate'
+    raw_paths(1)%text = '/tmp/c1.json'
+    raw_paths(2)%text = '/tmp/c2.json'
+    comp_text = json_comparison_member('time_wall_clock', &
+         'Wall-clock time [s]', cdata, raw_paths, 2)
+    expected = '  "comparison": {' // nl // &
+         '    "metric": "time_wall_clock",' // nl // &
+         '    "metric_label": "Wall-clock time [s]",' // nl // &
+         '    "commands": [' // nl // &
+         '      "echo one",' // nl // &
+         '      "echo two"' // nl // &
+         '    ],' // nl // &
+         '    "files": [' // nl // &
+         '      {' // nl // &
+         '        "path": "/tmp/c1.json",' // nl // &
+         '        "label": "baseline",' // nl // &
+         '        "means": [' // nl // &
+         '          2.0000000000000000E+000,' // nl // &
+         '          2.0000000000000000E+001' // nl // &
+         '        ]' // nl // &
+         '      },' // nl // &
+         '      {' // nl // &
+         '        "path": "/tmp/c2.json",' // nl // &
+         '        "label": "candidate",' // nl // &
+         '        "means": [' // nl // &
+         '          4.0000000000000000E+000,' // nl // &
+         '          4.0000000000000000E+001' // nl // &
+         '        ]' // nl // &
+         '      }' // nl // &
+         '    ]' // nl // &
+         '  }'
+    call check_text(comp_text, expected, &
+         'summary json comparison block exact layout')
+    call check_text(json_comparison_member('time_wall_clock', &
+         'Wall-clock time [s]', cdata, raw_paths, 2), comp_text, &
+         'summary json comparison block deterministic')
+
+    call build_parametrized_fixture(pdata)
+    pdata%files(1)%path = 'baseline'
+    pdata%files(2)%path = 'candidate'
+    raw_paths(1)%text = './a.json'
+    raw_paths(2)%text = './b.json'
+    param_text = json_parametrized_member('time_wall_clock', &
+         'Wall-clock time [s]', pdata, raw_paths, 2)
+    expected = '  "parametrized": {' // nl // &
+         '    "metric": "time_wall_clock",' // nl // &
+         '    "metric_label": "Wall-clock time [s]",' // nl // &
+         '    "parameter_name": "p",' // nl // &
+         '    "files": [' // nl // &
+         '      {' // nl // &
+         '        "path": "./a.json",' // nl // &
+         '        "label": "baseline",' // nl // &
+         '        "points": [' // nl // &
+         '          {' // nl // &
+         '            "display_name": "a-one",' // nl // &
+         '            "parameter": 1.0000000000000000E+000,' // nl // &
+         '            "mean": 1.0000000000000000E+001,' // nl // &
+         '            "stddev": 1.0000000000000000E+000' // nl // &
+         '          },' // nl // &
+         '          {' // nl // &
+         '            "display_name": "a-two",' // nl // &
+         '            "parameter": 2.0000000000000000E+000,' // nl // &
+         '            "mean": 2.0000000000000000E+001,' // nl // &
+         '            "stddev": 2.0000000000000000E+000' // nl // &
+         '          }' // nl // &
+         '        ]' // nl // &
+         '      },' // nl // &
+         '      {' // nl // &
+         '        "path": "./b.json",' // nl // &
+         '        "label": "candidate",' // nl // &
+         '        "points": [' // nl // &
+         '          {' // nl // &
+         '            "display_name": "b-one",' // nl // &
+         '            "parameter": 2.0000000000000000E+000,' // nl // &
+         '            "mean": 3.0000000000000000E+001,' // nl // &
+         '            "stddev": 3.0000000000000000E+000' // nl // &
+         '          },' // nl // &
+         '          {' // nl // &
+         '            "display_name": "b-two",' // nl // &
+         '            "parameter": 4.0000000000000000E+000,' // nl // &
+         '            "mean": 4.0000000000000000E+001,' // nl // &
+         '            "stddev": 4.0000000000000000E+000' // nl // &
+         '          }' // nl // &
+         '        ]' // nl // &
+         '      }' // nl // &
+         '    ]' // nl // &
+         '  }'
+    call check_text(param_text, expected, &
+         'summary json parametrized block exact layout')
+    call check_text(json_parametrized_member('time_wall_clock', &
+         'Wall-clock time [s]', pdata, raw_paths, 2), param_text, &
+         'summary json parametrized block deterministic')
+
+    doc_text = json_summary_document(file_text, comp_text, param_text, &
+                                     .true., .true.)
+    call check_true(index(doc_text, &
+         '  ],' // nl // '  "comparison": {') > 0, &
+         'summary json comparison member follows files')
+    call check_true(index(doc_text, &
+         '  },' // nl // '  "parametrized": {') > 0, &
+         'summary json parametrized member follows comparison')
+    call check_true(doc_text(len(doc_text)-1:len(doc_text)) == '}' // nl, &
+                    'summary json document single trailing newline')
+    call check_true(index(doc_text, 'NaN') == 0 .and. &
+                    index(doc_text, 'Infinity') == 0, &
+                    'summary json document has no NaN or Infinity')
+    call check_text(doc_text, json_summary_document(file_text, comp_text, &
+         param_text, .true., .true.), &
+         'summary json full document deterministic')
+  end subroutine test_summary_json_helpers
 
   subroutine check_close(actual, expected, tolerance, label)
     real(real64), intent(in) :: actual, expected, tolerance

@@ -31,7 +31,7 @@ PLOT_COMPLETION_PATHS = (
     ROOT / "doc" / "completions" / "hyperfart-plot.zsh",
     ROOT / "doc" / "completions" / "hyperfart-plot.fish",
 )
-EXPECTED_PLOT_LONG_OPTIONS = 29
+EXPECTED_PLOT_LONG_OPTIONS = 30
 EXPECTED_PLOT_SHORT_OPTIONS = ("-w",)
 
 EXPECTED_REFERENCE = {
