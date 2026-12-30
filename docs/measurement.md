@@ -155,12 +155,13 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
 The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`) plus
 `bin/hyperfart-plot` (249,688 bytes, sha256
-`d56853ecaf7afbe7b0eab35a200f7802ded6f052576b7b39614d310ce4e679d8`), totaling
+`d12a2331da3ad738f82bb23116d81045d0cee319cf87c21124fa815d767ad06d`), totaling
 648,104 bytes, 46.61% of the 1,390,536-byte reference binary size; the plot
 binary is 249,688 bytes, 32,832 bytes above the 216,856-byte Phase 2 increment 3
 baseline and 16,448 bytes above the 233,240-byte Phase 2 increment 11 baseline,
-with an updated size and sha256 from the Phase 2 increment 13
-`--benchmark-names` comparison file label change, and `bin/hyperfart` remains
+with an updated sha256 from the Phase 2 increment 14
+`--titles` parametrized file title change (size unchanged), and
+`bin/hyperfart` remains
 28.65% of the reference
 (-71.35%). This supersedes the earlier 611,176-byte shipped-set measurement in
 historical increment records and the Phase 2 claims record; those records
@@ -11835,3 +11836,234 @@ whitespace-preserving label list, any change to `bin/hyperfart` or any
 `bench/*.json` hash, or any help, usage, compatibility, current-hash, or
 artifact drift would refute the behavior and documentation claims; no such
 mismatch was observed.
+
+## Phase 2 increment 14 record: hyperfart-plot --titles parametrized file titles
+
+This increment ran on branch `phase-2-increment-14-plot-titles` from `main` at
+`bd08d4e036aaf13730a5d06962bf5802fa8e6658` and changed `src/plot_stats.f90`,
+`src/hyperfart_plot.f90`, `test/test_plot.f90`,
+`test/test_hyperfart_plot.py`, `README.md`, `docs/usage.md`,
+`docs/compatibility.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No `src/plot_render.f90`, other `src/**`,
+other `test/**`, `Makefile`, `.github/**`, `doc/**`, `bench/**`, `STATE.md`, or
+`docs/FINDINGS.md` change occurred. Housekeeping before edits verified the
+phase 2 increment 13 squash-merge evidence: `git rev-parse
+d2c3a56479002dad55dec359d200a0b1c768ceec^{tree}` and `git rev-parse
+998de3abd65c2cead7609f4279714b749ce66971^{tree}` both returned
+`be2ad002d81037f065be46d2291daa18c563871b`, and `git ls-remote --heads origin
+phase-2-increment-13-plot-benchmark-names` returned
+`d2c3a56479002dad55dec359d200a0b1c768ceec`; the local
+`phase-2-increment-13-plot-benchmark-names` branch was deleted with `git branch
+-D`, and no remote branch or remote-tracking ref was changed.
+
+Reference behavior at pinned hyperfine 2.0.0 commit
+`c5161524980522320c7d3425e714cc0965a869a5`: `scripts/plot_parametrized.py:41-43`
+registers `--titles` as a string with help "Comma-separated list of titles for
+the plot legend"; lines `85-100` plot one errorbar series per input file;
+lines `113-114` execute `if args.titles: plt.legend(args.titles.split(","))`.
+The reference splits on commas with Python `str.split(",")`, preserving
+whitespace and allowing empty elements, treats an empty `--titles ""` as falsy
+so no legend call occurs, does not validate the title count against input files
+so a mismatch reaches matplotlib legend handling, accepts a duplicate
+`--titles` flag with the last value winning, accepts `--titles=...`, uses the
+titles as per-file series and legend labels in its one-series-per-file loop,
+does not use result `name` or `command` for the legend, keeps `--titles`
+distinct from `--title`, registers it only in `plot_parametrized.py`, and has
+no terminal output or zero or negative numeric limit. The current
+`hyperfart-plot` before this increment built parametrized file entries from
+input paths (`src/hyperfart_plot.f90` `build_parametrized`), and
+`render_terminal_parametrized` and `append_svg_parametrized_panel` printed
+`File: <path>` raw in terminal and XML-escaped in SVG/HTML panels.
+
+Baseline hashes and state before edits: `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` 249,688 bytes sha256
+`d56853ecaf7afbe7b0eab35a200f7802ded6f052576b7b39614d310ce4e679d8`; shipped set
+648,104 bytes, 46.61% of the 1,390,536-byte reference binary
+`/tmp/hf-ref-impl/target/release/hyperfine` sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`; canonical
+scoreboard `bench/scoreboard-linux-x86_64.json` sha256
+`264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`, accuracy
+`bench/accuracy-linux-x86_64.json` sha256
+`b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`,
+differential `bench/differential-linux-x86_64.json` sha256
+`a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`, and
+current-tree baseline
+`bench/baseline-phase-2-current-tree-linux-x86_64.json` sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`; `STATE.md`
+811 bytes sha256
+`5dcc15c6a34cbbde3010b19ee77444417b1416cdcd9e02c3b598af17dba5ff3a`;
+`docs/FINDINGS.md` 82,002 bytes sha256
+`f941f1fc934cdb1b8ae060c6ef279c2c05e2303615604df17e5b8e3f166d9ca4`.
+
+The pre-change plot binary was saved outside the repository as
+`/tmp/hf-plot-inc14/hyperfart-plot-pre` (249,688 bytes sha256 `d56853ec...`).
+
+Implementation: `src/plot_stats.f90` exports the pure helper
+`parametrized_file_label(path, title)` with an optional title argument, returning
+the non-empty title when present and the path otherwise, preserving raw special
+and control bytes and whitespace. `src/hyperfart_plot.f90` parses `--titles
+TEXT` and `--titles=TEXT`, splits the value through the shared
+`split_label_list` helper and `report_label_list_error` with option name
+`--titles`, stores titles in input file order, and rejects missing, empty,
+empty-element, duplicate-option, and duplicate identical title values with
+exit 2, lowercase `error:`, the usage line, empty stdout, and no chart file.
+It rejects `--titles` without `--parametrized` with `error: option '--titles'
+requires '--parametrized'` and validates `size(titles) /= nfiles` with `error:
+option '--titles' count does not match input file count`, both before input
+files are read and before output or chart writes; zero input files with titles
+exits 2. `build_parametrized` calls `parametrized_file_label` so
+`data%files(f)%path` is `titles(f)%value` when set and `analyses(f)%path`
+otherwise, leaving `data%files(f)%points(c)%command = result_display_name(...)`,
+comparison matching, per-file summary `analysis%path`, and all other uses
+unchanged. `src/plot_render.f90` was not modified because
+`render_terminal_parametrized` prints `data%files(f)%path` raw and
+`append_svg_parametrized_panel` prints `xml_escape(data%files(file_index)%path)`;
+terminal titled `File:` lines are therefore raw and SVG/HTML titled panel
+headers are XML-escaped and control-byte filtered. `print_help` and `fail_cli`
+add `[--titles TEXT]` after `[--benchmark-names TEXT]` before
+`[--percentiles]`, and help adds `  --titles TEXT  comma-separated
+parametrized file titles (one per file)`.
+
+Pre-change failure evidence: the saved pre-change binary exited 2 with empty
+stdout on `--parametrized --titles baseline,candidate pa.json pb.json` with
+`error: unknown option '--titles'` and the pre-change usage line. Compiling
+updated `test/test_plot.f90` against the pre-change `plot_stats_mod` built from
+`main` exited 2 with `Error: Symbol 'parametrized_file_label' referenced at (1)
+not found in module 'plot_stats_mod'` at line 25 and `Error: Function
+'parametrized_file_label' at (1) has no IMPLICIT type` starting at line 3230.
+Running updated `test/test_hyperfart_plot.py` against the pre-change binary
+exited 1 at the updated `--help` synopsis assertion at line 2252.
+
+Default-byte invariance: direct `cmp` against the saved pre-change binary on
+the two-file unnamed parametrized fixture `pa.json`/`pb.json` produced identical
+bytes for terminal `--parametrized` (2,170 bytes, sha256
+`d4b352c408b33db4e51d10ba1eb12887bb08176aa5ed40acfc3421f25db76116`), SVG
+parametrized (2,726 bytes, sha256
+`2cb3643380e9188f7e2d16debecfb2e53068adb0e705de90e28b99e5d4ee0156`), and HTML
+parametrized (2,846 bytes, sha256
+`7cc405d3ca8a01988307d700ed3225210b544f1005474037b356901140d9107b`); existing
+pinned default hashes for all five chart types in `test/test_hyperfart_plot.py`
+were unchanged and passed, and no `--labels` or `--benchmark-names` behavior or
+error message changed.
+
+Titles behavior: with `--parametrized --titles baseline,candidate pa.json
+pb.json`, the terminal parametrized section printed `  File: baseline` and `  File:
+candidate` raw, per-file summary sections kept `File: pa.json` and `File:
+pb.json`, summary headings and point labels stayed `a-one`, `a-two`, `b-one`,
+and `b-two`, and the parametrized body line count matched the default section.
+The titled parametrized section equaled `expected_parametrized_text` with title
+paths, repeated runs were byte-identical, and `--titles=baseline,candidate`
+produced identical stdout and SVG bytes. SVG panel headers printed `File:
+baseline` and `File: candidate`, HTML inline SVG matched `--svg` after XML
+declaration removal, and repeat HTML bytes matched. Whitespace was preserved:
+`--titles "baseline, candidate"` produced `baseline` and ` candidate` and
+printed `  File:  candidate`. A single-input run with one title (`only`) and a
+three-file run with `A,B,C` succeeded with summary paths and display names
+unchanged. A special title `a & <b> "c" 'd'` plus control byte `0x01` printed
+raw in terminal output and escaped as `a &amp; &lt;b&gt; &quot;c&quot;
+&apos;d&apos;` with U+FFFD replacement in SVG and HTML without a raw control
+byte. Named parametrized results kept display names `alpha task` and `beta
+task` in summary headings, SVG/HTML point labels `command=alpha task` and
+`command=beta task`, and comparison matching. `--titles` combined with
+`--log-x` and with `--log-y` and `--log-time`: titled SVG bytes matched the
+corresponding untitled SVG after replacing only `File: baseline</text>` and
+`File: candidate</text>` with the input paths, log mapping checks passed, and
+titled terminal log-y/log-time output matched untitled output after replacing
+only the `File:` lines; terminal `--log-x` titled output equaled untitled titled
+output. `--comparison --parametrized --benchmark-names A,B --titles T1,T2` on
+the named fixtures printed comparison rows `A` and `B` with display-name
+command headings, parametrized `File: T1` and `File: T2`, summary paths
+`pt-named-a.json` and `pt-named-b.json`, and no title text in comparison rows.
+`--parametrized --histogram --progression --labels A,B --titles only pa.json`
+matched the untitled labeled run after replacing only `  File: only` with `  File:
+pa.json`, keeping histogram labels `A`/`B` and progression output; multi-file
+`--parametrized --progression --titles baseline,candidate` matched untitled
+output after replacing only the two `File:` lines. `--title` with
+`--parametrized --titles` (terminal and `--svg`) still exited 2 with `error:
+option '--title' cannot be combined with '--parametrized'`, empty stdout, usage
+line, and no chart file. Validation exited 2 with empty stdout, lowercase
+`error:`, usage line, and no chart file for missing value, empty value,
+`--titles=`, `A,,B`, `A,`, `,A`, duplicate identical `A,A`, duplicate option
+occurrence (separate and mixed forms), count mismatch (too few, too many, zero
+files, SVG target, HTML target), and `--titles` without `--parametrized` alone
+or with `--histogram`, `--comparison`, `--progression`, `--whisker`,
+`--labels`, `--benchmark-names`, `--log-count`, `--log-x`, `--log-y`,
+`--log-time`, `--svg`, `--html`, `--histogram --svg`, or `--progression
+--html`.
+
+Tests and gates: `make clean && make build && make test` exited 0 in 75.78 s
+with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all markers
+intact, including `passed: leak audit (11 cases)`, `ok: pty progress rendering,
+phases, widths, and visibility`, `passed: install target checks`, `passed:
+hyperfart-plot cli tests`, `passed: runtime dependency gate (2 binaries, 25
+product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
+libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, `passed: python
+standard-library import gate (20 files, 213 imports: 206 stdlib, 7 local)`, and
+`ok: differential report consistency: 318 probes (231 match, 83 diverge, 4
+unavailable, 0 nondeterministic)`. `./bin/test_plot` exited 0 in 0.00 s with
+1,516 `ok:` lines and `passed: plot json, statistics, welch, and render tests`;
+`python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in 0.49 s
+with 84 `ok:` lines and `passed: hyperfart-plot cli tests`. `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.05 s with 7 files,
+164 links, 140 anchors; 27 help options, 30 documented options, 3 documented
+exceptions; 27 long options, 17 short options, 8 man sections, 3 completions;
+and 318 probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic).
+`python3 test/test_probe_definitions.py` exited 0 in 0.04 s; `python3
+test/test_python_imports.py` exited 0 in 0.17 s with 20 files, 213 imports: 206
+stdlib, 7 local; `python3 test/test_python_imports.py bench` exited 0 in 0.07 s
+with 8 files, 124 imports: 117 stdlib, 7 local; `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot` exited
+0 in 0.02 s; `sh test/test_install.sh ./bin/hyperfart` exited 0 in 0.03 s; and
+`git diff --check` exited 0 in 0.01 s.
+
+After-state size, hashes, and compatibility: `bin/hyperfart` remains 398,416
+bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` is 249,688 bytes sha256
+`d12a2331da3ad738f82bb23116d81045d0cee319cf87c21124fa815d767ad06d`, 32,832
+bytes above the 216,856-byte Phase 2 increment 3 baseline and 16,448 bytes above
+the 233,240-byte Phase 2 increment 11 baseline; its size matched the 249,688-byte
+Phase 2 increment 13 binary and its sha256 changed. The whole shipped set is
+648,104 bytes, 46.61% of the 1,390,536-byte reference (648,104 / 1,390,536 =
+46.6082143864...%). `docs/compatibility.md` adds `--titles` current behavior and
+match/extension entries to the `plot_parametrized.py` row, removes `--titles`
+from its divergence list while keeping one-sample standard deviation, deprecated
+`--parameter-name`, `-o`/`--output`, and `plt.show()`, records 24
+match/extension items and 11 deliberate documented divergences in `Matrix
+decisions`, removes `--titles` from the divergence list, notes phase 2
+increment 14 covers `--titles`, updates the shared result `name` paragraph and
+current plot hash, and keeps the 9 accepted non-goals, `plot_utils.py` row, and
+fixed metric table unchanged. `docs/usage.md`, `README.md`, and the
+current-tree record document the option, shared comma splitting with preserved
+whitespace, validation, parametrized `File:` panel-label replacement, XML
+escaping, option combinations, examples, unchanged default bytes, and result
+`name` fallback; `doc/hyperfart.1` and `doc/completions/*` stay unchanged.
+
+Artifact no-refresh determination: all 24 `bench/*.json` hashes are unchanged,
+including scoreboard `264ac8d...`, accuracy `b696c5b...`, differential
+`a257e75...`, current-tree baseline `80be620...`, and the four repeat
+artifacts; `STATE.md` 811 bytes sha256 `5dcc15c6...` and `docs/FINDINGS.md`
+82,002 bytes sha256 `f941f1fc...` are unchanged, with F3 deferred, F4 and F10
+open, and F21 closed. The literal grep command `grep -R -n -E
+"hyperfart-plot|d56853ec|d12a2331|249688|249,688" bench/*.json` returned no
+matches (exit 1), so no measurement artifact refresh was required or performed.
+This increment changes plot source, tests, and docs only with no workflow,
+Makefile, gate, job, or dependency change; expected CI duration change is about
+0-5 s from added Fortran and Python tests, within the observed 106-148 s host
+variance for the single `test (ubuntu-latest)` job, which remains far below the
+1,800 s timeout and the 1,440 s 80% threshold; the observed PR CI job duration
+is recorded in the PR report. Falsifiers: any default terminal, SVG, or HTML
+byte change when `--titles` is absent, any change to `--labels` or
+`--benchmark-names` behavior or diagnostics, any change to result `name`
+display fallback or comparison matching, any change to per-file summary `File:`
+paths, command or point labels, parameter/mean/stddev or subtitle text, SVG
+`<title>`, metrics, geometry, or XML structure under `--titles`, any terminal or
+SVG/HTML parametrized `File:` label inconsistent with raw terminal or
+XML-escaped and control-filtered output, any HTML inline SVG difference from
+`--svg`, any accepted missing, empty, empty-element, duplicate-option,
+duplicate-title, count-mismatch, zero-file, or non-parametrized `--titles`
+invocation, any rejected valid whitespace-preserving title list, any change to
+`bin/hyperfart` or any `bench/*.json` hash, or any help, usage, compatibility,
+current-hash, or artifact drift would refute the behavior and documentation
+claims; no such mismatch was observed.

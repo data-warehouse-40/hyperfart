@@ -574,7 +574,7 @@ parametrized errorbar chart. It uses only the Fortran runtime and libc; it does
 not invoke Python, gnuplot, shells, or other external commands.
 
 ```text
-hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--min VALUE] [--max VALUE] [--histogram] [--log-count] [--progression] [-w N] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--log-x] [--log-y|--log-time] [--labels TEXT] [--benchmark-names TEXT] [--percentiles] [--title TEXT] [--svg FILE] [--html FILE] [--help] [--version] FILE...
+hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--min VALUE] [--max VALUE] [--histogram] [--log-count] [--progression] [-w N] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--log-x] [--log-y|--log-time] [--labels TEXT] [--benchmark-names TEXT] [--titles TEXT] [--percentiles] [--title TEXT] [--svg FILE] [--html FILE] [--help] [--version] FILE...
 ```
 
 - `--metric NAME`, `--metric=NAME`: select `NAME` from every measurement in
@@ -809,6 +809,54 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   `hyperfart-plot --comparison --benchmark-names baseline,candidate results-a.json results-b.json`
   and
   `hyperfart-plot --comparison --svg comparison.svg --benchmark-names baseline,candidate results-a.json results-b.json`.
+- `--titles TEXT`, `--titles=TEXT`: comma-separated parametrized file titles,
+  one per input file in input argument order. The reference script registers
+  `--titles` as a comma-separated legend title list and passes it to
+  `plt.legend`; hyperfart maps the titles to parametrized `File:` panel labels
+  through the shared `split_label_list` parser used by `--labels` and
+  `--benchmark-names`. Missing, empty, duplicate-option, or duplicate-label
+  values exit 2 with a lowercase `error:` diagnostic naming `--titles` and the
+  usage line. The value is split on commas with no trimming, so surrounding
+  whitespace is preserved as part of each title; any empty element (a leading
+  comma, a trailing comma, or consecutive commas) exits 2, and identical title
+  strings after comma splitting are rejected with exit 2 while strings that
+  differ only by whitespace are accepted (`"A, A"` gives `"A"` and `" A"`).
+  The title count must equal the number of input files (`nfiles`, one or more; a
+  single input file with one title is valid); a mismatch is validated after
+  option parsing and before input files are read or output or chart files are
+  written, exiting 2 with `error: option '--titles' count does not match input
+  file count`, empty stdout, and no chart file. Zero input files with titles
+  exits 2. `--titles` requires `--parametrized` output: terminal
+  `--parametrized`, `--parametrized --svg FILE`, and `--parametrized --html
+  FILE` are accepted; using it without `--parametrized` (alone or with
+  `--histogram`, `--comparison`, `--progression`, `--whisker`, `--labels`,
+  `--benchmark-names`, `--log-count`, `--log-x`, `--log-y`/`--log-time`, or
+  non-parametrized SVG/HTML selectors) exits 2 with `error: option '--titles'
+  requires '--parametrized'` and the usage line before input files are read or
+  output is written. Existing chart-selector conflict rules still apply with
+  `--svg`/`--html`. With `--titles`, terminal parametrized section file lines
+  print `  File: <title>` with raw title text, and SVG/HTML parametrized panel
+  headers print `File: <title>` through the existing XML escaper and
+  control-byte filter (HTML embeds the same SVG as `--svg`). Per-file terminal
+  summary `File: <path>` sections, `Command N: <display name>` headings,
+  parametrized result point labels `command=<display name>`,
+  parameter/mean/stddev and subtitle text, SVG `<title>` text, metrics,
+  geometry, colors, and XML structure stay unchanged. Terminal titles are
+  printed raw and raw non-ASCII bytes remain preserved without UTF-8
+  validation. `--titles` combines independently with `--log-x` and
+  `--log-y`/`--log-time` (only the `File:` panel labels change; coordinate
+  mappings, validation, and error behavior stay unchanged), with `--title`
+  rejection for parametrized output unchanged, and with terminal
+  `--comparison --benchmark-names TEXT` runs (each option labels only its own
+  section and count scope), `--histogram --labels TEXT` when the file and
+  result counts agree, and `--progression`. `--titles` does not enable
+  `--parametrized` or `--comparison`. Without `--titles`, all default terminal,
+  SVG, and HTML bytes and input-path parametrized `File:` labels stay
+  unchanged, and result `name` display names and comparison matching keep using
+  `name` then `command`. For example,
+  `hyperfart-plot --parametrized --titles baseline,candidate results-a.json results-b.json`
+  and
+  `hyperfart-plot --parametrized --svg parametrized.svg --titles baseline,candidate results-a.json results-b.json`.
 - `--percentiles`: print five deterministic ASCII-only percentile fields
   immediately after each command's `Outliers` field and before any Welch,
   Cohen's d, or chart output: `P_05`, `P_25`, `P_75`, `P_95`, and `IQR`.
@@ -993,9 +1041,11 @@ in terminal `Command N:` summary, comparison, and parametrized headings, in
 terminal histogram and whisker panel headers when `--labels` is absent, and in
 SVG and HTML chart command labels including progression, comparison, and
 parametrized charts and histogram and whisker panels when `--labels` is absent;
-`--labels` overrides only histogram and whisker panel labels, and
-`--benchmark-names` overrides only comparison file labels while summary,
-command, legend, and comparison matching labels keep the display name.
+`--labels` overrides only histogram and whisker panel labels,
+`--benchmark-names` overrides only comparison file labels, and `--titles`
+overrides only parametrized file panel labels while summary headings,
+command labels, parametrized point labels, comparison matching, and legend
+labels keep the display name.
 Comparison matching compares display names rather than raw `command` strings. A non-string
 `name` exits 1 with an `Error:` diagnostic naming result field `'name'`, empty
 stdout, and no SVG or HTML file.
@@ -1484,7 +1534,11 @@ file are allowed, and raw command strings may differ across results and files;
 labels use result display names. All
 parameter, metric, and document validation completes before any SVG or HTML
 file is written and before any stdout output. Hyperfart JSON exports without a
-`parameters` member are rejected in this mode.
+`parameters` member are rejected in this mode. `--titles` validation for
+option syntax, `--parametrized` requirement, and input file count completes
+before input files are read, and a `--titles` title replaces only the
+parametrized `File:` panel label while parameter, metric, parameter-name, and
+display-name validation and output stay unchanged.
 
 ### Terminal parametrized output
 
@@ -1514,7 +1568,8 @@ Parametrized (parameter: p, metric: time_wall_clock):
 ```
 
 The header names the parameter name and shared metric. For each input file in
-argument order a `File:` line names the path as given, then for each result in
+argument order a `File:` line names the path as given, or the raw supplied
+`--titles` title when that option is set, then for each result in
 file order a `Command N:` line naming the result display name, a data line with
 the parameter value, mean, and standard deviation in ASCII scientific notation,
 and a 32-column plot. The
@@ -1557,7 +1612,8 @@ more input files. The document contains an XML declaration, `<svg>` with
 `xmlns`, explicit `width`, `height`, and `viewBox`, a `<title>` naming the
 parameter and metric as `hyperfart-plot parametrized: <parameter> vs <metric>`,
 a background rectangle, and one stacked `<g>` panel per input file in argument
-order. Each panel contains the file path text `File: <path>`, the text
+order. Each panel contains the file path text `File: <path>`, or `File:
+<title>` when `--titles` is set, the text
 `Parameter: <parameter> Metric: <metric>`, a subtitle `points=N x_min=...
 x_max=... y_min=... y_max=...`, an axis baseline `<line>`, and for each result
 one vertical errorbar `<line>` from `mean - stddev` to `mean + stddev`, two
@@ -1633,8 +1689,8 @@ zero-height errorbar `(400, 170)-(400, 170)`, caps from x=395 to x=405 at
 y=170, and circle `(400, 170)` with SVG height 290.
 
 Palette and stroke values are fixed constants (`#ffffff` background, `#4c72b0`
-points, `#333333` error bars and axes, `#000000` text). Path, display-name,
-metric, parameter name, and label text use the same XML escaper as the other SVG
+points, `#333333` error bars and axes, `#000000` text). Path, supplied-title,
+display-name, metric, parameter name, and label text use the same XML escaper as the other SVG
 charts, including U+FFFD replacement of disallowed C0 control bytes. The
 document contains no `<script>`, external links, external images, CSS imports,
 embedded or referenced fonts, runtime-generated IDs, timestamps, or random
@@ -1726,8 +1782,11 @@ without an allowed histogram or whisker output, `--labels` with zero or
 multiple input files, missing, empty, or duplicate `--benchmark-names` values,
 empty comma-separated benchmark label elements or duplicate identical benchmark
 label strings, a `--benchmark-names` count mismatch with the input file count,
-`--benchmark-names` without `--comparison` output, invalid, missing, empty, or
-duplicate `--title` values, `--title` without `--svg` or `--html`, `--title` with
+`--benchmark-names` without `--comparison` output, missing, empty, or duplicate
+`--titles` values, empty comma-separated title elements or duplicate identical
+title strings, a `--titles` count mismatch with the input file count, zero
+input files with `--titles`, `--titles` without `--parametrized` output,
+invalid, missing, empty, or duplicate `--title` values, `--title` without `--svg` or `--html`, `--title` with
 `--parametrized`, combining `--svg` and `--html`,
 combining `--svg` or `--html` with two or more of `--histogram`,
 `--progression`, `--whisker`, `--comparison`, and `--parametrized`, `--svg -`,
@@ -1738,7 +1797,8 @@ diagnostic on stderr and no stdout output; exit status 2 prints a lowercase
 `error:` diagnostic and usage on stderr. Processing validates all input files,
 histogram bounds when `--min`/`--t-min` or `--max`/`--t-max` is set,
 log-count and `--labels` chart eligibility, `--labels` single-input-file
-scope, and `--benchmark-names` comparison requirement and input-file count
+scope, and `--titles` parametrized requirement and input-file count, and
+`--benchmark-names` comparison requirement and input-file count
 before reading inputs, `--labels` count against the parsed results before
 output or chart writes, comparison and parametrized constraints when requested,
 `--log-x` positive-parameter validation and `--log-y`/`--log-time` positive
@@ -1762,7 +1822,6 @@ no Python or plotting-library runtime dependency. Reference hyperfine script
 options and behaviors that are absent or differ are the matplotlib interactive
 window and `plt.show()`, raster image output through `-o`/`--output`,
 `--legend-location`, `--type`,
-`--titles`,
 the deprecated `--parameter-name`,
 automatic histogram bins, the fixed
 reference metric label and unit table with MiB and counter display scaling,
@@ -1799,7 +1858,14 @@ preserved, stricter validation (missing, empty, duplicate option or label
 string, count mismatch, and comparison output required exit 2), single and
 multiple input files, raw terminal comparison row labels, XML-escaped SVG/HTML
 comparison file labels, unchanged per-file paths, command labels, matching,
-title, metric, subtitle, bar labels, geometry, and default bytes, and `--title`
+title, metric, subtitle, bar labels, geometry, and default bytes,
+`--titles` comma-separated parametrized file titles mapped to `File:` panel
+labels with whitespace preserved, stricter validation (missing, empty, empty
+element, duplicate option or duplicate identical title, count mismatch,
+zero files, and parametrized output required exit 2), raw terminal and
+XML-escaped SVG/HTML panel labels, unchanged per-file summary paths, command
+and point labels, comparison matching, title, metrics, subtitles, geometry, and
+default bytes, and `--title`
 SVG/HTML chart titles for histogram, progression, whisker, and comparison output
 with stricter validation), and the
 decision. Optional deterministic percentiles output (`P_05`, `P_25`, `P_75`,
@@ -1814,7 +1880,8 @@ parametrized parameter x mapping for SVG and HTML is implemented, the
 `--log-y`/`--log-time` logarithmic parametrized metric y mapping for terminal,
 SVG, and HTML is implemented, the `--labels` comma-separated histogram and
 whisker labels are implemented, the `--benchmark-names` comma-separated
-comparison file labels are implemented, and the `--title` chart title is
+comparison file labels are implemented, the `--titles` comma-separated
+parametrized file titles are implemented, and the `--title` chart title is
 implemented for SVG and HTML output;
 3-decimal/range-line reference formatting and 17-significant-digit scientific
 notation remain documented divergences. The

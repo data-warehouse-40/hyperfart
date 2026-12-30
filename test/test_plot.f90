@@ -22,7 +22,8 @@ program test_plot
                             label_list_duplicate, &
                             parametrized_data_t, &
                             parametrized_terminal_column, &
-                            parametrized_svg_x, parametrized_svg_y
+                            parametrized_svg_x, parametrized_svg_y, &
+                            parametrized_file_label
   use plot_render_mod, only: histogram_t, command_histogram_t, &
                              compute_histogram, render_terminal_histogram, &
                              render_svg_histogram, histogram_log_bar, &
@@ -72,6 +73,7 @@ program test_plot
   call test_histogram_log_count()
   call test_parametrized_json()
   call test_parametrized_render()
+  call test_parametrized_file_titles()
   call test_parametrized_log_x()
   call test_parametrized_log_y()
 
@@ -3214,6 +3216,126 @@ contains
     call check_true(index(svg, achar(1)) == 0, &
                     'parametrized svg escaped output has no control byte')
   end subroutine test_parametrized_render
+
+  subroutine test_parametrized_file_titles()
+    type(parametrized_data_t) :: data
+    character(len=:), allocatable :: baseline_text, baseline_svg, text, svg, &
+         html, inline_svg, special, escaped, replacement
+    character(len=1), parameter :: nl = achar(10)
+
+    replacement = char(239) // char(191) // char(189)
+    special = 'a & <b> "c" ' // "'" // 'd' // "'" // achar(1)
+    escaped = 'a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;' // replacement
+
+    call check_text(parametrized_file_label('pa.json'), 'pa.json', &
+         'parametrized file label defaults to path')
+    call check_text(parametrized_file_label('pa.json', 'baseline'), &
+         'baseline', 'parametrized file label uses title')
+    call check_text(parametrized_file_label('pa.json', ''), 'pa.json', &
+         'parametrized file label empty title falls back to path')
+    call check_text(parametrized_file_label('pa.json', ' candidate'), &
+         ' candidate', 'parametrized file label preserves whitespace')
+    call check_text(parametrized_file_label('pa.json', special), special, &
+         'parametrized file label preserves raw special and control bytes')
+    call check_text(parametrized_file_label('/tmp/a & b.json', special), &
+         special, 'parametrized file label title replaces path verbatim')
+
+    call build_parametrized_fixture(data)
+    baseline_text = render_terminal_parametrized(data)
+    baseline_svg = render_svg_parametrized(data)
+
+    data%files(1)%path = parametrized_file_label(data%files(1)%path, &
+                                                  special)
+    data%files(2)%path = parametrized_file_label(data%files(2)%path, &
+                                                  'candidate')
+    text = render_terminal_parametrized(data)
+    call check_true(index(text, '  File: ' // special // nl) > 0, &
+         'terminal parametrized raw supplied title')
+    call check_true(index(text, '  File: candidate' // nl) > 0, &
+         'terminal parametrized supplied candidate title')
+    call check_true(index(text, '  File: a.json') == 0, &
+         'terminal parametrized supplied title replaces path')
+    call check_true(index(text, '    Command 1: a-one' // nl) > 0, &
+         'terminal parametrized supplied title command unchanged')
+    call check_true(index(text, &
+         '      parameter=1.000000E+000 mean=1.000000E+001 ' // &
+         'stddev=1.000000E+000' // nl) > 0, &
+         'terminal parametrized supplied title data unchanged')
+    call check_int(count_substring(text, nl), &
+                   count_substring(baseline_text, nl), &
+                   'terminal parametrized supplied title line count unchanged')
+    call check_true(index(text, achar(1)) > 0, &
+         'terminal parametrized supplied title keeps raw control byte')
+    call check_text(render_terminal_parametrized(data), text, &
+         'terminal parametrized supplied titles deterministic')
+
+    svg = render_svg_parametrized(data)
+    call check_true(index(svg, 'File: ' // escaped) > 0, &
+         'parametrized svg escapes supplied title')
+    call check_true(index(svg, 'File: candidate') > 0, &
+         'parametrized svg supplied second title')
+    call check_true(index(svg, 'File: a.json') == 0, &
+         'parametrized svg supplied title replaces path')
+    call check_true(index(svg, achar(1)) == 0, &
+         'parametrized svg supplied title no raw control byte')
+    call check_int(count_substring(svg, '<g>'), &
+                   count_substring(baseline_svg, '<g>'), &
+                   'parametrized svg supplied titles panel count unchanged')
+    call check_int(count_substring(svg, '<line '), &
+                   count_substring(baseline_svg, '<line '), &
+                   'parametrized svg supplied titles line count unchanged')
+    call check_int(count_substring(svg, '<circle '), &
+                   count_substring(baseline_svg, '<circle '), &
+                   'parametrized svg supplied titles circle count unchanged')
+    call check_int(count_substring(svg, '<text '), &
+                   count_substring(baseline_svg, '<text '), &
+                   'parametrized svg supplied titles text count unchanged')
+    call check_int(count_substring(svg, '<rect '), &
+                   count_substring(baseline_svg, '<rect '), &
+                   'parametrized svg supplied titles rect count unchanged')
+    call check_true(index(svg, &
+         '<title>hyperfart-plot parametrized: p vs time_wall_clock</title>') > 0, &
+         'parametrized svg supplied titles chart title unchanged')
+    call check_true(index(svg, &
+         'Parameter: p Metric: time_wall_clock') > 0, &
+         'parametrized svg supplied titles parameter metric unchanged')
+    call check_true(index(svg, &
+         'points=2 x_min=1.000000E+000 x_max=4.000000E+000 ' // &
+         'y_min=9.000000E+000 y_max=4.400000E+001') > 0, &
+         'parametrized svg supplied titles subtitle unchanged')
+    call check_true(index(svg, &
+         'parameter=1.000000E+000 mean=1.000000E+001 ' // &
+         'stddev=1.000000E+000 command=a-one') > 0, &
+         'parametrized svg supplied titles command label unchanged')
+    call check_true(index(svg, &
+         '<circle cx="40" cy="218" r="3" fill="#4c72b0"/>') > 0, &
+         'parametrized svg supplied titles geometry unchanged')
+    call check_text(render_svg_parametrized(data), svg, &
+         'parametrized svg supplied titles deterministic')
+
+    html = render_html_document( &
+         'hyperfart-plot parametrized: p vs time_wall_clock', svg)
+    inline_svg = svg(index(svg, nl) + 1:)
+    call check_true(index(html, inline_svg) > 0, &
+         'parametrized html embeds supplied-title svg')
+    call check_true(index(html, 'File: ' // escaped) > 0, &
+         'parametrized html embeds escaped supplied title')
+    call check_true(index(html, achar(1)) == 0, &
+         'parametrized html supplied title no raw control byte')
+    call check_text(render_html_document( &
+         'hyperfart-plot parametrized: p vs time_wall_clock', svg), html, &
+         'parametrized html supplied titles deterministic')
+
+    call build_parametrized_fixture(data)
+    call check_text(render_terminal_parametrized(data), baseline_text, &
+         'terminal parametrized default path labels byte identical')
+    call check_text(render_svg_parametrized(data), baseline_svg, &
+         'parametrized svg default path labels byte identical')
+    call check_true(index(baseline_svg, 'File: a.json') > 0, &
+         'parametrized svg default first path label')
+    call check_true(index(baseline_svg, 'File: b.json') > 0, &
+         'parametrized svg default second path label')
+  end subroutine test_parametrized_file_titles
 
   subroutine test_parametrized_log_x()
     type(parametrized_data_t) :: data, linear_data
