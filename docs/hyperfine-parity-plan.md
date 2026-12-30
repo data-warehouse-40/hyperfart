@@ -6124,7 +6124,11 @@ redesign and remains supported by the current scoreboard artifact (sha256
 0.000728065 s, and `export_csv` candidate instructions are 540,093.0 versus
 reference 725,776.3 while candidate wall mean is 0.000782518 s versus
 0.000706473 s (+10.76%, one candidate sample 0.001414945 s); the `export_csv`
-wall sign flip and outlier are tracked as open finding F23.
+wall sign flip and outlier were closed as F23 by the 2026-12-30 architect
+decision after repeat 4 recorded candidate `export_csv` wall at or below
+reference without a single-sample outlier; see the Phase 1 increment 3
+export_csv repeat and F23 disposition record in [measurement](measurement.md#phase-1-increment-3-export_csv-repeat-and-f23-disposition-record) and
+[hyperfine-parity-plan](#phase-1-increment-3-export_csv-repeat-and-f23-disposition-record).
 
 F7 is closed with the increment 20 evidence: `unicode_display_width` is wired
 into `progress_display_width` after ANSI CSI stripping, U+A8FA is zero width,
@@ -6163,7 +6167,9 @@ in `6a41187...`, candidate parent syscall totals are 126 versus 120 on
 identical; candidate wall mean is below reference on four of the five export
 workloads (`export_json` -7.03%, `export_markdown` -3.28%, `export_asciidoc`
 -6.95%, `export_orgmode` -8.62%), while `export_csv` candidate wall is above at
-+10.76% and is tracked as F23; the per-syscall difference pattern is startup
++10.76% and was closed as F23 by the 2026-12-30 architect decision after repeat
+4 recorded candidate wall at or below reference without a single-sample
+outlier; the per-syscall difference pattern is startup
 initialization, valgrind lackey distorts syscall cost, and no bounded source
 change to the runtime startup calls has been identified. F16 accepts the
 loader-dominated startup limit: profile artifact
@@ -6199,13 +6205,19 @@ parent instructions 1,709,712.2 ± 53,036.3 versus reference 5,803,159.5 ±
 10,476.2 (-70.54%) and wall 0.041462079 ± 0.000913284 s versus reference
 0.041987672 ± 0.000824312 s (-1.25%). Across the eleven workloads candidate
 parent instructions are below reference on all eleven; candidate wall is below
-reference on ten and above on `export_csv` (+10.76%, tracked as F23). The
+reference on ten and above on `export_csv` (+10.76% in the canonical artifact,
+closed as F23 by the 2026-12-30 architect decision after repeat 4 recorded
+candidate `export_csv` wall at or below reference without a single-sample
+outlier). The
 refreshed accuracy artifact `bench/accuracy-linux-x86_64.json` (760,789 bytes,
 sha256 `9aaf1c7e04b4f9779df91e3c30da4c3a5c88f4e0aa9990dc5ee86bb45acf3546`)
 records `phase3_input.source_artifact_sha256` `6a41187...`, all six
 `host_baseline_status.checks` true, and
-`satisfies_phase_2_host_baseline_refresh: true`; the baseline, differential,
-and repeat artifacts remain unchanged.
+`satisfies_phase_2_host_baseline_refresh: true`; the baseline and differential
+artifacts remain unchanged, the repeat-2 and repeat-3 artifacts remain unchanged
+and scoped to their ten-workload set, and `bench/scoreboard-repeat-4-linux-x86_64.json`
+(2,685,395 bytes, sha256 `823ac135db71384b754af32d8f1991d86ad66f27485c534535460f96152f9771`)
+is the new single 11-workload repeat measurement that closes F23.
 
 F13 is closed with the increment 7 evidence. The increment 6 diagnosis artifact
 `bench/performance-profile-debug-report-linux-x86_64.json` (46,023 bytes,
@@ -6221,14 +6233,16 @@ host-baseline check fix and the refreshed accuracy run at clean commit
 `d466031e34ec0372cbe37cbbdc961d9b45ef88f7`, artifact sha256
 `f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`.
 
-`STATE.md` (511 bytes, sha256
-`32633169f7c365e8556a3b22f9f75e906ec4a61ba9dc6bc2c32f317610abf053`) records
-merged increments #101 through #103 in its table, `Decisions: None`, and
-`Open findings: None`. The pending ledger entries are the settled decisions and
+`STATE.md` (307 bytes, sha256
+`f0980ece81a28f3af9dc4a8794b773b209533ab2ece205113fb417621e39cbf1`) records
+merged PR #104 at merge commit `3bbd120af7525e6d36651c957a97614a4b8e0aea`,
+reviewed commit `d9cadda27f12f77303c1ae738a22a40fa50c3e05`, review message 1512,
+`Decisions: None`, and `Open findings: None`. The pending ledger entries are the
+settled decisions and
 explicit compatibility exceptions recorded in this plan, the deferred finding
-F3 with its restore condition, the open findings F10 and F23, and the closed
+F3 with its restore condition, the open finding F10, and the closed
 findings F1, F2, F4, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16, F17,
-F18, F19, F20, F21, and F22 with their recorded evidence. F21, the optional
+F18, F19, F20, F21, F22, and F23 with their recorded evidence. F21, the optional
 deterministic percentiles output for `advanced_statistics.py` parity, is closed
 by the phase 4 increment 2 `--percentiles` implementation. `STATE.md` is not
 edited by this documentation update, and F10 tracks this gap.
@@ -12474,3 +12488,283 @@ translation and cost distortion; the host is shared and the record covers Linux
 x86_64 only; n=10 samples per workload and tool across eleven workloads, and
 repeatability statements remain scoped to the unchanged repeat artifacts and
 their ten workloads.
+
+## Phase 1 increment 3 export_csv repeat and F23 disposition record
+
+This increment ran on branch `phase-1-increment-3-export-csv-repeat` from `main`
+at `0a31b79aaed664a8eaa3f43af9dd981d93ec3f54`. Changed files:
+`bench/scoreboard-repeat-4-linux-x86_64.json` (new), `README.md`,
+`docs/measurement.md`, `docs/hyperfine-parity-plan.md`, and `docs/FINDINGS.md`.
+No product source, test, workflow, probe, shipped binary, script, canonical
+artifact, historical artifact, repeat-2 or repeat-3 artifact, or `STATE.md`
+changed.
+
+Baseline verification: `main` was at `0a31b79aaed664a8eaa3f43af9dd981d93ec3f54`
+with clean worktree. `STATE.md` was 307 bytes sha256
+`f0980ece81a28f3af9dc4a8794b773b209533ab2ece205113fb417621e39cbf1`, recording
+merged PR #104 (merge commit `3bbd120af7525e6d36651c957a97614a4b8e0aea`,
+reviewed commit `d9cadda27f12f77303c1ae738a22a40fa50c3e05`, review message 1512),
+`Decisions: None`, and `Open findings: None`. Shipped binaries were
+`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 253,784 bytes sha256
+`42e24c767e7ec629c3cc9f60d6654774d0911c7bd5033e600eee5567812409bd`. Canonical
+artifacts were scoreboard `bench/scoreboard-linux-x86_64.json` (2,686,532
+bytes, sha256
+`6a411878f3ef0d88b518c683cfec014a1c01d67e1fe127aee034fa075a541b24`), accuracy
+`bench/accuracy-linux-x86_64.json` (760,789 bytes, sha256
+`9aaf1c7e04b4f9779df91e3c30da4c3a5c88f4e0aa9990dc5ee86bb45acf3546`), baseline
+`bench/baseline-phase-2-current-tree-linux-x86_64.json` (173,644 bytes, sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`), and
+differential `bench/differential-linux-x86_64.json` (942,299 bytes, sha256
+`0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`). Scripts were
+`bench/scoreboard-linux-x86_64.py` sha256
+`94ea0d2317f867ba50b75d54e083c0944db01a4336c9b1a8270c0e8568faceab` and
+`bench/accuracy-linux-x86_64.py` sha256
+`031d0205f96117031fc0e09075197b9ccb5320031517b5449898a45f0cbde164`.
+Historical repeat-2 and repeat-3 artifacts were unchanged.
+`bench/scoreboard-repeat-4-linux-x86_64.json` was absent before the run.
+
+Defined question: under the recorded shared host, unchanged binaries, and
+default scoreboard parameters, does one 11-workload repeat measurement record
+candidate `export_csv` wall mean at or below reference without a single-sample
+outlier, and thus satisfy the F23 closure condition with the recorded architect
+decision?
+
+Command and conditions: the command ran once and was not rerun:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 bench/scoreboard-linux-x86_64.py --output bench/scoreboard-repeat-4-linux-x86_64.json
+```
+
+`PYTHONDONTWRITEBYTECODE=1` prevented an untracked `bench/__pycache__`. The
+recorded harness argv is `/usr/bin/python3 bench/scoreboard-linux-x86_64.py
+--output bench/scoreboard-repeat-4-linux-x86_64.json`. The script recorded start
+`2026-12-30T11:17:51Z`, end `2026-12-30T11:19:33Z`, duration 102.12 s in the
+artifact (102.18 s by the wrapper clock), exit code 0, and empty stdout and
+stderr. The artifact is `bench/scoreboard-repeat-4-linux-x86_64.json`, 2,685,395
+bytes, sha256
+`823ac135db71384b754af32d8f1991d86ad66f27485c534535460f96152f9771`. It records
+`failures: []`, `aborted: false`, `abort_reason: null`,
+`temporary_directory_removed: true`, `exit_status: 0`, eleven workloads,
+`provenance.all_checks_passed: true`, and 22 preflight results with
+`all_exit_zero: true`. Candidate provenance records `bin/hyperfart` 398,416
+bytes sha256 `395e9f09...` version `hyperfart 0.1.0`; reference provenance
+records 1,390,536 bytes sha256 `81e263a2...`, `hyperfine 2.0.0`, pin
+`c5161524980522320c7d3425e714cc0965a869a5`, clean source checkout, and build
+`cargo +1.99.1 build --release --locked`. Sampling was n=10 samples and 1
+discarded external warmup per workload and tool, 2 valgrind lackey traces per
+workload and tool, 11 workloads, 30 s per-invocation timeout, 180 s workload
+timeout, and 900 s global budget. All nine required dimensions recorded
+`measured` for candidate and reference on all eleven workloads.
+
+Conditions: unchanged shared host Solus 4.9 Serenity,
+`Linux 7.3.8-378.current x86_64`, glibc 2.44, AMD Ryzen 9 9950X3D 16-Core,
+32 logical CPUs, `MemTotal` 195,455,324 kB, `perf_event_paranoid=2`, unchanged
+toolchain and locale policy, and build flags `-std=f2023 -Wall -Wextra -I src
+-Os`. Host load average recorded in the artifact was
+`2.27 3.17 2.71 10/4895 81` before the run and `2.45 3.24 2.80 3/4793 10898`
+after. Per-workload load averages were: `direct_true_r20` `3.61 3.43 2.80
+7/4884 459` to `3.61 3.43 2.80 3/4873 1984`; `direct_sleep005_r10` `3.61 3.43
+2.80 3/4873 1984` to `4.03 3.62 2.89 2/4781 2948`; `shell_sleep005_r10` `4.03
+3.62 2.89 2/4781 2948` to `2.77 3.34 2.83 2/4799 7245`; `parameter_scan_r2`
+`2.77 3.34 2.83 2/4799 7245` to `2.63 3.30 2.82 2/4792 7747`; `export_json`
+`2.63 3.30 2.82 2/4792 7747` to `2.63 3.30 2.82 2/4791 7985`; `export_csv`
+`2.63 3.30 2.82 2/4791 7985` to `2.58 3.27 2.81 2/4786 8223`;
+`export_markdown` `2.58 3.27 2.81 2/4786 8223` to `2.58 3.27 2.81 2/4786
+8461`; `export_asciidoc` `2.58 3.27 2.81 2/4786 8461` to `2.58 3.27 2.81
+2/4786 8699`; `export_orgmode` `2.58 3.27 2.81 2/4786 8699` to `2.58 3.27
+2.81 2/4785 8937`; `debug_report` `2.58 3.27 2.81 2/4785 8937` to `2.58 3.27
+2.81 2/4783 9142`; `full_report_two_commands_r10` `2.58 3.27 2.81 2/4783
+9142` to `2.45 3.24 2.80 2/4793 10898`.
+
+New workload `full_report_two_commands_r10` in repeat 4: candidate parent
+instructions 1,716,524.0 ± 45,645.9 versus reference 5,839,194.3 ± 9,561.2
+(-70.60%), candidate wall 0.041345797 ± 0.000205595 s versus reference
+0.042304789 ± 0.000500211 s (-2.27%), candidate parent task-clock 0.0012111175
+± 0.0002006858 s versus reference 0.0019487851 ± 0.0002121377 s, and two
+valgrind lackey traces per tool. Candidate trace counts differ only in `read`
+(128 versus 129; parent totals 731 versus 732) while reference traces are
+identical (1,079 each); descriptor high-water and child process counts are
+identical across traces for both tools.
+
+`export_csv` wall samples and summary, candidate:
+
+| Tool | Wall samples by index 0 through 9 (s) | Mean (s) | Sample SD (s) | Median (s) | Min (s) | Max (s) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| candidate | 0.000709417, 0.000651587, 0.000602608, 0.000598488, 0.000623657, 0.000632767, 0.000612818, 0.000700977, 0.000584167, 0.000590678 | 0.0006307164 | 0.0000441449 | 0.0006182375 | 0.000584167 | 0.000709417 |
+| reference | 0.000725777, 0.000672147, 0.000756167, 0.000642717, 0.000627258, 0.000662407, 0.000633408, 0.000684847, 0.000659427, 0.000658077 | 0.0006722232 | 0.0000407339 | 0.000660917 | 0.000627258 | 0.000756167 |
+
+The candidate maximum sample is 0.000709417 s, 0.000078701 s above the candidate
+mean and 1.78 sample SD above it; the candidate range is 0.000125250 s versus
+reference 0.000128909 s. Excluding the maximum candidate sample leaves nine
+samples with mean `M` = 0.0006219719 s.
+
+F23 condition values and evaluation: `C` = candidate `export_csv` wall mean =
+0.0006307164 s; `R` = reference `export_csv` wall mean = 0.0006722232 s; `M` =
+candidate `export_csv` wall mean excluding the maximum candidate sample =
+0.0006219719 s. `C <= R` is true (`C - R` = -0.000041508 s, -6.17%), and
+`M <= R` is true (`M - R` = -0.000050251 s, -7.48%). Both parts hold, so the
+F23 condition holds.
+
+Disposition: the architect decision dated 2026-12-30 accepts the canonical
+`6a41187...` `export_csv` wall difference as not reproduced run-to-run variance
+under the recorded conditions, and F23 is closed with this repeat-4 evidence,
+condition values, and artifact hash. F10 is the remaining open finding. The
+canonical scoreboard artifact and its reported row remain unchanged; the record
+continues to state plainly that canonical candidate wall is below reference on
+ten of eleven workloads with `export_csv` above at +10.76% and one candidate
+sample at 0.001414945 s, and that repeat 4 records the `export_csv` row at or
+below reference without a single-sample outlier.
+
+Shared ten-row and new-row comparison with canonical artifact `6a41187...`.
+These are a second measurement under the recorded conditions, not an improvement
+claim; Δ cand and Δ ref are repeat-4 minus canonical divided by canonical, and
+Repeat-4 Δ vs reference is candidate minus reference divided by reference in
+repeat 4. Parent instructions:
+
+| Workload | Canonical candidate ± SD | Repeat-4 candidate ± SD | Δ cand | Canonical reference ± SD | Repeat-4 reference ± SD | Δ ref | Repeat-4 Δ vs reference |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `direct_true_r20` | 1,396,561.6 ± 30,450.8 | 1,403,732.8 ± 29,183.8 | +0.51% | 4,916,213.2 ± 10,510.1 | 4,947,750.5 ± 10,762.9 | +0.64% | -71.63% |
+| `direct_sleep005_r10` | 1,022,488.7 ± 25,883.9 | 1,013,856.3 ± 18,189.6 | -0.84% | 3,086,108.0 ± 6,861.5 | 3,095,591.0 ± 7,027.9 | +0.31% | -67.25% |
+| `shell_sleep005_r10` | 2,384,763.3 ± 39,860.9 | 2,458,203.9 ± 64,140.7 | +3.08% | 13,464,278.0 ± 25,495.5 | 13,541,407.2 ± 32,271.3 | +0.57% | -81.85% |
+| `parameter_scan_r2` | 993,115.4 ± 13,748.9 | 997,989.9 ± 16,824.1 | +0.49% | 1,773,123.1 ± 2,965.9 | 1,776,002.8 ± 4,956.9 | +0.16% | -43.81% |
+| `export_json` | 674,007.5 ± 7,342.7 | 674,539.8 ± 10,909.8 | +0.08% | 762,787.9 ± 2,612.2 | 762,888.0 ± 2,853.4 | +0.01% | -11.58% |
+| `export_csv` | 540,093.0 ± 6,891.0 | 545,818.7 ± 5,917.7 | +1.06% | 725,776.3 ± 2,301.4 | 727,481.2 ± 2,594.9 | +0.23% | -24.97% |
+| `export_markdown` | 503,756.7 ± 6,474.1 | 505,619.1 ± 7,912.0 | +0.37% | 704,453.1 ± 2,321.8 | 706,290.9 ± 1,772.0 | +0.26% | -28.41% |
+| `export_asciidoc` | 503,959.4 ± 4,875.9 | 504,059.3 ± 5,955.0 | +0.02% | 701,615.5 ± 3,202.6 | 703,252.3 ± 2,298.0 | +0.23% | -28.32% |
+| `export_orgmode` | 504,046.1 ± 9,261.3 | 505,398.9 ± 7,525.1 | +0.27% | 702,495.9 ± 2,758.7 | 705,300.4 ± 2,825.6 | +0.40% | -28.34% |
+| `debug_report` | 964,364.3 ± 1.2 | 964,815.4 ± 11.1 | +0.05% | 992,970.2 ± 494.3 | 993,250.4 ± 411.5 | +0.03% | -2.86% |
+| `full_report_two_commands_r10` | 1,709,712.2 ± 53,036.3 | 1,716,524.0 ± 45,645.9 | +0.40% | 5,803,159.5 ± 10,476.2 | 5,839,194.3 ± 9,561.2 | +0.62% | -70.60% |
+
+Wall time:
+
+| Workload | Canonical candidate ± SD (s) | Repeat-4 candidate ± SD (s) | Δ cand | Canonical reference ± SD (s) | Repeat-4 reference ± SD (s) | Δ ref | Repeat-4 Δ vs reference |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `direct_true_r20` | 0.003960196 ± 0.000166503 | 0.004202439 ± 0.000124198 | +6.12% | 0.004533928 ± 0.000332419 | 0.004828890 ± 0.000394752 | +6.51% | -12.97% |
+| `direct_sleep005_r10` | 0.556462416 ± 0.000646009 | 0.556798117 ± 0.001125896 | +0.06% | 0.556657532 ± 0.000375809 | 0.558404651 ± 0.005282355 | +0.31% | -0.29% |
+| `shell_sleep005_r10` | 0.591181919 ± 0.000755480 | 0.592119719 ± 0.002072609 | +0.16% | 0.592938433 ± 0.000809178 | 0.593205820 ± 0.000896085 | +0.05% | -0.18% |
+| `parameter_scan_r2` | 0.062372763 ± 0.000233325 | 0.062530051 ± 0.000179761 | +0.25% | 0.063607547 ± 0.003506796 | 0.062739877 ± 0.000157899 | -1.36% | -0.33% |
+| `export_json` | 0.000676857 ± 0.000069971 | 0.000671558 ± 0.000039691 | -0.78% | 0.000728065 ± 0.000085456 | 0.000752485 ± 0.000077535 | +3.35% | -10.75% |
+| `export_csv` | 0.000782518 ± 0.000242843 | 0.000630716 ± 0.000044145 | -19.40% | 0.000706473 ± 0.000095822 | 0.000672223 ± 0.000040734 | -4.85% | -6.17% |
+| `export_markdown` | 0.000658711 ± 0.000040816 | 0.000650201 ± 0.000038554 | -1.29% | 0.000681040 ± 0.000033470 | 0.000713804 ± 0.000057287 | +4.81% | -8.91% |
+| `export_asciidoc` | 0.000677373 ± 0.000097166 | 0.000619055 ± 0.000045632 | -8.61% | 0.000727985 ± 0.000077764 | 0.000723483 ± 0.000136007 | -0.62% | -14.43% |
+| `export_orgmode` | 0.000680425 ± 0.000055355 | 0.000643889 ± 0.000040862 | -5.37% | 0.000744618 ± 0.000078920 | 0.000667250 ± 0.000026358 | -10.39% | -3.50% |
+| `debug_report` | 0.000464399 ± 0.000083804 | 0.000447718 ± 0.000038185 | -3.59% | 0.000531944 ± 0.000069949 | 0.000520015 ± 0.000048056 | -2.24% | -13.90% |
+| `full_report_two_commands_r10` | 0.041462079 ± 0.000913284 | 0.041345797 ± 0.000205595 | -0.28% | 0.041987672 ± 0.000824312 | 0.042304789 ± 0.000500211 | +0.76% | -2.27% |
+
+In repeat 4 candidate parent instructions are below reference on all eleven
+workloads and candidate wall is below reference on all eleven workloads;
+changes from the canonical artifact column are run-to-run variance in this
+second measurement, not improvement claims.
+
+Feasibility sentence correction: in the Phase 1 increment 2 record under
+"Defined question and new workload", the unrecorded sentence beginning "The
+quick feasibility check on both binaries exited 0 and showed candidate parent
+instructions well below reference with low wall variance;" was replaced with a
+citation to the recorded preflight (`all_exit_zero: true` over the 22 results)
+and the measured `full_report_two_commands_r10` row in canonical artifact
+`6a41187...` (candidate parent instructions -70.54% and wall -1.25%, n=10
+samples per tool with the recorded sample SDs). No other numbers, hashes, or
+historical text in that record changed.
+
+Findings changes: F23 is closed with the repeat-4 artifact hash, condition values
+`C`, `R`, and `M`, and the 2026-12-30 architect decision; Scope notes record F10
+as the remaining open finding and observe `STATE.md` at 307 bytes sha256
+`f0980e...`. The F10 row and all other finding rows are unchanged. Live text in
+`README.md`, `docs/measurement.md`, `docs/hyperfine-parity-plan.md`, and
+`docs/FINDINGS.md` states F23 closed and F10 the remaining open finding, keeps
+the canonical artifact and its +10.76% `export_csv` row unchanged, and keeps
+repeat-2 and repeat-3 scoped to their unchanged ten-workload artifacts while
+distinguishing the new 11-workload repeat-4 artifact.
+
+Housekeeping: `git branch --merged main` listed `main`,
+`phase-1-increment-2-scoreboard-workload`, and the active increment branch;
+`git branch -d phase-1-increment-2-scoreboard-workload` deleted the merged
+branch (was `d9cadda`), leaving local branches `main` and
+`phase-1-increment-3-export-csv-repeat`. No remote branch or remote-tracking
+ref was changed.
+
+Acceptance gates: `make clean && make build && make test` exited 0 in 74.87 s
+with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, the leak-audit marker
+`passed: leak audit (11 cases)`, the PTY marker `ok: pty progress rendering,
+phases, widths, and visibility`, the install target marker `passed: install
+target checks`, the runtime dependency marker `passed: runtime dependency gate
+(2 binaries, 25 product source files, dependencies: ld-linux-x86-64.so.2,
+libc.so.6, libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, the
+Python import marker `passed: python standard-library import gate (20 files, 215
+imports: 208 stdlib, 7 local)`, and the documentation marker `ok: differential
+report consistency: 319 probes (233 match, 83 diverge, 3 unavailable, 0
+nondeterministic)` and `ok: markdown links and anchors: 7 files, 179 links, 155
+anchors`. After the build, `bin/hyperfart` is 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` is 253,784 bytes sha256
+`42e24c767e7ec629c3cc9f60d6654774d0911c7bd5033e600eee5567812409bd`.
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.06 s with 7
+files, 179 links, 155 anchors; 27 help options, 30 documented options, 3
+documented exceptions; 27 long options, 17 short options, 8 man sections, 3
+completions; plot 29 long options, 1 short option, 8 man sections, 3
+completions; and 319 probes (233 match, 83 diverge, 3 unavailable, 0
+nondeterministic). `python3 test/test_probe_definitions.py` exited 0 in 0.04 s
+with `ok: automatic-unit report probes use stable sleep workloads`; `python3
+test/test_python_imports.py` exited 0 in 0.19 s (20 files, 215 imports: 208
+stdlib, 7 local); `python3 test/test_python_imports.py bench` exited 0 in 0.08 s
+(8 files, 124 imports: 117 stdlib, 7 local); `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot` exited 0
+in 0.02 s (2 binaries, 25 product source files); `sh test/test_install.sh
+./bin/hyperfart` exited 0 in 0.05 s with 10 installed-file mode and byte checks,
+repeat-install idempotency, bash/zsh completion syntax checks, and `skip: fish
+completion syntax (fish not installed)`; and `git diff --check` exited 0 in 0.01
+s. New repeat-4 artifact checks: `failures: []`, `aborted: false`,
+`temporary_directory_removed: true`, `exit_status: 0`,
+`provenance.all_checks_passed: true`, 11 workloads, candidate and reference
+provenance matching the unchanged binaries, 22 preflight results with
+`all_exit_zero: true`, n=10 samples and 1 discarded warmup per tool, two valgrind
+traces per tool and workload, and `check_artifact_structure` returned an empty
+error list. Unchanged artifact checks: canonical scoreboard 2,686,532 bytes
+sha256 `6a411878...`; canonical accuracy 760,789 bytes sha256 `9aaf1c7e...`;
+baseline 173,644 bytes sha256 `80be6206...`; differential 942,299 bytes sha256
+`0b7d0c12...`; repeat-2/3 scoreboard and accuracy hashes unchanged; shipped
+binaries unchanged; `bench/scoreboard-linux-x86_64.py` and
+`bench/accuracy-linux-x86_64.py` hashes unchanged; `STATE.md` unchanged at 307
+bytes sha256 `f0980ece...`.
+
+Unchanged hashes after the run: canonical scoreboard 2,686,532 bytes sha256
+`6a411878f3ef0d88b518c683cfec014a1c01d67e1fe127aee034fa075a541b24`; canonical
+accuracy 760,789 bytes sha256
+`9aaf1c7e04b4f9779df91e3c30da4c3a5c88f4e0aa9990dc5ee86bb45acf3546`; baseline
+173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`;
+differential 942,299 bytes sha256
+`0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`; repeat-2
+scoreboard 2,406,579 bytes sha256 `d1a9d6b5...`; repeat-3 scoreboard 2,408,274
+bytes sha256 `96b34bcf...`; repeat-2 accuracy 759,335 bytes sha256 `f7c999ed...`;
+repeat-3 accuracy 760,542 bytes sha256 `95702d5c...`; shipped binaries
+`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 253,784 bytes sha256
+`42e24c767e7ec629c3cc9f60d6654774d0911c7bd5033e600eee5567812409bd`; scripts
+`bench/scoreboard-linux-x86_64.py` sha256
+`94ea0d2317f867ba50b75d54e083c0944db01a4336c9b1a8270c0e8568faceab` and
+`bench/accuracy-linux-x86_64.py` sha256
+`031d0205f96117031fc0e09075197b9ccb5320031517b5449898a45f0cbde164`; and
+`STATE.md` 307 bytes sha256
+`f0980ece81a28f3af9dc4a8794b773b209533ab2ece205113fb417621e39cbf1`.
+
+Falsifiers: a repeat-4 artifact with `C > R` or `M > R`, a failed provenance or
+structure check, a recorded workload timeout, an abort, a non-empty `failures`
+list, or a candidate maximum sample that drives the mean above reference would
+refute the F23 closure condition; any changed canonical or historical artifact
+hash, binary hash, script hash, or `STATE.md` hash would refute the unchanged
+baseline statement. Limits: this is one additional 11-workload scoreboard run on
+the same shared Linux x86_64 host with n=10 samples per workload and tool; wall
+time includes Python spawn and wait overhead; parent perf counters cover the
+parent user-space process only; GNU time peak RSS has the inherited-parent floor;
+valgrind lackey syscall counts are static counts with translation and cost
+distortion; the comparison with the canonical artifact is a second measurement
+under the recorded conditions and supports no general superiority claim.
+
+Expected CI change is about 0 s because the repeat run is manual and no product
+source, test, workflow, script, or Makefile change occurred; the observed PR CI
+job duration is recorded in the implementer report or left pending with the run
+state.
