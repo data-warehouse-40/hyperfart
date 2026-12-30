@@ -77,6 +77,7 @@ test: build $(TEST_BINS)
 	sh test/test_install.sh ./$(BIN_DIR)/hyperfart
 	python3 test/test_iteration.py ./$(BIN_DIR)/hyperfart
 	python3 test/test_streams.py ./$(BIN_DIR)/hyperfart
+	python3 test/test_signals_exit_codes.py ./$(BIN_DIR)/hyperfart ./$(BIN_DIR)/hyperfart-plot
 	python3 test/test_locale_independence.py ./$(BIN_DIR)/hyperfart ./$(BIN_DIR)/hyperfart-plot
 	python3 test/test_shell_syntax_edge.py ./$(BIN_DIR)/hyperfart
 	python3 test/test_export_roundtrip.py ./$(BIN_DIR)/hyperfart
