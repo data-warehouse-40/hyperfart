@@ -1461,10 +1461,10 @@ Instrument limits:
   `--trace-children=yes` was not used.
 - Memcheck does not measure performance; its overhead makes timing invalid.
 
-The audit records 47 cases in `bench/leak-audit-linux-x86_64.json`. Each case
-uses the production binary for the leak summary and descriptor count and the
-debug build for attribution. Every audited case reports 0 bytes in 0 blocks for
-definitely lost, indirectly lost, and possibly lost, and
+The historical audit matrix in `bench/leak-audit-linux-x86_64.json` records 47
+`hyperfart` cases. Each case uses the production binary for the leak summary and
+descriptor count and the debug build for attribution. Every audited case reports
+0 bytes in 0 blocks for definitely lost, indirectly lost, and possibly lost, and
 `FILE DESCRIPTORS: 3 open (3 inherited) at exit` with no newly opened descriptor
 listed.
 
@@ -1498,16 +1498,45 @@ process. `src/main.f90` now passes `opts%style` or `''` directly to
 `resolve_output_style` and deallocates `shell_operator` after each command
 check.
 
-`test/leak_audit.sh` runs 11 representative cases when `command -v valgrind`
-succeeds and is invoked from `make test`. The script checks 0 bytes in 0 blocks
-for definitely lost, indirectly lost, and possibly lost, no new descriptor,
-the expected exit code, and `ERROR SUMMARY: 0 errors`. CI runs the Linux
+`test/leak_audit.sh` runs 11 `hyperfart` cases and 16 `hyperfart-plot` cases (27
+cases total) when `command -v valgrind` succeeds and is invoked from `make test`
+with `sh test/leak_audit.sh ./bin/hyperfart ./bin/hyperfart-plot`. The script
+checks 0 bytes in 0 blocks for definitely lost, indirectly lost, and possibly
+lost, no new descriptor, the expected exit code, and `ERROR SUMMARY: 0 errors`.
+It exits nonzero rather than skipping when a supplied binary is missing,
+unreadable, or not executable, or when a temporary fixture cannot be created.
+The `hyperfart-plot` cases cover `--version`, `--help`, a basic schema-2 summary,
+`--histogram`, `--progression`, `--whisker --sort-by median`, `--percentiles`,
+`--comparison` across two files with matching command lists, `--parametrized`,
+`--svg`, `--html`, an invalid option, an invalid option value, a missing file,
+malformed JSON, and an unsupported schema version. CI runs the Linux
 `ubuntu-latest` job, where `.github/workflows/ci.yml` installs
-`gfortran python3 valgrind`, so `make test` runs the 11-case gate and logs
-`passed: leak audit (11 cases)` with no `skip: leak audit` line. The
-`skip: leak audit (valgrind not installed)` path remains in
-`test/leak_audit.sh` for environments without valgrind, such as the former
-macOS CI job, and still runs the platform-neutral tests.
+`gfortran python3 valgrind`, so `make test` runs the 27-case gate and logs
+`passed: leak audit (11 hyperfart cases, 16 hyperfart-plot cases)` with no
+`skip: leak audit` line. The `skip: leak audit (valgrind not installed)` path in
+`Makefile` and `skip: leak audit (valgrind not found)` path in
+`test/leak_audit.sh` remain for environments without valgrind and still run the
+platform-neutral tests.
+
+Measured plot red baseline: against the pre-increment `bin/hyperfart-plot`
+(253,784 bytes, sha256
+`42e24c767e7ec629c3cc9f60d6654774d0911c7bd5033e600eee5567812409bd`),
+`sh test/leak_audit.sh ./bin/hyperfart /tmp/hyperfart-plot-baseline` exited 1
+with 45 failed assertions over 27 cases. The `plot-summary` case exited 99 and
+reported 1,493 bytes definitely lost in 10 blocks and 1,026 bytes indirectly
+lost in 20 blocks; `plot-svg` and `plot-html` reported 1,586 and 1,589 bytes
+definitely lost in 11 blocks. Allocation origins were main-program allocatable
+variables in `src/hyperfart_plot.f90` and their components parsed by
+`src/plot_json.f90`.
+
+`src/hyperfart_plot.f90` now releases the main-owned allocatables on normal
+completion and before every `exit_with_code` call. Measured green on the fixed
+tree: `sh test/leak_audit.sh ./bin/hyperfart ./bin/hyperfart-plot` exited 0 in
+8.31 s with `passed: leak audit (11 hyperfart cases, 16 hyperfart-plot cases)`;
+all 16 plot cases logged `ok: leak audit plot-* (leaks 0, fds 3/3)`. Falsifier:
+a nonzero definite, indirect, or possible loss, a newly opened descriptor, a
+nonzero memcheck error summary, or a changed deterministic stdout, stderr, exit
+status, SVG byte, or HTML byte.
 
 Historical (two-platform CI) evidence: runs `50717706660` (push) and
 `50717712482` (pull_request) at commit
@@ -13363,3 +13392,54 @@ that each probe's runtime output matches its mapped cause, and the `owner`,
 `reproducer`, and `trigger` metadata are checked as non-empty strings. The
 mapping is derived from the committed differential report and the documented
 groups in `docs/compatibility.md`, not from an unrecorded rerun.
+
+## Increment record: hyperfart-plot leak audit coverage and main-state teardown
+
+This increment runs on branch `increment-plot-leak-audit` from `main` at
+`5ad5ef94b0e76eb520db673e66ca876f15b52b82`. The changed files are
+`test/leak_audit.sh`, `Makefile`, `src/hyperfart_plot.f90`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. `STATE.md`,
+`bench/**`, `.github/workflows/ci.yml`, `test/test_hyperfart_plot.py`, and
+`test/test_plot.f90` are unchanged; `docs/FINDINGS.md` is unchanged because no
+tracked finding was opened or closed.
+
+`test/leak_audit.sh` keeps the 11 `hyperfart` cases and their assertions and
+adds 16 generated-fixture `hyperfart-plot` cases: `--version`, `--help`, basic
+schema-2 summary, `--histogram`, `--progression`, `--whisker --sort-by median`,
+`--percentiles`, `--comparison` across two files with matching command lists,
+`--parametrized`, `--svg`, `--html`, invalid option and invalid value exits 2,
+missing file, malformed JSON, and unsupported schema exits 1. It fails when a
+supplied binary is missing, unreadable, or not executable, or when a fixture
+cannot be created. `Makefile` invokes
+`sh test/leak_audit.sh ./$(BIN_DIR)/hyperfart ./$(BIN_DIR)/hyperfart-plot` when
+valgrind is available.
+
+Red evidence: on the saved pre-increment `bin/hyperfart-plot` (253,784 bytes,
+sha256 `42e24c767e7ec629c3cc9f60d6654774d0911c7bd5033e600eee5567812409bd`),
+`sh test/leak_audit.sh ./bin/hyperfart /tmp/hyperfart-plot-baseline` exited 1
+with 45 failed assertions over 27 cases. `plot-summary` exited 99 and reported
+`definitely lost 1493 bytes in 10 blocks` and `indirectly lost 1026 bytes in 20
+blocks`; `plot-comparison` reported 1,693 definitely lost in 10 blocks and 2,054
+indirectly lost in 40 blocks; `plot-svg` and `plot-html` reported 1,586 and
+1,589 definitely lost in 11 blocks; `plot-missing-file`, `plot-malformed-json`,
+and `plot-unsupported-schema` reported 1 byte definitely lost in 1 block and
+exit 99. The measured allocation origins were main-program allocatable
+variables in `src/hyperfart_plot.f90` and components parsed by
+`src/plot_json.f90`.
+
+Green evidence: `src/hyperfart_plot.f90` adds `release_state`, which deallocates
+the main-owned allocatable arrays, deferred-length strings, and allocatable
+components of `comparison` and `parametrized`; it runs before every
+`exit_with_code` and at normal completion.
+`sh test/leak_audit.sh ./bin/hyperfart ./bin/hyperfart-plot` exited 0 in 8.31 s
+with all 27 cases logging `ok` and summary
+`passed: leak audit (11 hyperfart cases, 16 hyperfart-plot cases)`. Falsifier:
+any nonzero definite, indirect, or possible loss, newly opened descriptor,
+nonzero memcheck error summary, or changed deterministic output or exit status.
+
+Output parity: the saved pre-increment and post-change `bin/hyperfart-plot`
+matched on exit status, stdout bytes, and stderr bytes for 16 deterministic cases
+(`--version`, `--help`, summary, histogram, progression, whisker sorted,
+percentiles, comparison, parametrized, SVG, HTML, invalid option, invalid value,
+missing file, malformed JSON, unsupported schema); the SVG (5,729 bytes) and
+HTML (5,841 bytes) chart files were byte-identical.

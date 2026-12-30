@@ -68,7 +68,7 @@ test: build $(TEST_BINS)
 	./$(BIN_DIR)/test_spawn_actions
 	./$(BIN_DIR)/test_progress
 	@if command -v valgrind >/dev/null 2>&1; then \
-		sh test/leak_audit.sh ./$(BIN_DIR)/hyperfart; \
+		sh test/leak_audit.sh ./$(BIN_DIR)/hyperfart ./$(BIN_DIR)/hyperfart-plot; \
 	else \
 		printf 'skip: leak audit (valgrind not installed)\n'; \
 	fi

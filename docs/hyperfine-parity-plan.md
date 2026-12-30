@@ -1446,7 +1446,8 @@ Process rule: after every merge, the architect verifies with `gh run view` and
 push CI run, both green on `ubuntu-latest`. A merge is not complete until both
 runs pass. Each green run must log:
 
-- `passed: leak audit (11 cases)` with no `skip: leak audit` line.
+- `passed: leak audit (11 hyperfart cases, 16 hyperfart-plot cases)` with no
+  `skip: leak audit` line.
 - `ok: pty progress rendering, phases, widths, and visibility`.
 - `ok: differential report consistency` for the active report (318 probes, 231
   match, 83 diverge, 4 unavailable, 0 nondeterministic at this writing; PR #37
@@ -12994,3 +12995,54 @@ that each probe's runtime output matches its mapped cause, and the `owner`,
 `reproducer`, and `trigger` metadata are checked as non-empty strings. The
 mapping is derived from the committed differential report and the documented
 groups in `docs/compatibility.md`, not from an unrecorded rerun.
+
+## Increment record: hyperfart-plot leak audit coverage and main-state teardown
+
+This increment runs on branch `increment-plot-leak-audit` from `main` at
+`5ad5ef94b0e76eb520db673e66ca876f15b52b82`. The changed files are
+`test/leak_audit.sh`, `Makefile`, `src/hyperfart_plot.f90`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. `STATE.md`,
+`bench/**`, `.github/workflows/ci.yml`, `test/test_hyperfart_plot.py`, and
+`test/test_plot.f90` are unchanged; `docs/FINDINGS.md` is unchanged because no
+tracked finding was opened or closed.
+
+`test/leak_audit.sh` keeps the 11 `hyperfart` cases and their assertions and
+adds 16 generated-fixture `hyperfart-plot` cases: `--version`, `--help`, basic
+schema-2 summary, `--histogram`, `--progression`, `--whisker --sort-by median`,
+`--percentiles`, `--comparison` across two files with matching command lists,
+`--parametrized`, `--svg`, `--html`, invalid option and invalid value exits 2,
+missing file, malformed JSON, and unsupported schema exits 1. It fails when a
+supplied binary is missing, unreadable, or not executable, or when a fixture
+cannot be created. `Makefile` invokes
+`sh test/leak_audit.sh ./$(BIN_DIR)/hyperfart ./$(BIN_DIR)/hyperfart-plot` when
+valgrind is available.
+
+Red evidence: on the saved pre-increment `bin/hyperfart-plot` (253,784 bytes,
+sha256 `42e24c767e7ec629c3cc9f60d6654774d0911c7bd5033e600eee5567812409bd`),
+`sh test/leak_audit.sh ./bin/hyperfart /tmp/hyperfart-plot-baseline` exited 1
+with 45 failed assertions over 27 cases. `plot-summary` exited 99 and reported
+`definitely lost 1493 bytes in 10 blocks` and `indirectly lost 1026 bytes in 20
+blocks`; `plot-comparison` reported 1,693 definitely lost in 10 blocks and 2,054
+indirectly lost in 40 blocks; `plot-svg` and `plot-html` reported 1,586 and
+1,589 definitely lost in 11 blocks; `plot-missing-file`, `plot-malformed-json`,
+and `plot-unsupported-schema` reported 1 byte definitely lost in 1 block and
+exit 99. The measured allocation origins were main-program allocatable
+variables in `src/hyperfart_plot.f90` and components parsed by
+`src/plot_json.f90`.
+
+Green evidence: `src/hyperfart_plot.f90` adds `release_state`, which deallocates
+the main-owned allocatable arrays, deferred-length strings, and allocatable
+components of `comparison` and `parametrized`; it runs before every
+`exit_with_code` and at normal completion.
+`sh test/leak_audit.sh ./bin/hyperfart ./bin/hyperfart-plot` exited 0 in 8.31 s
+with all 27 cases logging `ok` and summary
+`passed: leak audit (11 hyperfart cases, 16 hyperfart-plot cases)`. Falsifier:
+any nonzero definite, indirect, or possible loss, newly opened descriptor,
+nonzero memcheck error summary, or changed deterministic output or exit status.
+
+Output parity: the saved pre-increment and post-change `bin/hyperfart-plot`
+matched on exit status, stdout bytes, and stderr bytes for 16 deterministic cases
+(`--version`, `--help`, summary, histogram, progression, whisker sorted,
+percentiles, comparison, parametrized, SVG, HTML, invalid option, invalid value,
+missing file, malformed JSON, unsupported schema); the SVG (5,729 bytes) and
+HTML (5,841 bytes) chart files were byte-identical.

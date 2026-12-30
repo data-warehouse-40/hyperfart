@@ -89,6 +89,8 @@ program hyperfart_plot
   type(parametrized_data_t) :: parametrized
   real(real64) :: d_value, min_value, max_value
 
+  allocate(character(len=0) :: arg, metric, errmsg, text, svg_path, &
+           html_path, chart_option, title, chart_path, duplicate_value)
   argc = command_argument_count()
   allocate(files(max(0, argc)))
   nfiles = 0
@@ -832,6 +834,7 @@ program hyperfart_plot
                                        log_y=log_y_requested)
   end if
   flush(output_unit)
+  call release_state()
 
 contains
 
@@ -1862,6 +1865,7 @@ contains
   subroutine exit_with_code(code)
     integer, intent(in) :: code
 
+    call release_state()
     if (code == 0) then
        call c_exit(0_c_int)
     else if (code == 2) then
@@ -1870,5 +1874,31 @@ contains
        call c_exit(1_c_int)
     end if
   end subroutine exit_with_code
+
+  subroutine release_state()
+    if (allocated(files)) deallocate(files)
+    if (allocated(labels)) deallocate(labels)
+    if (allocated(benchmark_names)) deallocate(benchmark_names)
+    if (allocated(titles)) deallocate(titles)
+    if (allocated(analyses)) deallocate(analyses)
+    if (allocated(comparison%commands)) deallocate(comparison%commands)
+    if (allocated(comparison%paths)) deallocate(comparison%paths)
+    if (allocated(comparison%means)) deallocate(comparison%means)
+    if (allocated(comparison%metric)) deallocate(comparison%metric)
+    if (allocated(parametrized%files)) deallocate(parametrized%files)
+    if (allocated(parametrized%metric)) deallocate(parametrized%metric)
+    if (allocated(parametrized%parameter_name)) &
+         deallocate(parametrized%parameter_name)
+    if (allocated(arg)) deallocate(arg)
+    if (allocated(metric)) deallocate(metric)
+    if (allocated(errmsg)) deallocate(errmsg)
+    if (allocated(text)) deallocate(text)
+    if (allocated(svg_path)) deallocate(svg_path)
+    if (allocated(html_path)) deallocate(html_path)
+    if (allocated(chart_option)) deallocate(chart_option)
+    if (allocated(title)) deallocate(title)
+    if (allocated(chart_path)) deallocate(chart_path)
+    if (allocated(duplicate_value)) deallocate(duplicate_value)
+  end subroutine release_state
 
 end program hyperfart_plot
