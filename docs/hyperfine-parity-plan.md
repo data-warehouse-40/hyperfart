@@ -16298,3 +16298,52 @@ eligibility rules when this decision rejected it refutes the recorded
 disposition. Expected CI duration change is about 0-1 s for the plot build-flag
 change, with no new CI job, target, or matrix entry; the recorded full local
 gate is about 82 s and CI stays far below the 1,800 s timeout.
+
+## Phase 2 increment 16 record: README readability pass
+
+This documentation increment ran on branch `docs/readme-readability-pass` from
+`main` at `c9c1ff6c63fb0bf2ffcf9b49490d7b0381b530e2`. Changed files:
+`README.md`, `docs/measurement.md` (appended matching record only), and
+`docs/hyperfine-parity-plan.md` (this appended record only). No product source,
+test, binary, `Makefile`, workflow, `doc/`, `bench/**`, `STATE.md`, or
+historical record changed.
+
+`README.md` changed from 620 to 232 lines with the front-page order `#
+hyperfart`, quick start, install, supported platform, project statement,
+documentation and reading order, `## Measured record`, and license.
+`## Measured record` is 77 content lines (78 with the heading). The six
+explicit anchors on the Usage, Output, and Compatibility links remain, and
+`#measured-record` remains valid. The plot-option restatement was replaced with
+concise examples and links to `docs/usage.md`; no option facts were removed
+from `docs/usage.md` or any forbidden document.
+
+All old README measured-record facts were already present in
+`docs/measurement.md` live sections or historical records, including the
+12-row table and conditions, historical repeat details, accuracy and F25
+records, differential probe counts, baseline artifacts, limits, and finding
+pointers; exact destination mapping is recorded in the Phase 2 increment 16
+record in `docs/measurement.md`. Live measured values, artifact hashes, finding
+statuses, historical records, archive policy sentences, archive markers, and
+bench archive notices are unchanged. README now states `F10 and F25 are open;
+F3 deferred; F23, F24, F26, F27, and F28 closed` and links `docs/FINDINGS.md`.
+
+Link and anchor inventory: README internal links 24 to 30; six explicit
+anchors preserved; documentation verifier summary 210 links and 186 anchors to
+216 links and 184 anchors with all 10 checks `ok:`. Acceptance gates:
+`make clean && make build` exited 0 in 6.48 s with 0 warning/error lines and
+reproduced the unchanged binary hashes; `make test` exited 0 in 79.06 s with 0
+lines matching `warning:|error:|:[0-9]+:[0-9]+:|FAIL:`; `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.09 s with `27 help
+options, 30 documented options, 3 documented exceptions`, `30 long options, 1
+short option` for plot, `333 probes (236 match, 94 diverge, 3 unavailable, 0
+nondeterministic)`, `94 diverging probes, 5 exception classes`, and `2 docs, 13
+bench records`; `python3 test/test_python_imports.py` exited 0 in 0.19 s with
+`23 files, 257 imports: 248 stdlib, 9 local`; `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot` exited 0
+in 0.02 s; `wc -l README.md` printed 232; `sha256sum` matched `bin/hyperfart`
+`395e9f09...`, `bin/hyperfart-plot` `436257fb...`, `STATE.md`
+`7db794e7...`, accuracy `d49858f8...`, scoreboard `bfb0e620...`, and
+differential `6aa3c7e4...`; `git diff --check` exited 0. The full local gate was
+85.54 s. Expected CI duration change is about 0-1 s for documentation and link
+checks, with no new CI job, build target, or matrix entry; CI remains far below
+the 1,800 s timeout.
