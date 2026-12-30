@@ -6361,8 +6361,8 @@ signed error bounded comparably to the reference or an architect-accepted
 bound, or a recorded architect decision closes, bounds, or defers the residual
 with evidence.
 
-`STATE.md` (1531 bytes, sha256
-`0616ab6ee006d69ac999c311edce7c104cb4b310f6b826fd08d868df1ed9e4b9`) records
+`STATE.md` (1633 bytes, sha256
+`df63741aef74eea5e5ba80bf6da4cd802479cbc6cb7e44ff8b09e5fe95889903`) records
 merged PR #107 at merge commit `aacc54f7b1a2e639e2d8d2ebe46fb6740a9318c6`,
 reviewed commit `a42e74a0d8cc4f741baef6e55bbe794ccad128b8`, review message 1559,
 merged PR #108 at merge commit `7f3ef431a1767ddb8f1f3b01fc0c1485497313cb`,
@@ -6389,6 +6389,8 @@ and merged PR #118 at merge commit `b8c21b606dde18bf77868f1f86343bdfcd7d1c56`,
 reviewed commit `0fc00241619df7029fe7b687db7b8923d980e6ce`, review message 1763,
 and merged PR #119 at merge commit `9f1a597565dd81fa4b76074782a598f1fbd8b989`,
 reviewed commit `4454b97eb58270cd9da5426a3b6bc3bf990120e8`, review message 1778,
+and merged PR #120 at merge commit `3ba03e8b19680573fbd692e744f1f20b14219b2d`,
+reviewed commit `d45e344be102dd15de4a7cfa0c37ff1100ef7ac8`, review message 1790,
 `Decisions: None`, and `Open findings: None`. The pending ledger entries are the
 settled decisions and
 explicit compatibility exceptions recorded in this plan, the deferred finding
@@ -14879,3 +14881,232 @@ workloads`; `git diff --check` exited 0.
 Expected CI time change is about 0–1 s from the in-process documentation checks;
 current CI is about 2m14s–2m44s, far below the 1,800 s timeout and 1,440 s (80%)
 threshold.
+
+## Phase 1 increment 15 record: CI duration and gate-cost trend review
+
+This increment records the current `test` target composition, per-suite wall-time
+measurements, CI job duration across PRs #107 through #120, and the gate-cost win
+determination. Branch `phase-1-increment-15-ci-gate-cost-trends` starts from
+`main` at `9700a6ef8b14659f097ef527499eca0cd6e7dd15` (parent
+`3ba03e8b19680573fbd692e744f1f20b14219b2d`, merged PR #120; `STATE.md` ledger
+commit `9700a6e`). Changed files: `docs/FINDINGS.md`, `docs/measurement.md`,
+and `docs/hyperfine-parity-plan.md`. No source, binary, build rule, test,
+workflow, or benchmark artifact changed.
+
+Measurement commands and conditions: `make clean && make build` was timed with
+bash `date +%s.%N`; `make clean && make build && make test` was timed the same
+way with stdout and stderr captured to log files; each suite command from the
+`test:` target was timed sequentially with Python `time.perf_counter()` and
+stdout and stderr sent to `/dev/null`, after the full gate left the test
+binaries present; PR job durations came from `gh pr view <N> --json
+statusCheckRollup` (`completedAt` minus `startedAt` for each `test
+(ubuntu-latest)` check run) for PRs #107 through #120; main push run durations
+came from `gh run list --event push --branch main --limit 20` (`updatedAt` minus
+`createdAt`); PR #120 job step timestamps came from the Actions jobs API.
+Environment: Linux x86_64 (`Linux hakim-linux 7.3.8-378.current`, 32 CPUs), GNU
+Fortran (Solus) 15.2.1 20260604, Python 3.14.11, valgrind installed, and load
+average 0.45/1.07/1.40 at measurement start. Instrument limits: one run per
+timing measurement on a shared host; wall time includes shell, Python, and
+process startup and host-load variation; suppressed suite output removes
+terminal write cost but not process work; CI job duration includes checkout and
+`apt-get` setup; each PR head has two checks because the push and pull_request
+workflows both run; runner scheduling outliers are recorded separately; a
+single run is an anecdote, and the repeated CI series supplies run-to-run range.
+
+Gate composition: `make test` depends on `build`, 12 Fortran unit binaries
+(`test_statistics`, `test_plot`, `test_tokenizer`, `test_parameters`,
+`test_environment`, `test_shell_syntax`, `test_metrics`, `test_cli`,
+`test_export`, `test_posix`, `test_spawn_actions`, `test_progress`), and 14
+sequential shell and Python steps: `sh test/leak_audit.sh ./bin/hyperfart
+./bin/hyperfart-plot` (run when valgrind exists; CI installs valgrind), `sh
+test/cli_tests.sh ./bin/hyperfart`, `sh test/test_install.sh ./bin/hyperfart`,
+`python3 test/test_iteration.py ./bin/hyperfart`, `python3
+test/test_streams.py ./bin/hyperfart`, `python3
+test/test_signals_exit_codes.py ./bin/hyperfart ./bin/hyperfart-plot`, `python3
+test/test_locale_independence.py ./bin/hyperfart ./bin/hyperfart-plot`, `python3
+test/test_shell_syntax_edge.py ./bin/hyperfart`, `python3
+test/test_export_roundtrip.py ./bin/hyperfart`, `python3
+test/test_hyperfart_plot.py ./bin/hyperfart-plot`, `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot`,
+`python3 test/test_python_imports.py`, `python3
+test/verify_documentation.py ./bin/hyperfart`, and `python3
+test/test_probe_definitions.py`. CI (`.github/workflows/ci.yml`) runs `make clean
+&& make build && make test` on `ubuntu-latest` with job timeout 30 minutes
+(1,800 s) and 80% threshold 1,440 s.
+
+Per-suite wall times (seconds, sequential, each exit 0, outputs suppressed;
+total 60.275 s):
+
+| Step | Seconds |
+|---|---|
+| `./bin/test_statistics` | 0.009 |
+| `./bin/test_plot` | 0.004 |
+| `./bin/test_tokenizer` | 0.000 |
+| `./bin/test_parameters` | 0.019 |
+| `./bin/test_environment` | 0.000 |
+| `./bin/test_shell_syntax` | 0.000 |
+| `./bin/test_metrics` | 0.001 |
+| `./bin/test_cli` | 0.002 |
+| `./bin/test_export` | 0.043 |
+| `./bin/test_posix` | 0.274 |
+| `./bin/test_spawn_actions` | 0.032 |
+| `./bin/test_progress` | 0.001 |
+| `sh test/leak_audit.sh ./bin/hyperfart ./bin/hyperfart-plot` | 9.033 |
+| `sh test/cli_tests.sh ./bin/hyperfart` | 35.132 |
+| `sh test/test_install.sh ./bin/hyperfart` | 0.050 |
+| `python3 test/test_iteration.py ./bin/hyperfart` | 8.635 |
+| `python3 test/test_streams.py ./bin/hyperfart` | 4.285 |
+| `python3 test/test_signals_exit_codes.py ./bin/hyperfart ./bin/hyperfart-plot` | 1.232 |
+| `python3 test/test_locale_independence.py ./bin/hyperfart ./bin/hyperfart-plot` | 0.096 |
+| `python3 test/test_shell_syntax_edge.py ./bin/hyperfart` | 0.378 |
+| `python3 test/test_export_roundtrip.py ./bin/hyperfart` | 0.034 |
+| `python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot` | 0.636 |
+| `python3 test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot` | 0.023 |
+| `python3 test/test_python_imports.py` | 0.217 |
+| `python3 test/verify_documentation.py ./bin/hyperfart` | 0.084 |
+| `python3 test/test_probe_definitions.py` | 0.054 |
+
+Clean production build `make clean && make build` exited 0 in 6.321 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, and the binaries remained
+`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 307,032 bytes sha256
+`61329ffc82219d14b74a40f0463a10dbe7f8c9dc553dd5145a603f4e2d599562`. Full gate
+`make clean && make build && make test` exited 0 in 85.453 s with zero lines
+matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:`. The full gate includes the
+6.321 s production build, compilation of the 12 test binaries, and all 26 suite
+steps; the per-suite total of 60.275 s excludes the production build and
+test-binary compilation.
+
+Dominant costs: the four slowest steps are `test/cli_tests.sh` 35.132 s (58.3%
+of the 60.275 s suite total), `test/leak_audit.sh` 9.033 s (15.0%),
+`test/test_iteration.py` 8.635 s (14.3%), and `test/test_streams.py` 4.285 s
+(7.1%); these four total 57.085 s (94.7%), and the remaining 22 steps total
+3.190 s (12 Fortran unit binaries 0.385 s and the other 10 shell or Python
+steps 2.805 s). `test/cli_tests.sh` is dominated by load-bearing timing cases:
+the two-command separation case runs 10 × `sleep 0.05` and 10 × `sleep 0.50`
+(5.5 s of sleep, with 0.45 s separation to tolerate host-load outliers), the
+JSON `start_time` capture case runs `sleep 1`, the prepare-not-timed case runs
+`sleep 0.5` twice, and the PTY progress and style cases use fixed `sleep 0.25`
+or `sleep 0.3` workloads to render and compare frames. `test/leak_audit.sh`
+runs 29 valgrind cases (11 hyperfart, 18 plot). `test/test_iteration.py` includes
+the decimal-boundary case with `--warmup 101 --runs 1001` over a shell recorder
+to cover `HYPERFINE_ITERATION` boundary values. `test/test_streams.py` covers
+child stream, lifecycle, and iteration policies with shell calibration and
+fixed sleeps.
+
+CI job duration by PR number (seconds, two checks per PR head):
+
+| PR | Check durations (s) |
+|---|---|
+| #107 | 122, 130 |
+| #108 | 140, 148 |
+| #109 | 150, 861 |
+| #110 | 142, 156 |
+| #111 | 156, 161 |
+| #112 | 146, 147 |
+| #113 | 128, 136 |
+| #114 | 134, 136 |
+| #115 | 145, 181 |
+| #116 | 145, 147 |
+| #117 | 141, 164 |
+| #118 | 160, 537 |
+| #119 | 125, 142 |
+| #120 | 129, 165 |
+
+Normal checks cluster at 122–181 s; PR #109 has one 861 s check beside a 150 s
+check, and PR #118 has one 537 s check beside a 160 s check, which are
+runner/scheduling outliers rather than gate growth. The 20 most recent main
+push runs ranged 124–181 s. PR #120's 129 s check spent 2 s on checkout, 16 s on
+`apt-get install`, and 109 s on `Build and test`; its companion 165 s check
+spent 14 s on `apt-get install` and 146 s on `Build and test`. PR #119 and #120
+checks (125–165 s) are within the same range as PR #107 and #108 checks
+(122–148 s), so the observed CI trend is flat within run-to-run and runner
+variation despite the added suites. All observed checks remain below the 1,800 s
+timeout and 1,440 s (80%) threshold.
+
+Gate-cost win determination: no measured gate-cost win was found. Removing
+valgrind cases would lose leak coverage; shortening the fixed sleeps in
+`test/cli_tests.sh` would change timing margins or progress-frame behavior and
+risk flakiness; reducing the `test/test_iteration.py` decimal-boundary runs
+would lose boundary coverage; and parallelizing timing-sensitive suites would
+change sleep-assertion conditions. No duplicate invocation, repeated build, or
+idle sleep outside load-bearing timing assertions was identified in the `test:`
+target. No code change landed and no finding was added; the no-win determination
+is recorded in this increment record.
+
+Findings and live pointers: `STATE.md` re-measured read-only at 1,633 bytes
+sha256 `df63741aef74eea5e5ba80bf6da4cd802479cbc6cb7e44ff8b09e5fe95889903`,
+with merged PR #120 row (merge commit
+`3ba03e8b19680573fbd692e744f1f20b14219b2d`, reviewed commit
+`d45e344be102dd15de4a7cfa0c37ff1100ef7ac8`, review message 1790), `Decisions:
+None`, and `Open findings: None`. `docs/FINDINGS.md` updates its live F10 row,
+live current-state update paragraph, and live F10 deferred paragraph to that
+observation; `docs/hyperfine-parity-plan.md` updates its live `STATE.md`
+observation to the same bytes, hash, and PR #120 row. F10, F24, F25, F26, and
+F27 remain Open, F23 remains Closed, F3 remains deferred, and no new finding is
+added. Historical increment records citing older `STATE.md` values are not
+rewritten, and `STATE.md` is not edited.
+
+No-refresh determination and unchanged hashes: no source, binary, build rule,
+test, workflow, or benchmark artifact changed, so no scoreboard, accuracy, or
+differential refresh is required. All 29 `bench/*.json` files and
+`bench/bench_common.py` (sha256
+`f6a9dd39dfacb2ea1123668992ce7c239a6b7d4dae9bfb92061cd74f805a92bb`) are
+unchanged; canonical scoreboard remains 2,962,565 bytes sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`, accuracy
+856,927 bytes sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`,
+differential 964,457 bytes sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`, and
+baseline 173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`. The
+binaries remain `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 307,032 bytes sha256
+`61329ffc82219d14b74a40f0463a10dbe7f8c9dc553dd5145a603f4e2d599562`, and
+`STATE.md` remains 1,633 bytes sha256
+`df63741aef74eea5e5ba80bf6da4cd802479cbc6cb7e44ff8b09e5fe95889903`. Hash
+comparison over `bin/hyperfart`, `bin/hyperfart-plot`, all 29 `bench/*.json`
+files, `bench/bench_common.py`, and `STATE.md` produced identical values before
+and after the documentation edits.
+
+Anchor and archive preservation: pre-existing anchor sets before the appended
+record edits were `docs/measurement.md` 208, `docs/hyperfine-parity-plan.md` 166,
+`docs/FINDINGS.md` 3, and `README.md` 14. After adding the increment 15 H2
+heading, all pre-existing anchors remain present with none removed or renamed,
+the new heading adds one anchor to each of `docs/measurement.md` and
+`docs/hyperfine-parity-plan.md` (209 and 167), `docs/FINDINGS.md` remains 3,
+and `README.md` remains 14 with unchanged headings and no new links. `python3
+test/verify_documentation.py ./bin/hyperfart` still reports `7 files, 200 links,
+176 anchors` and its summary lines, including `ok: historical archive notices:
+2 docs, 13 bench records`.
+
+Gates: `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.087
+s with every existing summary line unchanged (`7 files, 200 links, 176
+anchors`; `27 help options, 30 documented options, 3 documented exceptions`;
+`27 long options, 17 short options, 8 man sections, 3 completions`; `30 long
+options, 1 short option, 8 man sections, 3 completions`; `30 long options, 1
+short option`; `2 binaries, 2 man pages`; `2 binaries, 4 completions`; `333
+probes (236 match, 94 diverge, 3 unavailable, 0 nondeterministic)`; `94
+diverging probes, 5 exception classes`; `2 docs, 13 bench records`); `python3
+test/test_python_imports.py` exited 0 in 0.218 s with `21 files, 225 imports`;
+`python3 test/test_probe_definitions.py` exited 0 in 0.055 s with `ok:
+automatic-unit report probes use stable sleep workloads`; `make clean && make
+build` exited 0 in 6.321 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and produced unchanged binaries; `make clean
+&& make build && make test` exited 0 in 85.453 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and markers including `passed: leak audit
+(11 hyperfart cases, 18 hyperfart-plot cases)`, `passed: install target
+checks`, `passed: signal and exit-code checks (8 cases: 4 own-process signals,
+4 closed-pipe SIGPIPE)`, `passed: runtime dependency gate (2 binaries, 25
+product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
+libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, `passed: python
+standard-library import gate (21 files, 225 imports: 218 stdlib, 7 local)`, the
+documentation summaries including `ok: historical archive notices: 2 docs, 13
+bench records`, and `ok: automatic-unit report probes use stable sleep
+workloads`; `git diff --check` exited 0.
+
+Expected CI time change is 0 s for this docs-only change; current CI is about
+2m02s–3m01s normally (with the two noted scheduling outliers), far below the
+1,800 s timeout and 1,440 s (80%) threshold.
