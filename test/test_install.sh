@@ -22,6 +22,7 @@ stage="$work/stage"
 prefix=/usr
 installed_bin="$stage$prefix/bin/hyperfart"
 installed_plot="$stage$prefix/bin/hyperfart-plot"
+installed_mcp="$stage$prefix/bin/hyperfart-mcp"
 installed_man="$stage$prefix/share/man/man1/hyperfart.1"
 installed_plot_man="$stage$prefix/share/man/man1/hyperfart-plot.1"
 installed_bash="$stage$prefix/share/bash-completion/completions/hyperfart"
@@ -66,6 +67,7 @@ if [ "$install_ok" -eq 1 ]; then
 
     check_file "binary" "$installed_bin" 755
     check_file "plot binary" "$installed_plot" 755
+    check_file "mcp binary" "$installed_mcp" 755
     check_file "man page" "$installed_man" 644
     check_file "plot man page" "$installed_plot_man" 644
     check_file "bash completion" "$installed_bash" 644
@@ -88,6 +90,7 @@ if [ "$install_ok" -eq 1 ]; then
 
     compare_file "binary" "$root/bin/hyperfart" "$installed_bin"
     compare_file "plot binary" "$root/bin/hyperfart-plot" "$installed_plot"
+    compare_file "mcp binary" "$root/bin/hyperfart-mcp" "$installed_mcp"
     compare_file "man page" "$root/doc/hyperfart.1" "$installed_man"
     compare_file "plot man page" "$root/doc/hyperfart-plot.1" "$installed_plot_man"
     compare_file "bash completion" "$root/doc/completions/hyperfart.bash" "$installed_bash"
@@ -135,9 +138,29 @@ if [ "$install_ok" -eq 1 ]; then
         fail "installed plot binary is not executable"
     fi
 
+    if [ -x "$installed_mcp" ]; then
+        mcp_version_out=$("$installed_mcp" --version 2>"$work/mcp-version.err")
+        mcp_version_rc=$?
+        if [ "$mcp_version_rc" -eq 0 ] && [ "$mcp_version_out" = "hyperfart-mcp 0.1.0" ]; then
+            pass "installed mcp binary --version reports hyperfart-mcp 0.1.0"
+        else
+            fail "installed mcp binary --version exited $mcp_version_rc with [$mcp_version_out]"
+        fi
+        "$installed_mcp" --help >"$work/mcp-help.out" 2>"$work/mcp-help.err"
+        mcp_help_rc=$?
+        if [ "$mcp_help_rc" -eq 0 ] && grep -Fq 'Usage: hyperfart-mcp' "$work/mcp-help.out"; then
+            pass "installed mcp binary --help exits 0 and prints usage"
+        else
+            fail "installed mcp binary --help exited $mcp_help_rc or omitted usage"
+        fi
+    else
+        fail "installed mcp binary is not executable"
+    fi
+
     if run_install; then
         if cmp -s "$root/bin/hyperfart" "$installed_bin" && \
-           cmp -s "$root/bin/hyperfart-plot" "$installed_plot"; then
+           cmp -s "$root/bin/hyperfart-plot" "$installed_plot" && \
+           cmp -s "$root/bin/hyperfart-mcp" "$installed_mcp"; then
             pass "repeat install is idempotent"
         else
             fail "repeat install changed installed binary"

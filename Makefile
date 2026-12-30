@@ -53,7 +53,7 @@ TEST_BINS = $(BIN_DIR)/test_statistics $(BIN_DIR)/test_tokenizer \
 
 .PHONY: build test clean install
 
-build: $(BIN_DIR)/hyperfart $(BIN_DIR)/hyperfart-plot
+build: $(BIN_DIR)/hyperfart $(BIN_DIR)/hyperfart-plot $(BIN_DIR)/hyperfart-mcp
 
 test: build $(TEST_BINS)
 	./$(BIN_DIR)/test_statistics
@@ -82,7 +82,8 @@ test: build $(TEST_BINS)
 	python3 test/test_shell_syntax_edge.py ./$(BIN_DIR)/hyperfart
 	python3 test/test_export_roundtrip.py ./$(BIN_DIR)/hyperfart
 	python3 test/test_hyperfart_plot.py ./$(BIN_DIR)/hyperfart-plot
-	python3 test/test_runtime_dependencies.py ./$(BIN_DIR)/hyperfart ./$(BIN_DIR)/hyperfart-plot
+	python3 test/test_hyperfart_mcp.py ./$(BIN_DIR)/hyperfart-mcp
+	python3 test/test_runtime_dependencies.py ./$(BIN_DIR)/hyperfart ./$(BIN_DIR)/hyperfart-plot ./$(BIN_DIR)/hyperfart-mcp
 	python3 test/test_python_imports.py
 	python3 test/verify_documentation.py ./$(BIN_DIR)/hyperfart
 	python3 test/test_probe_definitions.py
@@ -95,6 +96,7 @@ install: build
 		"$(DESTDIR)$(PREFIX)/share/fish/vendor_completions.d"
 	install -m 0755 "$(BIN_DIR)/hyperfart" "$(DESTDIR)$(PREFIX)/bin/hyperfart"
 	install -m 0755 "$(BIN_DIR)/hyperfart-plot" "$(DESTDIR)$(PREFIX)/bin/hyperfart-plot"
+	install -m 0755 "$(BIN_DIR)/hyperfart-mcp" "$(DESTDIR)$(PREFIX)/bin/hyperfart-mcp"
 	install -m 0644 doc/hyperfart.1 "$(DESTDIR)$(PREFIX)/share/man/man1/hyperfart.1"
 	install -m 0644 doc/hyperfart-plot.1 "$(DESTDIR)$(PREFIX)/share/man/man1/hyperfart-plot.1"
 	install -m 0644 doc/completions/hyperfart.bash "$(DESTDIR)$(PREFIX)/share/bash-completion/completions/hyperfart"
@@ -198,6 +200,18 @@ $(PLOT_BUILD_DIR)/hyperfart_plot.o: src/hyperfart_plot.f90 $(PLOT_BUILD_DIR)/plo
 $(BIN_DIR)/hyperfart-plot: $(PLOT_BUILD_DIR)/plot_json.o $(PLOT_BUILD_DIR)/plot_stats.o $(PLOT_BUILD_DIR)/plot_render.o $(PLOT_BUILD_DIR)/hyperfart_plot.o $(BUILD_DIR)/statistics.o $(BUILD_DIR)/outliers.o
 	@mkdir -p $(PLOT_BUILD_DIR) $(PLOT_MOD_DIR) $(MOD_DIR) $(BIN_DIR)
 	$(FC) $(FFLAGS) $(PLOT_BUILD_DIR)/plot_json.o $(PLOT_BUILD_DIR)/plot_stats.o $(PLOT_BUILD_DIR)/plot_render.o $(PLOT_BUILD_DIR)/hyperfart_plot.o $(BUILD_DIR)/statistics.o $(BUILD_DIR)/outliers.o $(PLATFORM_LDFLAGS) $(PRODUCTION_LDFLAGS) -o $@
+
+$(BUILD_DIR)/mcp_json.o: src/mcp_json.f90
+	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) -J $(MOD_DIR) -I $(MOD_DIR) -c $< -o $@
+
+$(BUILD_DIR)/hyperfart_mcp.o: src/hyperfart_mcp.f90 $(BUILD_DIR)/mcp_json.o $(BUILD_DIR)/metrics.o
+	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) -J $(MOD_DIR) -I $(MOD_DIR) -c $< -o $@
+
+$(BIN_DIR)/hyperfart-mcp: $(BUILD_DIR)/metrics.o $(BUILD_DIR)/mcp_json.o $(BUILD_DIR)/hyperfart_mcp.o
+	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
+	$(FC) $(FFLAGS) $(BUILD_DIR)/metrics.o $(BUILD_DIR)/mcp_json.o $(BUILD_DIR)/hyperfart_mcp.o $(PLATFORM_LDFLAGS) $(PRODUCTION_LDFLAGS) -o $@
 
 $(TEST_BUILD_DIR)/statistics.o: src/statistics.f90
 	@mkdir -p $(TEST_BUILD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)

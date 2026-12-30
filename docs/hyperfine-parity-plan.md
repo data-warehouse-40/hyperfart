@@ -16410,3 +16410,146 @@ scoreboard, and differential hashes are unchanged; `git diff --check` exited
 0. Expected CI duration change is about 0-1 s for documentation and link
 checks; the recorded full local gate was 84.35 s and CI remains far below the
 1,800 s timeout.
+
+## Phase 4 increment 1 record: stateless MCP protocol core and read-only discovery
+
+This increment ran on branch `phase-4-increment-1-mcp-protocol-core` from
+`main` at `3e719cd4cd26db7e09203e5dd5b4b457c0127efd`. Changed files:
+`Makefile`, `src/hyperfart_mcp.f90` (new), `src/mcp_json.f90` (new),
+`test/test_hyperfart_mcp.py` (new), `test/test_runtime_dependencies.py`,
+`test/test_install.sh`, `docs/mcp.md` (new), `README.md` (one reading-order
+link), `docs/measurement.md` (live footprint, totals, and this record), and
+`docs/hyperfine-parity-plan.md` (this record). No existing `src/**` file,
+`bin/**`, `bench/**`, `.github/**`, `doc/**`, `docs/usage.md`,
+`docs/output.md`, `docs/compatibility.md`, `docs/FINDINGS.md`, `STATE.md`,
+historical record, or archive marker changed.
+
+The hyperfart repository contains no MCP wire specification. The named local
+reference is the `@earendil-works/pi-mcp` package source and tests at
+`/home/hakim/Projects/ai/references/pi-latest/packages/mcp` (`package.json`
+version `1.10.0`), plus installed v1.12.0 source and documentation under
+`/home/hakim/.pi/agent/install/releases/1.12.0/node_modules/@earendil-works/pi-mcp`.
+The files relied on are `src/protocol/types.ts`,
+`src/protocol/stateless.ts`, `src/protocol/jsonrpc.ts`,
+`src/protocol/content.ts`, `src/client.ts` (`validateDiscoverResult`,
+`validateListPage`, `validateReadResourceResult`, `validateCallToolResult`),
+`src/transports/lines.ts`, `test/client.test.ts` from line 349 onward,
+`packages/coding-agent/docs/mcp.md`, and
+`packages/coding-agent/test/mcp-conformance/README.md`. The official MCP
+`2026-07-28` specification document and conformance suite
+`@modelcontextprotocol/conformance@0.2.0-alpha.11` are not present locally, so
+this increment covers only the stateless `2026-07-28` surface exercised by the
+cited local reference tests and makes no full-conformance claim.
+
+The server speaks revision `2026-07-28` only: no `initialize` handshake, no
+session, no `notifications/initialized`, and no `ping`; `server/discover` is
+the discovery and ping method. `initialize` returns `-32022` with data
+`supported: ["2026-07-28"]` and `requested` when supplied. Stdio framing is
+newline-delimited JSON-RPC 2.0 with LF termination, CR stripping, blank-line
+skipping, batch rejection with `-32600`, protocol-only stdout, diagnostics-only
+stderr, and clean exit 0 on stdin EOF. Requests carry `params._meta` protocol
+version, clientInfo, clientCapabilities, and optional logLevel. Local policy
+returns `-32602` for missing or malformed params, `_meta`, clientInfo,
+clientCapabilities, or logLevel; missing or non-`2026-07-28` protocol versions
+return `-32022` with `data.supported`. `server/discover` returns
+`supportedVersions: ["2026-07-28"]`, capabilities `{"tools": {}, "resources": {}}`,
+instructions, `resultType: "complete"`, and serverInfo `hyperfart-mcp` `0.1.0`.
+`tools/list` exposes `list_metrics` with the required inputSchema,
+outputSchema, and annotations; `tools/call list_metrics` returns the 10 metrics
+from `src/metrics.f90` in canonical order, with invalid arguments returning a
+tool result with `isError: true` and structured `invalid_arguments` error.
+`resources/list` exposes `hyperfart://schema/export-json/v2` and
+`hyperfart://schema/plot-summary/v1` with exact byte sizes 5,387 and 4,502,
+`mimeType: "application/json"`; `resources/templates/list` returns an empty
+array; `resources/read` returns the exact deterministic schema text and rejects
+unknown URIs with `-32602`. Unsupported methods return `-32601`, with
+notifications answered with `id: null` and `-32601` as local policy. No session
+state is retained between requests.
+
+The MCP work is split into three sequential increments: this protocol core and
+read-only discovery increment; a next increment for `summarize` and `compare`
+linking pure `src/plot_json.f90` and `src/plot_stats.f90` with typed output
+schemas and result artifact resources; and a following increment for
+`benchmark` spawning `bin/hyperfart` with a host benchmark mutex, bounded wall
+time, host-load capture, safety guards, tests, and documented limits. Man page,
+completions, leak-audit cases, and `subscriptions/listen` support remain later
+work. Later increments are not implemented here.
+
+Live footprint updates in this document: the table adds
+`test/test_hyperfart_mcp.py` at 736 lines and updates
+`test/test_runtime_dependencies.py` to 235 lines. Test Python is 14 files and
+19,596 lines (gates, harness, and helper 6 files 4,726 lines; test suites 8
+files 14,870 lines); total dev-side Python is 24 files and 38,566 lines.
+Fortran is 23 `src/*.f90` files and 18,308 lines, a dev-side Python to Fortran
+line ratio of 38,566 / 18,308 = 2.11x; C, header, and include sources remain 4
+files and 672 lines, giving 27 product source files. The runtime dependency
+gate summary is 3 binaries and 27 product source files with the unchanged six
+libraries; the import gate summary is 24 files and 263 imports (254 stdlib, 9
+local).
+
+Gates on this tree before appending this record (the appended records contain
+no Markdown links): `make clean && make build` exited 0 in 6.531 s with zero
+lines matching `Warning:|Error:|warning:|error:|:[0-9]+:[0-9]+:` and reproduced
+unchanged `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 298,872 bytes sha256
+`436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`; the new
+`bin/hyperfart-mcp` is 92,888 bytes sha256
+`7e060b59b80ceb4e16b9cd217de3536916479c132cc0110d60944b6fa5b168a4`. `make test`
+exited 0 in 78.132 s with zero lines matching
+`warning:|error:|:[0-9]+:[0-9]+:|FAIL:` and all existing markers intact,
+including `passed: statistics and outliers`, `passed: plot json, statistics,
+welch, and render tests`, `passed: leak audit (11 hyperfart cases, 18
+hyperfart-plot cases)`, `passed: CLI integration checks`, `passed: install
+target checks`, `passed: hyperfart-plot cli tests`, and the new
+`test/test_hyperfart_mcp.py` markers (`ok: --version, --help, and unsupported
+CLI option exits and streams`, `ok: server/discover, initialize rejection, and
+metadata validation`, `ok: tools/list, list_metrics call, invalid arguments,
+and tool errors`, `ok: resources/list, empty templates, exact schema reads, and
+unknown URI rejection`, `ok: framing, blank lines, CR stripping,
+parse/invalid/unknown errors`, `ok: EOF on stdin exits 0 with stdout-only
+protocol output and empty stderr`, and `passed: hyperfart-mcp protocol tests`).
+`python3 test/test_hyperfart_mcp.py ./bin/hyperfart-mcp` exited 0 in 0.023 s
+with the same six `ok:` markers and final passed marker. `sh
+test/test_install.sh ./bin/hyperfart` exited 0 in 0.057 s with the new mcp
+binary path, mode 755, source-byte equality, `--version` output, `--help`
+usage, and repeat-install idempotency checks; the install script is a POSIX
+shell script and `python3 test/test_install.sh` exits 1 with a Python
+SyntaxError, so the gate ran as `sh test/test_install.sh ./bin/hyperfart`
+matching the Makefile invocation. `python3 test/test_runtime_dependencies.py
+./bin/hyperfart ./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 0.026 s
+with `passed: runtime dependency gate (3 binaries, 27 product source files,
+dependencies: ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1,
+libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, confirming the R1 allowed list
+is unchanged and the new binary links only those libraries. `python3
+test/test_python_imports.py` exited 0 in 0.189 s with `24 files, 263 imports:
+254 stdlib, 9 local`. `python3 test/verify_documentation.py ./bin/hyperfart`
+exited 0 in 0.085 s with all 10 `ok:` lines (`8 files, 221 links, 188
+anchors`; `27 help options, 30 documented options, 3 documented exceptions`;
+`27 long options, 17 short options, 8 man sections, 3 completions`; plot `30
+long options, 1 short option`; `2 binaries, 2 man pages`; `2 binaries, 4
+completions`; `333 probes (236 match, 94 diverge, 3 unavailable, 0
+nondeterministic)`; `94 diverging probes, 5 exception classes`; and `2 docs, 13
+bench records`). `sha256sum` matched unchanged `STATE.md` 817 bytes
+`5d87048b50e446ce1051419bc15ecaaa577723e678725f02fde15c8476ded641`, canonical
+accuracy `d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`,
+scoreboard `bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`, and
+differential `6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`;
+`bench/**` is untouched; `stat -c '%n %s'` confirmed the three binary sizes
+398,416, 298,872, and 92,888; `git diff --check` exited 0. A manual piped
+exchange sending `server/discover` with id 1 and `tools/call list_metrics`
+with id `m` under `/tmp/mcp_request.jsonl` exited 0 with two stdout JSON-RPC
+lines (discover result and metrics result with canonical 10 metrics), zero
+stderr bytes, and clean EOF exit 0.
+
+Expected CI duration change is about +1 to +5 s on the Ubuntu job for one new
+Fortran compile and link, one new Python standard-library test, and additional
+install and runtime dependency checks, with no new CI job, build target, or
+matrix entry; current CI is about 2m40s against the 1,800 s job timeout, so
+this is well below the split threshold. Falsifier: any changed `bin/hyperfart`
+or `bin/hyperfart-plot` size or hash after `make clean && make build`, any
+change to `STATE.md` or the canonical artifacts, any disallowed binary
+dependency, any missing existing or new test marker, any broken documentation
+link or anchor, any resource size or content mismatch, or any protocol error
+code or shape difference from the cited local reference refutes these claims;
+none was observed.
