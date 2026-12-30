@@ -12334,3 +12334,108 @@ metric exit 1 schema behavior, any change to `bin/hyperfart` or any
 `bench/*.json` hash, or any help, usage, compatibility, current-hash, or
 artifact drift would refute the behavior and documentation claims; no such
 mismatch was observed.
+
+## Phase 5 increment 1 record: hyperfart-plot man page and shell completions
+
+The phase 5 increment 1 documentation and packaging gap closed on branch
+`phase-5-increment-1-plot-man-completions` from `main` at
+`5575b682c2653055be17441578db3382552d3579` (merge
+`44d2d369ba0b8f5f2b4b063420ff3de656f07709` for PR #99). The increment adds
+`doc/hyperfart-plot.1`, `doc/completions/hyperfart-plot.bash`,
+`doc/completions/hyperfart-plot.zsh`, and
+`doc/completions/hyperfart-plot.fish`; updates only the `install` rules in
+`Makefile`; extends `test/test_install.sh` and `test/verify_documentation.py`;
+and updates `README.md`, `docs/usage.md`, `docs/FINDINGS.md` (F22),
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No product source,
+binary, workflow, or benchmark artifact changes.
+
+Before-state: `make install` installed six paths (`bin/hyperfart`,
+`bin/hyperfart-plot`, `share/man/man1/hyperfart.1`, bash `hyperfart`, zsh
+`_hyperfart`, fish `hyperfart.fish`); `grep -c hyperfart-plot doc/hyperfart.1
+doc/completions/*` returned 0 for all four pre-existing files;
+`./bin/hyperfart-plot --help` listed 29 distinct long options and short option
+`-w`, with 0/29 long options and 0/1 short option covered by an installed plot
+man page or completion; `test/test_install.sh` checked 6 files and 3 completion
+syntaxes; `verify_documentation.py` reported 3 main-binary completions and no
+plot documentation check.
+
+Implementation and after-state: the install target now installs 10 files,
+adding `$(PREFIX)/share/man/man1/hyperfart-plot.1`,
+`$(PREFIX)/share/bash-completion/completions/hyperfart-plot`,
+`$(PREFIX)/share/zsh/site-functions/_hyperfart-plot`, and
+`$(PREFIX)/share/fish/vendor_completions.d/hyperfart-plot.fish` at mode 0644.
+The man page contains `.TH HYPERFART-PLOT 1`, all 8 required sections (`NAME`,
+`SYNOPSIS`, `DESCRIPTION`, `OPTIONS`, `EXIT STATUS`, `ENVIRONMENT`, `EXAMPLES`,
+`SEE ALSO`), all 29 long options and `-w` with escaped hyphens, defaults,
+validation, exit statuses, and opt-in `--reference-metrics` behavior;
+ENVIRONMENT states that no environment variables are required for normal
+operation. Each of the three completions exposes all 29 long options and `-w`,
+option arguments, `--time-unit` values `second` and `millisecond`, `--sort-by`
+value `median`, and file completion for input files, `--svg`, and `--html`.
+Measured coverage after the change is 29/29 long options and 1/1 short option in
+`doc/hyperfart-plot.1` and in each of the three plot completions. `make install`
+under a temporary `DESTDIR` exits 0 and installs 10 files; `test/test_install.sh`
+verifies all 10 installed files, modes (0755 binaries, 0644 docs), source-byte
+equality, repeated-install idempotency for binaries and documentation, and
+completion syntax checks for both main and plot completions with fish skipped
+only because fish is not installed. `test/verify_documentation.py` preserves the
+existing main-binary checks and adds a plot check that runs `hyperfart-plot
+--help`, extracts the 29 long options and `-w`, verifies `.TH HYPERFART-PLOT 1`
+and the 8 sections, and verifies each option in the plot man page and each plot
+completion with the existing boundary-safe matcher and fish normalization.
+
+Gates: `make clean && make build && make test` exited 0 in 75.75 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact,
+including `passed: leak audit (11 cases)`, `ok: pty progress rendering, phases,
+widths, and visibility`, `passed: install target checks`, `passed:
+hyperfart-plot cli tests`, `passed: runtime dependency gate (2 binaries, 25
+product source files, ...)`, `passed: python standard-library import gate (20
+files, 213 imports: 206 stdlib, 7 local)`, and `ok: differential report
+consistency: 318 probes (231 match, 83 diverge, 4 unavailable, 0
+nondeterministic)`. `./bin/test_plot` exited 0 in 0.00 s (0.0041 s measured)
+with 1,609 `ok:` lines. `python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot`
+exited 0 in 0.61 s with 86 `ok:` lines. `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 in 0.06 s with `ok: markdown links and anchors: 7
+files, 167 links, 142 anchors`, `ok: option list matches --help: 27 help options,
+30 documented options, 3 documented exceptions`, `ok: man page and completions
+match --help: 27 long options, 17 short options, 8 man sections, 3 completions`,
+`ok: plot man page and completions match --help: 29 long options, 1 short
+option, 8 man sections, 3 completions`, and `ok: differential report
+consistency: 318 probes (231 match, 83 diverge, 4 unavailable, 0
+nondeterministic)`. `python3 test/test_probe_definitions.py` exited 0 in 0.04 s;
+`python3 test/test_python_imports.py` exited 0 in 0.17 s (20 files, 213 imports:
+206 stdlib, 7 local); `python3 test/test_python_imports.py bench` exited 0 in
+0.07 s (8 files, 124 imports: 117 stdlib, 7 local); `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot` exited 0
+in 0.02 s (2 binaries, 25 product source files); `sh test/test_install.sh
+./bin/hyperfart` exited 0 in 0.05 s with 10 file checks and bash/zsh syntax
+checks for both completion sets plus `skip: fish completion syntax (fish not
+installed)`; `bash -n doc/completions/hyperfart-plot.bash` and `zsh -n
+doc/completions/hyperfart-plot.zsh` exited 0; `fish -n
+doc/completions/hyperfart-plot.fish` was not run because fish is not installed,
+which is the existing documented skip condition; `git diff --check` exited 0 in
+0.01 s.
+
+Unchanged state and CI expectation: `bin/hyperfart` remains 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` remains 253,784 bytes sha256
+`42e24c767e7ec629c3cc9f60d6654774d0911c7bd5033e600eee5567812409bd`;
+`STATE.md` remains 1,013 bytes sha256
+`f5867d1796c0e692e5c9a8eaf9b6feb57158fed66a3cb5ea01494a1270eafa7e`; all 24
+`bench/*.json` hashes are unchanged, including scoreboard `264ac8d...`,
+accuracy `b696c5b...`, differential `a257e75...`, and current-tree baseline
+`80be620...`. Compatibility counts remain 25 match/extension items, 11
+deliberate divergences, and 9 accepted non-goals; F3 remains deferred, F4 and F10
+open, F21 closed, and F22 closed. This increment changes documentation,
+completion files, install rules, and test gates only; expected CI duration
+change is about 0-5 s over the observed 104-317 s job range (post-merge PR #99
+Ubuntu jobs 146 s and 142 s), far below the 1,800 s timeout and 1,440 s 80%
+threshold. Falsifiers: any of the 29 `hyperfart-plot` long options or `-w`
+missing from `doc/hyperfart-plot.1` or any of the three plot completions; any
+missing `.TH HYPERFART-PLOT 1` or required section; `make install` installing
+fewer or more than 10 files or wrong modes or bytes; any weakened existing
+main-binary option, man, completion, link, anchor, probe, or syntax check; any
+syntax failure in bash or zsh completions or an undocumented fish skip; any
+change to `bin/hyperfart`, `bin/hyperfart-plot`, `STATE.md`, or any `bench/*.json`
+hash; or any CI duration exceeding the threshold would refute these claims; no
+such mismatch was observed.

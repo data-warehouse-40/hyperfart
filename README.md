@@ -199,14 +199,22 @@ binary when needed and installs:
 - `$(PREFIX)/bin/hyperfart`, mode 0755
 - `$(PREFIX)/bin/hyperfart-plot`, mode 0755
 - `$(PREFIX)/share/man/man1/hyperfart.1`, mode 0644
+- `$(PREFIX)/share/man/man1/hyperfart-plot.1`, mode 0644
 - `$(PREFIX)/share/bash-completion/completions/hyperfart`, mode 0644
+- `$(PREFIX)/share/bash-completion/completions/hyperfart-plot`, mode 0644
 - `$(PREFIX)/share/zsh/site-functions/_hyperfart`, mode 0644
+- `$(PREFIX)/share/zsh/site-functions/_hyperfart-plot`, mode 0644
 - `$(PREFIX)/share/fish/vendor_completions.d/hyperfart.fish`, mode 0644
+- `$(PREFIX)/share/fish/vendor_completions.d/hyperfart-plot.fish`, mode 0644
 
 The [man page](doc/hyperfart.1) is installed with the prefix; view it with
 `man hyperfart` after installation or `man -l doc/hyperfart.1` from the source
-tree. The install commands write only under the staged or target root, and
-staging under `DESTDIR` does not require root.
+tree. The [hyperfart-plot man page](doc/hyperfart-plot.1) is installed beside
+it; view it with `man hyperfart-plot` after installation or
+`man -l doc/hyperfart-plot.1` from the source tree. Bash, zsh, and fish
+completions for both binaries are installed in the prefix completion
+directories. The install commands write only under the staged or target root,
+and staging under `DESTDIR` does not require root.
 
 ## Usage
 
