@@ -114,9 +114,9 @@ candidate `395e9f09...` and scoreboard `264ac8d...` in its provenance; its
 conditions, cases, and instrument limits are in [Accuracy
 suite](docs/measurement.md#accuracy-suite), and no accuracy superiority claim
 beyond that record is made. The current differential report
-`bench/differential-linux-x86_64.json` (931,424 bytes, sha256
-`a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`) records
-318 probes: 231 match, 83 diverge, 4 unavailable, and 0 nondeterministic.
+`bench/differential-linux-x86_64.json` (942,299 bytes, sha256
+`0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`) records
+319 probes: 233 match, 83 diverge, 3 unavailable, and 0 nondeterministic.
 
 The current-tree baseline artifact
 `bench/baseline-phase-2-current-tree-linux-x86_64.json` (173,644 bytes, sha256

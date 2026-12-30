@@ -15,14 +15,16 @@ hyperfart's side are named where they exist.
 
 ## Report summary and normalization
 
-The committed report records 318 probes on Linux x86_64 with
+The committed report records 319 probes on Linux x86_64 with
 `perf_event_paranoid = 2`, where all five hardware counters were available in
-direct mode: 231 match, 83 diverge, 4 unavailable, and 0 nondeterministic. Two
+direct mode and two permission-denied probes ran under a seccomp filter that
+returns EACCES for `perf_event_open`: 233 match, 83 diverge, 3 unavailable, and
+0 nondeterministic. Two
 full runs produced identical per-probe statuses and summary counts. The report
 pins reference commit `c5161524980522320c7d3425e714cc0965a869a5`, reports
 `hyperfine 2.0.0`, and records the reference binary size and sha256. The ten
 progress probes use a dedicated progress stream normalization rule, including
-per-frame width inference for the mid-run resize probe; the other 308 probes
+per-frame width inference for the mid-run resize probe; the other 309 probes
 retain the existing per-field normalization.
 
 `test/differential_hyperfine.py` normalizes timings, memory values, timestamps,
@@ -110,9 +112,8 @@ The 83 diverging probes fall into these groups:
 The counted groups above sum to 83: 37 identity, 23 JSON file-effect, 21
 retained-only, 1 standard-output JSON export, and 1 parameter-scan exception.
 
-The 4 unavailable probes are `platform_macos_reference_unprobed`,
-`metrics_cache_references_darwin_unavailable`,
-`metrics_permission_denied_unprobed`, and
+The 3 unavailable probes are `platform_macos_reference_unprobed`,
+`metrics_cache_references_darwin_unavailable`, and
 `platform_windows_reference_unprobed`. The ten progress probes
 `progress_full_stderr_tty_w80`, `progress_full_stderr_tty_w60`,
 `progress_nocolor_stderr_tty_w80`, `progress_auto_both_tty_w80`,
@@ -526,7 +527,13 @@ true`), `metrics_counter_instructions`,
   explicit metric, the first recorded run fails with `Metric '<name>' is
   unavailable for '<command line>'. Check platform support and
   hardware-counter permissions.`; `test_metrics.f90` covers this pure seam.
-  Permission-denied collection is not probed. macOS counter collection is
+  Permission-denied collection is probed on Linux with a seccomp filter that
+  returns EACCES for `perf_event_open`: `metrics_permission_denied` and
+  `metrics_permission_denied_all_csv` both match, recording the explicit-counter
+  diagnostic and omission of denied counters from `--metrics all` CSV output.
+  The filter denies at the syscall boundary; `perf_event_paranoid` remained 2
+  and no restricted account was used, so kernel-side capability, cgroup, and
+  paranoid checks are not exercised. macOS counter collection is
   compile/test-covered on macOS CI but not measured against a macOS reference.
 
 ## Exports
@@ -1203,7 +1210,12 @@ default shell is `sh`. Windows and macOS behavior was not measured against a
 built reference. The macOS counter path (`cpu_cycles` and `instructions` only,
 with cache and branch counters rejected pre-run) is source-derived and
 compile/test-covered on macOS CI; macOS reference behavior is not measured.
-Permission-denied counter collection is not probed; the measured Linux x86_64
+Permission-denied counter collection is probed on Linux with a seccomp filter
+that returns EACCES for `perf_event_open`: `metrics_permission_denied` and
+`metrics_permission_denied_all_csv` both match. The filter denies at the
+syscall boundary; `perf_event_paranoid` remained 2 and no restricted account
+was used, so kernel-side capability, cgroup, and paranoid checks are not
+exercised. The measured Linux x86_64
 host has `perf_event_paranoid = 2`, where all five counters were available in
 direct mode. Re-verified 2026-12-21: the host is
 `Linux 7.3.8-378.current x86_64`; `/tmp/hf-ref-impl` is a Linux source checkout
@@ -1211,8 +1223,8 @@ clean at pin `c5161524980522320c7d3425e714cc0965a869a5`; the `/tmp/hf-ref-impl`
 and `/tmp/hf-ref-audit` reference binaries are Linux x86-64 ELF and no macOS
 host or macOS reference binary is present; `/proc/sys/kernel/perf_event_paranoid`
 is `2`, a direct `--metrics all` run exited 0 with all five counter CSV
-columns, and no restricted account was used, so no permission-denied result is
-claimed; the architect decision recorded on 2026-12-29 keeps Windows support
+columns, and no restricted account was used; the architect decision recorded on
+2026-12-29 keeps Windows support
 out of scope, closes F5, and removes the platform exception from tracked
 deferrals; Windows `cmd.exe`, spinner, and console behavior are not implemented
 or measured. See `docs/FINDINGS.md` F3 through F5 and `docs/measurement.md`.

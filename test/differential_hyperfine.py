@@ -27,7 +27,9 @@ from __future__ import annotations
 
 import argparse
 import base64
+import ctypes
 import datetime
+import errno
 import fcntl
 import hashlib
 import json
@@ -184,12 +186,94 @@ def argv_cmd(log, *args):
     return shlex.join([sys.executable, "child.py", "argv", log, *args])
 
 
+SECCOMP_ARCHES = {
+    "x86_64": (0xC000003E, 298),
+    "aarch64": (0xC00000B7, 241),
+}
+SECCOMP_RET_ALLOW = 0x7FFF0000
+SECCOMP_RET_ERRNO = 0x00050000
+PR_SET_NO_NEW_PRIVS = 38
+PR_SET_SECCOMP = 22
+SECCOMP_MODE_FILTER = 2
+BPF_LD_W_ABS = 0x20
+BPF_JMP_JEQ_K = 0x15
+BPF_RET_K = 0x06
+SECCOMP_DATA_NR_OFFSET = 0
+SECCOMP_DATA_ARCH_OFFSET = 4
+
+
+class _SockFilter(ctypes.Structure):
+    _fields_ = [
+        ("code", ctypes.c_uint16),
+        ("jt", ctypes.c_uint8),
+        ("jf", ctypes.c_uint8),
+        ("k", ctypes.c_uint32),
+    ]
+
+
+class _SockFprog(ctypes.Structure):
+    _fields_ = [
+        ("len", ctypes.c_uint16),
+        ("filter", ctypes.POINTER(_SockFilter)),
+    ]
+
+
+def seccomp_perf_open_spec():
+    return SECCOMP_ARCHES.get(platform.machine().lower())
+
+
+def seccomp_preexec_fn():
+    spec = seccomp_perf_open_spec()
+    if spec is None:
+        raise RuntimeError("seccomp denial is not defined for architecture %s"
+                           % platform.machine())
+    audit_arch, syscall_nr = spec
+    instructions = [
+        (BPF_LD_W_ABS, 0, 0, SECCOMP_DATA_ARCH_OFFSET),
+        (BPF_JMP_JEQ_K, 1, 0, audit_arch),
+        (BPF_RET_K, 0, 0, SECCOMP_RET_ALLOW),
+        (BPF_LD_W_ABS, 0, 0, SECCOMP_DATA_NR_OFFSET),
+        (BPF_JMP_JEQ_K, 0, 1, syscall_nr),
+        (BPF_RET_K, 0, 0, SECCOMP_RET_ERRNO | errno.EACCES),
+        (BPF_RET_K, 0, 0, SECCOMP_RET_ALLOW),
+    ]
+    filters = (_SockFilter * len(instructions))(*[
+        _SockFilter(code, jt, jf, k) for code, jt, jf, k in instructions
+    ])
+    program = _SockFprog(len(filters), ctypes.cast(
+        filters, ctypes.POINTER(_SockFilter)))
+    keepalive = (filters, program)
+    program_ptr = ctypes.cast(ctypes.pointer(program), ctypes.c_void_p).value
+    libc = ctypes.CDLL(None, use_errno=True)
+    prctl = libc.prctl
+    prctl.argtypes = [ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong,
+                      ctypes.c_ulong, ctypes.c_ulong]
+    prctl.restype = ctypes.c_int
+
+    def install():
+        _keepalive = keepalive
+        ctypes.set_errno(0)
+        if prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0:
+            error = ctypes.get_errno()
+            raise OSError(error, "prctl(PR_SET_NO_NEW_PRIVS): "
+                          + os.strerror(error))
+        ctypes.set_errno(0)
+        if prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, program_ptr,
+                 0, 0) != 0:
+            error = ctypes.get_errno()
+            raise OSError(error, "prctl(PR_SET_SECCOMP): "
+                          + os.strerror(error))
+
+    return install
+
+
 class Probe:
     def __init__(self, ident, area, description, args, *, focus=None, files=None,
                  stdin=None, env=None, pty_width=None, stderr_pty_width=None,
                  stderr_resize_width=None, stderr_resize_trigger=None,
                  progress=False, timeout=20.0, normalize_numbers=True,
-                 platforms=None, unavailable=None, notes=""):
+                 platforms=None, unavailable=None, notes="",
+                 deny_perf_open=False):
         self.id = ident
         self.area = area
         self.description = description
@@ -208,6 +292,7 @@ class Probe:
         self.platforms = platforms
         self.unavailable = unavailable
         self.notes = notes
+        self.deny_perf_open = deny_perf_open
 
 
 def define_probes():
@@ -824,10 +909,16 @@ def define_probes():
               "cache_references unsupported on macOS reference",
               ["--metrics", "cache_references", "--export-csv", "out.csv", "-r", "1", "true"],
               focus=("exit", "stderr"), platforms=["darwin"]))
-    add(Probe("metrics_permission_denied_unprobed", a,
-              "hardware counters under restricted perf_event permissions",
+    add(Probe("metrics_permission_denied", a,
+              "explicit counter selection under seccomp EACCES on perf_event_open",
               ["--metrics", "cpu_cycles", "-r", "1", "true"],
-              unavailable="Requires changing perf_event_paranoid or running under a restricted user; outside the charter."))
+              focus=("exit", "stdout", "stderr", "effects"),
+              platforms=["linux"], deny_perf_open=True))
+    add(Probe("metrics_permission_denied_all_csv", a,
+              "all preset omits counters denied by seccomp EACCES on perf_event_open",
+              ["--metrics", "all", "--export-csv", "out.csv", "-r", "1", "true"],
+              focus=("exit", "effects"),
+              platforms=["linux"], deny_perf_open=True))
 
     # ---------------- Exports ----------------
     a = "exports"
@@ -2066,6 +2157,7 @@ def collect_effects(tmp, initial, ctx):
 def run_plain(binary, probe, tmp, ctx_env):
     args = [binary] + probe.args
     stdin_bytes = probe.stdin.encode("utf-8") if probe.stdin is not None else None
+    preexec_fn = seccomp_preexec_fn() if probe.deny_perf_open else None
     started = time.monotonic()
     try:
         result = subprocess.run(
@@ -2073,12 +2165,19 @@ def run_plain(binary, probe, tmp, ctx_env):
             input=stdin_bytes,
             stdin=None if stdin_bytes is not None else subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            timeout=probe.timeout, start_new_session=True)
+            timeout=probe.timeout, start_new_session=True,
+            preexec_fn=preexec_fn)
         return result.returncode, result.stdout, result.stderr, False, time.monotonic() - started
     except subprocess.TimeoutExpired as exc:
         out = exc.stdout or b""
         err = exc.stderr or b""
         return None, out, err, True, time.monotonic() - started
+    except subprocess.SubprocessError as exc:
+        if preexec_fn is not None:
+            raise SystemExit(
+                "differential_hyperfine: seccomp denial instrument failed "
+                "for probe %s: %s" % (probe.id, exc))
+        raise
 
 
 def run_pty_stdout(binary, probe, tmp, ctx_env):
@@ -2531,6 +2630,30 @@ def main():
                 area_counts = by_area.setdefault(probe.area, {})
                 area_counts["unavailable"] = area_counts.get("unavailable", 0) + 1
                 continue
+            if probe.deny_perf_open:
+                spec = seccomp_perf_open_spec()
+                if spec is None:
+                    record.update({
+                        "status": "unavailable",
+                        "unavailable_reason": (
+                            "seccomp perf_event_open denial is defined only for "
+                            "x86_64 (audit arch 0xc000003e, syscall 298) and "
+                            "aarch64 (audit arch 0xc00000b7, syscall 241); "
+                            "current machine is " + platform.machine()),
+                        "observations": None,
+                        "repeat_consistent": None,
+                    })
+                    results.append(record)
+                    by_status["unavailable"] = by_status.get("unavailable", 0) + 1
+                    area_counts = by_area.setdefault(probe.area, {})
+                    area_counts["unavailable"] = area_counts.get("unavailable", 0) + 1
+                    continue
+                audit_arch, syscall_nr = spec
+                seccomp_note = (
+                    "seccomp BPF audit arch 0x%08x, perf_event_open syscall %d, "
+                    "returns SECCOMP_RET_ERRNO|EACCES; PR_SET_NO_NEW_PRIVS set "
+                    "before exec." % (audit_arch, syscall_nr))
+                record["notes"] = (record["notes"] + " " + seccomp_note).strip()
 
             ctx_base = {"reference": reference_path, "candidate": candidate_path}
             runs = {"reference": [], "candidate": []}
@@ -2563,7 +2686,7 @@ def main():
                 repeat_consistent[binary_key] = not differing
             if not all(repeat_consistent.values()):
                 status = "nondeterministic"
-                notes = probe.notes
+                notes = record["notes"]
                 differing_fields = sorted(repeat_differences)
                 if notes:
                     notes += " "
@@ -2578,7 +2701,7 @@ def main():
                         matched = False
                         break
                 status = "match" if matched else "diverge"
-                notes = probe.notes
+                notes = record["notes"]
             record.update({
                 "status": status,
                 "notes": notes,
