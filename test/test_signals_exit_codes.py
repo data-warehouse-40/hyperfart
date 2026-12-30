@@ -26,11 +26,19 @@ def resolve_binary(argument: str) -> Path:
     return (ROOT / candidate).resolve()
 
 
+def kill_process_group(process: subprocess.Popen) -> None:
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
 def run_signal_case(argv: list[str], sig: signal.Signals) -> int:
     process = subprocess.Popen(
         argv,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        start_new_session=True,
     )
     try:
         time.sleep(RUNNING_DELAY)
@@ -45,6 +53,7 @@ def run_signal_case(argv: list[str], sig: signal.Signals) -> int:
         try:
             stdout, stderr = process.communicate(timeout=TIMEOUT)
         except subprocess.TimeoutExpired as error:
+            kill_process_group(process)
             process.kill()
             stdout, stderr = process.communicate(timeout=TIMEOUT)
             raise AssertionError(
@@ -56,6 +65,7 @@ def run_signal_case(argv: list[str], sig: signal.Signals) -> int:
         if process.poll() is None:
             process.kill()
             process.wait(timeout=TIMEOUT)
+        kill_process_group(process)
     expected = -int(sig)
     if process.returncode != expected:
         raise AssertionError(
@@ -63,6 +73,7 @@ def run_signal_case(argv: list[str], sig: signal.Signals) -> int:
             "returncode=%r stdout=%r stderr=%r"
             % (expected, sig.name, argv, process.returncode, stdout, stderr)
         )
+    kill_process_group(process)
     if stdout != b"":
         raise AssertionError(
             "expected empty stdout after %s: argv=%r stdout=%r"

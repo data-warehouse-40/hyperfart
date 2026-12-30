@@ -14236,8 +14236,10 @@ target), `docs/FINDINGS.md`, `docs/measurement.md`, and
 unchanged. No production source or binary changed, and the other local merged
 increment branches were left untouched.
 
-Coverage audit: `hyperfart` exit 0, exit 1 (parse, runtime, guard, export,
-lifecycle, and later-command failures), and exit 2 cases are already covered by
+Coverage audit: `hyperfart` exit 0, exit 2 (unknown option, missing option
+value, `--runs 0`, no command, and option-specific parse, syntax,
+repeated-option, and conflict errors), and exit 1 (runtime, guard, export,
+lifecycle, and later-command failures) cases are already covered by
 `test/cli_tests.sh`, `test/test_streams.py`, `test/test_iteration.py`,
 `test/test_export_roundtrip.py`, `test/leak_audit.sh`, and the differential
 probes. Child-signal mapping is covered by `test/test_posix.f90`
@@ -14262,7 +14264,11 @@ them.
 New bounded tests: `test/test_signals_exit_codes.py` takes the two binary paths,
 uses only the Python standard library, a 10.0 s per-invocation timeout, a 0.3 s
 pre-signal wait, a `tempfile.TemporaryDirectory`, and `finally` cleanup with
-`kill` on timeout. It covers 8 cases in 2 groups. Own-process signal cases send
+`kill` on timeout. Signal cases start the process with `start_new_session=True`,
+send the signal to the tool PID, verify the return code, and kill the remaining
+process group with `os.killpg(process.pid, signal.SIGKILL)` with
+`ProcessLookupError` handling after verification and in `finally`. It covers 8
+cases in 2 groups. Own-process signal cases send
 SIGTERM and SIGINT after asserting the process is still running to
 `hyperfart --runs 1 --warmup 0 --style none 'sleep 2'` and to
 `hyperfart-plot <fifo>` blocked opening an `os.mkfifo` path; measured return
@@ -14275,9 +14281,11 @@ fixture>`; measured return codes are `-13` with empty stderr. The markers are
 signal`, `ok: closed stdout pipe terminates hyperfart and hyperfart-plot with
 SIGPIPE`, and `passed: signal and exit-code checks (8 cases: 4 own-process
 signals, 4 closed-pipe SIGPIPE)`. `python3 test/test_signals_exit_codes.py
-./bin/hyperfart ./bin/hyperfart-plot` exited 0 in 1.22 s and left no temporary
-directory or child process. `Makefile` adds the one line `python3
-test/test_signals_exit_codes.py ./$(BIN_DIR)/hyperfart
+./bin/hyperfart ./bin/hyperfart-plot` exited 0 in 1.22 s; immediately after
+exit, `pgrep -af '^sleep 2$'` printed no match,
+`ps -eo pid,ppid,pgid,stat,comm,args` filtered for `sleep 2` printed no row,
+and `/tmp/hyperfart-signals-*` had no leftover directory. `Makefile` adds the
+one line `python3 test/test_signals_exit_codes.py ./$(BIN_DIR)/hyperfart
 ./$(BIN_DIR)/hyperfart-plot` to `test:`; no build-rule or compile-flag change.
 
 F27 evidence: `docs/usage.md` lines 1094 and 1295 and `doc/hyperfart-plot.1`
@@ -14302,7 +14310,7 @@ Gates: `make clean && make build` exited 0 in 6.02 s with zero lines matching
 sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
 `bin/hyperfart-plot` 307,032 bytes sha256
 `61329ffc82219d14b74a40f0463a10dbe7f8c9dc553dd5145a603f4e2d599562`.
-`make clean && make build && make test` exited 0 in 82.32 s with zero lines
+`make clean && make build && make test` exited 0 in 82.03 s with zero lines
 matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and all markers intact,
 including `passed: leak audit (11 hyperfart cases, 18 hyperfart-plot cases)`,
 `passed: install target checks`, `passed: runtime dependency gate (2 binaries,
@@ -14342,11 +14350,14 @@ merged PR #107 through PR #116, including merged PR #116 at merge commit
 `Decisions: None`, and `Open findings: None`; it was not edited.
 
 Final acceptance on the final tree: `make clean && make build && make test`
-exited 0 in 82.07 s with zero lines matching
+exited 0 in 82.03 s with zero lines matching
 `Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact, including the two new
 signal markers, `passed: leak audit (11 hyperfart cases, 18 hyperfart-plot
 cases)`, `passed: install target checks`, the runtime dependency and Python
 import markers, the documentation summaries, and `ok: automatic-unit report
-probes use stable sleep workloads`. Expected CI time change is about +1–3 s
+probes use stable sleep workloads`. Immediately after the final test run,
+`pgrep -af '^sleep 2$'` printed no match, `ps -eo pid,ppid,pgid,stat,comm,args`
+filtered for `sleep 2` printed no row, and `/tmp/hyperfart-signals-*` had no
+leftover directory. Expected CI time change is about +1–3 s
 from the new bounded test script, well below the 1,800 s timeout and 1,440 s
 (80%) threshold; current CI is about 2m14s–2m25s.
