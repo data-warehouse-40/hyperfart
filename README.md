@@ -23,8 +23,11 @@ recorded host, binaries, build flags, commands, and conditions. Under the
 recorded conditions on the recorded host, `bin/hyperfart` is smaller than the
 reference binary and records lower parent user-space instruction counts on all
 eleven scoreboard workloads and lower wall time on ten of the eleven; the
-`export_csv` wall mean is above reference in the current artifact (+10.76%,
-dominated by one candidate sample, tracked as F23). The record covers those
+canonical `export_csv` wall mean is above reference at +10.76%, dominated by one
+candidate sample. Repeat 4 records the `export_csv` wall mean below reference
+without a single-sample outlier, and the architect decision dated 2026-12-30
+accepts the canonical difference as not reproduced run-to-run variance under the
+recorded conditions and closes F23. The record covers those
 binaries, workloads, host, and conditions only and does not support a general
 superiority claim across hosts, workloads, or platforms; the recorded results
 and limits are in [Measured record](#measured-record) and
@@ -88,20 +91,34 @@ reference at +10.76% (candidate 0.000782518 ± 0.000242843 s, reference
 0.000706473 ± 0.000095822 s), dominated by one candidate sample of 0.001414945 s
 (median candidate 0.000689123 s versus reference 0.000673538 s, +2.31%;
 excluding the maximum candidate sample the mean is 0.000712248 s, +0.82%).
-That sign flip and outlier are tracked as open finding F23. Across the three
+That sign flip and outlier were tracked as open finding F23 until repeat 4
+(`bench/scoreboard-repeat-4-linux-x86_64.json`, 2,685,395 bytes, sha256
+`823ac135db71384b754af32d8f1991d86ad66f27485c534535460f96152f9771`)
+recorded the 11-workload set once under the recorded conditions: candidate
+`export_csv` wall mean 0.000630716 ± 0.000044145 s versus reference
+0.000672223 ± 0.000040734 s (-6.17%), with no single-sample outlier (candidate
+maximum 0.000709417 s, 1.78 sample standard deviations above the mean;
+candidate mean excluding the maximum 0.000621972 s, below reference). The
+architect decision dated 2026-12-30 accepts the canonical `6a41187...`
+`export_csv` wall difference as not reproduced run-to-run variance under the
+recorded conditions and closes F23; F10 is the remaining open finding. The
+canonical artifact and its `export_csv` row remain unchanged. Across the three
 recorded full runs in the repeatability record
 (`docs/measurement.md#phase-1-increment-3-record-scoreboard-and-accuracy-repeatability`),
-which remain scoped to the unchanged repeat artifacts and their ten workloads,
-candidate parent instructions are below reference in all three runs on all ten
-workloads, while candidate wall is below reference in all three runs on nine
-workloads and in two of three runs on `export_asciidoc` (-5.296%, +0.401%,
--7.502%; repeat 2 is positive). Wall differences on the fixed-duration sleep
+which remain scoped to the unchanged repeat-2 and repeat-3 artifacts and their
+ten workloads, candidate parent instructions are below reference in all three
+runs on all ten workloads, while candidate wall is below reference in all three
+runs on nine workloads and in two of three runs on `export_asciidoc` (-5.296%,
++0.401%, -7.502%; repeat 2 is positive). Repeat 4 is a separate 11-workload
+artifact and is not one of those three ten-workload runs. Wall differences on
+the fixed-duration sleep
 (`direct_sleep005_r10`, `shell_sleep005_r10`) and parameter-scan
 (`parameter_scan_r2`) workloads, and the `export_asciidoc` sign change, are
 small relative to the fixed workload duration or within the recorded run-to-run
 wall variation; wall time includes Python spawn and wait overhead. These are
-single-host, three-full-run and ten-sample records and are not general speed
-claims.
+single-host, three-full-run and ten-sample records for the unchanged
+ten-workload repeat artifacts, plus the single repeat-4 11-workload measurement,
+and are not general speed claims.
 
 The new workload `full_report_two_commands_r10` asks whether, on a non-debug
 multi-command full-style console report with two benchmark blocks and the
@@ -123,8 +140,11 @@ Linux x86_64, and ten-sample, and wall includes Python spawn and wait overhead.
 The five export workloads record parent instruction reductions from -11.64%
 (`export_json`) to -28.49% (`export_markdown`) and wall reductions from -3.28%
 (`export_markdown`) to -8.62% (`export_orgmode`) on four of the five; `export_csv`
-wall is +10.76% and is tracked as F23. `debug_report` records -2.88% parent
-instructions and -12.70% wall. These rows are from artifact `6a41187...`. The
+wall is +10.76% in canonical artifact `6a41187...` and is closed as F23 by the
+2026-12-30 architect decision after repeat 4 recorded candidate `export_csv`
+wall at or below reference without a single-sample outlier. `debug_report`
+records -2.88% parent instructions and -12.70% wall. These rows are from
+artifact `6a41187...`. The
 F12 and F13 closure evidence is in
 [Findings](docs/FINDINGS.md), the [F12 closure
 record](docs/measurement.md#decimal-formatting-redesign-and-scoreboard-refresh),
