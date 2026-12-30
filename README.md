@@ -48,9 +48,9 @@ built with `make clean && make build` and flags `-std=f2023 -Wall -Wextra -I src
 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5` built with
 `cargo +1.99.1 build --release --locked`. `bin/hyperfart` is 992,120 bytes
 smaller (28.65% of the reference binary size, -71.35%). The whole shipped
-binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (307,032 bytes, sha256
-`61329ffc82219d14b74a40f0463a10dbe7f8c9dc553dd5145a603f4e2d599562`), is
-705,448 bytes, 50.73% of the reference binary size; this second comparison sums
+binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (307,064 bytes, sha256
+`01e0715304d4e7b78299b1818d8a0b1d5dbf30c3662b6e451afbaaad89569a25`), is
+705,480 bytes, 50.73% of the reference binary size; this second comparison sums
 two candidate binaries against the reference binary alone.
 
 The canonical scoreboard artifact `bench/scoreboard-linux-x86_64.json`
@@ -163,8 +163,8 @@ historical and are not mixed into the historical 11-workload or current
 (`direct_sleep005_r10`, `shell_sleep005_r10`) and parameter-scan
 (`parameter_scan_r2`) workloads are small relative to the fixed workload
 duration or within the recorded run-to-run wall variation; wall time includes
-Python spawn and wait overhead. F10, F24, F25, F26, and F27 are the open
-findings. F3 is deferred with its restore condition. The current
+Python spawn and wait overhead. F10, F24, F25, and F26 are the open
+findings; F27 is closed with the recorded write and close failure fix. F3 is deferred with its restore condition. The current
 canonical scoreboard artifact is single-host, single-run, and 12-workload; the
 historical repeatability evidence is single-host, four-run 11-workload
 scoreboard and three-run accuracy; none is a general speed claim.
