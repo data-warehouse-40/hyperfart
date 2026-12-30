@@ -2,7 +2,7 @@
   "harness": {
     "name": "differential_hyperfine.py",
     "version": "1",
-    "generated_at": "2026-12-29T11:36:02Z",
+    "generated_at": "2026-12-30T09:41:27Z",
     "repeats": 2,
     "timeout_seconds": 20.0,
     "filter": null,
@@ -41,17 +41,17 @@
     "machine": "x86_64",
     "platform": "Linux-7.3.8-378.current-x86_64-with-glibc2.44",
     "python": "3.14.11",
-    "utc_date": "2026-12-29T11:34:55Z",
+    "utc_date": "2026-12-30T09:40:20Z",
     "perf_event_paranoid": "2",
     "host_rustc": "rustc 1.93.0 (254b59607 2026-01-19)",
     "host_cargo": "cargo 1.93.0 (083ac5135 2025-12-15)"
   },
   "summary": {
-    "total_probes": 318,
+    "total_probes": 319,
     "by_status": {
       "diverge": 83,
-      "match": 231,
-      "unavailable": 4
+      "match": 233,
+      "unavailable": 3
     },
     "by_area": {
       "cli": {
@@ -77,9 +77,9 @@
         "diverge": 7
       },
       "metrics": {
-        "match": 30,
+        "match": 32,
         "diverge": 4,
-        "unavailable": 2
+        "unavailable": 1
       },
       "exports": {
         "diverge": 12,
@@ -679,7 +679,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (10 runs)\nmean ± σ min … max\nWall Time <num> µs ± <num> µs <num> µs … <num> µs\nCPU time <num> µs ± <num> µs <num> µs … <num> µs\nUser time <num> µs ± <num> µs <num> µs … <num> µs\nSystem time <num> s ± <num> s <num> s … <num> s\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>\n95% CI [µs]: <num> .. <num>\n\n",
+          "stdout": "Benchmark 1: true (10 runs)\nmean ± σ min … max\nWall Time <num> µs ± <num> µs <num> µs … <num> µs\nCPU time <num> µs ± <num> µs <num> µs … <num> µs\nUser time <num> µs ± <num> µs <num> µs … <num> µs\nSystem time <num> µs ± <num> µs <num> µs … <num> µs\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>\n95% CI [µs]: <num> .. <num>\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -693,8 +693,8 @@
       },
       "unfocused_repeat_differences": {
         "candidate.stdout": [
-          "Benchmark 1: true (10 runs)\nmean ± σ min … max\nWall Time <num> µs ± <num> µs <num> µs … <num> µs\nCPU time <num> µs ± <num> µs <num> µs … <num> µs\nUser time <num> µs ± <num> µs <num> µs … <num> µs\nSystem time <num> s ± <num> s <num> s … <num> s\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>\n95% CI [µs]: <num> .. <num>\n\n",
-          "Benchmark 1: true (10 runs)\nmean ± σ min … max\nWall Time <num> µs ± <num> µs <num> µs … <num> µs\nCPU time <num> µs ± <num> µs <num> µs … <num> µs\nUser time <num> µs ± <num> µs <num> µs … <num> µs\nSystem time <num> µs ± <num> µs <num> µs … <num> µs\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>\n95% CI [µs]: <num> .. <num>\n\n"
+          "Benchmark 1: true (10 runs)\nmean ± σ min … max\nWall Time <num> µs ± <num> µs <num> µs … <num> µs\nCPU time <num> µs ± <num> µs <num> µs … <num> µs\nUser time <num> µs ± <num> µs <num> µs … <num> µs\nSystem time <num> µs ± <num> µs <num> µs … <num> µs\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>\n95% CI [µs]: <num> .. <num>\n\n",
+          "Benchmark 1: true (10 runs)\nmean ± σ min … max\nWall Time <num> µs ± <num> µs <num> µs … <num> µs\nCPU time <num> µs ± <num> µs <num> µs … <num> µs\nUser time <num> µs ± <num> µs <num> µs … <num> µs\nSystem time <num> s ± <num> s <num> s … <num> s\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>\n95% CI [µs]: <num> .. <num>\n\n"
         ]
       }
     },
@@ -6053,6 +6053,12 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "candidate.stdout": [
+          "Benchmark 1: PROBE_A=a <PYTHON> child.py log events.jsonl 'a' ok (2 runs)\nmean ± σ min … max\nWall Time <num> ms ± <num> ms <num> ms … <num> ms\nMemory <num> MiB ± <num> MiB <num> MiB … <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [ms]: <num> .. <num>\n\nBenchmark 2: PROBE_A=b <PYTHON> child.py log events.jsonl 'b' ok (2 runs)\nmean ± σ min … max\nWall Time <num> ms ± <num> ms <num> ms … <num> ms <num>%\nMemory <num> MiB ± <num> MiB <num> MiB … <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [ms]: <num> .. <num>\nEffect size vs first (Cohen's d): <num>\n\n",
+          "Benchmark 1: PROBE_A=a <PYTHON> child.py log events.jsonl 'a' ok (2 runs)\nmean ± σ min … max\nWall Time <num> ms ± <num> ms <num> ms … <num> ms\nMemory <num> MiB ± <num> MiB <num> MiB … <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [ms]: <num> .. <num>\n\nBenchmark 2: PROBE_A=b <PYTHON> child.py log events.jsonl 'b' ok (2 runs)\nmean ± σ min … max\nWall Time <num> ms ± <num> ms <num> ms … <num> ms <num>% (<num>x slower)\nMemory <num> MiB ± <num> MiB <num> MiB … <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [ms]: <num> .. <num>\nEffect size vs first (Cohen's d): <num>\n\n"
+        ]
       }
     },
     {
@@ -6416,7 +6422,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\n",
+          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> s\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [s]: N/A\n\n",
           "stderr": "\nWarning: Command took less than 5 ms to complete. Note that the wall-clock measurements might be inaccurate because hyperfine can not calibrate the shell startup time much more precise than this limit. You can try to use the `-N`/`--shell=none` option to disable the shell completely.\n",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -6431,13 +6437,9 @@
         "candidate": true
       },
       "unfocused_repeat_differences": {
-        "reference.stdout": [
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> s\nMemory <num> MiB\n\n",
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\n"
-        ],
         "candidate.stdout": [
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\n",
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> s\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [s]: N/A\n\n"
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> s\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [s]: N/A\n\n",
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\n"
         ]
       }
     },
@@ -7960,45 +7962,39 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (1 run)\nValue\nUser time <num> s\n\n",
+          "stdout": "Benchmark 1: true (1 run)\nValue\nUser time <num> µs\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {
             "out.csv": "command,time_user_unit,time_user_mean,time_user_stddev,time_user_median,time_user_min,time_user_max\ntrue,s,<num>,,<num>,<num>,<num>\n"
           },
-          "effect_numeric_formats": {}
+          "effect_numeric_formats": {
+            "out.csv": [
+              "dec"
+            ]
+          }
         },
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (1 run)\nValue\nUser time <num> s\nOutliers: User time <n>\n95% CI [s]: N/A\n\n",
+          "stdout": "Benchmark 1: true (1 run)\nValue\nUser time <num> µs\nOutliers: User time <n>\n95% CI [µs]: N/A\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {
             "out.csv": "command,time_user_unit,time_user_mean,time_user_stddev,time_user_median,time_user_min,time_user_max\ntrue,s,<num>,,<num>,<num>,<num>\n"
           },
-          "effect_numeric_formats": {}
+          "effect_numeric_formats": {
+            "out.csv": [
+              "dec"
+            ]
+          }
         }
       },
       "repeat_consistent": {
         "reference": true,
         "candidate": true
-      },
-      "unfocused_repeat_differences": {
-        "candidate.stdout": [
-          "Benchmark 1: true (1 run)\nValue\nUser time <num> s\nOutliers: User time <n>\n95% CI [s]: N/A\n\n",
-          "Benchmark 1: true (1 run)\nValue\nUser time <num> µs\nOutliers: User time <n>\n95% CI [µs]: N/A\n\n"
-        ],
-        "candidate.effect_numeric_formats": [
-          {},
-          {
-            "out.csv": [
-              "dec"
-            ]
-          }
-        ]
       }
     },
     {
@@ -8049,20 +8045,6 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
-      },
-      "unfocused_repeat_differences": {
-        "candidate.stdout": [
-          "Benchmark 1: true (1 run)\nValue\nSystem time <num> s\nOutliers: System time <n>\n95% CI [s]: N/A\n\n",
-          "Benchmark 1: true (1 run)\nValue\nSystem time <num> µs\nOutliers: System time <n>\n95% CI [µs]: N/A\n\n"
-        ],
-        "candidate.effect_numeric_formats": [
-          {},
-          {
-            "out.csv": [
-              "dec"
-            ]
-          }
-        ]
       }
     },
     {
@@ -8496,7 +8478,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\n\n",
+          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -8529,12 +8511,6 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
-      },
-      "unfocused_repeat_differences": {
-        "reference.stdout": [
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\n\n",
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\n\n"
-        ]
       }
     },
     {
@@ -8595,12 +8571,6 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
-      },
-      "unfocused_repeat_differences": {
-        "candidate.stdout": [
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nMemory <num> MiB\nCPU cycles <num> k\nInstructions <num> k\nCache references <num> k\nCache misses <num> k\nBranch misses <num> k\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>, Memory <n>, CPU cycles <n>, Instructions <n>, Cache references <n>, Cache misses <n>, Branch misses <n>\n95% CI [µs]: N/A\n\n",
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\nMemory <num> MiB\nCPU cycles <num> k\nInstructions <num> k\nCache references <num> k\nCache misses <num> k\nBranch misses <num> k\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>, Memory <n>, CPU cycles <n>, Instructions <n>, Cache references <n>, Cache misses <n>, Branch misses <n>\n95% CI [µs]: N/A\n\n"
-        ]
       }
     },
     {
@@ -8627,7 +8597,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> s\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nMemory <num> MiB\n\n",
+          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\nMemory <num> MiB\n\n",
           "stderr": "\nWarning: Command took less than 5 ms to complete. Note that the wall-clock measurements might be inaccurate because hyperfine can not calibrate the shell startup time much more precise than this limit. You can try to use the `-N`/`--shell=none` option to disable the shell completely.\n",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -8644,7 +8614,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nMemory <num> MiB\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>, Memory <n>\n95% CI [µs]: N/A\n\n",
+          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>, Memory <n>\n95% CI [µs]: N/A\n\n",
           "stderr": "\nWarning: Command took less than 5 ms to complete. Note that the wall-clock measurements might be inaccurate because hyperfine can not calibrate the shell startup time much more precise than this limit. You can try to use the `-N`/`--shell=none` option to disable the shell completely.\n",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -8664,9 +8634,13 @@
         "candidate": true
       },
       "unfocused_repeat_differences": {
+        "reference.stdout": [
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\nMemory <num> MiB\n\n",
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nMemory <num> MiB\n\n"
+        ],
         "candidate.stdout": [
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nMemory <num> MiB\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>, Memory <n>\n95% CI [µs]: N/A\n\n",
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> s\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nMemory <num> MiB\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>, Memory <n>\n95% CI [s]: N/A\n\n"
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>, Memory <n>\n95% CI [µs]: N/A\n\n",
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> s\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>, Memory <n>\n95% CI [s]: N/A\n\n"
         ]
       }
     },
@@ -9834,9 +9808,9 @@
       "repeat_consistent": null
     },
     {
-      "id": "metrics_permission_denied_unprobed",
+      "id": "metrics_permission_denied",
       "area": "metrics",
-      "description": "hardware counters under restricted perf_event permissions",
+      "description": "explicit counter selection under seccomp EACCES on perf_event_open",
       "args": [
         "--metrics",
         "cpu_cycles",
@@ -9850,11 +9824,100 @@
         "stderr",
         "effects"
       ],
-      "notes": "",
-      "status": "unavailable",
-      "unavailable_reason": "Requires changing perf_event_paranoid or running under a restricted user; outside the charter.",
-      "observations": null,
-      "repeat_consistent": null
+      "notes": "seccomp BPF audit arch 0xc000003e, perf_event_open syscall 298, returns SECCOMP_RET_ERRNO|EACCES; PR_SET_NO_NEW_PRIVS set before exec.",
+      "status": "match",
+      "observations": {
+        "reference": {
+          "exit": 1,
+          "timed_out": false,
+          "stdout": "",
+          "stderr": "Error: Metric 'cpu_cycles' is unavailable for 'true'. Check platform support and hardware-counter permissions.\n",
+          "stdout_markers": [],
+          "stderr_markers": [],
+          "effects": {},
+          "effect_numeric_formats": {}
+        },
+        "candidate": {
+          "exit": 1,
+          "timed_out": false,
+          "stdout": "",
+          "stderr": "Error: Metric 'cpu_cycles' is unavailable for 'true'. Check platform support and hardware-counter permissions.\n",
+          "stdout_markers": [],
+          "stderr_markers": [],
+          "effects": {},
+          "effect_numeric_formats": {}
+        }
+      },
+      "repeat_consistent": {
+        "reference": true,
+        "candidate": true
+      }
+    },
+    {
+      "id": "metrics_permission_denied_all_csv",
+      "area": "metrics",
+      "description": "all preset omits counters denied by seccomp EACCES on perf_event_open",
+      "args": [
+        "--metrics",
+        "all",
+        "--export-csv",
+        "out.csv",
+        "-r",
+        "1",
+        "true"
+      ],
+      "focus": [
+        "exit",
+        "effects"
+      ],
+      "notes": "seccomp BPF audit arch 0xc000003e, perf_event_open syscall 298, returns SECCOMP_RET_ERRNO|EACCES; PR_SET_NO_NEW_PRIVS set before exec.",
+      "status": "match",
+      "observations": {
+        "reference": {
+          "exit": 0,
+          "timed_out": false,
+          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\nMemory <num> MiB\n\n",
+          "stderr": "",
+          "stdout_markers": [],
+          "stderr_markers": [],
+          "effects": {
+            "out.csv": "command,time_wall_clock_unit,time_wall_clock_mean,time_wall_clock_stddev,time_wall_clock_median,time_wall_clock_min,time_wall_clock_max,time_cpu_unit,time_cpu_mean,time_cpu_stddev,time_cpu_median,time_cpu_min,time_cpu_max,time_user_unit,time_user_mean,time_user_stddev,time_user_median,time_user_min,time_user_max,time_system_unit,time_system_mean,time_system_stddev,time_system_median,time_system_min,time_system_max,memory_peak_resident_unit,memory_peak_resident_mean,memory_peak_resident_stddev,memory_peak_resident_median,memory_peak_resident_min,memory_peak_resident_max\ntrue,s,<num>,,<num>,<num>,<num>,s,<num>,,<num>,<num>,<num>,s,<num>,,<num>,<num>,<num>,s,<num>,,<num>,<num>,<num>,B,<num>,,<num>,<num>,<num>\n"
+          },
+          "effect_numeric_formats": {
+            "out.csv": [
+              "dec",
+              "int"
+            ]
+          }
+        },
+        "candidate": {
+          "exit": 0,
+          "timed_out": false,
+          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nMemory <num> MiB\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>, Memory <n>\n95% CI [µs]: N/A\n\n",
+          "stderr": "",
+          "stdout_markers": [],
+          "stderr_markers": [],
+          "effects": {
+            "out.csv": "command,time_wall_clock_unit,time_wall_clock_mean,time_wall_clock_stddev,time_wall_clock_median,time_wall_clock_min,time_wall_clock_max,time_cpu_unit,time_cpu_mean,time_cpu_stddev,time_cpu_median,time_cpu_min,time_cpu_max,time_user_unit,time_user_mean,time_user_stddev,time_user_median,time_user_min,time_user_max,time_system_unit,time_system_mean,time_system_stddev,time_system_median,time_system_min,time_system_max,memory_peak_resident_unit,memory_peak_resident_mean,memory_peak_resident_stddev,memory_peak_resident_median,memory_peak_resident_min,memory_peak_resident_max\ntrue,s,<num>,,<num>,<num>,<num>,s,<num>,,<num>,<num>,<num>,s,<num>,,<num>,<num>,<num>,s,<num>,,<num>,<num>,<num>,B,<num>,,<num>,<num>,<num>\n"
+          },
+          "effect_numeric_formats": {
+            "out.csv": [
+              "dec",
+              "int"
+            ]
+          }
+        }
+      },
+      "repeat_consistent": {
+        "reference": true,
+        "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "reference.stdout": [
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\nMemory <num> MiB\n\n",
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nMemory <num> MiB\n\n"
+        ]
+      }
     },
     {
       "id": "export_json_basic",
@@ -10427,7 +10490,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true 1 x (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true 2 x (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true 1 y (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 4: true 2 y (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "stdout": "Benchmark 1: true 1 x (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true 2 x (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true 1 y (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 4: true 2 y (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -10445,6 +10508,12 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "candidate.stdout": [
+          "Benchmark 1: true 1 x (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true 2 x (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true 1 y (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 4: true 2 y (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "Benchmark 1: true 1 x (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true 2 x (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true 1 y (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 4: true 2 y (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
+        ]
       }
     },
     {
@@ -12237,7 +12306,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\n",
+          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> s\nMemory <num> MiB\n\n",
           "stderr": "\nWarning: Command took less than 5 ms to complete. Note that the wall-clock measurements might be inaccurate because hyperfine can not calibrate the shell startup time much more precise than this limit. You can try to use the `-N`/`--shell=none` option to disable the shell completely.\n",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -12258,6 +12327,12 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "candidate.stdout": [
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> s\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [s]: N/A\n\n",
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\n"
+        ]
       }
     },
     {
@@ -12386,7 +12461,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (n = 2) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (n = 3) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "stdout": "Benchmark 1: true (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (n = 2) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (n = 3) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -12408,7 +12483,11 @@
       "unfocused_repeat_differences": {
         "reference.stdout": [
           "Benchmark 1: true (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (n = 2) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\nBenchmark 3: true (n = 3) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
-          "Benchmark 1: true (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (n = 2) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (n = 3) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n"
+          "Benchmark 1: true (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (n = 2) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (n = 3) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n"
+        ],
+        "candidate.stdout": [
+          "Benchmark 1: true (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (n = 2) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (n = 3) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "Benchmark 1: true (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (n = 2) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (n = 3) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
         ]
       }
     },
@@ -12439,7 +12518,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (d = <num>) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n",
+          "stdout": "Benchmark 1: true (d = <num>) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\nBenchmark 3: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -12474,6 +12553,12 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "reference.stdout": [
+          "Benchmark 1: true (d = <num>) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\nBenchmark 3: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
+          "Benchmark 1: true (d = <num>) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n"
+        ]
       }
     },
     {
@@ -12501,7 +12586,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (n = -2) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (n = -1) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (n = 0) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 4: true (n = 1) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n",
+          "stdout": "Benchmark 1: true (n = -2) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (n = -1) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\nBenchmark 3: true (n = 0) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\nBenchmark 4: true (n = 1) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -12538,9 +12623,13 @@
         "candidate": true
       },
       "unfocused_repeat_differences": {
+        "reference.stdout": [
+          "Benchmark 1: true (n = -2) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (n = -1) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\nBenchmark 3: true (n = 0) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\nBenchmark 4: true (n = 1) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
+          "Benchmark 1: true (n = -2) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (n = -1) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (n = 0) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 4: true (n = 1) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n"
+        ],
         "candidate.stdout": [
           "Benchmark 1: true (n = -2) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (n = -1) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (n = 0) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 4: true (n = 1) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
-          "Benchmark 1: true (n = -2) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (n = -1) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (n = 0) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 4: true (n = 1) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
+          "Benchmark 1: true (n = -2) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (n = -1) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (n = 0) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 4: true (n = 1) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
         ]
       }
     },
@@ -12604,6 +12693,12 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "candidate.stdout": [
+          "Benchmark 1: true (n = 2147483645) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (n = 2147483646) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "Benchmark 1: true (n = 2147483645) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (n = 2147483646) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
+        ]
       }
     },
     {
@@ -12871,7 +12966,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (x = ) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (x = a) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (x = ) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n",
+          "stdout": "Benchmark 1: true (x = ) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (x = a) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (x = ) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -12888,7 +12983,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (x = ) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (x = a) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (x = ) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "stdout": "Benchmark 1: true (x = ) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (x = a) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (x = ) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -12908,9 +13003,13 @@
         "candidate": true
       },
       "unfocused_repeat_differences": {
+        "reference.stdout": [
+          "Benchmark 1: true (x = ) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (x = a) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (x = ) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
+          "Benchmark 1: true (x = ) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (x = a) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (x = ) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n"
+        ],
         "candidate.stdout": [
-          "Benchmark 1: true (x = ) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (x = a) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (x = ) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
-          "Benchmark 1: true (x = ) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (x = a) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (x = ) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
+          "Benchmark 1: true (x = ) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (x = a) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (x = ) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "Benchmark 1: true (x = ) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (x = a) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (x = ) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
         ]
       }
     },
@@ -12938,7 +13037,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true ( = a) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true ( = b) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x slower)\nMemory <num> MiB <num>%\n\n",
+          "stdout": "Benchmark 1: true ( = a) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true ( = b) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -12955,7 +13054,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true ( = a) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true ( = b) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "stdout": "Benchmark 1: true ( = a) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true ( = b) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -12973,16 +13072,6 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
-      },
-      "unfocused_repeat_differences": {
-        "reference.stdout": [
-          "Benchmark 1: true ( = a) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true ( = b) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x slower)\nMemory <num> MiB <num>%\n\n",
-          "Benchmark 1: true ( = a) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true ( = b) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n"
-        ],
-        "candidate.stdout": [
-          "Benchmark 1: true ( = a) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true ( = b) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
-          "Benchmark 1: true ( = a) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true ( = b) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
-        ]
       }
     },
     {
@@ -13010,7 +13099,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true ( = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true ( = 2) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n",
+          "stdout": "Benchmark 1: true ( = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true ( = 2) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -13045,6 +13134,12 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "reference.stdout": [
+          "Benchmark 1: true ( = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true ( = 2) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
+          "Benchmark 1: true ( = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true ( = 2) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n"
+        ]
       }
     },
     {
@@ -13740,7 +13835,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: printf ok > matched.out (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\n",
+          "stdout": "Benchmark 1: printf ok > matched.out (1 run)\nValue\nWall Time <num> ns\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [ns]: N/A\n\n",
           "stderr": "\nWarning: Command took less than 5 ms to complete. Note that the wall-clock measurements might be inaccurate because hyperfine can not calibrate the shell startup time much more precise than this limit. You can try to use the `-N`/`--shell=none` option to disable the shell completely.\n",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -13755,9 +13850,9 @@
         "candidate": true
       },
       "unfocused_repeat_differences": {
-        "reference.stdout": [
-          "Benchmark 1: printf ok > matched.out (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\n",
-          "Benchmark 1: printf ok > matched.out (1 run)\nValue\nWall Time <num> s\nMemory <num> MiB\n\n"
+        "candidate.stdout": [
+          "Benchmark 1: printf ok > matched.out (1 run)\nValue\nWall Time <num> ns\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [ns]: N/A\n\n",
+          "Benchmark 1: printf ok > matched.out (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\n"
         ]
       }
     },
@@ -15726,7 +15821,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "\u001b[1mBenchmark 1\u001b[0m: \u001b[1;37msleep <num>\u001b[0m \u001b[2m(1 run)\u001b[0m\n\u001b[32mValue\u001b[0m\n\u001b[1mWall Time \u001b[32m<num> ms\u001b[0m\u001b[1m\u001b[0m\nMemory \u001b[32m<num> MiB\u001b[0m\nOutliers: Wall Time <n>, Memory <n>\n95% CI [ms]: N/A\n\n\u001b[1mBenchmark 2\u001b[0m: \u001b[1;37msleep <num>\u001b[0m \u001b[2m(1 run)\u001b[0m\n\u001b[32mValue\u001b[0m\n\u001b[1mWall Time \u001b[32m<num> ms\u001b[0m\u001b[1m \u001b[31m<num>%\u001b[0m\u001b[1m \u001b[31m\u001b[0m\u001b[1m\u001b[0m\nMemory \u001b[32m<num> MiB\u001b[0m \u001b[31m<num>%\u001b[0m \u001b[31m\u001b[0m\nOutliers: Wall Time <n>, Memory <n>\n95% CI [ms]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "stdout": "\u001b[1mBenchmark 1\u001b[0m: \u001b[1;37msleep <num>\u001b[0m \u001b[2m(1 run)\u001b[0m\n\u001b[32mValue\u001b[0m\n\u001b[1mWall Time \u001b[32m<num> ms\u001b[0m\u001b[1m\u001b[0m\nMemory \u001b[32m<num> MiB\u001b[0m\nOutliers: Wall Time <n>, Memory <n>\n95% CI [ms]: N/A\n\n\u001b[1mBenchmark 2\u001b[0m: \u001b[1;37msleep <num>\u001b[0m \u001b[2m(1 run)\u001b[0m\n\u001b[32mValue\u001b[0m\n\u001b[1mWall Time \u001b[32m<num> ms\u001b[0m\u001b[1m \u001b[31m<num>%\u001b[0m\u001b[1m \u001b[31m\u001b[0m\u001b[1m\u001b[0m\nMemory \u001b[32m<num> MiB\u001b[0m <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [ms]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
           "stderr": "\u001b[1mBenchmark 1\u001b[0m: \u001b[1;37msleep 0.25\u001b[0m\n S Initial run: <elapsed>         ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ ETA <eta~~~> \u001b[1A\r\u001b[2K\u001b[1B\r\u001b[2K\u001b[1A\u001b[1mBenchmark 1\u001b[0m: \u001b[1;37msleep 0.25\u001b[0m\n S Current estimate: \u001b[32m<est> ms\u001b[0m     ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ ETA <eta~~~> \u001b[1A\r\u001b[2K\u001b[1B\r\u001b[2K\u001b[1A\u001b[1mBenchmark 2\u001b[0m: \u001b[1;37msleep 0.3\u001b[0m\n S Initial run: <elapsed>         ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ ETA <eta~~~> \u001b[1A\r\u001b[2K\u001b[1B\r\u001b[2K\u001b[1A\u001b[1mBenchmark 2\u001b[0m: \u001b[1;37msleep 0.3\u001b[0m\n S Current estimate: \u001b[32m<est> ms\u001b[0m     ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ ETA <eta~~~> \u001b[1A\r\u001b[2K\u001b[1B\r\u001b[2K\u001b[1A",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -15737,6 +15832,12 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "candidate.stdout": [
+          "\u001b[1mBenchmark 1\u001b[0m: \u001b[1;37msleep <num>\u001b[0m \u001b[2m(1 run)\u001b[0m\n\u001b[32mValue\u001b[0m\n\u001b[1mWall Time \u001b[32m<num> ms\u001b[0m\u001b[1m\u001b[0m\nMemory \u001b[32m<num> MiB\u001b[0m\nOutliers: Wall Time <n>, Memory <n>\n95% CI [ms]: N/A\n\n\u001b[1mBenchmark 2\u001b[0m: \u001b[1;37msleep <num>\u001b[0m \u001b[2m(1 run)\u001b[0m\n\u001b[32mValue\u001b[0m\n\u001b[1mWall Time \u001b[32m<num> ms\u001b[0m\u001b[1m \u001b[31m<num>%\u001b[0m\u001b[1m \u001b[31m\u001b[0m\u001b[1m\u001b[0m\nMemory \u001b[32m<num> MiB\u001b[0m <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [ms]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "\u001b[1mBenchmark 1\u001b[0m: \u001b[1;37msleep <num>\u001b[0m \u001b[2m(1 run)\u001b[0m\n\u001b[32mValue\u001b[0m\n\u001b[1mWall Time \u001b[32m<num> ms\u001b[0m\u001b[1m\u001b[0m\nMemory \u001b[32m<num> MiB\u001b[0m\nOutliers: Wall Time <n>, Memory <n>\n95% CI [ms]: N/A\n\n\u001b[1mBenchmark 2\u001b[0m: \u001b[1;37msleep <num>\u001b[0m \u001b[2m(1 run)\u001b[0m\n\u001b[32mValue\u001b[0m\n\u001b[1mWall Time \u001b[32m<num> ms\u001b[0m\u001b[1m \u001b[31m<num>%\u001b[0m\u001b[1m \u001b[31m\u001b[0m\u001b[1m\u001b[0m\nMemory \u001b[32m<num> MiB\u001b[0m \u001b[31m<num>%\u001b[0m \u001b[31m\u001b[0m\nOutliers: Wall Time <n>, Memory <n>\n95% CI [ms]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
+        ]
       }
     },
     {

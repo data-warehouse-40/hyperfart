@@ -141,10 +141,10 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
   `provenance.all_checks_passed: true`, `failures: []`, `aborted: false`,
   `temporary_directory_removed: true`, `exit_status: 0`, and
   `host_baseline_status.satisfies_phase_2_host_baseline_refresh: true`.
-- Differential report: `bench/differential-linux-x86_64.json`, 931,424 bytes,
+- Differential report: `bench/differential-linux-x86_64.json`, 942,299 bytes,
   sha256
-  `a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`,
-  318 probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic).
+  `0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`,
+  319 probes (233 match, 83 diverge, 3 unavailable, 0 nondeterministic).
 - Current-tree baseline:
   `bench/baseline-phase-2-current-tree-linux-x86_64.json`, 173,644 bytes,
   sha256
@@ -304,10 +304,10 @@ with `all_checks_passed: true` and
 `host_baseline_status.satisfies_phase_2_host_baseline_refresh: true`; its
 cases, conditions, and instrument limits are in [Accuracy
 suite](#accuracy-suite). No accuracy superiority claim beyond that record is
-made. The differential report `bench/differential-linux-x86_64.json` (931,424
+made. The differential report `bench/differential-linux-x86_64.json` (942,299
 bytes, sha256
-`a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`) records 318
-probes (231 match, 83 diverge, 4 unavailable, 0 nondeterministic).
+`0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`) records 319
+probes (233 match, 83 diverge, 3 unavailable, 0 nondeterministic).
 
 ### Current-tree baseline refresh
 
@@ -360,6 +360,76 @@ The baseline was refreshed because `bench/baseline-final-tree-linux-x86_64.json`
 records candidate 390,192 bytes sha256 `66b3a36a...` at commit `c4c9f03...`,
 not the current 398,416-byte `395e9f09...` binary. Historical artifacts remain
 unchanged.
+
+## Permission-denied hardware-counter probe
+
+The two permission-denied probes run on Linux under a seccomp BPF filter that
+returns `SECCOMP_RET_ERRNO | EACCES` for `perf_event_open` at the syscall
+boundary. The instrument is implemented in `test/differential_hyperfine.py`
+with Python standard-library `ctypes` and `struct`; the probed child calls
+`prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)` then
+`prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog)` before `exec`. On x86_64 the
+filter checks audit arch `0xc000003e` and denies syscall 298; on aarch64 it
+checks audit arch `0xc00000b7` and denies syscall 241. The filter allows other
+audit arch values and other syscalls. On other architectures the harness records
+both probes as unavailable with the unsupported-architecture reason instead of
+running without denial. Each probe records its audit arch and syscall number in
+`notes`.
+
+Host conditions: `Linux 7.3.8-378.current x86_64`, glibc 2.44, Python 3.14.11,
+`/proc/sys/kernel/perf_event_paranoid` = 2; candidate `bin/hyperfart` 398,416
+bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`, reference
+`/tmp/hf-ref-impl/target/release/hyperfine` 1,390,536 bytes sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf` at commit
+`c5161524980522320c7d3425e714cc0965a869a5` with build
+`cargo +1.99.1 build --release --locked` and toolchain
+`rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)`.
+
+Commands (default `--repeats 2`, `--timeout 20`):
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 test/differential_hyperfine.py \
+  --reference /tmp/hf-ref-impl/target/release/hyperfine \
+  --candidate ./bin/hyperfart \
+  --report /tmp/phase1-inc1-differential-run1.json \
+  --reference-commit c5161524980522320c7d3425e714cc0965a869a5 \
+  --reference-build-command "cargo +1.99.1 build --release --locked" \
+  --reference-toolchain "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
+PYTHONDONTWRITEBYTECODE=1 python3 test/differential_hyperfine.py \
+  --reference /tmp/hf-ref-impl/target/release/hyperfine \
+  --candidate ./bin/hyperfart \
+  --report bench/differential-linux-x86_64.json \
+  --reference-commit c5161524980522320c7d3425e714cc0965a869a5 \
+  --reference-build-command "cargo +1.99.1 build --release --locked" \
+  --reference-toolchain "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
+```
+
+Both runs exited 0. Both recorded 319 probes (233 match, 83 diverge, 3
+unavailable, 0 nondeterministic), with 0 differences between runs in per-probe
+status, `repeat_consistent`, or focused fields. The committed report
+`bench/differential-linux-x86_64.json` is 942,299 bytes, sha256
+`0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`;
+`test/differential_hyperfine.py` is sha256
+`2ac6e57fc8f3e9e73a05968d7334dfd337bac2b829fd33dcbc86bbb9474c6ba5`.
+
+- `metrics_permission_denied` (`--metrics cpu_cycles -r 1 true`, focus `exit`,
+  `stdout`, `stderr`, `effects`) recorded `match`; both binaries exited 1 with
+  empty stdout, no effect files, and 111-byte stderr
+  `Error: Metric 'cpu_cycles' is unavailable for 'true'. Check platform support and hardware-counter permissions.`
+- `metrics_permission_denied_all_csv` (`--metrics all --export-csv out.csv -r 1
+  true`, focus `exit`, `effects`) recorded `match`; both binaries exited 0,
+  stderr was empty, and `out.csv` had the same 31-column header containing only
+  the five base metric groups with no counter columns. Candidate stdout retains
+  the `Outliers:` and `95% CI` lines; stdout is outside this probe's focus.
+
+Limits: the filter denies `perf_event_open` with EACCES at the syscall boundary;
+`perf_event_paranoid` remained 2 and no restricted account was used; the probe
+does not exercise kernel-side capability, cgroup, or paranoid checks. The filter
+covers x86_64 and aarch64 only. Falsifier: a probe status other than `match`, a
+nondeterministic probe, any change to the other probe statuses, a failure to
+install the filter, or a run where `perf_event_open` is not denied would refute
+these claims; none was observed.
 
 <a id="final-tree-baseline"></a>
 

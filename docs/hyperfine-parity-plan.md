@@ -6046,8 +6046,9 @@ pinned reference built (hyperfine 2.0.0, commit
 and the macOS CI job's zero-step cancellations and timing failures observed on
 PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
 matrix and run the differential probes. F4 (permission-denied hardware-counter
-collection) and F10 (`STATE.md` Decisions and Open-findings ledger
-reconciliation) are open; F21 (`hyperfart-plot` advanced-statistics percentiles
+collection) is closed with the recorded seccomp-filter probes, and F10 (`STATE.md`
+Decisions and Open-findings ledger
+reconciliation) is open; F21 (`hyperfart-plot` advanced-statistics percentiles
 follow-up) is closed by the phase 4 increment 2 `--percentiles` implementation
 with the evidence in `docs/FINDINGS.md` and the phase 4 increment 2 records;
 F20 (residual unported Unicode display-width sequence
@@ -6111,7 +6112,7 @@ in the seven scripts, only `main` and `parse_args` repeated (2 names, 14
 occurrences), zero unresolved names, and baseline dynamic attributes working;
 unused helper names pruned from script import lists and partial signature/doc
 metadata differences are accepted migration consequences. F1,
-F2, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16, F17, F18, F19, and F20
+F2, F4, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16, F17, F18, F19, and F20
 are closed with recorded evidence; F5 is closed by the 2026-12-29 architect
 decision that
 Windows support is out of scope, with the platform exception removed from
@@ -6131,14 +6132,25 @@ and three rows, and the refreshed scoreboard (sha256
 `264ac8d052e814fe440c6ab8954e75e1af04a7279d9d4354e6af8c1afe9a80fb`), accuracy
 (sha256 `b696c5b5732387c5ec357856bb97fee41747504534c7a18afeccd53961925a61`), and
 differential report (sha256
-`a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`, 318 probes:
-231 match, 83 diverge, 4 unavailable, 0 nondeterministic) carry the new
+`0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`, 319 probes:
+233 match, 83 diverge, 3 unavailable, 0 nondeterministic) carry the new
 `bin/hyperfart` identity (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`). F20 is
 closed by the architect decision recorded 2026-12-29 accepting the documented
 residual `unicode-width 0.2.2` sequence limit; the F20 row in
 `docs/FINDINGS.md`, the explicit compatibility exception above, and the Phase 1
 F20 decision record below record the evidence, rationale, and closure status.
+
+F4 is closed with the seccomp-filter probes `metrics_permission_denied` and
+`metrics_permission_denied_all_csv`: both recorded `match` in two full runs with
+identical per-probe statuses, `repeat_consistent`, and focused fields; the
+refreshed differential report (sha256
+`0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`, 319 probes:
+233 match, 83 diverge, 3 unavailable, 0 nondeterministic) records the
+explicit-counter diagnostic and the all-preset CSV omission of denied counters;
+the filter denies `perf_event_open` with EACCES at the syscall boundary,
+`perf_event_paranoid` remained 2, no restricted account was used, and
+kernel-side capability, cgroup, and paranoid checks are not exercised.
 
 F15, F16, and F17 are closed with architect decisions recorded 2026-12-29
 against the current scoreboard `264ac8d...` and profile artifact
@@ -6185,56 +6197,17 @@ host-baseline check fix and the refreshed accuracy run at clean commit
 `d466031e34ec0372cbe37cbbdc961d9b45ef88f7`, artifact sha256
 `f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`.
 
-`STATE.md` merged increments table records the PR #64 row (merge commit
-`fab725da7acf602a87a6dc94b54e759ffd4ca5d5`, reviewed commit
-`549836b6cabab6f01da048fafa70bb44aa19e916`), the PR #65 row (merge commit
-`0690196f5d4dd02a1155975b95bce80e9e92cf96`, reviewed commit
-`2fd0f05ab971be6799a327664d30106b17d28415`), the PR #66 row (merge commit
-`26c77e21d9001b1b3ac904e1b14f9a794a07b821`, reviewed commit
-`94ffe5ab92ab3283056915006e95d0c104f8e13c`), the PR #67 row (merge
-commit `2de9b9c854732d55a855a0bc980ed61c9723044d`, reviewed commit
-`90ca205dff9e76abcc2ab0743c88252f16c85e43`), and the PR #68 row (merge
-commit `b18a2659509780f2cd9a85b06f93565f937ed710`, reviewed commit
-`a97038a83d43261f0853a7d83c2ef137ad304a67`), the PR #69 row (merge
-commit `6eda62e157cf023f0a6dabb04eaf08849a817a22`, reviewed commit
-`260fa059dbdf5ae48506abd82034b71e6d63985a`), the PR #70 row (merge
-commit `cfd6d1f9a3810296e43c57bc059929729be21c1b`, reviewed commit
-`3e75ba1c3fdcd4b7e79ac57c950322de23bc0c4e`), the PR #71 row (merge commit
-`3a18e19382c6f093d95454b5ded23a95ce887b30`, reviewed commit
-`b5abb1d94dbb5a32453b077b1912df56f457a956`), the PR #72 row (merge commit
-`5479a86209dd9a4d62e9aa9f3e73057c51a63337`, reviewed commit
-`5b91b846d7a706bdb73eb5d22fbb3c4dbaf1346d`), the PR #73 row (merge commit
-`bedf97a7087a11b43929f7431546b0b80a12f6b8`, reviewed commit
-`085d8caa00cf9a4faa45a38f7b1c9663931caaf3`), the PR #74 row (merge commit
-`4bca3288ab29cbb229cbc7bc5b6f017427fb12b7`, reviewed commit
-`3b036fe05d6b79ad1d788073906f1a24aa862a48`), and the PR #75 row (merge commit
-`03c0d4f2459bb6039afe5bec3816fcb901d98cbf`, reviewed commit
-`08ffcc953fc0d27f63fd93462407c89520f983de`), the PR #76 row (merge commit
-`cbccfc75c892fb5ee6ea9c6f99bd8bcb9bb8a120`, reviewed commit
-`f2500d24849c798a531423cfc6c5e883f4040b52`), and the PR #77 row (merge commit
-`accb5ec3ffe9f16e173a5939487ed367d22344e1`, reviewed commit
-`a873b3c061e8a5f993cf5ebf13e18b387aa27691`), and the PR #78 row (merge commit
-`bff0369a4a54af6fd4a0fb0e56bd673059e49c91`, reviewed commit
-`33a05c77917398cb3d03a5b01ade911e0886096d`), and the PR #79 row (merge commit
-`7e0d1713e95b0e0bc53515153772cce370c1411a`, reviewed commit
-`f0a0b647bbf926ad0c1ba6450c8cff296866939a`), the PR #80 row (merge
-commit `1fe8662061368144a3bab51ff8cb77f3bb99b8c5`, reviewed commit
-`afb810a9665479ad655453ccacb50baebbade964`), and the PR #81 row (merge commit
-`b52cfb6c8911c5694e7e05a4e8ca18c645be0a0c`, reviewed commit
-`d674ce878043d82fd7668c1efbe4d0f44014ac32`), and the PR #82 row (merge commit
-`5bca34e5c379d348ba6618497ca3d62882b8df30`, reviewed commit
-`d2fd00ea91e8d4d01767551c0f499ab0734c48b7`; `STATE.md` sha256
-`b321a369543902b12761e9b5c452a67aa5a433e419bea451b6135e9ad9a9119c`). It
-still records `Decisions: None` and `Open findings: None`. The pending ledger
-entries are the settled decisions and explicit compatibility exceptions
-recorded in this plan, the deferred finding F3 with its restore condition, the
-open findings F4 and F10, and the closed findings F1, F2, F5, F6, F7,
-F8, F9, F11, F12, F13, F14, F15, F16, F17, F18, F19, F20, and F21 with their
-recorded evidence. F21, the optional deterministic percentiles output for
-`advanced_statistics.py` parity, is closed by the phase 4 increment 2
-`--percentiles` implementation. `STATE.md` is not edited by this documentation
-update, and F10 tracks this gap; the merge and ledger state was re-checked by
-reading `STATE.md` read-only in phase 4 increment 2.
+`STATE.md` (1,115 bytes, sha256
+`c3c8c7cc23c9956d958d8121b3474d2822cab65535589924424713088d75138d`) records
+merged increments #92 through #100 in its table, `Decisions: None`, and
+`Open findings: None`. The pending ledger entries are the settled decisions and
+explicit compatibility exceptions recorded in this plan, the deferred finding
+F3 with its restore condition, the open finding F10, and the closed findings
+F1, F2, F4, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16, F17, F18, F19,
+F20, and F21 with their recorded evidence. F21, the optional deterministic
+percentiles output for `advanced_statistics.py` parity, is closed by the phase
+4 increment 2 `--percentiles` implementation. `STATE.md` is not edited by this
+documentation update, and F10 tracks this gap.
 
 Historical final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json`
 (sha256 `3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`)
@@ -6248,11 +6221,11 @@ current-tree baseline is `bench/baseline-phase-2-current-tree-linux-x86_64.json`
 `80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`), whose
 conditions and limits are in [Current-tree measurement
 record](measurement.md#current-tree-measurement-record). The current
-differential report is `bench/differential-linux-x86_64.json` (318 probes: 231
-match, 83 diverge, 4 unavailable, 0 nondeterministic; sha256
-`a257e75b092e047f8fb882a094653694a5910adae6931f4c5373463275779c6e`), and probe
-definitions are unchanged at sha256
-`992eabaf67adb34502eabbf02592032191b53ae8768b7236b26cd68b9c49aaa6`.
+differential report is `bench/differential-linux-x86_64.json` (319 probes: 233
+match, 83 diverge, 3 unavailable, 0 nondeterministic; sha256
+`0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`), and probe
+definitions are sha256
+`2ac6e57fc8f3e9e73a05968d7334dfd337bac2b829fd33dcbc86bbb9474c6ba5`.
 
 ## Increment record: increment 1 phase 1 Linux-first scope and CI policy
 

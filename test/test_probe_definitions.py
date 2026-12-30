@@ -64,6 +64,20 @@ def main():
     if basic is None or not basic.args or basic.args[-1] != "sleep 0.05":
         failures.append("report_style_basic does not use sleep 0.05")
 
+    for probe_id in ("metrics_permission_denied",
+                     "metrics_permission_denied_all_csv"):
+        probe = by_id.get(probe_id)
+        if probe is None:
+            failures.append("missing probe %s" % probe_id)
+            continue
+        if not probe.deny_perf_open:
+            failures.append("%s does not enable deny_perf_open" % probe_id)
+        if probe.unavailable is not None:
+            failures.append("%s has unavailable reason %r"
+                            % (probe_id, probe.unavailable))
+    if "metrics_permission_denied_unprobed" in by_id:
+        failures.append("obsolete probe metrics_permission_denied_unprobed present")
+
     if failures:
         for failure in failures:
             print("FAIL: " + failure)
