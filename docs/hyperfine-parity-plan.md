@@ -6278,7 +6278,9 @@ records `CLOCK_MONOTONIC` and `CLOCK_PROCESS_CPUTIME_ID` resolutions of 1 ns and
 the direct `sleep 0.002` results, including candidate reported wall mean
 0.002809893 s (+18.2741% against the external bracket, +36.9110% against the
 sleep-only true value, with one candidate first-sample outlier of 0.015561724 s)
-and reference 0.002354922 s (-0.8765% and +14.7427%).
+and reference 0.002354922 s (-0.8765% and +14.7427%). The candidate direct
+0.002 s first-sample outlier and precision anomaly are tracked as open finding
+F25.
 
 F13 is closed with the increment 7 evidence. The increment 6 diagnosis artifact
 `bench/performance-profile-debug-report-linux-x86_64.json` (46,023 bytes,
@@ -6321,6 +6323,22 @@ recorded conditions, or a recorded architect decision; the current canonical
 path now holds the 12-workload artifact and `6a41187...` is historical. F23
 remains closed with the repeat-4 evidence and the 2026-12-30 architect decision.
 
+F25 is open for the very-short-sleep candidate first-run outlier and precision
+anomaly recorded in the refreshed accuracy artifact
+`bench/accuracy-linux-x86_64.json` (856,927 bytes, sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`). The
+direct 0.002 s candidate invocation-0 first sample is 0.015561724 s versus the
+all-sample median 0.002352167 s; candidate mean is 0.002809893 s against
+end-to-end true 0.002375746 s (+18.2741%) and sleep-only true 0.002052350 s
+(+36.9110%); reference mean is 0.002354922 s (-0.8765% / +14.7427%); candidate
+within-run variance is 5.758968e-06 s² versus reference 4.192412e-09 s². The
+anomaly is recorded, not fixed or accepted as resolved. F25 remains Open until
+a future chartered change records the candidate 0.002 s direct wall
+distribution without an invocation-0 first-sample outlier and with end-to-end
+signed error bounded comparably to the reference or an architect-accepted
+bound, or a recorded architect decision closes, bounds, or defers the residual
+with evidence.
+
 `STATE.md` (511 bytes, sha256
 `7269027ae5ba8aa3727cdc0f740f8727e1bad177e254066c585c1b446c460024`) records
 merged PR #107 at merge commit `aacc54f7b1a2e639e2d8d2ebe46fb6740a9318c6`,
@@ -6332,7 +6350,7 @@ reviewed commit `5c2daf54619dea9e5cf7cfae6aef996e66c75f25`, review message 1613,
 `Decisions: None`, and `Open findings: None`. The pending ledger entries are the
 settled decisions and
 explicit compatibility exceptions recorded in this plan, the deferred finding
-F3 with its restore condition, the open findings F10 and F24, and the closed
+F3 with its restore condition, the open findings F10, F24, and F25, and the closed
 findings F1, F2, F4, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16, F17,
 F18, F19, F20, F21, F22, and F23 with their recorded evidence. F21, the optional
 deterministic percentiles output for `advanced_statistics.py` parity, is closed
@@ -13477,7 +13495,8 @@ in invocation 0 (invocation 0 mean 0.003735950 s; invocation 1 mean 0.002357385
 s; invocation 2 mean 0.002336344 s; all 30 samples mean 0.002809893 s, median
 0.002352167 s, sample sd 0.002409450 s, min 0.002286472 s, max 0.015561724 s);
 the reference all-30-sample median is 0.002330767 s, sample sd 0.000063534 s,
-min 0.002282982 s, max 0.002543631 s. The 0.002 s case loads were
+min 0.002282982 s, max 0.002543631 s. The candidate outlier and very-short-sleep
+precision anomaly are tracked as open finding F25. The 0.002 s case loads were
 `2.58 2.18 1.57 4/4864 255` before and `2.58 2.18 1.57 3/4837 300` after for
 true values, and `3.28 2.35 1.63 5/4870 435` before and
 `3.28 2.35 1.63 2/4870 507` after for the tool case. All direct sleep cases
@@ -13502,8 +13521,8 @@ artifacts, baseline, differential, leak-audit, profile, `bench/bench_common.py`,
 `bench/scoreboard-linux-x86_64.py`, and `bench/ref_timer.c` remain unchanged.
 The current accuracy and 12-workload scoreboard runs are single runs; the
 four-run 11-workload / three-run accuracy repeatability statements remain scoped
-to their historical artifacts. F24 remains Open, F23 remains Closed, and F10
-remains Open; `STATE.md` was not edited and remains 511 bytes sha256
+to their historical artifacts. F10, F24, and F25 remain Open, and F23 remains
+Closed; `STATE.md` was not edited and remains 511 bytes sha256
 `7269027ae5ba8aa3727cdc0f740f8727e1bad177e254066c585c1b446c460024`. The full
 conditions, true-value table, tool-reported error/variance table, and artifact
 record are in the [Phase 1 increment 7 record:

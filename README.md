@@ -153,7 +153,7 @@ those unchanged artifacts. Wall differences on the fixed-duration sleep
 (`direct_sleep005_r10`, `shell_sleep005_r10`) and parameter-scan
 (`parameter_scan_r2`) workloads are small relative to the fixed workload
 duration or within the recorded run-to-run wall variation; wall time includes
-Python spawn and wait overhead. F10 and F24 are the open findings. The current
+Python spawn and wait overhead. F10, F24, and F25 are the open findings. The current
 canonical scoreboard artifact is single-host, single-run, and 12-workload; the
 historical repeatability evidence is single-host, four-run 11-workload
 scoreboard and three-run accuracy; none is a general speed claim.
@@ -230,6 +230,8 @@ bracket true value is 0.002375746 ± 0.000058567 s (min 0.002298112 s, max
 wall mean is 0.002809893 s (+18.27% against the external bracket and +36.91%
 against sleep-only), with one first-sample candidate outlier of 0.015561724 s in
 invocation 0; reference wall mean is 0.002354922 s (-0.88% and +14.74%).
+The candidate direct 0.002 s first-sample outlier and precision anomaly are
+tracked as open finding F25.
 Historical accuracy repeatability covers three unchanged full runs bound to scoreboard
 hash `6a41187...`: historical canonical accuracy `9aaf1c7e...`, repeat 4
 `1c14937f...` (`bench/accuracy-repeat-4-linux-x86_64.json`, 760,846 bytes), and

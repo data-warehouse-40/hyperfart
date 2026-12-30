@@ -14195,7 +14195,8 @@ invocation 2 mean is `0.002336344 s`. Across all 30 candidate samples the mean i
 mean is `0.002354922 s`, median `0.002330767 s`, sample sd `0.000063534 s`,
 min `0.002282982 s`, and max `0.002543631 s`. The candidate first-run outlier
 and the first-run dispersion are recorded as observed; the run was not repeated
-to chase a different result. The reference 0.002 s relative error is small
+to chase a different result. The candidate direct 0.002 s first-sample outlier
+and precision anomaly are tracked as open finding F25 in `docs/FINDINGS.md`. The reference 0.002 s relative error is small
 against `end_to_end_true` (-0.88%) and larger against `sleep_only_true`
 (+14.74%), consistent with the external bracket including the spawn and wait
 overhead that the sleep-only true value excludes. Candidate relative error is
@@ -14225,8 +14226,8 @@ baseline, differential, leak-audit, profile, `bench/bench_common.py`,
 The current accuracy run is a single run; the three-run accuracy repeatability
 record and four-run scoreboard repeatability record remain scoped to their
 unchanged historical artifacts, and no new cross-run repeatability claim is made
-for the 12-workload scoreboard or refreshed accuracy artifact. F24 remains Open,
-F23 remains Closed, and F10 remains Open; `STATE.md` was not edited and remains
+for the 12-workload scoreboard or refreshed accuracy artifact. F10, F24, and F25
+remain Open, and F23 remains Closed; `STATE.md` was not edited and remains
 511 bytes sha256
 `7269027ae5ba8aa3727cdc0f740f8727e1bad177e254066c585c1b446c460024`.
 
