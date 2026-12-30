@@ -587,27 +587,59 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
 ```
 
 - `--metric NAME`, `--metric=NAME`: select `NAME` from every measurement in
-  every file instead of each file's `primary_metric`. The metric must be present
-  with a numeric value in every measurement of every file.
+  every file instead of each file's `primary_metric`. Both forms are accepted.
+  Repeating the option with distinct names selects an ordered metric list in
+  command-line order; each value is one raw metric name with no comma splitting.
+  Omitted `--metric` keeps one metric per file from that file's `primary_metric`,
+  and one explicit `--metric` keeps existing stdout, stderr, and summary JSON
+  bytes unchanged. Duplicate exact metric names (including mixed separate and
+  equals forms such as `--metric time_wall_clock --metric=time_wall_clock`) exit
+  2 during option parsing with lowercase `error: option '--metric' contains
+  duplicate metric 'NAME'` and the usage line. Missing and empty values retain
+  exit 2 with `option '--metric' requires a value` or `option '--metric'
+  requires a non-empty value`. Every selected metric must be present with a
+  numeric value in every measurement of every file; otherwise the program exits
+  1 with the existing `Error: ... missing metric 'NAME'` diagnostic and empty
+  stdout before any summary write. Without repeated metrics, each input file
+  produces one section; with two or more selected metrics, analyses are built
+  and printed in file-major, metric-major order (file 1 metric 1, file 1 metric
+  2, file 2 metric 1, and so on), each pair using the existing per-file section
+  format (`File:`, `Schema:`, `Version:`, `Metric:`, commands, stats, `Ci95`,
+  outliers, Welch/Cohen fields, optional percentiles) with one blank line
+  between consecutive sections. `--percentiles` prints in every section, and
+  summary JSON percentiles remain present for every command. `--reference-metrics`
+  checks every selected metric against the 10-entry table before reading input
+  files and applies labels, units, MiB scaling, and Welch/Cohen scaling
+  independently to each selected metric. `--time-unit` requires every selected
+  metric to start with `time_` and applies independently to each selected time
+  metric section. Combining two or more selected metrics with any chart selector
+  or chart output (`--histogram`, `--progression`, `--whisker`, `--comparison`,
+  `--parametrized`, `--svg`, or `--html`) exits 2 before reading input files with
+  lowercase `error: option '<chart>' cannot be combined with multiple metrics`
+  and the usage line; chart-only dependent options keep their existing
+  validation errors when no chart selector or chart output is present.
 - `--time-unit second|millisecond`, `--time-unit=second`,
   `--time-unit=millisecond`: convert per-file terminal summary time fields for
   `time_*` metrics. The only accepted values are `second` and `millisecond`,
   case-sensitive, and the default is no conversion. Missing, empty, unsupported,
   or duplicate values exit 2 with a lowercase `error:` diagnostic and usage
   line. After all input files parse and selected metrics are resolved, every
-  selected metric (explicit `--metric` or that file's `primary_metric`) must
-  start with `time_`; otherwise the program exits 2 with a lowercase `error:`
-  diagnostic and usage line, empty stdout, and no SVG or HTML file written.
-  `second` keeps values in seconds and appends ` s`; `millisecond` multiplies
-  values by 1000 and appends ` ms`, preserving the existing
-  17-significant-digit scientific notation. The conversion applies to terminal
-  summary fields `Mean`, `StdDev`, `Median`, `Min`, `Max`, valid `Ci95Lower` and
-  `Ci95Upper`, and, with `--percentiles`, `P_05`, `P_25`, `P_75`, `P_95`, and
-  `IQR`; `N/A` fields remain `N/A` without a suffix, and `Count`, `Outliers`,
-  `WelchT`, `WelchDf`, `WelchP`, `CohensD`, headings, display names, terminal
-  charts, comparison and parametrized sections, and SVG and HTML chart bytes
-  are unchanged. It works with one or more input files whose selected metrics
-  are all `time_*`; each file converts independently.
+  selected metric (each repeated `--metric` value, or each file's
+  `primary_metric` when `--metric` is omitted) must start with `time_`;
+  otherwise the program exits 2 after parsing with the existing `option
+  '--time-unit' can only be used with a time_ metric; selected metric is 'NAME'`
+  diagnostic for the first non-time metric, empty stdout, and no SVG, HTML, or
+  summary file written. `second` keeps values in seconds and appends ` s`;
+  `millisecond` multiplies values by 1000 and appends ` ms`, preserving the
+  existing 17-significant-digit scientific notation. The conversion applies to
+  terminal summary fields `Mean`, `StdDev`, `Median`, `Min`, `Max`, valid
+  `Ci95Lower` and `Ci95Upper`, and, with `--percentiles`, `P_05`, `P_25`, `P_75`,
+  `P_95`, and `IQR`; `N/A` fields remain `N/A` without a suffix, and `Count`,
+  `Outliers`, `WelchT`, `WelchDf`, `WelchP`, `CohensD`, headings, display names,
+  terminal charts, comparison and parametrized sections, and SVG and HTML chart
+  bytes are unchanged. It works with one or more input files whose selected
+  metrics are all `time_*`; each selected time metric section and each file
+  converts independently, and summary JSON stays unchanged by `--time-unit`.
 - `--histogram`: print deterministic ASCII-only histograms after each command's
   summary fields. Works with one or more input files. Repeating the option
   exits 2.
@@ -891,10 +923,12 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
 
   With `--reference-metrics`, an explicit `--metric NAME` that is not in the
   table exits 2 with a lowercase `error:` diagnostic and usage line before
-  input files are read. When `--metric` is omitted, each input file's
-  selected `primary_metric` is checked against the table after that file
-  parses; an unknown name exits 2 with a lowercase `error:` diagnostic and
-  usage line before any stdout or chart file is written. Extra unselected
+  input files are read; with repeated `--metric` every selected name is checked
+  before reads, and an unknown selected metric exits 2 before any input file is
+  read. When `--metric` is omitted, each input file's selected `primary_metric`
+  is checked against the table after that file parses; an unknown name exits 2
+  with a lowercase `error:` diagnostic and usage line before any stdout or chart
+  file is written. Extra unselected
   metrics in measurements are ignored; a table metric missing from any
   measurement remains the existing exit 1 `Error:` schema behavior, and a
   missing or malformed `primary_metric` remains the existing exit 1 schema
@@ -902,10 +936,12 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   remain accepted, while comparison and parametrized shared-metric rules and
   diagnostics keep using the raw metric names.
 
-  Under `--reference-metrics`, every value of the selected metric in each file
-  is divided by the table scale after parsing and validation and before
-  summaries, Welch t-tests, Cohen's d, histogram binning and counts,
-  progression, whisker statistics, comparison means, and parametrized points.
+  Under `--reference-metrics`, every value of each selected metric in each file
+  is divided by that metric's table scale independently after parsing and
+  validation and before summaries, Welch t-tests, Cohen's d, histogram binning
+  and counts, progression, whisker statistics, comparison means, and
+  parametrized points; repeated `--metric` selections apply labels, units, and
+  scaling independently to each section.
   `memory_peak_resident` values become MiB by exact division by `1048576`; time
   metrics stay in seconds and hardware counters stay as unscaled counts because
   their scale is 1. All displayed numeric metric fields, chart values and
@@ -928,11 +964,12 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   vs <axis_label>`). A user `--title` still overrides the SVG and HTML title
   exactly as before. Raw metric names remain in validation and error
   diagnostics. Table labels are ASCII and pass through the existing XML escaper.
-  For a time metric combined with `--time-unit millisecond`, the terminal
-  summary `Metric:` line prints `<label> [ms]` while charts and SVG/HTML labels
-  keep the table `<label> [s]` because `--time-unit` leaves chart bytes
-  unchanged; `--time-unit second` uses `[s]`, and millisecond conversion still
-  scales only terminal summary time fields by 1000 with the ` ms` suffix.
+  For each time metric section combined with `--time-unit millisecond`, the
+  terminal summary `Metric:` line prints `<label> [ms]` while charts and
+  SVG/HTML labels keep the table `<label> [s]` because `--time-unit` leaves
+  chart bytes unchanged; `--time-unit second` uses `[s]`, and millisecond
+  conversion still scales only terminal summary time fields by 1000 with the
+  ` ms` suffix.
 
   Value formatting stays the existing deterministic 17-significant-digit
   scientific notation; memory values are scaled exactly by `1048576` before
@@ -1087,12 +1124,20 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
 - `--help`: print usage and exit 0.
 - `--version`: print `hyperfart-plot 0.1.0` and exit 0.
 - `FILE...`: one or more input paths, processed in argument order. Each file
-  produces its own section, and commands are never compared across files.
+  produces one section per selected metric (one section for an omitted or single
+  `--metric`; file-major, metric-major sections for repeated `--metric`), and
+  commands are never compared across files.
 
-Option interactions: without `--svg` or `--html`, each command prints summary
-fields first, then its histogram when `--histogram` is set, then its progression
-chart when `--progression` is set, then its whisker chart when `--whisker` is
-set; after all per-file sections, `--comparison` prints one blank line and the
+Option interactions: with two or more selected `--metric` values, each
+per-file per-metric section prints separately and one blank line separates
+consecutive sections in file-major, metric-major order; combining those repeated
+metrics with `--histogram`, `--progression`, `--whisker`, `--comparison`,
+`--parametrized`, `--svg`, or `--html` exits 2 before input files are read, so
+comparison and parametrized blocks remain absent. Without `--svg` or `--html`,
+each command prints summary fields first, then its histogram when `--histogram`
+is set, then its progression chart when `--progression` is set, then its whisker
+chart when `--whisker` is set; after all per-file sections, `--comparison` prints
+one blank line and the
 comparison section, then `--parametrized` prints one blank line and the
 parametrized section in that order when both are set. With `--sort-by median`,
 summary fields and optional histogram and progression charts remain in input
@@ -1134,8 +1179,8 @@ The required fields are `schema_version` equal to numeric 2, `metadata` with
 `hyperfine_version` or `hyperfart_version` as a non-empty string,
 `primary_metric` as a non-empty string, and a non-empty `results` array. Each
 result needs a string `command` and a non-empty `measurements` array. Each
-measurement must contain the selected metric as an object with a numeric
-`value` field. Each result may also carry an optional string `name`: when
+measurement must contain every selected metric (the single selected metric, or
+each repeated `--metric` value) as an object with a numeric `value` field. Each result may also carry an optional string `name`: when
 present, `name` is the result display name without trimming, including an
 empty string; when absent, the display name is `command`. Display names appear
 in terminal `Command N:` summary, comparison, and parametrized headings, in
@@ -1177,9 +1222,12 @@ available memory.
 
 ### Output and statistics
 
-Each file section begins with `File:`, `Schema:`, `Version:`, and `Metric:`.
-Fields follow for each command in file order: `Command N:`, `Count`, `Mean`,
-`StdDev`, `Median`, `Min`, `Max`, `Ci95Lower`, `Ci95Upper`, and `Outliers`.
+Each file-metric section begins with `File:`, `Schema:`, `Version:`, and
+`Metric:`. With repeated `--metric`, sections appear in file-major, metric-major
+order with one blank line between consecutive sections; a single metric keeps
+the existing single-section bytes. Fields follow for each command in file order:
+`Command N:`, `Count`, `Mean`, `StdDev`, `Median`, `Min`, `Max`, `Ci95Lower`,
+`Ci95Upper`, and `Outliers`.
 Under `--reference-metrics`, the `Metric:` line prints the table axis label
 and every numeric metric field is computed from display-unit values (`MiB`
 for `memory_peak_resident`, seconds for `time_*`, unscaled counts for hardware
@@ -1207,9 +1255,9 @@ a regularized incomplete beta continued fraction bounded at 400 iterations.
 Positive Welch t and Cohen's d mean the later command has a larger selected
 metric value than the first command.
 
-With `--percentiles`, each command also prints `P_05`, `P_25`, `P_75`,
-`P_95`, and `IQR` immediately after `Outliers` and before the Welch and Cohen's
-d fields for commands after the first, and before any chart blocks. Quantiles
+With `--percentiles`, each command in every section also prints `P_05`, `P_25`,
+`P_75`, `P_95`, and `IQR` immediately after `Outliers` and before the Welch and
+Cohen's d fields for commands after the first, and before any chart blocks. Quantiles
 use Hyndman-Fan type 7 linear interpolation on the sorted samples with
 `h = 1 + (n - 1) * p`, `k = floor(h)`, and linear interpolation between
 `sorted(k)` and `sorted(k + 1)`, or `sorted(n)` when `k >= n`; `IQR = P_75`
@@ -1224,6 +1272,8 @@ field is printed.
 With `--time-unit second` or `--time-unit millisecond`, each per-file terminal
 summary time field for a selected `time_*` metric appends ` s` or ` ms`
 respectively, and millisecond values are multiplied by 1000 before formatting.
+With repeated time metrics, the conversion applies independently to each metric
+section and requires every selected metric to start with `time_`.
 Under `--reference-metrics`, the summary `Metric:` line uses `<label> [ms]` for
 millisecond conversion on a time metric and `<label> [s]` otherwise, while SVG
 and HTML metric labels and titles keep the table `<label> [s]`.
@@ -1250,13 +1300,19 @@ The top-level object has fixed key order `schema`, `tool`, `tool_version`,
 `files`, and optional `comparison` and `parametrized` blocks, with two-space
 indentation, LF line endings, and one trailing newline. `schema` is
 `hyperfart-plot-summary/v1`, `tool` is `hyperfart-plot`, and `tool_version` is
-`0.1.0`. Each `files` entry records, in input argument order, `path` verbatim,
-`schema_version`, `version_provider`, `version`, raw `metric`, effective
-`metric_label`, and `commands` in input result order. Each command object
-records `index`, `display_name`, `count`, `mean`, `stddev`, `median`, `min`,
-`max`, `ci95_lower`, `ci95_upper`, `outliers`, `percentiles` with keys `p05`,
-`p25`, `p75`, `p95`, and `iqr`, `welch` with keys `t`, `df`, and `p`, and
-`cohens_d`.
+`0.1.0`. Each `files` entry records, in input argument order for a single
+metric, or in file-major, metric-major order (file 1 metric 1, file 1 metric 2,
+file 2 metric 1, and so on) when two or more `--metric` values are selected,
+`path` verbatim, `schema_version`, `version_provider`, `version`, raw `metric`,
+effective `metric_label`, and `commands` in input result order. Each command
+object records `index`, `display_name`, `count`, `mean`, `stddev`, `median`,
+`min`, `max`, `ci95_lower`, `ci95_upper`, `outliers`, `percentiles` with keys
+`p05`, `p25`, `p75`, `p95`, and `iqr`, `welch` with keys `t`, `df`, and `p`, and
+`cohens_d`. With two or more selected metrics, the schema string remains
+`hyperfart-plot-summary/v1` with no new schema version or keys: `files` contains
+one object per (input file, selected metric) pair using these same v1 file keys,
+comparison and parametrized blocks remain absent because repeated metrics reject
+those chart options, and a single metric keeps byte-identical summary JSON.
 
 - `display_name` uses the existing `name`-then-`command` fallback; `--labels`
   does not change summary command names and `--sort-by median` does not
@@ -2031,11 +2087,13 @@ metric validation errors, non-positive or non-finite parametrized parameters
 with `--log-x`, non-positive or non-finite parametrized y bounds with
 `--log-y`/`--log-time`, or SVG, HTML, or summary JSON file open, write, or
 close errors; and 2
-on missing input files, unknown, duplicate, or incomplete options, unknown
-selected metric names under `--reference-metrics` (explicit `--metric` checked
-before input files are read, or an omitted-metric file's `primary_metric`
-checked after that file parses and before any stdout or chart file is written),
-duplicate `--reference-metrics`, invalid
+on missing input files, unknown, duplicate, or incomplete options, duplicate
+exact `--metric` names, unknown selected metric names under
+`--reference-metrics` (every explicit `--metric` checked before input files are
+read, or an omitted-metric file's `primary_metric` checked after that file
+parses and before any stdout or chart file is written), repeated `--metric`
+values combined with any chart selector or chart output, duplicate
+`--reference-metrics`, invalid
 `--bins` values, invalid, missing, empty, non-finite, or duplicate `--min`/`--t-min`
 values, a `--min`/`--t-min` value greater than or equal to any command's data
 maximum, `--min`/`--t-min` without an allowed histogram chart, invalid, missing,
@@ -2045,8 +2103,8 @@ set, a `--min` value greater than or equal to `--max` when both bounds are set,
 `--max`/`--t-max` without an allowed histogram chart, invalid
 `--moving-average-width` or `-w` values, invalid `--sort-by`
 values or `--sort-by` without `--whisker`, invalid, missing, empty, or duplicate
-`--time-unit` values or `--time-unit` with a selected metric that does not start
-with `time_`,
+`--time-unit` values or `--time-unit` with any selected metric that does not
+start with `time_`,
 `--moving-average-width`, `-w`, or `--no-moving-average` without `--progression`,
 `--bins` without an allowed histogram chart, duplicate `--log-count` or
 `--log-count` without an allowed histogram chart, duplicate `--log-x` or
@@ -2071,10 +2129,13 @@ combining `--svg` or `--html` with two or more of `--histogram`,
 input files for histogram, progression, or whisker output, or zero input files
 for comparison or parametrized output. Exit status 1 prints an `Error:`
 diagnostic on stderr and no stdout output; exit status 2 prints a lowercase
-`error:` diagnostic and usage on stderr. Processing validates all input files,
-`--reference-metrics` explicit `--metric` table membership before reading
-inputs and each parsed file's omitted-metric `primary_metric` table membership
-before output, histogram bounds when `--min`/`--t-min` or `--max`/`--t-max` is
+`error:` diagnostic and usage on stderr. Processing validates duplicate `--metric` names during option parsing and
+rejects two or more selected metrics with any chart selector or chart output
+before reading inputs, validates all input files,
+`--reference-metrics` explicit repeated `--metric` table membership before
+reading inputs and each parsed file's omitted-metric `primary_metric` table
+membership before output, `--time-unit` against every selected metric after all
+inputs parse, histogram bounds when `--min`/`--t-min` or `--max`/`--t-max` is
 set,
 log-count and `--labels` chart eligibility, `--labels` single-input-file
 scope, and `--titles` parametrized requirement and input-file count, and

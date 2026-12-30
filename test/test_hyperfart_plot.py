@@ -2321,6 +2321,9 @@ def check_summary_file(
 def main() -> int:
     binary = resolve_binary(sys.argv[1] if len(sys.argv) > 1 else None)
     assert binary.is_file(), "missing binary %s" % binary
+    legacy_binary = (
+        resolve_binary(sys.argv[2]) if len(sys.argv) > 2 else None
+    )
 
     hyperfine_doc, hyperfine_commands, hyperfine_values = hyperfine_fixture()
     hyperfine_display = [
@@ -2555,6 +2558,11 @@ def main() -> int:
         assert (
             "  --reference-metrics  use reference metric labels, units, and "
             "MiB scaling (10 metrics)" in help_run.stdout
+        )
+        assert (
+            "  --metric NAME  select NAME from every measurement; repeat for "
+            "multiple metrics in command-line order (default: primary_metric)"
+            in help_run.stdout
         )
         assert help_run.stderr == "", help_run.stderr
 
@@ -15698,6 +15706,1027 @@ def main() -> int:
             "ok: --summary-json validation, duplicate, path, and write "
             "failure cases exit as documented"
         )
+
+        multi_root = ref_root / "multi-metric"
+        multi_root.mkdir()
+        multi_metrics = ("time_wall_clock", "memory_peak_resident")
+
+        multi_time_single = run_plot(
+            binary,
+            ["--metric", "time_wall_clock", str(summary_hyperfine_path)],
+        )
+        assert multi_time_single.returncode == 0, multi_time_single.stderr
+        multi_mem_single = run_plot(
+            binary,
+            ["--metric", "memory_peak_resident", str(summary_hyperfine_path)],
+        )
+        assert multi_mem_single.returncode == 0, multi_mem_single.stderr
+        multi_one = run_plot(
+            binary,
+            [
+                "--metric",
+                "time_wall_clock",
+                "--metric",
+                "memory_peak_resident",
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert multi_one.returncode == 0, multi_one.stderr
+        assert multi_one.stderr == ""
+        assert (
+            multi_one.stdout
+            == multi_time_single.stdout + "\n" + multi_mem_single.stdout
+        )
+        multi_one_repeat = run_plot(
+            binary,
+            [
+                "--metric",
+                "time_wall_clock",
+                "--metric",
+                "memory_peak_resident",
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert multi_one_repeat.returncode == 0, multi_one_repeat.stderr
+        assert multi_one_repeat.stdout == multi_one.stdout
+        multi_mixed_eq_first = run_plot(
+            binary,
+            [
+                "--metric=time_wall_clock",
+                "--metric",
+                "memory_peak_resident",
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert multi_mixed_eq_first.returncode == 0, (
+            multi_mixed_eq_first.stderr
+        )
+        assert multi_mixed_eq_first.stdout == multi_one.stdout
+        multi_mixed_eq_second = run_plot(
+            binary,
+            [
+                "--metric",
+                "time_wall_clock",
+                "--metric=memory_peak_resident",
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert multi_mixed_eq_second.returncode == 0, (
+            multi_mixed_eq_second.stderr
+        )
+        assert multi_mixed_eq_second.stdout == multi_one.stdout
+        multi_one_sections = parse_output(multi_one.stdout)
+        assert len(multi_one_sections) == 2
+        assert [section["metric"] for section in multi_one_sections] == list(
+            multi_metrics
+        )
+        check_section(
+            multi_one_sections[0],
+            str(summary_hyperfine_path),
+            "hyperfine 2.0.0",
+            "time_wall_clock",
+            hyperfine_commands,
+            hyperfine_values["time_wall_clock"],
+            "multi metric hyperfine time section",
+            display_commands=hyperfine_display,
+        )
+        check_section(
+            multi_one_sections[1],
+            str(summary_hyperfine_path),
+            "hyperfine 2.0.0",
+            "memory_peak_resident",
+            hyperfine_commands,
+            hyperfine_values["memory_peak_resident"],
+            "multi metric hyperfine memory section",
+            display_commands=hyperfine_display,
+        )
+
+        multi_pct_time = run_plot(
+            binary,
+            [
+                "--percentiles",
+                "--metric",
+                "time_wall_clock",
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert multi_pct_time.returncode == 0, multi_pct_time.stderr
+        multi_pct_mem = run_plot(
+            binary,
+            [
+                "--percentiles",
+                "--metric",
+                "memory_peak_resident",
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert multi_pct_mem.returncode == 0, multi_pct_mem.stderr
+        multi_pct = run_plot(
+            binary,
+            [
+                "--percentiles",
+                "--metric",
+                "time_wall_clock",
+                "--metric",
+                "memory_peak_resident",
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert multi_pct.returncode == 0, multi_pct.stderr
+        assert multi_pct.stdout == (
+            multi_pct_time.stdout + "\n" + multi_pct_mem.stdout
+        )
+        multi_pct_sections = parse_output(multi_pct.stdout)
+        assert len(multi_pct_sections) == 2
+        for section in multi_pct_sections:
+            values = hyperfine_values[section["metric"]]
+            for command in section["commands"]:
+                command_text = hyperfine_commands[command["index"] - 1]
+                check_percentiles(
+                    command,
+                    values[command_text],
+                    "multi metric percentiles %s %s"
+                    % (section["metric"], command_text),
+                )
+
+        multi_f1_time_single = run_plot(
+            binary,
+            ["--metric", "time_wall_clock", str(summary_hyperfine_path)],
+        )
+        assert multi_f1_time_single.returncode == 0, (
+            multi_f1_time_single.stderr
+        )
+        multi_f1_mem_single = run_plot(
+            binary,
+            ["--metric", "memory_peak_resident", str(summary_hyperfine_path)],
+        )
+        assert multi_f1_mem_single.returncode == 0, multi_f1_mem_single.stderr
+        multi_f2_time_single = run_plot(
+            binary,
+            ["--metric", "time_wall_clock", str(summary_hyperfart_path)],
+        )
+        assert multi_f2_time_single.returncode == 0, (
+            multi_f2_time_single.stderr
+        )
+        multi_f2_mem_single = run_plot(
+            binary,
+            ["--metric", "memory_peak_resident", str(summary_hyperfart_path)],
+        )
+        assert multi_f2_mem_single.returncode == 0, multi_f2_mem_single.stderr
+        multi_two = run_plot(
+            binary,
+            [
+                "--metric",
+                "time_wall_clock",
+                "--metric",
+                "memory_peak_resident",
+                str(summary_hyperfine_path),
+                str(summary_hyperfart_path),
+            ],
+        )
+        assert multi_two.returncode == 0, multi_two.stderr
+        assert multi_two.stdout == (
+            multi_f1_time_single.stdout
+            + "\n"
+            + multi_f1_mem_single.stdout
+            + "\n"
+            + multi_f2_time_single.stdout
+            + "\n"
+            + multi_f2_mem_single.stdout
+        )
+        multi_two_sections = parse_output(multi_two.stdout)
+        assert [
+            (section["file"], section["metric"])
+            for section in multi_two_sections
+        ] == [
+            (str(summary_hyperfine_path), "time_wall_clock"),
+            (str(summary_hyperfine_path), "memory_peak_resident"),
+            (str(summary_hyperfart_path), "time_wall_clock"),
+            (str(summary_hyperfart_path), "memory_peak_resident"),
+        ]
+        check_section(
+            multi_two_sections[0],
+            str(summary_hyperfine_path),
+            "hyperfine 2.0.0",
+            "time_wall_clock",
+            hyperfine_commands,
+            hyperfine_values["time_wall_clock"],
+            "two-file multi metric hyperfine time",
+            display_commands=hyperfine_display,
+        )
+        check_section(
+            multi_two_sections[1],
+            str(summary_hyperfine_path),
+            "hyperfine 2.0.0",
+            "memory_peak_resident",
+            hyperfine_commands,
+            hyperfine_values["memory_peak_resident"],
+            "two-file multi metric hyperfine memory",
+            display_commands=hyperfine_display,
+        )
+        check_section(
+            multi_two_sections[2],
+            str(summary_hyperfart_path),
+            "hyperfart 0.1.0",
+            "time_wall_clock",
+            hyperfart_commands,
+            hyperfart_values["time_wall_clock"],
+            "two-file multi metric hyperfart time",
+        )
+        check_section(
+            multi_two_sections[3],
+            str(summary_hyperfart_path),
+            "hyperfart 0.1.0",
+            "memory_peak_resident",
+            hyperfart_commands,
+            hyperfart_values["memory_peak_resident"],
+            "two-file multi metric hyperfart memory",
+        )
+        multi_two_repeat = run_plot(
+            binary,
+            [
+                "--metric",
+                "time_wall_clock",
+                "--metric",
+                "memory_peak_resident",
+                str(summary_hyperfine_path),
+                str(summary_hyperfart_path),
+            ],
+        )
+        assert multi_two_repeat.returncode == 0, multi_two_repeat.stderr
+        assert multi_two_repeat.stdout == multi_two.stdout
+        print(
+            "ok: repeated --metric selection order, mixed forms, repeat "
+            "determinism, stats, percentiles, and Welch/Cohen fields"
+        )
+
+        multi_missing_input = multi_root / "multi-missing-input.json"
+        duplicate_metric_cases = (
+            [
+                "--metric",
+                "time_wall_clock",
+                "--metric",
+                "time_wall_clock",
+                str(multi_missing_input),
+            ],
+            [
+                "--metric=time_wall_clock",
+                "--metric",
+                "time_wall_clock",
+                str(multi_missing_input),
+            ],
+            [
+                "--metric",
+                "time_wall_clock",
+                "--metric=time_wall_clock",
+                str(multi_missing_input),
+            ],
+        )
+        for duplicate_args in duplicate_metric_cases:
+            duplicate_run = run_plot(binary, duplicate_args)
+            assert duplicate_run.returncode == 2, duplicate_run.stderr
+            assert duplicate_run.stdout == ""
+            assert duplicate_run.stderr.startswith(
+                "error: option '--metric' contains duplicate metric "
+                "'time_wall_clock'\nUsage: hyperfart-plot "
+            ), duplicate_run.stderr
+            assert "could not open file" not in duplicate_run.stderr
+        for empty_args, expected_message in (
+            (
+                ["--metric"],
+                "option '--metric' requires a value",
+            ),
+            (
+                ["--metric", "", str(summary_hyperfine_path)],
+                "option '--metric' requires a non-empty value",
+            ),
+            (
+                ["--metric=", str(summary_hyperfine_path)],
+                "option '--metric' requires a non-empty value",
+            ),
+        ):
+            empty_run = run_plot(binary, empty_args)
+            assert empty_run.returncode == 2, empty_run.stderr
+            assert empty_run.stdout == ""
+            assert empty_run.stderr.startswith(
+                "error: %s\nUsage: hyperfart-plot " % expected_message
+            ), empty_run.stderr
+        print(
+            "ok: duplicate, mixed-form duplicate, missing, and empty "
+            "--metric diagnostics exit 2 before reads"
+        )
+
+        missing_result_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "one",
+                    "measurements": [
+                        {
+                            "time_wall_clock": {
+                                "value": 1.0,
+                                "unit": "second",
+                            },
+                            "extra_metric": {"value": 2.0, "unit": "count"},
+                        },
+                        {
+                            "time_wall_clock": {
+                                "value": 2.0,
+                                "unit": "second",
+                            },
+                            "extra_metric": {"value": 3.0, "unit": "count"},
+                        },
+                    ],
+                },
+                {
+                    "command": "two",
+                    "measurements": [
+                        {
+                            "time_wall_clock": {
+                                "value": 3.0,
+                                "unit": "second",
+                            }
+                        }
+                    ],
+                },
+            ],
+        }
+        missing_result_path = multi_root / "missing-result-metric.json"
+        missing_result_path.write_text(
+            json.dumps(missing_result_doc), encoding="utf-8"
+        )
+        preexisting_summary = multi_root / "preexisting-summary.json"
+        preexisting_summary.write_text(
+            '{"sentinel": true}\n', encoding="utf-8"
+        )
+        preexisting_bytes = preexisting_summary.read_bytes()
+        missing_result_run = run_plot(
+            binary,
+            [
+                "--metric",
+                "time_wall_clock",
+                "--metric",
+                "extra_metric",
+                "--summary-json",
+                str(preexisting_summary),
+                str(missing_result_path),
+            ],
+        )
+        assert missing_result_run.returncode == 1, missing_result_run.stderr
+        assert missing_result_run.stdout == ""
+        assert missing_result_run.stderr.startswith(
+            "Error: %s: " % missing_result_path
+        ), missing_result_run.stderr
+        assert "missing metric 'extra_metric'" in missing_result_run.stderr
+        assert preexisting_summary.read_bytes() == preexisting_bytes
+        fresh_summary = multi_root / "missing-metric-summary.json"
+        missing_metric_run = run_plot(
+            binary,
+            [
+                "--metric",
+                "time_wall_clock",
+                "--metric",
+                "absent_metric",
+                "--summary-json",
+                str(fresh_summary),
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert missing_metric_run.returncode == 1, missing_metric_run.stderr
+        assert missing_metric_run.stdout == ""
+        assert "missing metric 'absent_metric'" in missing_metric_run.stderr
+        assert not fresh_summary.exists()
+        one_metric_file_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": "only-time",
+                    "measurements": [
+                        {
+                            "time_wall_clock": {
+                                "value": 1.0,
+                                "unit": "second",
+                            }
+                        },
+                        {
+                            "time_wall_clock": {
+                                "value": 2.0,
+                                "unit": "second",
+                            }
+                        },
+                    ],
+                }
+            ],
+        }
+        one_metric_file_path = multi_root / "one-metric-file.json"
+        one_metric_file_path.write_text(
+            json.dumps(one_metric_file_doc), encoding="utf-8"
+        )
+        missing_file_summary = multi_root / "missing-file-metric-summary.json"
+        missing_file_run = run_plot(
+            binary,
+            [
+                "--metric",
+                "time_wall_clock",
+                "--metric",
+                "memory_peak_resident",
+                "--summary-json",
+                str(missing_file_summary),
+                str(summary_hyperfine_path),
+                str(one_metric_file_path),
+            ],
+        )
+        assert missing_file_run.returncode == 1, missing_file_run.stderr
+        assert missing_file_run.stdout == ""
+        assert missing_file_run.stderr.startswith(
+            "Error: %s: " % one_metric_file_path
+        ), missing_file_run.stderr
+        assert "missing metric 'memory_peak_resident'" in (
+            missing_file_run.stderr
+        )
+        assert not missing_file_summary.exists()
+        print(
+            "ok: missing selected metrics exit 1 with empty stdout and no "
+            "summary write while preserving preexisting summary files"
+        )
+
+        cpu_values = {
+            command: [0.001 * (index + 1)]
+            * len(hyperfine_values["time_wall_clock"][command])
+            for index, command in enumerate(hyperfine_commands)
+        }
+        time_default_multi = run_plot(
+            binary,
+            [
+                "--metric",
+                "time_wall_clock",
+                "--metric",
+                "time_cpu",
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert time_default_multi.returncode == 0, time_default_multi.stderr
+        time_unit_multi = run_plot(
+            binary,
+            [
+                "--time-unit",
+                "millisecond",
+                "--metric",
+                "time_wall_clock",
+                "--metric",
+                "time_cpu",
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert time_unit_multi.returncode == 0, time_unit_multi.stderr
+        assert time_unit_multi.stderr == ""
+        assert strip_time_summary_lines(time_unit_multi.stdout) == (
+            strip_time_summary_lines(time_default_multi.stdout)
+        )
+        time_unit_sections = parse_output(time_unit_multi.stdout)
+        assert len(time_unit_sections) == 2
+        assert [section["metric"] for section in time_unit_sections] == [
+            "time_wall_clock",
+            "time_cpu",
+        ]
+        for section, values_by_command in (
+            (time_unit_sections[0], hyperfine_values["time_wall_clock"]),
+            (time_unit_sections[1], cpu_values),
+        ):
+            for index, command_text in enumerate(hyperfine_commands):
+                check_time_unit_command(
+                    section["commands"][index],
+                    values_by_command[command_text],
+                    True,
+                    "multi time-unit %s %s"
+                    % (section["metric"], command_text),
+                    percentiles=False,
+                )
+        time_unit_summary_plain = multi_root / "time-unit-plain.json"
+        time_unit_summary_ms = multi_root / "time-unit-ms.json"
+        for target, extra in (
+            (time_unit_summary_plain, []),
+            (time_unit_summary_ms, ["--time-unit", "millisecond"]),
+        ):
+            result = run_plot(
+                binary,
+                [
+                    *extra,
+                    "--metric",
+                    "time_wall_clock",
+                    "--metric",
+                    "time_cpu",
+                    "--summary-json",
+                    str(target),
+                    str(summary_hyperfine_path),
+                ],
+            )
+            assert result.returncode == 0, result.stderr
+        assert load_summary_json(time_unit_summary_plain)[0] == (
+            load_summary_json(time_unit_summary_ms)[0]
+        )
+        bad_time_unit_summary = multi_root / "time-unit-bad.json"
+        bad_time_unit = run_plot(
+            binary,
+            [
+                "--time-unit",
+                "millisecond",
+                "--metric",
+                "time_wall_clock",
+                "--metric",
+                "memory_peak_resident",
+                "--summary-json",
+                str(bad_time_unit_summary),
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert bad_time_unit.returncode == 2, bad_time_unit.stderr
+        assert bad_time_unit.stdout == ""
+        assert bad_time_unit.stderr.startswith(
+            "error: option '--time-unit' can only be used with a time_ "
+            "metric; selected metric is 'memory_peak_resident'\n"
+            "Usage: hyperfart-plot "
+        ), bad_time_unit.stderr
+        assert not bad_time_unit_summary.exists()
+        print(
+            "ok: multi-metric --time-unit converts every time_ section and "
+            "rejects a non-time selection before summary output"
+        )
+
+        reference_multi = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--metric",
+                "time_wall_clock",
+                "--metric",
+                "memory_peak_resident",
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert reference_multi.returncode == 0, reference_multi.stderr
+        reference_sections = parse_output(reference_multi.stdout)
+        assert len(reference_sections) == 2
+        assert [section["metric"] for section in reference_sections] == [
+            "Wall-clock time [s]",
+            "Peak resident memory [MiB]",
+        ]
+        scaled_memory_values = {
+            command: [value / 1048576.0 for value in values]
+            for command, values in hyperfine_values[
+                "memory_peak_resident"
+            ].items()
+        }
+        check_section(
+            reference_sections[0],
+            str(summary_hyperfine_path),
+            "hyperfine 2.0.0",
+            "Wall-clock time [s]",
+            hyperfine_commands,
+            hyperfine_values["time_wall_clock"],
+            "multi reference time section",
+            display_commands=hyperfine_display,
+        )
+        check_section(
+            reference_sections[1],
+            str(summary_hyperfine_path),
+            "hyperfine 2.0.0",
+            "Peak resident memory [MiB]",
+            hyperfine_commands,
+            scaled_memory_values,
+            "multi reference memory section",
+            display_commands=hyperfine_display,
+        )
+        reference_multi_summary = multi_root / "reference-multi.json"
+        reference_multi_with_summary = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--metric",
+                "time_wall_clock",
+                "--metric",
+                "memory_peak_resident",
+                "--summary-json",
+                str(reference_multi_summary),
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert reference_multi_with_summary.returncode == 0, (
+            reference_multi_with_summary.stderr
+        )
+        assert reference_multi_with_summary.stdout == reference_multi.stdout
+        _, reference_multi_doc = load_summary_json(reference_multi_summary)
+        assert [
+            item["metric_label"] for item in reference_multi_doc["files"]
+        ] == ["Wall-clock time [s]", "Peak resident memory [MiB]"]
+        assert [
+            item["metric"] for item in reference_multi_doc["files"]
+        ] == ["time_wall_clock", "memory_peak_resident"]
+        unknown_reference = run_plot(
+            binary,
+            [
+                "--reference-metrics",
+                "--metric",
+                "time_wall_clock",
+                "--metric",
+                "unknown_metric",
+                str(multi_missing_input),
+            ],
+        )
+        assert unknown_reference.returncode == 2, unknown_reference.stderr
+        assert unknown_reference.stdout == ""
+        assert unknown_reference.stderr.startswith(
+            "error: unknown metric 'unknown_metric' for "
+            "--reference-metrics\nUsage: hyperfart-plot "
+        ), unknown_reference.stderr
+        assert "could not open file" not in unknown_reference.stderr
+        print(
+            "ok: multi-metric --reference-metrics scales and labels each "
+            "metric independently and rejects unknown selections before reads"
+        )
+
+        multi_summary_a = multi_root / "multi-summary-a.json"
+        multi_summary_b = multi_root / "multi-summary-b.json"
+        multi_summary_run_a = run_plot(
+            binary,
+            [
+                "--summary-json",
+                str(multi_summary_a),
+                "--metric",
+                "time_wall_clock",
+                "--metric",
+                "memory_peak_resident",
+                str(summary_hyperfine_path),
+                str(summary_hyperfart_path),
+            ],
+        )
+        assert multi_summary_run_a.returncode == 0, multi_summary_run_a.stderr
+        assert multi_summary_run_a.stderr == ""
+        assert multi_summary_run_a.stdout == multi_two.stdout
+        multi_summary_run_b = run_plot(
+            binary,
+            [
+                "--summary-json",
+                str(multi_summary_b),
+                "--metric",
+                "time_wall_clock",
+                "--metric",
+                "memory_peak_resident",
+                str(summary_hyperfine_path),
+                str(summary_hyperfart_path),
+            ],
+        )
+        assert multi_summary_run_b.returncode == 0, multi_summary_run_b.stderr
+        raw_summary_a, multi_summary_doc = load_summary_json(
+            multi_summary_a
+        )
+        raw_summary_b, _ = load_summary_json(multi_summary_b)
+        assert raw_summary_a == raw_summary_b
+        assert multi_summary_run_a.stdout == multi_summary_run_b.stdout
+        assert list(multi_summary_doc.keys()) == SUMMARY_TOP_KEYS
+        assert multi_summary_doc["schema"] == "hyperfart-plot-summary/v1"
+        assert "comparison" not in multi_summary_doc
+        assert "parametrized" not in multi_summary_doc
+        assert len(multi_summary_doc["files"]) == 4
+        assert [
+            item["path"] for item in multi_summary_doc["files"]
+        ] == [
+            str(summary_hyperfine_path),
+            str(summary_hyperfine_path),
+            str(summary_hyperfart_path),
+            str(summary_hyperfart_path),
+        ]
+        hyperfart_time_specs = [
+            (command, hyperfart_values["time_wall_clock"][command])
+            for command in hyperfart_commands
+        ]
+        hyperfart_memory_specs = [
+            (command, hyperfart_values["memory_peak_resident"][command])
+            for command in hyperfart_commands
+        ]
+        summary_specs = (
+            (
+                "hyperfine",
+                "2.0.0",
+                "time_wall_clock",
+                hyperfine_specs,
+                "multi summary hyperfine time",
+            ),
+            (
+                "hyperfine",
+                "2.0.0",
+                "memory_peak_resident",
+                metric_specs,
+                "multi summary hyperfine memory",
+            ),
+            (
+                "hyperfart",
+                "0.1.0",
+                "time_wall_clock",
+                hyperfart_time_specs,
+                "multi summary hyperfart time",
+            ),
+            (
+                "hyperfart",
+                "0.1.0",
+                "memory_peak_resident",
+                hyperfart_memory_specs,
+                "multi summary hyperfart memory",
+            ),
+        )
+        for index, (
+            provider,
+            version,
+            metric_name,
+            specs,
+            label,
+        ) in enumerate(summary_specs):
+            file_obj = multi_summary_doc["files"][index]
+            assert list(file_obj.keys()) == SUMMARY_FILE_KEYS
+            check_summary_file(
+                file_obj,
+                (
+                    str(summary_hyperfine_path)
+                    if provider == "hyperfine"
+                    else str(summary_hyperfart_path)
+                ),
+                provider,
+                version,
+                metric_name,
+                metric_name,
+                specs,
+                label,
+            )
+        unwritable_multi_summary = (
+            multi_root / "missing-dir" / "multi-summary.json"
+        )
+        multi_write_failure = run_plot(
+            binary,
+            [
+                "--metric",
+                "time_wall_clock",
+                "--metric",
+                "memory_peak_resident",
+                "--summary-json",
+                str(unwritable_multi_summary),
+                str(summary_hyperfine_path),
+            ],
+        )
+        assert multi_write_failure.returncode == 1, (
+            multi_write_failure.stderr
+        )
+        assert multi_write_failure.stdout == ""
+        assert multi_write_failure.stderr.startswith("Error:")
+        assert not unwritable_multi_summary.exists()
+        print(
+            "ok: multi-metric --summary-json keeps v1 keys and writes "
+            "file-major metric-major file objects byte-identically"
+        )
+
+        conflict_chart_cases = (
+            ["--histogram"],
+            ["--progression"],
+            ["--whisker"],
+            ["--comparison"],
+            ["--parametrized"],
+        )
+        for chart_args in conflict_chart_cases:
+            chart_run = run_plot(
+                binary,
+                [
+                    "--metric",
+                    "time_wall_clock",
+                    "--metric",
+                    "memory_peak_resident",
+                    *chart_args,
+                    str(multi_missing_input),
+                ],
+            )
+            assert chart_run.returncode == 2, chart_run.stderr
+            assert chart_run.stdout == ""
+            assert chart_run.stderr.startswith(
+                "error: option '%s' cannot be combined with multiple "
+                "metrics\nUsage: hyperfart-plot " % chart_args[0]
+            ), chart_run.stderr
+            assert "could not open file" not in chart_run.stderr
+        for chart_option in ("--svg", "--html"):
+            chart_target = multi_root / (
+                "conflict.svg" if chart_option == "--svg"
+                else "conflict.html"
+            )
+            chart_target.unlink(missing_ok=True)
+            chart_run = run_plot(
+                binary,
+                [
+                    "--metric",
+                    "time_wall_clock",
+                    "--metric",
+                    "memory_peak_resident",
+                    chart_option,
+                    str(chart_target),
+                    str(multi_missing_input),
+                ],
+            )
+            assert chart_run.returncode == 2, chart_run.stderr
+            assert chart_run.stdout == ""
+            assert chart_run.stderr.startswith(
+                "error: option '%s' cannot be combined with multiple "
+                "metrics\nUsage: hyperfart-plot " % chart_option
+            ), chart_run.stderr
+            assert "could not open file" not in chart_run.stderr
+            assert not chart_target.exists()
+        combined_svg = multi_root / "combined-conflict.svg"
+        combined_summary = multi_root / "combined-conflict-summary.json"
+        combined_svg.unlink(missing_ok=True)
+        combined_summary.unlink(missing_ok=True)
+        combined_run = run_plot(
+            binary,
+            [
+                "--metric",
+                "time_wall_clock",
+                "--metric",
+                "memory_peak_resident",
+                "--svg",
+                str(combined_svg),
+                "--summary-json",
+                str(combined_summary),
+                str(multi_missing_input),
+            ],
+        )
+        assert combined_run.returncode == 2, combined_run.stderr
+        assert combined_run.stdout == ""
+        assert combined_run.stderr.startswith(
+            "error: option '--svg' cannot be combined with multiple metrics\n"
+            "Usage: hyperfart-plot "
+        ), combined_run.stderr
+        assert not combined_svg.exists()
+        assert not combined_summary.exists()
+        dependent_cases = (
+            (
+                ["--bins", "5"],
+                "option '--bins' requires '--histogram' or a histogram "
+                "'--svg' or '--html' output",
+            ),
+            (
+                ["--min", "1"],
+                "option '--min' requires '--histogram' or a histogram "
+                "'--svg' or '--html' output",
+            ),
+            (
+                ["--max", "2"],
+                "option '--max' requires '--histogram' or a histogram "
+                "'--svg' or '--html' output",
+            ),
+            (
+                ["--log-count"],
+                "option '--log-count' requires '--histogram' or a histogram "
+                "'--svg' or '--html' output",
+            ),
+            (
+                ["--labels", "A,B"],
+                "option '--labels' requires '--histogram' or '--whisker' "
+                "output",
+            ),
+            (
+                ["--benchmark-names", "A,B"],
+                "option '--benchmark-names' requires '--comparison'",
+            ),
+            (
+                ["--titles", "A,B"],
+                "option '--titles' requires '--parametrized'",
+            ),
+            (
+                ["--log-x"],
+                "option '--log-x' requires '--parametrized'",
+            ),
+            (
+                ["--sort-by", "median"],
+                "option '--sort-by' requires '--whisker'",
+            ),
+        )
+        for dependent_args, expected_message in dependent_cases:
+            dependent_run = run_plot(
+                binary,
+                [
+                    "--metric",
+                    "time_wall_clock",
+                    "--metric",
+                    "memory_peak_resident",
+                    *dependent_args,
+                    str(multi_missing_input),
+                ],
+            )
+            assert dependent_run.returncode == 2, dependent_run.stderr
+            assert dependent_run.stdout == ""
+            assert dependent_run.stderr.startswith(
+                "error: %s\nUsage: hyperfart-plot " % expected_message
+            ), dependent_run.stderr
+            assert "could not open file" not in dependent_run.stderr
+            assert "multiple metrics" not in dependent_run.stderr
+        print(
+            "ok: multi-metric chart selectors and outputs conflict before "
+            "reads while chart-dependent validation keeps existing errors"
+        )
+
+        if legacy_binary is not None:
+            assert legacy_binary.is_file(), legacy_binary
+            legacy_multi_summary = multi_root / "legacy-multi-summary.json"
+            legacy_multi = run_plot(
+                legacy_binary,
+                [
+                    "--metric",
+                    "time_wall_clock",
+                    "--metric",
+                    "memory_peak_resident",
+                    "--summary-json",
+                    str(legacy_multi_summary),
+                    str(summary_hyperfine_path),
+                ],
+            )
+            assert legacy_multi.returncode == 2, legacy_multi.returncode
+            assert legacy_multi.stdout == ""
+            assert legacy_multi.stderr.startswith(
+                "error: option '--metric' specified more than once\n"
+                "Usage: hyperfart-plot "
+            ), legacy_multi.stderr
+            assert not legacy_multi_summary.exists()
+            new_multi_summary = multi_root / "new-multi-summary.json"
+            new_multi = run_plot(
+                binary,
+                [
+                    "--metric",
+                    "time_wall_clock",
+                    "--metric",
+                    "memory_peak_resident",
+                    "--summary-json",
+                    str(new_multi_summary),
+                    str(summary_hyperfine_path),
+                ],
+            )
+            assert new_multi.returncode == 0, new_multi.stderr
+            new_multi_sections = parse_output(new_multi.stdout)
+            assert len(new_multi_sections) == 2
+            assert [
+                section["metric"] for section in new_multi_sections
+            ] == list(multi_metrics)
+            _, new_multi_doc = load_summary_json(new_multi_summary)
+            assert len(new_multi_doc["files"]) == 2
+            assert [
+                item["metric"] for item in new_multi_doc["files"]
+            ] == list(multi_metrics)
+            legacy_default = run_plot(
+                legacy_binary, [str(summary_hyperfine_path)]
+            )
+            current_default = run_plot(
+                binary, [str(summary_hyperfine_path)]
+            )
+            assert legacy_default.returncode == 0, legacy_default.stderr
+            assert current_default.returncode == 0, current_default.stderr
+            assert legacy_default.stdout == current_default.stdout
+            assert legacy_default.stderr == current_default.stderr == ""
+            legacy_single_summary = multi_root / "legacy-single.json"
+            current_single_summary = multi_root / "current-single.json"
+            legacy_explicit = run_plot(
+                legacy_binary,
+                [
+                    "--metric",
+                    "memory_peak_resident",
+                    "--summary-json",
+                    str(legacy_single_summary),
+                    str(summary_hyperfine_path),
+                ],
+            )
+            current_explicit = run_plot(
+                binary,
+                [
+                    "--metric",
+                    "memory_peak_resident",
+                    "--summary-json",
+                    str(current_single_summary),
+                    str(summary_hyperfine_path),
+                ],
+            )
+            assert legacy_explicit.returncode == 0, legacy_explicit.stderr
+            assert current_explicit.returncode == 0, current_explicit.stderr
+            assert legacy_explicit.stdout == current_explicit.stdout
+            assert legacy_explicit.stderr == current_explicit.stderr == ""
+            assert (
+                legacy_single_summary.read_bytes()
+                == current_single_summary.read_bytes()
+            )
+            print(
+                "ok: fail-on-old-state legacy binary rejects repeated --metric "
+                "while new binary succeeds and single-metric bytes match"
+            )
+        else:
+            print(
+                "ok: fail-on-old-state comparison skipped (pass a previous "
+                "binary path as the second argument to enable)"
+            )
 
     print("passed: hyperfart-plot cli tests")
     return 0

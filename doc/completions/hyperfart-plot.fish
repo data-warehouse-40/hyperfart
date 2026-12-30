@@ -1,7 +1,7 @@
 # fish completion for hyperfart-plot
 
 complete -c hyperfart-plot -f
-complete -c hyperfart-plot -l metric -d 'Select a metric from every measurement' -r
+complete -c hyperfart-plot -l metric -d 'Select a metric from every measurement (repeatable)' -r
 complete -c hyperfart-plot -l reference-metrics -d 'Use reference metric labels, units, and MiB scaling'
 complete -c hyperfart-plot -l time-unit -d 'Convert time summary fields' -r -a 'second millisecond'
 complete -c hyperfart-plot -l histogram -d 'Print a deterministic ASCII histogram per command'

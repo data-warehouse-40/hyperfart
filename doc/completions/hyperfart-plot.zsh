@@ -2,7 +2,7 @@
 
 _hyperfart_plot() {
     _arguments -s \
-        '--metric[Select a metric from every measurement]:metric:' \
+        '--metric[Select a metric from every measurement (repeatable)]:metric:' \
         '--reference-metrics[Use reference metric labels, units, and MiB scaling]' \
         '--time-unit[Convert time summary fields]:unit:(second millisecond)' \
         '--histogram[Print a deterministic ASCII histogram per command]' \
