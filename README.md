@@ -40,7 +40,7 @@ built with `make clean && make build` and flags `-std=f2023 -Wall -Wextra -I src
 `cargo +1.99.1 build --release --locked`. `bin/hyperfart` is 992,120 bytes
 smaller (28.65% of the reference binary size, -71.35%). The whole shipped
 binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (249,688 bytes, sha256
-`d56853ecaf7afbe7b0eab35a200f7802ded6f052576b7b39614d310ce4e679d8`), is
+`d12a2331da3ad738f82bb23116d81045d0cee319cf87c21124fa815d767ad06d`), is
 648,104 bytes, 46.61% of the reference binary size; this second comparison sums
 two candidate binaries against the reference binary alone.
 
@@ -259,12 +259,14 @@ runtime tools:
 ./bin/hyperfart-plot --comparison results-a.json results-b.json
 ./bin/hyperfart-plot --comparison --benchmark-names baseline,candidate results-a.json results-b.json
 ./bin/hyperfart-plot --parametrized results-a.json results-b.json
+./bin/hyperfart-plot --parametrized --titles baseline,candidate results-a.json results-b.json
 ./bin/hyperfart-plot --svg histogram.svg results.json
 ./bin/hyperfart-plot --progression --svg progression.svg results.json
 ./bin/hyperfart-plot --whisker --svg whisker.svg results.json
 ./bin/hyperfart-plot --comparison --svg comparison.svg results-a.json results-b.json
 ./bin/hyperfart-plot --comparison --svg comparison.svg --benchmark-names baseline,candidate results-a.json results-b.json
 ./bin/hyperfart-plot --parametrized --svg parametrized.svg results-a.json results-b.json
+./bin/hyperfart-plot --parametrized --svg parametrized.svg --titles baseline,candidate results-a.json results-b.json
 ./bin/hyperfart-plot --parametrized --log-x --svg parametrized-log.svg results-a.json results-b.json
 ./bin/hyperfart-plot --parametrized --log-y --svg parametrized-log-y.svg results-a.json results-b.json
 ./bin/hyperfart-plot --html histogram.html results.json
@@ -310,7 +312,20 @@ inputs are read or charts are written, prints raw terminal comparison row
 labels and XML-escaped SVG/HTML comparison file lines, and leaves per-file
 `File:` paths, command/legend display names, comparison matching, titles,
 metrics, subtitles, bar labels, geometry, and default input-path labels
-unchanged; `--benchmark-names` and `--labels` are independent. It prints
+unchanged; `--benchmark-names` and `--labels` are independent. `--titles TEXT`
+and `--titles=TEXT` supply comma-separated parametrized file titles in input
+file order through the shared `split_label_list` parser: comma splitting
+preserves surrounding whitespace, and missing, empty, empty-element,
+duplicate-option, duplicate-identical-title, count-mismatch, zero-file, and
+non-parametrized uses exit 2 before inputs are read or charts are written.
+When set, titles replace only parametrized terminal `File:` lines with raw
+titles and SVG/HTML parametrized panel headers `File: <title>` with XML
+escaping and control-byte filtering; per-file summary `File:` paths, command
+and point display names, comparison matching, parameter/mean/stddev and
+subtitle text, SVG titles, metrics, geometry, and default input-path labels
+stay unchanged, and `--titles` combines with `--parametrized`, `--log-x`,
+`--log-y`/`--log-time`, `--benchmark-names`, `--labels`, and `--progression`
+without enabling `--parametrized` or `--comparison`. It prints
 deterministic ASCII histograms with `--histogram`
 (accepting `--min VALUE`/`--t-min VALUE` as a finite decimal lower bound and
 `--max VALUE`/`--t-max VALUE` as a finite decimal upper bound, binning each

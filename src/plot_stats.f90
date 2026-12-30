@@ -27,7 +27,8 @@ module plot_stats_mod
             label_list_empty_element, label_list_duplicate, &
             parametrized_point_t, parametrized_file_t, &
             parametrized_data_t, parametrized_terminal_column, &
-            parametrized_svg_x, parametrized_svg_y
+            parametrized_svg_x, parametrized_svg_y, &
+            parametrized_file_label
 
   integer, parameter :: label_list_ok = 0
   integer, parameter :: label_list_empty = 1
@@ -698,6 +699,17 @@ contains
     if (offset > 100) offset = 100
     y = baseline - offset
   end function parametrized_svg_y
+
+  pure function parametrized_file_label(path, title) result(label)
+    character(len=*), intent(in) :: path
+    character(len=*), intent(in), optional :: title
+    character(len=:), allocatable :: label
+
+    label = path
+    if (present(title)) then
+       if (len(title) > 0) label = title
+    end if
+  end function parametrized_file_label
 
   pure subroutine stable_median_order(medians, order)
     real(real64), intent(in) :: medians(:)

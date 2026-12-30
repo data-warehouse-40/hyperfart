@@ -2257,7 +2257,7 @@ def main() -> int:
             "[--moving-average-width N] [--no-moving-average] "
             "[--whisker] [--sort-by median] [--comparison] [--parametrized] "
             "[--log-x] [--log-y|--log-time] [--labels TEXT] "
-            "[--benchmark-names TEXT] [--percentiles] "
+            "[--benchmark-names TEXT] [--titles TEXT] [--percentiles] "
             "[--title TEXT] [--svg FILE] [--html FILE] [--help] "
             "[--version] FILE..."
         ) in help_run.stdout
@@ -2284,6 +2284,7 @@ def main() -> int:
             "--log-time",
             "--labels TEXT",
             "--benchmark-names TEXT",
+            "--titles TEXT",
             "--percentiles",
             "--title TEXT",
             "--svg",
@@ -2343,6 +2344,10 @@ def main() -> int:
         assert (
             "  --benchmark-names TEXT  comma-separated comparison file "
             "labels (one per file)" in help_run.stdout
+        )
+        assert (
+            "  --titles TEXT  comma-separated parametrized file titles "
+            "(one per file)" in help_run.stdout
         )
         assert help_run.stderr == "", help_run.stderr
 
@@ -7750,6 +7755,987 @@ def main() -> int:
         print(
             "ok: --benchmark-names requires comparison across listed option "
             "combinations"
+        )
+
+        pt_named_a_doc = make_param_document([
+            dict(
+                make_param_result(
+                    "raw-a-one", [9.0, 10.0, 11.0], "p", "1"
+                ),
+                name="alpha task",
+            ),
+            dict(
+                make_param_result(
+                    "raw-a-two", [18.0, 20.0, 22.0], "p", "2"
+                ),
+                name="beta task",
+            ),
+        ])
+        pt_named_b_doc = make_param_document([
+            dict(
+                make_param_result(
+                    "raw-b-one", [27.0, 30.0, 33.0], "p", 2
+                ),
+                name="alpha task",
+            ),
+            dict(
+                make_param_result(
+                    "raw-b-two", [36.0, 40.0, 44.0], "p", 4
+                ),
+                name="beta task",
+            ),
+        ])
+        (root / "pt-named-a.json").write_text(
+            json.dumps(pt_named_a_doc), encoding="utf-8"
+        )
+        (root / "pt-named-b.json").write_text(
+            json.dumps(pt_named_b_doc), encoding="utf-8"
+        )
+        pt_third_doc = make_param_document([
+            make_param_result("c-one", [9.0, 10.0, 11.0], "p", "1"),
+            make_param_result("c-two", [18.0, 20.0, 22.0], "p", "2"),
+        ])
+        (root / "pt-third.json").write_text(
+            json.dumps(pt_third_doc), encoding="utf-8"
+        )
+
+        t_default_term = run_plot(
+            binary, ["--parametrized", "pa.json", "pb.json"], cwd=root
+        )
+        assert t_default_term.returncode == 0, t_default_term.stderr
+        t_default_term_bytes = t_default_term.stdout.encode("utf-8")
+        t_default_term_normalized = TERMINAL_FLOAT_RE.sub(
+            b"<FLOAT>", t_default_term_bytes
+        )
+        assert len(t_default_term_normalized) == 1594, (
+            len(t_default_term_normalized)
+        )
+        assert hashlib.sha256(t_default_term_normalized).hexdigest() == (
+            "4ba3ab574fe0ddbd6b9fb4db20fceb72d2e42398040517724df9112b65ccb85b"
+        )
+        t_default_svg = root / "titles-default.svg"
+        t_default_svg_run = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--svg",
+                str(t_default_svg),
+                "pa.json",
+                "pb.json",
+            ],
+            cwd=root,
+        )
+        assert t_default_svg_run.returncode == 0, t_default_svg_run.stderr
+        assert t_default_svg_run.stdout == t_default_term.stdout
+        assert t_default_svg.stat().st_size == 2726, t_default_svg.stat().st_size
+        assert hashlib.sha256(t_default_svg.read_bytes()).hexdigest() == (
+            "2cb3643380e9188f7e2d16debecfb2e53068adb0e705de90e28b99e5d4ee0156"
+        )
+        t_default_html = root / "titles-default.html"
+        t_default_html_run = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--html",
+                str(t_default_html),
+                "pa.json",
+                "pb.json",
+            ],
+            cwd=root,
+        )
+        assert t_default_html_run.returncode == 0, t_default_html_run.stderr
+        assert t_default_html_run.stdout == t_default_term.stdout
+        assert t_default_html.stat().st_size == 2846, (
+            t_default_html.stat().st_size
+        )
+        assert hashlib.sha256(t_default_html.read_bytes()).hexdigest() == (
+            "7cc405d3ca8a01988307d700ed3225210b544f1005474037b356901140d9107b"
+        )
+
+        t_term = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--titles",
+                "baseline,candidate",
+                "pa.json",
+                "pb.json",
+            ],
+            cwd=root,
+        )
+        assert t_term.returncode == 0, t_term.stderr
+        assert t_term.stderr == "", t_term.stderr
+        t_file_part, t_param_text = split_parametrized_output(t_term.stdout)
+        t_titled_files = [
+            {"path": "baseline", "points": param_a_points},
+            {"path": "candidate", "points": param_b_points},
+        ]
+        assert t_param_text == expected_parametrized_text(
+            "p", "time_wall_clock", t_titled_files
+        )
+        _, t_default_param = split_parametrized_output(t_default_term.stdout)
+        assert t_param_text.count("\n") == t_default_param.count("\n")
+        t_sections = parse_output(t_file_part)
+        assert len(t_sections) == 2, len(t_sections)
+        assert t_sections[0]["file"] == "pa.json"
+        assert t_sections[1]["file"] == "pb.json"
+        assert "File: pa.json\n" in t_file_part
+        assert "File: pb.json\n" in t_file_part
+        assert "Command 1: a-one\n" in t_file_part
+        assert "Command 2: b-two\n" in t_file_part
+        assert "  File: pa.json" not in t_param_text
+        assert "  File: baseline\n" in t_param_text
+        assert "  File: candidate\n" in t_param_text
+        t_term_repeat = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--titles",
+                "baseline,candidate",
+                "pa.json",
+                "pb.json",
+            ],
+            cwd=root,
+        )
+        assert t_term_repeat.returncode == 0, t_term_repeat.stderr
+        assert t_term_repeat.stdout == t_term.stdout
+        t_term_eq = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--titles=baseline,candidate",
+                "pa.json",
+                "pb.json",
+            ],
+            cwd=root,
+        )
+        assert t_term_eq.returncode == 0, t_term_eq.stderr
+        assert t_term_eq.stdout == t_term.stdout
+
+        t_space = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--titles",
+                "baseline, candidate",
+                "pa.json",
+                "pb.json",
+            ],
+            cwd=root,
+        )
+        assert t_space.returncode == 0, t_space.stderr
+        _, t_space_param = split_parametrized_output(t_space.stdout)
+        assert t_space_param == expected_parametrized_text(
+            "p",
+            "time_wall_clock",
+            [
+                {"path": "baseline", "points": param_a_points},
+                {"path": " candidate", "points": param_b_points},
+            ],
+        )
+        assert "  File:  candidate\n" in t_space_param
+
+        t_one = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--titles",
+                "only",
+                "pa.json",
+            ],
+            cwd=root,
+        )
+        assert t_one.returncode == 0, t_one.stderr
+        t_one_file_part, t_one_param = split_parametrized_output(t_one.stdout)
+        assert t_one_param == expected_parametrized_text(
+            "p",
+            "time_wall_clock",
+            [{"path": "only", "points": param_a_points}],
+        )
+        t_one_sections = parse_output(t_one_file_part)
+        assert len(t_one_sections) == 1
+        assert t_one_sections[0]["file"] == "pa.json"
+
+        t_three = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--titles",
+                "A,B,C",
+                "pa.json",
+                "pb.json",
+                "pt-third.json",
+            ],
+            cwd=root,
+        )
+        assert t_three.returncode == 0, t_three.stderr
+        t_three_file_part, t_three_param = split_parametrized_output(
+            t_three.stdout
+        )
+        t_third_points = [
+            ("c-one", 1.0, 10.0, 1.0),
+            ("c-two", 2.0, 20.0, 2.0),
+        ]
+        assert t_three_param == expected_parametrized_text(
+            "p",
+            "time_wall_clock",
+            [
+                {"path": "A", "points": param_a_points},
+                {"path": "B", "points": param_b_points},
+                {"path": "C", "points": t_third_points},
+            ],
+        )
+        t_three_sections = parse_output(t_three_file_part)
+        assert [section["file"] for section in t_three_sections] == [
+            "pa.json",
+            "pb.json",
+            "pt-third.json",
+        ]
+
+        t_svg = root / "titles.svg"
+        t_svg_run = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--svg",
+                str(t_svg),
+                "--titles",
+                "baseline,candidate",
+                "pa.json",
+                "pb.json",
+            ],
+            cwd=root,
+        )
+        assert t_svg_run.returncode == 0, t_svg_run.stderr
+        assert t_svg_run.stderr == "", t_svg_run.stderr
+        assert t_svg_run.stdout == t_term.stdout
+        t_svg_text = check_parametrized_svg_file(
+            t_svg,
+            "p",
+            "time_wall_clock",
+            t_titled_files,
+            "titles parametrized svg",
+        )
+        assert "File: pa.json" not in t_svg_text
+        assert "File: pb.json" not in t_svg_text
+        t_svg_repeat = root / "titles-repeat.svg"
+        t_svg_repeat_run = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--svg",
+                str(t_svg_repeat),
+                "--titles",
+                "baseline,candidate",
+                "pa.json",
+                "pb.json",
+            ],
+            cwd=root,
+        )
+        assert t_svg_repeat_run.returncode == 0, t_svg_repeat_run.stderr
+        assert t_svg_repeat.read_bytes() == t_svg.read_bytes()
+        t_svg_eq = root / "titles-eq.svg"
+        t_svg_eq_run = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--svg",
+                str(t_svg_eq),
+                "--titles=baseline,candidate",
+                "pa.json",
+                "pb.json",
+            ],
+            cwd=root,
+        )
+        assert t_svg_eq_run.returncode == 0, t_svg_eq_run.stderr
+        assert t_svg_eq.read_bytes() == t_svg.read_bytes()
+
+        t_html = root / "titles.html"
+        t_html_run = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--html",
+                str(t_html),
+                "--titles",
+                "baseline,candidate",
+                "pa.json",
+                "pb.json",
+            ],
+            cwd=root,
+        )
+        assert t_html_run.returncode == 0, t_html_run.stderr
+        assert t_html_run.stderr == "", t_html_run.stderr
+        assert t_html_run.stdout == t_svg_run.stdout
+        t_html_inline = check_html_file(
+            t_html,
+            t_svg,
+            "hyperfart-plot parametrized: p vs time_wall_clock",
+            "titles parametrized html",
+        )
+        assert "File: baseline" in t_html_inline
+        assert "File: candidate" in t_html_inline
+        t_html_repeat = root / "titles-repeat.html"
+        t_html_repeat_run = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--html",
+                str(t_html_repeat),
+                "--titles",
+                "baseline,candidate",
+                "pa.json",
+                "pb.json",
+            ],
+            cwd=root,
+        )
+        assert t_html_repeat_run.returncode == 0, t_html_repeat_run.stderr
+        assert t_html_repeat.read_bytes() == t_html.read_bytes()
+
+        t_named_files = [
+            {
+                "path": "T1",
+                "points": [
+                    ("alpha task", 1.0, 10.0, 1.0),
+                    ("beta task", 2.0, 20.0, 2.0),
+                ],
+            },
+            {
+                "path": "T2",
+                "points": [
+                    ("alpha task", 2.0, 30.0, 3.0),
+                    ("beta task", 4.0, 40.0, 4.0),
+                ],
+            },
+        ]
+        t_named_svg = root / "titles-named.svg"
+        t_named_svg_run = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--svg",
+                str(t_named_svg),
+                "--titles",
+                "T1,T2",
+                "pt-named-a.json",
+                "pt-named-b.json",
+            ],
+            cwd=root,
+        )
+        assert t_named_svg_run.returncode == 0, t_named_svg_run.stderr
+        t_named_svg_text = check_parametrized_svg_file(
+            t_named_svg,
+            "p",
+            "time_wall_clock",
+            t_named_files,
+            "titles named parametrized svg",
+        )
+        assert "command=alpha task" in t_named_svg_text
+        assert "command=beta task" in t_named_svg_text
+        assert "raw-a-one" not in t_named_svg_text
+        assert "File: pt-named-a.json" not in t_named_svg_text
+        t_named_html = root / "titles-named.html"
+        t_named_html_run = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--html",
+                str(t_named_html),
+                "--titles",
+                "T1,T2",
+                "pt-named-a.json",
+                "pt-named-b.json",
+            ],
+            cwd=root,
+        )
+        assert t_named_html_run.returncode == 0, t_named_html_run.stderr
+        t_named_inline = check_html_file(
+            t_named_html,
+            t_named_svg,
+            "hyperfart-plot parametrized: p vs time_wall_clock",
+            "titles named parametrized html",
+        )
+        assert "command=alpha task" in t_named_inline
+        assert "command=beta task" in t_named_inline
+
+        t_special = "a & <b> \"c\" 'd'\u0001"
+        t_special_escaped = (
+            "a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;\ufffd"
+        )
+        t_special_term = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--titles",
+                t_special + ",second",
+                "pa.json",
+                "pb.json",
+            ],
+            cwd=root,
+        )
+        assert t_special_term.returncode == 0, t_special_term.stderr
+        assert "  File: " + t_special + "\n" in t_special_term.stdout
+        assert "  File: second\n" in t_special_term.stdout
+        assert "\u0001" in t_special_term.stdout
+        t_special_svg = root / "titles-special.svg"
+        t_special_svg_run = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--svg",
+                str(t_special_svg),
+                "--titles",
+                t_special + ",second",
+                "pa.json",
+                "pb.json",
+            ],
+            cwd=root,
+        )
+        assert t_special_svg_run.returncode == 0, t_special_svg_run.stderr
+        t_special_data = t_special_svg.read_bytes()
+        assert_xml_without_control_bytes(t_special_data, "titles special svg")
+        t_special_raw = t_special_data.decode("utf-8")
+        assert "File: " + t_special_escaped in t_special_raw
+        assert "File: second" in t_special_raw
+        t_special_html = root / "titles-special.html"
+        t_special_html_run = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--html",
+                str(t_special_html),
+                "--titles",
+                t_special + ",second",
+                "pa.json",
+                "pb.json",
+            ],
+            cwd=root,
+        )
+        assert t_special_html_run.returncode == 0, (
+            t_special_html_run.stderr
+        )
+        t_special_inline = check_html_file(
+            t_special_html,
+            t_special_svg,
+            "hyperfart-plot parametrized: p vs time_wall_clock",
+            "titles special html",
+        )
+        assert "File: " + t_special_escaped in t_special_inline
+        assert "\u0001" not in t_special_inline
+
+        t_logx_base = root / "titles-logx-base.svg"
+        t_logx_base_run = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--log-x",
+                "--svg",
+                str(t_logx_base),
+                "pa.json",
+                "pb.json",
+            ],
+            cwd=root,
+        )
+        assert t_logx_base_run.returncode == 0, t_logx_base_run.stderr
+        t_logx = root / "titles-logx.svg"
+        t_logx_run = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--log-x",
+                "--svg",
+                str(t_logx),
+                "--titles",
+                "baseline,candidate",
+                "pa.json",
+                "pb.json",
+            ],
+            cwd=root,
+        )
+        assert t_logx_run.returncode == 0, t_logx_run.stderr
+        t_logx_base_text = t_logx_base.read_text(encoding="utf-8")
+        t_logx_text = t_logx.read_text(encoding="utf-8")
+        assert t_logx_text.replace(
+            "File: baseline</text>", "File: pa.json</text>"
+        ).replace(
+            "File: candidate</text>", "File: pb.json</text>"
+        ) == t_logx_base_text
+        check_parametrized_svg_file(
+            t_logx,
+            "p",
+            "time_wall_clock",
+            t_titled_files,
+            "titles log x parametrized svg",
+            log_x=True,
+        )
+        t_logx_term = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--log-x",
+                "--titles",
+                "baseline,candidate",
+                "pa.json",
+                "pb.json",
+            ],
+            cwd=root,
+        )
+        assert t_logx_term.returncode == 0, t_logx_term.stderr
+        assert t_logx_term.stdout == t_term.stdout
+
+        for flag in ("--log-y", "--log-time"):
+            flag_name = flag[2:]
+            t_logy_base = root / ("titles-%s-base.svg" % flag_name)
+            t_logy_base_run = run_plot(
+                binary,
+                [
+                    "--parametrized",
+                    flag,
+                    "--svg",
+                    str(t_logy_base),
+                    "pa.json",
+                    "pb.json",
+                ],
+                cwd=root,
+            )
+            assert t_logy_base_run.returncode == 0, t_logy_base_run.stderr
+            t_logy = root / ("titles-%s.svg" % flag_name)
+            t_logy_run = run_plot(
+                binary,
+                [
+                    "--parametrized",
+                    flag,
+                    "--svg",
+                    str(t_logy),
+                    "--titles",
+                    "baseline,candidate",
+                    "pa.json",
+                    "pb.json",
+                ],
+                cwd=root,
+            )
+            assert t_logy_run.returncode == 0, t_logy_run.stderr
+            t_logy_base_text = t_logy_base.read_text(encoding="utf-8")
+            t_logy_text = t_logy.read_text(encoding="utf-8")
+            assert t_logy_text.replace(
+                "File: baseline</text>", "File: pa.json</text>"
+            ).replace(
+                "File: candidate</text>", "File: pb.json</text>"
+            ) == t_logy_base_text
+            check_parametrized_svg_file(
+                t_logy,
+                "p",
+                "time_wall_clock",
+                t_titled_files,
+                "titles %s parametrized svg" % flag,
+                log_y=True,
+            )
+            t_logy_term_base = run_plot(
+                binary,
+                ["--parametrized", flag, "pa.json", "pb.json"],
+                cwd=root,
+            )
+            assert t_logy_term_base.returncode == 0, (
+                t_logy_term_base.stderr
+            )
+            t_logy_term = run_plot(
+                binary,
+                [
+                    "--parametrized",
+                    flag,
+                    "--titles",
+                    "baseline,candidate",
+                    "pa.json",
+                    "pb.json",
+                ],
+                cwd=root,
+            )
+            assert t_logy_term.returncode == 0, t_logy_term.stderr
+            _, t_logy_param_base = split_parametrized_output(
+                t_logy_term_base.stdout
+            )
+            _, t_logy_param = split_parametrized_output(t_logy_term.stdout)
+            assert t_logy_param.replace(
+                "  File: baseline\n", "  File: pa.json\n"
+            ).replace(
+                "  File: candidate\n", "  File: pb.json\n"
+            ) == t_logy_param_base
+
+        t_combo = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--parametrized",
+                "--benchmark-names",
+                "A,B",
+                "--titles",
+                "T1,T2",
+                "pt-named-a.json",
+                "pt-named-b.json",
+            ],
+            cwd=root,
+        )
+        assert t_combo.returncode == 0, t_combo.stderr
+        assert t_combo.stderr == "", t_combo.stderr
+        t_combo_prefix, t_combo_param = split_parametrized_output(
+            t_combo.stdout
+        )
+        t_combo_file_part, t_combo_comp_text, t_combo_section = (
+            split_comparison_output(t_combo_prefix)
+        )
+        check_comparison_section(
+            t_combo_section,
+            "time_wall_clock",
+            ["alpha task", "beta task"],
+            ["A", "B"],
+            [[10.0, 30.0], [20.0, 40.0]],
+            "titles comparison independence",
+        )
+        assert t_combo_param == expected_parametrized_text(
+            "p", "time_wall_clock", t_named_files
+        )
+        assert "T1" not in t_combo_comp_text, t_combo_comp_text
+        assert "T2" not in t_combo_comp_text, t_combo_comp_text
+        assert "alpha task" in t_combo_comp_text
+        assert "beta task" in t_combo_comp_text
+        t_combo_sections = parse_output(t_combo_file_part)
+        assert len(t_combo_sections) == 2, len(t_combo_sections)
+        assert t_combo_sections[0]["file"] == "pt-named-a.json"
+        assert t_combo_sections[1]["file"] == "pt-named-b.json"
+        assert "Command 1: alpha task\n" in t_combo_file_part
+        assert "Command 2: beta task\n" in t_combo_file_part
+
+        t_comb_base = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--histogram",
+                "--progression",
+                "--labels",
+                "A,B",
+                "pa.json",
+            ],
+            cwd=root,
+        )
+        t_comb_titled = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--histogram",
+                "--progression",
+                "--labels",
+                "A,B",
+                "--titles",
+                "only",
+                "pa.json",
+            ],
+            cwd=root,
+        )
+        assert t_comb_base.returncode == 0, t_comb_base.stderr
+        assert t_comb_titled.returncode == 0, t_comb_titled.stderr
+        assert t_comb_titled.stdout.replace(
+            "  File: only\n", "  File: pa.json\n"
+        ) == t_comb_base.stdout
+        assert "  Histogram for Command 1: A " in t_comb_titled.stdout
+        assert "  Histogram for Command 2: B " in t_comb_titled.stdout
+        assert "  Progression for Command 1:\n" in t_comb_titled.stdout
+        t_prog_base = run_plot(
+            binary,
+            ["--parametrized", "--progression", "pa.json", "pb.json"],
+            cwd=root,
+        )
+        t_prog_titled = run_plot(
+            binary,
+            [
+                "--parametrized",
+                "--progression",
+                "--titles",
+                "baseline,candidate",
+                "pa.json",
+                "pb.json",
+            ],
+            cwd=root,
+        )
+        assert t_prog_base.returncode == 0, t_prog_base.stderr
+        assert t_prog_titled.returncode == 0, t_prog_titled.stderr
+        assert t_prog_titled.stdout.replace(
+            "  File: baseline\n", "  File: pa.json\n"
+        ).replace(
+            "  File: candidate\n", "  File: pb.json\n"
+        ) == t_prog_base.stdout
+        print(
+            "ok: --titles labels parametrized terminal, SVG, and HTML File "
+            "panels with raw and escaped titles"
+        )
+
+        t_title_failures = (
+            (
+                [
+                    "--parametrized",
+                    "--titles",
+                    "a",
+                    "--title",
+                    "x",
+                    "pa.json",
+                ],
+                "titles with title terminal",
+                None,
+            ),
+            (
+                [
+                    "--parametrized",
+                    "--titles",
+                    "baseline,candidate",
+                    "--title",
+                    "x",
+                    "--svg",
+                    str(root / "titles-bad-title.svg"),
+                    "pa.json",
+                    "pb.json",
+                ],
+                "titles with title svg",
+                root / "titles-bad-title.svg",
+            ),
+        )
+        for args, label, target in t_title_failures:
+            failed = run_plot(binary, args, cwd=root)
+            assert failed.returncode == 2, (label, failed.returncode)
+            assert failed.stdout == "", (label, failed.stdout)
+            assert (
+                "error: option '--title' cannot be combined with "
+                "'--parametrized'" in failed.stderr
+            ), (label, failed.stderr)
+            assert "Usage: hyperfart-plot " in failed.stderr, (
+                label,
+                failed.stderr,
+            )
+            if target is not None:
+                assert not target.exists(), (label, target)
+        print(
+            "ok: --titles combines with log axes, comparison benchmark "
+            "names, labels, progression, and rejects --title"
+        )
+
+        t_error_cases = (
+            (
+                ["--parametrized", "--titles"],
+                "titles missing value without file",
+                "error: option '--titles' requires a value",
+                None,
+            ),
+            (
+                ["--parametrized", "pa.json", "pb.json", "--titles"],
+                "titles missing value",
+                "error: option '--titles' requires a value",
+                None,
+            ),
+            (
+                ["--parametrized", "--titles", "", "pa.json",
+                 "pb.json"],
+                "titles empty value",
+                "error: option '--titles' requires a non-empty value",
+                None,
+            ),
+            (
+                ["--parametrized", "--titles=", "pa.json", "pb.json"],
+                "titles equals empty value",
+                "error: option '--titles' requires a non-empty value",
+                None,
+            ),
+            (
+                ["--parametrized", "--titles", "A,,B", "pa.json",
+                 "pb.json"],
+                "titles empty middle element",
+                "error: option '--titles' requires non-empty "
+                "comma-separated labels",
+                None,
+            ),
+            (
+                ["--parametrized", "--titles", "A,", "pa.json",
+                 "pb.json"],
+                "titles trailing comma",
+                "error: option '--titles' requires non-empty "
+                "comma-separated labels",
+                None,
+            ),
+            (
+                ["--parametrized", "--titles", ",A", "pa.json",
+                 "pb.json"],
+                "titles leading comma",
+                "error: option '--titles' requires non-empty "
+                "comma-separated labels",
+                None,
+            ),
+            (
+                ["--parametrized", "--titles", "A,A", "pa.json",
+                 "pb.json"],
+                "titles duplicate label",
+                "error: option '--titles' contains duplicate label 'A'",
+                None,
+            ),
+            (
+                ["--parametrized", "--titles", "a,b", "--titles",
+                 "a,b", "pa.json", "pb.json"],
+                "titles duplicate option",
+                "error: option '--titles' specified more than once",
+                None,
+            ),
+            (
+                ["--parametrized", "--titles", "a,b", "--titles=a,b",
+                 "pa.json", "pb.json"],
+                "titles duplicate mixed option",
+                "error: option '--titles' specified more than once",
+                None,
+            ),
+            (
+                ["--parametrized", "--titles", "a", "pa.json",
+                 "pb.json"],
+                "titles count too small",
+                "error: option '--titles' count does not match input file "
+                "count",
+                None,
+            ),
+            (
+                ["--parametrized", "--titles", "a,b,c", "pa.json",
+                 "pb.json"],
+                "titles count too large",
+                "error: option '--titles' count does not match input file "
+                "count",
+                None,
+            ),
+            (
+                ["--parametrized", "--titles", "a"],
+                "titles zero input files",
+                "error: option '--titles' count does not match input file "
+                "count",
+                None,
+            ),
+            (
+                ["--parametrized", "--svg", "titles-count.svg",
+                 "--titles", "a", "pa.json", "pb.json"],
+                "titles count mismatch svg",
+                "error: option '--titles' count does not match input file "
+                "count",
+                root / "titles-count.svg",
+            ),
+            (
+                ["--parametrized", "--html", "titles-count.html",
+                 "--titles", "a,b,c", "pa.json", "pb.json"],
+                "titles count mismatch html",
+                "error: option '--titles' count does not match input file "
+                "count",
+                root / "titles-count.html",
+            ),
+            (
+                ["--titles", "a", "pa.json"],
+                "titles alone",
+                "error: option '--titles' requires '--parametrized'",
+                None,
+            ),
+            (
+                ["--histogram", "--titles", "a", "pa.json"],
+                "titles with histogram",
+                "error: option '--titles' requires '--parametrized'",
+                None,
+            ),
+            (
+                ["--comparison", "--titles", "a", "pa.json"],
+                "titles with comparison",
+                "error: option '--titles' requires '--parametrized'",
+                None,
+            ),
+            (
+                ["--progression", "--titles", "a", "pa.json"],
+                "titles with progression",
+                "error: option '--titles' requires '--parametrized'",
+                None,
+            ),
+            (
+                ["--whisker", "--titles", "a", "pa.json"],
+                "titles with whisker",
+                "error: option '--titles' requires '--parametrized'",
+                None,
+            ),
+            (
+                ["--labels", "A,B", "--titles", "T1", "pa.json"],
+                "titles with labels",
+                "error: option '--titles' requires '--parametrized'",
+                None,
+            ),
+            (
+                ["--comparison", "--benchmark-names", "a", "--titles",
+                 "T1", "pa.json"],
+                "titles with benchmark names",
+                "error: option '--titles' requires '--parametrized'",
+                None,
+            ),
+            (
+                ["--log-count", "--titles", "a", "pa.json"],
+                "titles with log count",
+                "error: option '--titles' requires '--parametrized'",
+                None,
+            ),
+            (
+                ["--log-x", "--titles", "a", "pa.json"],
+                "titles with log x",
+                "error: option '--titles' requires '--parametrized'",
+                None,
+            ),
+            (
+                ["--log-y", "--titles", "a", "pa.json"],
+                "titles with log y",
+                "error: option '--titles' requires '--parametrized'",
+                None,
+            ),
+            (
+                ["--log-time", "--titles", "a", "pa.json"],
+                "titles with log time",
+                "error: option '--titles' requires '--parametrized'",
+                None,
+            ),
+            (
+                ["--svg", "titles-nonparam.svg", "--titles", "a",
+                 "pa.json"],
+                "titles with svg without parametrized",
+                "error: option '--titles' requires '--parametrized'",
+                root / "titles-nonparam.svg",
+            ),
+            (
+                ["--html", "titles-nonparam.html", "--titles", "a",
+                 "pa.json"],
+                "titles with html without parametrized",
+                "error: option '--titles' requires '--parametrized'",
+                root / "titles-nonparam.html",
+            ),
+            (
+                ["--histogram", "--svg", "titles-nonparam-hist.svg",
+                 "--titles", "a", "pa.json"],
+                "titles with histogram svg without parametrized",
+                "error: option '--titles' requires '--parametrized'",
+                root / "titles-nonparam-hist.svg",
+            ),
+            (
+                ["--progression", "--html", "titles-nonparam-prog.html",
+                 "--titles", "a", "pa.json"],
+                "titles with progression html without parametrized",
+                "error: option '--titles' requires '--parametrized'",
+                root / "titles-nonparam-prog.html",
+            ),
+        )
+        for args, label, message, target in t_error_cases:
+            failed = run_plot(binary, args, cwd=root)
+            assert failed.returncode == 2, (label, failed.returncode)
+            assert failed.stdout == "", (label, failed.stdout)
+            assert message in failed.stderr, (label, failed.stderr)
+            assert "Usage: hyperfart-plot " in failed.stderr, (
+                label,
+                failed.stderr,
+            )
+            if target is not None:
+                assert not target.exists(), (label, target)
+        print(
+            "ok: --titles validation exits 2 with empty stdout, usage, and "
+            "no chart files"
         )
 
         bad_name_doc = {

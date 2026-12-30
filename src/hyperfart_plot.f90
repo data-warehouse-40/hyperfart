@@ -18,7 +18,7 @@ program hyperfart_plot
                             comparison_data_t, parametrized_data_t, &
                             split_label_list, label_item_t, label_list_ok, &
                             label_list_empty, label_list_empty_element, &
-                            label_list_duplicate
+                            label_list_duplicate, parametrized_file_label
   use plot_render_mod, only: histogram_t, command_histogram_t, &
                              compute_histogram, render_terminal_histogram, &
                              render_svg_histogram, progression_t, &
@@ -62,7 +62,7 @@ program hyperfart_plot
   logical :: arg_ok, metric_set, ok, d_valid
   logical :: histogram_requested, bins_set, min_value_set, max_value_set
   logical :: log_count_requested
-  logical :: labels_set, benchmark_names_set
+  logical :: labels_set, benchmark_names_set, titles_set
   logical :: log_x_requested
   logical :: log_y_requested
   logical :: svg_set, html_set, title_set
@@ -77,7 +77,7 @@ program hyperfart_plot
   character(len=:), allocatable :: svg_path, html_path, chart_option, title
   character(len=:), allocatable :: chart_path
   type(path_arg_t), allocatable :: files(:)
-  type(path_arg_t), allocatable :: labels(:), benchmark_names(:)
+  type(path_arg_t), allocatable :: labels(:), benchmark_names(:), titles(:)
   character(len=:), allocatable :: duplicate_value
   type(file_analysis_t), allocatable :: analyses(:)
   type(comparison_data_t) :: comparison
@@ -93,6 +93,7 @@ program hyperfart_plot
   log_count_requested = .false.
   labels_set = .false.
   benchmark_names_set = .false.
+  titles_set = .false.
   log_x_requested = .false.
   log_y_requested = .false.
   bins_set = .false.
@@ -277,6 +278,22 @@ program hyperfart_plot
            call parse_benchmark_names_value('')
         end if
         benchmark_names_set = .true.
+     else if (arg == '--titles') then
+        if (titles_set) call fail_cli("option '--titles' specified more than once")
+        if (i == argc) call fail_cli("option '--titles' requires a value")
+        i = i + 1
+        call get_argument(i, arg, arg_ok)
+        if (.not. arg_ok) call fail_cli('could not read command-line argument')
+        call parse_titles_value(arg)
+        titles_set = .true.
+     else if (len(arg) >= 9 .and. arg(1:9) == '--titles=') then
+        if (titles_set) call fail_cli("option '--titles' specified more than once")
+        if (len(arg) > 9) then
+           call parse_titles_value(arg(10:))
+        else
+           call parse_titles_value('')
+        end if
+        titles_set = .true.
      else if (arg == '--moving-average-width' .or. arg == '-w') then
         if (moving_average_width_set) then
            call fail_cli( &
@@ -504,6 +521,15 @@ program hyperfart_plot
   end if
   if (benchmark_names_set .and. .not. comparison_requested) then
      call fail_cli("option '--benchmark-names' requires '--comparison'")
+  end if
+  if (titles_set) then
+     if (.not. parametrized_requested) then
+        call fail_cli("option '--titles' requires '--parametrized'")
+     end if
+     if (size(titles) /= nfiles) then
+        call fail_cli( &
+             "option '--titles' count does not match input file count")
+     end if
   end if
   if (title_set .and. parametrized_requested) then
      call fail_cli("option '--title' cannot be combined with '--parametrized'")
@@ -812,6 +838,20 @@ contains
        benchmark_names(k)%value = split_values(k)%value
     end do
   end subroutine parse_benchmark_names_value
+
+  subroutine parse_titles_value(token)
+    character(len=*), intent(in) :: token
+    type(label_item_t), allocatable :: split_values(:)
+    integer :: status, duplicate_index, k
+
+    call split_label_list(token, split_values, status, duplicate_index, &
+                          duplicate_value)
+    call report_label_list_error(status, '--titles', duplicate_value)
+    allocate(titles(size(split_values)))
+    do k = 1, size(split_values)
+       titles(k)%value = split_values(k)%value
+    end do
+  end subroutine parse_titles_value
 
   subroutine report_label_list_error(status, option_name, duplicate_value_arg)
     integer, intent(in) :: status
@@ -1354,7 +1394,12 @@ contains
     data%point_count = 0
     have_point = .false.
     do f = 1, data%file_count
-       data%files(f)%path = analyses(f)%path
+       if (titles_set) then
+          data%files(f)%path = parametrized_file_label( &
+               analyses(f)%path, titles(f)%value)
+       else
+          data%files(f)%path = parametrized_file_label(analyses(f)%path)
+       end if
        rcount = size(analyses(f)%doc%results)
        allocate(data%files(f)%points(rcount))
        do c = 1, rcount
@@ -1625,7 +1670,7 @@ contains
          '[--no-moving-average] ' // &
          '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
          '[--log-x] [--log-y|--log-time] [--labels TEXT] ' // &
-         '[--benchmark-names TEXT] [--percentiles] ' // &
+         '[--benchmark-names TEXT] [--titles TEXT] [--percentiles] ' // &
          '[--title TEXT] ' // &
          '[--svg FILE] [--html FILE] [--help] [--version] FILE...'
     write(output_unit, '(A)') ''
@@ -1686,6 +1731,8 @@ contains
     write(output_unit, '(A)') &
          '  --benchmark-names TEXT  comma-separated comparison file labels (one per file)'
     write(output_unit, '(A)') &
+         '  --titles TEXT  comma-separated parametrized file titles (one per file)'
+    write(output_unit, '(A)') &
          '  --percentiles  print deterministic ASCII percentiles per command'
     write(output_unit, '(A)') &
          '  --svg FILE     write a self-contained SVG chart to FILE'
@@ -1713,7 +1760,7 @@ contains
          '[--no-moving-average] ' // &
          '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
          '[--log-x] [--log-y|--log-time] [--labels TEXT] ' // &
-         '[--benchmark-names TEXT] [--percentiles] ' // &
+         '[--benchmark-names TEXT] [--titles TEXT] [--percentiles] ' // &
          '[--title TEXT] ' // &
          '[--svg FILE] [--html FILE] [--help] [--version] FILE...'
     flush(error_unit)
