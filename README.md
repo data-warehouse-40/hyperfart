@@ -138,6 +138,8 @@ Read the user documentation in this order:
 4. <a id="divergences-from-hyperfine"></a>[Compatibility](docs/compatibility.md): hyperfine compatibility, divergences, and explicit exceptions.
 5. [Findings](docs/FINDINGS.md): tracked deferrals, compatibility exceptions, the `STATE.md` ledger gap, and closed findings with recorded evidence.
 
+For automation and agent contracts, see [Output for agents](docs/output.md#for-agents): non-interactive defaults, JSON schemas, exit codes, and verified error examples.
+
 Reference pages and licenses:
 
 - [hyperfart man page](doc/hyperfart.1)

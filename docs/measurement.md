@@ -17692,3 +17692,136 @@ Archive preservation: `docs/measurement.md` and
 resume markers, historical sections, historical increment records, and bench
 archive notices are unchanged. The new records are appended after the
 existing historical record text and do not modify any earlier line.
+
+## Phase 3 increment 4 record: agent-facing CLI contract audit and documentation
+
+This increment ran on branch `phase-3-increment-4-agent-cli-contract` from
+`main` at `3538951757afaad0af2bc750ec30c0bf49a14d7a`. Changed files:
+`docs/output.md`, `docs/usage.md`, `README.md`, `docs/measurement.md` (this
+appended record only), and `docs/hyperfine-parity-plan.md` (the matching
+appended record only). No `src/**`, `test/**`, `bin/**`, `Makefile`,
+`.github/**`, `doc/**`, `bench/**`, `STATE.md`, `docs/FINDINGS.md`,
+`docs/compatibility.md`, historical record, archive marker, or canonical
+artifact changed; no branch was cleaned up.
+
+Added `## For agents` in `docs/output.md` as the canonical agent-facing CLI
+contract, with one cross-reference from `docs/usage.md` and one reading-path
+link from `README.md`. The section covers non-interactive invocation and
+defaults; `--style none` stdout behavior; default `null` child output and
+non-TTY `auto` to `basic`; TTY progress conditions; `--runs`/`--warmup` and
+automatic selection (minimum 10, unbounded maximum, 3.0 s minimum benchmarking
+time); setup/prepare/conclude/cleanup ordering, timer placement, and
+`HYPERFINE_ITERATION` values (`warmup-0`, ..., `0`, ...); schema-2
+`--export-json` key order, metadata, measurements, optional counters,
+`exit_code` with `128 + signal`, summary ordering and `stddev: null` for one
+run, two-space LF formatting, stdout export framing, and exporter rewrite
+placement; `hyperfart-plot --summary-json` v1 key order, optional `comparison`
+and `parametrized` blocks, null handling, 17-significant-digit scientific
+notation, escaping, repeat determinism, write order, and open/write/close
+failure wording; and exit status 0/1/2 shapes, colored `Error:` rules, plain
+text diagnostics, benchmark failure versus tool failure, and `--ignore-failure`
+warnings.
+
+Audit evidence by contract area:
+
+- CLI options and synopsis: `docs/usage.md` remains matched to `--help` with 27
+  help options, 30 documented options, 3 documented exceptions, plot 30 long
+  options and `-w`, 2 binaries, 2 man pages, and 4 completions; no option
+  semantics or `## Options` bullet changed.
+- Export and summary JSON: field order, optional fields, null handling,
+  numeric formatting, and write failures were checked against
+  `src/export.f90` (`append_json_header`, `append_json_measurement`,
+  `append_json_result_end`, `write_stdout_text`), `src/plot_render.f90`
+  (`json_command_record`, `json_file_record`, `json_comparison_member`,
+  `json_parametrized_member`, `json_summary_document`, `json_number`,
+  `json_escape`), `src/hyperfart_plot.f90` (`render_summary_json`,
+  `write_chart_file`), `test/test_export.f90`, `test/test_export_roundtrip.py`,
+  and `test/test_hyperfart_plot.py`.
+- Exit codes, warning shapes, stdout/stderr behavior, `--style none`,
+  non-interactive defaults, and lifecycle behavior were checked against
+  `src/main.f90`, `src/cli.f90`, `src/progress.f90`, `docs/usage.md`,
+  `docs/output.md`, `test/cli_tests.sh`, `test/test_iteration.py`, and
+  `test/test_signals_exit_codes.py`.
+- Observed hyperfart exit-2 shape nuance: `--style none --runs 0 true` printed
+  `error: invalid value '0' for '--runs <NUM>': 0 is not in
+  1..18446744073709551615`, a blank line, and `For more information, try
+  '--help'.` with no `Usage:` line; `--style none --runs 1 --runs 2 true`
+  printed lowercase `error:` and a `Usage: hyperfart [OPTIONS] <command>...`
+  line. `hyperfart-plot` prints `Usage:` on every exit-2 error through
+  `fail_cli`. The new section documents both shapes without changing code or
+  compatibility behavior.
+- Real `--export-json` runs vary in measured values, counter availability, and
+  `metadata.start_time`; with identical results and options serialization is
+  deterministic. The new section states this boundary instead of claiming
+  byte-identical real-run output; debug-mode fixed `sleep` runs and the plot
+  summary repeat check are byte-identical where expected.
+- Compatibility exceptions and differential counts remain 333 probes (236
+  match, 94 diverge, 3 unavailable, 0 nondeterministic), 94 diverging probes,
+  and 5 exception classes; `docs/compatibility.md` and
+  `test/differential_divergence_classification.json` were not changed.
+- Live findings status remains F10 and F25 open, F3 deferred, and F23, F24,
+  F26, F27, and F28 closed; `docs/FINDINGS.md` was not changed.
+- Archive notices remain `2 docs, 13 bench records`; no historical record was
+  edited or deleted.
+
+Verified agent-section examples: `./bin/hyperfart --style none --warmup 0
+--runs 1 --export-json true.json true` exited 0 with empty stdout and stderr
+and wrote schema-2 JSON; `--export-json - true` exited 0 with stdout starting
+`\n{` and ending `}\n\n`; `--runs 0` and repeated `--runs` exited 2 with empty
+stdout and the stderr shapes above; `--style none --runs 1 --warmup 0 false`
+exited 1 with empty stdout and the exact `Error: Command 'false' ...`
+diagnostic; `--style none --runs 1 --warmup 0 -i false` exited 0 with empty
+stdout and a one-space line followed by `  Warning: Ignoring non-zero exit
+code.`; `./bin/hyperfart-plot --summary-json summary.json plot-input.json`
+exited 0 with the terminal summary on stdout and summary JSON written, repeated
+runs were byte-identical; `./bin/hyperfart-plot --bogus plot-input.json` exited
+2 with lowercase `error:` and `Usage:`; invalid input exited 1 with empty
+stdout, `Error: ... JSON syntax error ...`, and no summary file. On `/dev/full`
+with a schema-2 fixture, `--svg`, `--html`, and `--summary-json` each exited 1
+with empty stdout and exact stderr `Error: could not write SVG file
+'/dev/full'`, `Error: could not write HTML file '/dev/full'`, and `Error:
+could not write summary JSON file '/dev/full'`; the combined `--svg /dev/full
+--summary-json <tmp>/summary.json <fixture>` exited 1 with no summary file.
+Open failure produced `Error: could not open file '<path>' for writing`; close
+failure wording `Error: could not close <kind> file '<path>'` is in
+`write_chart_file`.
+
+Gates on this tree before appending this record (the appended records contain
+no Markdown links): `make clean && make build` exited 0 in 6.36 s with zero
+lines matching `Warning:|Error:|warning:|error:|:[0-9]+:[0-9]+:` and
+reproduced `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 298,872 bytes sha256
+`436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`; `make
+test` exited 0 in 77.99 s with zero lines matching
+`warning:|error:|:[0-9]+:[0-9]+:|FAIL:` and all markers intact, including
+`passed: statistics and outliers`, `passed: plot json, statistics, welch, and
+render tests`, `passed: leak audit (11 hyperfart cases, 18 hyperfart-plot
+cases)`, `ok: pty compact and wide layouts and style color selection`, `ok: pty
+progress rendering, phases, widths, and visibility`, `passed: CLI integration
+checks`, `ok: /dev/full SVG, HTML, and summary write failures exit 1 without
+stdout`, `passed: hyperfart-plot cli tests`, `passed: signal and exit-code
+checks (8 cases: 4 own-process signals, 4 closed-pipe SIGPIPE)`, runtime and
+Python import gates, and documentation verification. `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.08 s with all 10
+`ok:` lines: `7 files, 220 links, 188 anchors`; `27 help options, 30 documented
+options, 3 documented exceptions`; `27 long options, 17 short options, 8 man
+sections, 3 completions`; plot `30 long options, 1 short option, 8 man
+sections, 3 completions`; `2 binaries, 2 man pages`; `2 binaries, 4
+completions`; `333 probes (236 match, 94 diverge, 3 unavailable, 0
+nondeterministic)`; `94 diverging probes, 5 exception classes`; and `2 docs, 13
+bench records`. `python3 test/test_python_imports.py` exited 0 in 0.19 s with
+`23 files, 257 imports: 248 stdlib, 9 local`; `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot` exited 0
+in 0.02 s with the unchanged six-library list. `STATE.md` remains 715 bytes
+sha256 `0d37ad9a0df450987b9cc9acd9fdd70d5c849b3e03d40584e75b4ac70b292173`;
+canonical accuracy `d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`,
+scoreboard `bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`, and
+differential `6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`
+are unchanged; `git diff --check` exited 0. README is 234 lines.
+Expected CI duration change is about 0-1 s for documentation and link checks,
+with no new CI job, build target, or matrix entry; the recorded full local gate
+was 84.35 s and CI remains far below the 1,800 s timeout. Falsifier: any option
+or schema mismatch against the built binaries, any broken documentation link or
+anchor, or any changed binary, ledger, canonical artifact, compatibility
+classification, or archive notice refutes these claims; none was observed.
