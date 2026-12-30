@@ -111,6 +111,10 @@ The 83 diverging probes fall into these groups:
 
 The counted groups above sum to 83: 37 identity, 23 JSON file-effect, 21
 retained-only, 1 standard-output JSON export, and 1 parameter-scan exception.
+Every `diverge` probe is mapped in
+`test/differential_divergence_classification.json` and checked by
+`test/verify_documentation.py` against the explicit-exception markers in this
+document; missing, stale, or unknown mappings fail the gate.
 
 The 3 unavailable probes are `platform_macos_reference_unprobed`,
 `metrics_cache_references_darwin_unavailable`, and
@@ -1084,6 +1088,39 @@ hyperfart-plot divergence review is in
 
 ## Explicit compatibility exceptions
 
+- **Program identity in help, version, usage lines, and the guard example.**
+  Scope: help, version, parse-error usage lines, and the guard assignment
+  example. Hyperfart prints `hyperfart 0.1.0`, shorter help prose, wrapping,
+  blank-line whitespace, and example set, and `hyperfart` in parse-error
+  `Usage:` lines and the guard `--env` example; hyperfine prints `hyperfine
+  2.0.0` and its longer help prose and examples with `hyperfine` in usage and
+  guard examples. Rationale: the project identity fixes the `hyperfart` program
+  name and `0.1.0` version, so help, version, usage lines, and the guard
+  example use that identity while option order, parse diagnostics, exit
+  statuses, and option text remain the reference behavior. Evidence: the 37
+  diverging probes listed under [CLI and parsing](#cli-and-parsing) in
+  `bench/differential-linux-x86_64.json`: `cli_help_long`, `cli_help_short`,
+  `cli_version_long`, `cli_version_short`, `cli_help_with_command`,
+  `cli_version_with_command`, `cli_unknown_long`, `cli_unknown_short`,
+  `cli_missing_command`, `cli_equals_param_list`, `cli_equals_param_scan`,
+  `cli_repeated_runs`, `cli_repeated_warmup`, `cli_repeated_metrics`,
+  `cli_repeated_style`, `cli_repeated_show_output`,
+  `cli_conflict_shell_short`, `cli_conflict_shell_long`,
+  `cli_conflict_no_shell_long`, `cli_conflict_show_output_output`,
+  `cli_conflict_show_output_style`, `cli_show_output_equals`,
+  `cli_abbrev_option`, `cli_standalone_unit_option`, `exit_runs_negative`,
+  `exit_warmup_negative`, `exit_no_command_after_options`,
+  `exit_guard_assignment`, `exit_export_duplicate`,
+  `exit_param_scan_negative_step`, `exit_param_scan_missing_values`,
+  `exit_param_list_step_conflict`, `exit_param_step_without_scan`,
+  `exit_setup_repeated`, `exit_cleanup_repeated`,
+  `exit_missing_command_after_dd`, and `guard_assignment`. Tests:
+  `test_cli.f90` asserts hyperfart help identity, parse-error structure and
+  classification, and the `--output`/`--input` help lines; `test/cli_tests.sh`
+  asserts `-h`/`-V`, `--reference`, style parsing and conflicts, and hyperfart
+  usage lines. Falsifier: any help, version, usage, or guard difference beyond
+  the hyperfart/hyperfine identity wording described in this scope would refute
+  it.
 - **12-decimal parameter scan range.** Scope: decimal parameter scans with up
   to 12 decimal places whose value count is at most 100000, including
   `-P d 0.123456789012 0.123456789013 -D 0.000000000001`. Hyperfart accepts the
