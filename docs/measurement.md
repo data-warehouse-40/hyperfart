@@ -15043,3 +15043,146 @@ hyperfart-plot cases)`, `passed: install target checks`, the runtime dependency
 and Python import markers, and the documentation summaries. Expected CI time
 change is about 0–2 s from the added Fortran and Python assertions; current CI
 is about 2m14s–2m16s, far below the 1,800 s timeout and 1,440 s (80%) threshold.
+
+## Phase 1 increment 10 record: export escaping and round-trip tests for special characters
+
+This increment ran on branch `phase-1-increment-10-export-special-char-tests` from
+`main` at `71bb740a2c47082c1b2f7d6aad5b945a3ede50f7` (parent
+`f590d595ac3bea2300404213771f749ab2459ec5`, merged PR #115). Changed files:
+`test/test_export.f90`, `test/test_export_roundtrip.py`, `docs/FINDINGS.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. `STATE.md`,
+`docs/output.md`, `docs/usage.md`, `docs/compatibility.md`, all `src/**`,
+`bin/**`, `Makefile`, `.github/**`, `doc/**`,
+`test/verify_documentation.py`, all 29 `bench/*.json` files, and
+`bench/bench_common.py` are unchanged. No production source or binary changed.
+The remaining local increment branches were left untouched because they are
+squash-merged and not ancestry-merged into `main`; no remote refs changed.
+
+Gap audit: existing `test/test_export.f90` covered JSON escaping for quote,
+backslash, newline, tab, `0x01`, and UTF-8 `é`; CSV comma, quote, newline, CR,
+and doubled-quote quoting; Markdown pipe and backtick delimiter selection; the
+long-fixture exact JSON, CSV, and Markdown bytes; exact AsciiDoc and org-mode
+tables; command names; and simple environment prefixes.
+`test/test_export_roundtrip.py` checked JSON, CSV, Markdown, AsciiDoc, and
+org-mode numeric round-trips for 42 values across three debug-mode invocations
+with simple `sleep <number>` commands. `test/cli_tests.sh` covered command
+names, placeholders, empty names, numeric notation, and export structure. The
+audited gaps were combined special characters in result names and command text
+across all five formats; an end-to-end CLI round-trip for special `-n` names
+with CSV parsed using `newline=""`; special command text in a real invocation;
+parameter names with comma, quote, backslash, Unicode, and control characters
+in JSON keys and CSV headers and values; environment values with special
+characters in JSON escaping and sorting; and JSON name omission together with
+CSV and markup display-name behavior. No defect was found: all added cases
+match `src/export.f90` and the documented escaping and quoting rules in
+`docs/output.md`; `docs/output.md` is unchanged.
+
+Added tests: `test/test_export.f90` adds 173 lines, the call
+`test_special_character_exports()` in the main sequence, and the dedicated
+subroutine with 10 new `ok:` assertions. The prepared fixture uses BMP and
+astral Unicode (`café 😀`), double quotes, commas, backslashes, `|`, single and
+double backtick runs, `=`, LF, CR, tab, `0x01`, `0x1F`, and DEL `0x7F` in an
+explicit special name with an unused-parameter suffix, a special command text
+with no name, and an explicit name equal to its command text. It adds three
+sorted parameters with names `A,b`, `B"q\s`, and `c<unicode><tab><0x01><0x1F><DEL>`
+and special values, plus two sorted environment entries with special values.
+Assertions check JSON escaping of `\"`, `\\`, `\t`, `\n`, `\r`, `\u0001`,
+`\u001F`, raw UTF-8 and astral bytes, and raw DEL; the presence of `name` only
+for the differing result and its omission when the name equals the command;
+parameter keys and values; and environment entries sorted `A` before `B`.
+Exact CSV bytes pin comma, quote, CR, and LF quoting with doubled quotes,
+bare fields containing only tab, `0x01`, `0x1F`, DEL, backslash, pipe,
+backtick, `=`, or UTF-8, quoted parameter headers when needed, and raw
+controls and Unicode preservation. Exact Markdown, AsciiDoc, and org-mode
+tables pin `|` as `\|`, Markdown's delimiter of one backtick longer than the
+longest run with padding spaces for the double-backtick run and the single
+backtick run, AsciiDoc backtick wrapping, org-mode `=` wrapping, and raw
+quotes, commas, backslashes, Unicode, tab, LF, CR, controls, and DEL.
+
+`test/test_export_roundtrip.py` adds 210 lines and three bounded CLI
+invocations. The special-name debug invocation uses `-r 1 --style none -n
+<special_name>` with `sleep 0.1` and all five exports, where the name has
+Unicode, quotes, comma, backslash, pipe, single backtick, `=`, tab, `0x01`,
+`0x1F`, and DEL with no LF or CR; it checks exact JSON `command` and `name`,
+CSV parsed with `newline=""` plus the exact quoted first field bytes, and exact
+Markdown, AsciiDoc, and org-mode files with `\|`, the two-backtick delimiter,
+and raw controls. The newline-name debug invocation adds LF and CR and a double
+backtick run to the name; it checks exact JSON `name`, CSV parsed with
+`newline=""` plus exact raw first-field bytes, and exact escaped display-name
+substrings in all three markup files without a row parser. The real-mode
+invocation runs `true 'a"b,c\d|e`f=g' café 😀` with `--style none -r 1 -w 0`
+and all five exports; it checks exit 0, exact JSON `command`, no `name` key,
+exact CSV command field and quoting, and exact markup command-cell lines with
+`\|`, the two-backtick delimiter, backtick wrapping, and `=` wrappers while
+ignoring timing-dependent numeric cells and unit headers. The test uses only
+Python standard-library modules. The existing numeric groups remain unchanged
+and print their existing marker; the added marker is `ok: export
+special-character round-trip checks: JSON, CSV, Markdown, AsciiDoc, org-mode; 3
+invocations; special-name debug, newline-name debug, and real command
+escaping`.
+
+Gates: `make clean && make build` exited 0 in 6.045 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and produced `bin/hyperfart` 398,416 bytes
+sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 307,032 bytes sha256
+`61329ffc82219d14b74a40f0463a10dbe7f8c9dc553dd5145a603f4e2d599562`.
+`make bin/test_export && ./bin/test_export` exited 0 in 4.158 s with 435
+`ok:` lines plus `passed: export formatting` (436 total output lines), 10 new
+`ok:` lines, and 0 `FAIL:` lines. `python3 test/test_export_roundtrip.py
+./bin/hyperfart` exited 0 in 0.032 s with both the unchanged numeric marker
+(`42 values across 3 invocations`) and the new special-character marker. `sh
+test/leak_audit.sh ./bin/hyperfart ./bin/hyperfart-plot` exited 0 in 8.772 s
+with `passed: leak audit (11 hyperfart cases, 18 hyperfart-plot cases)`.
+`python3 test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot`
+exited 0 in 0.023 s with the unchanged six-dependency list. `python3
+test/test_python_imports.py bench` exited 0 in 0.074 s with `passed: python
+standard-library import gate (8 files, 124 imports: 117 stdlib, 7 local)`.
+`sh test/test_install.sh ./bin/hyperfart` exited 0 in 0.052 s with `passed:
+install target checks` and skipped fish syntax because fish is not installed.
+`git diff --check` exited 0 in 0.003 s.
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in
+0.072 s with `7 files, 200 links, 176 anchors`, 27 help options, 30 documented
+options, 3 documented exceptions, 27 long options, 17 short options, 8 man
+sections, 3 completions, plot 30 long options, 1 short option, 8 man sections,
+3 completions, `333 probes (236 match, 94 diverge, 3 unavailable, 0
+nondeterministic)`, and `94 diverging probes, 5 exception classes`. Artifact no-refresh determination: all 29 `bench/*.json` files and
+`bench/bench_common.py` (sha256
+`f6a9dd39dfacb2ea1123668992ce7c239a6b7d4dae9bfb92061cd74f805a92bb`) are
+unchanged. Canonical scoreboard remains 2,962,565 bytes sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`, accuracy
+856,927 bytes sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`,
+differential 964,457 bytes sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`,
+baseline 173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`, and
+leak-audit sha256
+`3d247a7be3ddd87a5e5aced2e7594960c671a3b2aea4fdd0975a15a75bd41ce9`. No
+artifact refresh is required because this increment changes tests and
+documentation only and leaves `bin/hyperfart` unchanged.
+
+`STATE.md` observation: re-measured read-only at 1123 bytes, sha256
+`6414cba79f57e588b781d5b98aaa01adeb3442ee0100240f5cb446685f24cdba`. It records
+merged PR #107 through PR #115, including merged PR #115 at merge commit
+`f590d595ac3bea2300404213771f749ab2459ec5`, reviewed commit
+`aa0d24e7d3e5d83b36ad9800eee6114878926a8a`, review message 1713,
+`Decisions: None`, and `Open findings: None`. `STATE.md` was not edited. F10,
+F24, F25, and F26 remain Open, F23 remains Closed, and F3 remains deferred.
+`docs/FINDINGS.md` updates F10 and both current-state `STATE.md` observations
+to 1123 bytes sha256
+`6414cba79f57e588b781d5b98aaa01adeb3442ee0100240f5cb446685f24cdba` with the
+PR #115 row, keeping F10, F24, F25, and F26 Open, F23 Closed, and F3 deferred;
+`docs/hyperfine-parity-plan.md` updates its live `STATE.md` observation to the
+same bytes, hash, and PR #115 row and appends the matching increment 10 record.
+
+Final acceptance on the final tree: `make clean && make build && make test`
+exited 0 in 81.161 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact, including `passed:
+export formatting`, the unchanged numeric round-trip marker and the new
+special-character round-trip marker, `passed: leak audit (11 hyperfart cases,
+18 hyperfart-plot cases)`, `passed: install target checks`, the runtime
+dependency and Python import markers, the documentation summaries, and `ok:
+automatic-unit report probes use stable sleep workloads`. Expected CI time
+change is about 0–1 s from the added Fortran assertions and three added Python
+invocations; current CI is about 2m14s–2m25s, far below the 1,800 s timeout and
+1,440 s (80%) threshold.

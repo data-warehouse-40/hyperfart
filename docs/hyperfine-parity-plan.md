@@ -6353,8 +6353,8 @@ signed error bounded comparably to the reference or an architect-accepted
 bound, or a recorded architect decision closes, bounds, or defers the residual
 with evidence.
 
-`STATE.md` (1021 bytes, sha256
-`58d20b18e60cc41eabfc1d958244eb7d456cf9009896955157e25cc37a2e8661`) records
+`STATE.md` (1123 bytes, sha256
+`6414cba79f57e588b781d5b98aaa01adeb3442ee0100240f5cb446685f24cdba`) records
 merged PR #107 at merge commit `aacc54f7b1a2e639e2d8d2ebe46fb6740a9318c6`,
 reviewed commit `a42e74a0d8cc4f741baef6e55bbe794ccad128b8`, review message 1559,
 merged PR #108 at merge commit `7f3ef431a1767ddb8f1f3b01fc0c1485497313cb`,
@@ -6371,6 +6371,8 @@ merged PR #113 at merge commit `37927c6c9abb8a67518a64a74f15b61739cfe651`,
 reviewed commit `37d4e345fab4f49b81cf1f6f3ee3ac2b5ae178e9`, review message 1677,
 and merged PR #114 at merge commit `a9feb25a7fc81436053de8116890cf939de412ae`,
 reviewed commit `29fb4d30ad96cde7d4d1807f8c5807cdc2497206`, review message 1689,
+and merged PR #115 at merge commit `f590d595ac3bea2300404213771f749ab2459ec5`,
+reviewed commit `aa0d24e7d3e5d83b36ad9800eee6114878926a8a`, review message 1713,
 `Decisions: None`, and `Open findings: None`. The pending ledger entries are the
 settled decisions and
 explicit compatibility exceptions recorded in this plan, the deferred finding
@@ -14120,3 +14122,98 @@ hyperfart-plot cases)`, `passed: install target checks`, the runtime dependency
 and Python import markers, and the documentation summaries. Expected CI time
 change is about 0–2 s from the added Fortran and Python assertions; current CI
 is about 2m14s–2m16s, far below the 1,800 s timeout and 1,440 s (80%) threshold.
+
+## Phase 1 increment 10 record: export escaping and round-trip tests for special characters
+
+This increment ran on branch `phase-1-increment-10-export-special-char-tests` from
+`main` at `71bb740a2c47082c1b2f7d6aad5b945a3ede50f7` (parent
+`f590d595ac3bea2300404213771f749ab2459ec5`, merged PR #115). Changed files:
+`test/test_export.f90`, `test/test_export_roundtrip.py`, `docs/FINDINGS.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. `STATE.md`,
+`docs/output.md`, `docs/usage.md`, `docs/compatibility.md`, all `src/**`,
+`bin/**`, `Makefile`, `.github/**`, `doc/**`,
+`test/verify_documentation.py`, all 29 `bench/*.json` files, and
+`bench/bench_common.py` are unchanged. No production source or binary changed.
+The remaining local increment branches were left untouched; no remote refs
+changed.
+
+Gap audit and added tests: `test/test_export.f90` adds the
+`test_special_character_exports` call and fixture with 10 new `ok:` assertions
+covering raw BMP and astral Unicode, quotes, commas, backslashes, pipes,
+single and double backtick runs, `=`, LF, CR, tab, `0x01`, `0x1F`, and DEL in
+result names, command text, parameters, and environment entries across exact
+JSON escaping, JSON name omission, sorted JSON parameters and environment, exact
+CSV quoting and bare-field bytes, and exact Markdown, AsciiDoc, and org-mode
+rows with `\|` escaping and delimiter and wrapper rules. `test/test_export_roundtrip.py`
+adds 210 lines and three CLI invocations: a special-name debug invocation
+without LF or CR parsed as JSON with `json.loads`, CSV with `newline=""`, and
+exact Markdown, AsciiDoc, and org-mode bytes; a newline-name debug invocation
+with LF and CR checking exact JSON, raw CSV bytes with `newline=""`, and exact
+escaped markup substrings without a row parser; and a real-mode invocation of
+`true 'a"b,c\d|e`f=g' café 😀` checking exit 0, exact JSON `command`, exact CSV
+command and quoting, and exact markup command-cell lines with timing-dependent
+numeric cells and unit headers ignored. The numeric groups and marker remain
+unchanged, and the added marker is `ok: export special-character round-trip
+checks: JSON, CSV, Markdown, AsciiDoc, org-mode; 3 invocations; special-name
+debug, newline-name debug, and real command escaping`. No defect was found;
+tests pin existing `src/export.f90` behavior and documented rules only.
+
+Gates and artifacts: `make clean && make build` exited 0 in 6.045 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and unchanged `bin/hyperfart`
+398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 307,032 bytes sha256
+`61329ffc82219d14b74a40f0463a10dbe7f8c9dc553dd5145a603f4e2d599562`.
+`make bin/test_export && ./bin/test_export` exited 0 in 4.158 s with 435 `ok:`
+lines plus the `passed: export formatting` line (436 total output lines), 10
+new `ok:` lines, and 0 `FAIL:` lines. `python3 test/test_export_roundtrip.py
+./bin/hyperfart` exited 0 in 0.032 s with both markers. `sh
+test/leak_audit.sh ./bin/hyperfart ./bin/hyperfart-plot` exited 0 in 8.772 s
+with `passed: leak audit (11 hyperfart cases, 18 hyperfart-plot cases)`.
+`python3 test/test_runtime_dependencies.py ./bin/hyperfart
+./bin/hyperfart-plot` exited 0 in 0.023 s with the unchanged six-dependency
+list. `python3 test/test_python_imports.py bench` exited 0 in 0.074 s with
+`passed: python standard-library import gate (8 files, 124 imports: 117
+stdlib, 7 local)`. `sh test/test_install.sh ./bin/hyperfart` exited 0 in 0.052 s
+with `passed: install target checks` and skipped fish syntax. `git diff --check`
+exited 0 in 0.003 s. `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in
+0.072 s with `7 files, 200 links, 176 anchors`, 27 help options, 30 documented
+options, 3 documented exceptions, 27 long options, 17 short options, 8 man
+sections, 3 completions, plot 30 long options, 1 short option, 8 man sections,
+3 completions, `333 probes (236 match, 94 diverge, 3 unavailable, 0
+nondeterministic)`, and `94 diverging probes, 5 exception classes`. All 29 `bench/*.json` files and `bench/bench_common.py`
+(sha256 `f6a9dd39dfacb2ea1123668992ce7c239a6b7d4dae9bfb92061cd74f805a92bb`) are
+unchanged; canonical scoreboard remains `bfb0e620...` (2,962,565 bytes),
+accuracy `d49858f8...` (856,927 bytes), differential `6aa3c7e4...` (964,457
+bytes), baseline `80be6206...` (173,644 bytes), and leak-audit `3d247a7b...`;
+no artifact refresh is required because those artifacts track `bin/hyperfart`
+only.
+
+Documentation and ledger: `docs/FINDINGS.md` updates F10 and both current-state
+`STATE.md` observations to 1123 bytes sha256
+`6414cba79f57e588b781d5b98aaa01adeb3442ee0100240f5cb446685f24cdba` with the
+PR #115 row (merge `f590d595ac3bea2300404213771f749ab2459ec5`, reviewed
+`aa0d24e7d3e5d83b36ad9800eee6114878926a8a`, review message 1713), keeping F10,
+F24, F25, and F26 Open, F23 Closed, and F3 deferred. This plan updates the live
+`STATE.md` observation to the same bytes, hash, and PR #115 row and appends this
+record; `docs/measurement.md` appends the matching record; `docs/output.md` is
+unchanged because the added tests pin existing documented escaping and quoting
+rules. `STATE.md` observation: re-measured read-only at 1123 bytes sha256
+`6414cba79f57e588b781d5b98aaa01adeb3442ee0100240f5cb446685f24cdba`; it records
+merged PR #107 through PR #115, including merged PR #115 at merge commit
+`f590d595ac3bea2300404213771f749ab2459ec5`, reviewed commit
+`aa0d24e7d3e5d83b36ad9800eee6114878926a8a`, review message 1713,
+`Decisions: None`, and `Open findings: None`; it was not edited. F10, F24, F25,
+and F26 remain Open, F23 remains Closed, and F3 remains deferred.
+
+Final acceptance on the final tree: `make clean && make build && make test`
+exited 0 in 81.161 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact, including `passed:
+export formatting`, the unchanged numeric round-trip marker and the new
+special-character round-trip marker, `passed: leak audit (11 hyperfart cases,
+18 hyperfart-plot cases)`, `passed: install target checks`, the runtime
+dependency and Python import markers, the documentation summaries, and `ok:
+automatic-unit report probes use stable sleep workloads`. Expected CI time
+change is about 0–1 s from the added Fortran assertions and three added Python
+invocations; current CI is about 2m14s–2m25s, far below the 1,800 s timeout and
+1,440 s (80%) threshold.
