@@ -17585,3 +17585,110 @@ bin/hyperfart bin/hyperfart-plot` printed `bin/hyperfart 398416` and
 duration change is about 0-1 s for the plot build-flag change, with no new CI
 job, target, or matrix entry; the recorded full local gate is about 82.3 s and
 CI stays far below the 1,800 s timeout.
+
+## Phase 2 increment 16 record: README readability pass
+
+This documentation increment ran on branch `docs/readme-readability-pass` from
+`main` at `c9c1ff6c63fb0bf2ffcf9b49490d7b0381b530e2`. Changed files:
+`README.md`, `docs/measurement.md` (this appended record only; live and
+historical sections unchanged), and `docs/hyperfine-parity-plan.md` (appended
+matching record only). No product source, test, binary, `Makefile`, workflow,
+`doc/`, `bench/**`, `STATE.md`, or historical record changed.
+
+README shape: 620 lines before and 232 lines after, with headings `# hyperfart`,
+`## Quick start`, `## Install`, `## Supported platform`, `## Project
+statement`, `## Documentation and reading order`, `## Measured record`, and
+`## License`. `## Measured record` is 77 content lines (78 with the heading),
+within the 80-line limit. The giant plot-option paragraph was removed from
+README; the option facts remain in `docs/usage.md`. Quick start and reading
+order link to `docs/usage.md`, `docs/usage.md#hyperfart-plot`,
+`docs/output.md`, `docs/measurement.md`, `docs/compatibility.md`,
+`docs/FINDINGS.md`, `doc/hyperfart.1`, `doc/hyperfart-plot.1`, `LICENSE-MIT`,
+and `LICENSE-APACHE`. The six explicit anchors
+`direct-mode-shell-syntax-guard`, `parameters-and-preparation`, `shell-mode`,
+`report`, `export`, and `divergences-from-hyperfine` remain on the Usage,
+Output, and Compatibility links. `#measured-record` remains valid.
+
+Old README measured-record inventory and destination mapping (all facts were
+already present in `docs/measurement.md`; no measured values were changed or
+added to live sections):
+
+- Binary sizes, full sha256 values, build flags, reference provenance,
+  `bin/hyperfart` percentage, plot binary size and hash, shipped-set total and
+  percentage, and the two-candidate-versus-one-reference caveat: live
+  `Current-tree measurement record` and `Scoreboard conditions and provenance`.
+- 12-row scoreboard table, standard-deviation divisor, perf and wall
+  definitions, and twelve-workload sign ranges: live `Scoreboard summary`.
+- Scoreboard command, duration, start and end, host, load, locale, toolchain,
+  sampling, alternating order, and workload command table: live `Scoreboard
+  conditions and provenance`.
+- Historical 11-workload canonical `6a41187...` `export_csv` outlier statistics
+  and F23 closure: live `Scoreboard summary` historical paragraph and
+  `Phase 1 increment 3 export_csv repeat and F23 disposition record`.
+- Repeat 4 size and hash; repeat 5 and 6 sizes and hashes; four-run signs and
+  extreme-sample details; single-extreme rule; repeat 6 retained; F24 closure
+  and falsifier: `Current-tree measurement record` historical repeat bullet,
+  `Phase 1 increment 5 record: repeatability record completion and F24
+  disposition`, live `Scoreboard summary` export paragraph, and `Phase 1
+  increment 22 record: export_orgmode wall experiment and F24 closure`.
+- Older 10-workload scoreboard and accuracy artifacts and repeat 2/3 hashes and
+  sizes: `Current-tree measurement record` historical repeat bullet and
+  `Phase 1 increment 3 record: scoreboard and accuracy repeatability`.
+- Canonical accuracy provenance and single-run scope, clock resolutions, direct
+  0.002 s true values, tool-reported errors, first-sample outlier, and F25:
+  `Current-tree measurement record`, live `Accuracy suite`, `Phase 1 increment
+  7 record: clock-resolution calibration and short-sleep accuracy`, and `Phase
+  1 increment 23 record: direct 0.002 s sleep experiment and F25 keep-open`.
+- Historical accuracy repeat 4/5 hashes and sizes and three-run signed-error
+  directions: `Current-tree measurement record` historical repeat bullet and
+  `Phase 1 increment 5 record: repeatability record completion and F24
+  disposition`.
+- Differential artifact size and hash and 333-probe counts: live `Current-tree
+  measurement record` and `Accuracy suite`.
+- Current-tree baseline artifact and historical baseline artifacts: live
+  `Current-tree measurement record` and `Current-tree baseline refresh`.
+- Limits list and instrument caveats: live `Current-tree measurement record`
+  limit bullets and live `Accuracy suite` instrument limits.
+- Finding status statement: `F10 and F25 are open; F3 deferred; F23, F24, F26,
+  F27, and F28 closed` now appears in README and matches `docs/FINDINGS.md` and
+  the parity plan current findings section. F12 and F13 closure pointers point
+  to live `Current-tree measurement record` and the historical closure records.
+- F24 experiment and F25 experiment sizes and full hashes: live `Current-tree
+  measurement record`, `Accuracy suite`, and their appended historical records.
+
+Link and anchor inventory: README internal links changed from 24 to 30; the six
+explicit anchors are unchanged; `python3 test/verify_documentation.py
+./bin/hyperfart` changed from `7 files, 210 links, 186 anchors` to `7 files,
+216 links, 184 anchors`, with all 10 checks `ok:` and no broken links or
+anchors.
+
+Acceptance gates on this tree before appending this record (the appended record
+contains no Markdown links, so link and anchor counts remain unchanged):
+`make clean && make build` exited 0 in 6.48 s with 0 warning/error lines and
+reproduced `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 298,872 bytes sha256
+`436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`; `make
+test` exited 0 in 79.06 s with 0 lines matching
+`warning:|error:|:[0-9]+:[0-9]+:|FAIL:` and all markers intact; `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.09 s with the 10
+`ok:` summary lines above, `27 help options, 30 documented options, 3
+documented exceptions`, `30 long options, 1 short option` for plot, `333 probes
+(236 match, 94 diverge, 3 unavailable, 0 nondeterministic)`, `94 diverging
+probes, 5 exception classes`, and `2 docs, 13 bench records`; `python3
+test/test_python_imports.py` exited 0 in 0.19 s with `23 files, 257 imports:
+248 stdlib, 9 local`; `python3 test/test_runtime_dependencies.py ./bin/hyperfart
+./bin/hyperfart-plot` exited 0 in 0.02 s with the unchanged six-library list;
+`wc -l README.md` printed 232; `sha256sum` for `bin/hyperfart`,
+`bin/hyperfart-plot`, `STATE.md` (`7db794e749d3fcb2e8d2296abafb77d722e24474b54332f685dfecbfd7b76876`),
+accuracy (`d49858f8...`), scoreboard (`bfb0e620...`), and differential
+(`6aa3c7e4...`) matched the recorded hashes; `git diff --check` exited 0. The
+full local gate was 85.54 s. Expected CI duration change is about 0-1 s for the
+documentation and link checks, with no new CI job, build target, or matrix
+entry; CI remains far below the 1,800 s timeout.
+
+Archive preservation: `docs/measurement.md` and
+`docs/hyperfine-parity-plan.md` archive policy sentences, archive begin/end/
+resume markers, historical sections, historical increment records, and bench
+archive notices are unchanged. The new records are appended after the
+existing historical record text and do not modify any earlier line.
