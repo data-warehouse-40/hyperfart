@@ -1904,10 +1904,11 @@ Default-mode decisions:
   restriction of selected metric names to the table.
 - Numeric summaries use 17-significant-digit scientific notation instead of
   the reference 3-decimal and range-line format: `Mean`, `StdDev`, `Median`,
-  `Min`, `Max`, `Ci95Lower`, `Ci95Upper`, `P_05`, `P_25`, `P_75`, `P_95`,
-  `IQR`, `WelchT`, `WelchDf`, `WelchP`, and `CohensD` print as separate
-  fields, and percentiles print as separate `P_05`, `P_25`, `P_75`, `P_95`,
-  and `IQR` fields instead of `P_05 .. P_95` and `P_25 .. P_75` range lines.
+  `Min`, `Max`, `Ci95Lower`, and `Ci95Upper` print as separate fields; with
+  `--percentiles`, separate `P_05`, `P_25`, `P_75`, `P_95`, and `IQR` fields
+  print instead of `P_05 .. P_95` and `P_25 .. P_75` range lines, and without
+  `--percentiles` no percentile fields print; for commands after the first,
+  `WelchT`, `WelchDf`, `WelchP`, and `CohensD` print as separate fields.
   `--time-unit second|millisecond` changes only terminal time-summary unit
   conversion (` s` or ` ms` suffix, with millisecond values multiplied by
   1000); it does not change numeric notation or chart bytes. Both defaults
@@ -1917,8 +1918,9 @@ Accepted non-goal divergences:
 
 - Interactive `plt.show()` and raster `-o`/`--output` images are not provided.
   Use deterministic terminal output, `--svg FILE`, or `--html FILE` instead.
-- `--legend-location` is not provided. Terminal output prints per-command
-  charts, and SVG and HTML output places one stacked panel per command.
+- `--legend-location` is not provided. Terminal output prints one histogram
+  per command, and SVG and HTML histogram output places one stacked panel per
+  command.
 - `--type` is not provided. Histograms use fixed bar rendering.
 - `--parameter-name` is not provided. Parametrized mode infers parameter names
   from the input `parameters` objects, and the deprecated option is rejected
@@ -1926,12 +1928,15 @@ Accepted non-goal divergences:
 - Automatic histogram bins are not provided. Histograms use a fixed default of
   10 bins, and `--bins N` accepts an integer from 1 to 100.
 - Reference argparse diagnostics and exit behavior, JSON schema strictness,
-  and integer option bounds differ. Hyperfart uses lowercase `error:`
-  diagnostics with exit 2 for CLI parse errors, uppercase `Error:` diagnostics
-  with exit 1 for document and validation errors, stricter JSON schema
-  validation, `--bins` 1..100, and `--moving-average-width`/`-w` 1..10000; the
-  reference argparse behavior, unrestricted integers, and automatic `--bins`
-  are not provided.
+  and integer option bounds differ. Hyperfart prints lowercase `error:`
+  diagnostics with exit 2 for CLI errors, including parse errors, option
+  validation such as `--bins` 1..100 and `--moving-average-width`/`-w`
+  1..10000, and unknown selected metric names under `--reference-metrics`;
+  file read, JSON, schema, comparison, parametrized, log-axis, and SVG or
+  HTML write errors print uppercase `Error:` and exit 1. See [Exit status and
+  deferred work](#exit-status-and-deferred-work) for the full exit policy.
+  The reference argparse behavior, unrestricted integers, and automatic
+  `--bins` are not provided.
 - The Welch significance verdict and two-benchmark-only mode are not provided.
   `WelchT`, `WelchDf`, `WelchP`, and `CohensD` print for every command after
   the first against the first command in the same file, with `N/A` when either
