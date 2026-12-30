@@ -6054,8 +6054,8 @@ and the macOS CI job's zero-step cancellations and timing failures observed on
 PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
 matrix and run the differential probes. F4 (permission-denied hardware-counter
 collection) is closed with the recorded seccomp-filter probes, and F10 (`STATE.md`
-Decisions and Open-findings ledger
-reconciliation) is open; F21 (`hyperfart-plot` advanced-statistics percentiles
+Decisions and Open-findings ledger reconciliation) and F24 (`export_orgmode` wall
+sign instability) are open; F21 (`hyperfart-plot` advanced-statistics percentiles
 follow-up) is closed by the phase 4 increment 2 `--percentiles` implementation
 with the evidence in `docs/FINDINGS.md` and the phase 4 increment 2 records;
 F20 (residual unported Unicode display-width sequence
@@ -6224,7 +6224,18 @@ records `phase3_input.source_artifact_sha256` `6a41187...`, all six
 artifacts remain unchanged, the repeat-2 and repeat-3 artifacts remain unchanged
 and scoped to their ten-workload set, and `bench/scoreboard-repeat-4-linux-x86_64.json`
 (2,685,395 bytes, sha256 `823ac135db71384b754af32d8f1991d86ad66f27485c534535460f96152f9771`)
-is the new single 11-workload repeat measurement that closes F23.
+is the 11-workload repeat measurement that closes F23. Repeat 5
+`bench/scoreboard-repeat-5-linux-x86_64.json` (2,685,630 bytes, sha256
+`b6b1cb206ed454fff8c59b8698a987d15e69bb625e781d739a1d8b434357fcba`) and
+repeat 6 `bench/scoreboard-repeat-6-linux-x86_64.json` (2,687,584 bytes, sha256
+`f9e3bf815351417958d41e9beb2844764f98fe863ee0f5e7057a9b5be2fba96c`) complete
+the four-run 11-workload scoreboard record, and accuracy repeat 4
+`bench/accuracy-repeat-4-linux-x86_64.json` (760,846 bytes, sha256
+`1c14937f9d27253113c58a26cc60dc1f4defda6e2d88c4fb7c85b9d2242bb078`) and
+accuracy repeat 5 `bench/accuracy-repeat-5-linux-x86_64.json` (760,760 bytes,
+sha256 `d4429d5b4af4c4de9f3a0eed282ca26045ffabb7dbc414f8ec6c4561b9b420b9`)
+complete the three-run current-hash accuracy record; see the Phase 1 increment 5
+record below.
 
 F13 is closed with the increment 7 evidence. The increment 6 diagnosis artifact
 `bench/performance-profile-debug-report-linux-x86_64.json` (46,023 bytes,
@@ -6240,14 +6251,28 @@ host-baseline check fix and the refreshed accuracy run at clean commit
 `d466031e34ec0372cbe37cbbdc961d9b45ef88f7`, artifact sha256
 `f2b14fdb6098299b3be770f0dc7086c383720f6c6303b56806733ee60d982d76`.
 
+F24 is open for `export_orgmode` wall sign instability. Across canonical
+`6a41187...`, repeat 4 `823ac135...`, repeat 5 `b6b1cb20...`, and repeat 6
+`f9e3bf81...`, the observed `export_orgmode` wall signs are `-`, `-`, `-`, `+`;
+repeat-6 candidate mean is 0.0006892452 s versus reference 0.0006836661 s
+(+0.816%), the four-run candidate mean is 0.000675684 ± 0.0000215973 s versus
+reference 0.000704503 ± 0.0000353751 s (-4.09%), and the extreme-sample checks
+give -0.962% with the candidate maximum removed and -0.030% with the reference
+minimum removed, while both extreme samples stay below the 3 SD threshold (1.579
+SD and 1.614 SD). The predeclared single-extreme rule fired STOP on repeat 6;
+repeat 6 remains valid and is retained. The 2026-12-30 architect decision
+accepts the mixed sign for the current four-run record under the
+no-general-superiority caveat and tracks F24; F23 remains closed with the
+repeat-4 evidence and the 2026-12-30 architect decision.
+
 `STATE.md` (307 bytes, sha256
-`f0980ece81a28f3af9dc4a8794b773b209533ab2ece205113fb417621e39cbf1`) records
-merged PR #104 at merge commit `3bbd120af7525e6d36651c957a97614a4b8e0aea`,
-reviewed commit `d9cadda27f12f77303c1ae738a22a40fa50c3e05`, review message 1512,
+`4d054e6085e5134fd0e5c260a7d3ebd4e6c9d633ba15df860ac560a0d851d7a6`) records
+merged PR #107 at merge commit `aacc54f7b1a2e639e2d8d2ebe46fb6740a9318c6`,
+reviewed commit `a42e74a0d8cc4f741baef6e55bbe794ccad128b8`, review message 1559,
 `Decisions: None`, and `Open findings: None`. The pending ledger entries are the
 settled decisions and
 explicit compatibility exceptions recorded in this plan, the deferred finding
-F3 with its restore condition, the open finding F10, and the closed
+F3 with its restore condition, the open findings F10 and F24, and the closed
 findings F1, F2, F4, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16, F17,
 F18, F19, F20, F21, F22, and F23 with their recorded evidence. F21, the optional
 deterministic percentiles output for `advanced_statistics.py` parity, is closed
@@ -13046,3 +13071,141 @@ matched on exit status, stdout bytes, and stderr bytes for 16 deterministic case
 percentiles, comparison, parametrized, SVG, HTML, invalid option, invalid value,
 missing file, malformed JSON, unsupported schema); the SVG (5,729 bytes) and
 HTML (5,841 bytes) chart files were byte-identical.
+
+## Phase 1 increment 5 record: repeatability record completion and F24 disposition
+
+This documentation increment ran on branch
+`phase-1-increment-5-repeatability-record` at
+`1973e4a001994db9f8c5d831b747225722e7a089` with a clean worktree, two prior
+artifact commits `f38890c` and `1973e4a0`, and no pull request. Changed files:
+`README.md`, `docs/measurement.md`, `docs/hyperfine-parity-plan.md`, and
+`docs/FINDINGS.md`. No scoreboard or accuracy rerun, new artifact, existing
+artifact edit, script, source, test, workflow, `Makefile`, `doc/`, `STATE.md`,
+or branch deletion occurred. The four committed new artifacts are
+`bench/accuracy-repeat-4-linux-x86_64.json` (760,846 bytes, sha256
+`1c14937f9d27253113c58a26cc60dc1f4defda6e2d88c4fb7c85b9d2242bb078`),
+`bench/scoreboard-repeat-5-linux-x86_64.json` (2,685,630 bytes, sha256
+`b6b1cb206ed454fff8c59b8698a987d15e69bb625e781d739a1d8b434357fcba`),
+`bench/accuracy-repeat-5-linux-x86_64.json` (760,760 bytes, sha256
+`d4429d5b4af4c4de9f3a0eed282ca26045ffabb7dbc414f8ec6c4561b9b420b9`), and
+`bench/scoreboard-repeat-6-linux-x86_64.json` (2,687,584 bytes, sha256
+`f9e3bf815351417958d41e9beb2844764f98fe863ee0f5e7057a9b5be2fba96c`).
+Canonical scoreboard `bench/scoreboard-linux-x86_64.json` (2,686,532 bytes,
+sha256 `6a411878f3ef0d88b518c683cfec014a1c01d67e1fe127aee034fa075a541b24`),
+repeat-4 scoreboard `bench/scoreboard-repeat-4-linux-x86_64.json` (2,685,395
+bytes, sha256 `823ac135db71384b754af32d8f1991d86ad66f27485c534535460f96152f9771`),
+canonical accuracy `bench/accuracy-linux-x86_64.json` (760,789 bytes, sha256
+`9aaf1c7e04b4f9779df91e3c30da4c3a5c88f4e0aa9990dc5ee86bb45acf3546`), and the
+historical repeat-2 and repeat-3 artifacts remain unchanged.
+
+Commands that produced the four new artifacts:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 bench/accuracy-linux-x86_64.py --output bench/accuracy-repeat-4-linux-x86_64.json
+PYTHONDONTWRITEBYTECODE=1 python3 bench/scoreboard-linux-x86_64.py --output bench/scoreboard-repeat-5-linux-x86_64.json
+PYTHONDONTWRITEBYTECODE=1 python3 bench/accuracy-linux-x86_64.py --output bench/accuracy-repeat-5-linux-x86_64.json
+PYTHONDONTWRITEBYTECODE=1 python3 bench/scoreboard-linux-x86_64.py --output bench/scoreboard-repeat-6-linux-x86_64.json
+```
+
+All four new artifacts record `failures: []`, `aborted: false`,
+`abort_reason: null`, `temporary_directory_removed: true`, `exit_status: 0`,
+and `provenance.all_checks_passed: true` with 9 provenance checks passed. Both
+new scoreboard repeats record eleven workloads including
+`full_report_two_commands_r10`, 10 samples per workload and tool, 1 discarded
+warmup invocation per workload and tool (warmup list length 2, one per tool), 2
+valgrind traces per workload and tool, all nine required dimensions `measured`,
+and expected candidate and reference metadata. Both new accuracy repeats record
+`phase3_input.source_artifact_sha256`
+`6a411878f3ef0d88b518c683cfec014a1c01d67e1fe127aee034fa075a541b24`, all six
+`host_baseline_status.checks` true,
+`satisfies_phase_2_host_baseline_refresh: true`, empty
+`repo_worktree_status_at_run_time`, and `repo_worktree_clean_at_run_time: true`.
+Accuracy repeat 4 ran at HEAD `c90d4e716b6b01100799ec9502bad5a4670fd54b` and
+repeat 5 at `f38890cc13ad99416a3319739055ccfe66a4b39e`, both on
+`phase-1-increment-5-repeatability-record`. Conditions, artifact tables,
+four-run 11-workload scoreboard tables, three-run current-hash accuracy tables,
+extreme-sample details, and falsifiers are in the [Phase 1 increment 5 record:
+repeatability record completion and F24
+disposition](measurement.md#phase-1-increment-5-record-repeatability-record-completion-and-f24-disposition).
+
+The four scoreboard runs are canonical `6a41187...`, repeat 4 `823ac135...`,
+repeat 5 `b6b1cb20...`, and repeat 6 `f9e3bf81...`. Candidate mean parent
+instructions are below reference on 11 of 11 workloads in each run (44 of 44
+workload-run pairs). Wall signs are negative in all four runs on eight
+workloads; three rows are mixed. `shell_sleep005_r10` is negative in canonical,
+repeat 4, and repeat 6 and positive in repeat 5 at +0.066%, resolved by the
+predeclared single-extreme rule with candidate-max-excluded +0.000071% and
+reference-min-excluded +0.018674% both keeping the positive sign (simultaneous
+removal gives -0.047%, a sensitivity, not a second flip). `export_csv` is
+positive in canonical at +10.764% and negative in repeats 4, 5, and 6
+(-6.175%, -7.387%, -9.739%); F23 remains closed with its 2026-12-30 architect
+decision and the canonical row unchanged. `export_orgmode` has observed wall
+signs `-`, `-`, `-`, `+` across canonical, repeat 4, repeat 5, and repeat 6 and
+carries no per-run sign claim: repeat-6 candidate mean is 0.0006892452 s versus
+reference 0.0006836661 s (+0.816%), the four-run candidate mean is 0.000675684
+± 0.0000215973 s versus reference 0.000704503 ± 0.0000353751 s (-4.09%),
+candidate range is 4.5356e-05 s and reference range 7.7368e-05 s, removing the
+candidate maximum gives -0.962%, removing the reference minimum gives -0.030%,
+and both extreme samples stay below the 3 SD threshold (1.579 SD and 1.614 SD).
+The predeclared single-extreme rule fired STOP on `export_orgmode` repeat 6;
+the STOP was verified, repeat 6 remains valid and is retained, and no repeat 7
+was run. The 2026-12-30 architect decision accepts the mixed sign for the
+current four-run record under the no-general-superiority caveat and tracks F24.
+Repeat 6 is not treated as invalid, discarded, or excluded, and no claim is made
+that removing extreme samples preserves the sign.
+
+The three current-hash accuracy runs are canonical accuracy `9aaf1c7e...`,
+repeat 4 `1c14937f...`, and repeat 5 `d4429d5b...`, all bound to scoreboard hash
+`6a41187...`; the historical accuracy repeat-2 and repeat-3 artifacts remain
+scoped to the old scoreboard hash and ten-workload set. Across the three runs,
+signed error against `sleep_only_true` is positive in all eight sleep case and
+tool rows, CPU-burn signed error is positive in all four user and total rows,
+and allocation excess is below N in all rows for both tools and both allocation
+sizes. End-to-end sleep signed-error directions are mixed: direct 0.01 is `+++`
+for both tools, direct 0.05 is `+-+` for both tools, direct 0.25 is `+++` for
+candidate and `-+-` for reference, and shell 0.05 is `--+` for candidate and
+`+-+` for reference in canonical, repeat 4, repeat 5 order; no end-to-end repeat
+claim is made.
+
+F24 row and architect decision: `docs/FINDINGS.md` adds F24 (`export_orgmode`
+wall sign instability) with owner `implementation`, trigger `any scoreboard
+refresh or export wall-timing task`, status Open with the 2026-12-30 architect
+decision accepting the mixed sign for the current four-run record under the
+no-general-superiority caveat, and closure criterion: a future chartered change
+records candidate `export_orgmode` wall mean at or below reference in every
+recorded full 11-workload run under recorded conditions, or a recorded architect
+decision closes, bounds, or defers the residual. F10 remains open, F23 remains
+closed, and the historical finding rows are unchanged.
+
+Acceptance gates: `make clean && make build && make test` exited 0 in 81 s with
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, the leak-audit marker
+`passed: leak audit (11 hyperfart cases, 16 hyperfart-plot cases)`, the PTY
+progress marker `ok: pty progress rendering, phases, widths, and visibility`,
+the install target marker `passed: install target checks`, the runtime
+dependency marker `passed: runtime dependency gate (2 binaries, 25 product
+source files, dependencies: ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1,
+libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, the Python import marker
+`passed: python standard-library import gate (20 files, 215 imports: 208 stdlib,
+7 local)`, and the documentation markers `ok: markdown links and anchors: 7
+files, 185 links, 161 anchors` and `ok: differential report consistency: 319
+probes (233 match, 83 diverge, 3 unavailable, 0 nondeterministic)`. After the
+build, `bin/hyperfart` remains 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` remains 261,976 bytes sha256
+`71c3c7c1cd26aa28aa4f6f9be8f19d2928607f013819e9bb83503efe6e1d614b`.
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 with 7 files,
+185 links, 161 anchors; 27 help options, 30 documented options, 3 documented
+exceptions; 27 long options, 17 short options, 8 man sections, 3 completions;
+plot 29 long options, 1 short option, 8 man sections, 3 completions; 319 probes
+(233 match, 83 diverge, 3 unavailable, 0 nondeterministic); and classification
+83 probes/4 classes. `python3 test/test_python_imports.py bench` exited 0 with 8
+files, 124 imports: 117 stdlib, 7 local. `git diff --check` exited 0. All
+existing and new artifact hashes, bench script hashes, binary hashes, and
+`STATE.md` 307 bytes sha256
+`4d054e6085e5134fd0e5c260a7d3ebd4e6c9d633ba15df860ac560a0d851d7a6` remain
+unchanged.
+
+Expected CI change is about 0-2 s from documentation-only edits; observed PR
+#107 jobs were 122 s and 130 s, far below the 1,800 s timeout and 1,440 s 80%
+threshold. No workflow, Makefile, source, test, script, binary, or artifact
+change occurred.
