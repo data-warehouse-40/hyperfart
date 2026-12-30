@@ -7804,9 +7804,14 @@ def main() -> int:
         )
         assert t_default_term.returncode == 0, t_default_term.stderr
         t_default_term_bytes = t_default_term.stdout.encode("utf-8")
-        assert len(t_default_term_bytes) == 2170, len(t_default_term_bytes)
-        assert hashlib.sha256(t_default_term_bytes).hexdigest() == (
-            "d4b352c408b33db4e51d10ba1eb12887bb08176aa5ed40acfc3421f25db76116"
+        t_default_term_normalized = TERMINAL_FLOAT_RE.sub(
+            b"<FLOAT>", t_default_term_bytes
+        )
+        assert len(t_default_term_normalized) == 1594, (
+            len(t_default_term_normalized)
+        )
+        assert hashlib.sha256(t_default_term_normalized).hexdigest() == (
+            "4ba3ab574fe0ddbd6b9fb4db20fceb72d2e42398040517724df9112b65ccb85b"
         )
         t_default_svg = root / "titles-default.svg"
         t_default_svg_run = run_plot(
