@@ -23,8 +23,9 @@ ALLOWED_DEPENDENCY_PATTERNS = (
 EXPECTED_VERSION_OUTPUT = {
     "hyperfart": "hyperfart 0.1.0\n",
     "hyperfart-plot": "hyperfart-plot 0.1.0\n",
+    "hyperfart-mcp": "hyperfart-mcp 0.1.0\n",
 }
-DEFAULT_BINARIES = ("./bin/hyperfart", "./bin/hyperfart-plot")
+DEFAULT_BINARIES = ("./bin/hyperfart", "./bin/hyperfart-plot", "./bin/hyperfart-mcp")
 TIMEOUT_SECONDS = 10
 
 
