@@ -16634,3 +16634,113 @@ failure or dropped response for an unterminated final record at the short,
 4,096-byte, or 5,000-byte lengths, any wrong EOF error shape, any missing
 marker, or any broken documentation check refutes these claims; none was
 observed.
+
+## Phase 4 MCP increment 2 record: summarize and compare tools and result artifact resources
+
+This increment ran on branch `phase-4-increment-2-mcp-plot-tools` from `main`
+at `c7d23cf4f37fb205160d31feed23ba02b31fb458`. Changed files: `Makefile`
+(MCP build and link rules only), `src/hyperfart_mcp.f90`, `src/mcp_json.f90`
+(compact JSON serialization helper), `src/mcp_plot_tools.f90` (new pure
+analysis and summary JSON module), `test/test_hyperfart_mcp.py`, `docs/mcp.md`,
+`README.md` (one reading-order link line), `docs/measurement.md` (live
+footprint, totals, gate summaries, and this record), and
+`docs/hyperfine-parity-plan.md` (this record). No existing plot module
+(`src/plot_json.f90`, `src/plot_stats.f90`, `src/plot_render.f90`,
+`src/hyperfart_plot.f90`), other existing `src/**` file, `bin/**`, `bench/**`,
+`.github/**`, `doc/**`, `test/test_install.sh`,
+`test/test_runtime_dependencies.py`, `STATE.md`, `docs/FINDINGS.md`,
+`docs/usage.md`, `docs/output.md`, `docs/compatibility.md`, historical record,
+or archive marker changed. The binary continues to speak stateless MCP
+`2026-07-28` only with no `initialize` fallback, session state, artifact
+cache, temporary files, runtime Python, or new runtime dependency.
+
+The server now returns `list_metrics`, `summarize`, and `compare` in that fixed
+order from `tools/list`. Both new tools reuse `plot_json_mod.parse_export_json`,
+`read_text_file`, `result_display_name`, and `plot_stats_mod` summary, Welch,
+Cohen effect, and percentile procedures through `src/mcp_plot_tools.f90`.
+`bin/hyperfart-mcp` links `metrics.o`, `mcp_json.o`, `mcp_plot_tools.o`,
+`plot_json.o`, `plot_stats.o`, `statistics.o`, and `outliers.o` without
+`plot_render.o` or `hyperfart_plot.o`. The new tool contracts implement common
+argument validation, per-file 8,388,608-byte and total 16,777,216-byte limits
+checked by Fortran `inquire` before reading, the five documented tool error
+codes and error result shape, typed `structuredContent` matching
+`hyperfart://schema/plot-summary/v1`, embedded artifact resources with
+RFC 3986 percent-encoded stateless recomputable URIs, and `resources/read`
+recomputation with `-32602` on malformed URIs or failed recomputation. The
+static `resources/list` entries and sizes stay unchanged at 5,387 and 4,502
+bytes, and `resources/templates/list` stays empty. Artifact objects match
+`hyperfart-plot --summary-json` and `--comparison` semantics for the same files
+and metric, including raw `metric_label`, base units, `result_display_name`,
+`version_provider`, command-1 null Welch and Cohen fields, and comparison
+blocks with input paths as labels; repeated calls return byte-identical
+artifact text and URIs.
+
+Live footprint updates in `docs/measurement.md`: the table records
+`test/test_hyperfart_mcp.py` at 1,667 lines. Test Python is 14 files and 20,527
+lines (gates, harness, and helper 6 files 4,726 lines; test suites 8 files
+15,801 lines); total dev-side Python is 24 files and 39,497 lines. Fortran is
+24 `src/*.f90` files and 19,157 lines, a dev-side Python to Fortran line ratio
+of 39,497 / 19,157 = 2.06x; C, header, and include sources remain 4 files and
+672 lines, giving 28 product source files. The runtime dependency gate summary
+is 3 binaries and 28 product source files with the unchanged six libraries;
+the import gate summary is 24 files and 265 imports (256 stdlib, 9 local).
+
+Gates on this tree before appending this record (the appended records contain
+no Markdown links): `make clean && make build` ran twice; both exited 0 with
+zero lines matching `Warning:|Error:|warning:|error:|:[0-9]+:[0-9]+:` in
+7.85 s and 7.74 s, and both reproduced `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`bin/hyperfart-plot` 298,872 bytes sha256
+`436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`, and
+`bin/hyperfart-mcp` 196,504 bytes sha256
+`5a7cbc6f2cf8a9c6bb3a009641d09ecc00d2eefc2609a59a4d463e9c953c5662`. `ldd
+bin/hyperfart-mcp` listed only `linux-vdso.so.1`, `libgfortran.so.5`,
+`libm.so.6`, `libgcc_s.so.1`, `libc.so.6`, and `ld-linux-x86-64.so.2`. `make
+test` exited 0 in 82.24 s with zero lines matching
+`warning:|error:|:[0-9]+:[0-9]+:|FAIL:` and all existing and new markers
+intact, including the MCP listing, parity, schema validation, error-code,
+result-resource, determinism, framing, and EOF markers; the runtime dependency
+gate printed `passed: runtime dependency gate (3 binaries, 28 product source
+files, dependencies: ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1,
+libgfortran.so.5, libm.so.6, linux-vdso.so.1)`; the import gate printed
+`passed: python standard-library import gate (24 files, 265 imports: 256
+stdlib, 9 local)`; and `verify_documentation.py` exited 0 with all 10 `ok:`
+lines (`8 files, 221 links, 188 anchors`; `27 help options, 30 documented
+options, 3 documented exceptions`; `27 long options, 17 short options, 8 man
+sections, 3 completions`; plot `30 long options, 1 short option`; `2 binaries,
+2 man pages`; `2 binaries, 4 completions`; `333 probes (236 match, 94 diverge,
+3 unavailable, 0 nondeterministic)`; `94 diverging probes, 5 exception
+classes`; and `2 docs, 13 bench records`). `python3
+test/test_hyperfart_mcp.py ./bin/hyperfart-mcp` exited 0 in 0.05 s with 15
+`ok:` markers and `passed: hyperfart-mcp protocol tests`. `sh
+test/test_install.sh ./bin/hyperfart` exited 0 in 0.05 s with `passed: install
+target checks` including mode 755 and source-byte equality for the MCP binary
+and `skip: fish completion syntax (fish not installed)`. `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
+./bin/hyperfart-mcp` exited 0 in 0.02 s with the 28-source-file summary above.
+`python3 test/test_python_imports.py` exited 0 in 0.24 s with the 265-import
+summary above. `python3 test/verify_documentation.py ./bin/hyperfart` exited 0
+in 0.09 s with the 10 `ok:` lines above. `git diff --check` exited 0.
+`STATE.md` sha256 remained
+`23c76b7811930067f72604870b77e5a4bef4312ccec9e512caa2a81828d2eec4`; canonical
+artifacts remained `bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`
+(scoreboard), `d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`
+(accuracy), and `6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`
+(differential); `bench/**` is untouched. A reference check connected the
+installed `@earendil-works/pi-mcp` v1.12.0 `McpClient` and `StdioTransport` to
+`bin/hyperfart-mcp` with protocol `2026-07-28`, listed tools
+`list_metrics,summarize,compare`, called `summarize` and `compare`
+successfully, and read the returned result URI with matching artifact text.
+
+Expected CI duration change is about +2 to +6 s on the Ubuntu job for one new
+Fortran module compile and link, the extended standard-library protocol tests
+with plot-CLI parity invocations, and documentation updates, with no new CI
+job or matrix entry, well below the 1,800 s timeout and the 80% split threshold.
+Falsifier: any changed `bin/hyperfart` or `bin/hyperfart-plot` size or hash,
+any non-deterministic `bin/hyperfart-mcp` hash or size across clean builds, any
+disallowed binary dependency, any missing existing or new marker, any semantic
+difference from `hyperfart-plot --summary-json` or `--comparison` for the same
+inputs, any schema or error-shape mismatch, any resource URI that fails to
+round-trip through `resources/read`, any changed `STATE.md` or canonical
+artifact, any modified `bench/**` file, or any broken documentation check
+refutes these claims; none was observed.

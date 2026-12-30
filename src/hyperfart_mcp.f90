@@ -5,7 +5,10 @@ program hyperfart_mcp
   use metrics_mod, only: metric_count, metric_name, metric_label, &
        metric_json_unit, metric_is_time, metric_is_memory
   use mcp_json_mod, only: json_document, json_number, json_string, json_object, &
-       json_parse, json_object_index, json_child_count, json_quote
+       json_array, json_parse, json_object_index, json_child_count, &
+       json_quote, json_compact
+  use mcp_plot_tools_mod, only: mcp_path_t, mcp_max_files, mcp_plot_artifact, &
+       mcp_build_result_uri, mcp_parse_result_uri
   implicit none
 
   interface
@@ -251,13 +254,24 @@ contains
           return
        end if
        uri = doc%nodes(uri_idx)%text
-       call resource_read_result(uri, structured, found)
-       if (.not. found) then
-          call send_error_code(id_json, -32602, &
-               "Invalid params: unknown resource URI '" // uri // "'", '', .false.)
+       if (uri == 'hyperfart://schema/export-json/v2' .or. &
+           uri == 'hyperfart://schema/plot-summary/v1') then
+          call resource_read_result(uri, structured, found)
+          call send_success(id_json, structured)
           return
        end if
-       call send_success(id_json, structured)
+       if (is_result_uri_candidate(uri)) then
+          call resource_read_artifact(uri, structured, found, tool_message)
+          if (.not. found) then
+             call send_error_code(id_json, -32602, &
+                  'Invalid params: ' // tool_message, '', .false.)
+             return
+          end if
+          call send_success(id_json, structured)
+          return
+       end if
+       call send_error_code(id_json, -32602, &
+            "Invalid params: unknown resource URI '" // uri // "'", '', .false.)
     case ('tools/call')
        name_idx = json_object_index(doc, params_idx, 'name')
        if (name_idx == 0) then
@@ -277,26 +291,182 @@ contains
              return
           end if
        end if
-       if (name /= 'list_metrics') then
+       if (name == 'list_metrics') then
+          if (args_idx > 0) then
+             if (json_child_count(doc, args_idx) > 0) then
+                first_key = doc%nodes(doc%nodes(args_idx)%first_child)%key
+                tool_message = "list_metrics accepts no arguments; unexpected argument '" // &
+                     trim(first_key) // "'"
+                structured = '{"error":{"code":"invalid_arguments","message":' // &
+                     json_quote(tool_message) // '}}'
+                call send_success(id_json, tool_result(structured, .true.))
+                return
+             end if
+          end if
+          structured = list_metrics_json()
+          call send_success(id_json, tool_result(structured, .false.))
+       else if (name == 'summarize' .or. name == 'compare') then
+          call call_plot_tool(doc, args_idx, name, id_json)
+       else
           call send_error_code(id_json, -32602, &
                "Invalid params: unknown tool '" // name // "'", '', .false.)
-          return
        end if
-       if (args_idx > 0) then
-          if (json_child_count(doc, args_idx) > 0) then
-             first_key = doc%nodes(doc%nodes(args_idx)%first_child)%key
-             tool_message = "list_metrics accepts no arguments; unexpected argument '" // &
-                  trim(first_key) // "'"
-             structured = '{"error":{"code":"invalid_arguments","message":' // &
-                  json_quote(tool_message) // '}}'
-             call send_success(id_json, tool_result(structured, .true.))
-             return
-          end if
-       end if
-       structured = list_metrics_json()
-       call send_success(id_json, tool_result(structured, .false.))
     end select
   end subroutine handle_line
+
+  subroutine call_plot_tool(doc, args_idx, tool_name, id_json)
+    type(json_document), intent(in) :: doc
+    integer, intent(in) :: args_idx
+    character(len=*), intent(in) :: tool_name
+    character(len=*), intent(in) :: id_json
+    type(mcp_path_t), allocatable :: paths(:)
+    character(len=:), allocatable :: key_name, metric, artifact
+    character(len=:), allocatable :: err_code, err_message, uri, result_text
+    integer :: files_idx, metric_idx, child, index, count, item
+    logical :: has_metric
+
+    if (args_idx == 0) then
+       call send_tool_error(id_json, 'invalid_arguments', &
+            "missing required argument 'files'")
+       return
+    end if
+    child = doc%nodes(args_idx)%first_child
+    do while (child /= 0)
+       key_name = doc%nodes(child)%key
+       if (key_name /= 'files' .and. key_name /= 'metric') then
+          call send_tool_error(id_json, 'invalid_arguments', &
+               "unknown argument '" // trim(key_name) // "'")
+          return
+       end if
+       child = doc%nodes(child)%next_sibling
+    end do
+    files_idx = json_object_index(doc, args_idx, 'files')
+    if (files_idx == 0) then
+       call send_tool_error(id_json, 'invalid_arguments', &
+            "missing required argument 'files'")
+       return
+    end if
+    if (doc%nodes(files_idx)%kind /= json_array) then
+       call send_tool_error(id_json, 'invalid_arguments', &
+            "argument 'files' must be an array")
+       return
+    end if
+    count = json_child_count(doc, files_idx)
+    if (tool_name == 'compare') then
+       if (count < 2) then
+          call send_tool_error(id_json, 'invalid_arguments', &
+               "argument 'files' must contain at least two files")
+          return
+       end if
+    else if (count == 0) then
+       call send_tool_error(id_json, 'invalid_arguments', &
+            "argument 'files' must contain at least one file")
+       return
+    end if
+    if (count > mcp_max_files) then
+       call send_tool_error(id_json, 'invalid_arguments', &
+            "argument 'files' must contain at most 16 files")
+       return
+    end if
+    allocate(paths(count))
+    child = doc%nodes(files_idx)%first_child
+    index = 0
+    do while (child /= 0)
+       index = index + 1
+       if (doc%nodes(child)%kind /= json_string) then
+          call send_tool_error(id_json, 'invalid_arguments', &
+               "argument 'files[" // int_to_text(index) // &
+               "]' must be a non-empty string")
+          return
+       end if
+       if (len(doc%nodes(child)%text) == 0) then
+          call send_tool_error(id_json, 'invalid_arguments', &
+               "argument 'files[" // int_to_text(index) // &
+               "]' must be a non-empty string")
+          return
+       end if
+       item = index
+       paths(item)%text = doc%nodes(child)%text
+       child = doc%nodes(child)%next_sibling
+    end do
+    metric = ''
+    has_metric = .false.
+    metric_idx = json_object_index(doc, args_idx, 'metric')
+    if (metric_idx > 0) then
+       if (doc%nodes(metric_idx)%kind /= json_string) then
+          call send_tool_error(id_json, 'invalid_arguments', &
+               "argument 'metric' must be a non-empty string")
+          return
+       end if
+       if (len(doc%nodes(metric_idx)%text) == 0) then
+          call send_tool_error(id_json, 'invalid_arguments', &
+               "argument 'metric' must be a non-empty string")
+          return
+       end if
+       metric = doc%nodes(metric_idx)%text
+       has_metric = .true.
+    end if
+    call mcp_plot_artifact(tool_name, paths, metric, has_metric, artifact, &
+         err_code, err_message)
+    if (len(err_code) > 0) then
+       call send_tool_error(id_json, err_code, err_message)
+       return
+    end if
+    uri = mcp_build_result_uri(tool_name, paths, metric, has_metric)
+    result_text = '{"content":[{"type":"resource","resource":{' // &
+         '"uri":' // json_quote(uri) // ',"mimeType":"application/json",' // &
+         '"text":' // json_quote(artifact) // '}}],"structuredContent":' // &
+         artifact // ',"isError":false,"resultType":"complete"}'
+    call send_success(id_json, result_text)
+  end subroutine call_plot_tool
+
+  subroutine send_tool_error(id_json, code, message_text)
+    character(len=*), intent(in) :: id_json, code, message_text
+    character(len=:), allocatable :: structured
+
+    structured = '{"error":{"code":' // json_quote(code) // &
+         ',"message":' // json_quote(message_text) // '}}'
+    call send_success(id_json, tool_result(structured, .true.))
+  end subroutine send_tool_error
+
+  logical function is_result_uri_candidate(uri) result(candidate)
+    character(len=*), intent(in) :: uri
+    character(len=*), parameter :: prefix = 'hyperfart://result'
+
+    candidate = .false.
+    if (len(uri) >= len(prefix)) then
+       candidate = uri(1:len(prefix)) == prefix
+    end if
+  end function is_result_uri_candidate
+
+  subroutine resource_read_artifact(uri, result_text, ok, errmsg)
+    character(len=*), intent(in) :: uri
+    character(len=:), allocatable, intent(out) :: result_text
+    logical, intent(out) :: ok
+    character(len=:), allocatable, intent(out) :: errmsg
+    type(mcp_path_t), allocatable :: paths(:)
+    character(len=:), allocatable :: tool, metric, artifact
+    character(len=:), allocatable :: err_code, err_message
+    logical :: has_metric
+
+    result_text = ''
+    errmsg = ''
+    call mcp_parse_result_uri(uri, tool, paths, metric, has_metric, ok, &
+         errmsg)
+    if (.not. ok) return
+    call mcp_plot_artifact(tool, paths, metric, has_metric, artifact, &
+         err_code, err_message)
+    if (len(err_code) > 0) then
+       ok = .false.
+       errmsg = 'result artifact recomputation failed (' // trim(err_code) // &
+            '): ' // err_message
+       return
+    end if
+    result_text = '{"contents":[{"uri":' // json_quote(uri) // &
+         ',"mimeType":"application/json","text":' // &
+         json_quote(artifact) // '}],"resultType":"complete"}'
+    ok = .true.
+  end subroutine resource_read_artifact
 
   subroutine get_request_id(doc, root_idx, has_id, id_valid, id_json)
     type(json_document), intent(in) :: doc
@@ -513,8 +683,8 @@ contains
 
     text = '{"supportedVersions":["2026-07-28"],' // &
          '"capabilities":{"tools":{},"resources":{}},' // &
-         '"instructions":"Read-only hyperfart metric and schema discovery for ' // &
-         'stateless MCP 2026-07-28.",' // &
+         '"instructions":"Read-only hyperfart metric, export summary, and ' // &
+         'schema discovery for stateless MCP 2026-07-28.",' // &
          '"resultType":"complete",' // &
          '"_meta":{"io.modelcontextprotocol/serverInfo":' // &
          '{"name":"hyperfart-mcp","version":"0.1.0"}}}'
@@ -522,8 +692,27 @@ contains
 
   function tools_list_result() result(text)
     character(len=:), allocatable :: text
+    character(len=:), allocatable :: output_schema
 
-    text = '{"tools":[{"name":"list_metrics","title":"List metrics",' // &
+    output_schema = plot_summary_output_schema_json()
+    text = '{"tools":[' // &
+         list_metrics_tool_json() // ',' // &
+         plot_tool_json('summarize', 'Summarize export JSON', &
+         'Parse one or more hyperfart or hyperfine schema-2 export JSON ' // &
+         'files and return a deterministic hyperfart-plot-summary/v1 ' // &
+         'artifact without a comparison block.', 1, output_schema) // ',' // &
+         plot_tool_json('compare', 'Compare export JSON', &
+         'Parse two or more schema-2 export JSON files with matching ' // &
+         'metrics and command lists and return a deterministic ' // &
+         'hyperfart-plot-summary/v1 artifact with a comparison block.', &
+         2, output_schema) // &
+         '],"resultType":"complete"}'
+  end function tools_list_result
+
+  function list_metrics_tool_json() result(text)
+    character(len=:), allocatable :: text
+
+    text = '{"name":"list_metrics","title":"List metrics",' // &
          '"description":"Return the 10 hyperfart metrics in canonical order ' // &
          'with name, label, unit, and kind.",' // &
          '"inputSchema":{"type":"object","properties":{},' // &
@@ -538,8 +727,40 @@ contains
          '"kind":{"type":"string","enum":["time","memory","counter"]}}}}}},' // &
          '"annotations":{"title":"List metrics","readOnlyHint":true,' // &
          '"destructiveHint":false,"idempotentHint":true,' // &
-         '"openWorldHint":false}}],"resultType":"complete"}'
-  end function tools_list_result
+         '"openWorldHint":false}}'
+  end function list_metrics_tool_json
+
+  function plot_tool_json(name, title, description, min_items, &
+       output_schema) result(text)
+    character(len=*), intent(in) :: name, title, description, output_schema
+    integer, intent(in) :: min_items
+    character(len=:), allocatable :: text
+
+    text = '{"name":' // json_quote(name) // ',"title":' // &
+         json_quote(title) // ',"description":' // &
+         json_quote(description) // ',"inputSchema":{' // &
+         '"type":"object","additionalProperties":false,' // &
+         '"required":["files"],"properties":{' // &
+         '"files":{"type":"array","minItems":' // &
+         int_to_text(min_items) // ',"maxItems":16,"items":{' // &
+         '"type":"string","minLength":1}},' // &
+         '"metric":{"type":"string","minLength":1}}},' // &
+         '"outputSchema":' // output_schema // ',' // &
+         '"annotations":{"readOnlyHint":true,"destructiveHint":false,' // &
+         '"idempotentHint":true,"openWorldHint":false}}'
+  end function plot_tool_json
+
+  function plot_summary_output_schema_json() result(text)
+    character(len=:), allocatable :: text
+    character(len=:), allocatable :: schema_text, message
+    type(json_document) :: doc
+    logical :: ok
+
+    schema_text = plot_summary_schema_text()
+    call json_parse(schema_text, doc, ok, message)
+    if (.not. ok) error stop 'plot summary schema parse failed'
+    text = json_compact(doc, doc%root)
+  end function plot_summary_output_schema_json
 
   function list_metrics_json() result(text)
     character(len=:), allocatable :: text
