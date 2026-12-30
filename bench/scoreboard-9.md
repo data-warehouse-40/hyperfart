@@ -1,5 +1,7 @@
 # hyperfart increment 14 final scoreboard refresh and freeze
 
+> Historical measurement record (archived). Retained for original measurements, commands, and artifact hashes; not current project state. Current-state measurements are in docs/measurement.md and the current bench artifacts.
+
 Recorded on 2026-12-17. Final binary: `bin/hyperfart`, size 424008 bytes,
 sha256 `130a9c411f15ddffae8720b81b781ab639e04ed0f3a1a291a87b2ae1ec7ecb24`.
 Final `FFLAGS` is `-std=f2023 -Wall -Wextra`. The build remains gfortran-only

@@ -1,5 +1,7 @@
 # hyperfart environment fix and corrected scoreboard 3
 
+> Historical measurement record (archived). Retained for original measurements, commands, and artifact hashes; not current project state. Current-state measurements are in docs/measurement.md and the current bench artifacts.
+
 This increment fixes the empty child environment introduced in increment 3,
 marks the affected conclusions in `bench/scoreboard-2.md` as errata, re-runs
 the flag decision and sleep control on the fixed binary, and records a new

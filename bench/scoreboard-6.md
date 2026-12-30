@@ -1,5 +1,7 @@
 # hyperfart increment 9 statistical report additions and scoreboard 6
 
+> Historical measurement record (archived). Retained for original measurements, commands, and artifact hashes; not current project state. Current-state measurements are in docs/measurement.md and the current bench artifacts.
+
 This increment adds a two-sided 95% Student t confidence interval on the mean, a
 Cohen's d effect-size line for commands after the first, and a stderr warning
 when recorded runs are below 10. It also replaces the scoreboard resolution term

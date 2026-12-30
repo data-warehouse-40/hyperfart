@@ -1,5 +1,7 @@
 # hyperfart per-run overhead scoreboard 2
 
+> Historical measurement record (archived). Retained for original measurements, commands, and artifact hashes; not current project state. Current-state measurements are in docs/measurement.md and the current bench artifacts.
+
 Errata (increment 5): see the errata section below; the sleep and overhead
 comparisons in this document used an empty child environment and are
 superseded by `bench/scoreboard-3.md`.

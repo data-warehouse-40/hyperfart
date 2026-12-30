@@ -1,5 +1,7 @@
 # hyperfart increment 17 metrics closeout
 
+> Historical measurement record (archived). Retained for original measurements, commands, and artifact hashes; not current project state. Current-state measurements are in docs/measurement.md and the current bench artifacts.
+
 Recorded on 2026-12-17. Final binary: `bin/hyperfart`, size 445144 bytes,
 sha256 `2743a8937825db97c314ee2d1d7a6caa5de73afd19683b3fc6ad1a0e18e0fef3`.
 `FFLAGS` is `-std=f2023 -Wall -Wextra`; the build is gfortran-only with no C

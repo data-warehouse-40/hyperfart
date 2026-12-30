@@ -1,5 +1,7 @@
 # hyperfart baseline scoreboard 1
 
+> Historical measurement record (archived). Retained for original measurements, commands, and artifact hashes; not current project state. Current-state measurements are in docs/measurement.md and the current bench artifacts.
+
 Comparison of hyperfart 0.1.0 and hyperfine 2.0.0 on one machine, recorded on
 2026-12-16 from `19:56:55Z` to `19:57:17Z`. The script ran three trials; each
 trial executed sections 1 to 4 in order in one shell process. Raw script output

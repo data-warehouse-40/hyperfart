@@ -1,5 +1,7 @@
 # hyperfart increment 8 shell-syntax guard and CSV shell validation
 
+> Historical measurement record (archived). Retained for original measurements, commands, and artifact hashes; not current project state. Current-state measurements are in docs/measurement.md and the current bench artifacts.
+
 This increment adds hyperfine 2.0.0's direct-mode shell-syntax guard, records
 explicit shell selection in the CLI options, folds the shell-validation capture
 from scoreboard 4 into the repository, and re-runs the shell validation with

@@ -1,5 +1,7 @@
 # hyperfart increment 11 measurement refresh, EINTR test, sort decision, sleep 0.10 repeat
 
+> Historical measurement record (archived). Retained for original measurements, commands, and artifact hashes; not current project state. Current-state measurements are in docs/measurement.md and the current bench artifacts.
+
 Recorded on 2026-12-16 UTC and 2026-12-17 local. Final binary: `bin/hyperfart`,
 size 344024 bytes, sha256
 `3782e88b9825f5363677883b7b72643c49949659905b12757ed2c4f973c9feea`. Final
