@@ -574,7 +574,7 @@ parametrized errorbar chart. It uses only the Fortran runtime and libc; it does
 not invoke Python, gnuplot, shells, or other external commands.
 
 ```text
-hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--min VALUE] [--max VALUE] [--histogram] [--log-count] [--progression] [-w N] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--log-x] [--log-y|--log-time] [--percentiles] [--title TEXT] [--svg FILE] [--html FILE] [--help] [--version] FILE...
+hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--min VALUE] [--max VALUE] [--histogram] [--log-count] [--progression] [-w N] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--log-x] [--log-y|--log-time] [--labels TEXT] [--percentiles] [--title TEXT] [--svg FILE] [--html FILE] [--help] [--version] FILE...
 ```
 
 - `--metric NAME`, `--metric=NAME`: select `NAME` from every measurement in
@@ -728,6 +728,44 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   `--title` with parametrized output. For example,
   `hyperfart-plot --parametrized --log-y --svg parametrized.svg results-a.json results-b.json`
   has the same output as replacing `--log-y` with `--log-time`.
+- `--labels TEXT`, `--labels=TEXT`: comma-separated histogram and whisker
+  panel labels, one per input result in input result order. Missing, empty,
+  duplicate-option, or duplicate-label values exit 2 with a lowercase `error:`
+  diagnostic and usage line; `--labels` with zero or multiple input files and
+  `--labels` without histogram or whisker output also exit 2 before input files
+  are read or output is written. The value is split on commas with no trimming,
+  so surrounding whitespace is preserved as part of each label; any empty
+  element (a leading comma, a trailing comma, or consecutive commas) exits 2,
+  and identical label strings after comma splitting are rejected with exit 2
+  while strings that differ only by whitespace are accepted (`"A, A"` gives
+  `"A"` and `" A"`). The label count must equal the single input file's result
+  count; a mismatch is validated after that file parses and before analysis
+  output or any chart file is written, exiting 2 with empty stdout and no chart
+  file. `--labels` requires exactly one input file (`nfiles == 1`). It requires
+  histogram or whisker output: terminal `--histogram` or `--whisker`,
+  SVG/HTML histogram (chart output with none of `--progression`, `--whisker`,
+  `--comparison`, and `--parametrized`, with or without `--histogram`), or
+  SVG/HTML `--whisker`; alone, with `--progression`, `--comparison`, or
+  `--parametrized`, or with any of those SVG/HTML chart selectors it exits 2
+  with `error: option '--labels' requires '--histogram' or '--whisker' output`.
+  With `--labels`, terminal histogram panels print
+  `  Histogram for Command N: <label> (bins=..., samples=...):`, terminal
+  whisker panels print `  Whisker for Command N: <label> (samples=...):`, and
+  SVG/HTML histogram and whisker panels print `Command N: <label>` using the
+  existing XML escaper and control-byte filter; terminal labels are printed raw
+  and are not trimmed. Labels map to input result positions and follow their
+  commands when `--whisker --sort-by median` reorders panels: terminal sorted
+  whisker headers keep the original input command index with that command's
+  label, and SVG/HTML sorted panels carry the label of the command in output
+  order. `--labels` combines normally with `--log-count`, `--title`, `--bins`,
+  `--min`, and `--max` without changing bar geometry, counts, title text, or
+  ranges. Per-file terminal summary headings, comparison and parametrized
+  headings and labels, progression output, metrics, ranges, and all other
+  charts stay unchanged; when `--labels` is absent every default terminal, SVG,
+  and HTML byte and the result `name`/`command` display-name fallback stay
+  unchanged. For example,
+  `hyperfart-plot --histogram --labels A,B results.json` and
+  `hyperfart-plot --whisker --labels A,B --svg whisker.svg results.json`.
 - `--percentiles`: print five deterministic ASCII-only percentile fields
   immediately after each command's `Outliers` field and before any Welch,
   Cohen's d, or chart output: `P_05`, `P_25`, `P_75`, `P_95`, and `IQR`.
@@ -908,11 +946,14 @@ measurement must contain the selected metric as an object with a numeric
 `value` field. Each result may also carry an optional string `name`: when
 present, `name` is the result display name without trimming, including an
 empty string; when absent, the display name is `command`. Display names appear
-in terminal `Command N:` summary, comparison, and parametrized headings and in
-SVG and HTML chart command labels, and comparison matching compares display
-names rather than raw `command` strings. A non-string `name` exits 1 with an
-`Error:` diagnostic naming result field `'name'`, empty stdout, and no SVG or
-HTML file.
+in terminal `Command N:` summary, comparison, and parametrized headings, in
+terminal histogram and whisker panel headers when `--labels` is absent, and in
+SVG and HTML chart command labels including progression, comparison, and
+parametrized charts and histogram and whisker panels when `--labels` is absent;
+`--labels` overrides only histogram and whisker panel labels. Comparison
+matching compares display names rather than raw `command` strings. A non-string
+`name` exits 1 with an `Error:` diagnostic naming result field `'name'`, empty
+stdout, and no SVG or HTML file.
 
 The optional `parameters` member is ignored in all modes except when
 `--parametrized` is given. In `--parametrized` mode each result must contain a
@@ -944,7 +985,9 @@ Each file section begins with `File:`, `Schema:`, `Version:`, and `Metric:`.
 Fields follow for each command in file order: `Command N:`, `Count`, `Mean`,
 `StdDev`, `Median`, `Min`, `Max`, `Ci95Lower`, `Ci95Upper`, and `Outliers`.
 The `Command N:` heading prints the result display name: its optional string
-`name` when present, otherwise `command`.
+`name` when present, otherwise `command`. Histogram and whisker terminal panel
+headers and SVG/HTML panel labels use that display name unless `--labels`
+supplies labels for those two chart types.
 Commands after the first also print `WelchT`, `WelchDf`, `WelchP`, and
 `CohensD` against the first command in the same file. Real values use
 scientific notation with 17 significant digits; exact labels and ordering are
@@ -1057,7 +1100,11 @@ earlier bins close with `)`. With `--min`/`--t-min` or `--max`/`--t-max`, range
 labels and counts reflect the effective range and excluded samples as described
 in [Histogram binning](#histogram-binning). Output is ASCII-only and independent
 of locale, host, terminal width, and time. Repeating the same invocation
-produces byte-identical output.
+produces byte-identical output. With `--labels`, the panel header becomes
+`  Histogram for Command N: <label> (bins=..., samples=...):` with the raw label
+text before the metadata parenthesis; bin lines, counts, bars, and line counts
+are unchanged, and the per-file terminal summary `Command N:` headings keep
+the result display name.
 
 ### SVG histogram output
 
@@ -1076,7 +1123,11 @@ height is
 `min(100, max(1, floor(log(count + 1) / log(max_count + 1) * 100)))` for
 non-zero counts with that command's `max_count`, and 0 for count 0 or
 `max_count` 0; `y` is the baseline minus the height, while panel geometry,
-labels, colors, and title text stay unchanged. `--svg FILE` without `--progression`, `--whisker`,
+labels, colors, and title text stay unchanged. With `--labels`, each panel's
+command label is the comma-separated label for that input result, XML-escaped
+and control-byte filtered through the existing escaper in
+`Command N: <label>`, while bin bars, counts, ranges, metric labels, and title
+text stay unchanged. `--svg FILE` without `--progression`, `--whisker`,
 `--comparison`, or `--parametrized`, with or without `--histogram`, writes this
 histogram chart for one input file.
 
@@ -1197,7 +1248,11 @@ original input command index. A panel contains:
 For `[1,2,3,4,100]` the flier line is `    fliers=1 1.000000E+002` and the
 plot line is `    plot [|..............................x]`.
 
-The header names the command index and sample count. The following lines print
+The header names the command index and sample count. With `--labels`, the
+header becomes `  Whisker for Command N: <label> (samples=...):` with the raw
+label text, retaining the original input command index under `--sort-by median`
+and that command's label; stat, flier, and plot lines and line counts stay
+unchanged. The following lines print
 `min`, `q1`, `median`, `q3`, `max`, `lower_whisker`, `upper_whisker`, `iqr`,
 the flier count and ascending flier values (`none` when zero), and one
 32-column horizontal plot. Each value maps to column
@@ -1243,7 +1298,11 @@ box fill, `#dd8452` flier fill, `#333333` axes and whisker lines, `#000000`
 command text and median line). The document contains no `<script>`, external
 links, external images, CSS imports, embedded or referenced fonts,
 runtime-generated IDs, timestamps, or random values, and ends with a newline.
-Identical input and options produce byte-identical SVG bytes.
+Identical input and options produce byte-identical SVG bytes. With `--labels`,
+each panel's command label is the label for the command in that panel's output
+position, XML-escaped and control-byte filtered in `Command N: <label>`;
+under `--sort-by median` the label follows its command into sorted panel order,
+and box, whisker, flier, geometry, metric, and title text stay unchanged.
 
 ### Comparison data validation
 
@@ -1614,7 +1673,11 @@ with `time_`,
 `--bins` without an allowed histogram chart, duplicate `--log-count` or
 `--log-count` without an allowed histogram chart, duplicate `--log-x` or
 `--log-x` without `--parametrized`, duplicate `--log-y` or `--log-time` or
-either alias without `--parametrized`, invalid, missing, empty, or
+either alias without `--parametrized`, missing, empty, or duplicate `--labels`
+values, empty comma-separated label elements or duplicate identical label
+strings, a `--labels` count mismatch with the input result count, `--labels`
+without an allowed histogram or whisker output, `--labels` with zero or
+multiple input files, invalid, missing, empty, or
 duplicate `--title` values, `--title` without `--svg` or `--html`, `--title` with
 `--parametrized`, combining `--svg` and `--html`,
 combining `--svg` or `--html` with two or more of `--histogram`,
@@ -1625,14 +1688,16 @@ for comparison or parametrized output. Exit status 1 prints an `Error:`
 diagnostic on stderr and no stdout output; exit status 2 prints a lowercase
 `error:` diagnostic and usage on stderr. Processing validates all input files,
 histogram bounds when `--min`/`--t-min` or `--max`/`--t-max` is set,
-log-count chart eligibility before reading inputs, comparison and
-parametrized constraints when requested, `--log-x` positive-parameter
-validation and `--log-y`/`--log-time` positive y-bound validation after all
-inputs parse and before parametrized data construction or chart writes, and
-writes any requested SVG or HTML file before printing, so a later file error, a
-histogram range failure, a comparison or parametrized mismatch, a non-positive
-`--log-x` parameter, a non-positive or non-finite `--log-y`/`--log-time` y
-bound, or a chart write error produces no partial summary.
+log-count and `--labels` chart eligibility and `--labels` single-input-file
+scope before reading inputs, `--labels` count against the parsed results before
+output or chart writes, comparison and parametrized constraints when requested,
+`--log-x` positive-parameter validation and `--log-y`/`--log-time` positive
+y-bound validation after all inputs parse and before parametrized data
+construction or chart writes, and writes any requested SVG or HTML file before
+printing, so a later file error, a histogram range failure, a `--labels` count
+mismatch, a comparison or parametrized mismatch, a non-positive `--log-x`
+parameter, a non-positive or non-finite `--log-y`/`--log-time` y bound, or a
+chart write error produces no partial summary.
 
 Terminal histograms, terminal progression charts, terminal whisker charts,
 terminal comparison charts, terminal parametrized errorbar charts, the
@@ -1646,7 +1711,7 @@ are implemented, and no gnuplot-over-CSV fallback is implemented.
 no Python or plotting-library runtime dependency. Reference hyperfine script
 options and behaviors that are absent or differ are the matplotlib interactive
 window and `plt.show()`, raster image output through `-o`/`--output`,
-`--labels`, `--legend-location`, `--type`,
+`--legend-location`, `--type`,
 `--benchmark-names`, `--titles`,
 the deprecated `--parameter-name`,
 automatic histogram bins, the fixed
@@ -1672,7 +1737,13 @@ parameters exit 1), `--log-y`/`--log-time` logarithmic parametrized metric y
 mapping for terminal, SVG, and HTML with shared global `y_min`/`y_max`,
 unchanged labels, subtitle, geometry, metric labels and units, and default
 bytes, and stricter validation (aliases share duplicate rejection, requires
-`--parametrized`, and non-positive or non-finite y bounds exit 1), and
+`--parametrized`, and non-positive or non-finite y bounds exit 1),
+`--labels` comma-separated histogram and whisker labels with whitespace
+preserved, stricter validation (missing, empty, duplicate option or label
+string, count mismatch, multiple files, and histogram or whisker output
+required exit 2), single input file, terminal panel-header labels, SVG/HTML
+panel-label replacement with XML escaping, median-sort label reordering, and
+unchanged absent-option result `name`/`command` fallback and default bytes, and
 `--title` SVG/HTML chart titles for histogram, progression, whisker, and
 comparison output with stricter validation), and the
 decision. Optional deterministic percentiles output (`P_05`, `P_25`, `P_75`,
@@ -1685,7 +1756,8 @@ histogram upper bound with combined ranges are implemented, the `--log-count`
 logarithmic histogram bar scaling is implemented, the `--log-x` logarithmic
 parametrized parameter x mapping for SVG and HTML is implemented, the
 `--log-y`/`--log-time` logarithmic parametrized metric y mapping for terminal,
-SVG, and HTML is implemented, and the `--title` chart title is implemented for
+SVG, and HTML is implemented, the `--labels` comma-separated histogram and
+whisker labels are implemented, and the `--title` chart title is implemented for
 SVG and HTML output;
 3-decimal/range-line reference formatting and 17-significant-digit scientific
 notation remain documented divergences. The

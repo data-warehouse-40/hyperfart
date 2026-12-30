@@ -39,9 +39,9 @@ built with `make clean && make build` and flags `-std=f2023 -Wall -Wextra -I src
 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5` built with
 `cargo +1.99.1 build --release --locked`. `bin/hyperfart` is 992,120 bytes
 smaller (28.65% of the reference binary size, -71.35%). The whole shipped
-binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (233,240 bytes, sha256
-`ccd33426d259bb03243e8c1f916e3196878fca53cfb8e4b7247e1615e027bed2`), is
-631,656 bytes, 45.43% of the reference binary size; this second comparison sums
+binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (245,528 bytes, sha256
+`fe100fc8eecd63fe8b3d8f294c1ae9b0ed7693bc7cb947c8ed17026368901e1a`), is
+643,944 bytes, 46.31% of the reference binary size; this second comparison sums
 two candidate binaries against the reference binary alone.
 
 The scoreboard artifact `bench/scoreboard-linux-x86_64.json` (2,405,268 bytes,
@@ -250,6 +250,7 @@ runtime tools:
 ./bin/hyperfart-plot --histogram --max 0.10 results.json
 ./bin/hyperfart-plot --histogram --min 0.05 --max 0.10 results.json
 ./bin/hyperfart-plot --histogram --log-count results.json
+./bin/hyperfart-plot --histogram --labels A,B results.json
 ./bin/hyperfart-plot --progression results.json
 ./bin/hyperfart-plot --progression --moving-average-width 5 results.json
 ./bin/hyperfart-plot --progression -w 5 results.json
@@ -265,6 +266,7 @@ runtime tools:
 ./bin/hyperfart-plot --parametrized --log-x --svg parametrized-log.svg results-a.json results-b.json
 ./bin/hyperfart-plot --parametrized --log-y --svg parametrized-log-y.svg results-a.json results-b.json
 ./bin/hyperfart-plot --html histogram.html results.json
+./bin/hyperfart-plot --whisker --labels A,B --svg whisker.svg results.json
 ./bin/hyperfart-plot --whisker --svg whisker.svg --title "baseline vs candidate" results.json
 ./bin/hyperfart-plot --html histogram.html --title "Baseline" results.json
 ./bin/hyperfart -n 'named task' --runs 5 --export-json=named.json 'sleep 0.05'
@@ -282,7 +284,21 @@ and HTML output remain unchanged. An exported result's optional string `name` is
 display name in terminal summary, comparison, and parametrized headings, SVG
 and HTML chart labels, and comparison matching; when `name` is absent the
 display name is `command`, and a non-string `name` exits 1 with an `Error:`
-diagnostic. It prints deterministic ASCII histograms with `--histogram`
+diagnostic. `--labels TEXT` and `--labels=TEXT` override only histogram and
+whisker panel labels with comma-separated labels in input result order: comma
+splitting preserves surrounding whitespace, empty elements, duplicate option
+occurrences, duplicate identical label strings, count mismatches against the
+single input file's results, multiple input files, and use without histogram or
+whisker output exit 2 with empty stdout and no chart file, count validation
+runs after parsing and before output, terminal headers print
+`  Histogram for Command N: <label> (bins=..., samples=...):` or
+`  Whisker for Command N: <label> (samples=...):` with raw label text, SVG and
+HTML panels print `Command N: <escaped label>`, and labels follow their commands
+under `--whisker --sort-by median`; labels combine with `--log-count`,
+`--title`, `--bins`, `--min`, and `--max` without changing bars, titles, or
+ranges, and summary headings, comparison, parametrized, progression output, and
+all default bytes and result `name` fallback behavior when `--labels` is absent
+stay unchanged. It prints deterministic ASCII histograms with `--histogram`
 (accepting `--min VALUE`/`--t-min VALUE` as a finite decimal lower bound and
 `--max VALUE`/`--t-max VALUE` as a finite decimal upper bound, binning each
 command over the effective `[lower, upper]` range with the data minimum or

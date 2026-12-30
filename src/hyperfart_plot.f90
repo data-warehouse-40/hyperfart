@@ -59,6 +59,7 @@ program hyperfart_plot
   logical :: arg_ok, metric_set, ok, d_valid
   logical :: histogram_requested, bins_set, min_value_set, max_value_set
   logical :: log_count_requested
+  logical :: labels_set
   logical :: log_x_requested
   logical :: log_y_requested
   logical :: svg_set, html_set, title_set
@@ -73,6 +74,7 @@ program hyperfart_plot
   character(len=:), allocatable :: svg_path, html_path, chart_option, title
   character(len=:), allocatable :: chart_path
   type(path_arg_t), allocatable :: files(:)
+  type(path_arg_t), allocatable :: labels(:)
   type(file_analysis_t), allocatable :: analyses(:)
   type(comparison_data_t) :: comparison
   type(parametrized_data_t) :: parametrized
@@ -85,6 +87,7 @@ program hyperfart_plot
   metric_set = .false.
   histogram_requested = .false.
   log_count_requested = .false.
+  labels_set = .false.
   log_x_requested = .false.
   log_y_requested = .false.
   bins_set = .false.
@@ -230,6 +233,22 @@ program hyperfart_plot
                 "option '--log-y' or '--log-time' specified more than once")
         end if
         log_y_requested = .true.
+     else if (arg == '--labels') then
+        if (labels_set) call fail_cli("option '--labels' specified more than once")
+        if (i == argc) call fail_cli("option '--labels' requires a value")
+        i = i + 1
+        call get_argument(i, arg, arg_ok)
+        if (.not. arg_ok) call fail_cli('could not read command-line argument')
+        call parse_labels_value(arg)
+        labels_set = .true.
+     else if (len(arg) >= 9 .and. arg(1:9) == '--labels=') then
+        if (labels_set) call fail_cli("option '--labels' specified more than once")
+        if (len(arg) > 9) then
+           call parse_labels_value(arg(10:))
+        else
+           call parse_labels_value('')
+        end if
+        labels_set = .true.
      else if (arg == '--moving-average-width' .or. arg == '-w') then
         if (moving_average_width_set) then
            call fail_cli( &
@@ -539,6 +558,18 @@ program hyperfart_plot
           "option '--log-count' requires '--histogram' or a histogram " // &
           "'--svg' or '--html' output")
   end if
+  if (labels_set) then
+     if (.not. (histogram_requested .or. whisker_requested .or. &
+         (chart_output_set .and. .not. progression_requested .and. &
+          .not. comparison_requested .and. .not. parametrized_requested))) then
+        call fail_cli( &
+             "option '--labels' requires '--histogram' or '--whisker' output")
+     end if
+     if (nfiles /= 1) then
+        call fail_cli( &
+             "option '--labels' requires exactly one input file")
+     end if
+  end if
   if (nfiles == 0) then
      if (chart_output_set) then
         if (comparison_requested .or. parametrized_requested) then
@@ -588,6 +619,13 @@ program hyperfart_plot
         end if
      end do
   end do
+
+  if (labels_set) then
+     if (size(labels) /= size(analyses(1)%doc%results)) then
+        call fail_cli( &
+             "option '--labels' count does not match input result count")
+     end if
+  end if
 
   if (time_unit_set) then
      do file_index = 1, nfiles
@@ -709,6 +747,40 @@ program hyperfart_plot
   flush(output_unit)
 
 contains
+
+  subroutine parse_labels_value(token)
+    character(len=*), intent(in) :: token
+    integer :: start, pos, count, k, j
+
+    if (len(token) == 0) then
+       call fail_cli("option '--labels' requires a non-empty value")
+    end if
+    count = 1
+    do pos = 1, len(token)
+       if (token(pos:pos) == ',') count = count + 1
+    end do
+    allocate(labels(count))
+    start = 1
+    k = 0
+    do pos = 1, len(token) + 1
+       if (pos == len(token) + 1 .or. token(pos:pos) == ',') then
+          k = k + 1
+          if (pos == start) then
+             call fail_cli( &
+                  "option '--labels' requires non-empty comma-separated labels")
+          end if
+          labels(k)%value = token(start:pos - 1)
+          do j = 1, k - 1
+             if (labels(j)%value == labels(k)%value) then
+                call fail_cli( &
+                     "option '--labels' contains duplicate label '" // &
+                     labels(k)%value // "'")
+             end if
+          end do
+          start = pos + 1
+       end if
+    end do
+  end subroutine parse_labels_value
 
   subroutine parse_time_unit_value(token, milliseconds)
     character(len=*), intent(in) :: token
@@ -1054,14 +1126,23 @@ contains
        end do
        call stable_median_order(medians, order)
        do idx = 1, size(order)
-          items(idx)%command = &
-               result_display_name(analysis%doc%results(order(idx)))
+          if (labels_set) then
+             items(idx)%command = labels(order(idx))%value
+          else
+             items(idx)%command = &
+                  result_display_name(analysis%doc%results(order(idx)))
+          end if
           call compute_whisker( &
                analysis%doc%results(order(idx))%values, items(idx)%whisk)
        end do
     else
        do idx = 1, size(analysis%doc%results)
-          items(idx)%command = result_display_name(analysis%doc%results(idx))
+          if (labels_set) then
+             items(idx)%command = labels(idx)%value
+          else
+             items(idx)%command = &
+                  result_display_name(analysis%doc%results(idx))
+          end if
           call compute_whisker(analysis%doc%results(idx)%values, &
                                items(idx)%whisk)
        end do
@@ -1087,7 +1168,11 @@ contains
 
     allocate(items(size(analysis%doc%results)))
     do idx = 1, size(analysis%doc%results)
-       items(idx)%command = result_display_name(analysis%doc%results(idx))
+       if (labels_set) then
+          items(idx)%command = labels(idx)%value
+       else
+          items(idx)%command = result_display_name(analysis%doc%results(idx))
+       end if
        if (min_value_set .and. max_value_set) then
           call compute_histogram(analysis%doc%results(idx)%values, n_bins, &
                                  items(idx)%hist, min_value, max_value)
@@ -1321,11 +1406,23 @@ contains
              call compute_histogram(analysis%doc%results(idx)%values, &
                                     bins_count, hist)
           end if
-          if (log_count_requested) then
-             write(output_unit, '(A)') &
-                  render_terminal_histogram(idx, hist, .true.)
+          if (labels_set) then
+             if (log_count_requested) then
+                write(output_unit, '(A)') &
+                     render_terminal_histogram(idx, hist, .true., &
+                                               label=labels(idx)%value)
+             else
+                write(output_unit, '(A)') &
+                     render_terminal_histogram(idx, hist, &
+                                               label=labels(idx)%value)
+             end if
           else
-             write(output_unit, '(A)') render_terminal_histogram(idx, hist)
+             if (log_count_requested) then
+                write(output_unit, '(A)') &
+                     render_terminal_histogram(idx, hist, .true.)
+             else
+                write(output_unit, '(A)') render_terminal_histogram(idx, hist)
+             end if
           end if
        end if
        if (progression_requested) then
@@ -1334,7 +1431,12 @@ contains
        end if
        if (whisker_requested .and. .not. sort_by_median) then
           call compute_whisker(analysis%doc%results(idx)%values, whisk)
-          write(output_unit, '(A)') render_terminal_whisker(idx, whisk)
+          if (labels_set) then
+             write(output_unit, '(A)') &
+                  render_terminal_whisker(idx, whisk, labels(idx)%value)
+          else
+             write(output_unit, '(A)') render_terminal_whisker(idx, whisk)
+          end if
        end if
     end do
     if (whisker_requested .and. sort_by_median) then
@@ -1347,8 +1449,14 @@ contains
        do idx = 1, size(order)
           call compute_whisker(analysis%doc%results(order(idx))%values, &
                                whisk)
-          write(output_unit, '(A)') &
-               render_terminal_whisker(order(idx), whisk)
+          if (labels_set) then
+             write(output_unit, '(A)') &
+                  render_terminal_whisker(order(idx), whisk, &
+                                          labels(order(idx))%value)
+          else
+             write(output_unit, '(A)') &
+                  render_terminal_whisker(order(idx), whisk)
+          end if
        end do
     end if
   end subroutine write_file_analysis
@@ -1460,7 +1568,8 @@ contains
          '[--moving-average-width N] ' // &
          '[--no-moving-average] ' // &
          '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
-         '[--log-x] [--log-y|--log-time] [--percentiles] [--title TEXT] ' // &
+         '[--log-x] [--log-y|--log-time] [--labels TEXT] [--percentiles] ' // &
+         '[--title TEXT] ' // &
          '[--svg FILE] [--html FILE] [--help] [--version] FILE...'
     write(output_unit, '(A)') ''
     write(output_unit, '(A)') &
@@ -1516,6 +1625,8 @@ contains
     write(output_unit, '(A)') &
          '  --log-y, --log-time  use a logarithmic metric y axis (requires --parametrized)'
     write(output_unit, '(A)') &
+         '  --labels TEXT  comma-separated histogram and whisker labels (one per result)'
+    write(output_unit, '(A)') &
          '  --percentiles  print deterministic ASCII percentiles per command'
     write(output_unit, '(A)') &
          '  --svg FILE     write a self-contained SVG chart to FILE'
@@ -1542,7 +1653,8 @@ contains
          '[--moving-average-width N] ' // &
          '[--no-moving-average] ' // &
          '[--whisker] [--sort-by median] [--comparison] [--parametrized] ' // &
-         '[--log-x] [--log-y|--log-time] [--percentiles] [--title TEXT] ' // &
+         '[--log-x] [--log-y|--log-time] [--labels TEXT] [--percentiles] ' // &
+         '[--title TEXT] ' // &
          '[--svg FILE] [--html FILE] [--help] [--version] FILE...'
     flush(error_unit)
     flush(output_unit)

@@ -61,6 +61,7 @@ program test_plot
   call test_median_order()
   call test_time_unit_helpers()
   call test_whisker_render()
+  call test_labels_render()
   call test_comparison_render()
   call test_title_render()
   call test_histogram_log_count()
@@ -2044,6 +2045,144 @@ contains
     call check_int(count_substring(svg, '<circle '), 0, &
                    'whisker svg all-equal no fliers')
   end subroutine test_whisker_render
+
+  subroutine test_labels_render()
+    type(histogram_t) :: hist
+    type(whisker_t) :: whisk
+    type(command_histogram_t) :: hist_items(2)
+    type(command_whisker_t) :: whisk_items(2)
+    character(len=:), allocatable :: hist_base, whisk_base, labeled_text
+    character(len=:), allocatable :: base_svg, svg, html, special_label
+    character(len=:), allocatable :: escaped_label, header_plain, header_labeled
+    character(len=:), allocatable :: replacement
+    character(len=1), parameter :: nl = achar(10)
+
+    replacement = char(239) // char(191) // char(189)
+
+    call compute_histogram([0.0_real64, 1.0_real64, 2.0_real64, 3.0_real64], &
+                           2, hist)
+    hist_base = render_terminal_histogram(1, hist)
+    header_plain = '  Histogram for Command 1 (bins=2, samples=4):'
+    call check_true(index(hist_base, header_plain // nl) == 1, &
+                    'labels absent terminal histogram exact default header')
+    call check_text(hist_base, render_terminal_histogram(1, hist), &
+                    'labels absent terminal histogram deterministic')
+    call check_text(hist_base, render_terminal_histogram(1, hist, .false.), &
+                    'labels absent terminal histogram log_count false unchanged')
+    call check_int(count_substring(hist_base, nl), 2, &
+                   'labels absent terminal histogram line count')
+    labeled_text = render_terminal_histogram(1, hist, label='A & <B>')
+    header_labeled = &
+         '  Histogram for Command 1: A & <B> (bins=2, samples=4):'
+    call check_true(index(labeled_text, header_labeled // nl) == 1, &
+                    'terminal histogram labeled header raw')
+    call check_text(labeled_text(len(header_labeled) + 1:), &
+                    hist_base(len(header_plain) + 1:), &
+                    'terminal histogram labeled body unchanged')
+    call check_int(count_substring(labeled_text, nl), &
+                   count_substring(hist_base, nl), &
+                   'terminal histogram labeled line count unchanged')
+    call check_text(render_terminal_histogram(1, hist, label='A & <B>'), &
+                    labeled_text, 'terminal histogram labeled deterministic')
+    labeled_text = render_terminal_histogram(2, hist, .true., label='log')
+    call check_true(index(labeled_text, &
+         '  Histogram for Command 2: log (bins=2, samples=4):' // nl) == 1, &
+         'terminal histogram labeled log-count header')
+    call check_true(index(labeled_text, 'count=2 |' // repeat('#', 40)) > 0, &
+                    'terminal histogram labeled log-count bars unchanged')
+
+    call compute_whisker([1.0_real64, 2.0_real64, 3.0_real64, 4.0_real64, &
+                          5.0_real64], whisk)
+    whisk_base = render_terminal_whisker(1, whisk)
+    header_plain = '  Whisker for Command 1 (samples=5):'
+    call check_true(index(whisk_base, header_plain // nl) == 1, &
+                    'labels absent terminal whisker exact default header')
+    call check_text(whisk_base, render_terminal_whisker(1, whisk), &
+                    'labels absent terminal whisker deterministic')
+    labeled_text = render_terminal_whisker(1, whisk, label='A & <B>')
+    header_labeled = '  Whisker for Command 1: A & <B> (samples=5):'
+    call check_true(index(labeled_text, header_labeled // nl) == 1, &
+                    'terminal whisker labeled header raw')
+    call check_text(labeled_text(len(header_labeled) + 1:), &
+                    whisk_base(len(header_plain) + 1:), &
+                    'terminal whisker labeled body unchanged')
+    call check_int(count_substring(labeled_text, nl), &
+                   count_substring(whisk_base, nl), &
+                   'terminal whisker labeled line count unchanged')
+    call check_text(render_terminal_whisker(1, whisk, label='A & <B>'), &
+                    labeled_text, 'terminal whisker labeled deterministic')
+    call check_true(index(labeled_text, &
+         '    plot [<------========|========------->]') > 0, &
+         'terminal whisker labeled plot unchanged')
+
+    special_label = 'a & <b> "c" ' // "'" // 'd' // "'" // achar(1)
+    escaped_label = 'a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;' // replacement
+    call check_text(render_terminal_histogram(1, hist, label=special_label), &
+                    render_terminal_histogram(1, hist, label=special_label), &
+                    'terminal histogram special label deterministic')
+    hist_items(1)%command = ''
+    call compute_histogram([0.0_real64, 1.0_real64, 2.0_real64, 3.0_real64], &
+                           2, hist_items(1)%hist)
+    hist_items(2)%command = 'plain'
+    call compute_histogram([5.0_real64, 5.0_real64], 2, hist_items(2)%hist)
+    base_svg = render_svg_histogram('m', hist_items)
+    call check_true(index(base_svg, 'Command 1: </text>') > 0, &
+                    'default histogram svg empty command text unchanged')
+    call check_text(base_svg, render_svg_histogram('m', hist_items), &
+                    'default histogram svg deterministic')
+    hist_items(1)%command = special_label
+    svg = render_svg_histogram('m', hist_items)
+    call check_true(index(svg, 'Command 1: ' // escaped_label // '</text>') > 0, &
+                    'labeled histogram svg escapes and filters label')
+    call check_true(index(svg, achar(1)) == 0, &
+                    'labeled histogram svg no raw control byte')
+    call check_text(render_svg_histogram('m', hist_items), svg, &
+                    'labeled histogram svg deterministic')
+    call check_true(index(svg, 'Command 2: plain</text>') > 0, &
+                    'labeled histogram svg second panel plain')
+    html = render_html_document('m', svg)
+    call check_true(index(html, 'Command 1: ' // escaped_label // '</text>') > 0, &
+                    'labeled histogram html embeds escaped label')
+    call check_true(index(html, achar(1)) == 0, &
+                    'labeled histogram html no raw control byte')
+
+    whisk_items(1)%command = ''
+    call compute_whisker([1.0_real64, 2.0_real64, 3.0_real64, 4.0_real64, &
+                          5.0_real64], whisk_items(1)%whisk)
+    whisk_items(2)%command = 'plain'
+    call compute_whisker([10.0_real64, 20.0_real64, 30.0_real64, &
+                          40.0_real64, 100.0_real64], whisk_items(2)%whisk)
+    base_svg = render_svg_whisker('m', whisk_items)
+    call check_true(index(base_svg, 'Command 1: </text>') > 0, &
+                    'default whisker svg empty command text unchanged')
+    call check_text(base_svg, render_svg_whisker('m', whisk_items), &
+                    'default whisker svg deterministic')
+    whisk_items(1)%command = special_label
+    svg = render_svg_whisker('m', whisk_items)
+    call check_true(index(svg, 'Command 1: ' // escaped_label // '</text>') > 0, &
+                    'labeled whisker svg escapes and filters label')
+    call check_true(index(svg, achar(1)) == 0, &
+                    'labeled whisker svg no raw control byte')
+    call check_text(render_svg_whisker('m', whisk_items), svg, &
+                    'labeled whisker svg deterministic')
+    call check_true(index(svg, 'Command 2: plain</text>') > 0, &
+                    'labeled whisker svg second panel plain')
+    html = render_html_document('m', svg)
+    call check_true(index(html, 'Command 1: ' // escaped_label // '</text>') > 0, &
+                    'labeled whisker html embeds escaped label')
+    call check_true(index(html, achar(1)) == 0, &
+                    'labeled whisker html no raw control byte')
+
+    call check_text(render_terminal_whisker(1, whisk, label=special_label), &
+         '  Whisker for Command 1: ' // special_label // ' (samples=5):' // &
+         nl // whisk_base(index(whisk_base, nl) + 1:), &
+         'terminal whisker special label raw')
+    call check_text(render_terminal_histogram(1, hist, label=special_label), &
+         '  Histogram for Command 1: ' // special_label // &
+         ' (bins=2, samples=4):' // nl // &
+         hist_base(index(hist_base, nl) + 1:), &
+         'terminal histogram special label raw')
+  end subroutine test_labels_render
 
   subroutine test_comparison_render()
     type(comparison_data_t) :: data
