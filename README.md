@@ -39,9 +39,9 @@ built with `make clean && make build` and flags `-std=f2023 -Wall -Wextra -I src
 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5` built with
 `cargo +1.99.1 build --release --locked`. `bin/hyperfart` is 992,120 bytes
 smaller (28.65% of the reference binary size, -71.35%). The whole shipped
-binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (245,528 bytes, sha256
-`fe100fc8eecd63fe8b3d8f294c1ae9b0ed7693bc7cb947c8ed17026368901e1a`), is
-643,944 bytes, 46.31% of the reference binary size; this second comparison sums
+binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (249,688 bytes, sha256
+`d56853ecaf7afbe7b0eab35a200f7802ded6f052576b7b39614d310ce4e679d8`), is
+648,104 bytes, 46.61% of the reference binary size; this second comparison sums
 two candidate binaries against the reference binary alone.
 
 The scoreboard artifact `bench/scoreboard-linux-x86_64.json` (2,405,268 bytes,
@@ -257,11 +257,13 @@ runtime tools:
 ./bin/hyperfart-plot --whisker results.json
 ./bin/hyperfart-plot --whisker --sort-by median results.json
 ./bin/hyperfart-plot --comparison results-a.json results-b.json
+./bin/hyperfart-plot --comparison --benchmark-names baseline,candidate results-a.json results-b.json
 ./bin/hyperfart-plot --parametrized results-a.json results-b.json
 ./bin/hyperfart-plot --svg histogram.svg results.json
 ./bin/hyperfart-plot --progression --svg progression.svg results.json
 ./bin/hyperfart-plot --whisker --svg whisker.svg results.json
 ./bin/hyperfart-plot --comparison --svg comparison.svg results-a.json results-b.json
+./bin/hyperfart-plot --comparison --svg comparison.svg --benchmark-names baseline,candidate results-a.json results-b.json
 ./bin/hyperfart-plot --parametrized --svg parametrized.svg results-a.json results-b.json
 ./bin/hyperfart-plot --parametrized --log-x --svg parametrized-log.svg results-a.json results-b.json
 ./bin/hyperfart-plot --parametrized --log-y --svg parametrized-log-y.svg results-a.json results-b.json
@@ -298,7 +300,18 @@ under `--whisker --sort-by median`; labels combine with `--log-count`,
 `--title`, `--bins`, `--min`, and `--max` without changing bars, titles, or
 ranges, and summary headings, comparison, parametrized, progression output, and
 all default bytes and result `name` fallback behavior when `--labels` is absent
-stay unchanged. It prints deterministic ASCII histograms with `--histogram`
+stay unchanged. `--benchmark-names TEXT` and `--benchmark-names=TEXT` override
+only comparison file labels with comma-separated labels in input file order:
+the reference uses space-separated `nargs="+"` tokens and asserts the count,
+while hyperfart uses one comma-separated value sharing `--labels` parsing,
+preserves whitespace, rejects missing, empty, empty-element, duplicate-option,
+duplicate-label, count-mismatch, and non-comparison uses with exit 2 before
+inputs are read or charts are written, prints raw terminal comparison row
+labels and XML-escaped SVG/HTML comparison file lines, and leaves per-file
+`File:` paths, command/legend display names, comparison matching, titles,
+metrics, subtitles, bar labels, geometry, and default input-path labels
+unchanged; `--benchmark-names` and `--labels` are independent. It prints
+deterministic ASCII histograms with `--histogram`
 (accepting `--min VALUE`/`--t-min VALUE` as a finite decimal lower bound and
 `--max VALUE`/`--t-max VALUE` as a finite decimal upper bound, binning each
 command over the effective `[lower, upper]` range with the data minimum or

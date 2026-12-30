@@ -574,7 +574,7 @@ parametrized errorbar chart. It uses only the Fortran runtime and libc; it does
 not invoke Python, gnuplot, shells, or other external commands.
 
 ```text
-hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--min VALUE] [--max VALUE] [--histogram] [--log-count] [--progression] [-w N] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--log-x] [--log-y|--log-time] [--labels TEXT] [--percentiles] [--title TEXT] [--svg FILE] [--html FILE] [--help] [--version] FILE...
+hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--min VALUE] [--max VALUE] [--histogram] [--log-count] [--progression] [-w N] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--log-x] [--log-y|--log-time] [--labels TEXT] [--benchmark-names TEXT] [--percentiles] [--title TEXT] [--svg FILE] [--html FILE] [--help] [--version] FILE...
 ```
 
 - `--metric NAME`, `--metric=NAME`: select `NAME` from every measurement in
@@ -766,6 +766,49 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   unchanged. For example,
   `hyperfart-plot --histogram --labels A,B results.json` and
   `hyperfart-plot --whisker --labels A,B --svg whisker.svg results.json`.
+- `--benchmark-names TEXT`, `--benchmark-names=TEXT`: comma-separated
+  comparison file labels, one per input file in input argument order. The
+  reference script registers `--benchmark-names` with space-separated
+  `nargs="+"` tokens and asserts that the count matches input files; hyperfart
+  uses one comma-separated option value sharing `--labels` parsing. Missing,
+  empty, duplicate-option, or duplicate-label values exit 2 with a lowercase
+  `error:` diagnostic and usage line. The value is split on commas with no
+  trimming, so surrounding whitespace is preserved as part of each label; any
+  empty element (a leading comma, a trailing comma, or consecutive commas) exits
+  2, and identical label strings after comma splitting are rejected with exit 2
+  while strings that differ only by whitespace are accepted (`"A, A"` gives
+  `"A"` and `" A"`). The label count must equal the number of input files
+  (`nfiles`, one or more; a single input file with one label is valid); a
+  mismatch is validated after option parsing and before input files are read or
+  any output or chart file is written, exiting 2 with `error: option
+  '--benchmark-names' count does not match input file count`, empty stdout, and
+  no chart file. `--benchmark-names` requires `--comparison` output: terminal
+  `--comparison`, `--comparison --svg FILE`, and `--comparison --html FILE` are
+  accepted; using it without `--comparison` (alone or with `--histogram`,
+  `--progression`, `--whisker`, `--parametrized`, `--labels`, `--log-count`,
+  `--log-x`, `--log-y`/`--log-time`, or SVG/HTML non-comparison selectors) exits
+  2 with `error: option '--benchmark-names' requires '--comparison'` and the
+  usage line before input files are read or output is written. Existing
+  chart-selector conflict rules still apply when `--svg`/`--html` combines two
+  or more selectors. With `--benchmark-names`, comparison file labels replace
+  only comparison file labels: terminal comparison rows print the raw supplied
+  label in place of the input path, and SVG/HTML comparison file text lines
+  print `f: <label>` through the existing XML escaper and control-byte filter
+  (HTML embeds the same SVG as `--svg`). Per-file terminal `File: <path>`
+  summaries, `Command N: <display name>` summary and comparison panel headers,
+  bar legend and command labels, comparison command-list matching and
+  diagnostics, title text, metric text, subtitles, bar labels `f: <mean>`,
+  geometry, colors, and XML structure stay unchanged. Terminal labels are
+  printed raw and raw non-ASCII bytes remain preserved without UTF-8
+  validation. `--benchmark-names` and `--labels` are independent: combined
+  terminal runs label histogram and whisker panels with `--labels` and
+  comparison file rows with `--benchmark-names`. Without `--benchmark-names`,
+  all default terminal, SVG, and HTML bytes and input-path comparison file
+  labels stay unchanged; result `name` display names and comparison matching
+  keep using `name` then `command`. For example,
+  `hyperfart-plot --comparison --benchmark-names baseline,candidate results-a.json results-b.json`
+  and
+  `hyperfart-plot --comparison --svg comparison.svg --benchmark-names baseline,candidate results-a.json results-b.json`.
 - `--percentiles`: print five deterministic ASCII-only percentile fields
   immediately after each command's `Outliers` field and before any Welch,
   Cohen's d, or chart output: `P_05`, `P_25`, `P_75`, `P_95`, and `IQR`.
@@ -950,8 +993,10 @@ in terminal `Command N:` summary, comparison, and parametrized headings, in
 terminal histogram and whisker panel headers when `--labels` is absent, and in
 SVG and HTML chart command labels including progression, comparison, and
 parametrized charts and histogram and whisker panels when `--labels` is absent;
-`--labels` overrides only histogram and whisker panel labels. Comparison
-matching compares display names rather than raw `command` strings. A non-string
+`--labels` overrides only histogram and whisker panel labels, and
+`--benchmark-names` overrides only comparison file labels while summary,
+command, legend, and comparison matching labels keep the display name.
+Comparison matching compares display names rather than raw `command` strings. A non-string
 `name` exits 1 with an `Error:` diagnostic naming result field `'name'`, empty
 stdout, and no SVG or HTML file.
 
@@ -1342,17 +1387,18 @@ Comparison (metric: time_wall_clock):
 
 The header names the shared metric. For each command in file order, a line
 names the command index and command display name, then one row per input file in
-argument order prints the input path as given, the command's mean in ASCII
-scientific notation identical to summary `Mean`, and a 40-column bar field.
+argument order prints the input path as given (or the supplied
+`--benchmark-names` label when set), the command's mean in ASCII scientific
+notation identical to summary `Mean`, and a 40-column bar field.
 The global maximum is the largest mean across all commands and files. If the
 global maximum is greater than zero, a positive mean has bar width
 `min(40, max(1, floor(mean / global_max * 40)))`; a mean at or below zero has
 width 0; if the global maximum is at or below zero, every bar has width 0. The
 bar field is `width` `#` characters padded with `.` to 40 columns. Bar markers,
 numbers, and labels are ASCII, and output is deterministic across repeated
-runs, locale, host, and terminal width. The command text and path are printed
-verbatim, so rows with long paths or raw non-ASCII command or path bytes are
-not capped at 80 columns.
+runs, locale, host, and terminal width. The command text and file label are
+printed verbatim, so rows with long labels or raw non-ASCII command or label
+bytes are not capped at 80 columns.
 
 ### SVG comparison output
 
@@ -1362,11 +1408,11 @@ more input files. The document contains an XML declaration, `<svg>` with
 metric, a background rectangle, and one stacked `<g>` panel per command in file
 order. Each panel contains the command display name, the metric label, a subtitle
 `files=N metric=<metric>`, one text line `f: <path>` per input file in argument
-order, an axis baseline `<line>`, one `<rect>` bar per input file in argument
-order, and one text label `f: <mean>` per bar with the 1-based file index and
-the mean in ASCII scientific notation. The title is
-`hyperfart-plot comparison: <metric>` by default, or the escaped `--title`
-text when `--title` is set.
+order (or `f: <label>` when `--benchmark-names` is set), an axis baseline
+`<line>`, one `<rect>` bar per input file in argument order, and one text label
+`f: <mean>` per bar with the 1-based file index and the mean in ASCII scientific
+notation. The title is `hyperfart-plot comparison: <metric>` by default, or the
+escaped `--title` text when `--title` is set.
 
 All panels share one vertical value scale computed from all command means across
 all files. For global minimum mean `gmin` and global maximum mean `gmax`, define
@@ -1401,9 +1447,9 @@ bar is `(x=85, y=156, height=100)` and the zero bar is
 `y=256, height=0`.
 
 Palette and stroke values are fixed constants (`#ffffff` background, `#4c72b0`
-bars, `#333333` axes, `#000000` text). Display-name, metric, and path text use
-the same XML escaper as the other SVG charts, including U+FFFD replacement of
-disallowed C0 control bytes. The document contains no `<script>`, external
+bars, `#333333` axes, `#000000` text). Display-name, metric, and file-label text
+use the same XML escaper as the other SVG charts, including U+FFFD replacement
+of disallowed C0 control bytes. The document contains no `<script>`, external
 links, external images, CSS imports, embedded or referenced fonts,
 runtime-generated IDs, timestamps, or random values, and ends with a newline.
 Identical input and options produce byte-identical SVG bytes.
@@ -1677,7 +1723,10 @@ either alias without `--parametrized`, missing, empty, or duplicate `--labels`
 values, empty comma-separated label elements or duplicate identical label
 strings, a `--labels` count mismatch with the input result count, `--labels`
 without an allowed histogram or whisker output, `--labels` with zero or
-multiple input files, invalid, missing, empty, or
+multiple input files, missing, empty, or duplicate `--benchmark-names` values,
+empty comma-separated benchmark label elements or duplicate identical benchmark
+label strings, a `--benchmark-names` count mismatch with the input file count,
+`--benchmark-names` without `--comparison` output, invalid, missing, empty, or
 duplicate `--title` values, `--title` without `--svg` or `--html`, `--title` with
 `--parametrized`, combining `--svg` and `--html`,
 combining `--svg` or `--html` with two or more of `--histogram`,
@@ -1688,8 +1737,9 @@ for comparison or parametrized output. Exit status 1 prints an `Error:`
 diagnostic on stderr and no stdout output; exit status 2 prints a lowercase
 `error:` diagnostic and usage on stderr. Processing validates all input files,
 histogram bounds when `--min`/`--t-min` or `--max`/`--t-max` is set,
-log-count and `--labels` chart eligibility and `--labels` single-input-file
-scope before reading inputs, `--labels` count against the parsed results before
+log-count and `--labels` chart eligibility, `--labels` single-input-file
+scope, and `--benchmark-names` comparison requirement and input-file count
+before reading inputs, `--labels` count against the parsed results before
 output or chart writes, comparison and parametrized constraints when requested,
 `--log-x` positive-parameter validation and `--log-y`/`--log-time` positive
 y-bound validation after all inputs parse and before parametrized data
@@ -1712,7 +1762,7 @@ no Python or plotting-library runtime dependency. Reference hyperfine script
 options and behaviors that are absent or differ are the matplotlib interactive
 window and `plt.show()`, raster image output through `-o`/`--output`,
 `--legend-location`, `--type`,
-`--benchmark-names`, `--titles`,
+`--titles`,
 the deprecated `--parameter-name`,
 automatic histogram bins, the fixed
 reference metric label and unit table with MiB and counter display scaling,
@@ -1743,9 +1793,15 @@ preserved, stricter validation (missing, empty, duplicate option or label
 string, count mismatch, multiple files, and histogram or whisker output
 required exit 2), single input file, terminal panel-header labels, SVG/HTML
 panel-label replacement with XML escaping, median-sort label reordering, and
-unchanged absent-option result `name`/`command` fallback and default bytes, and
-`--title` SVG/HTML chart titles for histogram, progression, whisker, and
-comparison output with stricter validation), and the
+unchanged absent-option result `name`/`command` fallback and default bytes,
+`--benchmark-names` comma-separated comparison file labels with whitespace
+preserved, stricter validation (missing, empty, duplicate option or label
+string, count mismatch, and comparison output required exit 2), single and
+multiple input files, raw terminal comparison row labels, XML-escaped SVG/HTML
+comparison file labels, unchanged per-file paths, command labels, matching,
+title, metric, subtitle, bar labels, geometry, and default bytes, and `--title`
+SVG/HTML chart titles for histogram, progression, whisker, and comparison output
+with stricter validation), and the
 decision. Optional deterministic percentiles output (`P_05`, `P_25`, `P_75`,
 `P_95`, `IQR`) is implemented with `--percentiles`, optional stable ascending
 whisker median ordering is implemented with `--sort-by median`, optional
@@ -1757,8 +1813,9 @@ logarithmic histogram bar scaling is implemented, the `--log-x` logarithmic
 parametrized parameter x mapping for SVG and HTML is implemented, the
 `--log-y`/`--log-time` logarithmic parametrized metric y mapping for terminal,
 SVG, and HTML is implemented, the `--labels` comma-separated histogram and
-whisker labels are implemented, and the `--title` chart title is implemented for
-SVG and HTML output;
+whisker labels are implemented, the `--benchmark-names` comma-separated
+comparison file labels are implemented, and the `--title` chart title is
+implemented for SVG and HTML output;
 3-decimal/range-line reference formatting and 17-significant-digit scientific
 notation remain documented divergences. The
 ranked review of the phase 2 increment 1 divergences, including the implemented

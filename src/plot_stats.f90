@@ -23,10 +23,16 @@ module plot_stats_mod
             histogram_range_valid, &
             comparison_data_t, &
             comparison_label_t, comparison_bar_width, comparison_svg_y, &
+            split_label_list, label_item_t, label_list_ok, label_list_empty, &
+            label_list_empty_element, label_list_duplicate, &
             parametrized_point_t, parametrized_file_t, &
             parametrized_data_t, parametrized_terminal_column, &
             parametrized_svg_x, parametrized_svg_y
 
+  integer, parameter :: label_list_ok = 0
+  integer, parameter :: label_list_empty = 1
+  integer, parameter :: label_list_empty_element = 2
+  integer, parameter :: label_list_duplicate = 3
   integer, parameter :: moving_average_width_min = 1
   integer, parameter :: moving_average_width_max = 10000
   integer, parameter :: beta_continued_fraction_max_iterations = 400
@@ -81,6 +87,10 @@ module plot_stats_mod
   type :: comparison_label_t
     character(len=:), allocatable :: text
   end type comparison_label_t
+
+  type :: label_item_t
+    character(len=:), allocatable :: value
+  end type label_item_t
 
   type :: comparison_data_t
     character(len=:), allocatable :: metric
@@ -489,6 +499,62 @@ contains
     end do
     res = h
   end function beta_continued_fraction
+
+  pure subroutine split_label_list(token, values, status, duplicate_index, &
+                                   duplicate_value)
+    character(len=*), intent(in) :: token
+    type(label_item_t), allocatable, intent(out) :: values(:)
+    integer, intent(out) :: status, duplicate_index
+    character(len=:), allocatable, intent(out) :: duplicate_value
+    integer :: count, pos, start, k, j
+
+    status = label_list_ok
+    duplicate_index = 0
+    duplicate_value = ''
+    if (len(token) == 0) then
+       status = label_list_empty
+       return
+    end if
+    count = 1
+    do pos = 1, len(token)
+       if (token(pos:pos) == ',') count = count + 1
+    end do
+    allocate(values(count))
+    start = 1
+    k = 0
+    do pos = 1, len(token)
+       if (token(pos:pos) /= ',') cycle
+       k = k + 1
+       if (pos == start) then
+          status = label_list_empty_element
+          return
+       end if
+       values(k)%value = token(start:pos - 1)
+       do j = 1, k - 1
+          if (values(j)%value == values(k)%value) then
+             status = label_list_duplicate
+             duplicate_index = k
+             duplicate_value = values(k)%value
+             return
+          end if
+       end do
+       start = pos + 1
+    end do
+    k = k + 1
+    if (len(token) + 1 == start) then
+       status = label_list_empty_element
+       return
+    end if
+    values(k)%value = token(start:len(token))
+    do j = 1, k - 1
+       if (values(j)%value == values(k)%value) then
+          status = label_list_duplicate
+          duplicate_index = k
+          duplicate_value = values(k)%value
+          return
+       end if
+    end do
+  end subroutine split_label_list
 
   pure function comparison_bar_width(mean_value, global_max) result(width)
     real(real64), intent(in) :: mean_value, global_max

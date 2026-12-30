@@ -2257,7 +2257,7 @@ def main() -> int:
             "[--moving-average-width N] [--no-moving-average] "
             "[--whisker] [--sort-by median] [--comparison] [--parametrized] "
             "[--log-x] [--log-y|--log-time] [--labels TEXT] "
-            "[--percentiles] "
+            "[--benchmark-names TEXT] [--percentiles] "
             "[--title TEXT] [--svg FILE] [--html FILE] [--help] "
             "[--version] FILE..."
         ) in help_run.stdout
@@ -2283,6 +2283,7 @@ def main() -> int:
             "--log-y",
             "--log-time",
             "--labels TEXT",
+            "--benchmark-names TEXT",
             "--percentiles",
             "--title TEXT",
             "--svg",
@@ -2338,6 +2339,10 @@ def main() -> int:
         assert (
             "  --labels TEXT  comma-separated histogram and whisker labels "
             "(one per result)" in help_run.stdout
+        )
+        assert (
+            "  --benchmark-names TEXT  comma-separated comparison file "
+            "labels (one per file)" in help_run.stdout
         )
         assert help_run.stderr == "", help_run.stderr
 
@@ -7083,6 +7088,668 @@ def main() -> int:
         print(
             "ok: --labels validation exits 2 with empty stdout, usage, and "
             "no chart files"
+        )
+
+        bn_third_doc = {
+            "schema_version": 2,
+            "metadata": {"hyperfine_version": "2.0.0"},
+            "primary_metric": "time_wall_clock",
+            "results": [
+                {
+                    "command": comparison_commands[0],
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in (2.0, 3.0, 4.0)
+                    ],
+                },
+                {
+                    "command": comparison_commands[1],
+                    "measurements": [
+                        {"time_wall_clock": {"value": value, "unit": "second"}}
+                        for value in (20.0, 30.0, 40.0)
+                    ],
+                },
+            ],
+        }
+        (root / "bn-third.json").write_text(
+            json.dumps(bn_third_doc), encoding="utf-8"
+        )
+
+        bn_term = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--benchmark-names",
+                "baseline,candidate",
+                "named.json",
+                "named-other.json",
+            ],
+            cwd=root,
+        )
+        assert bn_term.returncode == 0, bn_term.stderr
+        assert bn_term.stderr == "", bn_term.stderr
+        bn_file_part, bn_comp_text, bn_section = split_comparison_output(
+            bn_term.stdout
+        )
+        check_comparison_section(
+            bn_section,
+            "time_wall_clock",
+            named_display,
+            ["baseline", "candidate"],
+            [[2.0, 3.0], [3.0, 6.0]],
+            "benchmark names named two-file",
+        )
+        bn_file_sections = parse_output(bn_file_part)
+        assert len(bn_file_sections) == 2, len(bn_file_sections)
+        assert bn_file_sections[0]["file"] == "named.json"
+        assert bn_file_sections[1]["file"] == "named-other.json"
+        assert "  Command 1: alpha task\n" in bn_term.stdout
+        assert "  Command 2: beta task\n" in bn_term.stdout
+        assert "named.json" not in bn_comp_text, bn_comp_text
+        assert "named-other.json" not in bn_comp_text, bn_comp_text
+        bn_term_repeat = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--benchmark-names",
+                "baseline,candidate",
+                "named.json",
+                "named-other.json",
+            ],
+            cwd=root,
+        )
+        assert bn_term_repeat.returncode == 0, bn_term_repeat.stderr
+        assert bn_term_repeat.stdout == bn_term.stdout
+        bn_term_eq = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--benchmark-names=baseline,candidate",
+                "named.json",
+                "named-other.json",
+            ],
+            cwd=root,
+        )
+        assert bn_term_eq.returncode == 0, bn_term_eq.stderr
+        assert bn_term_eq.stdout == bn_term.stdout
+
+        bn_three = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--benchmark-names",
+                "A,B,C",
+                "c1.json",
+                "c2.json",
+                "bn-third.json",
+            ],
+            cwd=root,
+        )
+        assert bn_three.returncode == 0, bn_three.stderr
+        assert bn_three.stderr == "", bn_three.stderr
+        bn_three_file_part, _, bn_three_section = split_comparison_output(
+            bn_three.stdout
+        )
+        check_comparison_section(
+            bn_three_section,
+            "time_wall_clock",
+            comparison_commands,
+            ["A", "B", "C"],
+            [[2.0, 4.0, 3.0], [20.0, 40.0, 30.0]],
+            "benchmark names unnamed three-file",
+        )
+        assert len(parse_output(bn_three_file_part)) == 3
+        assert "    bn-third.json  " not in bn_three.stdout
+
+        bn_mismatch_target = root / "bn-mismatch.svg"
+        bn_mismatch = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--svg",
+                str(bn_mismatch_target),
+                "--benchmark-names",
+                "baseline,candidate",
+                "named.json",
+                "named-mismatch.json",
+            ],
+            cwd=root,
+        )
+        assert bn_mismatch.returncode == 1, bn_mismatch.returncode
+        assert bn_mismatch.stdout == "", bn_mismatch.stdout
+        assert "Error:" in bn_mismatch.stderr, bn_mismatch.stderr
+        assert "command list mismatch" in bn_mismatch.stderr, (
+            bn_mismatch.stderr
+        )
+        assert not bn_mismatch_target.exists(), bn_mismatch_target
+        print(
+            "ok: --benchmark-names labels terminal comparison rows with "
+            "display names and per-file paths unchanged"
+        )
+
+        bn_svg = root / "bn-comparison.svg"
+        bn_svg_run = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--svg",
+                str(bn_svg),
+                "--benchmark-names",
+                "baseline,candidate",
+                "named.json",
+                "named-other.json",
+            ],
+            cwd=root,
+        )
+        assert bn_svg_run.returncode == 0, bn_svg_run.stderr
+        assert bn_svg_run.stderr == "", bn_svg_run.stderr
+        bn_svg_text = check_comparison_svg_file(
+            bn_svg,
+            "time_wall_clock",
+            named_display,
+            ["baseline", "candidate"],
+            [[2.0, 3.0], [3.0, 6.0]],
+            "benchmark names comparison svg",
+        )
+        assert "1: baseline" in bn_svg_text
+        assert "2: candidate" in bn_svg_text
+        assert "named.json" not in bn_svg_text
+        assert "named-other.json" not in bn_svg_text
+        bn_svg_repeat = root / "bn-comparison-repeat.svg"
+        bn_svg_repeat_run = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--svg",
+                str(bn_svg_repeat),
+                "--benchmark-names",
+                "baseline,candidate",
+                "named.json",
+                "named-other.json",
+            ],
+            cwd=root,
+        )
+        assert bn_svg_repeat_run.returncode == 0, bn_svg_repeat_run.stderr
+        assert bn_svg_repeat.read_bytes() == bn_svg.read_bytes()
+        assert bn_svg_repeat_run.stdout == bn_svg_run.stdout
+        bn_svg_eq = root / "bn-comparison-eq.svg"
+        bn_svg_eq_run = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--svg",
+                str(bn_svg_eq),
+                "--benchmark-names=baseline,candidate",
+                "named.json",
+                "named-other.json",
+            ],
+            cwd=root,
+        )
+        assert bn_svg_eq_run.returncode == 0, bn_svg_eq_run.stderr
+        assert bn_svg_eq.read_bytes() == bn_svg.read_bytes()
+
+        bn_html = root / "bn-comparison.html"
+        bn_html_run = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--html",
+                str(bn_html),
+                "--benchmark-names",
+                "baseline,candidate",
+                "named.json",
+                "named-other.json",
+            ],
+            cwd=root,
+        )
+        assert bn_html_run.returncode == 0, bn_html_run.stderr
+        assert bn_html_run.stderr == "", bn_html_run.stderr
+        bn_html_inline = check_html_file(
+            bn_html,
+            bn_svg,
+            "hyperfart-plot comparison: time_wall_clock",
+            "benchmark names comparison html",
+        )
+        assert "1: baseline" in bn_html_inline
+        assert "2: candidate" in bn_html_inline
+        assert "named.json" not in bn_html_inline
+        assert bn_html_run.stdout == bn_svg_run.stdout
+
+        bn_space = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--benchmark-names",
+                "baseline, candidate",
+                "named.json",
+                "named-other.json",
+            ],
+            cwd=root,
+        )
+        assert bn_space.returncode == 0, bn_space.stderr
+        _, bn_space_comp, bn_space_section = split_comparison_output(
+            bn_space.stdout
+        )
+        assert bn_space_section["commands"][0]["rows"][0]["path"] == (
+            "baseline"
+        )
+        assert bn_space_section["commands"][0]["rows"][1]["path"] == (
+            " candidate"
+        )
+        assert "     candidate  3.0000000000000000E+000 |" in bn_space_comp
+        bn_space_svg = root / "bn-comparison-space.svg"
+        bn_space_svg_run = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--svg",
+                str(bn_space_svg),
+                "--benchmark-names",
+                "baseline, candidate",
+                "named.json",
+                "named-other.json",
+            ],
+            cwd=root,
+        )
+        assert bn_space_svg_run.returncode == 0, bn_space_svg_run.stderr
+        bn_space_svg_text = check_comparison_svg_file(
+            bn_space_svg,
+            "time_wall_clock",
+            named_display,
+            ["baseline", " candidate"],
+            [[2.0, 3.0], [3.0, 6.0]],
+            "benchmark names whitespace svg",
+        )
+        assert "2:  candidate" in bn_space_svg_text
+
+        bn_special = "a & <b> \"c\" 'd'\u0001"
+        bn_special_escaped = (
+            "a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;\ufffd"
+        )
+        bn_special_term = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--benchmark-names",
+                bn_special + ",second",
+                "named.json",
+                "named-other.json",
+            ],
+            cwd=root,
+        )
+        assert bn_special_term.returncode == 0, bn_special_term.stderr
+        assert (
+            "\n    " + bn_special + "  2.0000000000000000E+000 |"
+            in bn_special_term.stdout
+        )
+        bn_special_svg = root / "bn-special.svg"
+        bn_special_svg_run = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--svg",
+                str(bn_special_svg),
+                "--benchmark-names",
+                bn_special + ",second",
+                "named.json",
+                "named-other.json",
+            ],
+            cwd=root,
+        )
+        assert bn_special_svg_run.returncode == 0, bn_special_svg_run.stderr
+        bn_special_data = bn_special_svg.read_bytes()
+        assert_xml_without_control_bytes(bn_special_data, "bn special svg")
+        bn_special_raw = bn_special_data.decode("utf-8")
+        assert "1: " + bn_special_escaped in bn_special_raw
+        assert "2: second" in bn_special_raw
+        bn_special_html = root / "bn-special.html"
+        bn_special_html_run = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--html",
+                str(bn_special_html),
+                "--benchmark-names",
+                bn_special + ",second",
+                "named.json",
+                "named-other.json",
+            ],
+            cwd=root,
+        )
+        assert bn_special_html_run.returncode == 0, (
+            bn_special_html_run.stderr
+        )
+        bn_special_inline = check_html_file(
+            bn_special_html,
+            bn_special_svg,
+            "hyperfart-plot comparison: time_wall_clock",
+            "benchmark names special html",
+        )
+        assert "1: " + bn_special_escaped in bn_special_inline
+        assert "\u0001" not in bn_special_inline
+        print(
+            "ok: --benchmark-names comparison SVG and HTML labels replace "
+            "paths with whitespace preservation and XML escaping"
+        )
+
+        bn_one = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--benchmark-names",
+                "only",
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert bn_one.returncode == 0, bn_one.stderr
+        _, bn_one_comp, bn_one_section = split_comparison_output(
+            bn_one.stdout
+        )
+        check_comparison_section(
+            bn_one_section,
+            "time_wall_clock",
+            named_display,
+            ["only"],
+            [[2.0], [3.0]],
+            "benchmark names single file",
+        )
+        assert "named.json" not in bn_one_comp
+
+        bn_title_svg = root / "bn-title.svg"
+        bn_title_svg_run = run_plot(
+            binary,
+            [
+                "--comparison",
+                "--svg",
+                str(bn_title_svg),
+                "--title",
+                "Named Title",
+                "--benchmark-names",
+                "baseline,candidate",
+                "named.json",
+                "named-other.json",
+            ],
+            cwd=root,
+        )
+        assert bn_title_svg_run.returncode == 0, bn_title_svg_run.stderr
+        bn_title_text = bn_title_svg.read_text(encoding="utf-8")
+        assert "<title>Named Title</title>" in bn_title_text
+        assert "1: baseline" in bn_title_text
+        assert "2: candidate" in bn_title_text
+        assert "Command 1: alpha task" in bn_title_text
+        assert "Command 2: beta task" in bn_title_text
+        assert "files=2 metric=time_wall_clock" in bn_title_text
+        assert "named.json" not in bn_title_text
+
+        bn_ind_plain = run_plot(
+            binary,
+            ["--histogram", "--progression", "--comparison", "named.json"],
+            cwd=root,
+        )
+        bn_ind_labeled = run_plot(
+            binary,
+            [
+                "--histogram",
+                "--progression",
+                "--comparison",
+                "--labels",
+                "A,B",
+                "--benchmark-names",
+                "solo",
+                "named.json",
+            ],
+            cwd=root,
+        )
+        assert bn_ind_plain.returncode == 0, bn_ind_plain.stderr
+        assert bn_ind_labeled.returncode == 0, bn_ind_labeled.stderr
+        assert bn_ind_labeled.stderr == "", bn_ind_labeled.stderr
+        assert (
+            "  Histogram for Command 1: A (bins=10, samples=2):\n"
+            in bn_ind_labeled.stdout
+        )
+        assert (
+            "  Histogram for Command 2: B (bins=10, samples=2):\n"
+            in bn_ind_labeled.stdout
+        )
+        assert "  Command 1: alpha task\n" in bn_ind_labeled.stdout
+        assert "  Command 2: beta task\n" in bn_ind_labeled.stdout
+        assert "  Progression for Command 1:\n" in bn_ind_labeled.stdout
+        bn_ind_file_part, bn_ind_comp, bn_ind_section = (
+            split_comparison_output(bn_ind_labeled.stdout)
+        )
+        check_comparison_section(
+            bn_ind_section,
+            "time_wall_clock",
+            named_display,
+            ["solo"],
+            [[2.0], [3.0]],
+            "benchmark names independent labels",
+        )
+        assert len(parse_output(bn_ind_file_part)) == 1
+        assert parse_output(bn_ind_file_part)[0]["file"] == "named.json"
+        bn_ind_expected = bn_ind_plain.stdout.replace(
+            "  Histogram for Command 1 (bins=",
+            "  Histogram for Command 1: A (bins=",
+        ).replace(
+            "  Histogram for Command 2 (bins=",
+            "  Histogram for Command 2: B (bins=",
+        ).replace(
+            "    named.json  ",
+            "    solo  ",
+        )
+        assert bn_ind_labeled.stdout == bn_ind_expected
+        print(
+            "ok: --benchmark-names combines with --title, --labels, "
+            "--histogram, --progression, and single-file comparison"
+        )
+
+        bn_error_cases = (
+            (
+                ["--comparison", "named.json", "named-other.json",
+                 "--benchmark-names"],
+                "benchmark names missing value",
+                "error: option '--benchmark-names' requires a value",
+                None,
+            ),
+            (
+                ["--comparison", "--benchmark-names", "", "named.json"],
+                "benchmark names empty value",
+                "error: option '--benchmark-names' requires a non-empty value",
+                None,
+            ),
+            (
+                ["--comparison", "--benchmark-names=", "named.json"],
+                "benchmark names equals empty value",
+                "error: option '--benchmark-names' requires a non-empty value",
+                None,
+            ),
+            (
+                ["--comparison", "--benchmark-names", "A,,B",
+                 "named.json", "named-other.json"],
+                "benchmark names empty middle element",
+                "error: option '--benchmark-names' requires non-empty "
+                "comma-separated labels",
+                None,
+            ),
+            (
+                ["--comparison", "--benchmark-names", "A,",
+                 "named.json", "named-other.json"],
+                "benchmark names trailing comma",
+                "error: option '--benchmark-names' requires non-empty "
+                "comma-separated labels",
+                None,
+            ),
+            (
+                ["--comparison", "--benchmark-names", ",A",
+                 "named.json", "named-other.json"],
+                "benchmark names leading comma",
+                "error: option '--benchmark-names' requires non-empty "
+                "comma-separated labels",
+                None,
+            ),
+            (
+                ["--comparison", "--benchmark-names", "A,A",
+                 "named.json", "named-other.json"],
+                "benchmark names duplicate label",
+                "error: option '--benchmark-names' contains duplicate label 'A'",
+                None,
+            ),
+            (
+                ["--comparison", "--benchmark-names", "a,b",
+                 "--benchmark-names", "a,b", "named.json",
+                 "named-other.json"],
+                "benchmark names duplicate option",
+                "error: option '--benchmark-names' specified more than once",
+                None,
+            ),
+            (
+                ["--comparison", "--benchmark-names", "a,b",
+                 "--benchmark-names=a,b", "named.json", "named-other.json"],
+                "benchmark names duplicate mixed option",
+                "error: option '--benchmark-names' specified more than once",
+                None,
+            ),
+            (
+                ["--comparison", "--benchmark-names", "a",
+                 "named.json", "named-other.json"],
+                "benchmark names count too small",
+                "error: option '--benchmark-names' count does not match input "
+                "file count",
+                None,
+            ),
+            (
+                ["--comparison", "--benchmark-names", "a,b,c",
+                 "named.json", "named-other.json"],
+                "benchmark names count too large",
+                "error: option '--benchmark-names' count does not match input "
+                "file count",
+                None,
+            ),
+            (
+                ["--comparison", "--benchmark-names", "a"],
+                "benchmark names zero input files",
+                "error: option '--benchmark-names' count does not match input "
+                "file count",
+                None,
+            ),
+            (
+                ["--comparison", "--svg", "bn-count.svg", "--benchmark-names",
+                 "a", "named.json", "named-other.json"],
+                "benchmark names count mismatch svg",
+                "error: option '--benchmark-names' count does not match input "
+                "file count",
+                root / "bn-count.svg",
+            ),
+            (
+                ["--comparison", "--html", "bn-count.html",
+                 "--benchmark-names", "a,b,c", "named.json",
+                 "named-other.json"],
+                "benchmark names count mismatch html",
+                "error: option '--benchmark-names' count does not match input "
+                "file count",
+                root / "bn-count.html",
+            ),
+            (
+                ["--benchmark-names", "a", "named.json"],
+                "benchmark names alone",
+                "error: option '--benchmark-names' requires '--comparison'",
+                None,
+            ),
+            (
+                ["--histogram", "--benchmark-names", "a", "named.json"],
+                "benchmark names with histogram",
+                "error: option '--benchmark-names' requires '--comparison'",
+                None,
+            ),
+            (
+                ["--progression", "--benchmark-names", "a", "named.json"],
+                "benchmark names with progression",
+                "error: option '--benchmark-names' requires '--comparison'",
+                None,
+            ),
+            (
+                ["--whisker", "--benchmark-names", "a", "named.json"],
+                "benchmark names with whisker",
+                "error: option '--benchmark-names' requires '--comparison'",
+                None,
+            ),
+            (
+                ["--parametrized", "--benchmark-names", "a", "named.json"],
+                "benchmark names with parametrized",
+                "error: option '--benchmark-names' requires '--comparison'",
+                None,
+            ),
+            (
+                ["--labels", "A,B", "--benchmark-names", "a", "named.json"],
+                "benchmark names with labels",
+                "error: option '--benchmark-names' requires '--comparison'",
+                None,
+            ),
+            (
+                ["--log-count", "--benchmark-names", "a", "named.json"],
+                "benchmark names with log count",
+                "error: option '--benchmark-names' requires '--comparison'",
+                None,
+            ),
+            (
+                ["--log-x", "--benchmark-names", "a", "named.json"],
+                "benchmark names with log x",
+                "error: option '--benchmark-names' requires '--comparison'",
+                None,
+            ),
+            (
+                ["--log-y", "--benchmark-names", "a", "named.json"],
+                "benchmark names with log y",
+                "error: option '--benchmark-names' requires '--comparison'",
+                None,
+            ),
+            (
+                ["--log-time", "--benchmark-names", "a", "named.json"],
+                "benchmark names with log time",
+                "error: option '--benchmark-names' requires '--comparison'",
+                None,
+            ),
+            (
+                ["--svg", "bn-noncomp.svg", "--benchmark-names", "a",
+                 "named.json"],
+                "benchmark names with svg without comparison",
+                "error: option '--benchmark-names' requires '--comparison'",
+                root / "bn-noncomp.svg",
+            ),
+            (
+                ["--html", "bn-noncomp.html", "--benchmark-names", "a",
+                 "named.json"],
+                "benchmark names with html without comparison",
+                "error: option '--benchmark-names' requires '--comparison'",
+                root / "bn-noncomp.html",
+            ),
+            (
+                ["--histogram", "--svg", "bn-noncomp-sel.svg",
+                 "--benchmark-names", "a", "named.json"],
+                "benchmark names with histogram svg without comparison",
+                "error: option '--benchmark-names' requires '--comparison'",
+                root / "bn-noncomp-sel.svg",
+            ),
+        )
+        for args, label, message, target in bn_error_cases:
+            failed = run_plot(binary, args, cwd=root)
+            assert failed.returncode == 2, (label, failed.returncode)
+            assert failed.stdout == "", (label, failed.stdout)
+            assert message in failed.stderr, (label, failed.stderr)
+            assert "Usage: hyperfart-plot " in failed.stderr, (
+                label,
+                failed.stderr,
+            )
+            if target is not None:
+                assert not target.exists(), (label, target)
+        print(
+            "ok: --benchmark-names validation exits 2 with empty stdout, "
+            "usage, and no chart files"
+        )
+        print(
+            "ok: --benchmark-names requires comparison across listed option "
+            "combinations"
         )
 
         bad_name_doc = {
