@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 import subprocess
 import sys
@@ -4477,6 +4478,378 @@ def main() -> int:
             assert failed.stdout == "", (label, failed.stdout)
             assert marker in failed.stderr, (label, failed.stderr)
         print("ok: file, JSON, schema, metric, and value errors exit 1")
+
+        def adversarial_export(
+            *,
+            schema_token: bytes = b"2",
+            metadata: bytes | None = None,
+            primary_metric: bytes = b'"time_wall_clock"',
+            results: bytes | None = None,
+            command: bytes = b'"a"',
+            measurements: bytes | None = None,
+            value: bytes = b"1.0",
+            extra: bytes | None = None,
+        ) -> bytes:
+            if metadata is None:
+                metadata = b'{"hyperfine_version": "2.0.0"}'
+            if measurements is None:
+                measurements = (
+                    b'[{"time_wall_clock": {"value": ' + value + b"}}]"
+                )
+            if results is None:
+                results = (
+                    b'[{"command": ' + command + b', "measurements": '
+                    + measurements + b"}]"
+                )
+            document = (
+                b'{"schema_version": ' + schema_token
+                + b', "metadata": ' + metadata
+                + b', "primary_metric": ' + primary_metric
+                + b', "results": ' + results
+            )
+            if extra is not None:
+                document += b', "extra": ' + extra
+            return document + b"}"
+
+        def nested_json(levels: int, kind: str) -> bytes:
+            if kind == "array":
+                return b"[" * levels + b"1" + b"]" * levels
+            if kind == "object":
+                return b'{"a":' * levels + b"1" + b"}" * levels
+            opens = [
+                b'{"a":' if index % 2 == 0 else b"["
+                for index in range(levels)
+            ]
+            closes = [
+                b"}" if index % 2 == 0 else b"]"
+                for index in range(levels)
+            ]
+            return b"".join(opens) + b"1" + b"".join(reversed(closes))
+
+        malformed_cases = (
+            (
+                "adv-missing-colon.json",
+                b'{"schema_version" 2}',
+                "expected ':' after object member name",
+            ),
+            (
+                "adv-control.json",
+                b'{"command": "\x01"}',
+                "unescaped control character in string",
+            ),
+            (
+                "adv-invalid-unicode.json",
+                b'{"a": "\\u12g4"}',
+                "invalid unicode escape in string",
+            ),
+            (
+                "adv-bom.json",
+                b"\xef\xbb\xbf" + adversarial_export(),
+                "unexpected character",
+            ),
+            (
+                "adv-trailing-second.json",
+                adversarial_export() + b" {}",
+                "trailing data after JSON value",
+            ),
+            (
+                "adv-whitespace.json",
+                b" \t\r\n",
+                "unexpected end of input",
+            ),
+        )
+        for name, data, expected in malformed_cases:
+            path = root / name
+            path.write_bytes(data)
+            target = root / (name + ".svg")
+            failed = run_plot(
+                binary, ["--svg", str(target), str(path)], cwd=root
+            )
+            assert failed.returncode == 1, (name, failed.returncode)
+            assert failed.stdout == "", (name, failed.stdout)
+            assert failed.stderr.startswith("Error:"), (name, failed.stderr)
+            assert expected in failed.stderr, (name, expected, failed.stderr)
+            assert not target.exists(), (name, target)
+
+        for kind in ("array", "object", "mixed"):
+            accepted_depth = root / f"adv-depth64-{kind}.json"
+            accepted_depth.write_bytes(
+                adversarial_export(extra=nested_json(63, kind))
+            )
+            accepted_run = run_plot(binary, [str(accepted_depth)], cwd=root)
+            assert accepted_run.returncode == 0, (
+                kind,
+                accepted_run.stderr,
+            )
+            assert accepted_run.stderr == "", (kind, accepted_run.stderr)
+            assert "File: " in accepted_run.stdout, (kind, accepted_run.stdout)
+            rejected_depth = root / f"adv-depth65-{kind}.json"
+            rejected_depth.write_bytes(
+                adversarial_export(extra=nested_json(64, kind))
+            )
+            reject_target = root / f"adv-depth65-{kind}.svg"
+            rejected_run = run_plot(
+                binary,
+                ["--svg", str(reject_target), str(rejected_depth)],
+                cwd=root,
+            )
+            assert rejected_run.returncode == 1, (kind, rejected_run.returncode)
+            assert rejected_run.stdout == "", (kind, rejected_run.stdout)
+            assert rejected_run.stderr.startswith("Error:"), (
+                kind,
+                rejected_run.stderr,
+            )
+            assert "maximum nesting depth exceeded" in rejected_run.stderr, (
+                kind,
+                rejected_run.stderr,
+            )
+            assert not reject_target.exists(), (kind, reject_target)
+
+        escapes_command = (
+            b'\\"\\\\\\/\\b\\f\\n\\r\\t\\u0000\\u001F\\u00e9\\u00E9'
+            b"\\uD83D\\uDE00"
+            b"\xc3\xa9\xe9\xff"
+        )
+        escapes_path = root / "adv-escapes.json"
+        escapes_path.write_bytes(
+            adversarial_export(command=b'"' + escapes_command + b'"')
+        )
+        escapes_summary = root / "adv-escapes-summary.json"
+        escapes_run = subprocess.run(
+            [
+                str(binary),
+                "--summary-json",
+                str(escapes_summary),
+                str(escapes_path),
+            ],
+            capture_output=True,
+            timeout=10,
+            env=PLOT_ENV,
+            cwd=root,
+        )
+        assert escapes_run.returncode == 0, escapes_run.stderr
+        assert escapes_run.stderr == b"", escapes_run.stderr
+        decoded_escapes = (
+            b'"' + b"\\" + b"/" + b"\x08\x0c\n\r\t\x00\x1f"
+            + b"\xc3\xa9" * 2
+            + b"\xf0\x9f\x98\x80"
+            + b"\xc3\xa9\xe9\xff"
+        )
+        expected_command_line = b"Command 1: " + decoded_escapes + b"\n"
+        assert expected_command_line in escapes_run.stdout, (
+            escapes_run.stdout[:300]
+        )
+        expected_display_json = (
+            b'"\\"\\\\/\\b\\f\\n\\r\\t\\u0000\\u001f'
+            b"\xc3\xa9\xc3\xa9\xf0\x9f\x98\x80\xc3\xa9\xe9\xff\""
+        )
+        summary_data = escapes_summary.read_bytes()
+        assert summary_data.endswith(b"\n"), summary_data[-20:]
+        display_line = (
+            b'          "display_name": ' + expected_display_json + b",\n"
+        )
+        assert display_line in summary_data, display_line
+        assert b"\x00" not in summary_data
+        assert b"\x1f" not in summary_data
+        assert b"\xff" in summary_data
+
+        exit_one_cases = (
+            (
+                "adv-schema-fraction.json",
+                adversarial_export(schema_token=b"2.000000000000001"),
+                "unsupported schema_version",
+            ),
+            (
+                "adv-schema-zero.json",
+                adversarial_export(schema_token=b"0"),
+                "unsupported schema_version",
+            ),
+            (
+                "adv-schema-negative.json",
+                adversarial_export(schema_token=b"-2"),
+                "unsupported schema_version",
+            ),
+            (
+                "adv-schema-bool.json",
+                adversarial_export(schema_token=b"true"),
+                "field 'schema_version' must be a number",
+            ),
+            (
+                "adv-schema-null.json",
+                adversarial_export(schema_token=b"null"),
+                "field 'schema_version' must be a number",
+            ),
+            (
+                "adv-numeric-overflow.json",
+                adversarial_export(value=b"1.7976931348623159e308"),
+                "non-finite number",
+            ),
+            (
+                "adv-numeric-fraction.json",
+                adversarial_export(value=b"1.e2"),
+                "invalid number fraction",
+            ),
+            (
+                "adv-numeric-short.json",
+                adversarial_export(value=b"1e+"),
+                "invalid number exponent",
+            ),
+            (
+                "adv-null-version.json",
+                adversarial_export(metadata=b'{"hyperfart_version": null}'),
+                "metadata field 'hyperfart_version' must be a string",
+            ),
+            (
+                "adv-null-metric.json",
+                adversarial_export(primary_metric=b"null"),
+                "field 'primary_metric' must be a string",
+            ),
+            (
+                "adv-null-command.json",
+                adversarial_export(command=b"null"),
+                "result 1 field 'command' must be a string",
+            ),
+            (
+                "adv-null-results.json",
+                adversarial_export(results=b"null"),
+                "field 'results' must be an array",
+            ),
+            (
+                "adv-null-measurements.json",
+                adversarial_export(measurements=b"null"),
+                "result 1 field 'measurements' must be an array",
+            ),
+            (
+                "adv-empty-results.json",
+                adversarial_export(results=b"[]"),
+                "must contain at least one result",
+            ),
+            (
+                "adv-empty-measurements.json",
+                adversarial_export(measurements=b"[]"),
+                "has no measurements",
+            ),
+        )
+        for name, data, expected in exit_one_cases:
+            path = root / name
+            path.write_bytes(data)
+            target = root / (name + ".svg")
+            failed = run_plot(
+                binary, ["--svg", str(target), str(path)], cwd=root
+            )
+            assert failed.returncode == 1, (name, failed.returncode)
+            assert failed.stdout == "", (name, failed.stdout)
+            assert failed.stderr.startswith("Error:"), (name, failed.stderr)
+            assert expected in failed.stderr, (name, expected, failed.stderr)
+            assert not target.exists(), (name, target)
+
+        input_dir = root / "adv-input-dir"
+        input_dir.mkdir()
+        directory_run = run_plot(binary, [str(input_dir)], cwd=root)
+        assert directory_run.returncode == 1, directory_run.returncode
+        assert directory_run.stdout == "", directory_run.stdout
+        assert directory_run.stderr.startswith("Error:"), directory_run.stderr
+        assert "could not read file" in directory_run.stderr, (
+            directory_run.stderr
+        )
+
+        empty_target = root / "adv-empty-input.svg"
+        empty_run = run_plot(
+            binary, ["--svg", str(empty_target), ""], cwd=root
+        )
+        assert empty_run.returncode == 1, empty_run.returncode
+        assert empty_run.stdout == "", empty_run.stdout
+        assert empty_run.stderr.startswith("Error:"), empty_run.stderr
+        assert "could not open file ''" in empty_run.stderr, empty_run.stderr
+        assert not empty_target.exists(), empty_target
+
+        output_dir = root / "adv-output-dir"
+        output_dir.mkdir()
+        for option in ("--svg", "--html", "--summary-json"):
+            failed = run_plot(
+                binary,
+                [option, str(output_dir), str(hyperfine_path)],
+                cwd=root,
+            )
+            assert failed.returncode == 1, (option, failed.returncode)
+            assert failed.stdout == "", (option, failed.stdout)
+            assert failed.stderr.startswith("Error:"), (option, failed.stderr)
+            assert "for writing" in failed.stderr, (option, failed.stderr)
+            assert output_dir.is_dir() and not any(output_dir.iterdir()), (
+                option,
+            )
+
+        if os.geteuid() != 0:
+            private_input = root / "adv-mode000.json"
+            private_input.write_bytes(adversarial_export())
+            private_input.chmod(0)
+            private_target = root / "adv-mode000.svg"
+            try:
+                failed = run_plot(
+                    binary,
+                    ["--svg", str(private_target), str(private_input)],
+                    cwd=root,
+                )
+            finally:
+                private_input.chmod(0o644)
+            assert failed.returncode == 1, failed.returncode
+            assert failed.stdout == "", failed.stdout
+            assert failed.stderr.startswith("Error:"), failed.stderr
+            assert "could not open file" in failed.stderr, failed.stderr
+            assert not private_target.exists(), private_target
+
+            for option, suffix in (
+                ("--svg", ".svg"),
+                ("--html", ".html"),
+                ("--summary-json", ".json"),
+            ):
+                read_only = root / ("adv-readonly" + suffix)
+                read_only.write_bytes(b"keep")
+                read_only.chmod(0o444)
+                try:
+                    failed = run_plot(
+                        binary,
+                        [option, str(read_only), str(hyperfine_path)],
+                        cwd=root,
+                    )
+                finally:
+                    read_only.chmod(0o644)
+                assert failed.returncode == 1, (option, failed.returncode)
+                assert failed.stdout == "", (option, failed.stdout)
+                assert failed.stderr.startswith("Error:"), (
+                    option,
+                    failed.stderr,
+                )
+                assert "for writing" in failed.stderr, (
+                    option,
+                    failed.stderr,
+                )
+                assert read_only.read_bytes() == b"keep", option
+
+        invalid_option_cases = (
+            ("-Z",),
+            ("--histogram=1",),
+            ("--progression=1",),
+            ("--whisker=1",),
+            ("--comparison=1",),
+            ("--parametrized=1",),
+            ("--no-moving-average=1",),
+        )
+        for index, options in enumerate(invalid_option_cases):
+            target = root / f"adv-invalid-option-{index}.svg"
+            failed = run_plot(
+                binary,
+                [*options, "--svg", str(target), str(hyperfine_path)],
+                cwd=root,
+            )
+            assert failed.returncode == 2, (options, failed.returncode)
+            assert failed.stdout == "", (options, failed.stdout)
+            assert failed.stderr.startswith("error:"), (options, failed.stderr)
+            assert "unknown option" in failed.stderr, (options, failed.stderr)
+            assert "Usage:" in failed.stderr, (options, failed.stderr)
+            assert not target.exists(), (options, target)
+        print("ok: adversarial JSON reader cases")
+        print("ok: adversarial CLI filesystem and option errors")
 
         comparison_commands = ["echo one", "echo two"]
         comp1_doc = {

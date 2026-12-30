@@ -14898,3 +14898,148 @@ summaries. Expected CI time change is about 0–1 s from the added
 `test_probe_definitions.py` checks and the larger report JSON parsed by
 `verify_documentation.py`; current CI is about 2m08s–2m27s, far below the
 1,800 s timeout and 1,440 s (80%) threshold.
+
+## Phase 1 increment 9 record: hyperfart-plot adversarial JSON reader and CLI tests
+
+This increment ran on branch `phase-1-increment-9-plot-adversarial-tests` from
+`main` at `a200268f1e5e37d2324253f8c64d1c3aad104e2d` (parent
+`a9feb25a7fc81436053de8116890cf939de412ae`, merged PR #114). Changed files:
+`test/test_plot.f90`, `test/test_hyperfart_plot.py`, `docs/FINDINGS.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. `STATE.md`,
+`docs/usage.md`, all `src/**`, `bin/**`, `Makefile`, `.github/**`, `doc/**`,
+`docs/compatibility.md`, `test/verify_documentation.py`, all 29 `bench/*.json`
+files, and `bench/bench_common.py` are unchanged. No production source or
+binary changed. Workspace branch cleanup deleted the stale merged local branch
+`phase-1-increment-4-divergence-classification-gate` with `git branch -d`
+after creating the increment branch; remote refs and `main` were unchanged.
+
+Gap audit: existing coverage in `test/test_plot.f90` (`test_json_rejections`
+and `test_json_parameters`) and `test/test_hyperfart_plot.py` covered empty and
+truncated documents, trailing data, leading zeros, invalid escapes, unpaired
+surrogates, schema, version, metadata, results, measurements, and metric
+errors, parameter validation, malformed JSON files, missing paths, non-numeric
+metrics and options, conflicts, unwritable directories, and exit statuses
+0/1/2 across chart, comparison, parametrized, HTML, summary JSON, and
+multi-metric paths. Audited gaps were exact 64/65 container depth for arrays,
+objects, and mixed nesting; unescaped C0 control bytes and DEL; structural
+syntax and truncated-literal diagnostics; exact decoded escape and raw-byte
+values; numeric token boundaries; schema numeric variants, null required
+fields, and unknown empty values; directory, empty-path, output-directory, and
+permission failure paths; and unknown short and boolean-equals option forms.
+No defect was found: all added tests match the documented reader and CLI
+contract.
+
+Added tests: `test/test_plot.f90` adds 265 lines, including the dedicated
+`test_json_adversarial` call after `test_json_rejections` and helpers
+`expect_success`, `export_with_command`, `export_with_metric_value`, and
+`mixed_nested`, with 76 added call lines covering depth 64 accepted and depth
+65 rejected for arrays, objects, and mixed nesting; unescaped control bytes
+0x00 through 0x1F rejected with `unescaped control character in string` and DEL
+accepted and preserved; missing colon, missing comma in object and array, EOF
+inside object and array, unterminated escape, incomplete and invalid unicode
+hex, high surrogate followed by non-low, invalid low escape, non-surrogate
+low, and EOF, and truncated `true`/`false`/`null` literals; empty,
+whitespace-only, top-level numeric/boolean/string primitive, UTF-8 BOM, and
+trailing second-value documents; exact decoded command value for `\"`, `\\`,
+`\/`, `\b`, `\f`, `\n`, `\r`, `\t`, `\u0000`, `\u001F`, `\u00e9`,
+`\u00E9`, surrogate-pair UTF-8 bytes, raw UTF-8 bytes, raw `char(233)`, and
+raw `char(255)` with a length check; numeric `-`, `1e`, `1e+`, `.5`, `1.`,
+`1.e2`, `-1e999`, `NaN`, `Infinity`, and above-maximum-finite rejections with
+`1e-999` zero, `-0`, `-0.0`, and maximum finite acceptance; schema `2.0` and
+`2e0` accepted with `2.000000000000001`, `0`, `-2`, `true`, and `null`
+rejected; null `hyperfart_version`, `primary_metric`, `command`, `results`,
+and `measurements` rejected; and unknown `[]`, `{}`, and `null` accepted.
+`test/test_hyperfart_plot.py` adds 373 lines, including `import os`, helpers
+`adversarial_export` and `nested_json`, and one bounded adversarial group with
+44 new subprocess invocations near the existing file and JSON error section:
+malformed files for missing colon, unescaped control byte, invalid unicode
+escape, BOM, trailing second value, and whitespace-only input; depth 64
+accepted and depth 65 rejected for arrays, objects, and mixed nesting; an
+escaped/raw UTF-8/raw `0xE9`/raw `0xFF` command document checked by exact
+terminal `Command 1:` bytes and exact summary JSON `display_name` bytes with no
+raw NUL or `0x1F` and preserved raw `0xFF`; 15 exit-1 schema, numeric, null,
+and empty-results/measurements cases; directory input (`could not read file`),
+empty input path (`could not open file ''`), existing output directory for
+`--svg`/`--html`/`--summary-json` (`for writing`), and under the non-root guard
+(euid 1000) mode-000 input and read-only output targets for all three output
+options with unchanged target bytes; and 7 exit-2 unknown-option forms `-Z` and
+`--histogram=1`, `--progression=1`, `--whisker=1`, `--comparison=1`,
+`--parametrized=1`, and `--no-moving-average=1`. Every failure case asserts
+return code, empty stdout, `Error:` or lowercase `error:` prefix, exact
+lowercase usage line on exit 2, expected diagnostic substring, and absence of
+requested output files.
+
+Gates: `make clean && make build` exited 0 in 6.306 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and produced `bin/hyperfart` 398,416 bytes
+sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 307,032 bytes sha256
+`61329ffc82219d14b74a40f0463a10dbe7f8c9dc553dd5145a603f4e2d599562`.
+`make bin/test_plot && ./bin/test_plot` exited 0 in 4.479 s with 1,893 `ok:`
+lines plus the `passed:` line (1,894 total output lines), 0 `FAIL:` lines, and
+`passed: plot json, statistics, welch, and render tests`. `python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in
+0.648 s with `ok: adversarial JSON reader cases`, `ok: adversarial CLI
+filesystem and option errors`, and `passed: hyperfart-plot cli tests`.
+`sh test/leak_audit.sh ./bin/hyperfart ./bin/hyperfart-plot` exited 0 in
+9.221 s with `passed: leak audit (11 hyperfart cases, 18 hyperfart-plot
+cases)`. `python3 test/test_runtime_dependencies.py ./bin/hyperfart
+./bin/hyperfart-plot` exited 0 in 0.024 s with `passed: runtime dependency gate
+(2 binaries, 25 product source files, dependencies: ld-linux-x86-64.so.2,
+libc.so.6, libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`.
+`python3 test/test_python_imports.py bench` exited 0 in 0.080 s with `passed:
+python standard-library import gate (8 files, 124 imports: 117 stdlib, 7
+local)`. `sh test/test_install.sh ./bin/hyperfart` exited 0 in 0.050 s with
+`passed: install target checks` and skipped fish syntax because fish is not
+installed. `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in
+0.068 s with `7 files, 200 links, 176 anchors`, 27 help options, 30
+documented options, 3 documented exceptions, 27 long options, 17 short
+options, 8 man sections, 3 completions, plot 30 long options, 1 short option, 8
+man sections, 3 completions, `333 probes (236 match, 94 diverge, 3 unavailable,
+0 nondeterministic)`, and `94 diverging probes, 5 exception classes`. `git
+diff --check` exited 0.
+
+Documentation: `docs/FINDINGS.md` updates F10 and both current-state
+`STATE.md` observations to 1021 bytes sha256
+`58d20b18e60cc41eabfc1d958244eb7d456cf9009896955157e25cc37a2e8661` with the
+PR #114 row (merge `a9feb25a7fc81436053de8116890cf939de412ae`, reviewed
+`29fb4d30ad96cde7d4d1807f8c5807cdc2497206`, review message 1689), keeping F10,
+F24, F25, and F26 Open, F23 Closed, and F3 deferred. `docs/hyperfine-parity-
+plan.md` updates the live `STATE.md` observation to the same bytes, hash, and
+PR #114 row and appends the matching increment 9 record. `docs/measurement.md`
+appends this record; no separate live `STATE.md` observation was recorded in
+its current-tree section. `docs/usage.md` is unchanged because the added tests
+pin existing documented reader and CLI behavior.
+
+Artifact no-refresh determination: all 29 `bench/*.json` files and
+`bench/bench_common.py` (sha256
+`f6a9dd39dfacb2ea1123668992ce7c239a6b7d4dae9bfb92061cd74f805a92bb`) are
+unchanged. Canonical scoreboard remains 2,962,565 bytes sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`, accuracy
+856,927 bytes sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`,
+differential 964,457 bytes sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`,
+baseline 173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`, and
+leak-audit sha256
+`3d247a7be3ddd87a5e5aced2e7594960c671a3b2aea4fdd0975a15a75bd41ce9`. No
+artifact refresh is required because those artifacts track `bin/hyperfart`
+only and contain no `hyperfart-plot` size or hash.
+
+`STATE.md` observation: re-measured read-only at 1021 bytes, sha256
+`58d20b18e60cc41eabfc1d958244eb7d456cf9009896955157e25cc37a2e8661`. It records
+merged PR #107 through PR #114, including merged PR #114 at merge commit
+`a9feb25a7fc81436053de8116890cf939de412ae`, reviewed commit
+`29fb4d30ad96cde7d4d1807f8c5807cdc2497206`, review message 1689,
+`Decisions: None`, and `Open findings: None`. `STATE.md` was not edited. F10,
+F24, F25, and F26 remain Open, F23 remains Closed, and F3 remains deferred.
+
+Final acceptance on the final tree: `make clean && make build && make test`
+exited 0 in 83.341 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact, including `passed:
+plot json, statistics, welch, and render tests`, `ok: adversarial JSON reader
+cases`, `ok: adversarial CLI filesystem and option errors`, `passed:
+hyperfart-plot cli tests`, `passed: leak audit (11 hyperfart cases, 18
+hyperfart-plot cases)`, `passed: install target checks`, the runtime dependency
+and Python import markers, and the documentation summaries. Expected CI time
+change is about 0–2 s from the added Fortran and Python assertions; current CI
+is about 2m14s–2m16s, far below the 1,800 s timeout and 1,440 s (80%) threshold.
