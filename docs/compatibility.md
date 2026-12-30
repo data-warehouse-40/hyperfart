@@ -1313,12 +1313,19 @@ syscall boundary; `perf_event_paranoid` remained 2 and no restricted account
 was used, so kernel-side capability, cgroup, and paranoid checks are not
 exercised. The measured Linux x86_64 host is
 `Linux 7.3.8-378.current x86_64` with `perf_event_paranoid = 2`, where all five
-counters were available in direct mode; `/tmp/hf-ref-impl` is a Linux source
-checkout clean at pin `c5161524980522320c7d3425e714cc0965a869a5`, the
-`/tmp/hf-ref-impl` and `/tmp/hf-ref-audit` reference binaries are Linux x86-64
-ELF, no macOS host or macOS reference binary is present, a direct `--metrics
-all` run exited 0 with all five counter CSV columns, and no restricted account
-was used. Interactive progress follows the reference on Unix TTYs, including a
+counters were available in direct mode; re-verified 2026-12-30,
+`/tmp/hf-ref-impl` and `/tmp/hf-ref-audit` retain only residual `.git/index`
+and `target/release/{build,deps}` directories with no top-level
+`target/release/hyperfine`, and the pinned Linux x86-64 ELF reference binary
+remains at `/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e`
+and `/tmp/hf-ref-audit/target/release/deps/hyperfine-489996c7328fcd0e`
+(1,390,536 bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, `hyperfine
+2.0.0`); `/usr/bin/hyperfine` 2.0.0 (1,440,664 bytes, sha256
+`196976251aba6ab6b82fbc25f58b53f7bb21c9802af0d31151f2ca2abc25373d`) is not
+the pinned source-built reference, no macOS host or macOS reference binary is
+present, a direct `--metrics all` run exited 0 with all five counter CSV
+columns, and no restricted account was used. Interactive progress follows the reference on Unix TTYs, including a
 live mid-run resize from 80 to 40 columns
 (`progress_resize_stderr_tty_w80_to_w40` matches). Progress display width uses
 the Unicode display-width core for wide and combining characters and emoji ZWJ

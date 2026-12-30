@@ -125,11 +125,22 @@ cargo +1.99.1 build --release --locked
 `Cargo.toml` declares `rust-version = "1.97.0"` and `Cargo.lock` is present.
 The default `rustc 1.93.0` rejects the build; toolchain `1.99.1` is installed
 and was used. The toolchain versions are `rustc 1.99.1
-(58cf8f9c3 2026-10-13)` and `cargo 1.99.1 (5f94df478 2026-08-27)`. The built
-binary is `/tmp/hf-ref-impl/target/release/hyperfine`, size 1,390,536 bytes,
-sha256 `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`.
-`--version` prints `hyperfine 2.0.0`. `/usr/bin/hyperfine` reported
-`hyperfine 2.0.0` but was not used because its source provenance is unverified.
+(58cf8f9c3 2026-10-13)` and `cargo 1.99.1 (5f94df478 2026-08-27)`. Re-verified
+2026-12-30: `/tmp/hf-ref-impl` is no longer a source checkout or clean git
+worktree; it contains only `.git/index` (7,209 bytes) and residual
+`target/release/{build,deps}` directories, and
+`/tmp/hf-ref-impl/target/release/hyperfine` is absent. The pinned Linux
+reference binary remains at
+`/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e` and
+`/tmp/hf-ref-audit/target/release/deps/hyperfine-489996c7328fcd0e`, each
+1,390,536 bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+`hyperfine 2.0.0`, Linux x86-64 ELF; `/tmp/hf-ref-audit` also has only residual
+`target/release/{build,deps}` directories. `/usr/bin/hyperfine` is 2.0.0
+(1,440,664 bytes, sha256
+`196976251aba6ab6b82fbc25f58b53f7bb21c9802af0d31151f2ca2abc25373d`) and was
+not used because its source provenance is unverified and it is not the pinned
+source-built reference.
 
 The audit host is Solus 4.9 with `Linux 7.3.8-378.current x86_64`
 (`Linux-7.3.8-378.current-x86_64-with-glibc2.44`), GNU Fortran and GCC 15.2.1
@@ -389,8 +400,10 @@ statement is limited to the probe condition recorded in the report.
   metadata identity exception (`hyperfart_version` `0.1.0` versus
   `hyperfine_version` `2.0.0`): `metrics_preset_default_json`,
   `metrics_preset_time_json`, `metrics_counter_json_shape`, and
-  `metrics_json_environment`. macOS counter availability and permission-denied
-  collection remain source-derived or unprobed.
+  `metrics_json_environment`. macOS counter availability remains source-derived;
+  permission-denied collection is probed under seccomp EACCES on
+  `perf_event_open` (`metrics_permission_denied` and
+  `metrics_permission_denied_all_csv` both match; F4 closed).
 - Exports: CSV headers, rows, parameter order, quoting, overwrite/truncation,
   and selected units (`export_csv_basic`, `export_csv_parameters_order`,
   `export_csv_quoting`, `export_csv_truncate_overwrite`,
@@ -678,9 +691,17 @@ counter inclusion, explicit counter shell rejection, and counter units
 - Markdown memory primary label and console labels match the reference
   (`metrics_auto_units_memory_markdown` and the report table probes match on
   labels; report probes diverge only on retained stdout lines).
-- Permission-denied counter behavior was not probed because it requires
-  changing system settings or a restricted user. The explicit post-collection
-  diagnostic and skip-unavailable omission are covered by pure tests in
+- Permission-denied counter behavior is probed on Linux under a seccomp BPF
+  filter that returns `SECCOMP_RET_ERRNO` with `EACCES` for `perf_event_open`
+  (x86_64 audit arch `0xc000003e`, syscall 298; aarch64 audit arch
+  `0xc00000b7`, syscall 241): `metrics_permission_denied` and
+  `metrics_permission_denied_all_csv` both match in the current 333-probe
+  report (236 match, 94 diverge, 3 unavailable, 0 nondeterministic), F4 is
+  closed. The filter denies at the syscall boundary, `perf_event_paranoid`
+  remained 2, no restricted account was used, and kernel-side capability,
+  cgroup, and paranoid checks are not exercised; unsupported architectures
+  mark both probes unavailable. The explicit post-collection diagnostic and
+  skip-unavailable omission are also covered by pure tests in
   `test_metrics.f90` and export tests in `test_export.f90`; the CLI skips
   collection assertions cleanly when the environment denies counter access.
 - macOS counter support is source-derived: pre-run rules select `cpu_cycles`
@@ -843,11 +864,26 @@ metadata identity exception). Remaining divergences:
   from the pinned reference and was compile/test-covered by the macOS CI job
   before it was deferred, not measured parity. macOS clock, `ru_maxrss` units,
   and `_NSGetEnviron` remain source-derived expectations. Re-verified
-  2026-12-21: the host is `Linux 7.3.8-378.current x86_64`; `/tmp/hf-ref-impl`
-  is clean at pin `c5161524980522320c7d3425e714cc0965a869a5`; the
-  `/tmp/hf-ref-impl` and `/tmp/hf-ref-audit` reference binaries are Linux
-  x86-64 ELF and no macOS host or macOS reference binary is present. F3 is
-  deferred. Restore condition: a macOS host with the pinned reference built
+  2026-12-30: the host is `Linux 7.3.8-378.current x86_64`; no macOS host or
+  macOS reference binary is present; `.github/workflows/ci.yml` matrix is
+  `os: [ubuntu-latest]` only and has no `macos-26` job; probes
+  `platform_macos_reference_unprobed` and
+  `metrics_cache_references_darwin_unavailable` are `unavailable` in the
+  current 333-probe report `6aa3c7e4...`; `/tmp/hf-ref-impl` is no longer a
+  source checkout or clean git worktree and contains only `.git/index` (7,209
+  bytes) and residual `target/release/{build,deps}` directories, and
+  `/tmp/hf-ref-impl/target/release/hyperfine` is absent; the pinned Linux
+  reference binary remains at
+  `/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e` and
+  `/tmp/hf-ref-audit/target/release/deps/hyperfine-489996c7328fcd0e`, each
+  1,390,536 bytes sha256
+  `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+  `hyperfine 2.0.0`, Linux x86-64 ELF, and `/tmp/hf-ref-audit` also has only
+  residual `target/release/{build,deps}` directories; `/usr/bin/hyperfine`
+  2.0.0 exists (1,440,664 bytes sha256
+  `196976251aba6ab6b82fbc25f58b53f7bb21c9802af0d31151f2ca2abc25373d`) but is
+  not the pinned source-built reference. F3 is deferred. Restore condition: a
+  macOS host with the pinned reference built
   (hyperfine 2.0.0, commit `c5161524980522320c7d3425e714cc0965a869a5`, Rust
   `1.99.1`) becomes available, and the macOS CI job's zero-step cancellations
   and timing failures observed on PRs #35, #37–#39, and #42 are resolved; then
@@ -857,16 +893,22 @@ metadata identity exception). Remaining divergences:
   2026-12-29: Windows support is out of scope, F5 is closed, and the platform
   exception is removed from tracked deferrals; Windows behavior remains
   unmeasured and unsupported. See `docs/FINDINGS.md` F5.
-- Permission-denied hardware counters were not probed
-  (`metrics_permission_denied_unprobed`). The host has
-  `perf_event_paranoid = 2`; changing it or using a restricted account is
-  outside the audit rules. The post-collection explicit diagnostic and
-  skip-unavailable omission are covered by deterministic pure tests and export
-  fixtures, and `test/cli_tests.sh` skips real collection assertions cleanly
-  when access is denied. Re-verified 2026-12-21: `/proc/sys/kernel/perf_event_paranoid`
-  is `2`; a direct `--metrics all --runs 1` run exited 0 with all five counter
-  CSV columns; no restricted account was used and no permission-denied result
-  is claimed. F4 remains open.
+- Permission-denied hardware counters are probed on Linux under a seccomp BPF
+  filter that returns `SECCOMP_RET_ERRNO` with `EACCES` for `perf_event_open`
+  (x86_64 audit arch `0xc000003e`, syscall 298; aarch64 audit arch
+  `0xc00000b7`, syscall 241): `metrics_permission_denied` and
+  `metrics_permission_denied_all_csv` both record `match` in the current
+  333-probe report (236 match, 94 diverge, 3 unavailable, 0 nondeterministic),
+  and F4 is closed. The filter denies at the syscall boundary; a direct
+  `./bin/hyperfart --metrics all --runs 1 --warmup 0 --export-csv <tmp> true`
+  run exits 0 with all five counter groups in the CSV header;
+  `/proc/sys/kernel/perf_event_paranoid` is `2`; no restricted account was
+  used; kernel-side capability, cgroup, and paranoid checks are not exercised;
+  unsupported architectures mark both probes unavailable. The post-collection
+  explicit diagnostic and skip-unavailable omission are also covered by
+  deterministic pure tests and export fixtures, and `test/cli_tests.sh` skips
+  real collection assertions cleanly when access is denied. See the
+  Permission-denied hardware-counter probe section in `docs/measurement.md`.
 - Timing and memory values are normalized and compared structurally, not by
   exact numeric equality. The audit does not establish equivalence of timing
   or memory measurements between tools.
@@ -1101,10 +1143,13 @@ Decisions settled in increment 4:
    --export-csv` omits counter columns, and shell explicit counters get the
    wrong exit and diagnostic.
 7. **Platform, permission, and remaining limits.** No new runtime
-   dependency is added; Darwin uses the system `libproc` link flag. Permission-
-   denied collection remains unprobed and is not claimed as measured parity;
-   macOS collection is source-derived and macOS CI compile/test-covered, not
-   measured against a macOS reference. Increment 3b implemented the export
+   dependency is added; Darwin uses the system `libproc` link flag.
+   Permission-denied collection is probed under seccomp EACCES on
+   `perf_event_open` (`metrics_permission_denied` and
+   `metrics_permission_denied_all_csv` match; F4 closed), and the probe denies
+   at the syscall boundary without exercising kernel-side capability, cgroup,
+   or paranoid checks; macOS collection is source-derived and macOS CI
+   compile/test-covered, not measured against a macOS reference. Increment 3b implemented the export
    schema, alphabetical summary ordering, numeric notation, export labels, and
    intermediate rewriting. Increment 5 implemented the report table layout,
    labels, `--style`, compact layout, retained lines, and warning policy.
@@ -1249,9 +1294,11 @@ Decisions settled in increment 3b:
    with `hyperfart` identity; `--style` was implemented in increment 5 and is
    listed between `--ignore-failure` and `--export-asciidoc`.
 8. **Instrument and platform limits.** The differential run covers Linux
-   x86_64 with `perf_event_paranoid = 2`; macOS reference behavior and
-   permission-denied counter collection remain unprobed and are not claimed as
-   measured parity. No new equivalence exception is declared.
+   x86_64 with `perf_event_paranoid = 2`; macOS reference behavior remains
+   unprobed and is not claimed as measured parity; permission-denied counter
+   collection is probed under seccomp EACCES on `perf_event_open`
+   (`metrics_permission_denied` and `metrics_permission_denied_all_csv` match;
+   F4 closed). No new equivalence exception is declared.
 
 Decisions settled in increment 5:
 
@@ -1298,8 +1345,10 @@ Decisions settled in increment 5:
    `test_statistics.f90` asserts initial-outlier and identical-sample Cohen's d
    cases.
 5. **Remaining limits.** The differential run covers Linux x86_64 with
-   `perf_event_paranoid = 2`. macOS and Windows reference behavior, and
-   permission-denied counter collection, remain unprobed. As of increment 5,
+   `perf_event_paranoid = 2`. macOS and Windows reference behavior remain
+   unprobed; permission-denied counter collection is probed under seccomp
+   EACCES on `perf_event_open` (`metrics_permission_denied` and
+   `metrics_permission_denied_all_csv` match; F4 closed). As of increment 5,
    the hidden debug `sleep -0.0`/`sleep 5e-324` notation boundary and the
    pre-existing large debug exponent Fortran runtime error remain tracked
    limits outside this increment. Interactive progress rendering was
@@ -6075,9 +6124,14 @@ pinned reference built (hyperfine 2.0.0, commit
 and the macOS CI job's zero-step cancellations and timing failures observed on
 PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
 matrix and run the differential probes. F4 (permission-denied hardware-counter
-collection) is closed with the recorded seccomp-filter probes, and F10 (`STATE.md`
-Decisions and Open-findings ledger reconciliation) and F24 (`export_orgmode` wall
-sign instability) are open; F21 (`hyperfart-plot` advanced-statistics percentiles
+collection) is closed with the recorded seccomp-filter probes; F10 (`STATE.md`
+Decisions and Open-findings ledger reconciliation), F24 (`export_orgmode` wall
+sign instability), F25 (very-short-sleep candidate first-run outlier and
+precision anomaly), F26 (deferred measured plot size candidates `-Oz` and
+`-flto`), and F27 (`hyperfart-plot` output write and close failures exit 0 on a
+full device) are open; F23 (refreshed scoreboard `export_csv` wall sign flip
+and candidate outlier) is closed with the recorded repeat-4 evidence and
+2026-12-30 architect decision; F21 (`hyperfart-plot` advanced-statistics percentiles
 follow-up) is closed by the phase 4 increment 2 `--percentiles` implementation
 with the evidence in `docs/FINDINGS.md` and the phase 4 increment 2 records;
 F20 (residual unported Unicode display-width sequence
@@ -6361,8 +6415,8 @@ signed error bounded comparably to the reference or an architect-accepted
 bound, or a recorded architect decision closes, bounds, or defers the residual
 with evidence.
 
-`STATE.md` (1633 bytes, sha256
-`df63741aef74eea5e5ba80bf6da4cd802479cbc6cb7e44ff8b09e5fe95889903`) records
+`STATE.md` (1,735 bytes, sha256
+`6501eabde31f3fc8db655e2dd68ca0b641b52412230957a401f977d337d3b22c`) records
 merged PR #107 at merge commit `aacc54f7b1a2e639e2d8d2ebe46fb6740a9318c6`,
 reviewed commit `a42e74a0d8cc4f741baef6e55bbe794ccad128b8`, review message 1559,
 merged PR #108 at merge commit `7f3ef431a1767ddb8f1f3b01fc0c1485497313cb`,
@@ -6391,6 +6445,8 @@ and merged PR #119 at merge commit `9f1a597565dd81fa4b76074782a598f1fbd8b989`,
 reviewed commit `4454b97eb58270cd9da5426a3b6bc3bf990120e8`, review message 1778,
 and merged PR #120 at merge commit `3ba03e8b19680573fbd692e744f1f20b14219b2d`,
 reviewed commit `d45e344be102dd15de4a7cfa0c37ff1100ef7ac8`, review message 1790,
+and merged PR #121 at merge commit `866475cf24591c2f5d1e752c4e7e3be2fda361bf`,
+reviewed commit `3103447dadd43f05c22440fafe002ca74469afbc`, review message 1805,
 `Decisions: None`, and `Open findings: None`. The pending ledger entries are the
 settled decisions and
 explicit compatibility exceptions recorded in this plan, the deferred finding
@@ -15110,3 +15166,148 @@ workloads`; `git diff --check` exited 0.
 Expected CI time change is 0 s for this docs-only change; current CI is about
 2m02s–3m01s normally (with the two noted scheduling outliers), far below the
 1,800 s timeout and 1,440 s (80%) threshold.
+
+## Phase 1 increment 16 record: F3 restore-condition and F4/F10 pointer review
+
+This increment reviews the F3 restore condition and the F4 and F10 live pointers
+against the current tree. Branch `phase-1-increment-16-f3-f4-f10-pointer-review`
+starts from `main` at `236b37da114f57d0fe3c8e95fcb3091749e6780d` (parent
+`866475cf24591c2f5d1e752c4e7e3be2fda361bf`, merged PR #121; `STATE.md` ledger
+commit `236b37d`). Changed files: `docs/FINDINGS.md`,
+`docs/hyperfine-parity-plan.md`, `docs/compatibility.md`, and
+`docs/measurement.md`. No source, binary, build rule, test, workflow,
+benchmark artifact, or `STATE.md` changed.
+
+Re-verified environment and artifact facts (measured on
+`Linux 7.3.8-378.current x86_64` and read from the named files):
+
+- `.github/workflows/ci.yml` matrix is `os: [ubuntu-latest]` only and has no
+  `macos-26` job; no macOS host or macOS reference binary is present.
+- In `bench/differential-linux-x86_64.json` (964,457 bytes, sha256
+  `6aa3c7e4...`, 333 probes: 236 match, 94 diverge, 3 unavailable, 0
+  nondeterministic), `platform_macos_reference_unprobed` and
+  `metrics_cache_references_darwin_unavailable` are `unavailable`, and
+  `metrics_permission_denied` and `metrics_permission_denied_all_csv` are
+  `match`.
+- `/tmp/hf-ref-impl` contains only `.git/index` (7,209 bytes) and residual
+  `target/release/{build,deps}` directories, with no top-level
+  `target/release/hyperfine`; `/tmp/hf-ref-audit` also contains only residual
+  `target/release/{build,deps}` directories. The pinned Linux reference binary
+  remains at `/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e`
+  and `/tmp/hf-ref-audit/target/release/deps/hyperfine-489996c7328fcd0e`, each
+  1,390,536 bytes, sha256
+  `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+  `hyperfine 2.0.0`, Linux x86-64 ELF.
+- `/usr/bin/hyperfine` is 2.0.0, 1,440,664 bytes, sha256
+  `196976251aba6ab6b82fbc25f58b53f7bb21c9802af0d31151f2ca2abc25373d`, and is not
+  the pinned source-built reference.
+- `test/differential_hyperfine.py` (141,786 bytes, sha256
+  `6c16d6f357481b408570f67b7a2c0038757938e3360d0b4fa6ef248a6e2d9c33`) defines
+  the seccomp filter returning `SECCOMP_RET_ERRNO` with `EACCES` for
+  `perf_event_open` (x86_64 audit arch `0xc000003e`, syscall 298; aarch64 audit
+  arch `0xc00000b7`, syscall 241).
+- `/proc/sys/kernel/perf_event_paranoid` is `2`; a direct
+  `./bin/hyperfart --metrics all --runs 1 --warmup 0 --export-csv <tmp> true`
+  run exits 0 with all five counter groups in the CSV header; no restricted
+  account was used; kernel-side capability, cgroup, and paranoid checks are not
+  exercised; unsupported architectures mark both probes unavailable.
+- `STATE.md` is 1,735 bytes, sha256
+  `6501eabde31f3fc8db655e2dd68ca0b641b52412230957a401f977d337d3b22c`, with
+  merged PR #107 through PR #121, including PR #121 (merge commit
+  `866475cf24591c2f5d1e752c4e7e3be2fda361bf`, reviewed commit
+  `3103447dadd43f05c22440fafe002ca74469afbc`, review message 1805),
+  `Decisions: None`, and `Open findings: None`.
+
+Audit result by finding:
+
+- F3 (macOS reference parity) remains deferred; the restore condition is
+  unchanged. `docs/FINDINGS.md` F3 row, `docs/hyperfine-parity-plan.md`
+  reference-provenance paragraph and "Not probed and instrument limits" F3
+  bullet, and `docs/compatibility.md` "Windows and platform limits" record the
+  2026-12-30 re-verified host, CI matrix, probe status, reference-directory
+  state, pinned deps binary paths, and non-pinned `/usr/bin/hyperfine`. The F3
+  row now points to the live "Not probed and instrument limits" and "Current
+  findings and pending ledger entries" sections rather than archived deferrals
+  item 3.
+- F4 (permission-denied hardware-counter collection) remains closed. The F4 row
+  in `docs/FINDINGS.md` records the current report (964,457 bytes, sha256
+  `6aa3c7e4...`, 333 probes: 236 match, 94 diverge, 3 unavailable, 0
+  nondeterministic) and harness (141,786 bytes, sha256 `6c16d6f3...`) instead of
+  the historical 942,299-byte `0b7d0c12...` report with 319 probes and
+  `2ac6e57f...` harness, and points to `docs/measurement.md`
+  "Permission-denied hardware-counter probe" plus the live parity-plan
+  sections. Live parity-plan statements under metrics, "Not probed and
+  instrument limits", and the platform, permission, instrument, and remaining
+  limits decisions now record the seccomp probe evidence and F4 closed.
+- F10 (`STATE.md` ledger reconciliation) remains open. `docs/FINDINGS.md`
+  F10 row, live current-state paragraph, and live F10 deferred paragraph, and
+  `docs/hyperfine-parity-plan.md` live `STATE.md` observation and pending
+  ledger entry now record 1,735 bytes, sha256 `6501eabe...`, and the PR #121
+  row instead of 1,633 bytes, sha256 `df63741a...`, and PR #107 through PR #120.
+  The parity-plan "Current findings and pending ledger entries" section names
+  F10, F24, F25, F26, and F27 open; F3 deferred; F4 and F23 closed.
+- No new finding was discovered. Status preservation: F3 deferred, F4 closed,
+  F10/F24/F25/F26/F27 open, F23 closed.
+
+No-refresh determination and unchanged hashes: no source, binary, build rule,
+test, workflow, or benchmark artifact changed, so no scoreboard, accuracy, or
+differential refresh is required. All 29 `bench/*.json` files and
+`bench/bench_common.py` (sha256
+`f6a9dd39dfacb2ea1123668992ce7c239a6b7d4dae9bfb92061cd74f805a92bb`) are
+unchanged; canonical scoreboard remains 2,962,565 bytes sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a` (12
+workloads), accuracy 856,927 bytes sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`,
+differential 964,457 bytes sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`, and
+baseline 173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`. The
+binaries remain `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 307,032 bytes sha256
+`61329ffc82219d14b74a40f0463a10dbe7f8c9dc553dd5145a603f4e2d599562`, and
+`STATE.md` remains 1,735 bytes sha256
+`6501eabde31f3fc8db655e2dd68ca0b641b52412230957a401f977d337d3b22c`. Hash
+comparison over `bin/hyperfart`, `bin/hyperfart-plot`, all 29 `bench/*.json`
+files, `bench/bench_common.py`, and `STATE.md` produced identical values before
+and after the documentation edits.
+
+Anchor and archive preservation: pre-existing anchor sets before the appended
+record edits were `docs/measurement.md` 209,
+`docs/hyperfine-parity-plan.md` 167, `docs/FINDINGS.md` 3, and
+`docs/compatibility.md` 15. After adding the increment 16 H2 heading, all
+pre-existing anchors remain present with none removed or renamed, the new
+heading adds one anchor to each of `docs/measurement.md` and
+`docs/hyperfine-parity-plan.md` (210 and 168), `docs/FINDINGS.md` remains 3,
+and `docs/compatibility.md` remains 15 with no links added or removed. `python3
+test/verify_documentation.py ./bin/hyperfart` still reports `7 files, 200 links,
+176 anchors` and `ok: historical archive notices: 2 docs, 13 bench records`.
+
+Gates: `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.084
+s with every existing summary line unchanged (`7 files, 200 links, 176
+anchors`; `27 help options, 30 documented options, 3 documented exceptions`;
+`27 long options, 17 short options, 8 man sections, 3 completions`; `30 long
+options, 1 short option, 8 man sections, 3 completions`; `30 long options, 1
+short option`; `2 binaries, 2 man pages`; `2 binaries, 4 completions`; `333
+probes (236 match, 94 diverge, 3 unavailable, 0 nondeterministic)`; `94
+diverging probes, 5 exception classes`; `2 docs, 13 bench records`); `python3
+test/test_python_imports.py` exited 0 in 0.198 s with `21 files, 225 imports`;
+`python3 test/test_probe_definitions.py` exited 0 in 0.053 s with `ok:
+automatic-unit report probes use stable sleep workloads`; `make clean && make
+build` exited 0 in 6.140 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and produced unchanged binaries; `make clean
+&& make build && make test` exited 0 in 83.385 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and markers including `passed: leak audit
+(11 hyperfart cases, 18 hyperfart-plot cases)`, `passed: install target
+checks`, `passed: signal and exit-code checks (8 cases: 4 own-process signals,
+4 closed-pipe SIGPIPE)`, `passed: runtime dependency gate (2 binaries, 25
+product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
+libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, `passed: python
+standard-library import gate (21 files, 225 imports: 218 stdlib, 7 local)`, the
+documentation summaries including `ok: historical archive notices: 2 docs, 13
+bench records`, and `ok: automatic-unit report probes use stable sleep
+workloads`; `git diff --check` exited 0.
+
+Expected CI time change is about 0–1 s from the in-process documentation checks;
+current CI is about 2m02s–3m01s normally, far below the 1,800 s timeout and
+1,440 s (80%) threshold.
