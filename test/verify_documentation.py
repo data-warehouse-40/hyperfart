@@ -13,6 +13,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 USAGE_PATH = ROOT / "docs" / "usage.md"
 REPORT_PATH = ROOT / "bench" / "differential-linux-x86_64.json"
+CLASSIFICATION_PATH = ROOT / "test" / "differential_divergence_classification.json"
+COMPATIBILITY_PATH = ROOT / "docs" / "compatibility.md"
+CLASSIFICATION_SCHEMA = "differential-divergence-classification/v1"
+CLASSIFICATION_REPORT = "bench/differential-linux-x86_64.json"
+CLASSIFICATION_EXCEPTION_SOURCE = "docs/compatibility.md"
+CLASS_REQUIRED_FIELDS = ("label", "doc_markers", "owner", "reproducer", "trigger", "status")
 MAN_PAGE_PATH = ROOT / "doc" / "hyperfart.1"
 COMPLETION_PATHS = (
     ROOT / "doc" / "completions" / "hyperfart.bash",
@@ -591,6 +597,186 @@ def check_differential_report():
     return summary_line, failures
 
 
+def check_differential_divergence_classification():
+    failures = []
+    rel_classification = CLASSIFICATION_PATH.relative_to(ROOT).as_posix()
+    summary_line = "differential divergence classification: 0 diverging probes, 0 exception classes"
+    try:
+        classification = json.loads(CLASSIFICATION_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        return summary_line, [
+            "could not parse %s: %s" % (rel_classification, error)
+        ]
+    if not isinstance(classification, dict):
+        return summary_line, [
+            "%s top level is not a JSON object" % rel_classification
+        ]
+
+    if classification.get("schema") != CLASSIFICATION_SCHEMA:
+        failures.append(
+            "classification schema is %r, expected %r"
+            % (classification.get("schema"), CLASSIFICATION_SCHEMA)
+        )
+    if classification.get("report") != CLASSIFICATION_REPORT:
+        failures.append(
+            "classification report is %r, expected %r"
+            % (classification.get("report"), CLASSIFICATION_REPORT)
+        )
+    if classification.get("exception_source") != CLASSIFICATION_EXCEPTION_SOURCE:
+        failures.append(
+            "classification exception_source is %r, expected %r"
+            % (
+                classification.get("exception_source"),
+                CLASSIFICATION_EXCEPTION_SOURCE,
+            )
+        )
+
+    classes = classification.get("classes")
+    if not isinstance(classes, dict) or not classes:
+        failures.append("classification classes is missing, not an object, or empty")
+        classes = {}
+    probe_map = classification.get("probes")
+    if not isinstance(probe_map, dict):
+        failures.append("classification probes is missing or not an object")
+        probe_map = {}
+
+    doc_text = None
+    try:
+        doc_text = COMPATIBILITY_PATH.read_text(encoding="utf-8")
+    except OSError as error:
+        failures.append(
+            "could not read %s: %s"
+            % (CLASSIFICATION_EXCEPTION_SOURCE, error)
+        )
+
+    for class_id in sorted(classes):
+        entry = classes[class_id]
+        if not isinstance(class_id, str) or not class_id:
+            failures.append("classification class id is missing or not a string")
+            continue
+        if not isinstance(entry, dict):
+            failures.append("class '%s' is not an object" % class_id)
+            continue
+        for field in CLASS_REQUIRED_FIELDS:
+            if field not in entry:
+                failures.append(
+                    "class '%s' missing required field '%s'" % (class_id, field)
+                )
+                continue
+            value = entry[field]
+            if field == "doc_markers":
+                if not isinstance(value, list) or not value:
+                    failures.append(
+                        "class '%s' doc_markers must be a non-empty list" % class_id
+                    )
+                    continue
+                for marker in value:
+                    if not isinstance(marker, str) or not marker:
+                        failures.append(
+                            "class '%s' has missing or non-string doc marker" % class_id
+                        )
+                    elif doc_text is not None and marker not in doc_text:
+                        failures.append(
+                            "class '%s' doc marker %r is absent from %s"
+                            % (class_id, marker, CLASSIFICATION_EXCEPTION_SOURCE)
+                        )
+            elif not isinstance(value, str) or not value.strip():
+                failures.append(
+                    "class '%s' field '%s' is missing or not a non-empty string"
+                    % (class_id, field)
+                )
+
+    used_classes = set()
+    for probe_id in sorted(probe_map):
+        class_ids = probe_map[probe_id]
+        if not isinstance(probe_id, str) or not probe_id:
+            failures.append("classification probe id is missing or not a string")
+            continue
+        if not isinstance(class_ids, list) or not class_ids:
+            failures.append(
+                "probe '%s' has an empty or non-list class mapping" % probe_id
+            )
+            continue
+        seen_for_probe = set()
+        for class_id in class_ids:
+            if not isinstance(class_id, str) or not class_id:
+                failures.append(
+                    "probe '%s' has missing or non-string class id" % probe_id
+                )
+                continue
+            if class_id not in classes:
+                failures.append(
+                    "probe '%s' maps to unknown class '%s'" % (probe_id, class_id)
+                )
+                continue
+            if class_id in seen_for_probe:
+                failures.append(
+                    "probe '%s' lists class '%s' more than once"
+                    % (probe_id, class_id)
+                )
+                continue
+            seen_for_probe.add(class_id)
+            used_classes.add(class_id)
+
+    for class_id in sorted(classes):
+        if class_id not in used_classes:
+            failures.append(
+                "class '%s' is declared but not used by any probe" % class_id
+            )
+
+    diverge_ids = set()
+    report_probes = None
+    rel_report = REPORT_PATH.relative_to(ROOT).as_posix()
+    try:
+        report = json.loads(REPORT_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        failures.append(
+            "could not parse %s for divergence classification: %s"
+            % (rel_report, error)
+        )
+    else:
+        if not isinstance(report, dict) or not isinstance(report.get("probes"), list):
+            failures.append(
+                "%s is not an object with a probes list for divergence classification"
+                % rel_report
+            )
+        else:
+            report_probes = {}
+            for probe in report["probes"]:
+                if not isinstance(probe, dict):
+                    continue
+                probe_id = probe.get("id")
+                if isinstance(probe_id, str) and probe_id:
+                    report_probes[probe_id] = probe.get("status")
+            diverge_ids = {
+                probe_id
+                for probe_id, status in report_probes.items()
+                if status == "diverge"
+            }
+            for probe_id in sorted(diverge_ids):
+                if probe_id not in probe_map:
+                    failures.append(
+                        "diverging probe '%s' has no classification mapping" % probe_id
+                    )
+            for probe_id in sorted(probe_map):
+                if probe_id not in report_probes:
+                    failures.append(
+                        "classified probe '%s' is absent from differential report"
+                        % probe_id
+                    )
+                elif report_probes[probe_id] != "diverge":
+                    failures.append(
+                        "classified probe '%s' has status '%s', expected 'diverge'"
+                        % (probe_id, report_probes[probe_id])
+                    )
+
+    summary_line = (
+        "differential divergence classification: %d diverging probes, "
+        "%d exception classes" % (len(diverge_ids), len(classes))
+    )
+    return summary_line, failures
+
+
 def main(argv):
     if len(argv) > 2:
         print("usage: verify_documentation.py [binary-path]", file=sys.stderr)
@@ -603,6 +789,7 @@ def main(argv):
         check_man_and_completions(binary_argument),
         check_plot_man_and_completions(binary_argument),
         check_differential_report(),
+        check_differential_divergence_classification(),
     ]
     failed = False
     for summary_line, failures in checks:

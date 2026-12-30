@@ -6343,7 +6343,7 @@ based on reading the script in the current tree.
 | `test/test_hyperfart_plot.py` | 3,908 | Builds JSON fixtures, runs `hyperfart-plot` for chart and validation cases, parses terminal text and SVG XML, and compares deterministic bytes and exit statuses. | Subprocess spawning with `PATH=/nonexistent`, JSON fixture generation, regex parsing, ElementTree XML parsing, temporary directories. | Keep Python. |
 | `test/test_runtime_dependencies.py` | 234 | Walks `src/` extensions, checks ELF magic, runs `ldd` and parses dependency basenames, and runs both binaries with `PATH=/nonexistent` and `--version`. | Filesystem walk, `ldd` subprocess, output parsing, environment control, timeouts. | Keep Python. |
 | `test/test_python_imports.py` | 176 | Walks `test/` and `bench/` Python files, parses each file's AST, classifies imports against `sys.stdlib_module_names` and local module stems, and rejects relative imports. | Python AST scanning and inspection of the Python standard-library module name set. | Keep Python. |
-| `test/verify_documentation.py` | 519 | Scans Markdown links and anchors, runs `--help`, and parses option lists, man-page roff, completions, and the differential JSON report summary and reference metadata. | Filesystem scans, regex text parsing, `--help` subprocess, JSON parsing. | Keep Python. |
+| `test/verify_documentation.py` | 810 | Scans Markdown links and anchors, runs `--help`, and parses option lists, man-page roff, completions, the differential JSON report summary and reference metadata, and the per-probe divergence classification against exception markers in `docs/compatibility.md`. | Filesystem scans, regex text parsing, `--help` subprocess, JSON parsing. | Keep Python. |
 | `test/test_probe_definitions.py` | 76 | Imports `test/differential_hyperfine.py`, loads `define_probes()`, and checks report probes for stable sleep workloads and explicit unit selection. | Python module import and object inspection of probe definitions. | Keep Python. |
 
 Manual and helper Python files outside `make test` keep the same boundary.
@@ -13145,3 +13145,221 @@ Expected CI change is about 0 s because the repeat run is manual and no product
 source, test, workflow, script, or Makefile change occurred; the observed PR CI
 job duration is recorded in the implementer report or left pending with the run
 state.
+
+## Phase 1 increment 4 record: differential divergence classification gate
+
+This increment ran on branch `phase-1-increment-4-divergence-classification-gate`
+from `main` at `b04ebe683f24bcb6242bf3fda1438d60801d681b`. Changed files:
+`test/differential_divergence_classification.json` (new),
+`test/verify_documentation.py`, `docs/compatibility.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No product source,
+workflow, probe script, shipped binary, bench script, canonical artifact,
+historical artifact, repeat-2, repeat-3, or repeat-4 artifact, `Makefile`,
+`doc/`, `README.md`, `docs/FINDINGS.md`, or `STATE.md` changed.
+
+Baseline verification: `main` was at
+`b04ebe683f24bcb6242bf3fda1438d60801d681b` with clean worktree. `STATE.md` was
+409 bytes sha256
+`73b7ade580e62e83d5150722448fa6f4ed36ab2d961a31bf1a6172c93c1911ae`, recording
+merged PR #104 and PR #105, `Decisions: None`, and `Open findings: None`.
+Shipped binaries were `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 253,784 bytes sha256
+`42e24c767e7ec629c3cc9f60d6654774d0911c7bd5033e600eee5567812409bd`. Canonical
+artifacts were scoreboard `bench/scoreboard-linux-x86_64.json` 2,686,532 bytes
+sha256 `6a411878f3ef0d88b518c683cfec014a1c01d67e1fe127aee034fa075a541b24`,
+accuracy `bench/accuracy-linux-x86_64.json` 760,789 bytes sha256
+`9aaf1c7e04b4f9779df91e3c30da4c3a5c88f4e0aa9990dc5ee86bb45acf3546`, repeat-4
+`bench/scoreboard-repeat-4-linux-x86_64.json` 2,685,395 bytes sha256
+`823ac135db71384b754af32d8f1991d86ad66f27485c534535460f96152f9771`, baseline
+`bench/baseline-phase-2-current-tree-linux-x86_64.json` 173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`, and
+differential `bench/differential-linux-x86_64.json` 942,299 bytes sha256
+`0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`. The
+differential report recorded 319 probes: 233 match, 83 diverge, 3 unavailable,
+and 0 nondeterministic; the 83 diverging probes by area were cli 24, exits 12,
+exports 12, failures 3, guards 1, lifecycle 2, metrics 4, parameters 1, report
+17, and runs 7.
+
+Auditor-verified gap: `test/verify_documentation.py` checked differential report
+schema, status and area counts, and reference metadata but did not classify
+diverging probes; the 83 divergences were recorded only in prose in
+`docs/compatibility.md`. The 37 program-identity divergences were described
+under CLI and parsing, but `docs/compatibility.md` had no explicit-exception
+bullet for them under `## Explicit compatibility exceptions`.
+`test/test_probe_definitions.py` checked automatic-unit probe definitions and
+the permission-denied probes and did not classify divergences.
+
+Classification mapping: `test/differential_divergence_classification.json` has
+schema marker `differential-divergence-classification/v1`, report path
+`bench/differential-linux-x86_64.json`, exception source `docs/compatibility.md`,
+four class entries, and 83 probe entries. Each class entry records `label`,
+`doc_markers`, `owner`, `reproducer`, `trigger`, and `status`. The four classes
+and assignment counts are:
+
+| Class | Assignments | Documented marker or markers |
+| --- | ---: | --- |
+| `program_identity` | 37 | `**Program identity in help, version, usage lines, and the guard example.**` |
+| `json_metadata_identity` | 24 | `**JSON metadata identity.**` |
+| `retained_console_lines` | 38 | `**Retained confidence interval and Cohen's d in the console report.**` and `**Retained outlier counts in the console report.**` |
+| `decimal_parameter_scan` | 1 | `**12-decimal parameter scan range.**` |
+
+The 37 `program_identity` probes are the help, version, usage-line, and guard
+group. The 24 `json_metadata_identity` assignments are the 23 `out.json`
+file-effect probes plus `export_stdout_json`. The 38 `retained_console_lines`
+assignments are the 21 retained-only probes, the 16 non-debug JSON file-effect
+probes, and `export_stdout_json`. The 16 non-debug JSON file-effect probes and
+`export_stdout_json` map to both `json_metadata_identity` and
+`retained_console_lines`; the other probes map to one class. The four mapped
+classes cover 83 unique diverging probe IDs with no unknown IDs.
+
+Gate behavior: `check_differential_divergence_classification` in
+`test/verify_documentation.py` is called from `main` after
+`check_differential_report`. It parses the classification file and the
+differential report and fails when the classification file is missing,
+unreadable, not a JSON object, or lacks the schema marker, report path,
+exception source, `classes` object, or `probes` object; when a `diverge` probe
+has no classification entry; when a mapping is empty, non-list, repeats a
+class, or names an unknown class; when a mapped probe is absent from the report
+or no longer has status `diverge`; when a declared class is unused, lacks a
+required field, has a non-string or empty metadata value, or has an empty
+`doc_markers` list; and when any class doc marker is absent from
+`docs/compatibility.md`. Existing checks and failure paths are unchanged. The
+pass line is `ok: differential divergence classification: 83 diverging probes,
+4 exception classes`; failures print `FAIL:` lines and return 1 through the
+existing failure handling. Temporary mutation checks restored the original
+file and confirmed exit 1 naming each fault for a stale match-probe mapping
+`cli_double_dash`, an absent probe `not_a_probe`, an unknown class
+`bogus_class`, a missing exception marker, a missing `owner` field, and an
+unused class.
+
+Fail-on-old-state evidence:
+
+1. With the new check present and
+   `test/differential_divergence_classification.json` absent, `python3
+   test/verify_documentation.py ./bin/hyperfart` exited 1 in 0.060 s with
+   existing checks passing and:
+   `FAIL: could not parse test/differential_divergence_classification.json:
+   [Errno 2] No such file or directory:
+   '/home/hakim/Projects/ai/vibe/hyperfart/test/differential_divergence_classification.json'`
+   followed by `failed: 1 check(s) failed`.
+2. After adding the mapping, the same command exited 0 in 0.063 s with
+   `ok: differential divergence classification: 83 diverging probes, 4
+   exception classes`.
+3. Removing the `param_scan_decimal_12_places` entry from a temporary working
+   copy and running the same command exited 1 with
+   `FAIL: class 'decimal_parameter_scan' is declared but not used by any
+   probe` and `FAIL: diverging probe 'param_scan_decimal_12_places' has no
+   classification mapping`, followed by `failed: 2 check(s) failed`. Restoring
+   the entry and rerunning returned exit 0 with the classification pass line
+   and left the file sha256
+   `62b518fb7cc54921590556f64a0be3b8eabf1cf3e7b2ff3c6efb5f40915c88c9`
+   unchanged; no temporary file remains.
+
+Program-identity exception correction: `docs/compatibility.md` adds the
+explicit-exception bullet `**Program identity in help, version, usage lines,
+and the guard example.**` with scope, rationale, all 37 probe IDs, tests
+`test_cli.f90` and `test/cli_tests.sh`, and the falsifier that any help,
+version, usage, or guard difference beyond the hyperfart/hyperfine identity
+wording described in the scope would refute it. The report summary adds the
+live sentence that every `diverge` probe is mapped in
+`test/differential_divergence_classification.json` and checked by
+`test/verify_documentation.py` against the explicit-exception markers in
+`docs/compatibility.md`, and that missing, stale, or unknown mappings fail the
+gate. Existing exception bullets and compatibility facts are unchanged.
+
+Acceptance gates: `make clean && make build && make test` exited 0 in 74.38 s
+with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`, the leak-audit
+marker `passed: leak audit (11 cases)`, the PTY marker `ok: pty progress
+rendering, phases, widths, and visibility`, the install target marker `passed:
+install target checks`, the runtime dependency marker `passed: runtime
+dependency gate (2 binaries, 25 product source files, dependencies:
+ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1, libgfortran.so.5, libm.so.6,
+linux-vdso.so.1)`, the Python import marker `passed: python standard-library
+import gate (20 files, 215 imports: 208 stdlib, 7 local)`, the markdown marker
+`ok: markdown links and anchors: 7 files, 180 links, 156 anchors`, the
+differential marker `ok: differential report consistency: 319 probes (233
+match, 83 diverge, 3 unavailable, 0 nondeterministic)`, and the classification
+marker `ok: differential divergence classification: 83 diverging probes, 4
+exception classes`. After the build, `bin/hyperfart` remained 398,416 bytes
+sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` remained 253,784 bytes sha256
+`42e24c767e7ec629c3cc9f60d6654774d0911c7bd5033e600eee5567812409bd`.
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.065 s with
+7 files, 180 links, 156 anchors; 27 help options, 30 documented options, 3
+documented exceptions; 27 long options, 17 short options, 8 man sections, 3
+completions; plot 29 long options, 1 short option, 8 man sections, 3
+completions; 319 probes (233 match, 83 diverge, 3 unavailable, 0
+nondeterministic); and `differential divergence classification: 83 diverging
+probes, 4 exception classes`. `python3 test/test_probe_definitions.py` exited 0
+in 0.039 s with `ok: automatic-unit report probes use stable sleep workloads`.
+`python3 test/test_python_imports.py` exited 0 in 0.172 s (20 files, 215
+imports: 208 stdlib, 7 local); `python3 test/test_python_imports.py bench`
+exited 0 in 0.071 s (8 files, 124 imports: 117 stdlib, 7 local); `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot` exited 0
+in 0.023 s (2 binaries, 25 product source files); `sh test/test_install.sh
+./bin/hyperfart` exited 0 in 0.050 s with 10 installed-file mode and byte
+checks, repeat-install idempotency, bash and zsh completion syntax checks, and
+`skip: fish completion syntax (fish not installed)`; and `git diff --check`
+exited 0 in 0.005 s. The documentation gate file changed from 519 to 810 lines
+and sha256 `df1edf35ea0ffcc2ae0ffcba9bf52120328e987ab6ab4a7ace5132ef2a6a3240`;
+the new classification file is 10,087 bytes sha256
+`62b518fb7cc54921590556f64a0be3b8eabf1cf3e7b2ff3c6efb5f40915c88c9`.
+
+Unchanged hashes after the increment: canonical scoreboard 2,686,532 bytes
+sha256 `6a411878f3ef0d88b518c683cfec014a1c01d67e1fe127aee034fa075a541b24`;
+canonical accuracy 760,789 bytes sha256
+`9aaf1c7e04b4f9779df91e3c30da4c3a5c88f4e0aa9990dc5ee86bb45acf3546`; repeat-4
+scoreboard 2,685,395 bytes sha256
+`823ac135db71384b754af32d8f1991d86ad66f27485c534535460f96152f9771`; baseline
+173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`;
+differential 942,299 bytes sha256
+`0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215` with 319
+probes (233 match, 83 diverge, 3 unavailable, 0 nondeterministic); repeat-2
+scoreboard sha256 `d1a9d6b5...`; repeat-3 scoreboard sha256 `96b34bcf...`;
+repeat-2 accuracy sha256 `f7c999ed...`; repeat-3 accuracy sha256 `95702d5c...`;
+binaries `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 253,784 bytes sha256
+`42e24c767e7ec629c3cc9f60d6654774d0911c7bd5033e600eee5567812409bd`; bench
+scripts `bench/scoreboard-linux-x86_64.py` sha256
+`94ea0d2317f867ba50b75d54e083c0944db01a4336c9b1a8270c0e8568faceab` and
+`bench/accuracy-linux-x86_64.py` sha256
+`031d0205f96117031fc0e09075197b9ccb5320031517b5449898a45f0cbde164`; and
+`STATE.md` 409 bytes sha256
+`73b7ade580e62e83d5150722448fa6f4ed36ab2d961a31bf1a6172c93c1911ae`.
+
+Expected CI change is about 0 to 2 s: the new classification check adds one
+small JSON read and mapping validation inside the existing
+`test/verify_documentation.py` run, and the local documentation check took
+0.065 s. Recent Ubuntu jobs ran 113 to 146 s against the 1,800 s timeout with
+the 1,440 s 80% threshold, so the change remains within host variance; the
+observed PR CI job duration is recorded in the implementer report or left
+pending with the run state.
+
+Findings changes: none. F3 remains deferred with its restore condition, F10
+remains open, and F23 remains closed; `docs/FINDINGS.md` was not edited and
+`STATE.md` was not edited.
+
+Housekeeping: `git branch --merged main` listed `main`,
+`phase-1-increment-3-export-csv-repeat`, and the active increment branch;
+`git branch -d phase-1-increment-3-export-csv-repeat` deleted the merged branch
+(was `d62c29038f7dea07384c044d3026825d32832db7`), leaving local branches `main`
+and `phase-1-increment-4-divergence-classification-gate`. No remote branch or
+remote-tracking ref was changed.
+
+Falsifiers: any `diverge` probe without a mapping, any mapped probe absent from
+the report or not in status `diverge`, any empty or unknown class mapping, any
+unused class, any missing or non-string class metadata, any class marker absent
+from `docs/compatibility.md`, or a missing classification file would refute the
+gate claim; any changed canonical, historical, repeat, or differential artifact
+hash, binary hash, script hash, or `STATE.md` hash would refute the unchanged
+baseline statement; and a mapping that does not match the documented
+compatibility groups would refute the classification record. Limits: the gate
+checks mapping structure and that each class marker is present in
+`docs/compatibility.md`; it does not rerun the differential probes or verify
+that each probe's runtime output matches its mapped cause, and the `owner`,
+`reproducer`, and `trigger` metadata are checked as non-empty strings. The
+mapping is derived from the committed differential report and the documented
+groups in `docs/compatibility.md`, not from an unrecorded rerun.

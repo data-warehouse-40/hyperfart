@@ -1,0 +1,316 @@
+{
+  "schema": "differential-divergence-classification/v1",
+  "report": "bench/differential-linux-x86_64.json",
+  "exception_source": "docs/compatibility.md",
+  "classes": {
+    "program_identity": {
+      "label": "Program identity in help, version, usage lines, and the guard example",
+      "doc_markers": [
+        "**Program identity in help, version, usage lines, and the guard example.**"
+      ],
+      "owner": "Hyperfart program identity decision; 37 probe IDs recorded under CLI and parsing in docs/compatibility.md; tests test_cli.f90 and test/cli_tests.sh.",
+      "reproducer": "Run the 37 mapped probes in bench/differential-linux-x86_64.json (cli_help_long, cli_unknown_long, exit_runs_negative, guard_assignment, and the others in this class) and compare help, version, usage lines, and the guard example program name.",
+      "trigger": "Comparison of help, version, parse-error usage lines, or the guard example output between hyperfart and hyperfine where hyperfart 0.1.0 or hyperfart program naming appears in place of hyperfine 2.0.0 or hyperfine naming.",
+      "status": "explicit compatibility exception"
+    },
+    "json_metadata_identity": {
+      "label": "JSON metadata identity",
+      "doc_markers": [
+        "**JSON metadata identity.**"
+      ],
+      "owner": "JSON export metadata identity decision; 23 out.json probe IDs and export_stdout_json recorded under Exports in docs/compatibility.md; tests test_export.f90 and test/cli_tests.sh.",
+      "reproducer": "Run the 24 mapped probes in bench/differential-linux-x86_64.json (export_json_basic, metrics_counter_json_shape, runs_auto_default_debug, export_stdout_json, and the others in this class) and compare JSON after substituting hyperfart_version 0.1.0 for hyperfine_version 2.0.0.",
+      "trigger": "Any JSON output comparison between hyperfine 2.0.0 and hyperfart 0.1.0 that includes the metadata version field.",
+      "status": "explicit compatibility exception"
+    },
+    "retained_console_lines": {
+      "label": "Retained console report lines",
+      "doc_markers": [
+        "**Retained confidence interval and Cohen's d in the console report.**",
+        "**Retained outlier counts in the console report.**"
+      ],
+      "owner": "Console report retained-line additions for 95% CI, Cohen's d, and Outliers; 38 probe assignments recorded under Report summary and normalization and Console report in docs/compatibility.md; tests test/cli_tests.sh, test/test_export.f90, and test/test_streams.py.",
+      "reproducer": "Run the 38 mapped probes in bench/differential-linux-x86_64.json (report_default_nontty, life_failure_cleanup, the 16 non-debug JSON file-effect probes, export_stdout_json, and the others in this class) and inspect stdout for Outliers:, 95% CI, and Cohen's d lines.",
+      "trigger": "Any console report standard output produced by a mapped probe where hyperfart prints the retained Outliers:, 95% CI, or Cohen's d lines and the reference does not.",
+      "status": "explicit compatibility exception"
+    },
+    "decimal_parameter_scan": {
+      "label": "12-decimal parameter scan range",
+      "doc_markers": [
+        "**12-decimal parameter scan range.**"
+      ],
+      "owner": "Tiny 12-decimal parameter scan acceptance decision; probe param_scan_decimal_12_places recorded under Parameters, names, shells, and guards in docs/compatibility.md; tests test_cli.f90 and test/cli_tests.sh.",
+      "reproducer": "Run -P d 0.123456789012 0.123456789013 -D 0.000000000001 as recorded by param_scan_decimal_12_places in bench/differential-linux-x86_64.json and compare exit status and exported parameter values.",
+      "trigger": "Decimal parameter scans with up to 12 decimal places whose value count is at most 100000, where hyperfart accepts the range and hyperfine exits 1 with Parameter range is too large.",
+      "status": "explicit compatibility exception"
+    }
+  },
+  "probes": {
+    "cli_abbrev_option": [
+      "program_identity"
+    ],
+    "cli_conflict_no_shell_long": [
+      "program_identity"
+    ],
+    "cli_conflict_shell_long": [
+      "program_identity"
+    ],
+    "cli_conflict_shell_short": [
+      "program_identity"
+    ],
+    "cli_conflict_show_output_output": [
+      "program_identity"
+    ],
+    "cli_conflict_show_output_style": [
+      "program_identity"
+    ],
+    "cli_equals_param_list": [
+      "program_identity"
+    ],
+    "cli_equals_param_scan": [
+      "program_identity"
+    ],
+    "cli_help_long": [
+      "program_identity"
+    ],
+    "cli_help_short": [
+      "program_identity"
+    ],
+    "cli_help_with_command": [
+      "program_identity"
+    ],
+    "cli_missing_command": [
+      "program_identity"
+    ],
+    "cli_repeated_metrics": [
+      "program_identity"
+    ],
+    "cli_repeated_runs": [
+      "program_identity"
+    ],
+    "cli_repeated_show_output": [
+      "program_identity"
+    ],
+    "cli_repeated_style": [
+      "program_identity"
+    ],
+    "cli_repeated_warmup": [
+      "program_identity"
+    ],
+    "cli_show_output_equals": [
+      "program_identity"
+    ],
+    "cli_standalone_unit_option": [
+      "program_identity"
+    ],
+    "cli_unknown_long": [
+      "program_identity"
+    ],
+    "cli_unknown_short": [
+      "program_identity"
+    ],
+    "cli_version_long": [
+      "program_identity"
+    ],
+    "cli_version_short": [
+      "program_identity"
+    ],
+    "cli_version_with_command": [
+      "program_identity"
+    ],
+    "exit_cleanup_repeated": [
+      "program_identity"
+    ],
+    "exit_export_duplicate": [
+      "program_identity"
+    ],
+    "exit_guard_assignment": [
+      "program_identity"
+    ],
+    "exit_missing_command_after_dd": [
+      "program_identity"
+    ],
+    "exit_no_command_after_options": [
+      "program_identity"
+    ],
+    "exit_param_list_step_conflict": [
+      "program_identity"
+    ],
+    "exit_param_scan_missing_values": [
+      "program_identity"
+    ],
+    "exit_param_scan_negative_step": [
+      "program_identity"
+    ],
+    "exit_param_step_without_scan": [
+      "program_identity"
+    ],
+    "exit_runs_negative": [
+      "program_identity"
+    ],
+    "exit_setup_repeated": [
+      "program_identity"
+    ],
+    "exit_warmup_negative": [
+      "program_identity"
+    ],
+    "export_json_basic": [
+      "json_metadata_identity",
+      "retained_console_lines"
+    ],
+    "export_json_environment": [
+      "json_metadata_identity",
+      "retained_console_lines"
+    ],
+    "export_json_intermediate_partial": [
+      "json_metadata_identity",
+      "retained_console_lines"
+    ],
+    "export_json_name": [
+      "json_metadata_identity",
+      "retained_console_lines"
+    ],
+    "export_json_notation": [
+      "json_metadata_identity",
+      "retained_console_lines"
+    ],
+    "export_json_parameters": [
+      "json_metadata_identity",
+      "retained_console_lines"
+    ],
+    "export_json_single_run": [
+      "json_metadata_identity",
+      "retained_console_lines"
+    ],
+    "export_json_start_time": [
+      "json_metadata_identity",
+      "retained_console_lines"
+    ],
+    "export_multiple_all_formats": [
+      "json_metadata_identity",
+      "retained_console_lines"
+    ],
+    "export_multiple_supported": [
+      "json_metadata_identity",
+      "retained_console_lines"
+    ],
+    "export_stdout_csv": [
+      "retained_console_lines"
+    ],
+    "export_stdout_json": [
+      "json_metadata_identity",
+      "retained_console_lines"
+    ],
+    "fail_ignored_signal_all_exit_code": [
+      "json_metadata_identity",
+      "retained_console_lines"
+    ],
+    "fail_later_command": [
+      "retained_console_lines"
+    ],
+    "fail_signal_exit_code_json": [
+      "json_metadata_identity",
+      "retained_console_lines"
+    ],
+    "guard_assignment": [
+      "program_identity"
+    ],
+    "life_failure_cleanup": [
+      "retained_console_lines"
+    ],
+    "life_failure_cleanup_export": [
+      "retained_console_lines"
+    ],
+    "metrics_counter_json_shape": [
+      "json_metadata_identity",
+      "retained_console_lines"
+    ],
+    "metrics_json_environment": [
+      "json_metadata_identity",
+      "retained_console_lines"
+    ],
+    "metrics_preset_default_json": [
+      "json_metadata_identity",
+      "retained_console_lines"
+    ],
+    "metrics_preset_time_json": [
+      "json_metadata_identity",
+      "retained_console_lines"
+    ],
+    "param_scan_decimal_12_places": [
+      "decimal_parameter_scan"
+    ],
+    "report_auto_units_sleep": [
+      "retained_console_lines"
+    ],
+    "report_command_names": [
+      "retained_console_lines"
+    ],
+    "report_default_nontty": [
+      "retained_console_lines"
+    ],
+    "report_outliers_line": [
+      "retained_console_lines"
+    ],
+    "report_parameter_unused_suffix": [
+      "retained_console_lines"
+    ],
+    "report_single_run": [
+      "retained_console_lines"
+    ],
+    "report_style_auto": [
+      "retained_console_lines"
+    ],
+    "report_style_basic": [
+      "retained_console_lines"
+    ],
+    "report_style_color": [
+      "retained_console_lines"
+    ],
+    "report_style_full": [
+      "retained_console_lines"
+    ],
+    "report_style_nocolor": [
+      "retained_console_lines"
+    ],
+    "report_tty_auto_narrow": [
+      "retained_console_lines"
+    ],
+    "report_tty_auto_wide": [
+      "retained_console_lines"
+    ],
+    "report_tty_default_narrow": [
+      "retained_console_lines"
+    ],
+    "report_tty_default_wide": [
+      "retained_console_lines"
+    ],
+    "report_two_commands": [
+      "retained_console_lines"
+    ],
+    "report_units_explicit": [
+      "retained_console_lines"
+    ],
+    "runs_auto_default_debug": [
+      "json_metadata_identity"
+    ],
+    "runs_auto_max_bound_debug": [
+      "json_metadata_identity"
+    ],
+    "runs_auto_min_time_and_min_runs_debug": [
+      "json_metadata_identity"
+    ],
+    "runs_debug_conclude_overhead": [
+      "json_metadata_identity"
+    ],
+    "runs_debug_min_max_range": [
+      "json_metadata_identity"
+    ],
+    "runs_debug_prepare_overhead": [
+      "json_metadata_identity"
+    ],
+    "runs_debug_shell_overhead": [
+      "json_metadata_identity"
+    ]
+  }
+}
