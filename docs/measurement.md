@@ -162,14 +162,15 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
 
 The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`) plus
-`bin/hyperfart-plot` (253,784 bytes, sha256
-`42e24c767e7ec629c3cc9f60d6654774d0911c7bd5033e600eee5567812409bd`), totaling
-652,200 bytes, 46.90% of the 1,390,536-byte reference binary size; the plot
-binary is 253,784 bytes, 36,928 bytes above the 216,856-byte Phase 2 increment 3
-baseline and 20,544 bytes above the 233,240-byte Phase 2 increment 11 baseline,
-4,096 bytes above the 249,688-byte Phase 2 increment 14 binary, with an updated
+`bin/hyperfart-plot` (261,976 bytes, sha256
+`71c3c7c1cd26aa28aa4f6f9be8f19d2928607f013819e9bb83503efe6e1d614b`), totaling
+660,392 bytes, 47.49% of the 1,390,536-byte reference binary size; the plot
+binary is 261,976 bytes, 45,120 bytes above the 216,856-byte Phase 2 increment 3
+baseline, 28,736 bytes above the 233,240-byte Phase 2 increment 11 baseline, and
+12,288 bytes above the 249,688-byte Phase 2 increment 14 binary, with an updated
 sha256 from the Phase 2 increment 15 `--reference-metrics` reference metric
-table, labels, and MiB scaling change, and
+table, labels, and MiB scaling change and the later `hyperfart-plot` leak-audit
+teardown change, and
 `bin/hyperfart` remains
 28.65% of the reference
 (-71.35%). This supersedes the earlier 611,176-byte shipped-set measurement in
