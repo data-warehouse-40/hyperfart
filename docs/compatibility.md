@@ -15,16 +15,16 @@ hyperfart's side are named where they exist.
 
 ## Report summary and normalization
 
-The committed report records 319 probes on Linux x86_64 with
+The committed report records 333 probes on Linux x86_64 with
 `perf_event_paranoid = 2`, where all five hardware counters were available in
 direct mode and two permission-denied probes ran under a seccomp filter that
-returns EACCES for `perf_event_open`: 233 match, 83 diverge, 3 unavailable, and
+returns EACCES for `perf_event_open`: 236 match, 94 diverge, 3 unavailable, and
 0 nondeterministic. Two
 full runs produced identical per-probe statuses and summary counts. The report
 pins reference commit `c5161524980522320c7d3425e714cc0965a869a5`, reports
 `hyperfine 2.0.0`, and records the reference binary size and sha256. The ten
 progress probes use a dedicated progress stream normalization rule, including
-per-frame width inference for the mid-run resize probe; the other 309 probes
+per-frame width inference for the mid-run resize probe; the other 323 probes
 retain the existing per-field normalization.
 
 `test/differential_hyperfine.py` normalizes timings, memory values, timestamps,
@@ -38,12 +38,16 @@ integer count to `<n>`, preserving the `Outliers:` prefix, metric labels
 (including labels with spaces), and comma-space separators; for example
 `Outliers: Wall Time 0, Memory 0` becomes
 `Outliers: Wall Time <n>, Memory <n>`. The line remains in the candidate
-observation, so the retained-line divergence stays visible. Probe stability and
+observation, so the retained-line divergence stays visible. Rust panic thread
+ids of the form `thread 'main' (<n>) panicked` are normalized to `thread
+'main' (<tid>) panicked` while panic location, assertion or unwrap message, and
+backtrace note remain visible; this normalization applies even to probes with
+`normalize_numbers=False`. Probe stability and
 status compare the fields listed in each probe's `focus`; variation in other
 recorded fields remains under `unfocused_repeat_differences`. The report
 records this scope in its metadata.
 
-The 83 diverging probes fall into these groups:
+The 94 diverging probes fall into these groups:
 
 - Identity substitution in help, version, usage lines, and the guard example:
   37 probes. Help and version: `cli_help_long`, `cli_help_short`,
@@ -64,11 +68,12 @@ The 83 diverging probes fall into these groups:
   `exit_param_step_without_scan`, `exit_setup_repeated`,
   `exit_cleanup_repeated`, `exit_missing_command_after_dd`. Guard example:
   `guard_assignment`.
-- JSON metadata identity differs only in the `out.json` file effect for 23
-  probes: the seven debug probes `runs_auto_default_debug`,
+- JSON metadata identity differs only in the `out.json` file effect for 24
+  probes: the eight debug probes `runs_auto_default_debug`,
   `runs_auto_min_time_and_min_runs_debug`, `runs_auto_max_bound_debug`,
   `runs_debug_prepare_overhead`, `runs_debug_conclude_overhead`,
-  `runs_debug_shell_overhead`, `runs_debug_min_max_range`; the four metric
+  `runs_debug_shell_overhead`, `runs_debug_min_max_range`, and
+  `debug_valid_lifecycle_export`; the four metric
   probes `metrics_preset_default_json`, `metrics_preset_time_json`,
   `metrics_counter_json_shape`, `metrics_json_environment`; the ten export
   probes `export_json_basic`, `export_json_single_run`,
@@ -76,7 +81,7 @@ The 83 diverging probes fall into these groups:
   `export_json_intermediate_partial`, `export_multiple_supported`,
   `export_multiple_all_formats`, `export_json_notation`,
   `export_json_start_time`; and the two signal-JSON probes
-  `fail_ignored_signal_all_exit_code`, `fail_signal_exit_code_json`. The seven
+  `fail_ignored_signal_all_exit_code`, `fail_signal_exit_code_json`. The eight
   debug probes pass `--style none`, so their stdout is empty and their only
   difference is `hyperfart_version` `0.1.0` versus `hyperfine_version`
   `2.0.0`. The other 16 probes in this group also differ on retained console
@@ -84,10 +89,12 @@ The 83 diverging probes fall into these groups:
   metadata values. `export_stdout_json` is a separate JSON standard-output
   export: its JSON suffix matches after the same substitution, and it diverges
   on the retained stdout lines and the metadata line.
-- Retained console stdout lines only, with no JSON file effect difference: 21
+- Retained console stdout lines only, with no JSON file effect difference: 22
   probes. Lifecycle and failure cases: `life_failure_cleanup`,
-  `life_failure_cleanup_export` (both write an empty `out.json` in both tools
-  and differ only on stdout), `fail_later_command`, and `export_stdout_csv`.
+  `life_failure_cleanup_export`, `life_failure_cleanup_signal` (all write no
+  report-content difference and differ only on stdout; the two export variants
+  write an empty `out.json` in both tools), `fail_later_command`, and
+  `export_stdout_csv`.
   Report probes: `report_default_nontty`, `report_two_commands`,
   `report_single_run`, `report_style_auto`, `report_style_basic`,
   `report_style_full`, `report_style_nocolor`, `report_style_color`,
@@ -97,20 +104,26 @@ The 83 diverging probes fall into these groups:
   `report_units_explicit`, `report_outliers_line`, `report_auto_units_sleep`.
   The retained lines are `Outliers:`, `95% CI`, and Cohen's d as described
   under [explicit compatibility exceptions](#explicit-compatibility-exceptions).
-  In total, 38 diverging probes differ on retained stdout lines: these 21, the
+  In total, 39 diverging probes differ on retained stdout lines: these 22, the
   16 JSON-file probes listed above, and `export_stdout_json`.
 - JSON metadata identity in a standard-output export: `export_stdout_json`
   diverges on the retained stdout lines and on `hyperfart_version` `0.1.0`
   versus `hyperfine_version` `2.0.0` in its JSON suffix.
 - Tiny 12-decimal parameter scan acceptance:
   `param_scan_decimal_12_places`.
-- Debug input diagnostics have no differential probe: an invalid non-`sleep`
-  command or invalid custom `--shell` overhead exits 1 with an
-  `Error: Invalid --debug-mode ...` diagnostic, where the reference panics
-  with exit 101.
+- Invalid debug input diagnostics: nine probes where the reference panics with
+  exit 101 and hyperfart exits 1 with `Error: Invalid --debug-mode ...`. The
+  probes are `debug_invalid_command`, `debug_invalid_sleep_parse`,
+  `debug_invalid_sleep_empty`, `debug_invalid_shell_overhead`,
+  `debug_invalid_shell_overhead_parse`, `debug_invalid_setup_command`,
+  `debug_invalid_prepare_command`, `debug_invalid_conclude_command`, and
+  `debug_invalid_cleanup_command`. The harness normalizes only the variable
+  Rust thread id in the reference panic line; the panic location and message
+  remain visible.
 
-The counted groups above sum to 83: 37 identity, 23 JSON file-effect, 21
-retained-only, 1 standard-output JSON export, and 1 parameter-scan exception.
+The counted groups above sum to 94: 37 identity, 24 JSON file-effect, 22
+retained-only, 1 standard-output JSON export, 9 invalid debug input
+diagnostics, and 1 parameter-scan exception.
 Every `diverge` probe is mapped in
 `test/differential_divergence_classification.json` and checked by
 `test/verify_documentation.py` against the explicit-exception markers in this
@@ -415,6 +428,11 @@ selections add no warnings.
   `export_later_exporter_failure` match; `life_failure_cleanup` and
   `life_failure_cleanup_export` match on exit status, file state, and ordering
   and diverge only on the retained `Outliers:` and `95% CI` stdout lines.
+  Setup, prepare, and conclude terminated by SIGTERM match the reference on
+  exit status, stdout, stderr, and effects (`life_failure_setup_signal`,
+  `life_failure_prepare_signal`, `life_failure_conclude_signal`); cleanup
+  terminated by SIGTERM prints the report before failing and diverges only on
+  the retained stdout lines (`life_failure_cleanup_signal`).
   Tests: `test_streams.py` and `test/cli_tests.sh` assert the report and file
   states.
 
@@ -449,12 +467,22 @@ time from `sleep`, zero CPU/user/system/memory, exit 0, and no counters);
 `test/cli_tests.sh` asserts them.
 
 For valid `sleep <seconds>` commands and valid `sleep <seconds>` custom
-`--shell` overhead strings, debug mode matches the reference mock executor.
-For a non-`sleep` command, malformed sleep time, or invalid custom `--shell`
-overhead, the reference panics with exit 101 (`MockExecutor::extract_time`
-assert/unwrap in `src/benchmark/executor.rs`); hyperfart exits 1 with an
-`Error: Invalid --debug-mode ...` diagnostic instead of panicking. No
-differential probe exercises invalid debug input.
+`--shell` overhead strings, debug mode matches the reference mock executor;
+valid debug lifecycle commands with `--export-json` are covered by
+`debug_valid_lifecycle_export`, where both tools exit 0 and the `out.json`
+effect differs only on JSON metadata identity. For a non-`sleep` command,
+malformed or empty sleep time, invalid custom `--shell` overhead, or invalid
+setup, prepare, conclude, or cleanup lifecycle command, the reference panics
+with exit 101 (`MockExecutor::extract_time` assert/unwrap in
+`src/benchmark/executor.rs`); hyperfart exits 1 with an
+`Error: Invalid --debug-mode ...` diagnostic instead of panicking. Nine
+differential probes cover these invalid inputs: `debug_invalid_command`,
+`debug_invalid_sleep_parse`, `debug_invalid_sleep_empty`,
+`debug_invalid_shell_overhead`, `debug_invalid_shell_overhead_parse`,
+`debug_invalid_setup_command`, `debug_invalid_prepare_command`,
+`debug_invalid_conclude_command`, and `debug_invalid_cleanup_command`. The
+harness normalizes only the variable Rust panic thread id; panic location and
+message remain visible.
 
 ## Metrics and units
 
@@ -545,12 +573,13 @@ true`), `metrics_counter_instructions`,
 
 - JSON metadata identity exception. Hyperfine writes `hyperfine_version`
   `2.0.0`; hyperfart writes `hyperfart_version` `0.1.0` as the explicit
-  compatibility exception below. The 23 diverging probes with an `out.json`
+  compatibility exception below. The 24 diverging probes with an `out.json`
   effect match on every other field after substituting only those two metadata
-  values: the seven debug probes `runs_auto_default_debug`,
+  values: the eight debug probes `runs_auto_default_debug`,
   `runs_auto_min_time_and_min_runs_debug`, `runs_auto_max_bound_debug`,
   `runs_debug_prepare_overhead`, `runs_debug_conclude_overhead`,
-  `runs_debug_shell_overhead`, `runs_debug_min_max_range`; the four metric
+  `runs_debug_shell_overhead`, `runs_debug_min_max_range`, and
+  `debug_valid_lifecycle_export`; the four metric
   probes `metrics_preset_default_json`, `metrics_preset_time_json`,
   `metrics_counter_json_shape`, `metrics_json_environment`; the ten export
   probes `export_json_basic`, `export_json_single_run`,
@@ -1154,13 +1183,36 @@ hyperfart-plot divergence review is in
   `param_scan_decimal_12_places` in `bench/differential-linux-x86_64.json`.
   Tests: `test_cli.f90` accepts 12 decimal places and the exact probe range;
   `test/cli_tests.sh` checks the two exported values.
+- **Invalid debug input diagnostic.** Scope: hidden `--debug-mode` input
+  validation for a non-`sleep` benchmark command, malformed or empty `sleep`
+  seconds, invalid custom `--shell` overhead, and invalid setup, prepare,
+  conclude, or cleanup commands. Hyperfart exits 1 with an
+  `Error: Invalid --debug-mode ...` diagnostic; the reference panics with exit
+  101 in `MockExecutor::extract_time` at `src/benchmark/executor.rs:341:9`
+  (assertion for a non-`sleep` command) or `:347:18` (unwrap for malformed or
+  empty sleep seconds). Rationale: hyperfart validates invalid debug input and
+  emits its existing option diagnostic instead of a Rust panic and exit 101.
+  Evidence: the nine diverging probes `debug_invalid_command`,
+  `debug_invalid_sleep_parse`, `debug_invalid_sleep_empty`,
+  `debug_invalid_shell_overhead`, `debug_invalid_shell_overhead_parse`,
+  `debug_invalid_setup_command`, `debug_invalid_prepare_command`,
+  `debug_invalid_conclude_command`, and `debug_invalid_cleanup_command` in
+  `bench/differential-linux-x86_64.json`. The differential harness normalizes
+  only the variable Rust panic thread id (`thread 'main' (<n>) panicked` to
+  `thread 'main' (<tid>) panicked`), preserving the panic location, assertion
+  or unwrap message, and backtrace note. Tests: `test/cli_tests.sh` and
+  `test/test_iteration.py` assert the invalid debug input diagnostics, exit
+  status, and valid debug lifecycle behavior. Falsifier: any invalid debug
+  input where hyperfart changes exit status or diagnostic wording beyond this
+  scope, or any non-panic diagnostic difference where the reference does not
+  panic, would refute it.
 - **JSON metadata identity.** Scope: JSON exports and whole-file JSON probe
   comparisons. Hyperfine writes `"hyperfine_version": "2.0.0"`; hyperfart
   writes `"hyperfart_version": "0.1.0"`. All other JSON metadata, schema,
   field order, summary ordering, counter shapes, and numeric values match the
   reference after substituting those two metadata values. Rationale: the
   decision fixes `hyperfart` as the program identity and its version string;
-  the field name follows the project name. Evidence: the 23 diverging probes
+  the field name follows the project name. Evidence: the 24 diverging probes
   with an `out.json` effect listed under [Exports](#exports) match after
   substituting only the metadata key and value, and `export_stdout_json`
   matches in its export suffix after the same substitution. Tests:

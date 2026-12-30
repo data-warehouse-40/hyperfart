@@ -642,10 +642,18 @@ matches after the low-run warning was removed. Measured `--min-benchmarking-time
 edge behavior (negative via equals, zero, NaN, infinity, empty and malformed
 input) matches the reference: negative and NaN produce a zero ratio, infinity
 saturates before bounds clamping, and empty/malformed input use the reference
-float diagnostics. Invalid debug non-`sleep` commands or invalid debug custom
-`--shell` overhead strings panic with exit 101 in the reference; hyperfart
-exits 1 with an `Error: Invalid --debug-mode ...` diagnostic instead of
-panicking. No differential probe covers invalid debug input.
+float diagnostics. Invalid debug non-`sleep` commands, malformed or empty
+`sleep` seconds, invalid debug custom `--shell` overhead strings, and invalid
+debug lifecycle commands panic with exit 101 in the reference; hyperfart exits
+1 with an `Error: Invalid --debug-mode ...` diagnostic instead of panicking.
+Nine differential probes cover these invalid inputs (`debug_invalid_command`,
+`debug_invalid_sleep_parse`, `debug_invalid_sleep_empty`,
+`debug_invalid_shell_overhead`, `debug_invalid_shell_overhead_parse`,
+`debug_invalid_setup_command`, `debug_invalid_prepare_command`,
+`debug_invalid_conclude_command`, `debug_invalid_cleanup_command`) and
+normalize only the variable Rust panic thread id; `debug_valid_lifecycle_export`
+covers valid debug lifecycle commands with `--export-json` and diverges only on
+JSON metadata identity.
 
 ### Metrics and units
 
@@ -1126,11 +1134,17 @@ Decisions settled in increment 2:
    still fail post-collection. Export file creation, parameter expansion,
    environment display, reports, and exports still run.
 4. **Invalid debug input handling.** The reference panics with exit 101 in
-   `MockExecutor::extract_time` for a non-`sleep` command, malformed sleep
-   time, or invalid custom `--shell` overhead. Hyperfart exits 1 with an
-   `Error: Invalid --debug-mode ...` diagnostic instead of crashing. No
-   differential probe covers invalid debug input; valid debug input matches the
-   measured reference behavior.
+   `MockExecutor::extract_time` for a non-`sleep` command, malformed or empty
+   sleep time, or invalid custom `--shell` overhead. Hyperfart exits 1 with an
+   `Error: Invalid --debug-mode ...` diagnostic instead of crashing. Nine
+   differential probes cover invalid debug benchmark, shell-overhead, and
+   lifecycle input (`debug_invalid_command`, `debug_invalid_sleep_parse`,
+   `debug_invalid_sleep_empty`, `debug_invalid_shell_overhead`,
+   `debug_invalid_shell_overhead_parse`, `debug_invalid_setup_command`,
+   `debug_invalid_prepare_command`, `debug_invalid_conclude_command`,
+   `debug_invalid_cleanup_command`) and normalize only the variable Rust panic
+   thread id; `debug_valid_lifecycle_export` covers valid debug lifecycle input
+   and matches except for JSON metadata identity.
 5. **Bounded tests, counters, and warnings.** Tests use explicit `-r` bounds,
    `--min-benchmarking-time 0`/bounded values, or `-m`/`-M`; no test runs an
    unbounded default automatic selection. Direct recorded runs, including the
@@ -1449,8 +1463,8 @@ runs pass. Each green run must log:
 - `passed: leak audit (11 hyperfart cases, 16 hyperfart-plot cases)` with no
   `skip: leak audit` line.
 - `ok: pty progress rendering, phases, widths, and visibility`.
-- `ok: differential report consistency` for the active report (318 probes, 231
-  match, 83 diverge, 4 unavailable, 0 nondeterministic at this writing; PR #37
+- `ok: differential report consistency` for the active report (333 probes, 236
+  match, 94 diverge, 3 unavailable, 0 nondeterministic at this writing; PR #37
   runs before the PR #38 report refresh logged 316 probes).
 
 Limits: workflow code cannot enforce this process rule. Repository code cannot
@@ -1602,7 +1616,7 @@ Reasons:
   `c5161524980522320c7d3425e714cc0965a869a5` and Rust toolchain `1.99.1`
   (`cargo +1.99.1 build --release --locked`; hyperfine 2.0 requires Rust >=
   1.97).
-- The full 318-probe run has shared-host timing and nondeterminism and
+- The full 333-probe run has shared-host timing and nondeterminism and
   multi-minute cost; each probe runs twice, and two full runs are required
   before replacing the committed report.
 - A new workflow cannot be exercised before merge here, and the refresh path
@@ -6151,12 +6165,12 @@ and three rows, and the refreshed scoreboard (sha256
 `6a411878f3ef0d88b518c683cfec014a1c01d67e1fe127aee034fa075a541b24`), accuracy
 (sha256 `9aaf1c7e04b4f9779df91e3c30da4c3a5c88f4e0aa9990dc5ee86bb45acf3546`), and
 differential report (sha256
-`0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`, 319 probes:
-233 match, 83 diverge, 3 unavailable, 0 nondeterministic) carried the
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`, 333 probes:
+236 match, 94 diverge, 3 unavailable, 0 nondeterministic) carried the
 `bin/hyperfart` identity (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`); the
 current canonical scoreboard (`bfb0e620...`, 2,962,565 bytes) and accuracy
-(`d49858f8...`, 856,927 bytes) artifacts and the unchanged differential report
+(`d49858f8...`, 856,927 bytes) artifacts and the current differential report
 carry the same candidate identity. F20 is
 closed by the architect decision recorded 2026-12-29 accepting the documented
 residual `unicode-width 0.2.2` sequence limit; the F20 row in
@@ -6167,8 +6181,8 @@ F4 is closed with the seccomp-filter probes `metrics_permission_denied` and
 `metrics_permission_denied_all_csv`: both recorded `match` in two full runs with
 identical per-probe statuses, `repeat_consistent`, and focused fields; the
 refreshed differential report (sha256
-`0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`, 319 probes:
-233 match, 83 diverge, 3 unavailable, 0 nondeterministic) records the
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`, 333 probes:
+236 match, 94 diverge, 3 unavailable, 0 nondeterministic) records the
 explicit-counter diagnostic and the all-preset CSV omission of denied counters;
 the filter denies `perf_event_open` with EACCES at the syscall boundary,
 `perf_event_paranoid` remained 2, no restricted account was used, and
@@ -6339,8 +6353,8 @@ signed error bounded comparably to the reference or an architect-accepted
 bound, or a recorded architect decision closes, bounds, or defers the residual
 with evidence.
 
-`STATE.md` (817 bytes, sha256
-`151b35c850e98be2cc3ff536bf97a491574b96a44d4a8855a5217b7c0eb1170c`) records
+`STATE.md` (919 bytes, sha256
+`d29e2458673ca94264b8c0d5d407babea4c6035f5e2ef4ed5d90bb4fee73948e`) records
 merged PR #107 at merge commit `aacc54f7b1a2e639e2d8d2ebe46fb6740a9318c6`,
 reviewed commit `a42e74a0d8cc4f741baef6e55bbe794ccad128b8`, review message 1559,
 merged PR #108 at merge commit `7f3ef431a1767ddb8f1f3b01fc0c1485497313cb`,
@@ -6351,8 +6365,10 @@ merged PR #110 at merge commit `49828a8371116a3790c4ee6ddbcd69018894f24e`,
 reviewed commit `3d6191ea287df7fb4415a5208575e41b1b92d3b1`, review message 1633,
 merged PR #111 at merge commit `0b037971e253a31647b2863a7a524aaab0669e45`,
 reviewed commit `0fa1af3ca393f7c8727155c8ff9dc9d4fd403936`, review message 1653,
-and merged PR #112 at merge commit `e4e44d8bbe294ab5ac8297d5cd6ae5a754560ad4`,
+merged PR #112 at merge commit `e4e44d8bbe294ab5ac8297d5cd6ae5a754560ad4`,
 reviewed commit `4e7edc68befdefd543eaea9bbd0ef6fc85824cf8`, review message 1665,
+and merged PR #113 at merge commit `37927c6c9abb8a67518a64a74f15b61739cfe651`,
+reviewed commit `37d4e345fab4f49b81cf1f6f3ee3ac2b5ae178e9`, review message 1677,
 `Decisions: None`, and `Open findings: None`. The pending ledger entries are the
 settled decisions and
 explicit compatibility exceptions recorded in this plan, the deferred finding
@@ -6377,11 +6393,11 @@ current-tree baseline is `bench/baseline-phase-2-current-tree-linux-x86_64.json`
 `80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`), whose
 conditions and limits are in [Current-tree measurement
 record](measurement.md#current-tree-measurement-record). The current
-differential report is `bench/differential-linux-x86_64.json` (319 probes: 233
-match, 83 diverge, 3 unavailable, 0 nondeterministic; sha256
-`0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`), and probe
+differential report is `bench/differential-linux-x86_64.json` (333 probes: 236
+match, 94 diverge, 3 unavailable, 0 nondeterministic; sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`), and probe
 definitions are sha256
-`2ac6e57fc8f3e9e73a05968d7334dfd337bac2b829fd33dcbc86bbb9474c6ba5`.
+`6c16d6f357481b408570f67b7a2c0038757938e3360d0b4fa6ef248a6e2d9c33`.
 
 ## Increment record: increment 1 phase 1 Linux-first scope and CI policy
 
@@ -13899,3 +13915,105 @@ checks`, the runtime dependency marker, the Python import marker, and the plot
 documentation summaries. Expected CI time change is about 0 s to slightly faster
 because the plot binary is 12,288 bytes smaller; current CI is about 2m26s to
 2m27s, far below the 1,800 s timeout and 1,440 s (80%) threshold.
+
+## Phase 1 increment 8 record: debug invalid-input and lifecycle differential probes
+
+This increment ran on branch `phase-1-increment-8-debug-lifecycle-probes` from
+`main` at `218fe9e6865fe5ddb943b5047d6dd9a776b94643` (parent
+`37927c6c9abb8a67518a64a74f15b61739cfe651`, merged PR #113). Changed files:
+`test/differential_hyperfine.py`, `test/test_probe_definitions.py`,
+`test/differential_divergence_classification.json`,
+`bench/differential-linux-x86_64.json`, `docs/compatibility.md`,
+`docs/measurement.md`, `docs/hyperfine-parity-plan.md`, `docs/FINDINGS.md`,
+and `README.md`. `STATE.md`, all `src/**`, `bin/**`, `Makefile`, `.github/**`,
+`doc/**`, `docs/usage.md`, `test/verify_documentation.py`, all other 28
+`bench/*.json` files, and `bench/bench_common.py` are unchanged. No
+`bin/hyperfart` behavior changed. Backlog item 15 remains deferred, and no
+local branch was deleted.
+
+Probe audit and additions: existing probes covered valid debug benchmark
+commands and auto run-count behavior, normal lifecycle order, lifecycle
+failures, ignore-failure, and prepare/conclude warmup counting, but not invalid
+debug input, valid debug lifecycle commands, or lifecycle signal failures.
+Fourteen probes were added. Nine invalid debug probes (`debug_invalid_command`,
+`debug_invalid_sleep_parse`, `debug_invalid_sleep_empty`,
+`debug_invalid_shell_overhead`, `debug_invalid_shell_overhead_parse`,
+`debug_invalid_setup_command`, `debug_invalid_prepare_command`,
+`debug_invalid_conclude_command`, `debug_invalid_cleanup_command`) diverge on
+exit status and stderr: the reference exits 101 with a Rust panic in
+`MockExecutor::extract_time` at `src/benchmark/executor.rs:341:9` or `:347:18`,
+and hyperfart exits 1 with `Error: Invalid --debug-mode ...`; all nine use
+`normalize_numbers=False`. `debug_valid_lifecycle_export` exits 0 in both tools
+and diverges only on JSON metadata identity in `out.json`.
+`life_failure_setup_signal`, `life_failure_prepare_signal`, and
+`life_failure_conclude_signal` match on exit status, stdout, stderr, and
+effects; `life_failure_cleanup_signal` prints the report before failing and
+diverges only on the retained `Outliers:` and `95% CI` stdout lines. Both full
+runs recorded 333 probes (236 match, 94 diverge, 3 unavailable, 0
+nondeterministic), with the new `debug` area at 10 diverge and `lifecycle` at
+16 match and 3 diverge.
+
+Normalization and classification: `test/differential_hyperfine.py` adds a
+targeted panic thread-id normalization
+`r"(thread '[^'\n]+') \(\d+\)( panicked)"` to `r"\1 (<tid>)\2"` in
+`normalize_text` before the `normalize_numbers` early return, preserving
+`thread 'main'`, `panicked at`, the source location, assertion or unwrap
+message, and the backtrace note. Its self-check proves two numeric thread ids
+normalize to the same text, the location and message remain intact, and text
+without a numeric thread id is unchanged; `main` calls it and
+`test/test_probe_definitions.py` calls it and checks the new probe definitions.
+`test/differential_divergence_classification.json` adds class
+`invalid_debug_input` with marker `**Invalid debug input diagnostic.**` and has
+five classes with 111 assignments over 94 unique diverging probes:
+`program_identity` 37, `json_metadata_identity` 25, `retained_console_lines`
+39, `decimal_parameter_scan` 1, and `invalid_debug_input` 9.
+`debug_valid_lifecycle_export` maps to `json_metadata_identity` and
+`life_failure_cleanup_signal` maps to `retained_console_lines`.
+
+Refresh and fail-on-old-state: the two manual full runs exited 0 in 66.84 s and
+66.72 s to 964,457 bytes sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8` and 966,266
+bytes sha256 `862928f5fc0f585abf3ee997120166807973ac7a8aba474f30bbf4ef87c10f14`;
+both recorded identical per-probe statuses, `repeat_consistent`, and focused
+fields, and run 1 was copied to `bench/differential-linux-x86_64.json`. With
+the pre-increment 319-probe report restored temporarily from `HEAD`,
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 1 in 0.070 s with
+11 `FAIL:` lines naming each new classified probe absent from the report; the
+new report was restored. The classification file is 12,067 bytes sha256
+`3f38d523d6a041f83b0aaba6993c42592798a46c5705a288b4cf520c3f6e8d84`,
+`test/differential_hyperfine.py` is 141,786 bytes sha256
+`6c16d6f357481b408570f67b7a2c0038757938e3360d0b4fa6ef248a6e2d9c33`, and
+`test/test_probe_definitions.py` is 7,641 bytes sha256
+`4cba1700f40e30a7ee4c4b8ae783fb13d8dfff5f7daecfa9de43494343ea1452`.
+
+Gates and artifacts: `make clean && make build` exited 0 in 6.052 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and unchanged `bin/hyperfart`
+398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` 307,032 bytes sha256
+`61329ffc82219d14b74a40f0463a10dbe7f8c9dc553dd5145a603f4e2d599562`;
+`python3 test/test_probe_definitions.py` exited 0 in 0.049 s;
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.066 s with
+`7 files, 200 links, 176 anchors`, 27 help options/30 documented/3 exceptions,
+27 long options/17 short options/8 man sections/3 completions, plot 30 long
+options/1 short option/8 man sections/3 completions, `333 probes (236 match, 94
+diverge, 3 unavailable, 0 nondeterministic)`, and `94 diverging probes, 5
+exception classes`; `sh test/leak_audit.sh ./bin/hyperfart ./bin/hyperfart-plot`
+exited 0 in 9.590 s with `passed: leak audit (11 hyperfart cases, 18
+hyperfart-plot cases)`; `git diff --check` exited 0. Canonical scoreboard
+remains sha256 `bfb0e620...`, accuracy `d49858f8...`, baseline `80be6206...`,
+leak-audit `3d247a7b...`, and `bench/bench_common.py` sha256 `f6a9dd39...`; all
+other 28 `bench/*.json` files are unchanged.
+
+`STATE.md` observation: re-measured read-only at 919 bytes, sha256
+`d29e2458673ca94264b8c0d5d407babea4c6035f5e2ef4ed5d90bb4fee73948e`. It records
+merged PR #113 at merge commit `37927c6c9abb8a67518a64a74f15b61739cfe651`,
+reviewed commit `37d4e345fab4f49b81cf1f6f3ee3ac2b5ae178e9`, review message 1677,
+`Decisions: None`, and `Open findings: None`; it was not edited. F10, F24, F25,
+and F26 remain Open, F23 remains Closed, and F3 remains deferred.
+
+Final acceptance on the final tree: `make clean && make build && make test`
+exited 0 in 82.99 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact. Expected CI time
+change is about 0–1 s; current CI is about 2m08s–2m27s, below the 1,800 s
+timeout and 1,440 s (80%) threshold.

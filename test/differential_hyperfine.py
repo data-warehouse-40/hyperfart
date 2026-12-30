@@ -784,6 +784,61 @@ def define_probes():
                "--conclude", child_cmd("events.jsonl", "conclude"),
                child_cmd("events.jsonl", "benchmark")],
               focus=("exit", "effects")))
+    add(Probe("life_failure_setup_signal", a, "setup terminated by SIGTERM",
+              ["-r", "1", "--setup", "sh -c 'kill -TERM $$'", "true"],
+              focus=("exit", "stdout", "stderr", "effects")))
+    add(Probe("life_failure_prepare_signal", a, "prepare terminated by SIGTERM",
+              ["-r", "1", "--prepare", "sh -c 'kill -TERM $$'", "true"],
+              focus=("exit", "stdout", "stderr", "effects")))
+    add(Probe("life_failure_conclude_signal", a, "conclude terminated by SIGTERM",
+              ["-r", "1", "--conclude", "sh -c 'kill -TERM $$'", "true"],
+              focus=("exit", "stdout", "stderr", "effects")))
+    add(Probe("life_failure_cleanup_signal", a, "cleanup terminated by SIGTERM",
+              ["-r", "1", "--cleanup", "sh -c 'kill -TERM $$'", "true"],
+              focus=("exit", "stdout", "stderr", "effects")))
+
+    # ---------------- Debug inputs ----------------
+    a = "debug"
+    add(Probe("debug_invalid_command", a, "invalid debug benchmark command",
+              ["--debug-mode", "--style", "none", "-r", "1", "badcmd"],
+              focus=("exit", "stderr"), normalize_numbers=False))
+    add(Probe("debug_invalid_sleep_parse", a, "malformed debug sleep seconds",
+              ["--debug-mode", "--style", "none", "-r", "1", "sleep abc"],
+              focus=("exit", "stderr"), normalize_numbers=False))
+    add(Probe("debug_invalid_sleep_empty", a, "empty debug sleep seconds",
+              ["--debug-mode", "--style", "none", "-r", "1", "sleep "],
+              focus=("exit", "stderr"), normalize_numbers=False))
+    add(Probe("debug_invalid_shell_overhead", a, "invalid debug custom shell overhead",
+              ["--debug-mode", "--style", "none", "-r", "1",
+               "--shell", "badcmd", "sleep 0.1"],
+              focus=("exit", "stderr"), normalize_numbers=False))
+    add(Probe("debug_invalid_shell_overhead_parse", a, "malformed debug shell overhead sleep",
+              ["--debug-mode", "--style", "none", "-r", "1",
+               "--shell", "sleep abc", "sleep 0.1"],
+              focus=("exit", "stderr"), normalize_numbers=False))
+    add(Probe("debug_invalid_setup_command", a, "invalid debug setup command",
+              ["--debug-mode", "--style", "none", "-r", "1",
+               "--setup", "badcmd", "sleep 0.1"],
+              focus=("exit", "stderr"), normalize_numbers=False))
+    add(Probe("debug_invalid_prepare_command", a, "invalid debug prepare command",
+              ["--debug-mode", "--style", "none", "-r", "1",
+               "--prepare", "badcmd", "sleep 0.1"],
+              focus=("exit", "stderr"), normalize_numbers=False))
+    add(Probe("debug_invalid_conclude_command", a, "invalid debug conclude command",
+              ["--debug-mode", "--style", "none", "-r", "1",
+               "--conclude", "badcmd", "sleep 0.1"],
+              focus=("exit", "stderr"), normalize_numbers=False))
+    add(Probe("debug_invalid_cleanup_command", a, "invalid debug cleanup command",
+              ["--debug-mode", "--style", "none", "-r", "1",
+               "--cleanup", "badcmd", "sleep 0.1"],
+              focus=("exit", "stderr"), normalize_numbers=False))
+    add(Probe("debug_valid_lifecycle_export", a, "valid debug lifecycle commands with JSON export",
+              ["--debug-mode", "--style", "none", "-r", "1",
+               "--export-json", "out.json",
+               "--setup", "sleep 0.1", "--prepare", "sleep 0.2",
+               "--conclude", "sleep 0.3", "--cleanup", "sleep 0.4",
+               "sleep 0.5"],
+              focus=("exit", "effects")))
 
     # ---------------- Run-count selection and bounds ----------------
     a = "runs"
@@ -1333,6 +1388,7 @@ MEMORY_REPORT_RE = re.compile(
 OUTLIERS_RE = re.compile(r"(?m)^(Outliers: )(.+)$")
 OUTLIERS_PAIR_RE = re.compile(r"^(.*) (\d+)$")
 MARKER_RE = re.compile(r"^(?:OUT|ERR|CHILD_[A-Z]+|CALIB_[A-Z]+):")
+PANIC_THREAD_ID_RE = re.compile(r"(thread '[^'\n]+') \(\d+\)( panicked)")
 
 
 def normalize_outliers_line(match):
@@ -1359,6 +1415,49 @@ def self_check_outliers_normalization():
             raise SystemExit(
                 "differential_hyperfine: outlier normalization self-check failed: "
                 + repr(raw) + " -> " + repr(actual))
+
+
+def normalize_panic_thread_id(text):
+    return PANIC_THREAD_ID_RE.sub(r"\1 (<tid>)\2", text)
+
+
+def self_check_panic_thread_id_normalization():
+    location = (
+        "thread 'main' (85) panicked at "
+        "src/benchmark/executor.rs:341:9:\n"
+        "called `Result::unwrap()` on an `Err` value: ParseFloatError")
+    expected = (
+        "thread 'main' (<tid>) panicked at "
+        "src/benchmark/executor.rs:341:9:\n"
+        "called `Result::unwrap()` on an `Err` value: ParseFloatError")
+    first = "thread 'main' (85) panicked at src/benchmark/executor.rs:341:9:"
+    second = "thread 'main' (12345) panicked at src/benchmark/executor.rs:341:9:"
+    normalized_first = normalize_panic_thread_id(first)
+    normalized_second = normalize_panic_thread_id(second)
+    if normalized_first != normalized_second:
+        raise SystemExit(
+            "differential_hyperfine: panic thread-id normalization self-check "
+            "failed to map distinct thread ids to the same text: "
+            + repr((normalized_first, normalized_second)))
+    if normalized_first != (
+            "thread 'main' (<tid>) panicked at "
+            "src/benchmark/executor.rs:341:9:"):
+        raise SystemExit(
+            "differential_hyperfine: panic thread-id normalization "
+            "self-check preserved text failed: " + repr(normalized_first))
+    if normalize_panic_thread_id(location) != expected:
+        raise SystemExit(
+            "differential_hyperfine: panic thread-id normalization self-check "
+            "changed location or message: "
+            + repr(normalize_panic_thread_id(location)))
+    for text in ("thread 'main' panicked at src/benchmark/executor.rs:341:9:",
+                 "called `Result::unwrap()` on an `Err` value",
+                 "thread 'main' (abc) panicked at src/main.rs:1:1:"):
+        if normalize_panic_thread_id(text) != text:
+            raise SystemExit(
+                "differential_hyperfine: panic thread-id normalization "
+                "self-check changed text without a numeric thread id: "
+                + repr(text))
 
 
 def numeric_class(token):
@@ -2093,6 +2192,7 @@ def normalize_paths(text, ctx):
 def normalize_text(text, ctx, *, normalize_numbers=True, relpath=None):
     text = normalize_paths(text, ctx)
     text = TIMESTAMP_RE.sub("<TIMESTAMP>", text)
+    text = normalize_panic_thread_id(text)
     if relpath is not None and relpath.endswith(".offsetprev"):
         return "<OFFSET>"
     if not normalize_numbers:
@@ -2532,6 +2632,7 @@ def host_facts():
 def main():
     self_check_outliers_normalization()
     self_check_progress_normalization()
+    self_check_panic_thread_id_normalization()
     parser = argparse.ArgumentParser(
         description="Run differential hyperfine 2.0.X probes against a candidate binary.")
     parser.add_argument("--reference", required=True, help="built hyperfine reference binary")
@@ -2739,7 +2840,10 @@ def main():
                 "timing-dependent initial-outlier warnings are removed, and "
                 "CSV and JSON numeric notation classes are tracked separately in "
                 "effect_numeric_formats; scientific tokens below 1e-3 are ignored "
-                "because near-zero measurements switch representation. Progress "
+                "because near-zero measurements switch representation. Rust panic "
+                "thread ids of the form \"thread 'main' (<n>) panicked\" are "
+                "normalized to \"thread 'main' (<tid>) panicked\" while panic "
+                "location and message remain visible. Progress "
                 "probes use normalize_progress_stream, which validates raw clear "
                 "sequences against each previous frame's row count at its terminal "
                 "width (including per-frame width inference for a mid-run resize "

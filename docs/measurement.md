@@ -144,10 +144,10 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
   to scoreboard sha256
   `bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`; see the
   [Phase 1 increment 7 record](#phase-1-increment-7-record-clock-resolution-calibration-and-short-sleep-accuracy).
-- Differential report: `bench/differential-linux-x86_64.json`, 942,299 bytes,
+- Differential report: `bench/differential-linux-x86_64.json`, 964,457 bytes,
   sha256
-  `0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`,
-  319 probes (233 match, 83 diverge, 3 unavailable, 0 nondeterministic).
+  `6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`,
+  333 probes (236 match, 94 diverge, 3 unavailable, 0 nondeterministic).
 - Historical repeat measurement: the four 11-workload scoreboard runs
   `bench/scoreboard-repeat-4-linux-x86_64.json` (2,685,395 bytes, sha256
   `823ac135db71384b754af32d8f1991d86ad66f27485c534535460f96152f9771`),
@@ -412,9 +412,9 @@ accuracy run is a single run bound to the 12-workload scoreboard hash
 `bfb0e620...`; the three historical accuracy runs bound to scoreboard hash
 `6a41187...` remain scoped to the unchanged historical artifacts. The
 differential report `bench/differential-linux-x86_64.json`
-(942,299 bytes, sha256
-`0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`) records 319
-probes (233 match, 83 diverge, 3 unavailable, 0 nondeterministic).
+(964,457 bytes, sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`) records 333
+probes (236 match, 94 diverge, 3 unavailable, 0 nondeterministic).
 
 ### Current-tree baseline refresh
 
@@ -469,7 +469,7 @@ scoreboard and accuracy artifacts were refreshed in the [Phase 1 increment 2
 record: scoreboard workload and artifact refresh](#phase-1-increment-2-record-scoreboard-workload-and-artifact-refresh)
 and again in the [Phase 1 increment 6 record: 12-workload scoreboard and
 accuracy refresh](#phase-1-increment-6-record-12-workload-scoreboard-and-accuracy-refresh),
-and the differential artifact remains `0b7d0c12...` (942,299 bytes). The baseline
+and the differential artifact remains `6aa3c7e4...` (964,457 bytes). The baseline
 was originally refreshed because `bench/baseline-final-tree-linux-x86_64.json`
 records candidate 390,192 bytes sha256 `66b3a36a...` at commit `c4c9f03...`,
 not the current 398,416-byte `395e9f09...` binary. Historical artifacts remain
@@ -506,26 +506,28 @@ Commands (default `--repeats 2`, `--timeout 20`):
 PYTHONDONTWRITEBYTECODE=1 python3 test/differential_hyperfine.py \
   --reference /tmp/hf-ref-impl/target/release/hyperfine \
   --candidate ./bin/hyperfart \
-  --report /tmp/phase1-inc1-differential-run1.json \
+  --report /tmp/differential-run1.json \
   --reference-commit c5161524980522320c7d3425e714cc0965a869a5 \
   --reference-build-command "cargo +1.99.1 build --release --locked" \
   --reference-toolchain "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
 PYTHONDONTWRITEBYTECODE=1 python3 test/differential_hyperfine.py \
   --reference /tmp/hf-ref-impl/target/release/hyperfine \
   --candidate ./bin/hyperfart \
-  --report bench/differential-linux-x86_64.json \
+  --report /tmp/differential-run2.json \
   --reference-commit c5161524980522320c7d3425e714cc0965a869a5 \
   --reference-build-command "cargo +1.99.1 build --release --locked" \
   --reference-toolchain "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
 ```
 
-Both runs exited 0. Both recorded 319 probes (233 match, 83 diverge, 3
-unavailable, 0 nondeterministic), with 0 differences between runs in per-probe
-status, `repeat_consistent`, or focused fields. The committed report
-`bench/differential-linux-x86_64.json` is 942,299 bytes, sha256
-`0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`;
-`test/differential_hyperfine.py` is sha256
-`2ac6e57fc8f3e9e73a05968d7334dfd337bac2b829fd33dcbc86bbb9474c6ba5`.
+Both runs exited 0 in 66.84 s and 66.72 s. Both recorded 333 probes (236 match,
+94 diverge, 3 unavailable, 0 nondeterministic), with 0 differences between runs
+in per-probe status, `repeat_consistent`, or focused fields. The committed
+report `bench/differential-linux-x86_64.json` is 964,457 bytes, sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`;
+`test/differential_hyperfine.py` is 141,786 bytes, sha256
+`6c16d6f357481b408570f67b7a2c0038757938e3360d0b4fa6ef248a6e2d9c33`; and
+`test/differential_divergence_classification.json` is 12,067 bytes, sha256
+`3f38d523d6a041f83b0aaba6993c42592798a46c5705a288b4cf520c3f6e8d84`.
 
 - `metrics_permission_denied` (`--metrics cpu_cycles -r 1 true`, focus `exit`,
   `stdout`, `stderr`, `effects`) recorded `match`; both binaries exited 1 with
@@ -14740,3 +14742,159 @@ target checks`, the runtime dependency marker, the Python import marker, and
 the plot documentation summaries. Expected CI time change is about 0 s to
 slightly faster because the plot binary is 12,288 bytes smaller; current CI is
 about 2m26s to 2m27s, far below the 1,800 s timeout and 1,440 s (80%) threshold.
+
+## Phase 1 increment 8 record: debug invalid-input and lifecycle differential probes
+
+This increment ran on branch `phase-1-increment-8-debug-lifecycle-probes` from
+`main` at `218fe9e6865fe5ddb943b5047d6dd9a776b94643` (parent
+`37927c6c9abb8a67518a64a74f15b61739cfe651`, merged PR #113). Changed files:
+`test/differential_hyperfine.py`, `test/test_probe_definitions.py`,
+`test/differential_divergence_classification.json`,
+`bench/differential-linux-x86_64.json`, `docs/compatibility.md`,
+`docs/measurement.md`, `docs/hyperfine-parity-plan.md`, `docs/FINDINGS.md`,
+and `README.md`. `STATE.md`, all `src/**`, `bin/**`, `Makefile`, `.github/**`,
+`doc/**`, `docs/usage.md`, `test/verify_documentation.py`, all other 28
+`bench/*.json` files, and `bench/bench_common.py` are unchanged. No
+`bin/hyperfart` behavior changed. Backlog item 15 remains deferred, and no
+local branch was deleted.
+
+Probe audit: existing probes covered valid debug benchmark commands and auto
+run-count behavior, normal lifecycle order, failures, ignore-failure, and
+prepare/conclude warmup counting, but not invalid debug input, valid debug
+lifecycle commands, or lifecycle signal failures. Fourteen probes were added
+with the following measured statuses from both full runs:
+
+| Area | Probe | Focus | Status | Mapping |
+| --- | --- | --- | --- | --- |
+| `debug` | `debug_invalid_command` | `exit`, `stderr` | `diverge` | `invalid_debug_input` |
+| `debug` | `debug_invalid_sleep_parse` | `exit`, `stderr` | `diverge` | `invalid_debug_input` |
+| `debug` | `debug_invalid_sleep_empty` | `exit`, `stderr` | `diverge` | `invalid_debug_input` |
+| `debug` | `debug_invalid_shell_overhead` | `exit`, `stderr` | `diverge` | `invalid_debug_input` |
+| `debug` | `debug_invalid_shell_overhead_parse` | `exit`, `stderr` | `diverge` | `invalid_debug_input` |
+| `debug` | `debug_invalid_setup_command` | `exit`, `stderr` | `diverge` | `invalid_debug_input` |
+| `debug` | `debug_invalid_prepare_command` | `exit`, `stderr` | `diverge` | `invalid_debug_input` |
+| `debug` | `debug_invalid_conclude_command` | `exit`, `stderr` | `diverge` | `invalid_debug_input` |
+| `debug` | `debug_invalid_cleanup_command` | `exit`, `stderr` | `diverge` | `invalid_debug_input` |
+| `debug` | `debug_valid_lifecycle_export` | `exit`, `effects` | `diverge` | `json_metadata_identity` |
+| `lifecycle` | `life_failure_setup_signal` | `exit`, `stdout`, `stderr`, `effects` | `match` | none |
+| `lifecycle` | `life_failure_prepare_signal` | `exit`, `stdout`, `stderr`, `effects` | `match` | none |
+| `lifecycle` | `life_failure_conclude_signal` | `exit`, `stdout`, `stderr`, `effects` | `match` | none |
+| `lifecycle` | `life_failure_cleanup_signal` | `exit`, `stdout`, `stderr`, `effects` | `diverge` | `retained_console_lines` |
+
+The nine invalid debug probes exit 101 in the reference with a Rust panic in
+`MockExecutor::extract_time` at `src/benchmark/executor.rs:341:9` for non-`sleep`
+commands or `:347:18` for malformed or empty sleep seconds, and exit 1 in
+hyperfart with `Error: Invalid --debug-mode ...`. They use
+`normalize_numbers=False` so diagnostic text stays visible. The reference
+panic lines contain a variable Rust thread id; `debug_valid_lifecycle_export`
+exits 0 in both tools and its `out.json` effect differs only in
+`hyperfine_version` `2.0.0` versus `hyperfart_version` `0.1.0`. The three
+setup/prepare/conclude signal probes match on exit status, stdout, stderr, and
+effects; `life_failure_cleanup_signal` prints the report before failing and
+differs only on the retained `Outliers:` and `95% CI` stdout lines.
+
+Normalization and self-check: `test/differential_hyperfine.py` adds
+`PANIC_THREAD_ID_RE = re.compile(r"(thread '[^'\n]+') \(\d+\)( panicked)")`
+and replaces matches with `\1 (<tid>)\2` in `normalize_text` before the
+`normalize_numbers` early return, so it applies to the `normalize_numbers=False`
+invalid debug probes. `thread 'main'`, `panicked at`, the source location,
+assertion or unwrap message, and the backtrace note remain intact.
+`self_check_panic_thread_id_normalization` proves two different numeric thread
+ids normalize to the same text, the full panic location and message remain
+unchanged, and strings without a numeric panic thread id are unchanged; `main`
+calls it alongside the outlier and progress self-checks, and
+`test/test_probe_definitions.py` calls it and asserts the exact new probe
+arguments, areas, focus fields, and `normalize_numbers` values. The report
+`harness.normalization` text states that Rust panic thread ids of the form
+`thread 'main' (<n>) panicked` are normalized to `thread 'main' (<tid>)
+panicked` while panic location and message remain visible.
+
+Classification: `test/differential_divergence_classification.json` now has five
+classes and 111 assignments over 94 unique diverging probes:
+`program_identity` 37, `json_metadata_identity` 25 (24 `out.json` probe IDs plus
+`export_stdout_json`), `retained_console_lines` 39, `decimal_parameter_scan` 1,
+and `invalid_debug_input` 9. The new class marker is `**Invalid debug input
+diagnostic.**`; `debug_valid_lifecycle_export` maps to
+`json_metadata_identity`, and `life_failure_cleanup_signal` maps to
+`retained_console_lines`. The classification file is 12,067 bytes, sha256
+`3f38d523d6a041f83b0aaba6993c42592798a46c5705a288b4cf520c3f6e8d84`;
+`test/differential_hyperfine.py` is 141,786 bytes, sha256
+`6c16d6f357481b408570f67b7a2c0038757938e3360d0b4fa6ef248a6e2d9c33`;
+`test/test_probe_definitions.py` is 7,641 bytes, sha256
+`4cba1700f40e30a7ee4c4b8ae783fb13d8dfff5f7daecfa9de43494343ea1452`.
+
+Fail-on-old-state evidence: with the new classification and documentation in
+place and the pre-increment 319-probe report restored temporarily from `HEAD`,
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 1 in 0.070 s with
+11 `FAIL:` lines naming each new classified probe absent from the report
+(`debug_invalid_command`, `debug_invalid_sleep_parse`,
+`debug_invalid_sleep_empty`, `debug_invalid_shell_overhead`,
+`debug_invalid_shell_overhead_parse`, `debug_invalid_setup_command`,
+`debug_invalid_prepare_command`, `debug_invalid_conclude_command`,
+`debug_invalid_cleanup_command`, `debug_valid_lifecycle_export`, and
+`life_failure_cleanup_signal`), followed by `failed: 11 check(s) failed`. The
+new report was restored and its sha256 verified as
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`.
+
+Refresh: the two manual full runs used the documented commands with
+`--reference /tmp/hf-ref-impl/target/release/hyperfine`,
+`--candidate ./bin/hyperfart`, `--report /tmp/differential-run1.json` and
+`/tmp/differential-run2.json`, reference commit
+`c5161524980522320c7d3425e714cc0965a869a5`, build
+`cargo +1.99.1 build --release --locked`, and toolchain
+`rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)`.
+Run 1 exited 0 in 66.84 s and was 964,457 bytes, sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`; run 2
+exited 0 in 66.72 s and was 966,266 bytes, sha256
+`862928f5fc0f585abf3ee997120166807973ac7a8aba474f30bbf4ef87c10f14`. Both
+recorded 333 probes (236 match, 94 diverge, 3 unavailable, 0 nondeterministic)
+with identical per-probe statuses, `repeat_consistent`, and focused fields;
+run 1 was copied to `bench/differential-linux-x86_64.json`. By area the new
+`debug` area is 10 diverge; `lifecycle` is 16 match and 3 diverge; all other
+areas are unchanged from the prior report. Reference provenance records
+`hyperfine 2.0.0`, 1,390,536 bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`;
+candidate provenance records `bin/hyperfart` 398,416 bytes, sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`. Canonical
+scoreboard remains 2,962,565 bytes sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`; accuracy
+856,927 bytes sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`; baseline
+173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`; leak-audit
+sha256 `3d247a7be3ddd87a5e5aced2e7594960c671a3b2aea4fdd0975a15a75bd41ce9`;
+and `bench/bench_common.py` sha256
+`f6a9dd39dfacb2ea1123668992ce7c239a6b7d4dae9bfb92061cd74f805a92bb`.
+
+Gates: `make clean && make build` exited 0 in 6.052 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and produced `bin/hyperfart` 398,416 bytes
+sha256 `395e9f09...` and `bin/hyperfart-plot` 307,032 bytes sha256
+`61329ffc...`; `python3 test/test_probe_definitions.py` exited 0 in 0.049 s
+with `ok: automatic-unit report probes use stable sleep workloads`;
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.066 s with
+`7 files, 200 links, 176 anchors`, 27 help options/30 documented/3 exceptions,
+27 long options/17 short options/8 man sections/3 completions, plot 30 long
+options/1 short option/8 man sections/3 completions, `333 probes (236 match, 94
+diverge, 3 unavailable, 0 nondeterministic)`, and `94 diverging probes, 5
+exception classes`; `sh test/leak_audit.sh ./bin/hyperfart ./bin/hyperfart-plot`
+exited 0 in 9.590 s with `passed: leak audit (11 hyperfart cases, 18
+hyperfart-plot cases)`; `git diff --check` exited 0.
+
+`STATE.md` observation: re-measured read-only at 919 bytes, sha256
+`d29e2458673ca94264b8c0d5d407babea4c6035f5e2ef4ed5d90bb4fee73948e`. It records
+merged PR #107 through PR #112 and merged PR #113 at merge commit
+`37927c6c9abb8a67518a64a74f15b61739cfe651`, reviewed commit
+`37d4e345fab4f49b81cf1f6f3ee3ac2b5ae178e9`, review message 1677,
+`Decisions: None`, and `Open findings: None`. `STATE.md` was not edited. F10,
+F24, F25, and F26 remain Open, F23 remains Closed, and F3 remains deferred.
+
+Final acceptance on the final tree: `make clean && make build && make test`
+exited 0 in 82.99 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:` and all markers intact, including `passed:
+leak audit (11 hyperfart cases, 18 hyperfart-plot cases)`, `ok: pty progress
+rendering, phases, widths, and visibility`, `passed: install target checks`,
+the runtime dependency and Python import markers, and the updated documentation
+summaries. Expected CI time change is about 0–1 s from the added
+`test_probe_definitions.py` checks and the larger report JSON parsed by
+`verify_documentation.py`; current CI is about 2m08s–2m27s, far below the
+1,800 s timeout and 1,440 s (80%) threshold.
