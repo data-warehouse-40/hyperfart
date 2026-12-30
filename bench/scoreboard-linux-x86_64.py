@@ -239,6 +239,11 @@ WORKLOADS = [
             "'sleep 0.001' and 'sleep 0.002', 1 internal warmup."
         ),
     },
+    {
+        "id": "direct_sleep010_r20",
+        "args": ["--warmup", "1", "--runs", "20", "sleep 0.01"],
+        "description": "Direct mode, 20 runs of 'sleep 0.01', 1 warmup.",
+    },
 ]
 
 REQUIRED_DIMENSIONS = (
