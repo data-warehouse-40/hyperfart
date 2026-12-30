@@ -367,7 +367,7 @@ difference -5.85%). The historical `6a41187...` rows recorded
 instruction reductions from -11.64% to -28.49% and wall reductions from -3.28%
 to -8.62% on four of five, with `export_csv` above at +10.76%, closed as F23 by
 the 2026-12-30 architect decision after repeat 4 recorded candidate `export_csv`
-wall at or below reference without a single-sample outlier. `debug_report` in
+wall at or below reference without a single-sample outlier. F24 (`export_orgmode` wall sign instability) is closed by the recorded architect decision on the Phase 1 increment 22 paired experiment artifact `bench/orgmode-wall-f24-linux-x86_64.json` (283,829 bytes, sha256 `af9c396796b7e4eb1f9bec7f7e4facc5afc0f7f5897b64356b13a7d7cb37171b`): 3 blocks x 30 pairs, pooled candidate wall 0.000624848 ± 0.000070506 s versus reference 0.000650367 ± 0.000049744 s, -3.92%, block signs `-`, `-`, `-`, and 65 negative, 25 positive, and 0 zero paired differences; see the [Phase 1 increment 22 record: export_orgmode wall experiment and F24 closure](#phase-1-increment-22-record-export_orgmode-wall-experiment-and-f24-closure). `debug_report` in
 current canonical artifact `bfb0e620...` records -2.92% parent instructions and
 -18.62% wall. The F12 and F13 closure evidence is in
 [the findings register](FINDINGS.md), the [F12 closure
@@ -1639,6 +1639,7 @@ counts are `wc -l` over tracked files.
 | `bench/adopted-build-linux-x86_64.py` | 610 | bench one-shot provenance script |
 | `bench/shell-cpu-separation-linux-x86_64.py` | 1,572 | bench one-shot provenance script |
 | `bench/tool-overhead-linux-x86_64.py` | 672 | bench one-shot provenance script |
+| `bench/orgmode-wall-linux-x86_64.py` | 1,098 | bench one-shot provenance script |
 | `test/test_hyperfart_plot.py` | 11,968 | test suite (plot CLI) |
 | `test/differential_hyperfine.py` | 2,888 | differential harness / gate |
 | `test/verify_documentation.py` | 1,219 | documentation verifier / gate |
@@ -1655,25 +1656,25 @@ counts are `wc -l` over tracked files.
 
 Footprint totals (measured with the commands above):
 
-- Bench Python: 8 files, 16,056 lines; harness and common 3 files 10,981 lines, and
-  one-shot provenance scripts 5 files 5,075 lines.
+- Bench Python: 9 files, 17,154 lines; harness and common 3 files 10,981 lines, and
+  one-shot provenance scripts 6 files 6,173 lines.
 - Test Python: 13 files, 18,859 lines; gates, harness, and helper 6 files 4,725
   lines, and test suites 7 files 14,134 lines.
-- Total dev-side Python: 21 files, 34,915 lines.
+- Total dev-side Python: 22 files, 36,013 lines.
 - Fortran: 21 `src/*.f90` files, 16,723 lines; dev-side Python to Fortran line
-  ratio 34,915 / 16,723 = 2.09x.
+  ratio 36,013 / 16,723 = 2.15x.
 - C, header, and include product sources: 4 files (`src/spawn_actions.c` 502
   lines and 3 `.inc` files), 672 lines total; 25 product source files across
   Fortran, C, and includes.
-- Goal snapshot difference: dev-side Python 36,374 to 34,915 lines (-1,459), of
+- Goal snapshot difference: dev-side Python 36,374 to 36,013 lines (-361), of
   which `test/test_hyperfart_plot.py` 14,723 to 11,968 (-2,755) and bench
-  15,802 to 16,056 (+254); Fortran 16,191 to 16,723 (+532).
+  15,802 to 17,154 (+1,352); Fortran 16,191 to 16,723 (+532).
 - Runtime dependency gate: `passed: runtime dependency gate (2 binaries, 25
   product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
   libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`; product source
   extensions are `.f90` (21), `.c` (1), and `.inc` (3).
-- Import gate: `passed: python standard-library import gate (21 files, 225
-  imports: 218 stdlib, 7 local)`, with `bench_common` as the only allowlisted
+- Import gate: `passed: python standard-library import gate (22 files, 240
+  imports: 232 stdlib, 8 local)`, with `bench_common` as the only allowlisted
   local module in `test/test_python_imports.py`.
 
 ### Boundary
@@ -16977,3 +16978,185 @@ The local full gate `make clean && make build && make test` took 82.12 s combine
 (6.06 s build plus 76.06 s test), compared with the 83.66 s recorded in the
 Phase 1 increment 20 record, and remains far below the 1,800 s job timeout and
 1,440 s (80%) threshold.
+
+## Phase 1 increment 22 record: export_orgmode wall experiment and F24 closure
+
+This increment ran on branch `phase-1-increment-22-orgmode-wall-f24` from
+`main` at `36c66edd40147521e47e58425c6d946f0fd51b2c`. Changed files:
+`bench/orgmode-wall-linux-x86_64.py` (new, 1,098 lines),
+`bench/orgmode-wall-f24-linux-x86_64.json` (new artifact, 283,829 bytes, sha256
+`af9c396796b7e4eb1f9bec7f7e4facc5afc0f7f5897b64356b13a7d7cb37171b`),
+`docs/FINDINGS.md`, `docs/measurement.md`, `docs/hyperfine-parity-plan.md`,
+and `README.md`. No product source, test, binary, workflow, Makefile, `doc/`,
+`STATE.md`, canonical scoreboard, accuracy, differential, baseline, repeat, or
+profile artifact changed. F25, F26, F27/F28, and branch cleanup were not
+changed.
+
+Defined measurement question: under the recorded shared host, unchanged
+candidate and pinned reference binaries, and the exact `export_orgmode`
+workload, is the candidate external wall-mean difference from reference
+reproduced beyond block-to-block noise, or is the historical sign instability
+bounded within the recorded sub-millisecond external wall variance?
+
+Command:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 bench/orgmode-wall-linux-x86_64.py \
+  --candidate ./bin/hyperfart \
+  --reference /tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e \
+  --output bench/orgmode-wall-f24-linux-x86_64.json \
+  --blocks 3 --pairs-per-block 30 --warmup-invocations 1
+```
+
+The script exited 0 in 0.19 s wrapper time (harness start and end
+`2026-12-30T21:05:44Z`, harness duration 0.15 s). Workload fixture per
+invocation: fresh temporary export path
+`<tool> --warmup 0 --runs 1 --style none --export-orgmode
+<temp>/<cand|ref>-<block>-<sample>.org true`, with no fixed input fixture.
+Instrument: external wall measured with `time.monotonic_ns()` immediately
+before `os.posix_spawn` and immediately after `os.wait4`,
+`wall_seconds = (end_ns - start_ns) / 1e9`; stdout and stderr duplicated to
+`/dev/null`; `setsid=True`; 30 s per-invocation timeout with `SIGKILL` to the
+process group; 120 s global deadline; one discarded warmup invocation per tool
+per block; three sequential blocks of 30 paired samples with alternating order
+by sample index (candidate first on even indexes, reference first on odd
+indexes); 90 paired samples and 180 timed invocations per tool combined. The
+script records the predeclared closure-rule evaluation only; no performance
+threshold is asserted by the script.
+
+Conditions: host `Linux 7.3.8-378.current x86_64 GNU/Linux`, AMD Ryzen 9
+9950X3D 16-Core Processor, 32 logical CPUs, `MemTotal` 195,455,324 kB,
+`perf_event_paranoid=2`, readable `scaling_cur_freq` 624,194 kHz, CPython
+3.14.11. Locale policy: `LC_ALL` removed, `LC_NUMERIC=C`, `LANG` and other
+`LC_*` inherited; original `LANG=en_DK.utf8`, `LC_NUMERIC=da_DK.utf8`,
+`LC_ALL` unset, and effective `LANG=en_DK.utf8`, `LC_NUMERIC=C`, `LC_ALL`
+unset, with other `LC_*` `da_DK.utf8`. Run load average was
+`1.44 1.05 1.13 1/4624 146` before and `1.44 1.05 1.13 2/4624 709` after.
+Per-block load averages were `1.44 1.05 1.13 1/4624 151` to
+`1.44 1.05 1.13 2/4624 337` for block 1, `1.44 1.05 1.13 2/4624 337` to
+`1.44 1.05 1.13 2/4624 523` for block 2, and
+`1.44 1.05 1.13 2/4624 523` to `1.44 1.05 1.13 2/4624 709` for block 3.
+Candidate: `bin/hyperfart`, 398,416 bytes, sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`hyperfart 0.1.0`, stripped. Reference:
+`/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e`, 1,390,536
+bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+`hyperfine 2.0.0`, stripped, pin
+`c5161524980522320c7d3425e714cc0965a869a5`, build
+`cargo +1.99.1 build --release --locked`. Reference source checkout is
+unavailable (`git -C /tmp/hf-ref-impl rev-parse HEAD` exited 128); reference
+identity for this experiment is binary identity by path, size, sha256,
+version, and pin, and the scoreboard provenance rules were not modified.
+
+Validity: 3 blocks completed with 30 pairs each; all 180 timed invocations
+exited 0 with no timeout or failure; all 6 warmup invocations completed;
+failures `[]`; candidate and reference size, sha256, version, and version exit
+checks passed; the script-owned temporary directory was removed;
+`temporary_directory_removed: true` and `exit_status: 0`. Instrument limits:
+external wall only; the measurement cannot see syscall counts, RSS, parent
+instructions, or internal tool-reported wall time, and covers one shared host
+and one workload; F15, F16, and F17 accepted limits are unchanged, and no
+syscall-count, RSS, or parent-instruction claim is made.
+
+Statistics use candidate minus reference; negative means candidate is lower.
+Per-block results:
+
+| Block | Candidate mean ± SD (s) | Candidate median (s) | Candidate min / max / range (s) | Reference mean ± SD (s) | Reference median (s) | Reference min / max / range (s) | Δ% | Sign | Paired mean ± SD (s) | Negative / positive / zero |
+| --- | ---: | ---: | --- | ---: | ---: | --- | ---: | --- | ---: | --- |
+| 1 | 0.000641614 ± 0.000090716 | 0.000595648 | 0.000552358 / 0.000893157 / 0.000340799 | 0.000649492 ± 0.000043259 | 0.000631357 | 0.000599008 / 0.000761517 / 0.000162509 | -1.21% | `-` | -0.000007878 ± 0.000079087 | 22 / 8 / 0 |
+| 2 | 0.000610968 ± 0.000060551 | 0.000586298 | 0.000548598 / 0.000761317 / 0.000212719 | 0.000654435 ± 0.000065011 | 0.000633123 | 0.000600398 / 0.000829486 / 0.000229088 | -6.64% | `-` | -0.000043468 ± 0.000083346 | 23 / 7 / 0 |
+| 3 | 0.000621961 ± 0.000053493 | 0.000599358 | 0.000565688 / 0.000768987 / 0.000203299 | 0.000647173 ± 0.000038311 | 0.000632017 | 0.000601687 / 0.000757197 / 0.000155510 | -3.90% | `-` | -0.000025212 ± 0.000058720 | 20 / 10 / 0 |
+
+Across the three blocks, block delta percent values are -1.21%, -6.64%, and
+-3.90% with signs `-`, `-`, `-`; their mean is -3.92% with sample standard
+deviation 2.71% (divisor 2) and range 5.43 percentage points.
+
+Pooled 90-sample results:
+
+| Series | n | Mean (s) | Sample SD (s) | Median (s) | Min / max / range (s) | Negative / positive / zero |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| Candidate wall | 90 | 0.000624848 | 0.000070506 | 0.000594658 | 0.000548598 / 0.000893157 / 0.000344559 | n/a |
+| Reference wall | 90 | 0.000650367 | 0.000049744 | 0.000632722 | 0.000599008 / 0.000829486 / 0.000230478 | n/a |
+| Paired difference candidate minus reference | 90 | -0.000025519 | 0.000075090 | -0.000033381 | -0.000249540 / 0.000222980 / 0.000472520 | 65 / 25 / 0 |
+
+Pooled delta is -3.92% (sign `-`, pooled candidate mean 0.000624848 s versus
+reference 0.000650367 s). Sensitivity: excluding the candidate maximum
+0.000893157 s gives candidate mean 0.000621833 s (-4.39% versus pooled
+reference), and excluding the reference minimum 0.000599008 s gives reference
+mean 0.000650944 s (-4.01% versus pooled candidate); these sensitivity values
+are not replacement results.
+
+Predeclared closure rule applied without post-hoc changes: rule 1 requires
+valid measurement with pooled delta percent <= 0 and at least 2 of 3 block
+delta percent values <= 0; rule 2 requires valid measurement with pooled delta
+percent positive but at most +1.0%, mixed block signs, and candidate median at
+or below reference median. Rule 1 fired (pooled -3.92% and 3 of 3 block deltas
+<= 0); rule 2 did not fire. F24 is closed through the recorded
+architect-decision path, not the historical every-recorded-full-11-workload-run
+clause. Repeat 6 remains valid at +0.816%; the historical four-run record with
+signs `-`, `-`, `-`, `+` and the canonical artifacts are unchanged; no per-run
+sign or general superiority claim is made. Falsifier: a later valid repeat under
+the recorded conditions with pooled candidate wall above reference by more than
++1.0%, or all blocks positive with candidate median above reference, refutes
+the bounded-residual closure.
+
+Unchanged hashes after the run and gates: `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` 307,064 bytes sha256
+`01e0715304d4e7b78299b1818d8a0b1d5dbf30c3662b6e451afbaaad89569a25`; `STATE.md`
+307 bytes sha256
+`440af3e492dfc5c96c599eebe77d553164395857464ba073a819ba85cf2ef451`; canonical
+scoreboard 2,962,565 bytes sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`; accuracy
+856,927 bytes sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`;
+differential 964,457 bytes sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`; baseline
+173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`. Repeat 4,
+5, and 6 artifacts remain unchanged.
+
+Documentation: `docs/FINDINGS.md` closes F24 with the artifact bytes and hash,
+command, host and load conditions, per-block and pooled statistics, paired
+counts, variance, rationale, F15–F17 limits unchanged, and falsifier, and removes
+F24 from all live open-findings lists and paragraphs while keeping historical
+records unchanged. `docs/measurement.md` updates the live F24 pointer in the
+export workloads paragraph and the live Dev-side Python footprint table,
+totals, ratio, and import gate for the new script (bench 9 files 17,154 lines;
+dev-side Python 22 files 36,013 lines; ratio 2.15x), and appends this record.
+`docs/hyperfine-parity-plan.md` closes F24 in the live Current findings and
+pending ledger entries section and appends the matching record. `README.md`
+removes F24 from the live open-findings sentence and updates the live
+`export_orgmode` closure pointer.
+
+Gates: `make clean && make build` exited 0 in 6.20 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`; `make test` exited 0 in 76.36 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and all markers intact,
+including `passed: hyperfart-plot cli tests`, `passed: leak audit (11 hyperfart
+cases, 18 hyperfart-plot cases)`, `passed: install target checks`, `passed:
+runtime dependency gate (2 binaries, 25 product source files, dependencies:
+ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1, libgfortran.so.5, libm.so.6,
+linux-vdso.so.1)`, `passed: python standard-library import gate (22 files, 240
+imports: 232 stdlib, 8 local)`, and `ok: markdown links and anchors: 7 files,
+203 links, 179 anchors`; `python3 test/verify_documentation.py ./bin/hyperfart`
+exited 0 in 0.09 s with all 10 `ok:` summary lines (`203 links, 179 anchors`,
+`333 probes (236 match, 94 diverge, 3 unavailable, 0 nondeterministic)`);
+`python3 test/test_python_imports.py` exited 0 in 0.18 s with 22 files, 240
+imports: 232 stdlib, 8 local; `python3 test/test_runtime_dependencies.py
+./bin/hyperfart ./bin/hyperfart-plot` exited 0 in 0.02 s; `wc -l
+bench/orgmode-wall-linux-x86_64.py` printed 1098; `sha256sum
+bench/orgmode-wall-f24-linux-x86_64.json` printed
+`af9c396796b7e4eb1f9bec7f7e4facc5afc0f7f5897b64356b13a7d7cb37171b`;
+`sha256sum bin/hyperfart bin/hyperfart-plot STATE.md
+bench/scoreboard-linux-x86_64.json bench/accuracy-linux-x86_64.json
+bench/differential-linux-x86_64.json` recorded the unchanged hashes above;
+`stat -c '%n %s' bin/hyperfart bin/hyperfart-plot
+bench/orgmode-wall-f24-linux-x86_64.json` printed 398416, 307064, and 283829;
+`git diff --check` exited 0. The full local gate `make clean && make build &&
+make test` took 82.56 s combined (6.20 s build plus 76.36 s test).
+
+Expected CI time change is about 0-1 s from one additional Python file in the
+import scan and documentation and link checks, with no new CI job, build
+target, or matrix entry. The recorded full local gate is about 82 s and CI
+stays far below the 1,800 s timeout.
