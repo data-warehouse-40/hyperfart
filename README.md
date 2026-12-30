@@ -44,9 +44,9 @@ built with `make clean && make build` and flags `-std=f2023 -Wall -Wextra -I src
 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5` built with
 `cargo +1.99.1 build --release --locked`. `bin/hyperfart` is 992,120 bytes
 smaller (28.65% of the reference binary size, -71.35%). The whole shipped
-binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (253,784 bytes, sha256
-`42e24c767e7ec629c3cc9f60d6654774d0911c7bd5033e600eee5567812409bd`), is
-652,200 bytes, 46.90% of the reference binary size; this second comparison sums
+binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (261,976 bytes, sha256
+`71c3c7c1cd26aa28aa4f6f9be8f19d2928607f013819e9bb83503efe6e1d614b`), is
+660,392 bytes, 47.49% of the reference binary size; this second comparison sums
 two candidate binaries against the reference binary alone.
 
 The scoreboard artifact `bench/scoreboard-linux-x86_64.json` (2,686,532 bytes,

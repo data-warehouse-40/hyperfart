@@ -13191,8 +13191,8 @@ files, 185 links, 161 anchors` and `ok: differential report consistency: 319
 probes (233 match, 83 diverge, 3 unavailable, 0 nondeterministic)`. After the
 build, `bin/hyperfart` remains 398,416 bytes sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
-`bin/hyperfart-plot` remains 253,784 bytes sha256
-`42e24c767e7ec629c3cc9f60d6654774d0911c7bd5033e600eee5567812409bd`.
+`bin/hyperfart-plot` remains 261,976 bytes sha256
+`71c3c7c1cd26aa28aa4f6f9be8f19d2928607f013819e9bb83503efe6e1d614b`.
 `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 with 7 files,
 185 links, 161 anchors; 27 help options, 30 documented options, 3 documented
 exceptions; 27 long options, 17 short options, 8 man sections, 3 completions;
