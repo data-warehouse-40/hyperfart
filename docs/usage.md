@@ -1885,6 +1885,67 @@ fallback), metric, path, parameter name, subtitle and label text, and
 escaper, and the inline SVG preserves the escaped chart bytes. Raw non-ASCII
 bytes are preserved without UTF-8 validation; that remains a known limit.
 
+### Reference hyperfine script differences
+
+`hyperfart-plot` keeps 11 deliberate divergences from the pinned hyperfine
+2.0.0 reference scripts: 2 default-mode decisions and 9 accepted non-goal
+divergences. The full matrix of reference script behavior, current behavior,
+and decisions is in the
+[compatibility matrix](compatibility.md#hyperfart-plot-reference-scripts).
+
+Default-mode decisions:
+
+- Without `--reference-metrics`, terminal summaries and charts use raw metric
+  names as labels, values in base units (`memory_peak_resident` in bytes and
+  hardware counters as raw counts), and accept any metric name present with a
+  numeric value in every measurement, including names outside the reference
+  10-entry table. Use `--reference-metrics` for the fixed 10-entry reference
+  labels, `s`/`MiB` units, `1024**2` memory scaling, unscaled counters, and
+  restriction of selected metric names to the table.
+- Numeric summaries use 17-significant-digit scientific notation instead of
+  the reference 3-decimal and range-line format: `Mean`, `StdDev`, `Median`,
+  `Min`, `Max`, `Ci95Lower`, and `Ci95Upper` print as separate fields; with
+  `--percentiles`, separate `P_05`, `P_25`, `P_75`, `P_95`, and `IQR` fields
+  print instead of `P_05 .. P_95` and `P_25 .. P_75` range lines, and without
+  `--percentiles` no percentile fields print; for commands after the first,
+  `WelchT`, `WelchDf`, `WelchP`, and `CohensD` print as separate fields.
+  `--time-unit second|millisecond` changes only terminal time-summary unit
+  conversion (` s` or ` ms` suffix, with millisecond values multiplied by
+  1000); it does not change numeric notation or chart bytes. Both defaults
+  stay unchanged.
+
+Accepted non-goal divergences:
+
+- Interactive `plt.show()` and raster `-o`/`--output` images are not provided.
+  Use deterministic terminal output, `--svg FILE`, or `--html FILE` instead.
+- `--legend-location` is not provided. Terminal output prints one histogram
+  per command, and SVG and HTML histogram output places one stacked panel per
+  command.
+- `--type` is not provided. Histograms use fixed bar rendering.
+- `--parameter-name` is not provided. Parametrized mode infers parameter names
+  from the input `parameters` objects, and the deprecated option is rejected
+  as an unknown option with exit 2.
+- Automatic histogram bins are not provided. Histograms use a fixed default of
+  10 bins, and `--bins N` accepts an integer from 1 to 100.
+- Reference argparse diagnostics and exit behavior, JSON schema strictness,
+  and integer option bounds differ. Hyperfart prints lowercase `error:`
+  diagnostics with exit 2 for CLI errors, including parse errors, option
+  validation such as `--bins` 1..100 and `--moving-average-width`/`-w`
+  1..10000, and unknown selected metric names under `--reference-metrics`;
+  file read, JSON, schema, comparison, parametrized, log-axis, and SVG or
+  HTML write errors print uppercase `Error:` and exit 1. See [Exit status and
+  deferred work](#exit-status-and-deferred-work) for the full exit policy.
+  The reference argparse behavior, unrestricted integers, and automatic
+  `--bins` are not provided.
+- The Welch significance verdict and two-benchmark-only mode are not provided.
+  `WelchT`, `WelchDf`, `WelchP`, and `CohensD` print for every command after
+  the first against the first command in the same file, with `N/A` when either
+  sample has fewer than 2 values or the denominator is zero, and no `p < 0.05`
+  verdict is printed.
+- Parametrized one-sample standard deviation uses `0.0` instead of the
+  reference `float("nan")` null error-bar value, so a single-sample parameter
+  point prints and plots with zero standard deviation.
+
 ### Exit status and deferred work
 
 Exit status is 0 on success; 1 on file read errors, malformed JSON, unsupported
