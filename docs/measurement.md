@@ -148,6 +148,15 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
   to scoreboard sha256
   `bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`; see the
   [Phase 1 increment 7 record](#phase-1-increment-7-record-clock-resolution-calibration-and-short-sleep-accuracy).
+- F25 direct 0.002 s experiment: `bench/sleep002-f25-linux-x86_64.json`,
+  530,709 bytes, sha256
+  `b0adb8540ee1dd2afcef3b1fafc5e17e745f70f235f1c0ca8a3b35ee060fc33b`,
+  `measurement_valid: true`, `failures: []`, `temporary_directory_removed: true`,
+  `exit_status: 0`, and closure-rule outcome `keep_open` because candidate
+  invocation 0 first sample `0.016529041808098555 s` is an initial-sample outlier
+  (score 367.675) and 5 of 60 candidate invocations have initial-sample outliers;
+  see the [Phase 1 increment 23
+  record](#phase-1-increment-23-record-direct-0002-s-sleep-experiment-and-f25-keep-open).
 - Differential report: `bench/differential-linux-x86_64.json`, 964,457 bytes,
   sha256
   `6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`,
@@ -974,6 +983,14 @@ current-tree summary is in [Current-tree measurement
 record](#current-tree-measurement-record), and its provenance, host-baseline
 check, clock-resolution calibration, and Phase 3 input are in
 [Phase 1 increment 7 record: clock-resolution calibration and short-sleep accuracy](#phase-1-increment-7-record-clock-resolution-calibration-and-short-sleep-accuracy).
+The F25 follow-up direct 0.002 s experiment is
+`bench/sleep002-f25-linux-x86_64.json` (530,709 bytes, sha256
+`b0adb8540ee1dd2afcef3b1fafc5e17e745f70f235f1c0ca8a3b35ee060fc33b`); it records
+`measurement_valid: true` and closure-rule outcome `keep_open` because candidate
+invocation 0 first sample `0.016529041808098555 s` is an initial-sample outlier
+(score 367.675) and 5 of 60 candidate invocations have initial-sample outliers,
+so F25 remains Open; see the [Phase 1 increment 23
+record](#phase-1-increment-23-record-direct-0002-s-sleep-experiment-and-f25-keep-open).
 The earlier Phase 1 increment 6 canonical accuracy artifact `fc7844ea...`
 (761,209 bytes) bound to scoreboard `bfb0e620...` remains historical, and the
 Phase 1 increment 2 accuracy artifact `9aaf1c7e...` (760,789 bytes) bound to
@@ -1640,6 +1657,7 @@ counts are `wc -l` over tracked files.
 | `bench/shell-cpu-separation-linux-x86_64.py` | 1,572 | bench one-shot provenance script |
 | `bench/tool-overhead-linux-x86_64.py` | 672 | bench one-shot provenance script |
 | `bench/orgmode-wall-linux-x86_64.py` | 1,098 | bench one-shot provenance script |
+| `bench/sleep002-wall-linux-x86_64.py` | 1,816 | bench one-shot provenance script |
 | `test/test_hyperfart_plot.py` | 11,968 | test suite (plot CLI) |
 | `test/differential_hyperfine.py` | 2,888 | differential harness / gate |
 | `test/verify_documentation.py` | 1,219 | documentation verifier / gate |
@@ -1656,25 +1674,25 @@ counts are `wc -l` over tracked files.
 
 Footprint totals (measured with the commands above):
 
-- Bench Python: 9 files, 17,154 lines; harness and common 3 files 10,981 lines, and
-  one-shot provenance scripts 6 files 6,173 lines.
+- Bench Python: 10 files, 18,970 lines; harness and common 3 files 10,981 lines, and
+  one-shot provenance scripts 7 files 7,989 lines.
 - Test Python: 13 files, 18,859 lines; gates, harness, and helper 6 files 4,725
   lines, and test suites 7 files 14,134 lines.
-- Total dev-side Python: 22 files, 36,013 lines.
+- Total dev-side Python: 23 files, 37,829 lines.
 - Fortran: 21 `src/*.f90` files, 16,723 lines; dev-side Python to Fortran line
-  ratio 36,013 / 16,723 = 2.15x.
+  ratio 37,829 / 16,723 = 2.26x.
 - C, header, and include product sources: 4 files (`src/spawn_actions.c` 502
   lines and 3 `.inc` files), 672 lines total; 25 product source files across
   Fortran, C, and includes.
-- Goal snapshot difference: dev-side Python 36,374 to 36,013 lines (-361), of
+- Goal snapshot difference: dev-side Python 36,374 to 37,829 lines (+1,455), of
   which `test/test_hyperfart_plot.py` 14,723 to 11,968 (-2,755) and bench
-  15,802 to 17,154 (+1,352); Fortran 16,191 to 16,723 (+532).
+  15,802 to 18,970 (+3,168); Fortran 16,191 to 16,723 (+532).
 - Runtime dependency gate: `passed: runtime dependency gate (2 binaries, 25
   product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
   libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`; product source
   extensions are `.f90` (21), `.c` (1), and `.inc` (3).
-- Import gate: `passed: python standard-library import gate (22 files, 240
-  imports: 232 stdlib, 8 local)`, with `bench_common` as the only allowlisted
+- Import gate: `passed: python standard-library import gate (23 files, 257
+  imports: 248 stdlib, 9 local)`, with `bench_common` as the only allowlisted
   local module in `test/test_python_imports.py`.
 
 ### Boundary
@@ -17155,6 +17173,255 @@ bench/differential-linux-x86_64.json` recorded the unchanged hashes above;
 bench/orgmode-wall-f24-linux-x86_64.json` printed 398416, 307064, and 283829;
 `git diff --check` exited 0. The full local gate `make clean && make build &&
 make test` took 82.56 s combined (6.20 s build plus 76.36 s test).
+
+Expected CI time change is about 0-1 s from one additional Python file in the
+import scan and documentation and link checks, with no new CI job, build
+target, or matrix entry. The recorded full local gate is about 82 s and CI
+stays far below the 1,800 s timeout.
+
+## Phase 1 increment 23 record: direct 0.002 s sleep experiment and F25 keep-open
+
+This increment ran on branch `phase-1-increment-23-sleep002-f25` from `main` at
+`f47cbde812cf0d6e54732ac826ffb8fd00f79a0d`. Changed files:
+`bench/sleep002-wall-linux-x86_64.py` (new, 1,816 lines),
+`bench/sleep002-f25-linux-x86_64.json` (new artifact, 530,709 bytes, sha256
+`b0adb8540ee1dd2afcef3b1fafc5e17e745f70f235f1c0ca8a3b35ee060fc33b`),
+`docs/FINDINGS.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. `README.md` was not edited because F25 remains
+Open and its live open-findings sentence and F25 pointer remain accurate. No
+product source, test, binary, workflow, Makefile, `doc/`, `STATE.md`, canonical
+scoreboard, accuracy, differential, baseline, repeat, or profile artifact
+changed. F26, branch cleanup, README readability, and agent/MCP items were not
+changed.
+
+Defined measurement question: under the recorded shared host, unchanged
+candidate and pinned reference binaries, and the exact F25 direct 0.002 s
+workload, does a candidate initial-sample outlier occur across 60 independent
+invocations, and is the candidate pooled reported-wall mean within a bounded
+signed-error range against fresh end-to-end true and comparably close to the
+reference? The historical outlier was tested for reproducibility and frequency
+under recorded conditions; the experiment makes no claim that it cannot recur.
+
+Command:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 bench/sleep002-wall-linux-x86_64.py \
+  --candidate ./bin/hyperfart \
+  --reference /tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e \
+  --output bench/sleep002-f25-linux-x86_64.json \
+  --invocations 60 --runs-per-invocation 10 --true-warmup 2 --true-runs 20
+```
+
+The script exited 0 in 3.19 s wrapper time (harness start `2026-12-30T21:19:21Z`,
+end `2026-12-30T21:19:24Z`, harness duration 3.14 s). Method: 60 independent
+candidate invocations and 60 independent reference invocations with 10 internal
+runs each, alternating tool order by invocation index (candidate first on even
+indexes, reference first on odd indexes). Workload per tool invocation:
+`<tool> --style none --metrics
+time_wall_clock,time_cpu,time_user,time_system,memory_peak_resident --warmup 0
+--runs 10 --export-json <temp>/<tool>-inv<N>.json 'sleep 0.002'`. External wall
+was measured with `time.monotonic_ns()` immediately before `os.posix_spawn` and
+immediately after `os.wait4`, with stdout and stderr duplicated to `/dev/null`,
+`setsid=True`, a fresh JSON export path per invocation, 60 s
+per-invocation timeout with `SIGKILL` to the process group, and a 180 s global
+deadline. Each schema-2 export was required to have schema 2, one result, 10
+measurement records, the five requested metric fields present, finite wall
+values, and exit code 0. `bench/accuracy_helpers.c` was compiled unchanged with
+`gcc -O2 -Wall -Wextra -o <temp>/accuracy_helpers bench/accuracy_helpers.c`
+(source sha256 `4087cb53a2847082ab474348ea0f66d7b2ddd428f133390e18c8f41cb5e8453b`,
+compile exit 0); fresh true values were measured once before tool invocations
+with `<helper> bracket 2 20 /usr/bin/sleep 0.002` and 22 invocations of
+`<helper> sleep_span 0.002 <truth-file>`, excluding the first 2 warmup rows.
+The effective locale policy removed `LC_ALL`, set `LC_NUMERIC=C`, and inherited
+`LANG` and other `LC_*` variables; original `LANG=en_DK.utf8`,
+`LC_NUMERIC=da_DK.utf8`, `LC_ALL` unset, and other `LC_*` `da_DK.utf8`,
+effective `LANG=en_DK.utf8`, `LC_NUMERIC=C`, `LC_ALL` unset, and other `LC_*`
+inherited `da_DK.utf8`.
+
+Conditions: host Linux x86-64 kernel `7.3.8-378.current` (`uname -srmo`), AMD
+Ryzen 9 9950X3D 16-Core Processor, 32 logical CPUs, `MemTotal` 195,455,324 kB,
+`perf_event_paranoid=2`, readable `scaling_cur_freq` 624,194 kHz, CPython
+3.14.11. Load averages before and after each phase: preflight
+`1.13 0.83 0.93 2/4652 188` to `1.13 0.83 0.93 2/4652 193`; helper compile to
+`1.13 0.83 0.93 3/4654 198`; end-to-end true values to
+`1.13 0.83 0.93 2/4652 221`; sleep-only true values to
+`1.13 0.83 0.93 2/4654 243`; tool invocations `1.13 0.83 0.93 2/4654 243` to
+`1.20 0.85 0.94 2/4669 1683`; run load average before was
+`1.13 0.83 0.93 2/4652 188` and host capture after was
+`1.20 0.85 0.94 3/4669 1683`. Candidate identity: `bin/hyperfart`, 398,416
+bytes, sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`hyperfart 0.1.0`, stripped. Reference identity:
+`/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e`, 1,390,536
+bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+`hyperfine 2.0.0`, stripped, pin
+`c5161524980522320c7d3425e714cc0965a869a5`, build
+`cargo +1.99.1 build --release --locked`. Reference source checkout is
+unavailable (`git -C /tmp/hf-ref-impl rev-parse HEAD` exited 128); reference
+identity for this experiment is binary identity by path, size, sha256, version,
+and pin, and scoreboard and accuracy provenance rules were not modified.
+
+Validity: 120 timed invocations recorded, 60 per tool, all exit 0 with no
+timeout or failure; all 120 schema-2 exports parsed with 10 measurements and
+the five requested metric fields; helper compile succeeded; both true-value
+runs succeeded with 20 timed samples each; candidate and reference size, sha256,
+version, and version exit checks passed; failures `[]`;
+`temporary_directory_removed: true`; `measurement_valid: true`;
+`exit_status: 0`. Instrument limits: the experiment measures tool-reported
+wall, external wall, and sleep true values only; it cannot see syscall counts,
+RSS attribution beyond the reported peak field, parent instructions, behavior
+on another host or load state, or whether the historical outlier cannot recur.
+F15, F16, and F17 accepted limits are unchanged, and no syscall-count, RSS, or
+parent-instruction claim is made.
+
+Fresh true values (20 timed samples each):
+
+| True definition | Runs | Mean s | Sample SD s | Median s | Min s | Max s | Range s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `end_to_end_true` | 20 | 0.0023724967 | 0.0000550494 | 0.0023574 | 0.002309591 | 0.00249096 | 0.000181369 |
+| `sleep_only_true` | 20 | 0.002052872 | 0.0000026159 | 0.002053217 | 0.002042492 | 0.002056621 | 0.000014129 |
+
+`end_to_end_true` used `<helper> bracket 2 20 /usr/bin/sleep 0.002` and includes
+spawn, exec, loader, child exit, and wait; `sleep_only_true` used 22 helper
+`sleep_span 0.002` invocations with the first 2 rows excluded and covers the
+`clock_nanosleep(CLOCK_MONOTONIC)` span only.
+
+Per-tool statistics (candidate minus reference sign convention; sample SD and
+variance use divisor `n - 1`):
+
+| Tool | All samples n | All-sample mean s | All-sample median s | All-sample SD s | All-sample min / max / range s | Invocation-mean SD s | Across-invocation variance s² | Within-run variance mean s² | External wall mean ± SD s |
+| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| candidate | 600 | 0.002400036972636978 | 0.0023565550800412893 | 0.0005812923613192437 | 0.002297369996085763 / 0.016529041808098555 / 0.014231671812012792 | 0.00019455783954476407 | 3.785275292832616e-08 | 3.334619639996681e-07 | 0.024542559 ± 0.001981645 |
+| reference | 600 | 0.0023810040983333336 | 0.002363515 | 0.00006019469593358059 | 0.002266581 / 0.002718489 / 0.000451908 | 0.00002773186635632218 | 7.690564116049142e-10 | 3.179026234919074e-09 | 0.024460123 ± 0.000324951 |
+
+Candidate invocation-mean summary across 60 invocations: mean
+0.002400036972636978 s, sample SD 0.00019455783954476407 s, variance
+3.785275292832616e-08 s², median 0.0023803842137567702 s, min
+0.002319472492672503 s, max 0.0038616220699623227 s, range
+0.0015421495772898197 s. Reference invocation-mean summary: mean
+0.0023810040983333336 s, sample SD 0.00002773186635632218 s, variance
+7.690564116049142e-10 s², median 0.00238512765 s, min 0.0023361213 s, max
+0.0024382529 s, range 0.0001021316 s.
+
+Outlier rule matching `src/outliers.f90`: for each 10-sample invocation,
+median and `MAD = median(|x - median|)` with epsilon guard
+`2.220446049250313e-16` when MAD is zero, score `(x[0] - median) / MAD`, and an
+initial-sample outlier when score > `14.826` (`1.4826 * 10`). Candidate
+invocation 0 first sample is `0.016529041808098555 s`, invocation median
+`0.0024617849849164486 s`, MAD `3.8260011933743954e-05 s`, score
+`367.6751812713182`; it is an initial-sample outlier. The historical
+`0.015561724 s` outlier with score about 134.9 was reproduced in this
+experiment at invocation 0. Five of 60 candidate invocations have an
+initial-sample outlier:
+
+| Candidate invocation | First sample s | Score |
+| ---: | ---: | ---: |
+| 0 | 0.016529041808098555 | 367.6751812713182 |
+| 6 | 0.002392849884927273 | 18.540653451653796 |
+| 12 | 0.0024374898057430983 | 17.24895781813043 |
+| 36 | 0.002429350046440959 | 16.478516948416353 |
+| 57 | 0.0025140601210296154 | 18.097259861487505 |
+
+Candidate outlier summary: 5 of 60 initial-sample outlier invocations; 12
+all-sample outliers across 11 invocations; maximum sample and maximum first
+sample both `0.016529041808098555 s`; 1 sample above `0.010 s`
+(`0.016529041808098555 s`). Reference invocation 0 first sample is
+`0.00237483 s` (score `0.30710388660780336`, not an outlier); reference has 1
+initial-sample outlier invocation (index 16, first sample
+`0.0024346700000000003 s`, score `15.204842880652034`), 7 all-sample outliers
+across 7 invocations, maximum sample `0.002718489 s`, maximum first sample
+`0.0025438 s`, and 0 samples above `0.010 s`.
+
+Errors against fresh true values (pooled reported-wall mean minus true mean,
+with within-run and across-invocation variances):
+
+| Tool | True definition | Signed error s | Relative error % | Within-run variance mean s² | Across-invocation variance s² |
+| --- | --- | ---: | ---: | ---: | ---: |
+| candidate | `end_to_end_true` | +0.00002754027263697804 | +1.1608139491607319 | 3.334619639996681e-07 | 3.785275292832616e-08 |
+| candidate | `sleep_only_true` | +0.00034716497263697797 | +16.911184556902622 | 3.334619639996681e-07 | 3.785275292832616e-08 |
+| reference | `end_to_end_true` | +0.000008507398333333811 | +0.3585842009109565 | 3.179026234919074e-09 | 7.690564116049142e-10 |
+| reference | `sleep_only_true` | +0.00032813209833333374 | +15.98405055616394 | 3.179026234919074e-09 | 7.690564116049142e-10 |
+
+Comparative metrics: candidate minus reference pooled reported-wall mean is
+`+0.00001903287430364423 s` (`+0.7993633575417594%`); the difference between
+candidate and reference relative errors against `end_to_end_true` is
+`+0.8022297482497753` percentage points (absolute `0.8022297482497753`
+percentage points).
+
+Predeclared closure rule applied without post-hoc changes: measurement validity
+held; condition 1 (candidate invocation 0 first sample is not an
+initial-sample outlier) failed because score `367.6751812713182 > 14.826`;
+condition 2 (zero of 60 candidate invocations has an initial-sample outlier)
+failed because 5 invocations have one; condition 3 (`|R_candidate| <= 2.0%`
+against `end_to_end_true`) passed at `1.1608%`; condition 4 (`|R_candidate -
+R_reference| <= 1.0` percentage point) passed at `0.8022` percentage points.
+The keep-open rule fired: `all_conditions_met: false`, `outcome: keep_open`,
+`historical_outlier_reproduced: true`, `any_candidate_initial_outlier_observed:
+true`, `close: false`. F25 remains Open. The historical `0.015561724 s`
+outlier was reproduced at candidate invocation 0 (`0.016529041808098555 s`) and
+appeared as initial-sample outliers in 5 of 60 candidate invocations under the
+recorded conditions; the experiment does not prove the outlier cannot recur and
+is reported as STOP-AND-SURFACE because the increment did not meet its
+objective. Falsifier: a later valid experiment under the recorded conditions
+with any candidate initial-sample outlier, `|R_candidate| > 2.0%`, or
+relative-error gap above 1.0 percentage point refutes the bounded closure; the
+historical outlier is not bounded as absent.
+
+Unchanged hashes after the run and gates: `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` 307,064 bytes sha256
+`01e0715304d4e7b78299b1818d8a0b1d5dbf30c3662b6e451afbaaad89569a25`; `STATE.md`
+409 bytes sha256
+`7302db328282001c87a66bbdc7ed7eb9cdf07f8378554f0c6773958703e615b8`; canonical
+scoreboard 2,962,565 bytes sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`; accuracy
+856,927 bytes sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`;
+differential 964,457 bytes sha256
+`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`; baseline
+173,644 bytes sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`.
+Repeat artifacts remain unchanged.
+
+Documentation: `docs/FINDINGS.md` records the keep-open evidence in the F25 row
+and live paragraphs with F25 Open and open-findings lists unchanged.
+`docs/measurement.md` updates the live Current-tree measurement record and
+Accuracy suite F25 pointers, the live Dev-side Python footprint table, totals,
+ratio, and import gate for the new script (bench 10 files 18,970 lines;
+dev-side Python 23 files 37,829 lines; ratio 2.26x; import gate 23 files, 257
+imports: 248 stdlib, 9 local), and appends this record.
+`docs/hyperfine-parity-plan.md` updates the live F25 paragraph with the
+keep-open evidence and appends the matching record. `README.md` is unchanged
+because F25 remains Open.
+
+Gates: `make clean && make build` exited 0 in 6.37 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:`; `make test` exited 0 in 76.44 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and all markers intact,
+including `passed: leak audit (11 hyperfart cases, 18 hyperfart-plot cases)`,
+`ok: pty progress rendering, phases, widths, and visibility`, `passed: install
+target checks`, `passed: runtime dependency gate (2 binaries, 25 product source
+files, dependencies: ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1,
+libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, `passed: python standard-library
+import gate (23 files, 257 imports: 248 stdlib, 9 local)`, `ok: markdown links
+and anchors: 7 files, 207 links, 183 anchors`, and `ok: differential report
+consistency: 333 probes (236 match, 94 diverge, 3 unavailable, 0
+nondeterministic)`; `python3 test/verify_documentation.py ./bin/hyperfart` exited
+0 in 0.08 s with all 10 `ok:` summary lines (`207 links, 183 anchors`, `333
+probes (236 match, 94 diverge, 3 unavailable, 0 nondeterministic)`); `python3
+test/test_python_imports.py` exited 0 in 0.19 s with 23 files, 257 imports: 248
+stdlib, 9 local; `python3 test/test_runtime_dependencies.py ./bin/hyperfart
+./bin/hyperfart-plot` exited 0 in 0.02 s; `wc -l
+bench/sleep002-wall-linux-x86_64.py` printed 1816; `sha256sum
+bench/sleep002-f25-linux-x86_64.json` printed
+`b0adb8540ee1dd2afcef3b1fafc5e17e745f70f235f1c0ca8a3b35ee060fc33b`;
+`sha256sum bin/hyperfart bin/hyperfart-plot STATE.md
+bench/accuracy-linux-x86_64.json bench/scoreboard-linux-x86_64.json
+bench/differential-linux-x86_64.json` recorded the unchanged hashes above;
+`stat -c '%n %s' bin/hyperfart bin/hyperfart-plot
+bench/sleep002-f25-linux-x86_64.json` printed 398416, 307064, and 530709;
+`git diff --check` exited 0. The full local gate `make clean && make build &&
+make test` took 82.81 s combined (6.37 s build plus 76.44 s test).
 
 Expected CI time change is about 0-1 s from one additional Python file in the
 import scan and documentation and link checks, with no new CI job, build
