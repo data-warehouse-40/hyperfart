@@ -568,8 +568,10 @@ file, and prints a deterministic terminal summary. It can also print
 deterministic ASCII terminal histograms, progression charts, box-and-whisker
 charts, cross-file comparison charts, and parametrized errorbar charts, and write
 a self-contained SVG or HTML histogram, progression, whisker, comparison, or
-parametrized errorbar chart. It uses only the Fortran runtime and libc; it does
-not invoke Python, gnuplot, shells, or other external commands.
+parametrized errorbar chart, and can write a deterministic machine-readable
+summary JSON document with `--summary-json FILE`. It uses only the Fortran
+runtime and libc; it does not invoke Python, gnuplot, shells, or other external
+commands.
 
 The manual page is `doc/hyperfart-plot.1`, installed by `make install` at
 `$(PREFIX)/share/man/man1/hyperfart-plot.1` with mode 0644 and readable with
@@ -581,7 +583,7 @@ The manual page is `doc/hyperfart-plot.1`, installed by `make install` at
 `$(PREFIX)/share/fish/vendor_completions.d/hyperfart-plot.fish` with mode 0644.
 
 ```text
-hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--min VALUE] [--max VALUE] [--histogram] [--log-count] [--progression] [-w N] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--log-x] [--log-y|--log-time] [--labels TEXT] [--benchmark-names TEXT] [--titles TEXT] [--reference-metrics] [--percentiles] [--title TEXT] [--svg FILE] [--html FILE] [--help] [--version] FILE...
+hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--min VALUE] [--max VALUE] [--histogram] [--log-count] [--progression] [-w N] [--moving-average-width N] [--no-moving-average] [--whisker] [--sort-by median] [--comparison] [--parametrized] [--log-x] [--log-y|--log-time] [--labels TEXT] [--benchmark-names TEXT] [--titles TEXT] [--reference-metrics] [--percentiles] [--title TEXT] [--summary-json FILE] [--svg FILE] [--html FILE] [--help] [--version] FILE...
 ```
 
 - `--metric NAME`, `--metric=NAME`: select `NAME` from every measurement in
@@ -1073,6 +1075,15 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   bytes are preserved without UTF-8 validation. For example,
   `hyperfart-plot --whisker --svg whisker.svg --title "baseline vs candidate" results.json`
   writes that title into the SVG `<title>`.
+- `--summary-json FILE`, `--summary-json=FILE`: write a deterministic
+  machine-readable summary JSON document to `FILE`. It is an independent
+  non-chart export that does not count toward chart-selector conflicts and
+  combines with terminal charts, `--svg`, and `--html` without changing their
+  bytes. Missing, empty, duplicate, `-`, and `=-` values exit 2 with a
+  lowercase `error:` diagnostic and usage line and create no file; open, write,
+  or close failures exit 1 with an `Error:` diagnostic and no stdout summary.
+  See [Summary JSON output](#summary-json-output) for the schema, validation
+  order, and invariance rules.
 - `--help`: print usage and exit 0.
 - `--version`: print `hyperfart-plot 0.1.0` and exit 0.
 - `FILE...`: one or more input paths, processed in argument order. Each file
@@ -1225,6 +1236,72 @@ parametrized sections, and SVG and HTML chart bytes remain identical to the
 same invocation without `--time-unit`. The existing
 17-significant-digit scientific notation is preserved; the reference 3-decimal
 and range-line formatting remains a divergence.
+
+### Summary JSON output
+
+`--summary-json FILE` and `--summary-json=FILE` write a deterministic
+machine-readable document to `FILE`. The file is written only after all input
+files parse, all option and comparison or parametrized validation completes,
+and any requested `--svg` or `--html` chart is written. Open, write, or close
+failures exit 1 with an `Error:` diagnostic and no stdout summary, and a
+failure before writing creates no summary file.
+
+The top-level object has fixed key order `schema`, `tool`, `tool_version`,
+`files`, and optional `comparison` and `parametrized` blocks, with two-space
+indentation, LF line endings, and one trailing newline. `schema` is
+`hyperfart-plot-summary/v1`, `tool` is `hyperfart-plot`, and `tool_version` is
+`0.1.0`. Each `files` entry records, in input argument order, `path` verbatim,
+`schema_version`, `version_provider`, `version`, raw `metric`, effective
+`metric_label`, and `commands` in input result order. Each command object
+records `index`, `display_name`, `count`, `mean`, `stddev`, `median`, `min`,
+`max`, `ci95_lower`, `ci95_upper`, `outliers`, `percentiles` with keys `p05`,
+`p25`, `p75`, `p95`, and `iqr`, `welch` with keys `t`, `df`, and `p`, and
+`cohens_d`.
+
+- `display_name` uses the existing `name`-then-`command` fallback; `--labels`
+  does not change summary command names and `--sort-by median` does not
+  reorder summary commands.
+- `metric` is the raw selected metric name (`--metric` when explicit, otherwise
+  that file's `primary_metric`) and `metric_label` is the effective chart
+  metric label without a `[ms]` suffix. Values follow the existing effective
+  analysis values, including `--reference-metrics` display values (MiB for
+  memory, seconds for time, unscaled counts) and their Welch and Cohen
+  scaling.
+- `ci95_lower` and `ci95_upper` are numbers when `ci_valid` is true and `null`
+  otherwise. `welch` is an object with finite `t`, `df`, and `p` when valid
+  and `null` otherwise; `cohens_d` is a number when valid and `null`
+  otherwise. The first command always has `welch` and `cohens_d` set to
+  `null`. Non-finite optional values are emitted as JSON `null`, never as
+  `NaN` or `Infinity`.
+- Finite real numbers use the existing 17-significant-digit scientific
+  notation from `format_real` (`ES24.16E3`, for example
+  `2.0000000000000000E+000`) as JSON numeric literals; integers (`index`,
+  `count`, `outliers`, `schema_version`) are plain decimal integers.
+- JSON strings escape quote and backslash, use standard escapes for
+  backspace, formfeed, newline, carriage return, and tab, and use lowercase
+  `\u00xx` for other C0 control bytes. Bytes at or above 0x20, including raw
+  non-ASCII bytes, are preserved without UTF-8 normalization.
+- `comparison` is present only when `--comparison` is requested, in key order
+  `metric`, `metric_label`, `commands`, and `files`, where each file object has
+  `path`, `label` (the effective `--benchmark-names` label, otherwise `path`),
+  and `means` in command order. `parametrized` is present only when
+  `--parametrized` is requested, in key order `metric`, `metric_label`,
+  `parameter_name`, and `files`, where each file object has `path`, `label`
+  (the effective `--titles` label or existing parametrized file label), and
+  `points` with objects `display_name`, `parameter`, `mean`, and `stddev` in
+  result order. Existing comparison and parametrized validation runs first;
+  absent blocks are omitted.
+- `--time-unit` remains terminal formatting only and leaves summary JSON
+  numbers, `metric_label`, and bytes unchanged. `--percentiles` leaves summary
+  JSON unchanged; the `percentiles` object is always present and uses the same
+  type-7 linear interpolation values as the terminal `--percentiles` fields.
+  `--log-x`, `--log-y`, `--log-time`, and `--title` keep their existing
+  validation and terminal or chart mappings without changing summary JSON
+  numeric values or labels. No timestamps, random data, host metadata,
+  command-line echo, or terminal formatting appear, and repeat runs produce
+  byte-identical JSON files.
+
+Example: `hyperfart-plot --summary-json summary.json results.json`.
 
 ### Histogram binning
 
@@ -1952,7 +2029,8 @@ other document errors, comparison metric or display-name mismatches,
 parametrized parameter, parameter-name, and
 metric validation errors, non-positive or non-finite parametrized parameters
 with `--log-x`, non-positive or non-finite parametrized y bounds with
-`--log-y`/`--log-time`, or SVG or HTML file open, write, or close errors; and 2
+`--log-y`/`--log-time`, or SVG, HTML, or summary JSON file open, write, or
+close errors; and 2
 on missing input files, unknown, duplicate, or incomplete options, unknown
 selected metric names under `--reference-metrics` (explicit `--metric` checked
 before input files are read, or an omitted-metric file's `primary_metric`
@@ -1988,7 +2066,8 @@ invalid, missing, empty, or duplicate `--title` values, `--title` without `--svg
 `--parametrized`, combining `--svg` and `--html`,
 combining `--svg` or `--html` with two or more of `--histogram`,
 `--progression`, `--whisker`, `--comparison`, and `--parametrized`, `--svg -`,
-`--svg=-`, `--html -`, `--html=-`, or `--svg` or `--html` with zero or multiple
+`--svg=-`, `--html -`, `--html=-`, missing, empty, duplicate, or `-` or `=-`
+`--summary-json` values, or `--svg` or `--html` with zero or multiple
 input files for histogram, progression, or whisker output, or zero input files
 for comparison or parametrized output. Exit status 1 prints an `Error:`
 diagnostic on stderr and no stdout output; exit status 2 prints a lowercase
@@ -2004,11 +2083,12 @@ before reading inputs, `--labels` count against the parsed results before
 output or chart writes, comparison and parametrized constraints when requested,
 `--log-x` positive-parameter validation and `--log-y`/`--log-time` positive
 y-bound validation after all inputs parse and before parametrized data
-construction or chart writes, and writes any requested SVG or HTML file before
-printing, so a later file error, a histogram range failure, a `--labels` count
-mismatch, a comparison or parametrized mismatch, a non-positive `--log-x`
-parameter, a non-positive or non-finite `--log-y`/`--log-time` y bound, or a
-chart write error produces no partial summary.
+construction or chart writes, and writes any requested SVG or HTML file and
+then any requested summary JSON file before printing, so a later file error, a
+histogram range failure, a `--labels` count mismatch, a comparison or
+parametrized mismatch, a non-positive `--log-x` parameter, a non-positive or
+non-finite `--log-y`/`--log-time` y bound, a chart write error, or a summary
+JSON write error produces no partial summary.
 
 Terminal histograms, terminal progression charts, terminal whisker charts,
 terminal comparison charts, terminal parametrized errorbar charts, the
@@ -2018,8 +2098,8 @@ self-contained SVG parametrized errorbar chart, and the self-contained HTML
 histogram, progression, whisker, comparison, and parametrized errorbar charts
 are implemented, and no gnuplot-over-CSV fallback is implemented.
 
-`hyperfart-plot` produces deterministic terminal, SVG, and HTML output and has
-no Python or plotting-library runtime dependency. Reference hyperfine script
+`hyperfart-plot` produces deterministic terminal, SVG, HTML, and summary JSON
+output and has no Python or plotting-library runtime dependency. Reference hyperfine script
 options and behaviors that are absent or differ are the matplotlib interactive
 window and `plt.show()`, raster image output through `-o`/`--output`,
 `--legend-location`, `--type`,

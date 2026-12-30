@@ -45,9 +45,9 @@ built with `make clean && make build` and flags `-std=f2023 -Wall -Wextra -I src
 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5` built with
 `cargo +1.99.1 build --release --locked`. `bin/hyperfart` is 992,120 bytes
 smaller (28.65% of the reference binary size, -71.35%). The whole shipped
-binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (261,976 bytes, sha256
-`71c3c7c1cd26aa28aa4f6f9be8f19d2928607f013819e9bb83503efe6e1d614b`), is
-660,392 bytes, 47.49% of the reference binary size; this second comparison sums
+binary set, `bin/hyperfart` plus `bin/hyperfart-plot` (319,320 bytes, sha256
+`a76321f10dbfbfebbdbd589fcc3a976127cda6c8c10fd59f7ff8a3020f012397`), is
+717,736 bytes, 51.62% of the reference binary size; this second comparison sums
 two candidate binaries against the reference binary alone.
 
 The canonical scoreboard artifact `bench/scoreboard-linux-x86_64.json`
@@ -312,8 +312,9 @@ hyperfart schema-version-2 JSON exports, computes summary statistics and
 Welch t-tests against the first command in each file, prints a deterministic
 terminal summary, and can print ASCII terminal histograms, progression charts,
 box-and-whisker charts, cross-file comparison charts, and parametrized errorbar
-charts or write a self-contained SVG or HTML histogram, progression, whisker,
-comparison, or parametrized errorbar chart; see
+charts, write a self-contained SVG or HTML histogram, progression, whisker,
+comparison, or parametrized errorbar chart, or write a deterministic
+machine-readable summary JSON document with `--summary-json FILE`; see
 [usage](docs/usage.md#hyperfart-plot). Tests include unit and integration
 checks; the Fortran test modules and programs are compiled with `-fcheck=all`.
 Two development-only gates verify that product sources are only C and Fortran
@@ -393,6 +394,7 @@ runtime tools:
 ./bin/hyperfart-plot --reference-metrics --histogram --svg memory.svg results.json
 ./bin/hyperfart-plot --time-unit millisecond results.json
 ./bin/hyperfart-plot --percentiles results.json
+./bin/hyperfart-plot --summary-json summary.json results.json
 ./bin/hyperfart-plot --histogram --bins 20 results.json
 ./bin/hyperfart-plot --histogram --min 0.05 results.json
 ./bin/hyperfart-plot --histogram --max 0.10 results.json

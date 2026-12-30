@@ -29,6 +29,7 @@ _hyperfart_plot() {
         '--svg[Write a self-contained SVG chart]:file:_files' \
         '--html[Write a self-contained HTML chart]:file:_files' \
         '--title[Set the SVG and HTML chart title]:text:' \
+        '--summary-json[Write a deterministic summary JSON file]:file:_files' \
         '--help[Print help]' \
         '--version[Print version]' \
         '*:input file:_files'

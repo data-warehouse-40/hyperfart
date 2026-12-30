@@ -1,6 +1,9 @@
 module plot_render_mod
   use, intrinsic :: iso_fortran_env, only: real64, int64
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   use plot_stats_mod, only: whisker_t, comparison_data_t, &
+                            comparison_label_t, summary_stats_t, &
+                            percentiles_t, welch_result_t, &
                             comparison_bar_width, comparison_svg_y, &
                             parametrized_data_t, &
                             parametrized_terminal_column, &
@@ -19,7 +22,11 @@ module plot_render_mod
             whisker_plot_width, render_terminal_comparison, &
             render_svg_comparison, render_terminal_parametrized, &
             render_svg_parametrized, parametrized_plot_width, &
-            parametrized_cap_half_width, render_html_document
+            parametrized_cap_half_width, render_html_document, &
+            json_escape, json_string, json_number, json_integer, &
+            json_optional_number, json_command_record, json_file_record, &
+            json_comparison_member, json_parametrized_member, &
+            json_summary_document
 
   ! Bounded bin count accepted by the CLI and the renderer.
   integer, parameter :: histogram_bin_count_min = 1
@@ -1255,6 +1262,323 @@ contains
     end do
     out = out(1:pos)
   end function xml_escape
+
+  pure function json_escape(text) result(out)
+    character(len=*), intent(in) :: text
+    character(len=:), allocatable :: out
+    character(len=6) :: escaped
+    character(len=1) :: ch
+    character(len=16), parameter :: hex = '0123456789abcdef'
+    integer :: i, pos, n, code, esc_len, high, low
+
+    n = len(text)
+    allocate(character(len=max(1, n * 6)) :: out)
+    pos = 0
+    do i = 1, n
+       ch = text(i:i)
+       code = ichar(ch)
+       select case (code)
+       case (34)
+          escaped = '\"'
+          esc_len = 2
+       case (92)
+          escaped = '\\'
+          esc_len = 2
+       case (8)
+          escaped = '\b'
+          esc_len = 2
+       case (12)
+          escaped = '\f'
+          esc_len = 2
+       case (10)
+          escaped = '\n'
+          esc_len = 2
+       case (13)
+          escaped = '\r'
+          esc_len = 2
+       case (9)
+          escaped = '\t'
+          esc_len = 2
+       case (0:7, 11, 14:31)
+          high = code / 16
+          low = mod(code, 16)
+          escaped = '\u00' // hex(high + 1:high + 1) // &
+                    hex(low + 1:low + 1)
+          esc_len = 6
+       case default
+          escaped = ' '
+          escaped(1:1) = ch
+          esc_len = 1
+       end select
+       out(pos + 1:pos + esc_len) = escaped(1:esc_len)
+       pos = pos + esc_len
+    end do
+    out = out(1:pos)
+  end function json_escape
+
+  pure function json_string(text) result(out)
+    character(len=*), intent(in) :: text
+    character(len=:), allocatable :: out
+
+    out = '"' // json_escape(text) // '"'
+  end function json_string
+
+  pure function json_number(value) result(text)
+    real(real64), intent(in) :: value
+    character(len=:), allocatable :: text
+    character(len=32) :: buffer
+
+    if (.not. ieee_is_finite(value)) then
+       text = 'null'
+       return
+    end if
+    write(buffer, '(ES24.16E3)') value
+    text = trim(adjustl(buffer))
+  end function json_number
+
+  pure function json_integer(value) result(text)
+    integer, intent(in) :: value
+    character(len=:), allocatable :: text
+    character(len=32) :: buffer
+
+    write(buffer, '(I0)') value
+    text = trim(buffer)
+  end function json_integer
+
+  pure function json_optional_number(value, valid) result(text)
+    real(real64), intent(in) :: value
+    logical, intent(in) :: valid
+    character(len=:), allocatable :: text
+
+    if (valid .and. ieee_is_finite(value)) then
+       text = json_number(value)
+    else
+       text = 'null'
+    end if
+  end function json_optional_number
+
+  pure function json_indent(level) result(text)
+    integer, intent(in) :: level
+    character(len=:), allocatable :: text
+
+    if (level <= 0) then
+       text = ''
+    else
+       text = repeat(' ', level)
+    end if
+  end function json_indent
+
+  pure function json_command_record(index, display_name, stats, percentiles, &
+       welch, cohens_d_value, cohens_d_valid, indent) result(text)
+    integer, intent(in) :: index, indent
+    character(len=*), intent(in) :: display_name
+    type(summary_stats_t), intent(in) :: stats
+    type(percentiles_t), intent(in) :: percentiles
+    type(welch_result_t), intent(in) :: welch
+    real(real64), intent(in) :: cohens_d_value
+    logical, intent(in) :: cohens_d_valid
+    character(len=:), allocatable :: text
+    character(len=1), parameter :: nl = achar(10)
+    character(len=:), allocatable :: pad, inner, inner2, welch_text
+    logical :: welch_valid
+
+    pad = json_indent(indent)
+    inner = json_indent(indent + 2)
+    inner2 = json_indent(indent + 4)
+    welch_valid = welch%valid .and. ieee_is_finite(welch%t) .and. &
+                  ieee_is_finite(welch%df) .and. &
+                  ieee_is_finite(welch%p)
+    if (welch_valid) then
+       welch_text = '{"t": ' // json_number(welch%t) // ', "df": ' // &
+                    json_number(welch%df) // ', "p": ' // &
+                    json_number(welch%p) // '}'
+    else
+       welch_text = 'null'
+    end if
+    text = pad // '{' // nl // &
+         inner // '"index": ' // json_integer(index) // ',' // nl // &
+         inner // '"display_name": ' // &
+              json_string(display_name) // ',' // nl // &
+         inner // '"count": ' // json_integer(stats%count) // ',' // nl // &
+         inner // '"mean": ' // json_number(stats%mean) // ',' // nl // &
+         inner // '"stddev": ' // json_number(stats%stddev) // ',' // nl // &
+         inner // '"median": ' // json_number(stats%median) // ',' // nl // &
+         inner // '"min": ' // json_number(stats%minimum) // ',' // nl // &
+         inner // '"max": ' // json_number(stats%maximum) // ',' // nl // &
+         inner // '"ci95_lower": ' // &
+              json_optional_number(stats%ci_lower, stats%ci_valid) // &
+              ',' // nl // &
+         inner // '"ci95_upper": ' // &
+              json_optional_number(stats%ci_upper, stats%ci_valid) // &
+              ',' // nl // &
+         inner // '"outliers": ' // json_integer(stats%outliers) // ',' // nl // &
+         inner // '"percentiles": {' // nl // &
+         inner2 // '"p05": ' // json_number(percentiles%p05) // ',' // nl // &
+         inner2 // '"p25": ' // json_number(percentiles%p25) // ',' // nl // &
+         inner2 // '"p75": ' // json_number(percentiles%p75) // ',' // nl // &
+         inner2 // '"p95": ' // json_number(percentiles%p95) // ',' // nl // &
+         inner2 // '"iqr": ' // json_number(percentiles%iqr) // nl // &
+         inner // '},' // nl // &
+         inner // '"welch": ' // welch_text // ',' // nl // &
+         inner // '"cohens_d": ' // &
+              json_optional_number(cohens_d_value, cohens_d_valid) // &
+              nl // &
+         pad // '}'
+  end function json_command_record
+
+  pure function json_file_record(path, schema_version, provider, &
+       version_value, metric, metric_label, commands_text, indent) result(text)
+    character(len=*), intent(in) :: path, provider, version_value
+    character(len=*), intent(in) :: metric, metric_label, commands_text
+    integer, intent(in) :: schema_version, indent
+    character(len=:), allocatable :: text
+    character(len=1), parameter :: nl = achar(10)
+    character(len=:), allocatable :: pad, inner
+
+    pad = json_indent(indent)
+    inner = json_indent(indent + 2)
+    text = pad // '{' // nl // &
+         inner // '"path": ' // json_string(path) // ',' // nl // &
+         inner // '"schema_version": ' // &
+              json_integer(schema_version) // ',' // nl // &
+         inner // '"version_provider": ' // json_string(provider) // ',' // nl // &
+         inner // '"version": ' // json_string(version_value) // ',' // nl // &
+         inner // '"metric": ' // json_string(metric) // ',' // nl // &
+         inner // '"metric_label": ' // json_string(metric_label) // ',' // nl // &
+         inner // '"commands": [' // nl // &
+         commands_text // nl // &
+         inner // ']' // nl // &
+         pad // '}'
+  end function json_file_record
+
+  pure function json_comparison_member(metric, metric_label, data, &
+       raw_paths, indent) result(text)
+    character(len=*), intent(in) :: metric, metric_label
+    type(comparison_data_t), intent(in) :: data
+    type(comparison_label_t), intent(in) :: raw_paths(:)
+    integer, intent(in) :: indent
+    character(len=:), allocatable :: text
+    character(len=1), parameter :: nl = achar(10)
+    character(len=:), allocatable :: pad, inner, inner2, inner3, inner4
+    integer :: c, f
+
+    pad = json_indent(indent)
+    inner = json_indent(indent + 2)
+    inner2 = json_indent(indent + 4)
+    inner3 = json_indent(indent + 6)
+    inner4 = json_indent(indent + 8)
+    text = pad // '"comparison": {' // nl // &
+         inner // '"metric": ' // json_string(metric) // ',' // nl // &
+         inner // '"metric_label": ' // json_string(metric_label) // ',' // nl // &
+         inner // '"commands": [' // nl
+    do c = 1, data%command_count
+       if (c > 1) text = text // ',' // nl
+       text = text // inner2 // json_string(data%commands(c)%text)
+    end do
+    text = text // nl // inner // '],' // nl // &
+         inner // '"files": [' // nl
+    do f = 1, data%file_count
+       if (f > 1) text = text // ',' // nl
+       text = text // inner2 // '{' // nl // &
+            inner3 // '"path": ' // json_string(raw_paths(f)%text) // &
+                 ',' // nl // &
+            inner3 // '"label": ' // json_string(data%paths(f)%text) // &
+                 ',' // nl // &
+            inner3 // '"means": [' // nl
+       do c = 1, data%command_count
+          if (c > 1) text = text // ',' // nl
+          text = text // inner4 // json_number(data%means(c, f))
+       end do
+       text = text // nl // inner3 // ']' // nl // &
+            inner2 // '}'
+    end do
+    text = text // nl // inner // ']' // nl // &
+         pad // '}'
+  end function json_comparison_member
+
+  pure function json_parametrized_member(metric, metric_label, data, &
+       raw_paths, indent) result(text)
+    character(len=*), intent(in) :: metric, metric_label
+    type(parametrized_data_t), intent(in) :: data
+    type(comparison_label_t), intent(in) :: raw_paths(:)
+    integer, intent(in) :: indent
+    character(len=:), allocatable :: text
+    character(len=1), parameter :: nl = achar(10)
+    character(len=:), allocatable :: pad, inner, inner2, inner3, inner4, inner5
+    integer :: f, p, point_count
+
+    pad = json_indent(indent)
+    inner = json_indent(indent + 2)
+    inner2 = json_indent(indent + 4)
+    inner3 = json_indent(indent + 6)
+    inner4 = json_indent(indent + 8)
+    inner5 = json_indent(indent + 10)
+    text = pad // '"parametrized": {' // nl // &
+         inner // '"metric": ' // json_string(metric) // ',' // nl // &
+         inner // '"metric_label": ' // json_string(metric_label) // ',' // nl // &
+         inner // '"parameter_name": ' // &
+              json_string(data%parameter_name) // ',' // nl // &
+         inner // '"files": [' // nl
+    do f = 1, data%file_count
+       if (f > 1) text = text // ',' // nl
+       text = text // inner2 // '{' // nl // &
+            inner3 // '"path": ' // json_string(raw_paths(f)%text) // &
+                 ',' // nl // &
+            inner3 // '"label": ' // json_string(data%files(f)%path) // &
+                 ',' // nl // &
+            inner3 // '"points": [' // nl
+       point_count = 0
+       if (allocated(data%files(f)%points)) then
+          point_count = size(data%files(f)%points)
+       end if
+       do p = 1, point_count
+          if (p > 1) text = text // ',' // nl
+          text = text // inner4 // '{' // nl // &
+               inner5 // '"display_name": ' // &
+                    json_string(data%files(f)%points(p)%command) // &
+                    ',' // nl // &
+               inner5 // '"parameter": ' // &
+                    json_number(data%files(f)%points(p)%parameter) // &
+                    ',' // nl // &
+               inner5 // '"mean": ' // &
+                    json_number(data%files(f)%points(p)%mean) // &
+                    ',' // nl // &
+               inner5 // '"stddev": ' // &
+                    json_number(data%files(f)%points(p)%stddev) // &
+                    nl // &
+               inner4 // '}'
+       end do
+       text = text // nl // inner3 // ']' // nl // &
+            inner2 // '}'
+    end do
+    text = text // nl // inner // ']' // nl // &
+         pad // '}'
+  end function json_parametrized_member
+
+  pure function json_summary_document(files_text, comparison_member, &
+       parametrized_member, include_comparison, include_parametrized) &
+       result(text)
+    character(len=*), intent(in) :: files_text, comparison_member, &
+                                    parametrized_member
+    logical, intent(in) :: include_comparison, include_parametrized
+    character(len=:), allocatable :: text
+    character(len=1), parameter :: nl = achar(10)
+
+    text = '{' // nl // &
+         '  "schema": "hyperfart-plot-summary/v1",' // nl // &
+         '  "tool": "hyperfart-plot",' // nl // &
+         '  "tool_version": "0.1.0",' // nl // &
+         '  "files": [' // nl // &
+         files_text // nl // &
+         '  ]'
+    if (include_comparison) then
+       text = text // ',' // nl // comparison_member
+    end if
+    if (include_parametrized) then
+       text = text // ',' // nl // parametrized_member
+    end if
+    text = text // nl // '}' // nl
+  end function json_summary_document
 
   pure function format_hist_number(value) result(text)
     real(real64), intent(in) :: value
