@@ -136,14 +136,14 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
   `bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`,
   `provenance.all_checks_passed: true`, `failures: []`, `aborted: false`,
   `temporary_directory_removed: true`, `exit_status: 0`, twelve workloads.
-- Accuracy suite: `bench/accuracy-linux-x86_64.json`, 761,209 bytes, sha256
-  `fc7844eafdd791281f4020e4bf0ae129213f418897d9f98fe60bd78585c6e59f`,
+- Accuracy suite: `bench/accuracy-linux-x86_64.json`, 856,927 bytes, sha256
+  `d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`,
   `provenance.all_checks_passed: true`, `failures: []`, `aborted: false`,
   `temporary_directory_removed: true`, `exit_status: 0`, and
   `host_baseline_status.satisfies_phase_2_host_baseline_refresh: true`, bound
   to scoreboard sha256
   `bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`; see the
-  [Phase 1 increment 6 record](#phase-1-increment-6-record-12-workload-scoreboard-and-accuracy-refresh).
+  [Phase 1 increment 7 record](#phase-1-increment-7-record-clock-resolution-calibration-and-short-sleep-accuracy).
 - Differential report: `bench/differential-linux-x86_64.json`, 942,299 bytes,
   sha256
   `0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`,
@@ -397,17 +397,19 @@ Limits recorded in the artifact and retained here:
 - The host is shared and the records cover Linux x86_64 only; no macOS or
   Windows result is claimed.
 
-The accuracy suite artifact `bench/accuracy-linux-x86_64.json` (761,209 bytes,
-sha256 `fc7844eafdd791281f4020e4bf0ae129213f418897d9f98fe60bd78585c6e59f`)
+The accuracy suite artifact `bench/accuracy-linux-x86_64.json` (856,927 bytes,
+sha256 `d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`)
 matches scoreboard `bfb0e620...` and candidate `395e9f09...` in its provenance,
 with `all_checks_passed: true` and
 `host_baseline_status.satisfies_phase_2_host_baseline_refresh: true`; its
 cases, conditions, and instrument limits are in [Accuracy
-suite](#accuracy-suite). No accuracy superiority claim beyond that record is
-made. This canonical accuracy run is a single run bound to the 12-workload
-scoreboard hash `bfb0e620...`; the three historical accuracy runs bound to
-scoreboard hash `6a41187...` remain scoped to the unchanged historical
-artifacts. The differential report `bench/differential-linux-x86_64.json`
+suite](#accuracy-suite) and the [Phase 1 increment 7
+record](#phase-1-increment-7-record-clock-resolution-calibration-and-short-sleep-accuracy).
+No accuracy superiority claim beyond that record is made. This canonical
+accuracy run is a single run bound to the 12-workload scoreboard hash
+`bfb0e620...`; the three historical accuracy runs bound to scoreboard hash
+`6a41187...` remain scoped to the unchanged historical artifacts. The
+differential report `bench/differential-linux-x86_64.json`
 (942,299 bytes, sha256
 `0b7d0c12d50697619fd60ab72faec1a0f946b5c368348b72bd95166c024b0215`) records 319
 probes (233 match, 83 diverge, 3 unavailable, 0 nondeterministic).
@@ -953,19 +955,20 @@ shared host. Raw calibration samples are in the artifact under
 Historical increment 2b record: the artifact hash, candidate hash, host, and
 tables in this section record the increment 2b accuracy run at `4af7c78`. The
 current-tree artifact is `bench/accuracy-linux-x86_64.json` (sha256
-`fc7844eafdd791281f4020e4bf0ae129213f418897d9f98fe60bd78585c6e59f`,
-761,209 bytes) from the Phase 1 increment 6 refresh with candidate `bin/hyperfart`
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`,
+856,927 bytes) from the Phase 1 increment 7 refresh with candidate `bin/hyperfart`
 398,416 bytes sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
 scoreboard sha256
 `bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`; the
 current-tree summary is in [Current-tree measurement
 record](#current-tree-measurement-record), and its provenance, host-baseline
-check, and Phase 3 input are in
-[Phase 1 increment 6 record: 12-workload scoreboard and accuracy
-refresh](#phase-1-increment-6-record-12-workload-scoreboard-and-accuracy-refresh).
-The earlier Phase 1 increment 2 accuracy artifact `9aaf1c7e...` (760,789 bytes)
-bound to scoreboard `6a41187...` remains historical.
+check, clock-resolution calibration, and Phase 3 input are in
+[Phase 1 increment 7 record: clock-resolution calibration and short-sleep accuracy](#phase-1-increment-7-record-clock-resolution-calibration-and-short-sleep-accuracy).
+The earlier Phase 1 increment 6 canonical accuracy artifact `fc7844ea...`
+(761,209 bytes) bound to scoreboard `bfb0e620...` remains historical, and the
+Phase 1 increment 2 accuracy artifact `9aaf1c7e...` (760,789 bytes) bound to
+scoreboard `6a41187...` remains historical.
 
 This section records the increment 2b accuracy suite on branch
 `increment-2b-accuracy` from `main` at
@@ -14025,3 +14028,232 @@ plot 29 long options, 1 short option, 8 man sections, 3 completions; 319 probes
 (233 match, 83 diverge, 3 unavailable, 0 nondeterministic); and classification
 83 probes/4 classes. `python3 test/test_python_imports.py bench` exited 0 with 8
 files, 124 imports: 117 stdlib, 7 local. `git diff --check` exited 0.
+
+## Phase 1 increment 7 record: clock-resolution calibration and short-sleep accuracy
+
+This increment ran on branch
+`phase-1-increment-7-accuracy-clock-resolution-short-sleep` from `main` at
+`fa934ec123be3e705a507668a003adbc701e70ae` with a clean worktree. Changed
+files: `bench/accuracy_helpers.c` (added a `clock_res` mode that calls
+`clock_getres` for `CLOCK_MONOTONIC` and `CLOCK_PROCESS_CPUTIME_ID` and prints
+parseable key=value records; existing modes unchanged), `bench/accuracy-linux-x86_64.py`
+(appended `0.002` to `SLEEP_DURATIONS` in ascending order
+`("0.002", "0.01", "0.05", "0.25")`, invoked the helper `clock_res` mode once
+during calibration under `calibration.clock_resolution`, added structural
+assertions for positive parsed clock resolutions and the new sleep case, and
+updated the docstring and direct-sleep condition text), `bench/accuracy-linux-x86_64.json`
+(refreshed canonical accuracy artifact), `README.md`, `docs/measurement.md`,
+`docs/hyperfine-parity-plan.md`, and `docs/FINDINGS.md`. No product source,
+test, binary, workflow, Makefile, `doc/`, `STATE.md`, scoreboard artifact,
+baseline, differential, leak-audit, profile, or historical repeat artifact
+changed. The helper and script changes were committed first at
+`1eefe24210431878f17f3739388878d2d3666c88` so the accuracy status capture saw a
+clean worktree at that HEAD and branch; the accuracy artifact and docs followed.
+
+Defined question: what are the recorded `CLOCK_MONOTONIC` and
+`CLOCK_PROCESS_CPUTIME_ID` resolutions, and how do candidate and reference
+tool-reported wall means for a direct 0.002 s sleep compare with the external
+spawn-to-wait true value and the helper child sleep-only true value under the
+recorded shared-host conditions? Report means, signed and relative errors
+against both true values, within-run and across-invocation variance, true-value
+dispersion, and load conditions; assert no accuracy threshold. Rejected
+alternatives were additional peak-RSS allocation sizes (the existing 0/8/32 MiB
+instrument grid and cross-checks already cover allocation; more sizes extend an
+existing grid) and hardware-counter cases (the accuracy script parses wall, CPU,
+and peak RSS only, and the F4 seccomp probes cover permission denial). No new
+CLI flags or parameter overrides were added; defaults remained scoreboard-independent
+accuracy command, `--samples 10`, `--sleep-invocations 3`, `--ref-timer-warmup 2`,
+`--ref-timer-runs 20`, `--burn-runs 5`, `--alloc-runs 5`,
+`--max-total-seconds 600`, and 60 s per-invocation timeout. Before-run checks
+confirmed `perf_event_paranoid=2` and no hardware-counter case selected.
+
+Commands:
+
+```sh
+git commit -m "accuracy: record clock resolution and add 0.002 s sleep"
+PYTHONDONTWRITEBYTECODE=1 python3 bench/accuracy-linux-x86_64.py --output bench/accuracy-linux-x86_64.json
+```
+
+Conditions common to the accuracy artifact: host Solus 4.9 Serenity,
+`Linux 7.3.8-378.current x86_64 GNU/Linux`, glibc 2.44, AMD Ryzen 9 9950X3D
+16-Core Processor, 32 logical CPUs, `MemTotal` 195,455,324 kB,
+`perf_event_paranoid=2`; candidate `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`; reference
+`/tmp/hf-ref-impl/target/release/hyperfine` 1,390,536 bytes sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+`hyperfine 2.0.0` at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
+`cargo +1.99.1 build --release --locked`. Run load average was
+`2.46 2.14 1.55 10/4851 136` before and `3.30 2.45 1.69 3/4788 1363` after;
+per-case and per-true-value load averages are recorded in the artifact.
+
+### Artifact, clock resolutions, and conditions
+
+The accuracy artifact `bench/accuracy-linux-x86_64.json` is 856,927 bytes,
+sha256 `d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`. It
+ran from `2026-12-30T15:09:06Z` to `2026-12-30T15:09:52Z` in 45.45 s (artifact
+`harness.duration_seconds` 45.44943041191436) with empty stdout and stderr,
+exit status 0, `failures: []`, `aborted: false`, `abort_reason: null`,
+`temporary_directory_removed: true`, `provenance.all_checks_passed: true`,
+`phase3_input.source_artifact_sha256` `bfb0e620...`,
+`host_baseline_status.expected_artifact_sha256` and
+`observed_artifact_sha256` equal to that scoreboard hash,
+`artifact_sha256_matches: true`, all six `host_baseline_status.checks` true,
+`satisfies_phase_2_host_baseline_refresh: true`, empty
+`repo_worktree_status_at_run_time`, `repo_worktree_clean_at_run_time: true`,
+`repo_head_commit_at_run_time` `1eefe24210431878f17f3739388878d2d3666c88`, and
+`repo_branch_at_run_time` `phase-1-increment-7-accuracy-clock-resolution-short-sleep`.
+The helper compile command
+`gcc -O2 -Wall -Wextra -o <temp>/accuracy_helpers bench/accuracy_helpers.c`
+exited 0 with empty stdout and stderr; `calibration.helper_compile.source_sha256`
+and `calibration.clock_resolution.helper_source_sha256` are
+`4087cb53a2847082ab474348ea0f66d7b2ddd428f133390e18c8f41cb5e8453b`. The updated
+script sha256 is
+`83d1ad1e513f90bab4084e031e15044de81e06d8982cb76c4706943ea2625193`.
+
+Clock-resolution calibration: one invocation `<temp>/accuracy_helpers clock_res`
+exited 0 and printed:
+
+```text
+mode=clock_res clock_name=CLOCK_MONOTONIC resolution_ns=1 resolution_seconds=0.000000001
+mode=clock_res clock_name=CLOCK_PROCESS_CPUTIME_ID resolution_ns=1 resolution_seconds=0.000000001
+```
+
+Parsed resolutions are `CLOCK_MONOTONIC` 1 ns (0.000000001 s) and
+`CLOCK_PROCESS_CPUTIME_ID` 1 ns (0.000000001 s), both positive and parsed. The
+instrument reports the advertised clock resolution only; timer slack and wakeup
+latency are not visible in `clock_getres` output and remain inside the sleep
+spans and tool-reported wall values.
+
+The 0.002 s case was added to the direct `SLEEP_DURATIONS` in ascending order
+`("0.002", "0.01", "0.05", "0.25")`; existing 0.01, 0.05, and 0.25 s direct
+cases and the shell 0.05 s case keep their commands and parameters. The 0.002 s
+nominal sleep is near process spawn and wait overhead (about 0.3 ms measured by
+the `/bin/true` bracket) and Linux kernel timer slack, so the direct 0.002 s
+conditions distinguish it from the ordinary 0.01 s and larger durations. The
+0.002 s true-value loads were `2.58 2.18 1.57 4/4864 255` before and
+`2.58 2.18 1.57 3/4837 300` after; the direct 0.002 s tool-case loads were
+`3.28 2.35 1.63 5/4870 435` before and `3.28 2.35 1.63 2/4870 507` after.
+
+### Sleep true values
+
+Each true value used 2 warmup and 20 recorded samples; raw samples, summaries,
+commands, and per-case load averages are under
+`calibration.sleep_true_values`. The 0.002 s `end_to_end_true` is the external
+`CLOCK_MONOTONIC` bracket around `posix_spawnp` plus `wait4` of
+`/usr/bin/sleep 0.002`, including spawn, exec, loader, child exit, and wait;
+`sleep_only_true` is the helper child's `CLOCK_MONOTONIC` span around
+`clock_nanosleep(CLOCK_MONOTONIC)` 0.002 s, excluding process start, exec, wait,
+and exit.
+
+| Nominal s | True definition | Runs | Mean s | Sample sd s | Min s | Max s |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 0.002 | `end_to_end_true` | 20 | 0.002375746 | 0.000058567 | 0.002298112 | 0.002493901 |
+| 0.002 | `sleep_only_true` | 20 | 0.002052350 | 0.000003077 | 0.002039553 | 0.002054842 |
+| 0.01 | `end_to_end_true` | 20 | 0.010458103 | 0.000137894 | 0.010295623 | 0.010730631 |
+| 0.01 | `sleep_only_true` | 20 | 0.010051708 | 0.000013050 | 0.010007864 | 0.010066414 |
+| 0.05 | `end_to_end_true` | 20 | 0.050555393 | 0.000105944 | 0.050403488 | 0.050759068 |
+| 0.05 | `sleep_only_true` | 20 | 0.050053817 | 0.000011565 | 0.050010420 | 0.050069340 |
+| 0.25 | `end_to_end_true` | 20 | 0.250586022 | 0.000111026 | 0.250472689 | 0.250868657 |
+| 0.25 | `sleep_only_true` | 20 | 0.250051526 | 0.000014406 | 0.250007050 | 0.250066929 |
+
+The 0.002 s true-value dispersion is larger for `end_to_end_true` than for
+`sleep_only_true`: the external bracket includes process startup and wait
+variation in addition to the 2 ms sleep, while the sleep-only span includes the
+2 ms sleep, kernel timer slack, and wakeup latency.
+
+### Tool-reported wall errors and variance
+
+Each tool ran three invocations of 10 runs per direct sleep case. The reported
+wall mean is the mean of the three invocation summary means; within-run
+variance is the mean of the per-invocation sample variances (divisor n - 1),
+and across-invocation variance is the sample variance of the three invocation
+means. Errors are tool-reported mean minus true mean.
+
+| Nominal s | Tool | Reported mean s | Signed error vs end-to-end s | Relative error vs end-to-end % | Signed error vs sleep-only s | Relative error vs sleep-only % | Within-run mean variance s² | Across-invocation variance s² |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.002 | candidate | 0.002809893 | +0.000434147 | +18.2741 | +0.000757542 | +36.9110 | 5.758968e-06 | 6.432969e-07 |
+| 0.002 | reference | 0.002354922 | -0.000020824 | -0.8765 | +0.000302571 | +14.7427 | 4.192412e-09 | 1.932489e-10 |
+| 0.01 | candidate | 0.010436093 | -0.000022011 | -0.2105 | +0.000384385 | +3.8241 | 4.692305e-09 | 6.548360e-10 |
+| 0.01 | reference | 0.010430879 | -0.000027225 | -0.2603 | +0.000379171 | +3.7722 | 6.925243e-09 | 4.713833e-09 |
+| 0.05 | candidate | 0.050504033 | -0.000051360 | -0.1016 | +0.000450216 | +0.8995 | 6.378863e-09 | 5.162979e-10 |
+| 0.05 | reference | 0.050532338 | -0.000023056 | -0.0456 | +0.000478520 | +0.9560 | 5.565768e-09 | 6.434880e-10 |
+| 0.25 | candidate | 0.250618738 | +0.000032716 | +0.0131 | +0.000567212 | +0.2268 | 1.464875e-08 | 1.182311e-08 |
+| 0.25 | reference | 0.250657685 | +0.000071663 | +0.0286 | +0.000606159 | +0.2424 | 5.383080e-08 | 1.712762e-08 |
+
+On the shell 0.05 s case, candidate reported wall mean is 0.050473249 s
+(-0.1625% against end-to-end true, +0.8380% against sleep-only true) and
+reference is 0.050619644 s (+0.1271% and +1.1304%). The shell instrument,
+commands, and historical comparison remain unchanged except for being part of
+the refreshed artifact.
+
+The direct 0.002 s candidate distribution includes one first-sample outlier in
+invocation 0: `0.015561724 s`, with invocation 0 tool mean `0.003735950 s` and
+external wall `0.038275142 s`; invocation 1 mean is `0.002357385 s` and
+invocation 2 mean is `0.002336344 s`. Across all 30 candidate samples the mean is
+`0.002809893 s`, median `0.002352167 s`, sample sd `0.002409450 s`, min
+`0.002286472 s`, and max `0.015561724 s`. Across all 30 reference samples the
+mean is `0.002354922 s`, median `0.002330767 s`, sample sd `0.000063534 s`,
+min `0.002282982 s`, and max `0.002543631 s`. The candidate first-run outlier
+and the first-run dispersion are recorded as observed; the run was not repeated
+to chase a different result. The reference 0.002 s relative error is small
+against `end_to_end_true` (-0.88%) and larger against `sleep_only_true`
+(+14.74%), consistent with the external bracket including the spawn and wait
+overhead that the sleep-only true value excludes. Candidate relative error is
+positive against both definitions in this run, with the invocation 0 outlier
+contributing to the across-invocation variance.
+
+Falsifier: a rerun under the recorded conditions where `clock_getres` fails,
+reports a missing or non-positive resolution, either 0.002 s true value is
+missing or unparsed, a 0.002 s tool invocation fails or emits a schema error,
+or a provenance or host-baseline check fails would refute the structural
+measurement claim. The error and dispersion values are single-run observations
+for the recorded artifact and would be refuted by a rerun under the recorded
+conditions yielding different means or dispersion. No accuracy threshold is
+asserted.
+
+Historical scope and exclusions: `bench/scoreboard-linux-x86_64.json` remains
+2,962,565 bytes sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a` and was not
+refreshed; `bench/accuracy-linux-x86_64.json` was refreshed in place with the
+new artifact hash, and the superseded canonical accuracy hash
+`fc7844eafdd791281f4020e4bf0ae129213f418897d9f98fe60bd78585c6e59f` (761,209
+bytes) and superseded script/helper hashes remain historical evidence; no
+separate archive artifact was created. The historical repeat-2 through repeat-5
+accuracy artifacts and repeat-2 through repeat-6 scoreboard artifacts,
+baseline, differential, leak-audit, profile, `bench/bench_common.py`,
+`bench/scoreboard-linux-x86_64.py`, and `bench/ref_timer.c` remain unchanged.
+The current accuracy run is a single run; the three-run accuracy repeatability
+record and four-run scoreboard repeatability record remain scoped to their
+unchanged historical artifacts, and no new cross-run repeatability claim is made
+for the 12-workload scoreboard or refreshed accuracy artifact. F24 remains Open,
+F23 remains Closed, and F10 remains Open; `STATE.md` was not edited and remains
+511 bytes sha256
+`7269027ae5ba8aa3727cdc0f740f8727e1bad177e254066c585c1b446c460024`.
+
+Acceptance gates: `make clean && make build && make test` exited 0 in 79.92 s
+(start `2026-12-30T15:11:12Z`, end `2026-12-30T15:12:32Z`) with zero lines
+matching `Warning:|Error:|:[0-9]+:[0-9]+:`, the leak-audit marker
+`passed: leak audit (11 hyperfart cases, 16 hyperfart-plot cases)`, the PTY
+progress marker `ok: pty progress rendering, phases, widths, and visibility`,
+the install target marker `passed: install target checks`, the runtime
+dependency marker `passed: runtime dependency gate (2 binaries, 25 product
+source files, dependencies: ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1,
+libgfortran.so.5, libm.so.6, linux-vdso.so.1)`, the Python import marker
+`passed: python standard-library import gate (20 files, 215 imports: 208 stdlib,
+7 local)`, and the documentation markers `ok: markdown links and anchors: 7
+files, 195 links, 171 anchors`, `ok: differential report consistency: 319
+probes (233 match, 83 diverge, 3 unavailable, 0 nondeterministic)`, and
+`ok: differential divergence classification: 83 diverging probes, 4 exception
+classes`. After the build, `bin/hyperfart` remains 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` remains 261,976 bytes sha256
+`71c3c7c1cd26aa28aa4f6f9be8f19d2928607f013819e9bb83503efe6e1d614b`.
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 with 7 files,
+195 links, 171 anchors; 27 help options, 30 documented options, 3 documented
+exceptions; 27 long options, 17 short options, 8 man sections, 3 completions;
+plot 29 long options, 1 short option, 8 man sections, 3 completions; 319 probes
+(233 match, 83 diverge, 3 unavailable, 0 nondeterministic); and classification
+83 probes/4 classes. `python3 test/test_python_imports.py bench` exited 0 with 8
+files, 124 imports: 117 stdlib, 7 local. `git diff --check` exited 0. No
+differential rerun was needed because product source and binaries are unchanged
+and all differential inputs are unchanged.
