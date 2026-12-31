@@ -1485,12 +1485,17 @@ X-axis boundary ticks come from the bin boundaries from `lows(1)` through
 boundaries use a deterministic uniform stride, and at most five tick labels are
 drawn. The stride is large enough that estimated label boxes at spacing
 `bin_width * stride` do not overlap, using a conservative character-width
-estimate of `0.6 * font-size` per character plus padding. Duplicate formatted
-ticks are omitted while the endpoints are kept, and an all-equal or one-bin
-all-equal histogram emits one tick for its value. With `--min`/`--t-min` or
-`--max`/`--t-max`, the histogram uses the same effective-range bins, excluded
-samples, and counts as terminal histograms, and the first and last boundary
-ticks show the effective range endpoints.
+estimate of `0.6 * font-size` per character plus padding. Interior tick labels
+are centered; when a centered label would cross the left canvas edge it uses
+`text-anchor="start"` at its tick x, and when a centered label would cross the
+right canvas edge it uses `text-anchor="end"` at its tick x, so endpoint labels
+stay inside the 800px viewBox. Interior ticks whose estimated boxes would
+overlap a kept tick are omitted while the first and last boundary labels are
+kept. Duplicate formatted ticks are omitted while the endpoints are kept, and
+an all-equal or one-bin all-equal histogram emits one tick for its value. With
+`--min`/`--t-min` or `--max`/`--t-max`, the histogram uses the same
+effective-range bins, excluded samples, and counts as terminal histograms, and
+the first and last boundary ticks show the effective range endpoints.
 
 Tick values use fixed decimal notation with up to four fractional digits,
 trimming trailing zeros and a trailing decimal point, with integers printed

@@ -360,7 +360,7 @@ file in the same change.
     "hyperfart-plot": {
       "version": "hyperfart-plot 0.1.0",
       "size": 307064,
-      "sha256": "faa34dc6150d8e9fb236613d81c06ccb712d7a51fbd7fc59edfe8d6b8b0ac4f1"
+      "sha256": "a9151cd3617921e5044bcedc1bd5db69f38074a8699dafea318ea3ae8a626e2c"
     },
     "hyperfart-mcp": {
       "version": "hyperfart-mcp 0.1.0",

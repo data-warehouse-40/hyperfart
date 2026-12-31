@@ -1162,12 +1162,13 @@ def check_histogram_svg(
             for element in group_texts
             if element.attrib.get("font-size") == "10"
             and element.attrib.get("text-anchor") == "end"
+            and int(element.attrib["y"]) < baseline + 10
         ]
         x_ticks = [
             element
             for element in group_texts
             if element.attrib.get("font-size") == "10"
-            and element.attrib.get("text-anchor") == "middle"
+            and int(element.attrib["y"]) == baseline + 16
         ]
         bar_labels = [
             element
@@ -3725,7 +3726,45 @@ def main() -> int:
         )
         dense_bars = dense_text.count('fill="#4c72b0"')
         assert 0 < dense_labels < dense_bars, (dense_labels, dense_bars)
-        print("ok: histogram SVG tick, count, and dense collision geometry")
+        huge_values = [1e12, 1e12 + 1.0]
+        huge_path = root / "hist-huge.json"
+        write_json(huge_path, time_document([("huge", huge_values)]))
+        huge_svg = root / "hist-huge.svg"
+        run_checked(binary, ["--svg", str(huge_svg), str(huge_path)])
+        huge_text = check_svg(
+            huge_svg,
+            "time_wall_clock",
+            ["huge"],
+            {"huge": huge_values},
+            10,
+            "histogram svg huge ticks",
+        )
+        assert 'text-anchor="start">1000000000000 s</text>' in huge_text
+        assert 'text-anchor="end">1000000000001 s</text>' in huge_text
+        huge_memory_path = root / "hist-huge-memory.json"
+        write_json(
+            huge_memory_path,
+            time_document(
+                [("huge-memory", huge_values)],
+                metric="memory_peak_resident",
+                unit="byte",
+            ),
+        )
+        huge_memory_svg = root / "hist-huge-memory.svg"
+        run_checked(
+            binary, ["--svg", str(huge_memory_svg), str(huge_memory_path)]
+        )
+        huge_memory_text = check_svg(
+            huge_memory_svg,
+            "memory_peak_resident",
+            ["huge-memory"],
+            {"huge-memory": huge_values},
+            10,
+            "histogram svg huge memory ticks",
+        )
+        assert 'text-anchor="start">1000000000000 B</text>' in huge_memory_text
+        assert 'text-anchor="end">1000000000001 B</text>' in huge_memory_text
+        print("ok: histogram SVG tick, count, dense, and huge-label geometry")
 
         progression_svg_path = root / "progression.svg"
         _, progression_svg_terminal = run_sections(binary, ["--progression", "--svg", str(progression_svg_path), str(hyperfine_path)], 1, ok=True)

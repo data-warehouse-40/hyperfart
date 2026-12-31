@@ -235,7 +235,7 @@ path `reference/hyperfine-2.0.0/target/release/hyperfine` remains absent.
 The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`),
 `bin/hyperfart-plot` (307,064 bytes, sha256
-`faa34dc6150d8e9fb236613d81c06ccb712d7a51fbd7fc59edfe8d6b8b0ac4f1`), and
+`a9151cd3617921e5044bcedc1bd5db69f38074a8699dafea318ea3ae8a626e2c`), and
 `bin/hyperfart-mcp` (287,128 bytes, sha256
 `fecf71bcae4e0963fbc20872121408215aa73e65524b3ff0f58b713316d2f35c`), totaling
 992,608 bytes, 71.38% of the 1,390,536-byte reference binary size; the plot
@@ -20946,14 +20946,19 @@ refute these claims; none was observed locally.
   (`s` for raw `time_*` or bracketed tokens, `B` for raw
   `memory_peak_resident`, bracketed tokens verbatim, none for unknown units),
   and draw exact integer bar-top count labels for non-zero bins with
-  left-to-right collision and canvas-edge suppression. Panel geometry stays at
-  `plot_left = 40`, `plot_width = 720`, panel height 220, baseline
-  `top + 170`, unless the widest y count label needs a wider left gutter.
+  left-to-right collision and canvas-edge suppression. X tick labels use
+  centered anchors except that a label whose centered box would cross the left
+  viewBox edge uses `start` anchoring and one that would cross the right edge
+  uses `end` anchoring; interior ticks whose estimated boxes overlap a kept
+  endpoint or earlier tick are omitted while first and last boundary labels
+  stay inside the canvas. Panel geometry stays at `plot_left = 40`,
+  `plot_width = 720`, panel height 220, baseline `top + 170`, unless the widest
+  y count label needs a wider left gutter.
 - Binary evidence after `make clean && make build`: `bin/hyperfart` 398,416
   bytes sha256
   `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
   `bin/hyperfart-plot` 307,064 bytes sha256
-  `faa34dc6150d8e9fb236613d81c06ccb712d7a51fbd7fc59edfe8d6b8b0ac4f1`;
+  `a9151cd3617921e5044bcedc1bd5db69f38074a8699dafea318ea3ae8a626e2c`;
   `bin/hyperfart-mcp` 287,128 bytes sha256
   `fecf71bcae4e0963fbc20872121408215aa73e65524b3ff0f58b713316d2f35c`;
   shipped set 992,608 bytes = 71.38% of the 1,390,536-byte reference. The
@@ -20972,18 +20977,23 @@ refute these claims; none was observed locally.
 - Geometry and fixture evidence: the character-width bounding-box check in the
   Python test (0.6 * font-size per character plus padding, exact integer box
   comparison) passed for default, `--log-count`, `--min`, `--max`, all-equal,
-  zero-count, and `--bins 100` fixtures with zero clipped or overlapping text
-  boxes. Default and log 10-bin fixtures show a bar-top label for every
-  non-zero bar; the dense 100-bin fixture skips colliding labels while every
-  shown label maps to a non-zero bar. Read-only inspector inputs
+  zero-count, `--bins 100`, and large-magnitude `[1e12, 1e12 + 1]` time and raw
+  memory fixtures with zero clipped or overlapping text boxes. The large
+  fixtures keep `1000000000000 s`/`1000000000001 s` and
+  `1000000000000 B`/`1000000000001 B` endpoint labels at `x=40` with
+  `text-anchor="start"` and `x=760` with `text-anchor="end"`, with any
+  overlapping interior tick removed. Default and log 10-bin fixtures show a
+  bar-top label for every non-zero bar; the dense 100-bin fixture skips
+  colliding labels while every shown label maps to a non-zero bar. Read-only
+  inspector inputs
   (`basic-a.json`, `basic-b.json`, `param.json`) generated in a temporary
   directory produced 18 SVGs (default, `--log-count`, `--min 0`, `--max 0.5`,
   `--bins 100`, `--log-count --bins 100` per input) with zero geometry issues,
   default/log skipped labels 0, and dense 100-bin skipped labels 8-9 per input.
   The inspector directory was not modified and no generated images were
   committed.
-- Gates: `make clean && make build` exited 0 in 8.11 s with zero
-  `Warning:`/`Error:` lines; `make test` exited 0 in 80.72 s with zero lines
+- Gates: `make clean && make build` exited 0 in 7.92 s with zero
+  `Warning:`/`Error:` lines; `make test` exited 0 in 80.93 s with zero lines
   matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and markers 5,203 `ok:`,
   20 `passed:`, and 1 `skip:` (fish completion only), including the 101-marker
   plot CLI suite and the skill drift check.
@@ -21002,8 +21012,8 @@ refute these claims; none was observed locally.
   30 product source files, and the six recorded libraries; `git diff --check`
   exited 0 in 0.02 s.
 - Deferral and limits: inspector regeneration and README demo images remain for
-  F33e; F33 remains Open with F33b-F33e pending, including F33b
-  whisker/parametrized/comparison/progression presentation and F33d terminal
-  tables. `STATE.md` and archived records were not edited. The geometry
+  F33e; F33 remains Open with F33b-F33e pending: F33b whisker presentation,
+  F33c parametrized/comparison/progression presentation, F33d terminal tables,
+  and F33e inspector regeneration and README demo images. `STATE.md` and archived records were not edited. The geometry
   instrument is a character-width estimate on SVG XML and does not measure true
   font-metric overflow; no raster check was used as gate evidence.
