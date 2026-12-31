@@ -792,6 +792,66 @@ def assert_tool_error(result, expected_code, substrings=(), label=""):
     )
 
 
+def expect_tool_error(server, name, arguments, expected_code, substrings, request_id, label=None):
+    if label is None:
+        label = request_id
+    response = call_tool(server, name, arguments, request_id=request_id)
+    assert "result" in response, (request_id, response)
+    assert_tool_error(
+        response["result"],
+        expected_code,
+        substrings=substrings,
+        label=label,
+    )
+
+
+def assert_server_closed_clean(server):
+    stdout_rest, stderr, returncode = server.close()
+    assert stdout_rest == "", stdout_rest
+    assert stderr == "", stderr
+    assert returncode == 0, returncode
+
+
+def assert_lock_is_free(lock_path):
+    fd = os.open(str(lock_path), os.O_RDWR)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
+
+
+def tool_artifact(server, name, arguments, request_id, label):
+    response = call_tool(server, name, arguments, request_id=request_id)
+    return (
+        assert_artifact_result(response["result"], label),
+        response["result"]["structuredContent"],
+    )
+
+
+def expect_resource_error(server, uri, request_id, substrings):
+    response = server.request(
+        "resources/read",
+        {"uri": uri},
+        request_id=request_id,
+        meta=META,
+    )
+    assert "error" in response, (request_id, response)
+    assert response["error"]["code"] == -32602, response
+    message = response["error"]["message"]
+    assert message.startswith("Invalid params:"), message
+    for substring in substrings:
+        assert substring in message, (substring, message)
+    return message
+
+
+def artifact_uri(tool, files, metric=None):
+    query = "&".join("file=" + percent_encode(str(path)) for path in files)
+    if metric is not None:
+        query += "&metric=" + percent_encode(metric)
+    return "hyperfart://result/%s/v1?%s" % (tool, query)
+
+
 def percent_encode(text):
     return quote(text, safe="-._~")
 
@@ -1345,21 +1405,14 @@ def check_plot_tools(server, plot_binary, tmpdir):
     )
     plot_out = tmp / "plot-summary.json"
 
-    response = call_tool(
-        server,
-        "summarize",
-        {"files": [str(file1)]},
-        request_id="summarize-one",
+    resource, structured = tool_artifact(
+        server, "summarize", {"files": [str(file1)]}, "summarize-one", "summarize one"
     )
-    resource = assert_artifact_result(response["result"], "summarize one")
-    structured = response["result"]["structuredContent"]
     assert "comparison" not in structured and "parametrized" not in structured, structured
     assert structured == plot_summary(plot_binary, plot_out, [file1]), structured
     assert structured["files"][0]["metric_label"] == "time_wall_clock", structured
     assert structured["files"][0]["version_provider"] == "hyperfart", structured
-    assert resource["uri"] == (
-        "hyperfart://result/summarize/v1?file=" + percent_encode(str(file1))
-    ), resource
+    assert resource["uri"] == artifact_uri("summarize", [file1]), resource
     read_response = server.request(
         "resources/read",
         {"uri": resource["uri"]},
@@ -1378,14 +1431,13 @@ def check_plot_tools(server, plot_binary, tmpdir):
     }, read_response
 
     ordered_files = [file2, file1]
-    response = call_tool(
+    resource, structured = tool_artifact(
         server,
         "summarize",
         {"files": [str(path) for path in ordered_files]},
-        request_id="summarize-two",
+        "summarize-two",
+        "summarize two",
     )
-    resource = assert_artifact_result(response["result"], "summarize two")
-    structured = response["result"]["structuredContent"]
     assert structured == plot_summary(plot_binary, plot_out, ordered_files), structured
     assert [entry["path"] for entry in structured["files"]] == [
         str(file2),
@@ -1395,22 +1447,16 @@ def check_plot_tools(server, plot_binary, tmpdir):
         "hyperfine",
         "hyperfart",
     ], structured
-    assert resource["uri"] == (
-        "hyperfart://result/summarize/v1?file="
-        + percent_encode(str(file2))
-        + "&file="
-        + percent_encode(str(file1))
-    ), resource
+    assert resource["uri"] == artifact_uri("summarize", ordered_files), resource
 
     metric = "memory_peak_resident"
-    response = call_tool(
+    resource, structured = tool_artifact(
         server,
         "summarize",
         {"files": [str(file1), str(file2)], "metric": metric},
-        request_id="summarize-metric",
+        "summarize-metric",
+        "summarize metric",
     )
-    resource = assert_artifact_result(response["result"], "summarize metric")
-    structured = response["result"]["structuredContent"]
     assert structured == plot_summary(
         plot_binary, plot_out, [file1, file2], metric=metric
     ), structured
@@ -1425,23 +1471,17 @@ def check_plot_tools(server, plot_binary, tmpdir):
     assert set(second_command["welch"]) == {"t", "df", "p"}, second_command
     assert isinstance(second_command["cohens_d"], (int, float)), second_command
     assert structured["files"][0]["commands"][0]["mean"] > 1024 * 1024 * 0.5, structured
-    assert resource["uri"] == (
-        "hyperfart://result/summarize/v1?file="
-        + percent_encode(str(file1))
-        + "&file="
-        + percent_encode(str(file2))
-        + "&metric="
-        + percent_encode(metric)
+    assert resource["uri"] == artifact_uri(
+        "summarize", [file1, file2], metric
     ), resource
 
-    response = call_tool(
+    resource, structured = tool_artifact(
         server,
         "compare",
         {"files": [str(file1), str(file2)]},
-        request_id="compare-two",
+        "compare-two",
+        "compare two",
     )
-    resource = assert_artifact_result(response["result"], "compare two")
-    structured = response["result"]["structuredContent"]
     assert structured == plot_summary(
         plot_binary, plot_out, [file1, file2], comparison=True
     ), structured
@@ -1459,21 +1499,17 @@ def check_plot_tools(server, plot_binary, tmpdir):
         str(file2),
     ], comparison
     assert all(len(entry["means"]) == 2 for entry in comparison["files"]), comparison
-    assert resource["uri"] == (
-        "hyperfart://result/compare/v1?file="
-        + percent_encode(str(file1))
-        + "&file="
-        + percent_encode(str(file2))
+    assert resource["uri"] == artifact_uri(
+        "compare", [file1, file2]
     ), resource
 
-    response = call_tool(
+    resource, structured = tool_artifact(
         server,
         "compare",
         {"files": [str(file1), str(file2)], "metric": metric},
-        request_id="compare-metric",
+        "compare-metric",
+        "compare metric",
     )
-    resource = assert_artifact_result(response["result"], "compare metric")
-    structured = response["result"]["structuredContent"]
     assert structured == plot_summary(
         plot_binary, plot_out, [file1, file2], metric=metric, comparison=True
     ), structured
@@ -1481,13 +1517,8 @@ def check_plot_tools(server, plot_binary, tmpdir):
     assert comparison["metric"] == metric, comparison
     assert comparison["metric_label"] == metric, comparison
     assert comparison["files"][0]["means"][0] > 1024 * 1024 * 0.5, comparison
-    assert resource["uri"] == (
-        "hyperfart://result/compare/v1?file="
-        + percent_encode(str(file1))
-        + "&file="
-        + percent_encode(str(file2))
-        + "&metric="
-        + percent_encode(metric)
+    assert resource["uri"] == artifact_uri(
+        "compare", [file1, file2], metric
     ), resource
 
     response = server.request("resources/list", meta=META, request_id="resources-after-results")
@@ -1536,130 +1567,56 @@ def check_plot_tool_errors(server, tmpdir):
             handle.truncate(6 * 1024 * 1024)
         total_files.append(path)
 
-    def expect(name, arguments, expected_code, substrings, request_id):
-        response = call_tool(server, name, arguments, request_id=request_id)
-        assert "result" in response, (request_id, response)
-        assert_tool_error(
-            response["result"],
-            expected_code,
-            substrings=substrings,
-            label=request_id,
-        )
+    def run_cases(cases):
+        for name, arguments, expected_code, substrings, request_id in cases:
+            expect_tool_error(
+                server, name, arguments, expected_code, substrings, request_id
+            )
 
-    expect("summarize", MISSING, "invalid_arguments", ["files"], "err-missing-args")
-    expect(
-        "summarize",
-        {"metric": "time_wall_clock"},
-        "invalid_arguments",
-        ["files"],
-        "err-missing-files",
-    )
-    expect("summarize", {"files": []}, "invalid_arguments", ["files"], "err-empty-files")
-    expect("compare", {"files": [str(base)]}, "invalid_arguments", ["files"], "err-compare-one")
-    expect(
-        "summarize",
-        {"files": [str(tmp / f"missing-{index}.json") for index in range(17)]},
-        "invalid_arguments",
-        ["16"],
-        "err-too-many-files",
-    )
-    expect("summarize", {"files": [123]}, "invalid_arguments", ["files[1]"], "err-element-type")
-    expect("summarize", {"files": [""]}, "invalid_arguments", ["files[1]"], "err-empty-path")
-    expect(
-        "summarize",
-        {"files": [str(base)], "unexpected": 1},
-        "invalid_arguments",
-        ["unexpected"],
-        "err-unknown-key",
-    )
-    expect(
-        "summarize",
-        {"files": [str(base)], "metric": 5},
-        "invalid_arguments",
-        ["metric"],
-        "err-metric-type",
-    )
-    expect(
-        "summarize",
-        {"files": [str(base)], "metric": ""},
-        "invalid_arguments",
-        ["metric"],
-        "err-metric-empty",
-    )
+    run_cases([
+        ("summarize", MISSING, "invalid_arguments", ["files"], "err-missing-args"),
+        ("summarize", {"metric": "time_wall_clock"}, "invalid_arguments", ["files"], "err-missing-files"),
+        ("summarize", {"files": []}, "invalid_arguments", ["files"], "err-empty-files"),
+        ("compare", {"files": [str(base)]}, "invalid_arguments", ["files"], "err-compare-one"),
+        ("summarize", {"files": [str(tmp / f"missing-{index}.json") for index in range(17)]},
+         "invalid_arguments", ["16"], "err-too-many-files"),
+        ("summarize", {"files": [123]}, "invalid_arguments", ["files[1]"], "err-element-type"),
+        ("summarize", {"files": [""]}, "invalid_arguments", ["files[1]"], "err-empty-path"),
+        ("summarize", {"files": [str(base)], "unexpected": 1},
+         "invalid_arguments", ["unexpected"], "err-unknown-key"),
+        ("summarize", {"files": [str(base)], "metric": 5},
+         "invalid_arguments", ["metric"], "err-metric-type"),
+        ("summarize", {"files": [str(base)], "metric": ""},
+         "invalid_arguments", ["metric"], "err-metric-empty"),
+    ])
     print("ok: invalid_arguments tool error shapes and diagnostics")
 
-    expect(
-        "summarize",
-        {"files": [str(missing_path)]},
-        "input_unavailable",
-        [str(missing_path)],
-        "err-missing-path",
-    )
-    expect(
-        "summarize",
-        {"files": [str(over_file)]},
-        "input_too_large",
-        [str(over_file), "8388608"],
-        "err-over-file",
-    )
-    expect(
-        "summarize",
-        {"files": [str(path) for path in total_files]},
-        "input_too_large",
-        [str(total_files[2]), "16777216"],
-        "err-over-total",
-    )
+    run_cases([
+        ("summarize", {"files": [str(missing_path)]}, "input_unavailable",
+         [str(missing_path)], "err-missing-path"),
+        ("summarize", {"files": [str(over_file)]}, "input_too_large",
+         [str(over_file), "8388608"], "err-over-file"),
+        ("summarize", {"files": [str(path) for path in total_files]}, "input_too_large",
+         [str(total_files[2]), "16777216"], "err-over-total"),
+    ])
     print("ok: input_unavailable and input_too_large tool error shapes")
 
-    expect(
-        "summarize",
-        {"files": [str(malformed)]},
-        "invalid_input_schema",
-        [str(malformed)],
-        "err-malformed-json",
-    )
-    expect(
-        "summarize",
-        {"files": [str(schema_one)]},
-        "invalid_input_schema",
-        [str(schema_one), "schema_version"],
-        "err-schema-version",
-    )
-    expect(
-        "summarize",
-        {"files": [str(missing_metric)]},
-        "invalid_input_schema",
-        [str(missing_metric), "time_wall_clock"],
-        "err-missing-metric",
-    )
-    expect(
-        "summarize",
-        {"files": [str(base)], "metric": "no_such_metric"},
-        "invalid_input_schema",
-        [str(base), "no_such_metric"],
-        "err-selected-metric",
-    )
-    expect(
-        "compare",
-        {"files": [str(base), str(cpu_file)]},
-        "incompatible_inputs",
-        [str(base), str(cpu_file), "different metrics"],
-        "err-metric-mismatch",
-    )
-    expect(
-        "compare",
-        {"files": [str(base), str(one_command)]},
-        "incompatible_inputs",
-        [str(one_command), "expected 2"],
-        "err-command-count",
-    )
-    expect(
-        "compare",
-        {"files": [str(base), str(mismatch_name)]},
-        "incompatible_inputs",
-        [str(mismatch_name), "command 2"],
-        "err-command-name",
-    )
+    run_cases([
+        ("summarize", {"files": [str(malformed)]}, "invalid_input_schema",
+         [str(malformed)], "err-malformed-json"),
+        ("summarize", {"files": [str(schema_one)]}, "invalid_input_schema",
+         [str(schema_one), "schema_version"], "err-schema-version"),
+        ("summarize", {"files": [str(missing_metric)]}, "invalid_input_schema",
+         [str(missing_metric), "time_wall_clock"], "err-missing-metric"),
+        ("summarize", {"files": [str(base)], "metric": "no_such_metric"}, "invalid_input_schema",
+         [str(base), "no_such_metric"], "err-selected-metric"),
+        ("compare", {"files": [str(base), str(cpu_file)]}, "incompatible_inputs",
+         [str(base), str(cpu_file), "different metrics"], "err-metric-mismatch"),
+        ("compare", {"files": [str(base), str(one_command)]}, "incompatible_inputs",
+         [str(one_command), "expected 2"], "err-command-count"),
+        ("compare", {"files": [str(base), str(mismatch_name)]}, "incompatible_inputs",
+         [str(mismatch_name), "command 2"], "err-command-name"),
+    ])
     print("ok: invalid_input_schema and incompatible_inputs tool error shapes")
 
 
@@ -1671,16 +1628,12 @@ def check_result_uri_behavior(server, tmpdir):
         special_dir / "data 100% ?#&=.json",
         export_document("time_wall_clock", base_commands()),
     )
-    response = call_tool(
-        server,
-        "summarize",
-        {"files": [str(special_file)]},
-        request_id="special-path",
+    resource, structured = tool_artifact(
+        server, "summarize", {"files": [str(special_file)]},
+        "special-path", "special path",
     )
-    resource = assert_artifact_result(response["result"], "special path")
-    structured = response["result"]["structuredContent"]
     assert structured["files"][0]["path"] == str(special_file), structured
-    expected_uri = "hyperfart://result/summarize/v1?file=" + percent_encode(str(special_file))
+    expected_uri = artifact_uri("summarize", [special_file])
     assert resource["uri"] == expected_uri, (resource["uri"], expected_uri)
     for token in ("%2F", "%20", "%26", "%3D", "%3F", "%23", "%25", "%C3%A9"):
         assert token in resource["uri"], (token, resource["uri"])
@@ -1712,68 +1665,31 @@ def check_result_uri_behavior(server, tmpdir):
         ("hyperfart://result", "prefix"),
     ]
     for index, (uri, reason) in enumerate(malformed_uris):
-        response = server.request(
-            "resources/read",
-            {"uri": uri},
-            request_id=f"malformed-result-uri-{index}",
-            meta=META,
-        )
-        assert "error" in response, (uri, response)
-        assert response["error"]["code"] == -32602, (uri, response)
-        message = response["error"]["message"]
-        assert message.startswith("Invalid params:"), (uri, message)
-        assert reason in message, (uri, reason, message)
+        expect_resource_error(server, uri, f"malformed-result-uri-{index}", [reason])
 
     deleted_file = write_export(tmp / "deleted-input.json", export_document("time_wall_clock", base_commands()))
-    response = call_tool(
-        server,
-        "summarize",
-        {"files": [str(deleted_file)]},
-        request_id="deleted-input-tool",
+    resource, _ = tool_artifact(
+        server, "summarize", {"files": [str(deleted_file)]},
+        "deleted-input-tool", "deleted input",
     )
-    resource = assert_artifact_result(response["result"], "deleted input")
     deleted_file.unlink()
-    response = server.request(
-        "resources/read",
-        {"uri": resource["uri"]},
-        request_id="read-deleted-input",
-        meta=META,
+    expect_resource_error(
+        server, resource["uri"], "read-deleted-input",
+        ["input_unavailable", str(deleted_file)],
     )
-    assert response["error"]["code"] == -32602, response
-    message = response["error"]["message"]
-    assert message.startswith("Invalid params:"), message
-    assert "input_unavailable" in message and str(deleted_file) in message, message
 
     invalid_file = tmp / "invalid-recompute.json"
     invalid_file.write_text("{", encoding="utf-8")
-    invalid_uri = (
-        "hyperfart://result/summarize/v1?file=" + percent_encode(str(invalid_file))
+    expect_resource_error(
+        server, artifact_uri("summarize", [invalid_file]), "read-invalid-recompute",
+        ["invalid_input_schema", str(invalid_file)],
     )
-    response = server.request(
-        "resources/read",
-        {"uri": invalid_uri},
-        request_id="read-invalid-recompute",
-        meta=META,
-    )
-    assert response["error"]["code"] == -32602, response
-    message = response["error"]["message"]
-    assert "invalid_input_schema" in message and str(invalid_file) in message, message
 
     cpu_file = write_export(tmp / "uri-cpu.json", export_document("time_cpu", base_commands()))
-    mismatch_uri = (
-        "hyperfart://result/compare/v1?file="
-        + encoded_base
-        + "&file="
-        + percent_encode(str(cpu_file))
+    expect_resource_error(
+        server, artifact_uri("compare", [base, cpu_file]),
+        "read-incompatible-recompute", ["incompatible_inputs"],
     )
-    response = server.request(
-        "resources/read",
-        {"uri": mismatch_uri},
-        request_id="read-incompatible-recompute",
-        meta=META,
-    )
-    assert response["error"]["code"] == -32602, response
-    assert "incompatible_inputs" in response["error"]["message"], response
     print("ok: result artifact URIs round-trip special paths and reject malformed or failed reads")
 
 
@@ -1802,17 +1718,12 @@ def check_determinism(server, tmpdir):
         str(file1),
         str(file2),
     ], structured
-    assert resource["uri"] == (
-        "hyperfart://result/summarize/v1?file="
-        + percent_encode(str(file1))
-        + "&file="
-        + percent_encode(str(file2))
+    assert resource["uri"] == artifact_uri(
+        "summarize", [file1, file2]
     ), resource
 
     reversed_response = call_tool(
-        server,
-        "summarize",
-        {"files": [str(file2), str(file1)]},
+        server, "summarize", {"files": [str(file2), str(file1)]},
         request_id="det-summarize-reversed",
     )
     reversed_structured = reversed_response["result"]["structuredContent"]
@@ -1840,17 +1751,12 @@ def check_determinism(server, tmpdir):
         str(file1),
         str(file2),
     ], comparison
-    assert resource["uri"] == (
-        "hyperfart://result/compare/v1?file="
-        + percent_encode(str(file1))
-        + "&file="
-        + percent_encode(str(file2))
+    assert resource["uri"] == artifact_uri(
+        "compare", [file1, file2]
     ), resource
 
     reversed_response = call_tool(
-        server,
-        "compare",
-        {"files": [str(file2), str(file1)]},
+        server, "compare", {"files": [str(file2), str(file1)]},
         request_id="det-compare-reversed",
     )
     reversed_comparison = reversed_response["result"]["structuredContent"]["comparison"]
@@ -2096,18 +2002,10 @@ def check_benchmark_success(server, tmpdir):
         response["result"], "true", 2, 0, 30, label="benchmark success"
     )
     assert resource["uri"] == BENCHMARK_RESULT_URI, resource
-    read_response = server.request(
-        "resources/read",
-        {"uri": BENCHMARK_RESULT_URI},
-        request_id="read-benchmark-result",
-        meta=META,
+    expect_resource_error(
+        server, BENCHMARK_RESULT_URI, "read-benchmark-result",
+        ["embedded in tool results only", "cannot be recomputed statelessly"],
     )
-    assert "error" in read_response, read_response
-    assert read_response["error"]["code"] == -32602, read_response
-    message = read_response["error"]["message"]
-    assert message.startswith("Invalid params:"), message
-    assert "embedded in tool results only" in message, message
-    assert "cannot be recomputed statelessly" in message, message
     listed = server.request(
         "resources/list", meta=META, request_id="resources-after-benchmark"
     )["result"]["resources"]
@@ -2154,54 +2052,22 @@ def check_benchmark_lifecycle_and_failures(server, tmpdir):
         path = work / f"{name}.txt"
         assert path.exists(), (name, path)
         assert path.read_text(encoding="utf-8") == name, (name, path)
-    response = call_tool(
-        server,
-        "benchmark",
-        {"command": "false", "runs": 1},
-        request_id="benchmark-fail-command",
+    failure_cases = (
+        ({"command": "false", "runs": 1}, ["hyperfart exited with status 1", "false"],
+         "benchmark fail command", "benchmark-fail-command"),
+        ({"command": "true && true", "runs": 1},
+         ["contains unquoted shell syntax", "&&"],
+         "benchmark shell syntax", "benchmark-shell-syntax"),
+        ({"command": "-dash", "runs": 1}, ["-dash", "Failed to run command"],
+         "benchmark dash command", "benchmark-dash-command"),
+        ({"command": "true", "runs": 1, "setup": "false"}, ["setup", "false"],
+         "benchmark fail setup", "benchmark-fail-setup"),
     )
-    assert_tool_error(
-        response["result"],
-        "benchmark_failed",
-        ["hyperfart exited with status 1", "false"],
-        "benchmark fail command",
-    )
-    response = call_tool(
-        server,
-        "benchmark",
-        {"command": "true && true", "runs": 1},
-        request_id="benchmark-shell-syntax",
-    )
-    assert_tool_error(
-        response["result"],
-        "benchmark_failed",
-        ["contains unquoted shell syntax", "&&"],
-        "benchmark shell syntax",
-    )
-    response = call_tool(
-        server,
-        "benchmark",
-        {"command": "-dash", "runs": 1},
-        request_id="benchmark-dash-command",
-    )
-    assert_tool_error(
-        response["result"],
-        "benchmark_failed",
-        ["-dash", "Failed to run command"],
-        "benchmark dash command",
-    )
-    response = call_tool(
-        server,
-        "benchmark",
-        {"command": "true", "runs": 1, "setup": "false"},
-        request_id="benchmark-fail-setup",
-    )
-    assert_tool_error(
-        response["result"],
-        "benchmark_failed",
-        ["setup", "false"],
-        "benchmark fail setup",
-    )
+    for arguments, substrings, label, request_id in failure_cases:
+        expect_tool_error(
+            server, "benchmark", arguments, "benchmark_failed", substrings,
+            request_id, label,
+        )
     print(
         "ok: benchmark lifecycle option mapping, direct-mode shell guard, -- command handling, and stderr excerpts"
     )
@@ -2209,53 +2075,28 @@ def check_benchmark_lifecycle_and_failures(server, tmpdir):
 
 def check_benchmark_passthrough_options(server, tmpdir):
     response = call_tool(
-        server,
-        "benchmark",
+        server, "benchmark",
         {"command": "true && true", "runs": 1, "shell": "default"},
         request_id="benchmark-shell-option",
     )
     assert_benchmark_result(
-        response["result"],
-        "true && true",
-        1,
-        0,
-        30,
-        shell="default",
-        label="benchmark shell option",
+        response["result"], "true && true", 1, 0, 30,
+        shell="default", label="benchmark shell option",
     )
-    response = call_tool(
-        server,
-        "benchmark",
-        {"command": "true && true", "runs": 1},
-        request_id="benchmark-no-shell-option",
-    )
-    assert_tool_error(
-        response["result"],
-        "benchmark_failed",
-        ["contains unquoted shell syntax", "&&"],
-        "benchmark no shell option",
+    expect_tool_error(
+        server, "benchmark", {"command": "true && true", "runs": 1},
+        "benchmark_failed", ["contains unquoted shell syntax", "&&"],
+        "benchmark-no-shell-option", "benchmark no shell option",
     )
     env_command = "test \"$HF_MCP_TEST\" = 7"
     response = call_tool(
-        server,
-        "benchmark",
-        {
-            "command": env_command,
-            "runs": 1,
-            "shell": "default",
-            "env": "HF_MCP_TEST=7",
-        },
+        server, "benchmark",
+        {"command": env_command, "runs": 1, "shell": "default", "env": "HF_MCP_TEST=7"},
         request_id="benchmark-env-option",
     )
     assert_benchmark_result(
-        response["result"],
-        env_command,
-        1,
-        0,
-        30,
-        shell="default",
-        env="HF_MCP_TEST=7",
-        label="benchmark env option",
+        response["result"], env_command, 1, 0, 30,
+        shell="default", env="HF_MCP_TEST=7", label="benchmark env option",
     )
     for label, arguments in (
         (
@@ -2272,45 +2113,25 @@ def check_benchmark_passthrough_options(server, tmpdir):
             {"command": env_command, "runs": 1, "shell": "default"},
         ),
     ):
-        response = call_tool(
-            server,
-            "benchmark",
-            arguments,
-            request_id=label.replace(" ", "-"),
-        )
-        assert_tool_error(
-            response["result"],
-            "benchmark_failed",
+        expect_tool_error(
+            server, "benchmark", arguments, "benchmark_failed",
             ["hyperfart exited with status 1", env_command],
-            label,
+            label.replace(" ", "-"), label,
         )
     response = call_tool(
-        server,
-        "benchmark",
+        server, "benchmark",
         {"command": "true", "runs": 1, "metrics": "time_cpu"},
         request_id="benchmark-metrics-option",
     )
     assert_benchmark_result(
-        response["result"],
-        "true",
-        1,
-        0,
-        30,
-        metrics="time_cpu",
-        primary_metric="time_cpu",
+        response["result"], "true", 1, 0, 30,
+        metrics="time_cpu", primary_metric="time_cpu",
         label="benchmark metrics option",
     )
-    response = call_tool(
-        server,
-        "benchmark",
-        {"command": "true", "runs": 1, "metrics": "bogus"},
-        request_id="benchmark-bogus-metrics",
-    )
-    assert_tool_error(
-        response["result"],
-        "benchmark_failed",
-        ["Unknown metric", "bogus"],
-        "benchmark bogus metrics",
+    expect_tool_error(
+        server, "benchmark", {"command": "true", "runs": 1, "metrics": "bogus"},
+        "benchmark_failed", ["Unknown metric", "bogus"],
+        "benchmark-bogus-metrics", "benchmark bogus metrics",
     )
     print(
         "ok: benchmark shell, env, and metrics pass through to hyperfart with metadata echoes and primary metric selection"
@@ -2338,17 +2159,10 @@ def check_benchmark_ignore_and_name_options(server, tmpdir):
     assert "Warning: Ignoring non-zero exit code." not in json.dumps(
         response["result"]
     ), response["result"]
-    response = call_tool(
-        server,
-        "benchmark",
-        {"command": "false", "runs": 1},
-        request_id="benchmark-without-ignore-failure",
-    )
-    assert_tool_error(
-        response["result"],
-        "benchmark_failed",
-        ["hyperfart exited with status 1", "false"],
-        "benchmark without ignore failure",
+    expect_tool_error(
+        server, "benchmark", {"command": "false", "runs": 1},
+        "benchmark_failed", ["hyperfart exited with status 1", "false"],
+        "benchmark-without-ignore-failure", "benchmark without ignore failure",
     )
     response = call_tool(
         server,
@@ -2367,21 +2181,13 @@ def check_benchmark_ignore_and_name_options(server, tmpdir):
     )
     artifact = json.loads(resource["text"])
     assert artifact["results"][0]["measurements"][0]["exit_code"] == 1, artifact
-    response = call_tool(
-        server,
-        "benchmark",
-        {"command": "false", "runs": 1, "ignoreFailure": "2"},
-        request_id="benchmark-ignore-exit-2",
-    )
-    assert_tool_error(
-        response["result"],
-        "benchmark_failed",
-        ["hyperfart exited with status 1", "false"],
-        "benchmark ignore exit 2",
+    expect_tool_error(
+        server, "benchmark", {"command": "false", "runs": 1, "ignoreFailure": "2"},
+        "benchmark_failed", ["hyperfart exited with status 1", "false"],
+        "benchmark-ignore-exit-2", "benchmark ignore exit 2",
     )
     response = call_tool(
-        server,
-        "benchmark",
+        server, "benchmark",
         {"command": "true", "runs": 1, "commandName": "custom name"},
         request_id="benchmark-command-name",
     )
@@ -2487,21 +2293,12 @@ def check_benchmark_ignore_and_name_options(server, tmpdir):
         "elapsedSeconds",
         "hostLoad",
     ], list(metadata)
-    response = call_tool(
-        server,
-        "benchmark",
-        {"command": "true", "runs": 1, "ignoreFailure": "bogus"},
-        request_id="benchmark-ignore-bogus",
-    )
-    assert_tool_error(
-        response["result"],
+    expect_tool_error(
+        server, "benchmark", {"command": "true", "runs": 1, "ignoreFailure": "bogus"},
         "benchmark_failed",
-        [
-            "hyperfart exited with status 1",
-            "Could not read numeric integer argument",
-            "ignore-failure",
-        ],
-        "benchmark ignore bogus",
+        ["hyperfart exited with status 1", "Could not read numeric integer argument",
+         "ignore-failure"],
+        "benchmark-ignore-bogus", "benchmark ignore bogus",
     )
     print(
         "ok: benchmark ignoreFailure and commandName pass through to hyperfart with metadata echoes, exit codes, and placeholder substitution"
@@ -2510,21 +2307,14 @@ def check_benchmark_ignore_and_name_options(server, tmpdir):
 
 def check_benchmark_argument_validation(server):
     def expect(arguments, substrings, request_id):
-        response = call_tool(server, "benchmark", arguments, request_id=request_id)
-        assert "result" in response, (request_id, response)
-        assert_tool_error(
-            response["result"],
-            "invalid_arguments",
-            substrings,
-            label=request_id,
+        expect_tool_error(
+            server, "benchmark", arguments, "invalid_arguments", substrings, request_id
         )
 
     expect(MISSING, ["command"], "err-benchmark-missing-arguments")
     expect({"runs": 1}, ["command"], "err-benchmark-missing-command")
     expect({"command": "true"}, ["runs"], "err-benchmark-missing-runs")
-    expect(
-        {"command": "", "runs": 1}, ["command"], "err-benchmark-empty-command"
-    )
+    expect({"command": "", "runs": 1}, ["command"], "err-benchmark-empty-command")
     expect(
         {"command": "tr\u0000ue", "runs": 1},
         ["command", "NUL"],
@@ -2579,10 +2369,7 @@ def check_benchmark_argument_validation(server):
             )
     line = request_line(
         "tools/call",
-        {
-            "name": "benchmark",
-            "arguments": {"command": "true", "runs": 1},
-        },
+        {"name": "benchmark", "arguments": {"command": "true", "runs": 1}},
         request_id="err-benchmark-runs-exponent",
         meta=META,
     )
@@ -2602,9 +2389,7 @@ def check_benchmark_argument_validation(server):
     )
     assert response["error"]["code"] == -32602, response
     response = call_tool(
-        server,
-        "benchmark_unknown",
-        {"command": "true", "runs": 1},
+        server, "benchmark_unknown", {"command": "true", "runs": 1},
         request_id="err-benchmark-unknown-tool",
     )
     assert response["error"]["code"] == -32602, response
@@ -2615,79 +2400,36 @@ def check_benchmark_argument_validation(server):
 
 def check_benchmark_parameters(server, tmpdir):
     success_cases = (
-        (
-            "benchmark-parameters-list", "benchmark parameters list",
-            "true {n}", None,
-            [{"name": "n", "values": ["1", "x,y", "z\\w"]}], 3,
-            {
-                "commands": ["true 1", "true x,y", "true z\\w"],
-                "parameters": [
-                    {"n": {"value": value}} for value in ("1", "x,y", "z\\w")
-                ],
-            },
-        ),
-        (
-            "benchmark-parameters-pair", "benchmark parameters pair",
-            "true {a} {b}", None,
-            [
-                {"name": "a", "values": ["x", "y"]},
-                {"name": "b", "values": ["p", "q"]},
-            ], 4,
-            {
-                "commands": ["true x p", "true y p", "true x q", "true y q"],
-                "parameters": [
-                    {"a": {"value": a}, "b": {"value": b}}
-                    for b in ("p", "q")
-                    for a in ("x", "y")
-                ],
-            },
-        ),
-        (
-            "benchmark-parameters-int-range", "benchmark parameters int range",
-            "true {n}", None,
-            [{"name": "n", "min": "1", "max": "5", "step": "2"}], 3,
-            {"field": "n", "values": ["1", "3", "5"]},
-        ),
-        (
-            "benchmark-parameters-int-default-range",
-            "benchmark parameters int default range", "true {n}", None,
-            [{"name": "n", "min": "1", "max": "2"}], 2,
-            {"field": "n", "values": ["1", "2"]},
-        ),
-        (
-            "benchmark-parameters-decimal-range",
-            "benchmark parameters decimal range", "true {t}", None,
-            [{"name": "t", "min": "0.5", "max": "1.5", "step": "0.5"}], 3,
-            {"field": "t", "values": ["0.5", "1.0", "1.5"]},
-        ),
-        (
-            "benchmark-parameters-env", "benchmark parameters env",
-            "true", "OMP_NUM_THREADS={threads}",
-            [{"name": "threads", "values": ["1", "2"]}], 2,
-            {
-                "environment": [
-                    {"OMP_NUM_THREADS": "1"},
-                    {"OMP_NUM_THREADS": "2"},
-                ],
-                "names": ["OMP_NUM_THREADS=1 true", "OMP_NUM_THREADS=2 true"],
-            },
-        ),
+        ("benchmark-parameters-list", "benchmark parameters list", "true {n}", None,
+         [{"name": "n", "values": ["1", "x,y", "z\\w"]}], 3,
+         {"commands": ["true 1", "true x,y", "true z\\w"],
+          "parameters": [{"n": {"value": value}} for value in ("1", "x,y", "z\\w")]}),
+        ("benchmark-parameters-pair", "benchmark parameters pair", "true {a} {b}", None,
+         [{"name": "a", "values": ["x", "y"]}, {"name": "b", "values": ["p", "q"]}], 4,
+         {"commands": ["true x p", "true y p", "true x q", "true y q"],
+          "parameters": [{"a": {"value": a}, "b": {"value": b}}
+                         for b in ("p", "q") for a in ("x", "y")]}),
+        ("benchmark-parameters-int-range", "benchmark parameters int range", "true {n}", None,
+         [{"name": "n", "min": "1", "max": "5", "step": "2"}], 3,
+         {"field": "n", "values": ["1", "3", "5"]}),
+        ("benchmark-parameters-int-default-range",
+         "benchmark parameters int default range", "true {n}", None,
+         [{"name": "n", "min": "1", "max": "2"}], 2,
+         {"field": "n", "values": ["1", "2"]}),
+        ("benchmark-parameters-decimal-range",
+         "benchmark parameters decimal range", "true {t}", None,
+         [{"name": "t", "min": "0.5", "max": "1.5", "step": "0.5"}], 3,
+         {"field": "t", "values": ["0.5", "1.0", "1.5"]}),
+        ("benchmark-parameters-env", "benchmark parameters env", "true",
+         "OMP_NUM_THREADS={threads}", [{"name": "threads", "values": ["1", "2"]}], 2,
+         {"environment": [{"OMP_NUM_THREADS": "1"}, {"OMP_NUM_THREADS": "2"}],
+          "names": ["OMP_NUM_THREADS=1 true", "OMP_NUM_THREADS=2 true"]}),
     )
-    for (
-        request_id,
-        label,
-        command,
-        env,
-        parameters,
-        result_count,
-        expected,
-    ) in success_cases:
+    for request_id, label, command, env, parameters, result_count, expected in success_cases:
         arguments = {"command": command, "runs": 1, "parameters": parameters}
         if env is not None:
             arguments["env"] = env
-        response = call_tool(
-            server, "benchmark", arguments, request_id=request_id
-        )
+        response = call_tool(server, "benchmark", arguments, request_id=request_id)
         result_options = {
             "parameters": parameters,
             "result_count": result_count,
@@ -2714,13 +2456,8 @@ def check_benchmark_parameters(server, tmpdir):
     )
 
     def expect(arguments, substrings, request_id):
-        response = call_tool(server, "benchmark", arguments, request_id=request_id)
-        assert "result" in response, (request_id, response)
-        assert_tool_error(
-            response["result"],
-            "invalid_arguments",
-            substrings,
-            label=request_id,
+        expect_tool_error(
+            server, "benchmark", arguments, "invalid_arguments", substrings, request_id
         )
 
     def benchmark_args(parameters):
@@ -2746,141 +2483,54 @@ def check_benchmark_parameters(server, tmpdir):
         ),
         ("item-not-object", benchmark_args(["x"]), ["parameters[0]"]),
         ("item-array", benchmark_args([[]]), ["parameters[0]"]),
-        (
-            "unknown-key",
-            benchmark_args([{"name": "x", "values": ["1"], "extra": "y"}]),
-            ["parameters[0]", "extra"],
-        ),
-        (
-            "missing-name",
-            benchmark_args([{"values": ["1"]}]),
-            ["parameters[0].name"],
-        ),
-        (
-            "name-type",
-            benchmark_args([{"name": 1, "values": ["1"]}]),
-            ["parameters[0].name"],
-        ),
-        (
-            "name-empty",
-            benchmark_args([{"name": "", "values": ["1"]}]),
-            ["parameters[0].name"],
-        ),
-        (
-            "name-nul",
-            benchmark_args([{"name": "a\u0000b", "values": ["1"]}]),
-            ["parameters[0].name", "NUL"],
-        ),
-        (
-            "name-long",
-            benchmark_args([{"name": "a" * 65, "values": ["1"]}]),
-            ["parameters[0].name", "64"],
-        ),
-        (
-            "duplicate",
-            benchmark_args(
-                [
-                    {"name": "x", "values": ["1"]},
-                    {"name": "x", "values": ["2"]},
-                ]
-            ),
-            ["parameters[1].name", "duplicates"],
-        ),
-        (
-            "values-type",
-            benchmark_args([{"name": "x", "values": "1"}]),
-            ["parameters[0].values"],
-        ),
-        (
-            "values-empty",
-            benchmark_args([{"name": "x", "values": []}]),
-            ["parameters[0].values"],
-        ),
-        (
-            "values-too-many",
-            benchmark_args([{"name": "x", "values": ["1"] * 101}]),
-            ["parameters[0].values"],
-        ),
-        (
-            "value-type",
-            benchmark_args([{"name": "x", "values": [1]}]),
-            ["parameters[0].values[0]"],
-        ),
-        (
-            "value-empty",
-            benchmark_args([{"name": "x", "values": [""]}]),
-            ["parameters[0].values[0]"],
-        ),
-        (
-            "value-nul",
-            benchmark_args([{"name": "x", "values": ["a\u0000b"]}]),
-            ["parameters[0].values[0]", "NUL"],
-        ),
-        (
-            "value-long",
-            benchmark_args([{"name": "x", "values": ["a" * 257]}]),
-            ["parameters[0].values[0]", "256"],
-        ),
-        (
-            "values-min",
-            benchmark_args([{"name": "x", "values": ["1"], "min": "1"}]),
-            ["parameters[0].values", "cannot be combined"],
-        ),
-        (
-            "values-max",
-            benchmark_args([{"name": "x", "values": ["1"], "max": "2"}]),
-            ["parameters[0].values", "cannot be combined"],
-        ),
-        (
-            "values-step",
-            benchmark_args([{"name": "x", "values": ["1"], "step": "1"}]),
-            ["parameters[0].values", "cannot be combined"],
-        ),
-        (
-            "min-without-max",
-            benchmark_args([{"name": "x", "min": "1"}]),
-            ["parameters[0].min", "requires 'max'"],
-        ),
-        (
-            "max-without-min",
-            benchmark_args([{"name": "x", "max": "2"}]),
-            ["parameters[0].max", "requires 'min'"],
-        ),
-        (
-            "step-alone",
-            benchmark_args([{"name": "x", "step": "1"}]),
-            ["parameters[0].step", "requires both"],
-        ),
-        (
-            "min-step-without-max",
-            benchmark_args([{"name": "x", "min": "1", "step": "1"}]),
-            ["parameters[0]"],
-        ),
-        (
-            "only-name",
-            benchmark_args([{"name": "x"}]),
-            ["parameters[0]", "requires 'values' or 'min' and 'max'"],
-        ),
-        (
-            "mix",
-            benchmark_args(
-                [
-                    {"name": "a", "values": ["1"]},
-                    {"name": "b", "min": "1", "max": "2"},
-                ]
-            ),
-            ["parameters", "cannot mix"],
-        ),
-        (
-            "two-ranges",
-            benchmark_args(
-                [
-                    {"name": "a", "min": "1", "max": "2"},
-                    {"name": "b", "min": "1", "max": "2"},
-                ]
-            ),
-            ["parameters", "only one range"],
-        ),
+        ("unknown-key", benchmark_args([{"name": "x", "values": ["1"], "extra": "y"}]),
+         ["parameters[0]", "extra"]),
+        ("missing-name", benchmark_args([{"values": ["1"]}]), ["parameters[0].name"]),
+        ("name-type", benchmark_args([{"name": 1, "values": ["1"]}]), ["parameters[0].name"]),
+        ("name-empty", benchmark_args([{"name": "", "values": ["1"]}]), ["parameters[0].name"]),
+        ("name-nul", benchmark_args([{"name": "a\u0000b", "values": ["1"]}]),
+         ["parameters[0].name", "NUL"]),
+        ("name-long", benchmark_args([{"name": "a" * 65, "values": ["1"]}]),
+         ["parameters[0].name", "64"]),
+        ("duplicate", benchmark_args([{"name": "x", "values": ["1"]},
+                                      {"name": "x", "values": ["2"]}]),
+         ["parameters[1].name", "duplicates"]),
+        ("values-type", benchmark_args([{"name": "x", "values": "1"}]),
+         ["parameters[0].values"]),
+        ("values-empty", benchmark_args([{"name": "x", "values": []}]),
+         ["parameters[0].values"]),
+        ("values-too-many", benchmark_args([{"name": "x", "values": ["1"] * 101}]),
+         ["parameters[0].values"]),
+        ("value-type", benchmark_args([{"name": "x", "values": [1]}]),
+         ["parameters[0].values[0]"]),
+        ("value-empty", benchmark_args([{"name": "x", "values": [""]}]),
+         ["parameters[0].values[0]"]),
+        ("value-nul", benchmark_args([{"name": "x", "values": ["a\u0000b"]}]),
+         ["parameters[0].values[0]", "NUL"]),
+        ("value-long", benchmark_args([{"name": "x", "values": ["a" * 257]}]),
+         ["parameters[0].values[0]", "256"]),
+        ("values-min", benchmark_args([{"name": "x", "values": ["1"], "min": "1"}]),
+         ["parameters[0].values", "cannot be combined"]),
+        ("values-max", benchmark_args([{"name": "x", "values": ["1"], "max": "2"}]),
+         ["parameters[0].values", "cannot be combined"]),
+        ("values-step", benchmark_args([{"name": "x", "values": ["1"], "step": "1"}]),
+         ["parameters[0].values", "cannot be combined"]),
+        ("min-without-max", benchmark_args([{"name": "x", "min": "1"}]),
+         ["parameters[0].min", "requires 'max'"]),
+        ("max-without-min", benchmark_args([{"name": "x", "max": "2"}]),
+         ["parameters[0].max", "requires 'min'"]),
+        ("step-alone", benchmark_args([{"name": "x", "step": "1"}]),
+         ["parameters[0].step", "requires both"]),
+        ("min-step-without-max", benchmark_args([{"name": "x", "min": "1", "step": "1"}]),
+         ["parameters[0]"]),
+        ("only-name", benchmark_args([{"name": "x"}]),
+         ["parameters[0]", "requires 'values' or 'min' and 'max'"]),
+        ("mix", benchmark_args([{"name": "a", "values": ["1"]},
+                                {"name": "b", "min": "1", "max": "2"}]),
+         ["parameters", "cannot mix"]),
+        ("two-ranges", benchmark_args([{"name": "a", "min": "1", "max": "2"},
+                                       {"name": "b", "min": "1", "max": "2"}]),
+         ["parameters", "only one range"]),
     ]
     for field in ("min", "max", "step"):
         for index, value in enumerate([1, "", "a\u0000b", "a" * 65]):
@@ -2925,17 +2575,11 @@ def check_benchmark_parameters(server, tmpdir):
             ["hyperfart exited with status 1", "Empty parameter range"],
         ),
     ):
-        response = call_tool(
-            server,
-            "benchmark",
+        expect_tool_error(
+            server, "benchmark",
             {"command": "true", "runs": 1, "parameters": parameters},
-            request_id=f"benchmark-parameters-{label}",
-        )
-        assert_tool_error(
-            response["result"],
-            "benchmark_failed",
-            substrings,
-            label=f"benchmark parameters {label}",
+            "benchmark_failed", substrings,
+            f"benchmark-parameters-{label}", f"benchmark parameters {label}",
         )
     print(
         "ok: benchmark parameter rejections return benchmark_failed with hyperfart stderr excerpts"
@@ -2954,14 +2598,8 @@ def check_benchmark_timeout(server, tmpdir):
     script.chmod(0o755)
     start = time.monotonic()
     response = call_tool(
-        server,
-        "benchmark",
-        {
-            "command": str(script),
-            "runs": 1,
-            "warmup": 0,
-            "timeoutSeconds": 1,
-        },
+        server, "benchmark",
+        {"command": str(script), "runs": 1, "warmup": 0, "timeoutSeconds": 1},
         request_id="benchmark-timeout",
     )
     elapsed = time.monotonic() - start
@@ -2985,9 +2623,7 @@ def check_benchmark_timeout(server, tmpdir):
         time.sleep(0.02)
     assert not survived, f"child process {child_pid} survived timeout cleanup"
     response = call_tool(
-        server,
-        "benchmark",
-        {"command": "true", "runs": 1},
+        server, "benchmark", {"command": "true", "runs": 1},
         request_id="benchmark-after-timeout",
     )
     assert_benchmark_result(
@@ -3013,22 +2649,12 @@ def check_benchmark_mutex(binary, tmpdir):
     )
     script.chmod(0o755)
 
-    def assert_lock_is_free():
-        fd = os.open(str(lock_path), os.O_RDWR)
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            fcntl.flock(fd, fcntl.LOCK_UN)
-        finally:
-            os.close(fd)
-
     try:
         lock_fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
         fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         start = time.monotonic()
         response = call_tool(
-            server,
-            "benchmark",
-            {"command": str(script), "runs": 1},
+            server, "benchmark", {"command": str(script), "runs": 1},
             request_id="benchmark-busy",
         )
         busy_elapsed = time.monotonic() - start
@@ -3044,25 +2670,17 @@ def check_benchmark_mutex(binary, tmpdir):
         os.close(lock_fd)
         assert lock_path.exists()
         response = call_tool(
-            server,
-            "benchmark",
-            {"command": str(script), "runs": 1},
+            server, "benchmark", {"command": str(script), "runs": 1},
             request_id="benchmark-unlocked-file",
         )
         assert_benchmark_result(
-            response["result"],
-            str(script),
-            1,
-            0,
-            30,
+            response["result"], str(script), 1, 0, 30,
             label="unlocked lock file",
         )
         assert marker.exists() and marker.read_text(encoding="utf-8") == "ran"
-        assert_lock_is_free()
+        assert_lock_is_free(lock_path)
         response = call_tool(
-            server,
-            "benchmark",
-            {"command": "false", "runs": 1},
+            server, "benchmark", {"command": "false", "runs": 1},
             request_id="benchmark-fail-lock",
         )
         assert_tool_error(
@@ -3071,12 +2689,9 @@ def check_benchmark_mutex(binary, tmpdir):
             ["exited with status"],
             "benchmark fail lock",
         )
-        assert_lock_is_free()
+        assert_lock_is_free(lock_path)
         assert lock_path.stat().st_size == 0
-        stdout_rest, stderr, returncode = server.close()
-        assert stdout_rest == "", stdout_rest
-        assert stderr == "", stderr
-        assert returncode == 0, returncode
+        assert_server_closed_clean(server)
     finally:
         server.terminate()
     print(
@@ -3095,9 +2710,7 @@ def check_benchmark_missing_sibling(binary, tmpdir):
     try:
         start = time.monotonic()
         response = call_tool(
-            server,
-            "benchmark",
-            {"command": "true", "runs": 1},
+            server, "benchmark", {"command": "true", "runs": 1},
             request_id="benchmark-missing-sibling",
         )
         elapsed = time.monotonic() - start
@@ -3109,16 +2722,8 @@ def check_benchmark_missing_sibling(binary, tmpdir):
         )
         assert elapsed < 2.0, elapsed
         assert lock_path.exists(), lock_path
-        fd = os.open(str(lock_path), os.O_RDWR)
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            fcntl.flock(fd, fcntl.LOCK_UN)
-        finally:
-            os.close(fd)
-        stdout_rest, stderr, returncode = server.close()
-        assert stdout_rest == "", stdout_rest
-        assert stderr == "", stderr
-        assert returncode == 0, returncode
+        assert_lock_is_free(lock_path)
+        assert_server_closed_clean(server)
     finally:
         server.terminate()
     print(
@@ -3143,10 +2748,7 @@ def main(argv):
             check_result_uri_behavior(server, tmpdir)
             check_determinism(server, tmpdir)
         check_framing_and_errors(server)
-        stdout_rest, stderr, returncode = server.close()
-        assert stdout_rest == "", stdout_rest
-        assert stderr == "", stderr
-        assert returncode == 0, returncode
+        assert_server_closed_clean(server)
         print("ok: EOF on stdin exits 0 with stdout-only protocol output and empty stderr")
     finally:
         server.terminate()
@@ -3163,10 +2765,7 @@ def main(argv):
             check_benchmark_argument_validation(bench_server)
             check_benchmark_parameters(bench_server, tmpdir)
             check_benchmark_timeout(bench_server, tmpdir)
-            stdout_rest, stderr, returncode = bench_server.close()
-            assert stdout_rest == "", stdout_rest
-            assert stderr == "", stderr
-            assert returncode == 0, returncode
+            assert_server_closed_clean(bench_server)
         finally:
             bench_server.terminate()
         check_benchmark_mutex(binary, tmpdir)

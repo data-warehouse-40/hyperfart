@@ -19473,3 +19473,101 @@ intro, archived record, or archive marker; any changed link or anchor count,
 option or probe count, gate marker, `STATE.md`, binary or artifact hash; or any
 change outside the three allowed paths would refute these claims; none was
 observed locally.
+
+## Phase 3 increment 1 record: MCP and skill Python test consolidation
+
+Baseline: branch `phase-3-python-reduction-tests` from `main` at
+`7327ec50990ca5c04445734abff3a9cbd803e49d` (post-PR-#157 ledger commit
+`1426cda6a2056d31b0224dec3b3b2a7343657ba7`; main CI green; clean tree).
+Changed files: `test/test_hyperfart_mcp.py`, `test/test_hyperfart_skill.py`,
+`docs/measurement.md` (live footprint values and appended record),
+`docs/FINDINGS.md` (F30 live current-tree test Python count), and
+`docs/hyperfine-parity-plan.md` (this matching record). No other test, bench,
+product source, binary, Makefile, workflow, README, skill, or `STATE.md` file
+changed.
+
+Before/after counts:
+
+- `test/test_hyperfart_mcp.py`: 3,179 -> 2,778 lines (-401, -12.61%); 43 -> 49
+  `def` lines; 27 stdout `ok:` markers unchanged; raw `assert ` occurrences
+  295 -> 272 (-23); 0 `require(` calls. The six added `def` lines are local
+  helpers `expect_tool_error`, `assert_server_closed_clean`,
+  `assert_lock_is_free`, `tool_artifact`, `expect_resource_error`, and
+  `artifact_uri`. The raw assert diff removes 38 repeated assert lines and adds
+  15 helper/URI assert lines; shared helpers replace duplicated clean-close,
+  resource-read error, local tool-error wrapper, and URI construction blocks
+  while preserving every case, argument tuple, request ID, error code,
+  substring, label, and URI. Error tables in `check_plot_tool_errors`,
+  `check_benchmark_lifecycle_and_failures`,
+  `check_benchmark_passthrough_options`,
+  `check_benchmark_ignore_and_name_options`,
+  `check_benchmark_argument_validation`, and `check_benchmark_parameters` keep
+  the original runtime case order and all cases.
+- `test/test_hyperfart_skill.py`: 737 -> 693 lines (-44, -5.97%); 28 `def`
+  lines unchanged; 3 stdout `ok:` markers plus `passed: hyperfart skill drift
+  check` unchanged; 0 raw `assert ` occurrences; raw `require(` occurrences
+  45 -> 44 (all require-like helper calls 118 -> 112). The memory
+  `memory_peak_resident` checks run in the shared value-metric loop over
+  `TIME_METRICS` plus `memory_peak_resident` with per-key `second`/`byte`
+  units, and `ci95_lower`/`ci95_upper` finite checks join the command
+  finite-field loop; every `require` condition and `DriftError` message is
+  preserved.
+- Combined target files: 3,916 -> 3,471 lines (-445, -11.36%), meeting the
+  at-least-300-line target (<=3,616) and the 3,400-3,516 aim.
+  `test/test_hyperfart_plot.py` is untouched at 11,928 lines, 105 stdout `ok:`
+  markers, and 1,031 `assert ` occurrences, within the F28 at-most-12,000-line
+  target.
+
+Targeted byte parity: both targeted scripts exited 0 with byte-identical
+stdout/stderr against baseline captures (`cmp` exit 0 on all four comparisons).
+`test/test_hyperfart_mcp.py ./bin/hyperfart-mcp`: 1.269 s, 27 stdout `ok:`
+lines plus `passed: hyperfart-mcp protocol tests`, stdout sha256
+`2df76f4fde7f1bfac23f665c421ee1af62a2736b7cd59d065091b950ae8e8251`, empty stderr
+sha256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`.
+`HYPERFART_SKILL_PATH=skills/hyperfart/SKILL.md python3 test/test_hyperfart_skill.py`:
+0.034 s, 3 stdout `ok:` lines plus `passed: hyperfart skill drift check`,
+stdout sha256 `88385634f0ec1c6722456a2da43b6b9f4ce777e7ade5c3f78ec749385edffa18`,
+empty stderr sha256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`.
+
+Gates: `make clean && make build` exit 0 in 8.253 s with zero
+`Warning:`/`Error:`/`file:line:col:` lines; `make test` exit 0 in 81.387 s
+with zero `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` lines and unchanged markers
+5,409 `ok:`, 20 `passed:`, 1 `skip:`; `verify_documentation.py ./bin/hyperfart`
+exit 0 in 0.097 s with 8 files, 217 links, 183 anchors, 332 probes, and 2
+docs/13 bench records; `test_python_imports.py` exit 0 in 0.220 s with 25
+files, 282 imports (273 stdlib, 9 local); `test_runtime_dependencies.py`
+exit 0 in 0.026 s with 3 binaries, 30 product source files, and six libraries;
+`git diff --check` exit 0.
+
+Live documentation updates: `docs/measurement.md` footprint table MCP
+3,179 -> 2,778 and skill 737 -> 693; gates, harness, and helper
+5,668 -> 5,624; test suites 17,273 -> 16,872; Test Python
+22,941 -> 22,496; total dev-side Python 41,822 -> 41,377; Fortran ratio 1.90x
+-> 1.88x; goal snapshot +5,448 -> +5,003; orchestration-only current-tree
+12 Python files 18,439 -> 17,994 lines with 3 shell scripts 5,946 lines
+unchanged; archive-begin marker remains at line 1926. `docs/FINDINGS.md` F30
+live current-tree test Python total 22,941 -> 22,496 with all historical
+`| F<n> |` rows and notes preserved. This document diff is a file-end append
+only; archive markers remain at lines 1923, 6323, and 6770.
+
+Unchanged binaries and artifacts: `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` 335,832 bytes sha256
+`770c013d95e6e31009e2a377be0742f557c94f219584a1c2d74412affb7173c5`;
+`bin/hyperfart-mcp` 291,224 bytes sha256
+`af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`;
+shipped set 1,025,472 bytes, 73.75% of 1,390,536 bytes; canonical bench
+artifacts unchanged.
+
+Deferrals: `test/test_hyperfart_plot.py` reduction is the next bounded
+increment; the bench-script audit is a separate read/record increment with no
+`bench/**` edits here; post-merge branch cleanup is separate. Limits: this
+increment reduces Python test source size and assertion boilerplate only; it
+adds no product coverage, changes no runtime behavior, and byte parity is
+measured on the two targeted scripts' stdout/stderr/exit status plus full
+`make test` marker totals and gate results. Falsifier: any changed `ok:` marker
+or stdout/stderr byte from the captured baseline, any dropped or weakened
+assertion or `require` condition, any gate failure or marker-total change, any
+binary or artifact hash change, or any live footprint count disagreeing with
+direct measurement across `docs/FINDINGS.md`, `docs/measurement.md`, and the
+tree would refute this record.
