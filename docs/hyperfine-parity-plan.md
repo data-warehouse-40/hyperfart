@@ -112,31 +112,60 @@ v2.0.0 c5161524...` reports `tests/common.rs | 1 +`. The product source at the
 pin therefore matches the `v2.0.0` release tag. The pin stays because no newer
 2.0.X release exists and the only change after the tag is a test-helper line.
 
-Reference build commands recorded by the audit:
+The stable reference path is
+`reference/hyperfine-2.0.0/target/release/hyperfine`, resolved relative to the
+repository root, and `reference/hyperfine-2.0.0` is the pinned checkout root.
+`/reference/` is ignored by `.gitignore`. Rebuild procedure from the repository
+root:
 
 ```sh
-git clone https://github.com/sharkdp/hyperfine.git /tmp/hf-ref-impl
-cd /tmp/hf-ref-impl
+git clone https://github.com/sharkdp/hyperfine.git reference/hyperfine-2.0.0
+cd reference/hyperfine-2.0.0
 git fetch origin c5161524980522320c7d3425e714cc0965a869a5
 git checkout c5161524980522320c7d3425e714cc0965a869a5
 cargo +1.99.1 build --release --locked
 ```
 
+Rebuild verification from the repository root expects 1,390,536 bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+`--version` output `hyperfine 2.0.0`, `git rev-parse HEAD` equal to
+`c5161524980522320c7d3425e714cc0965a869a5`, and empty `git status --porcelain`:
+
+```sh
+stat -c '%s' reference/hyperfine-2.0.0/target/release/hyperfine
+sha256sum reference/hyperfine-2.0.0/target/release/hyperfine
+reference/hyperfine-2.0.0/target/release/hyperfine --version
+git -C reference/hyperfine-2.0.0 rev-parse HEAD
+git -C reference/hyperfine-2.0.0 status --porcelain
+```
+
+The stable path may remain absent on a host until this procedure is run; the
+bench scripts exit nonzero with a reference diagnostic when it is absent or not
+executable. No network clone or benchmark refresh is part of a documentation or
+bench-default change.
+
+Reference build commands recorded by the 2026-12-20 audit used
+`/tmp/hf-ref-impl` as recorded historical provenance; the equivalent commands
+above use the stable checkout root.
+
 `Cargo.toml` declares `rust-version = "1.97.0"` and `Cargo.lock` is present.
 The default `rustc 1.93.0` rejects the build; toolchain `1.99.1` is installed
 and was used. The toolchain versions are `rustc 1.99.1
 (58cf8f9c3 2026-10-13)` and `cargo 1.99.1 (5f94df478 2026-08-27)`. Re-verified
-2026-12-30: `/tmp/hf-ref-impl` is no longer a source checkout or clean git
-worktree; it contains only `.git/index` (7,209 bytes) and residual
-`target/release/{build,deps}` directories, and
+2026-12-30 and at the reference-path baseline: `/tmp/hf-ref-impl` is no longer a
+source checkout or clean git worktree; it contains only `.git/index` (7,209
+bytes) and residual `target/release/{build,deps}` directories, and
 `/tmp/hf-ref-impl/target/release/hyperfine` is absent. The pinned Linux
 reference binary remains at
 `/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e` and
 `/tmp/hf-ref-audit/target/release/deps/hyperfine-489996c7328fcd0e`, each
 1,390,536 bytes, sha256
 `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
-`hyperfine 2.0.0`, Linux x86-64 ELF; `/tmp/hf-ref-audit` also has only residual
-`target/release/{build,deps}` directories. `/usr/bin/hyperfine` is 2.0.0
+`hyperfine 2.0.0`, Linux x86-64 ELF, as recorded historical provenance;
+`/tmp/hf-ref-audit` also has only residual `target/release/{build,deps}`
+directories. The stable path
+`reference/hyperfine-2.0.0/target/release/hyperfine` is absent on this host
+until the documented rebuild procedure is run. `/usr/bin/hyperfine` is 2.0.0
 (1,440,664 bytes, sha256
 `196976251aba6ab6b82fbc25f58b53f7bb21c9802af0d31151f2ca2abc25373d`) and was
 not used because its source provenance is unverified and it is not the pinned
@@ -161,12 +190,13 @@ from `bench/differential-linux-x86_64.json`.
 The committed differential probe script is `test/differential_hyperfine.py`. It
 uses only the Python 3 standard library, runs each probe in a fresh temporary directory with
 a sanitized environment, applies a per-probe timeout, captures exit status,
-stdout, stderr, and changed files, and runs each probe twice per binary. It was
-run with:
+stdout, stderr, and changed files, and runs each probe twice per binary. The recorded audit was run with the old
+`/tmp/hf-ref-impl/target/release/hyperfine` path (recorded historical provenance);
+the equivalent command with the current stable path is:
 
 ```sh
 python3 test/differential_hyperfine.py \
-  --reference /tmp/hf-ref-impl/target/release/hyperfine \
+  --reference reference/hyperfine-2.0.0/target/release/hyperfine \
   --candidate ./bin/hyperfart \
   --report bench/differential-linux-x86_64.json \
   --reference-commit c5161524980522320c7d3425e714cc0965a869a5 \
@@ -878,8 +908,11 @@ metadata identity exception). Remaining divergences:
   `/tmp/hf-ref-audit/target/release/deps/hyperfine-489996c7328fcd0e`, each
   1,390,536 bytes sha256
   `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
-  `hyperfine 2.0.0`, Linux x86-64 ELF, and `/tmp/hf-ref-audit` also has only
-  residual `target/release/{build,deps}` directories; `/usr/bin/hyperfine`
+  `hyperfine 2.0.0`, Linux x86-64 ELF, as recorded historical provenance, and
+  `/tmp/hf-ref-audit` also has only residual `target/release/{build,deps}`
+  directories; the stable reference path is
+  `reference/hyperfine-2.0.0/target/release/hyperfine` and is absent on this
+  host until the documented rebuild procedure is run; `/usr/bin/hyperfine`
   2.0.0 exists (1,440,664 bytes sha256
   `196976251aba6ab6b82fbc25f58b53f7bb21c9802af0d31151f2ca2abc25373d`) but is
   not the pinned source-built reference. F3 is deferred. Restore condition: a
@@ -1680,22 +1713,22 @@ Trigger: any CLI, report, export, parameter, probe, or reference-pin change.
 Reproducer commands (manual, Linux x86_64, from the repository root):
 
 ```sh
-git clone https://github.com/sharkdp/hyperfine.git /tmp/hf-ref-impl
-cd /tmp/hf-ref-impl
+git clone https://github.com/sharkdp/hyperfine.git reference/hyperfine-2.0.0
+cd reference/hyperfine-2.0.0
 git fetch origin c5161524980522320c7d3425e714cc0965a869a5
 git checkout c5161524980522320c7d3425e714cc0965a869a5
 cargo +1.99.1 build --release --locked
 
 cd /path/to/hyperfart
 python3 test/differential_hyperfine.py \
-  --reference /tmp/hf-ref-impl/target/release/hyperfine \
+  --reference reference/hyperfine-2.0.0/target/release/hyperfine \
   --candidate ./bin/hyperfart \
   --report /tmp/differential-run1.json \
   --reference-commit c5161524980522320c7d3425e714cc0965a869a5 \
   --reference-build-command "cargo +1.99.1 build --release --locked" \
   --reference-toolchain "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
 python3 test/differential_hyperfine.py \
-  --reference /tmp/hf-ref-impl/target/release/hyperfine \
+  --reference reference/hyperfine-2.0.0/target/release/hyperfine \
   --candidate ./bin/hyperfart \
   --report /tmp/differential-run2.json \
   --reference-commit c5161524980522320c7d3425e714cc0965a869a5 \
@@ -17195,3 +17228,111 @@ Expected CI time change is about 0 s. The change is documentation only, adds no
 tests, and leaves the workflow and build inputs unchanged. The single
 `ubuntu-latest` CI job stays at its recorded range of about 106–131 s; local
 `make test` was 81.78 s, within the recorded 60–85 s range.
+## Charter 2 record: reference provisioning and stable reference path
+
+This increment ran on branch `charter2-reference-path` from `main` at
+`0765dc831585e984f02430926398b7cb523cb905` with a clean worktree. It defines
+the stable repository-relative reference path
+`reference/hyperfine-2.0.0/target/release/hyperfine` with
+`reference/hyperfine-2.0.0` as the pinned checkout root, adds `/reference/` to
+`.gitignore` (no tracked file is ignored), updates the nine reference-consuming
+bench scripts and the live reference-path statements in `README.md`,
+`docs/FINDINGS.md` (F3 row), `docs/measurement.md`, `docs/hyperfine-parity-plan.md`,
+and `docs/compatibility.md`, and appends this matching record to both ledger
+documents. No benchmark refresh or network clone was run; no artifact, binary,
+product source, test, `Makefile`, workflow, `STATE.md`, or archived historical
+record was changed.
+
+Baseline reference verification commands and observed results:
+
+- `ls -l /tmp/hf-ref-impl/target/release/hyperfine` exited 2 with
+  `No such file or directory`.
+- `sha256sum /tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e`
+  printed `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`.
+- `stat -c '%s' /tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e`
+  printed `1390536`; `--version` printed `hyperfine 2.0.0`; `file -b` reported
+  `ELF 64-bit LSB pie executable, x86-64 ... stripped`.
+- `sha256sum /tmp/hf-ref-audit/target/release/deps/hyperfine-489996c7328fcd0e`
+  printed the same `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`.
+- `/tmp/hf-ref-impl/.git` contains only `index` (7,209 bytes), and
+  `git -C /tmp/hf-ref-impl rev-parse HEAD` exited 128.
+- `/usr/bin/hyperfine` is 1,440,664 bytes sha256
+  `196976251aba6ab6b82fbc25f58b53f7bb21c9802af0d31151f2ca2abc25373d`,
+  `hyperfine 2.0.0`, and is not the pinned source-built reference.
+- `cargo +1.99.1 --version` printed `cargo 1.99.1 (5f94df478 2026-08-27)`.
+
+Stable path and rebuild procedure: `reference/hyperfine-2.0.0/target/release/hyperfine`
+resolved relative to the repository root. The documented procedure is:
+
+```sh
+git clone https://github.com/sharkdp/hyperfine.git reference/hyperfine-2.0.0
+cd reference/hyperfine-2.0.0
+git fetch origin c5161524980522320c7d3425e714cc0965a869a5
+git checkout c5161524980522320c7d3425e714cc0965a869a5
+cargo +1.99.1 build --release --locked
+```
+
+Verification expects size 1,390,536 bytes, sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+`--version` `hyperfine 2.0.0`, `git rev-parse HEAD`
+`c5161524980522320c7d3425e714cc0965a869a5`, and empty
+`git status --porcelain`. The stable path is absent on this host until the
+procedure is run; no clone or refresh was performed.
+
+All nine reference-consuming scripts now default to the stable path, with
+`--reference PATH` preserved where it existed (and absent in
+`build-variants-linux-x86_64.py`), and call the shared
+`require_reference_binary` helper in `bench/bench_common.py` before measurement
+or artifact handling. `orgmode-wall-linux-x86_64.py` and
+`sleep002-wall-linux-x86_64.py` resolve the release-path checkout root with
+`parents[2]`, matching the other scripts, and keep their provenance checks.
+When the stable path is absent or not executable, each script exits 2 with a
+stderr diagnostic naming the path, expected `hyperfine 2.0.0`, expected size
+1,390,536 bytes, expected sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+expected pin `c5161524980522320c7d3425e714cc0965a869a5`, the rebuild procedure
+in `docs/hyperfine-parity-plan.md`, and the `--reference PATH` override where
+supported.
+
+Missing-reference checks used nonexistent reference path
+`/tmp/hf-charter2-missing-ref/hyperfine` and a temporary output path under
+`/tmp/hf-charter2-missing-out/`; `build-variants-linux-x86_64.py` was checked
+with its absent default stable path because it has no `--reference` option.
+Every check exited 2, created no output path, and left a pre-existing 9-byte
+sentinel at the output path byte-identical:
+
+| Script | Command summary | Exit | Output created | Sentinel unchanged |
+| --- | --- | ---: | --- | --- |
+| `bench/accuracy-linux-x86_64.py` | `--candidate ./bin/hyperfart --reference <missing> --output <tmp>` | 2 | no | yes |
+| `bench/baseline-linux-x86_64.py` | `--candidate ./bin/hyperfart --reference <missing> --output <tmp>` | 2 | no | yes |
+| `bench/scoreboard-linux-x86_64.py` | `--candidate ./bin/hyperfart --reference <missing> --output <tmp>` | 2 | no | yes |
+| `bench/shell-cpu-separation-linux-x86_64.py` | `--candidate ./bin/hyperfart --reference <missing> --output <tmp>` | 2 | no | yes |
+| `bench/tool-overhead-linux-x86_64.py` | `--candidate ./bin/hyperfart --reference <missing> --output <tmp>` | 2 | no | yes |
+| `bench/orgmode-wall-linux-x86_64.py` | `--candidate ./bin/hyperfart --reference <missing> --output <tmp>` | 2 | no | yes |
+| `bench/sleep002-wall-linux-x86_64.py` | `--candidate ./bin/hyperfart --reference <missing> --output <tmp>` | 2 | no | yes |
+| `bench/adopted-build-linux-x86_64.py` | `--state O2 --passes 1 --reference <missing> --output <tmp>` | 2 | no | yes |
+| `bench/build-variants-linux-x86_64.py` | `--output <tmp>` (absent stable default) | 2 | no | yes |
+
+Gate results before appending this record: `python3 test/test_python_imports.py`
+exited 0 in 0.20 s with
+`passed: python standard-library import gate (25 files, 281 imports: 272 stdlib, 9 local)`;
+`make clean && make build && make test` exited 0 in 85.57 s with 0
+`Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` lines and preserved markers 5,147
+`ok:`, 19 `passed:`, and 2 `skip:`; `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 with all ten `ok:` lines (`8 files, 221 links, 188
+anchors`; `27 help options, 30 documented options, 3 documented exceptions`;
+`27 long options, 17 short options, 8 man sections, 3 completions`; `30 long
+options, 1 short option, 8 man sections, 3 completions`; `30 long options, 1
+short option`; `2 binaries, 2 man pages`; `2 binaries, 4 completions`; `333
+probes (236 match, 94 diverge, 3 unavailable, 0 nondeterministic)`; `94
+diverging probes, 5 exception classes`; `2 docs, 13 bench records`); and
+`git diff --check` exited 0. `git diff --name-only` listed only `.gitignore`,
+`README.md`, the nine bench scripts and `bench/bench_common.py`,
+`docs/FINDINGS.md`, `docs/compatibility.md`, `docs/hyperfine-parity-plan.md`,
+and `docs/measurement.md`; no `bench/*.json` artifact, binary, `STATE.md`,
+source, test, `Makefile`, or workflow path changed.
+
+Expected CI time change is about 0 s. CI does not run the bench scripts; the
+change touches documentation, `.gitignore`, and bench Python defaults and
+diagnostics only, and the `ubuntu-latest` job stays at its recorded 106-131 s
+range.

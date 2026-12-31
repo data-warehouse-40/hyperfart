@@ -40,6 +40,7 @@ from bench_common import (
     extract_link_command,
     load_baseline_module as load_baseline_module_impl,
     parse_stripped_state,
+    require_reference_binary,
     run_measurement_pass_build_variants,
     run_read_command_build_variants as run_read_command,
     run_shell_build_variants as run_shell,
@@ -68,7 +69,9 @@ EXPECTED_BASELINE_STRIPPED_SHA256 = (
     "4cb5a4271d08eb036ccef5405a308f3d879c40e9fe28844c0ae2f708ca593342"
 )
 
-REFERENCE_PATH = "/tmp/hf-ref-impl/target/release/hyperfine"
+REFERENCE_PATH = str(
+    REPO_ROOT / "reference/hyperfine-2.0.0/target/release/hyperfine"
+)
 REFERENCE_SHA256 = "81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf"
 REFERENCE_SIZE_BYTES = 1390536
 REFERENCE_VERSION = "hyperfine 2.0.0"
@@ -835,6 +838,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    require_reference_binary(
+        REFERENCE_PATH,
+        "build-variants",
+        REFERENCE_VERSION,
+        REFERENCE_SIZE_BYTES,
+        REFERENCE_SHA256,
+        REFERENCE_PIN,
+        supports_override=False,
+    )
     start_utc = utc_now()
     start_monotonic = time.monotonic()
     module = load_baseline_module()

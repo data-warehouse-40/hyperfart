@@ -19,7 +19,7 @@ Usage:
 Options:
   --candidate PATH          Candidate binary (default: ./bin/hyperfart).
   --reference PATH          Reference binary (default:
-                            /tmp/hf-ref-impl/target/release/hyperfine).
+                            reference/hyperfine-2.0.0/target/release/hyperfine).
   --output FILE             Evidence JSON path (required).
   --samples N               Timed invocations per workload and tool (default: 15).
   --warmup-invocations N    Discarded warmup invocations per workload and tool
@@ -55,6 +55,7 @@ from bench_common import (
     order_for_index,
     order_name,
     read_loadavg,
+    require_reference_binary,
     run_command,
     run_workload_baseline,
     summarize_baseline as summarize,
@@ -63,6 +64,10 @@ from bench_common import (
 )
 
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_REFERENCE = str(
+    REPO_ROOT / "reference/hyperfine-2.0.0/target/release/hyperfine"
+)
 REFERENCE_SHA256 = "81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf"
 REFERENCE_SIZE_BYTES = 1390536
 REFERENCE_VERSION = "hyperfine 2.0.0"
@@ -558,10 +563,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--reference",
-        default="/tmp/hf-ref-impl/target/release/hyperfine",
+        default=DEFAULT_REFERENCE,
         help=(
             "Reference binary path (default: "
-            "/tmp/hf-ref-impl/target/release/hyperfine)."
+            f"{DEFAULT_REFERENCE})."
         ),
     )
     parser.add_argument(
@@ -643,6 +648,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    require_reference_binary(
+        args.reference,
+        "baseline",
+        REFERENCE_VERSION,
+        REFERENCE_SIZE_BYTES,
+        REFERENCE_SHA256,
+        REFERENCE_PIN,
+    )
     start_utc = utc_now()
     start_monotonic = time.monotonic()
     failures: list[dict] = []

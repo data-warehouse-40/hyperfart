@@ -58,6 +58,7 @@ from bench_common import (
     describe_binary_accuracy,
     read_loadavg,
     record_failure_accuracy as record_failure,
+    require_reference_binary,
     run_command_accuracy as run_command,
     sha256_file,
     summarize_accuracy as summarize,
@@ -66,6 +67,10 @@ from bench_common import (
 )
 
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_REFERENCE = str(
+    REPO_ROOT / "reference/hyperfine-2.0.0/target/release/hyperfine"
+)
 CANDIDATE_SHA256 = "395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f"
 CANDIDATE_SIZE_BYTES = 398416
 CANDIDATE_VERSION = "hyperfart 0.1.0"
@@ -3069,10 +3074,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--reference",
-        default="/tmp/hf-ref-impl/target/release/hyperfine",
+        default=DEFAULT_REFERENCE,
         help=(
             "Reference binary path (default: "
-            "/tmp/hf-ref-impl/target/release/hyperfine)."
+            f"{DEFAULT_REFERENCE})."
         ),
     )
     parser.add_argument(
@@ -3161,6 +3166,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    require_reference_binary(
+        args.reference,
+        "accuracy",
+        REFERENCE_VERSION,
+        REFERENCE_SIZE_BYTES,
+        REFERENCE_SHA256,
+        REFERENCE_PIN,
+    )
     repo_root = Path(__file__).resolve().parent.parent
     start_utc = utc_now()
     start_monotonic = time.monotonic()

@@ -153,11 +153,14 @@ Reference pages and licenses:
 Under the recorded conditions, `bin/hyperfart` is 398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`, stripped,
 built with `make clean && make build` and flags `-std=f2023 -Wall -Wextra -I src
--Os`. The reference `/tmp/hf-ref-impl/target/release/hyperfine` is 1,390,536
-bytes, sha256
+-Os`. The pinned reference path is
+`reference/hyperfine-2.0.0/target/release/hyperfine`; the reference binary is
+1,390,536 bytes, sha256
 `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, hyperfine
 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, built with
-`cargo +1.99.1 build --release --locked`. `bin/hyperfart` is 992,120 bytes
+`cargo +1.99.1 build --release --locked`. Recorded artifacts that pre-date the
+stable path name `/tmp/hf-ref-impl/target/release/hyperfine` as recorded
+historical provenance. `bin/hyperfart` is 992,120 bytes
 smaller (28.65% of the reference binary size, -71.35%). `bin/hyperfart-plot` is
 298,872 bytes, sha256
 `436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`. The shipped

@@ -23,6 +23,10 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BASELINE_SCRIPT = REPO_ROOT / "bench" / "baseline-linux-x86_64.py"
+STABLE_REFERENCE_PATH = (
+    REPO_ROOT / "reference/hyperfine-2.0.0/target/release/hyperfine"
+)
+REFERENCE_REBUILD_DOC = "docs/hyperfine-parity-plan.md"
 
 LOCALE_VARIABLES = (
     "LANG",
@@ -1645,6 +1649,35 @@ def _reference_source_dir(args) -> Path:
         if len(reference_parents) > 2
         else reference_parents[-1]
     )
+
+
+def require_reference_binary(
+    reference_path,
+    script: str,
+    expected_version: str,
+    expected_size_bytes: int,
+    expected_sha256: str,
+    pin: str,
+    supports_override: bool = True,
+) -> Path:
+    path = Path(reference_path)
+    if path.is_file() and os.access(path, os.X_OK):
+        return path
+    override_hint = (
+        " Use --reference PATH to select another reference binary."
+        if supports_override
+        else ""
+    )
+    sys.stderr.write(
+        f"{script}: reference binary not found or not executable: {path}\n"
+        f"{script}: expected {expected_version}, expected size "
+        f"{expected_size_bytes:,} bytes, expected sha256 "
+        f"{expected_sha256}, expected pin {pin}.\n"
+        f"{script}: rebuild procedure is documented in "
+        f"{REFERENCE_REBUILD_DOC} under Reference provenance and settled "
+        f"facts and CI verification and refresh policy.{override_hint}\n"
+    )
+    raise SystemExit(2)
 
 
 def collect_reference_provenance_baseline(

@@ -21,7 +21,7 @@ Usage:
 Options:
   --candidate PATH              Candidate binary (default: ./bin/hyperfart).
   --reference PATH              Reference binary (default:
-                                /tmp/hf-ref-impl/target/release/hyperfine).
+                                reference/hyperfine-2.0.0/target/release/hyperfine).
   --output FILE                 Evidence JSON path (default:
                                 bench/scoreboard-linux-x86_64.json).
   --samples N                   Measurement samples per workload and tool
@@ -65,6 +65,7 @@ from bench_common import (
     parse_time_report_scoreboard as parse_time_report,
     read_loadavg,
     record_failure_scoreboard as record_failure,
+    require_reference_binary,
     run_command_with_environment as run_command,
     run_workload_scoreboard,
     sha256_file,
@@ -75,6 +76,10 @@ from bench_common import (
 )
 
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_REFERENCE = str(
+    REPO_ROOT / "reference/hyperfine-2.0.0/target/release/hyperfine"
+)
 CANDIDATE_SHA256 = "395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f"
 CANDIDATE_SIZE_BYTES = 398416
 CANDIDATE_VERSION = "hyperfart 0.1.0"
@@ -2829,10 +2834,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--reference",
-        default="/tmp/hf-ref-impl/target/release/hyperfine",
+        default=DEFAULT_REFERENCE,
         help=(
             "Reference binary path (default: "
-            "/tmp/hf-ref-impl/target/release/hyperfine)."
+            f"{DEFAULT_REFERENCE})."
         ),
     )
     parser.add_argument(
@@ -2950,6 +2955,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    require_reference_binary(
+        args.reference,
+        "scoreboard",
+        REFERENCE_VERSION,
+        REFERENCE_SIZE_BYTES,
+        REFERENCE_SHA256,
+        REFERENCE_PIN,
+    )
     if platform.system() != "Linux" or platform.machine() not in (
         "x86_64",
         "amd64",

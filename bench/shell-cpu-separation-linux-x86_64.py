@@ -44,6 +44,7 @@ from bench_common import (
     parse_perf_stderr,
     read_perf_event_paranoid,
     record_failure_block as record_failure,
+    require_reference_binary,
     run_bounded_invocation_shell_cpu as run_bounded_invocation,
     run_command_with_environment as run_command,
     run_workload_shell_cpu,
@@ -54,6 +55,10 @@ from bench_common import (
 )
 
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_REFERENCE = str(
+    REPO_ROOT / "reference/hyperfine-2.0.0/target/release/hyperfine"
+)
 CANDIDATE_SHA256 = "aba5c16f011be749ece02b67e94c6e3bf61636d46684d383cb7294523b6f1ff8"
 CANDIDATE_SIZE_BYTES = 390088
 REFERENCE_SHA256 = "81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf"
@@ -1215,10 +1220,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--reference",
-        default="/tmp/hf-ref-impl/target/release/hyperfine",
+        default=DEFAULT_REFERENCE,
         help=(
             "Reference binary path (default: "
-            "/tmp/hf-ref-impl/target/release/hyperfine)."
+            f"{DEFAULT_REFERENCE})."
         ),
     )
     parser.add_argument(
@@ -1296,6 +1301,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    require_reference_binary(
+        args.reference,
+        "shell-cpu-separation",
+        REFERENCE_VERSION,
+        REFERENCE_SIZE_BYTES,
+        REFERENCE_SHA256,
+        REFERENCE_PIN,
+    )
     try:
         perf_support = check_platform_and_perf()
     except RuntimeError as exc:
