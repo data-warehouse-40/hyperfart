@@ -18270,3 +18270,101 @@ changed `bin/hyperfart` or `bin/hyperfart-plot` hash, a nonzero Valgrind leak
 or error in the `mcp-benchmark` case, a changed protocol `ok:` marker count, a
 changed link or anchor count, or a changed `STATE.md`, archived record, or
 archive marker would refute these claims; no such mismatch was observed.
+
+## Charter 11 record: vendored hyperfart skill and drift-check gating
+
+Baseline commit `04c7b9e6d72026c39c0c0349443bb327949d726f` had a clean worktree
+and `STATE.md` 1,225 bytes sha256
+`c8afba4fa2edc35963087af3d22b51eb002ab6e74996f0fc61045a6e73bfaf0c`, unchanged
+after the change. Changed paths: new `skills/hyperfart/SKILL.md`, `Makefile`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No `STATE.md`,
+`test/test_hyperfart_skill.py`, `.github/workflows/ci.yml`, `README.md`,
+`docs/FINDINGS.md`, `docs/mcp.md`, `docs/usage.md`, `docs/output.md`,
+`docs/compatibility.md`, `doc/**`, `src/**`, `test/**`, `bench/**`, `bin/**`,
+`.gitattributes`, archived record, or archive marker changed.
+
+Decision: `skills/hyperfart/SKILL.md` is the authoritative in-tree copy of the
+hyperfart skill at the org skills repository relative path
+`skills/hyperfart/SKILL.md`. The loop cannot push to the separate org
+repository and CI cannot fetch an unknown private path, so the skill is vendored
+here and `make test` runs the existing drift check against the vendored path,
+which gates CI without a workflow change. The drift test's manual no-path skip
+and its `--skill`/`HYPERFART_SKILL_PATH` external override remain for the org
+copy. The vendored file is 366 lines, sha256
+`e929d62765b5bcd1bd073a0684551aef54dc21e449a9f0166af2a51721eb5c63`.
+
+Sync trigger: any binary or schema pin change requires updating the vendored
+`SKILL.md` and the drift pins in the same change, because the drift test fails
+otherwise. Syncing to the org repository copies this vendored file to
+`skills/hyperfart/SKILL.md` and compares sha256; if the org copy diverges,
+update this repository's vendored file with matching pins in a reviewed PR
+instead of weakening the check.
+
+`Makefile` adds `HYPERFART_SKILL_PATH ?= skills/hyperfart/SKILL.md` (environment
+or command-line override wins) and changes the test recipe to
+`HYPERFART_SKILL_PATH="$(HYPERFART_SKILL_PATH)" python3
+test/test_hyperfart_skill.py`; no other Makefile or test change was made.
+
+Drift pins verified against the built binaries: `export_schema_version` 2,
+`plot_summary_schema` `hyperfart-plot-summary/v1`, `hyperfart` `hyperfart
+0.1.0` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`hyperfart-plot` `hyperfart-plot 0.1.0` 298,872 bytes sha256
+`436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`, and
+`hyperfart-mcp` `hyperfart-mcp 0.1.0` 287,128 bytes sha256
+`fecf71bcae4e0963fbc20872121408215aa73e65524b3ff0f58b713316d2f35c`.
+
+Gates on the final tree: `make clean && make build && make test` exited 0 in
+86.04 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and
+markers 5,172 `ok:`, 20 `passed:`, and 1 `skip:` (the remaining skip is fish
+completion syntax), including `ok: skill contract pins match built binaries`,
+`ok: schema-2 export artifacts validated`, `ok:
+hyperfart-plot-summary/v1 and comparison schemas validated`, and `passed:
+hyperfart skill drift check`; the `skip: hyperfart skill drift check` line was
+absent. `python3 test/test_hyperfart_skill.py --skill
+skills/hyperfart/SKILL.md` exited 0 in 0.04 s with the three `ok:` lines and
+`passed: hyperfart skill drift check`; plain `python3
+test/test_hyperfart_skill.py` exited 0 in 0.024 s and printed only the exact
+skip marker with no drift `ok:` or `passed:` line; `python3
+test/test_hyperfart_skill.py --skill /nonexistent/path/SKILL.md` exited 1 in
+0.022 s with `FAIL: skill path is missing or not a file:
+/nonexistent/path/SKILL.md`. Negative drift proof: a temporary copy with the
+`hyperfart` sha256 pin replaced by 64 zeros ran with `--skill` and exited 1 in
+0.024 s with `FAIL: contract.binaries.hyperfart.sha256 mismatch: expected
+0000000000000000000000000000000000000000000000000000000000000000, actual
+395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and no
+`passed:` marker; `HYPERFART_SKILL_PATH=<temp valid copy> python3
+test/test_hyperfart_skill.py` exited 0 in 0.034 s, and `HYPERFART_SKILL_PATH=
+<temp valid copy> make -n test | grep test_hyperfart_skill` printed
+`HYPERFART_SKILL_PATH="/tmp/.../valid.md" python3
+test/test_hyperfart_skill.py`; the temporary copies were removed and are not in
+the repository.
+
+Footprint and shipped set are unchanged: test Python 15 files 23,277 lines,
+dev-side Python 25 files 42,385 lines, Fortran 25 files 20,813 lines,
+C/header/include product sources 5 files 1,583 lines, orchestration shell
+scripts 3 files 5,946 lines, and the three binaries total 984,416 bytes at
+70.79% of the 1,390,536-byte reference; no archived footprint table changed.
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.09 s with
+12 `ok:` lines and unchanged 8 files, 223 links, 188 anchors; `python3
+test/test_python_imports.py` exited 0 in 0.20 s with 25 files and 281 imports
+(272 stdlib, 9 local); `sh test/leak_audit.sh ./bin/hyperfart
+./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 10.48 s with 34 cases
+unchanged, `passed: leak audit (11 hyperfart cases, 18 hyperfart-plot cases, 5
+hyperfart-mcp cases)`, and every case reporting `leaks 0, fds 3/3`; `sh
+test/test_install.sh ./bin/hyperfart` exited 0 in 0.07 s with 45 `ok:` lines;
+`git diff --check` exited 0.
+
+Expected required CI time change is +0 to +1 s from the drift check's four
+short commands (two 5-run `true` benchmarks and two plot summaries) and binary
+hashing, with no new Valgrind cases and no workflow change, far below the
+30-minute timeout and the 1,440 s 80% threshold. Current required PR CI
+baselines: PR #147 run `52891134168` 135 s (push `52891123336` 150 s), prior run
+`52887432889` 167 s, historical range 106-167 s. Falsifiers: a stale pinned
+version, size, or sha256, a changed binary hash or shipped-set total, a
+drift-check `ok:`/`passed:` marker count or missing marker, the skill drift skip
+line in `make test` output, a negative drift copy not rejected, an explicit
+missing path exiting 0, a broken environment override, a changed link or anchor
+count, a changed `STATE.md`, archived record, or archive marker, or any change
+outside the allowed paths would refute these claims; no such mismatch was
+observed.
