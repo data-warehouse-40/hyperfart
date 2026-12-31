@@ -18007,3 +18007,129 @@ a schema resource byte count different from 7,958, a changed product binary
 hash for `bin/hyperfart` or `bin/hyperfart-plot`, a changed `STATE.md`, a man or
 groff warning, a changed link or anchor count, or a changed archived record or
 marker would refute these claims; no such mismatch was observed.
+
+## Charter 9 record: MCP benchmark parameters and F32 deferred option disposition
+
+Baseline commit `e9eddbed77b473b9c40b9734bf91b4eda321b203` had a clean worktree
+and `STATE.md` 1,021 bytes sha256
+`ddc7095ee1e6fb3cccd4a273177427f843c7380557bbf972b427e07ae17af8d2`, unchanged
+after the change. Changed paths: `src/mcp_bench.f90`, `src/mcp_bench_posix.c`,
+`test/test_hyperfart_mcp.py`, `test/leak_audit.sh`, `doc/hyperfart-mcp.1`,
+`docs/mcp.md`, `docs/FINDINGS.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No `STATE.md`, `src/hyperfart_mcp.f90`,
+`test/verify_documentation.py`, `Makefile`, `README.md`, `doc/completions/**`,
+`docs/usage.md`, `docs/output.md`, `docs/compatibility.md`, `.github/**`,
+`bench/**`, `bin/**`, other `src/**`, other `test/**`, archived record, or
+archive marker changed.
+
+Decision: `parameters` is implemented with the chartered input and result
+schema, nested validation, list escaping, separate-token argv construction,
+metadata echo, and multi-result export behavior. `ignore-failure` and
+`command-name` remain deferred for Charter 10. `style`, `output`,
+`show-output`, multiple commands, `debug-mode`, `min-benchmarking-time`, and
+extra exporters are documented non-goals in `docs/mcp.md` with reasons and a
+review trigger, and are recorded in closed row F32 of `docs/FINDINGS.md` after
+F31 with no F1-F31 row or existing scope note changed.
+
+Implementation: `src/mcp_bench.f90` adds the `parameters` input schema with
+1 through 4 objects, unique non-empty names up to 64 bytes, list values 1
+through 100 of 1 through 256 bytes, range bounds 1 through 64 bytes, and
+optional `step` only with `min` and `max`. Validation rejects non-array values,
+wrong item types, unknown item keys, missing or duplicate names, structural
+conflicts, values combined with range fields, range fields missing partners,
+and range/list mixing with `invalid_arguments` messages naming the field and
+index. Bounds, steps, and values pass verbatim; hyperfart validates numeric
+syntax, step positivity, empty range, range size, and placeholder use and its
+rejections return `benchmark_failed` with the stderr excerpt. List values are
+joined with `,` after replacing `\` with `\\` and `,` with `\,`. Metadata
+echoes supplied parameters in input order in canonical form after `[metrics]`
+and before `[prepare]`. `src/mcp_bench_posix.c` receives bounded slots for four
+list parameters and the range fields, appends `-L`, `-P`, and `-D` as separate
+argv tokens after `--metrics=<M>` and before lifecycle options, raises
+`argv[32]` to `argv[64]`, and adds no parameter heap allocations. The server
+still spawns one hyperfart process per call; hyperfart expands all combinations
+internally, substitutes `{name}` placeholders in `env` values, command text,
+explicit command names, and lifecycle text per combination, and emits one
+export result per combination with `parameters`, substituted `command`, and
+substituted `environment` where applicable. `timeoutSeconds` bounds the whole
+invocation from spawn through reap and the 4 MiB stdout capture bounds the
+export document.
+
+Measured schema resource text is 8,669 bytes (`docs/mcp.md` updated from
+7,958). `bin/hyperfart` remains 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`bin/hyperfart-plot` remains 298,872 bytes sha256
+`436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`, and
+`bin/hyperfart-mcp` is 287,128 bytes sha256
+`858ca613f9e06d8e522485ad557835d02edb3e2c7bbd3d39ec37dcff6967e753`. The
+three-binary shipped set totals 984,416 bytes, 70.79% of the 1,390,536-byte
+reference binary size (`bin/hyperfart` 28.65%, `bin/hyperfart-plot` 21.49%,
+`bin/hyperfart-mcp` 20.65%). Protocol tests cover list values, integer range
+with and without step, decimal range scale preservation, two-list Cartesian
+ordering with the first list varying fastest, comma and backslash escaping,
+env placeholder substitution and substituted `environment`, metadata echo,
+invalid-argument rules, and `benchmark_failed` for malformed bounds,
+non-positive step, and empty range.
+
+Leak audit: the existing `mcp-benchmark` fixture now passes `shell: "none"`,
+`env: "HF_MCP_LEAK_AUDIT={n}"`, `metrics: "time"`, and
+`parameters: [{"name":"n","values":["1"]}]` under `TMPDIR=$work`, so the
+list parameter and environment substitution path run under Valgrind. Case
+count remains 34 (11 `hyperfart`, 18 `hyperfart-plot`, 5 `hyperfart-mcp`).
+Measured `sh test/leak_audit.sh ./bin/hyperfart ./bin/hyperfart-plot
+./bin/hyperfart-mcp` exited 0 in 10.46 s with 34 `ok:` lines, `passed: leak
+audit (11 hyperfart cases, 18 hyperfart-plot cases, 5 hyperfart-mcp cases)`,
+and every case reporting `leaks 0, fds 3/3`.
+
+Live footprint update: `docs/measurement.md` "Dev-side Python footprint and
+boundary" records measured `wc -l` values on the final tree:
+`test/test_hyperfart_mcp.py` 3,149 lines (+556 from 2,593), test Python 15
+files 23,067 lines, total dev-side Python 25 files 42,175 lines, Fortran 25
+files 20,759 lines, ratio 42,175 / 20,759 = 2.03x, C/header/include product
+sources 5 files 1,557 lines (`src/mcp_bench_posix.c` 885 lines, +63), 30
+product source files, goal snapshot differences dev-side Python 36,374 to
+42,175 (+5,801) and Fortran 16,191 to 20,759 (+4,568), and orchestration-only
+scripts 12 Python files 18,565 lines plus 3 shell scripts 5,946 lines. Import
+gate passed with 25 files and 281 imports (272 stdlib, 9 local); runtime
+dependency gate passed with 3 binaries, 30 product source files, and the same
+six libraries. No archived footprint table changed.
+
+Gates on the final tree: `make clean && make build` exited 0 in 7.48 s with
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and unchanged binary
+hashes; `make clean && make build && make test` exited 0 in 86.12 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and markers 5,168 `ok:`,
+19 `passed:`, and 2 `skip:` (baseline 5,165/19/2, plus the three new parameter
+protocol markers), including the 34-case leak-audit pass line and `passed:
+install target checks`. `python3 test/test_hyperfart_mcp.py
+./bin/hyperfart-mcp` exited 0 in 1.40 s with 26 `ok:` markers and `passed:
+hyperfart-mcp protocol tests` (baseline 23 `ok:` markers). `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.09 s with 12 `ok:`
+lines and unchanged 8 files, 223 links, 188 anchors. `python3
+test/test_python_imports.py` exited 0 in 0.20 s with 25 files and 281 imports
+(272 stdlib, 9 local); `python3 test/test_runtime_dependencies.py
+./bin/hyperfart ./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 0.03 s
+with 3 binaries, 30 product source files, and the same six libraries; `sh
+test/test_install.sh ./bin/hyperfart` exited 0 in 0.07 s with 45 `ok:` lines.
+`man --warnings -l doc/hyperfart-mcp.1 >/dev/null` and `groff -mandoc -Tutf8
+-ww -z doc/hyperfart-mcp.1` exited 0 with empty stderr. `git diff --check`
+exited 0, `git diff --name-only
+e9eddbed77b473b9c40b9734bf91b4eda321b203` listed only the allowed paths, and
+`STATE.md` remained 1,021 bytes sha256
+`ddc7095ee1e6fb3cccd4a273177427f843c7380557bbf972b427e07ae17af8d2`.
+
+Expected required CI time change is +2 to +5 s from the added MCP parameter
+benchmark tests at unchanged leak-audit case count. The current required PR CI
+run `52891134168` (`test (ubuntu-latest)`) measured 135 s, push run
+`52891123336` measured 150 s, prior run `52887432889` measured 167 s, and the
+historical recorded range is 106-167 s, far below the 30-minute timeout and
+the 1,440 s 80% threshold. Falsifiers: changed `-L`, `-P`, or `-D` argv
+ordering or token separation, a list value with comma or backslash not
+round-tripping verbatim, a metadata `parameters` echo in the wrong order or
+form, missing or misordered export results across parameter combinations, env
+`{name}` placeholders not substituted in export `environment`, an invalid
+parameter shape accepted or a valid shape rejected, a schema resource byte
+count different from 8,669, a changed `bin/hyperfart` or `bin/hyperfart-plot`
+hash, a nonzero Valgrind leak or error in the `mcp-benchmark` case, a changed
+protocol `ok:` marker count, a changed link or anchor count, or a changed
+`STATE.md`, archived record, or archive marker would refute these claims; no
+such mismatch was observed.

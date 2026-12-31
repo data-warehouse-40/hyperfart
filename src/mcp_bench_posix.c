@@ -371,6 +371,14 @@ int hyperfart_mcp_bench_run(
     int has_shell, const char *shell,
     int has_env, const char *env,
     int has_metrics, const char *metrics,
+    int list_count,
+    const char *list_name1, const char *list_values1,
+    const char *list_name2, const char *list_values2,
+    const char *list_name3, const char *list_values3,
+    const char *list_name4, const char *list_values4,
+    int has_range,
+    const char *range_name, const char *range_min, const char *range_max,
+    int has_range_step, const char *range_step,
     int has_prepare, const char *prepare,
     int has_setup, const char *setup,
     int has_conclude, const char *conclude,
@@ -403,8 +411,11 @@ int hyperfart_mcp_bench_run(
     char *arg_setup = NULL;
     char *arg_conclude = NULL;
     char *arg_cleanup = NULL;
-    char *argv[32];
+    const char *list_names[4];
+    const char *list_values[4];
+    char *argv[64];
     int argc = 0;
+    int arg_index;
     pid_t pid = 0;
     int spawn_rc;
     int status = 0;
@@ -442,6 +453,43 @@ int hyperfart_mcp_bench_run(
     if (exe == NULL || runs == NULL || warmup == NULL || command == NULL) {
         if (err_no != NULL) *err_no = EINVAL;
         return 3;
+    }
+    if (list_count < 0 || list_count > 4) {
+        if (err_no != NULL) *err_no = EINVAL;
+        return 3;
+    }
+    if (has_range != 0 && has_range != 1) {
+        if (err_no != NULL) *err_no = EINVAL;
+        return 3;
+    }
+    if (list_count > 0 && has_range) {
+        if (err_no != NULL) *err_no = EINVAL;
+        return 3;
+    }
+    list_names[0] = list_name1;
+    list_values[0] = list_values1;
+    list_names[1] = list_name2;
+    list_values[1] = list_values2;
+    list_names[2] = list_name3;
+    list_values[2] = list_values3;
+    list_names[3] = list_name4;
+    list_values[3] = list_values4;
+    for (arg_index = 0; arg_index < list_count; arg_index += 1) {
+        if (list_names[arg_index] == NULL ||
+            list_values[arg_index] == NULL) {
+            if (err_no != NULL) *err_no = EINVAL;
+            return 3;
+        }
+    }
+    if (has_range) {
+        if (range_name == NULL || range_min == NULL || range_max == NULL) {
+            if (err_no != NULL) *err_no = EINVAL;
+            return 3;
+        }
+        if (has_range_step && range_step == NULL) {
+            if (err_no != NULL) *err_no = EINVAL;
+            return 3;
+        }
     }
     if (capture_init(&out_capture) != 0) {
         if (err_no != NULL) *err_no = ENOMEM;
@@ -524,6 +572,21 @@ int hyperfart_mcp_bench_run(
     if (arg_shell != NULL) argv[argc++] = arg_shell;
     if (arg_env != NULL) argv[argc++] = arg_env;
     if (arg_metrics != NULL) argv[argc++] = arg_metrics;
+    for (arg_index = 0; arg_index < list_count; arg_index += 1) {
+        argv[argc++] = (char *)"-L";
+        argv[argc++] = (char *)list_names[arg_index];
+        argv[argc++] = (char *)list_values[arg_index];
+    }
+    if (has_range) {
+        argv[argc++] = (char *)"-P";
+        argv[argc++] = (char *)range_name;
+        argv[argc++] = (char *)range_min;
+        argv[argc++] = (char *)range_max;
+        if (has_range_step) {
+            argv[argc++] = (char *)"-D";
+            argv[argc++] = (char *)range_step;
+        }
+    }
     if (arg_prepare != NULL) argv[argc++] = arg_prepare;
     if (arg_setup != NULL) argv[argc++] = arg_setup;
     if (arg_conclude != NULL) argv[argc++] = arg_conclude;

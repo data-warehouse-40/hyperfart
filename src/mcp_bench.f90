@@ -5,7 +5,8 @@ module mcp_bench_mod
        c_null_ptr
   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
   use mcp_json_mod, only: json_document, json_number, json_string, &
-       json_object, json_parse, json_object_index, json_quote, json_compact
+       json_object, json_array, json_parse, json_object_index, &
+       json_child_count, json_quote, json_compact
   implicit none
   private
 
@@ -22,6 +23,27 @@ module mcp_bench_mod
   integer, parameter :: default_timeout_seconds = 30
   integer(c_int), parameter :: mcp_bench_stdout_limit = 4194304_c_int
   integer(c_int), parameter :: mcp_bench_stderr_limit = 65536_c_int
+  integer, parameter :: max_parameters = 4
+  integer, parameter :: max_parameter_values = 100
+  integer, parameter :: max_parameter_name = 64
+  integer, parameter :: max_parameter_value = 256
+  integer, parameter :: max_parameter_bound = 64
+
+  type :: bench_string_t
+     character(len=:), allocatable :: text
+  end type bench_string_t
+
+  type :: benchmark_parameter_t
+     logical :: present = .false.
+     logical :: is_range = .false.
+     logical :: has_step = .false.
+     character(len=:), allocatable :: name
+     type(bench_string_t), allocatable :: values(:)
+     character(len=:), allocatable :: encoded_values
+     character(len=:), allocatable :: min_text
+     character(len=:), allocatable :: max_text
+     character(len=:), allocatable :: step_text
+  end type benchmark_parameter_t
 
   type :: load_sample_t
      logical :: valid = .false.
@@ -58,7 +80,11 @@ module mcp_bench_mod
      end function c_read_loadavg
 
      function c_bench_run(exe, use_path, runs, warmup, has_shell, shell, &
-          has_env, env, has_metrics, metrics, has_prepare, prepare, &
+          has_env, env, has_metrics, metrics, list_count, &
+          list_name1, list_values1, list_name2, list_values2, &
+          list_name3, list_values3, list_name4, list_values4, &
+          has_range, range_name, range_min, range_max, has_range_step, &
+          range_step, has_prepare, prepare, &
           has_setup, setup, has_conclude, conclude, has_cleanup, cleanup, &
           command, timeout_seconds, stdout_ptr, stdout_len, stderr_ptr, &
           stderr_len, elapsed_seconds, child_exit_code, term_signal, err_no) &
@@ -73,6 +99,15 @@ module mcp_bench_mod
        type(c_ptr), value :: env
        integer(c_int), value :: has_metrics
        type(c_ptr), value :: metrics
+       integer(c_int), value :: list_count
+       type(c_ptr), value :: list_name1, list_values1
+       type(c_ptr), value :: list_name2, list_values2
+       type(c_ptr), value :: list_name3, list_values3
+       type(c_ptr), value :: list_name4, list_values4
+       integer(c_int), value :: has_range
+       type(c_ptr), value :: range_name, range_min, range_max
+       integer(c_int), value :: has_range_step
+       type(c_ptr), value :: range_step
        integer(c_int), value :: has_prepare
        type(c_ptr), value :: prepare
        integer(c_int), value :: has_setup
@@ -126,7 +161,11 @@ contains
          '--metrics options; shell selects a hyperfart shell mode, env ' // &
          'supplies space-separated shell-style-quoted NAME=VALUE overrides ' // &
          'without shell expansion, and metrics selects the metric preset ' // &
-         'or list and sets the export primary metric. Lifecycle options are ' // &
+         'or list and sets the export primary metric. Optional parameters ' // &
+         'defines up to four list parameters or one range parameter passed ' // &
+         'to hyperfart as -L, -P, and -D options in the same single ' // &
+         'invocation, yielding one export result per parameter combination ' // &
+         'and a metadata echo. Lifecycle options are ' // &
          'passed to hyperfart, whose CLI runs them through sh; commands with ' // &
          'unquoted shell syntax are rejected by hyperfart''s direct-mode ' // &
          'guard when no shell is selected. The exported JSON includes all ' // &
@@ -144,6 +183,15 @@ contains
          '"shell":{"type":"string","minLength":1,"maxLength":2048},' // &
          '"env":{"type":"string","minLength":1,"maxLength":4096},' // &
          '"metrics":{"type":"string","minLength":1,"maxLength":1024},' // &
+         '"parameters":{"type":"array","minItems":1,"maxItems":4,' // &
+         '"items":{"type":"object","additionalProperties":false,' // &
+         '"required":["name"],"properties":{' // &
+         '"name":{"type":"string","minLength":1,"maxLength":64},' // &
+         '"values":{"type":"array","minItems":1,"maxItems":100,' // &
+         '"items":{"type":"string","minLength":1,"maxLength":256}},' // &
+         '"min":{"type":"string","minLength":1,"maxLength":64},' // &
+         '"max":{"type":"string","minLength":1,"maxLength":64},' // &
+         '"step":{"type":"string","minLength":1,"maxLength":64}}}},' // &
          '"prepare":{"type":"string","minLength":1,"maxLength":2048},' // &
          '"setup":{"type":"string","minLength":1,"maxLength":2048},' // &
          '"conclude":{"type":"string","minLength":1,"maxLength":2048},' // &
@@ -185,17 +233,38 @@ contains
     character(kind=c_char), allocatable, target :: conclude_buf(:)
     character(kind=c_char), allocatable, target :: cleanup_buf(:)
     character(kind=c_char), allocatable, target :: command_buf(:)
+    character(kind=c_char), allocatable, target :: list_name1_buf(:)
+    character(kind=c_char), allocatable, target :: list_values1_buf(:)
+    character(kind=c_char), allocatable, target :: list_name2_buf(:)
+    character(kind=c_char), allocatable, target :: list_values2_buf(:)
+    character(kind=c_char), allocatable, target :: list_name3_buf(:)
+    character(kind=c_char), allocatable, target :: list_values3_buf(:)
+    character(kind=c_char), allocatable, target :: list_name4_buf(:)
+    character(kind=c_char), allocatable, target :: list_values4_buf(:)
+    character(kind=c_char), allocatable, target :: range_name_buf(:)
+    character(kind=c_char), allocatable, target :: range_min_buf(:)
+    character(kind=c_char), allocatable, target :: range_max_buf(:)
+    character(kind=c_char), allocatable, target :: range_step_buf(:)
     type(load_sample_t) :: before_load, after_load
     type(json_document) :: export_doc
+    type(benchmark_parameter_t) :: parameters(max_parameters)
     type(c_ptr) :: stdout_ptr, stderr_ptr
+    type(c_ptr) :: list_name1_ptr, list_values1_ptr
+    type(c_ptr) :: list_name2_ptr, list_values2_ptr
+    type(c_ptr) :: list_name3_ptr, list_values3_ptr
+    type(c_ptr) :: list_name4_ptr, list_values4_ptr
+    type(c_ptr) :: range_name_ptr, range_min_ptr, range_max_ptr
+    type(c_ptr) :: range_step_ptr
     integer(c_size_t) :: stdout_len, stderr_len
     integer(c_int) :: lock_fd, lock_errno, run_errno
     integer(c_int) :: child_code, term_signal, use_path_flag
+    integer(c_int) :: list_count_flag, has_range_flag, has_range_step_flag
     real(c_double) :: elapsed_c
     integer :: runs, warmup, timeout_seconds
-    integer :: status, slash, version_idx, arg0_len
+    integer :: status, slash, version_idx, arg0_len, parameter_count, i
     logical :: has_shell, has_env, has_metrics
     logical :: has_prepare, has_setup, has_conclude, has_cleanup
+    logical :: has_parameters
     logical :: ok, parse_ok
     character(len=:), allocatable :: parse_message
     character(len=:), allocatable :: path_text
@@ -214,10 +283,13 @@ contains
     has_setup = .false.
     has_conclude = .false.
     has_cleanup = .false.
+    has_parameters = .false.
+    parameter_count = 0
 
     call validate_benchmark_arguments(doc, args_idx, command, runs, warmup, &
          timeout_seconds, shell, has_shell, env, has_env, metrics, &
-         has_metrics, prepare, has_prepare, setup, has_setup, conclude, &
+         has_metrics, parameters, parameter_count, has_parameters, &
+         prepare, has_prepare, setup, has_setup, conclude, &
          has_conclude, cleanup, has_cleanup, ok, message)
     if (.not. ok) then
        result_json = tool_error_json('invalid_arguments', message)
@@ -276,6 +348,68 @@ contains
     call to_c_string(cleanup, cleanup_buf)
     call to_c_string(command, command_buf)
 
+    list_name1_ptr = c_null_ptr
+    list_values1_ptr = c_null_ptr
+    list_name2_ptr = c_null_ptr
+    list_values2_ptr = c_null_ptr
+    list_name3_ptr = c_null_ptr
+    list_values3_ptr = c_null_ptr
+    list_name4_ptr = c_null_ptr
+    list_values4_ptr = c_null_ptr
+    range_name_ptr = c_null_ptr
+    range_min_ptr = c_null_ptr
+    range_max_ptr = c_null_ptr
+    range_step_ptr = c_null_ptr
+    list_count_flag = 0_c_int
+    has_range_flag = 0_c_int
+    has_range_step_flag = 0_c_int
+    if (has_parameters) then
+       if (parameters(1)%is_range) then
+          has_range_flag = 1_c_int
+          call to_c_string(parameters(1)%name, range_name_buf)
+          call to_c_string(parameters(1)%min_text, range_min_buf)
+          call to_c_string(parameters(1)%max_text, range_max_buf)
+          range_name_ptr = c_loc(range_name_buf(1))
+          range_min_ptr = c_loc(range_min_buf(1))
+          range_max_ptr = c_loc(range_max_buf(1))
+          if (parameters(1)%has_step) then
+             has_range_step_flag = 1_c_int
+             call to_c_string(parameters(1)%step_text, range_step_buf)
+             range_step_ptr = c_loc(range_step_buf(1))
+          end if
+       else
+          list_count_flag = int(parameter_count, c_int)
+          do i = 1, parameter_count
+             select case (i)
+             case (1)
+                call to_c_string(parameters(1)%name, list_name1_buf)
+                call to_c_string(parameters(1)%encoded_values, &
+                     list_values1_buf)
+                list_name1_ptr = c_loc(list_name1_buf(1))
+                list_values1_ptr = c_loc(list_values1_buf(1))
+             case (2)
+                call to_c_string(parameters(2)%name, list_name2_buf)
+                call to_c_string(parameters(2)%encoded_values, &
+                     list_values2_buf)
+                list_name2_ptr = c_loc(list_name2_buf(1))
+                list_values2_ptr = c_loc(list_values2_buf(1))
+             case (3)
+                call to_c_string(parameters(3)%name, list_name3_buf)
+                call to_c_string(parameters(3)%encoded_values, &
+                     list_values3_buf)
+                list_name3_ptr = c_loc(list_name3_buf(1))
+                list_values3_ptr = c_loc(list_values3_buf(1))
+             case (4)
+                call to_c_string(parameters(4)%name, list_name4_buf)
+                call to_c_string(parameters(4)%encoded_values, &
+                     list_values4_buf)
+                list_name4_ptr = c_loc(list_name4_buf(1))
+                list_values4_ptr = c_loc(list_values4_buf(1))
+             end select
+          end do
+       end if
+    end if
+
     stdout_ptr = c_null_ptr
     stderr_ptr = c_null_ptr
     stdout_len = 0_c_size_t
@@ -289,6 +423,13 @@ contains
          merge(1_c_int, 0_c_int, has_shell), c_loc(shell_buf(1)), &
          merge(1_c_int, 0_c_int, has_env), c_loc(env_buf(1)), &
          merge(1_c_int, 0_c_int, has_metrics), c_loc(metrics_buf(1)), &
+         list_count_flag, &
+         list_name1_ptr, list_values1_ptr, &
+         list_name2_ptr, list_values2_ptr, &
+         list_name3_ptr, list_values3_ptr, &
+         list_name4_ptr, list_values4_ptr, &
+         has_range_flag, range_name_ptr, range_min_ptr, range_max_ptr, &
+         has_range_step_flag, range_step_ptr, &
          merge(1_c_int, 0_c_int, has_prepare), c_loc(prepare_buf(1)), &
          merge(1_c_int, 0_c_int, has_setup), c_loc(setup_buf(1)), &
          merge(1_c_int, 0_c_int, has_conclude), c_loc(conclude_buf(1)), &
@@ -412,6 +553,10 @@ contains
     if (has_shell) metadata = metadata // ',"shell":' // json_quote(shell)
     if (has_env) metadata = metadata // ',"env":' // json_quote(env)
     if (has_metrics) metadata = metadata // ',"metrics":' // json_quote(metrics)
+    if (has_parameters) then
+       metadata = metadata // ',"parameters":' // &
+            parameters_metadata_json(parameters, parameter_count)
+    end if
     if (has_prepare) metadata = metadata // ',"prepare":' // json_quote(prepare)
     if (has_setup) metadata = metadata // ',"setup":' // json_quote(setup)
     if (has_conclude) metadata = metadata // ',"conclude":' // json_quote(conclude)
@@ -440,7 +585,8 @@ contains
 
   subroutine validate_benchmark_arguments(doc, args_idx, command, runs, &
        warmup, timeout_seconds, shell, has_shell, env, has_env, metrics, &
-       has_metrics, prepare, has_prepare, setup, has_setup, &
+       has_metrics, parameters, parameter_count, has_parameters, &
+       prepare, has_prepare, setup, has_setup, &
        conclude, has_conclude, cleanup, has_cleanup, ok, message)
     type(json_document), intent(in) :: doc
     integer, intent(in) :: args_idx
@@ -448,6 +594,9 @@ contains
          metrics, prepare, setup, conclude, cleanup
     integer, intent(out) :: runs, warmup, timeout_seconds
     logical, intent(out) :: has_shell, has_env, has_metrics
+    type(benchmark_parameter_t), intent(out) :: parameters(max_parameters)
+    integer, intent(out) :: parameter_count
+    logical, intent(out) :: has_parameters
     logical, intent(out) :: has_prepare, has_setup, has_conclude, has_cleanup
     logical, intent(out) :: ok
     character(len=:), allocatable, intent(out) :: message
@@ -468,6 +617,8 @@ contains
     has_shell = .false.
     has_env = .false.
     has_metrics = .false.
+    parameter_count = 0
+    has_parameters = .false.
     has_prepare = .false.
     has_setup = .false.
     has_conclude = .false.
@@ -488,7 +639,8 @@ contains
        key = doc%nodes(child)%key
        select case (key)
        case ('command', 'runs', 'warmup', 'timeoutSeconds', 'shell', &
-            'env', 'metrics', 'prepare', 'setup', 'conclude', 'cleanup')
+            'env', 'metrics', 'parameters', 'prepare', 'setup', 'conclude', &
+            'cleanup')
           continue
        case default
           message = "unknown argument '" // trim(key) // "'"
@@ -538,6 +690,9 @@ contains
     call validate_optional_string(doc, args_idx, 'metrics', &
          max_metrics_bytes, metrics, has_metrics, ok, message)
     if (.not. ok) return
+    call validate_parameters(doc, args_idx, parameters, parameter_count, &
+         has_parameters, ok, message)
+    if (.not. ok) return
     call validate_optional_string(doc, args_idx, 'prepare', &
          max_lifecycle_bytes, prepare, has_prepare, ok, message)
     if (.not. ok) return
@@ -553,6 +708,275 @@ contains
 
     ok = .true.
   end subroutine validate_benchmark_arguments
+
+  subroutine validate_parameters(doc, args_idx, parameters, parameter_count, &
+       has_parameters, ok, message)
+    type(json_document), intent(in) :: doc
+    integer, intent(in) :: args_idx
+    type(benchmark_parameter_t), intent(inout) :: parameters(max_parameters)
+    integer, intent(out) :: parameter_count
+    logical, intent(out) :: has_parameters, ok
+    character(len=:), allocatable, intent(out) :: message
+    character(len=:), allocatable :: field, value_text
+    integer :: idx, child, key_child, item, item_count, value_child
+    integer :: value_count, j, prior
+    integer :: values_idx, min_idx, max_idx, step_idx
+    integer :: list_count, range_count
+    logical :: values_present, min_present, max_present, step_present
+    logical :: vok
+    character(len=:), allocatable :: vmessage
+
+    parameter_count = 0
+    has_parameters = .false.
+    ok = .false.
+    message = ''
+    do item = 1, max_parameters
+       parameters(item)%present = .false.
+       parameters(item)%is_range = .false.
+       parameters(item)%has_step = .false.
+    end do
+
+    idx = json_object_index(doc, args_idx, 'parameters')
+    if (idx == 0) then
+       ok = .true.
+       return
+    end if
+    has_parameters = .true.
+    if (doc%nodes(idx)%kind /= json_array) then
+       message = "argument 'parameters' must be an array"
+       return
+    end if
+    item_count = json_child_count(doc, idx)
+    if (item_count < 1 .or. item_count > max_parameters) then
+       message = "argument 'parameters' must contain between 1 and " // &
+            int_to_text(max_parameters) // " items"
+       return
+    end if
+
+    list_count = 0
+    range_count = 0
+    child = doc%nodes(idx)%first_child
+    item = 0
+    do while (child /= 0)
+       item = item + 1
+       if (doc%nodes(child)%kind /= json_object) then
+          message = "argument 'parameters[" // int_to_text(item - 1) // &
+               "]' must be an object"
+          return
+       end if
+       key_child = doc%nodes(child)%first_child
+       do while (key_child /= 0)
+          select case (trim(doc%nodes(key_child)%key))
+          case ('name', 'values', 'min', 'max', 'step')
+             continue
+          case default
+             message = "argument 'parameters[" // int_to_text(item - 1) // &
+                  "]' has unknown key '" // &
+                  trim(doc%nodes(key_child)%key) // "'"
+             return
+          end select
+          key_child = doc%nodes(key_child)%next_sibling
+       end do
+
+       parameters(item)%present = .true.
+       field = 'parameters[' // int_to_text(item - 1) // '].name'
+       key_child = json_object_index(doc, child, 'name')
+       if (key_child == 0) then
+          message = "argument '" // field // "' is required"
+          return
+       end if
+       call validate_string_node(doc, key_child, field, max_parameter_name, &
+            value_text, vok, vmessage)
+       if (.not. vok) then
+          message = vmessage
+          return
+       end if
+       do prior = 1, item - 1
+          if (parameters(prior)%name == value_text) then
+             message = "argument '" // field // "' duplicates '" // &
+                  value_text // "'"
+             return
+          end if
+       end do
+       parameters(item)%name = value_text
+
+       values_idx = json_object_index(doc, child, 'values')
+       min_idx = json_object_index(doc, child, 'min')
+       max_idx = json_object_index(doc, child, 'max')
+       step_idx = json_object_index(doc, child, 'step')
+       values_present = values_idx > 0
+       min_present = min_idx > 0
+       max_present = max_idx > 0
+       step_present = step_idx > 0
+
+       if (values_present) then
+          if (min_present .or. max_present .or. step_present) then
+             message = "argument 'parameters[" // &
+                  int_to_text(item - 1) // &
+                  "].values' cannot be combined with 'min', 'max', or 'step'"
+             return
+          end if
+          if (doc%nodes(values_idx)%kind /= json_array) then
+             field = 'parameters[' // int_to_text(item - 1) // '].values'
+             message = "argument '" // field // "' must be an array"
+             return
+          end if
+          value_count = json_child_count(doc, values_idx)
+          if (value_count < 1 .or. &
+              value_count > max_parameter_values) then
+             field = 'parameters[' // int_to_text(item - 1) // '].values'
+             message = "argument '" // field // &
+                  "' must contain between 1 and " // &
+                  int_to_text(max_parameter_values) // " items"
+             return
+          end if
+          allocate(parameters(item)%values(value_count))
+          value_child = doc%nodes(values_idx)%first_child
+          j = 0
+          do while (value_child /= 0)
+             j = j + 1
+             field = 'parameters[' // int_to_text(item - 1) // &
+                  '].values[' // int_to_text(j - 1) // ']'
+             call validate_string_node(doc, value_child, field, &
+                  max_parameter_value, value_text, vok, vmessage)
+             if (.not. vok) then
+                message = vmessage
+                return
+             end if
+             parameters(item)%values(j)%text = value_text
+             value_child = doc%nodes(value_child)%next_sibling
+          end do
+          parameters(item)%encoded_values = &
+               encode_parameter_values(parameters(item)%values, value_count)
+          parameters(item)%is_range = .false.
+          list_count = list_count + 1
+       else
+          if (.not. min_present .and. .not. max_present .and. &
+              .not. step_present) then
+             message = "argument 'parameters[" // &
+                  int_to_text(item - 1) // &
+                  "]' requires 'values' or 'min' and 'max'"
+             return
+          end if
+          if (min_present .and. .not. max_present) then
+             message = "argument 'parameters[" // &
+                  int_to_text(item - 1) // &
+                  "].min' requires 'max'"
+             return
+          end if
+          if (max_present .and. .not. min_present) then
+             message = "argument 'parameters[" // &
+                  int_to_text(item - 1) // &
+                  "].max' requires 'min'"
+             return
+          end if
+          if (step_present .and. &
+              (.not. min_present .or. .not. max_present)) then
+             message = "argument 'parameters[" // &
+                  int_to_text(item - 1) // &
+                  "].step' requires both 'min' and 'max'"
+             return
+          end if
+          field = 'parameters[' // int_to_text(item - 1) // '].min'
+          call validate_string_node(doc, min_idx, field, max_parameter_bound, &
+               value_text, vok, vmessage)
+          if (.not. vok) then
+             message = vmessage
+             return
+          end if
+          parameters(item)%min_text = value_text
+          field = 'parameters[' // int_to_text(item - 1) // '].max'
+          call validate_string_node(doc, max_idx, field, max_parameter_bound, &
+               value_text, vok, vmessage)
+          if (.not. vok) then
+             message = vmessage
+             return
+          end if
+          parameters(item)%max_text = value_text
+          if (step_present) then
+             field = 'parameters[' // int_to_text(item - 1) // '].step'
+             call validate_string_node(doc, step_idx, field, &
+                  max_parameter_bound, value_text, vok, vmessage)
+             if (.not. vok) then
+                message = vmessage
+                return
+             end if
+             parameters(item)%step_text = value_text
+             parameters(item)%has_step = .true.
+          end if
+          parameters(item)%is_range = .true.
+          range_count = range_count + 1
+       end if
+       child = doc%nodes(child)%next_sibling
+    end do
+
+    if (list_count > 0 .and. range_count > 0) then
+       message = "argument 'parameters' cannot mix list and range parameters"
+       return
+    end if
+    if (range_count > 1) then
+       message = "argument 'parameters' allows only one range parameter"
+       return
+    end if
+    parameter_count = item_count
+    ok = .true.
+  end subroutine validate_parameters
+
+  function encode_parameter_values(values, count) result(text)
+    type(bench_string_t), intent(in) :: values(:)
+    integer, intent(in) :: count
+    character(len=:), allocatable :: text
+    character(len=1) :: ch
+    integer :: i, j
+
+    text = ''
+    do i = 1, count
+       if (i > 1) text = text // ','
+       do j = 1, len(values(i)%text)
+          ch = values(i)%text(j:j)
+          if (ch == '\' ) then
+             text = text // '\\'
+          else if (ch == ',') then
+             text = text // '\,'
+          else
+             text = text // ch
+          end if
+       end do
+    end do
+  end function encode_parameter_values
+
+  function parameters_metadata_json(parameters, count) result(text)
+    type(benchmark_parameter_t), intent(in) :: parameters(max_parameters)
+    integer, intent(in) :: count
+    character(len=:), allocatable :: text, item_text
+    integer :: i, j
+
+    text = '['
+    do i = 1, count
+       if (i > 1) text = text // ','
+       item_text = '{"name":' // json_quote(parameters(i)%name)
+       if (parameters(i)%is_range) then
+          item_text = item_text // ',"min":' // &
+               json_quote(parameters(i)%min_text) // ',"max":' // &
+               json_quote(parameters(i)%max_text)
+          if (parameters(i)%has_step) then
+             item_text = item_text // ',"step":' // &
+                  json_quote(parameters(i)%step_text)
+          end if
+       else
+          item_text = item_text // ',"values":['
+          do j = 1, size(parameters(i)%values)
+             if (j > 1) item_text = item_text // ','
+             item_text = item_text // &
+                  json_quote(parameters(i)%values(j)%text)
+          end do
+          item_text = item_text // ']'
+       end if
+       item_text = item_text // '}'
+       text = text // item_text
+    end do
+    text = text // ']'
+  end function parameters_metadata_json
 
   subroutine validate_optional_string(doc, args_idx, name, max_len, value, &
        has_value, ok, message)
@@ -981,6 +1405,23 @@ contains
     call add_line(text, '        "after": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/load_sample"}]}')
     call add_line(text, '      }')
     call add_line(text, '    },')
+    call add_line(text, '    "parameter": {')
+    call add_line(text, '      "type": "object",')
+    call add_line(text, '      "additionalProperties": false,')
+    call add_line(text, '      "required": ["name"],')
+    call add_line(text, '      "properties": {')
+    call add_line(text, '        "name": {"type": "string", "minLength": 1, "maxLength": 64},')
+    call add_line(text, '        "values": {')
+    call add_line(text, '          "type": "array",')
+    call add_line(text, '          "minItems": 1,')
+    call add_line(text, '          "maxItems": 100,')
+    call add_line(text, '          "items": {"type": "string", "minLength": 1, "maxLength": 256}')
+    call add_line(text, '        },')
+    call add_line(text, '        "min": {"type": "string", "minLength": 1, "maxLength": 64},')
+    call add_line(text, '        "max": {"type": "string", "minLength": 1, "maxLength": 64},')
+    call add_line(text, '        "step": {"type": "string", "minLength": 1, "maxLength": 64}')
+    call add_line(text, '      }')
+    call add_line(text, '    },')
     call add_line(text, '    "metadata": {')
     call add_line(text, '      "type": "object",')
     call add_line(text, '      "required": ["command", "runs", "warmup", "timeoutSeconds", "elapsedSeconds", "hostLoad"],')
@@ -993,6 +1434,7 @@ contains
     call add_line(text, '        "shell": {"type": "string", "minLength": 1, "maxLength": 2048},')
     call add_line(text, '        "env": {"type": "string", "minLength": 1, "maxLength": 4096},')
     call add_line(text, '        "metrics": {"type": "string", "minLength": 1, "maxLength": 1024},')
+    call add_line(text, '        "parameters": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"$ref": "#/$defs/parameter"}},')
     call add_line(text, '        "elapsedSeconds": {"type": "number", "minimum": 0},')
     call add_line(text, '        "prepare": {"type": "string", "minLength": 1, "maxLength": 2048},')
     call add_line(text, '        "setup": {"type": "string", "minLength": 1, "maxLength": 2048},')

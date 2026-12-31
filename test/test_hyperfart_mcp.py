@@ -333,6 +333,23 @@ BENCHMARK_SCHEMA_TEXT = '''{
         "after": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/load_sample"}]}
       }
     },
+    "parameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1, "maxLength": 64},
+        "values": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {"type": "string", "minLength": 1, "maxLength": 256}
+        },
+        "min": {"type": "string", "minLength": 1, "maxLength": 64},
+        "max": {"type": "string", "minLength": 1, "maxLength": 64},
+        "step": {"type": "string", "minLength": 1, "maxLength": 64}
+      }
+    },
     "metadata": {
       "type": "object",
       "required": ["command", "runs", "warmup", "timeoutSeconds", "elapsedSeconds", "hostLoad"],
@@ -345,6 +362,7 @@ BENCHMARK_SCHEMA_TEXT = '''{
         "shell": {"type": "string", "minLength": 1, "maxLength": 2048},
         "env": {"type": "string", "minLength": 1, "maxLength": 4096},
         "metrics": {"type": "string", "minLength": 1, "maxLength": 1024},
+        "parameters": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"$ref": "#/$defs/parameter"}},
         "elapsedSeconds": {"type": "number", "minimum": 0},
         "prepare": {"type": "string", "minLength": 1, "maxLength": 2048},
         "setup": {"type": "string", "minLength": 1, "maxLength": 2048},
@@ -1861,6 +1879,28 @@ def expected_benchmark_input_schema():
             "shell": {"type": "string", "minLength": 1, "maxLength": 2048},
             "env": {"type": "string", "minLength": 1, "maxLength": 4096},
             "metrics": {"type": "string", "minLength": 1, "maxLength": 1024},
+            "parameters": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 4,
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["name"],
+                    "properties": {
+                        "name": {"type": "string", "minLength": 1, "maxLength": 64},
+                        "values": {
+                            "type": "array",
+                            "minItems": 1,
+                            "maxItems": 100,
+                            "items": {"type": "string", "minLength": 1, "maxLength": 256}
+                        },
+                        "min": {"type": "string", "minLength": 1, "maxLength": 64},
+                        "max": {"type": "string", "minLength": 1, "maxLength": 64},
+                        "step": {"type": "string", "minLength": 1, "maxLength": 64}
+                    }
+                }
+            },
             "prepare": {"type": "string", "minLength": 1, "maxLength": 2048},
             "setup": {"type": "string", "minLength": 1, "maxLength": 2048},
             "conclude": {"type": "string", "minLength": 1, "maxLength": 2048},
@@ -1879,6 +1919,8 @@ def assert_benchmark_result(
     shell=None,
     env=None,
     metrics=None,
+    parameters=None,
+    result_count=1,
     primary_metric="time_wall_clock",
     label="",
 ):
@@ -1914,6 +1956,8 @@ def assert_benchmark_result(
         passthrough["env"] = env
     if metrics is not None:
         passthrough["metrics"] = metrics
+    if parameters is not None:
+        passthrough["parameters"] = parameters
     expected_keys = {
         "command",
         "runs",
@@ -1979,8 +2023,9 @@ def assert_benchmark_result(
     assert not errors, (label, errors)
     assert artifact["schema_version"] == 2, (label, artifact)
     assert artifact["primary_metric"] == primary_metric, (label, artifact)
-    assert len(artifact["results"]) == 1, (label, artifact)
-    assert len(artifact["results"][0]["measurements"]) == runs, (label, artifact)
+    assert len(artifact["results"]) == result_count, (label, artifact)
+    for entry in artifact["results"]:
+        assert len(entry["measurements"]) == runs, (label, artifact)
     return resource
 
 
@@ -2020,6 +2065,7 @@ def check_benchmark_listing(server):
         "shell",
         "env",
         "metrics",
+        "parameters",
     ):
         assert token in description, (token, description)
     print(
@@ -2358,6 +2404,515 @@ def check_benchmark_argument_validation(server):
     )
 
 
+def check_benchmark_parameters(server, tmpdir):
+    list_parameters = [{"name": "n", "values": ["1", "x,y", "z\\w"]}]
+    response = call_tool(
+        server,
+        "benchmark",
+        {"command": "true {n}", "runs": 1, "parameters": list_parameters},
+        request_id="benchmark-parameters-list",
+    )
+    resource = assert_benchmark_result(
+        response["result"],
+        "true {n}",
+        1,
+        0,
+        30,
+        parameters=list_parameters,
+        result_count=3,
+        label="benchmark parameters list",
+    )
+    artifact = json.loads(resource["text"])
+    assert [entry["command"] for entry in artifact["results"]] == [
+        "true 1",
+        "true x,y",
+        "true z\\w",
+    ], artifact
+    assert [entry["parameters"] for entry in artifact["results"]] == [
+        {"n": {"value": value}} for value in ("1", "x,y", "z\\w")
+    ], artifact
+
+    pair_parameters = [
+        {"name": "a", "values": ["x", "y"]},
+        {"name": "b", "values": ["p", "q"]},
+    ]
+    response = call_tool(
+        server,
+        "benchmark",
+        {"command": "true {a} {b}", "runs": 1, "parameters": pair_parameters},
+        request_id="benchmark-parameters-pair",
+    )
+    resource = assert_benchmark_result(
+        response["result"],
+        "true {a} {b}",
+        1,
+        0,
+        30,
+        parameters=pair_parameters,
+        result_count=4,
+        label="benchmark parameters pair",
+    )
+    artifact = json.loads(resource["text"])
+    assert [entry["command"] for entry in artifact["results"]] == [
+        "true x p",
+        "true y p",
+        "true x q",
+        "true y q",
+    ], artifact
+    assert [entry["parameters"] for entry in artifact["results"]] == [
+        {"a": {"value": a}, "b": {"value": b}}
+        for b in ("p", "q")
+        for a in ("x", "y")
+    ], artifact
+
+    int_parameters = [{"name": "n", "min": "1", "max": "5", "step": "2"}]
+    response = call_tool(
+        server,
+        "benchmark",
+        {"command": "true {n}", "runs": 1, "parameters": int_parameters},
+        request_id="benchmark-parameters-int-range",
+    )
+    resource = assert_benchmark_result(
+        response["result"],
+        "true {n}",
+        1,
+        0,
+        30,
+        parameters=int_parameters,
+        result_count=3,
+        label="benchmark parameters int range",
+    )
+    artifact = json.loads(resource["text"])
+    assert [entry["parameters"]["n"]["value"] for entry in artifact["results"]] == [
+        "1",
+        "3",
+        "5",
+    ], artifact
+
+    int_default_parameters = [{"name": "n", "min": "1", "max": "2"}]
+    response = call_tool(
+        server,
+        "benchmark",
+        {
+            "command": "true {n}",
+            "runs": 1,
+            "parameters": int_default_parameters,
+        },
+        request_id="benchmark-parameters-int-default-range",
+    )
+    resource = assert_benchmark_result(
+        response["result"],
+        "true {n}",
+        1,
+        0,
+        30,
+        parameters=int_default_parameters,
+        result_count=2,
+        label="benchmark parameters int default range",
+    )
+    artifact = json.loads(resource["text"])
+    assert [entry["parameters"]["n"]["value"] for entry in artifact["results"]] == [
+        "1",
+        "2",
+    ], artifact
+
+    dec_parameters = [{"name": "t", "min": "0.5", "max": "1.5", "step": "0.5"}]
+    response = call_tool(
+        server,
+        "benchmark",
+        {"command": "true {t}", "runs": 1, "parameters": dec_parameters},
+        request_id="benchmark-parameters-decimal-range",
+    )
+    resource = assert_benchmark_result(
+        response["result"],
+        "true {t}",
+        1,
+        0,
+        30,
+        parameters=dec_parameters,
+        result_count=3,
+        label="benchmark parameters decimal range",
+    )
+    artifact = json.loads(resource["text"])
+    assert [entry["parameters"]["t"]["value"] for entry in artifact["results"]] == [
+        "0.5",
+        "1.0",
+        "1.5",
+    ], artifact
+
+    env_parameters = [{"name": "threads", "values": ["1", "2"]}]
+    env_text = "OMP_NUM_THREADS={threads}"
+    response = call_tool(
+        server,
+        "benchmark",
+        {
+            "command": "true",
+            "runs": 1,
+            "env": env_text,
+            "parameters": env_parameters,
+        },
+        request_id="benchmark-parameters-env",
+    )
+    resource = assert_benchmark_result(
+        response["result"],
+        "true",
+        1,
+        0,
+        30,
+        env=env_text,
+        parameters=env_parameters,
+        result_count=2,
+        label="benchmark parameters env",
+    )
+    artifact = json.loads(resource["text"])
+    assert [entry["environment"] for entry in artifact["results"]] == [
+        {"OMP_NUM_THREADS": "1"},
+        {"OMP_NUM_THREADS": "2"},
+    ], artifact
+    assert [entry["name"] for entry in artifact["results"]] == [
+        "OMP_NUM_THREADS=1 true",
+        "OMP_NUM_THREADS=2 true",
+    ], artifact
+    print(
+        "ok: benchmark parameters pass list, range, Cartesian ordering, list escaping, env substitution, and metadata echo to hyperfart"
+    )
+
+    def expect(arguments, substrings, request_id):
+        response = call_tool(server, "benchmark", arguments, request_id=request_id)
+        assert "result" in response, (request_id, response)
+        assert_tool_error(
+            response["result"],
+            "invalid_arguments",
+            substrings,
+            label=request_id,
+        )
+
+    cases = []
+    for label, value in (
+        ("int", 1),
+        ("string", "x"),
+        ("object", {}),
+        ("bool", True),
+    ):
+        cases.append(
+            (
+                f"not-array-{label}",
+                {"command": "true", "runs": 1, "parameters": value},
+                ["parameters"],
+            )
+        )
+    cases.extend(
+        [
+            (
+                "empty-array",
+                {"command": "true", "runs": 1, "parameters": []},
+                ["parameters"],
+            ),
+            (
+                "too-many",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [
+                        {"name": f"p{i}", "values": ["1"]} for i in range(5)
+                    ],
+                },
+                ["parameters"],
+            ),
+            (
+                "item-not-object",
+                {"command": "true", "runs": 1, "parameters": ["x"]},
+                ["parameters[0]"],
+            ),
+            (
+                "item-array",
+                {"command": "true", "runs": 1, "parameters": [[]]},
+                ["parameters[0]"],
+            ),
+            (
+                "unknown-key",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [
+                        {"name": "x", "values": ["1"], "extra": "y"}
+                    ],
+                },
+                ["parameters[0]", "extra"],
+            ),
+            (
+                "missing-name",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [{"values": ["1"]}],
+                },
+                ["parameters[0].name"],
+            ),
+            (
+                "name-type",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [{"name": 1, "values": ["1"]}],
+                },
+                ["parameters[0].name"],
+            ),
+            (
+                "name-empty",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [{"name": "", "values": ["1"]}],
+                },
+                ["parameters[0].name"],
+            ),
+            (
+                "name-nul",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [{"name": "a\u0000b", "values": ["1"]}],
+                },
+                ["parameters[0].name", "NUL"],
+            ),
+            (
+                "name-long",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [{"name": "a" * 65, "values": ["1"]}],
+                },
+                ["parameters[0].name", "64"],
+            ),
+            (
+                "duplicate",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [
+                        {"name": "x", "values": ["1"]},
+                        {"name": "x", "values": ["2"]},
+                    ],
+                },
+                ["parameters[1].name", "duplicates"],
+            ),
+            (
+                "values-type",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [{"name": "x", "values": "1"}],
+                },
+                ["parameters[0].values"],
+            ),
+            (
+                "values-empty",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [{"name": "x", "values": []}],
+                },
+                ["parameters[0].values"],
+            ),
+            (
+                "values-too-many",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [{"name": "x", "values": ["1"] * 101}],
+                },
+                ["parameters[0].values"],
+            ),
+            (
+                "value-type",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [{"name": "x", "values": [1]}],
+                },
+                ["parameters[0].values[0]"],
+            ),
+            (
+                "value-empty",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [{"name": "x", "values": [""]}],
+                },
+                ["parameters[0].values[0]"],
+            ),
+            (
+                "value-nul",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [{"name": "x", "values": ["a\u0000b"]}],
+                },
+                ["parameters[0].values[0]", "NUL"],
+            ),
+            (
+                "value-long",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [{"name": "x", "values": ["a" * 257]}],
+                },
+                ["parameters[0].values[0]", "256"],
+            ),
+            (
+                "values-min",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [{"name": "x", "values": ["1"], "min": "1"}],
+                },
+                ["parameters[0].values", "cannot be combined"],
+            ),
+            (
+                "values-max",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [{"name": "x", "values": ["1"], "max": "2"}],
+                },
+                ["parameters[0].values", "cannot be combined"],
+            ),
+            (
+                "values-step",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [{"name": "x", "values": ["1"], "step": "1"}],
+                },
+                ["parameters[0].values", "cannot be combined"],
+            ),
+            (
+                "min-without-max",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [{"name": "x", "min": "1"}],
+                },
+                ["parameters[0].min", "requires 'max'"],
+            ),
+            (
+                "max-without-min",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [{"name": "x", "max": "2"}],
+                },
+                ["parameters[0].max", "requires 'min'"],
+            ),
+            (
+                "step-alone",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [{"name": "x", "step": "1"}],
+                },
+                ["parameters[0].step", "requires both"],
+            ),
+            (
+                "min-step-without-max",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [{"name": "x", "min": "1", "step": "1"}],
+                },
+                ["parameters[0]"],
+            ),
+            (
+                "only-name",
+                {"command": "true", "runs": 1, "parameters": [{"name": "x"}]},
+                ["parameters[0]", "requires 'values' or 'min' and 'max'"],
+            ),
+            (
+                "mix",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [
+                        {"name": "a", "values": ["1"]},
+                        {"name": "b", "min": "1", "max": "2"},
+                    ],
+                },
+                ["parameters", "cannot mix"],
+            ),
+            (
+                "two-ranges",
+                {
+                    "command": "true",
+                    "runs": 1,
+                    "parameters": [
+                        {"name": "a", "min": "1", "max": "2"},
+                        {"name": "b", "min": "1", "max": "2"},
+                    ],
+                },
+                ["parameters", "only one range"],
+            ),
+        ]
+    )
+    for field in ("min", "max", "step"):
+        for index, value in enumerate([1, "", "a\u0000b", "a" * 65]):
+            if field == "min":
+                parameter = {"name": "x", "min": value, "max": "2"}
+            elif field == "max":
+                parameter = {"name": "x", "min": "1", "max": value}
+            else:
+                parameter = {"name": "x", "min": "1", "max": "2", "step": value}
+            cases.append(
+                (
+                    f"field-{field}-{index}",
+                    {"command": "true", "runs": 1, "parameters": [parameter]},
+                    [f"parameters[0].{field}"],
+                )
+            )
+    for index, (label, arguments, substrings) in enumerate(cases):
+        expect(
+            arguments,
+            substrings,
+            f"err-benchmark-parameters-{index}-{label}",
+        )
+    print(
+        "ok: benchmark parameters validation rejects structural, type, empty, NUL, over-limit, duplicate, conflict, and range/list mixing errors"
+    )
+
+    for label, parameters, substrings in (
+        (
+            "bad-bound",
+            [{"name": "n", "min": "abc", "max": "2"}],
+            ["hyperfart exited with status 1", "Invalid decimal"],
+        ),
+        (
+            "zero-step",
+            [{"name": "n", "min": "1", "max": "5", "step": "0"}],
+            ["hyperfart exited with status 1", "Zero is not a valid parameter step"],
+        ),
+        (
+            "empty-range",
+            [{"name": "n", "min": "5", "max": "1"}],
+            ["hyperfart exited with status 1", "Empty parameter range"],
+        ),
+    ):
+        response = call_tool(
+            server,
+            "benchmark",
+            {"command": "true", "runs": 1, "parameters": parameters},
+            request_id=f"benchmark-parameters-{label}",
+        )
+        assert_tool_error(
+            response["result"],
+            "benchmark_failed",
+            substrings,
+            label=f"benchmark parameters {label}",
+        )
+    print(
+        "ok: benchmark parameter rejections return benchmark_failed with hyperfart stderr excerpts"
+    )
+
+
 def check_benchmark_timeout(server, tmpdir):
     work = Path(tmpdir) / "timeout"
     work.mkdir()
@@ -2576,6 +3131,7 @@ def main(argv):
             check_benchmark_lifecycle_and_failures(bench_server, tmpdir)
             check_benchmark_passthrough_options(bench_server, tmpdir)
             check_benchmark_argument_validation(bench_server)
+            check_benchmark_parameters(bench_server, tmpdir)
             check_benchmark_timeout(bench_server, tmpdir)
             stdout_rest, stderr, returncode = bench_server.close()
             assert stdout_rest == "", stdout_rest
