@@ -4,9 +4,11 @@ hyperfart implements the hyperfine 2.0.0 option set at commit
 `c5161524980522320c7d3425e714cc0965a869a5`. Hyperfine is the compatibility
 reference and an excellent tool. This document reports measured behavioral
 differences and makes no language or runtime performance claim. The reference
-was built and run on Linux x86_64 on 2026-12-20; macOS and Windows behavior
-were not measured against a built reference. Measured evidence is recorded in
-`bench/differential-linux-x86_64.json`, produced by
+was built and run on Linux x86_64 on 2026-12-20 and on macOS 26 arm64 in attempt
+2 on 2026-12-31; Windows behavior was not measured against a built reference.
+Measured Linux evidence is recorded in
+`bench/differential-linux-x86_64.json` and the committed macOS attempt 2 report
+is `bench/differential-macos-arm64.json`, produced by
 `test/differential_hyperfine.py`. The probe ID and representative exact command
 are given for each entry; commands with placeholders such as `child.py` use the
 probe fixture described in the report. Unless stated otherwise, only the
@@ -15,15 +17,54 @@ hyperfart's side are named where they exist.
 
 ## Report summary and normalization
 
-The committed report records 333 probes on Linux x86_64 with
-`perf_event_paranoid = 2`, where all five hardware counters were available in
-direct mode and two permission-denied probes ran under a seccomp filter that
-returns EACCES for `perf_event_open`: 236 match, 94 diverge, 3 unavailable, and
-0 nondeterministic. Two
-full runs produced identical per-probe statuses and summary counts. The report
-pins reference commit `c5161524980522320c7d3425e714cc0965a869a5`, reports
-`hyperfine 2.0.0`, and records the reference binary size and sha256. The ten
-progress probes use a dedicated progress stream normalization rule, including
+The canonical Linux report `bench/differential-linux-x86_64.json` records 332
+probes on Linux x86_64 with `perf_event_paranoid = 2`, where all five hardware
+counters were available in direct mode and two permission-denied probes ran
+under a seccomp filter that returns EACCES for `perf_event_open`: 236 match, 94
+diverge, 2 unavailable, and 0 nondeterministic. Two full runs exited 0 in 66 s
+and 67 s and produced identical per-probe statuses and summary counts; the
+report is 962,992 bytes, sha256
+`b2bfba4d2b4ebbeecd75789b753129217ca8409b1ebdc2ee7c8772f7fc36b25c`, and records
+the resolved reference path
+`/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e`; the stable
+reference path `reference/hyperfine-2.0.0/target/release/hyperfine` remains
+absent. The report pins reference commit
+`c5161524980522320c7d3425e714cc0965a869a5`, reports `hyperfine 2.0.0`, and
+records the reference binary size and sha256.
+
+The committed macOS attempt 2 report `bench/differential-macos-arm64.json` is
+910,442 bytes, sha256
+`2715e3037fc4ad3255ad02165c98223ff8da0a6838e2e02589d3dbd165867b33`, recorded
+from run `52883255996` job `163716906383` on `main` at
+`36270c3ebd8dfc4e0d0b9e50aa3aac1f1f67af80` (created `2026-12-31T02:03:01Z`,
+completed `02:08:38Z`). It was recorded before placeholder removal and contains
+333 probes: 228 match, 92 diverge, 7 unavailable, and 6 nondeterministic. The
+`metrics_cache_references_darwin_unavailable` probe recorded `match` (both tools
+exit 1 with `Error: Metric 'cache_references' is unavailable on macOS`,
+repeat-consistent); the five Linux-only probes
+(`metrics_counter_cache_references`, `metrics_counter_cache_misses`,
+`metrics_counter_branch_misses`, `metrics_permission_denied`,
+`metrics_permission_denied_all_csv`), `platform_windows_reference_unprobed`, and
+the then-present `platform_macos_reference_unprobed` placeholder account for the
+7 unavailable entries. The obsolete placeholder was removed from
+`test/differential_hyperfine.py`; Windows behavior remains unprobed. All 92
+macOS divergences are mapped in
+`test/differential_divergence_classification.json` under the five existing
+exception classes (37 program identity, 24 JSON metadata identity, 37 retained
+console lines, 1 decimal parameter scan, 9 invalid debug input), and focused
+observations of all 92 were audited and fit the recorded class definitions;
+`metrics_counter_json_shape` (Linux diverge) became `match` on macOS and
+`report_parameter_unused_suffix` became `nondeterministic`. The 6
+nondeterministic probes (`export_markdown_two_commands`,
+`report_parameter_unused_suffix`, `param_name_unused_suffix_markdown`,
+`param_unused_env_markdown`, `param_unused_env_fixed_markdown`,
+`progress_shell_stderr_tty_w80`) vary only in timing-dependent report output
+(`Change`, `<num>x faster/slower`, report stdout) and shell-progress PTY timing;
+they are accepted as a single-run macOS timing-variance limit under the attempt
+2 host conditions, with falsifier: a later macOS run that shows
+nondeterministic probes outside report/effects/progress or nondeterministic
+results changing the divergence class. The required CI matrix remains
+`os: [ubuntu-latest]` only. The ten progress probes use a dedicated progress stream normalization rule, including
 per-frame width inference for the mid-run resize probe; the other 323 probes
 retain the existing per-field normalization.
 
@@ -129,9 +170,9 @@ Every `diverge` probe is mapped in
 `test/verify_documentation.py` against the explicit-exception markers in this
 document; missing, stale, or unknown mappings fail the gate.
 
-The 3 unavailable probes are `platform_macos_reference_unprobed`,
-`metrics_cache_references_darwin_unavailable`, and
-`platform_windows_reference_unprobed`. The ten progress probes
+The 2 unavailable probes are `metrics_cache_references_darwin_unavailable` and
+`platform_windows_reference_unprobed`; `platform_macos_reference_unprobed` was
+removed as an obsolete placeholder. In the canonical Linux report, the ten progress probes
 `progress_full_stderr_tty_w80`, `progress_full_stderr_tty_w60`,
 `progress_nocolor_stderr_tty_w80`, `progress_auto_both_tty_w80`,
 `progress_basic_stderr_tty_hidden`,
@@ -519,7 +560,8 @@ true`), `metrics_counter_instructions`,
   in direct Linux mode; both tools emit the five base metrics in shell mode.
   Direct macOS pre-run filtering selects the five base metrics plus
   `cpu_cycles` and `instructions` from the pinned source; this platform rule is
-  source-derived and not measured against a macOS reference. Evidence:
+  exercised by `test_cli.f90` and the committed macOS attempt 2 differential
+  report. Evidence:
   `metrics_preset_all_raw_csv` and `metrics_preset_all_shell_csv` match;
   `test_cli.f90` checks Linux direct ten, Linux shell five, macOS direct
   seven, and macOS shell five, all with the skip-unavailable flag.
@@ -565,9 +607,11 @@ true`), `metrics_counter_instructions`,
   diagnostic and omission of denied counters from `--metrics all` CSV output.
   The filter denies at the syscall boundary; `perf_event_paranoid` remained 2
   and no restricted account was used, so kernel-side capability, cgroup, and
-  paranoid checks are not exercised. macOS counter collection is deferred: the
-  retained macOS counter code is not built in CI and is not measured against a
-  macOS reference.
+  paranoid checks are not exercised. macOS counter collection is measured by the committed macOS attempt 2 report:
+  `metrics_cache_references_darwin_unavailable` matches, while the five
+  Linux-only counter and permission-denied probes remain unavailable on macOS;
+  the retained macOS counter code is not built in required CI and Windows
+  remains unprobed.
 
 ## Exports
 
@@ -1299,11 +1343,13 @@ below.
 ## Windows and platform limits
 
 Windows `cmd.exe` shell handling is not implemented in hyperfart; the Unix
-default shell is `sh`. Windows and macOS behavior was not measured against a
-built reference. The retained macOS counter code (`cpu_cycles` and
-`instructions` only, with cache and branch counters rejected pre-run) is
-deferred: it is source-derived, not built in CI, and not measured against a
-macOS reference. Windows `cmd.exe`, spinner, and console behavior are not
+default shell is `sh`. Windows behavior was not measured against a built
+reference. macOS behavior is measured by the committed attempt 2 report
+`bench/differential-macos-arm64.json` (333 probes as recorded before placeholder
+removal: 228 match, 92 diverge, 7 unavailable, 6 nondeterministic; 5 Linux-only
+probes unavailable on macOS). The retained macOS counter code (`cpu_cycles` and
+`instructions` only, with cache and branch counters rejected pre-run) is not
+built in required CI. Windows `cmd.exe`, spinner, and console behavior are not
 implemented or measured.
 
 Permission-denied counter collection is probed on Linux with a seccomp filter
@@ -1325,10 +1371,15 @@ and the pinned Linux x86-64 ELF reference binary remains at
 `/tmp/hf-ref-audit/target/release/deps/hyperfine-489996c7328fcd0e` as recorded
 historical provenance (1,390,536 bytes, sha256
 `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, `hyperfine
-2.0.0`); `/usr/bin/hyperfine` 2.0.0 (1,440,664 bytes, sha256
+2.0.0`), and the refreshed Linux differential report resolves that same
+reference path; `/usr/bin/hyperfine` 2.0.0 (1,440,664 bytes, sha256
 `196976251aba6ab6b82fbc25f58b53f7bb21c9802af0d31151f2ca2abc25373d`) is not
-the pinned source-built reference, no macOS host or macOS reference binary is
-present, a direct `--metrics all` run exited 0 with all five counter CSV
+the pinned source-built reference, the macOS attempt 2 run built the pinned
+reference on macOS arm64 (Mach-O 64-bit arm64 executable, 1,183,216 bytes,
+sha256
+`c881167949119b935d9ec81bf7ad381005e50d6f59d31a5b0feaf583ab89028d`, `hyperfine
+2.0.0`, pin `c5161524980522320c7d3425e714cc0965a869a5`, clean worktree), a
+direct `--metrics all` run exited 0 with all five counter CSV
 columns, and no restricted account was used. Interactive progress follows the reference on Unix TTYs, including a
 live mid-run resize from 80 to 40 columns
 (`progress_resize_stderr_tty_w80_to_w40` matches). Progress display width uses

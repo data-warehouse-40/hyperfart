@@ -85,8 +85,9 @@ detailed binary and install behavior.
 ## Supported platform
 
 The supported platform is Linux with glibc on x86-64 or AArch64. macOS support
-code is retained in the tree while macOS is deferred: macOS is not supported,
-not built in CI, and not verified against the reference.
+code is retained in the tree; macOS is not supported and is not built in
+required CI, and macOS behavior is measured by the committed attempt 2
+differential report `bench/differential-macos-arm64.json`.
 
 Building requires Make, a C compiler, and GNU Fortran with Fortran 2023 support;
 tests also require Python 3. The build was tested with GNU Fortran (Solus)
@@ -184,9 +185,16 @@ Canonical artifacts:
   `host_baseline_status.satisfies_phase_2_host_baseline_refresh: true`, bound to
   scoreboard `bfb0e620...`. This is a single run; conditions, cases, and
   instrument limits are in [Accuracy suite](docs/measurement.md#accuracy-suite).
-- Differential: `bench/differential-linux-x86_64.json`, 964,457 bytes, sha256
-  `6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`, 333 probes
-  (236 match, 94 diverge, 3 unavailable, 0 nondeterministic).
+- Differential: `bench/differential-linux-x86_64.json`, 962,992 bytes, sha256
+  `b2bfba4d2b4ebbeecd75789b753129217ca8409b1ebdc2ee7c8772f7fc36b25c`, 332 probes
+  (236 match, 94 diverge, 2 unavailable, 0 nondeterministic). The committed
+  macOS attempt 2 report is `bench/differential-macos-arm64.json`, 910,442
+  bytes, sha256
+  `2715e3037fc4ad3255ad02165c98223ff8da0a6838e2e02589d3dbd165867b33`, 333 probes
+  as recorded before placeholder removal (228 match, 92 diverge, 7 unavailable,
+  6 nondeterministic), with the 92 divergences mapped under the five existing
+  classes and the 6 nondeterministic probes accepted as a single-run macOS
+  timing-variance limit under the attempt 2 host conditions.
 - Baseline: `bench/baseline-phase-2-current-tree-linux-x86_64.json`, 173,644
   bytes, sha256
   `80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`.
@@ -219,7 +227,7 @@ record](docs/measurement.md#decimal-formatting-redesign-and-scoreboard-refresh),
 and the [F13 closure
 record](docs/measurement.md#debug-report-iteration-environment-skip-and-artifact-refresh).
 
-F10 and F25 are closed; F3 deferred; F23, F24, F26, F27, F28, F29, and F30 closed. See
+F10 and F25 are closed; F3 closed; F23, F24, F26, F27, F28, F29, and F30 closed. See
 [Findings](docs/FINDINGS.md) for the register and evidence.
 
 This record covers the recorded host, binaries, build flags, commands, and

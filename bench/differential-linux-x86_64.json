@@ -2,7 +2,7 @@
   "harness": {
     "name": "differential_hyperfine.py",
     "version": "1",
-    "generated_at": "2026-12-30T16:18:27Z",
+    "generated_at": "2026-12-31T02:13:32Z",
     "repeats": 2,
     "timeout_seconds": 20.0,
     "filter": null,
@@ -12,8 +12,8 @@
     "marker_pattern": "^(?:OUT|ERR|CHILD_[A-Z]+|CALIB_[A-Z]+):"
   },
   "reference": {
-    "path": "/tmp/hf-ref-impl/target/release/hyperfine",
-    "resolved_path": "/tmp/hf-ref-impl/target/release/hyperfine",
+    "path": "/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e",
+    "resolved_path": "/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e",
     "size_bytes": 1390536,
     "sha256": "81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf",
     "version_command_exit": 0,
@@ -41,17 +41,17 @@
     "machine": "x86_64",
     "platform": "Linux-7.3.8-378.current-x86_64-with-glibc2.44",
     "python": "3.14.11",
-    "utc_date": "2026-12-30T16:17:20Z",
+    "utc_date": "2026-12-31T02:12:26Z",
     "perf_event_paranoid": "2",
     "host_rustc": "rustc 1.93.0 (254b59607 2026-01-19)",
     "host_cargo": "cargo 1.93.0 (083ac5135 2025-12-15)"
   },
   "summary": {
-    "total_probes": 333,
+    "total_probes": 332,
     "by_status": {
       "diverge": 94,
       "match": 236,
-      "unavailable": 3
+      "unavailable": 2
     },
     "by_area": {
       "cli": {
@@ -108,7 +108,7 @@
         "diverge": 3
       },
       "platform": {
-        "unavailable": 2
+        "unavailable": 1
       },
       "progress": {
         "match": 10
@@ -134,7 +134,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "A command-line benchmarking tool.\n\nUsage: hyperfine [OPTIONS] <command>...\n\nArguments:\n  <command>...\n          The command to benchmark. This can be the name of an executable, a\n          command line like \"grep -i todo\" or a shell command like \"sleep 0.5 &&\n          echo test\". The latter requires a shell, which can be enabled via '-S'\n          or '--shell=...'. If multiple commands are given, hyperfine will show\n          a comparison with the first command as the reference.\n\nOptions:\n      --metrics <PRESET|METRIC[:UNIT],…>\n          Performance metrics to measure, in order.\n          \n          This is either a preset name, or a comma-separated list of metrics\n          with optional units. CSV exports all selected metrics; markup exports\n          use the first metric. JSON always includes all collected metrics.\n          \n          Presets (use one on its own):\n            default  Wall-clock time and peak RSS\n            time     Wall-clock, CPU, user, and system time\n            all      All available metrics\n          \n          Presets use automatic units.\n          \n          Metrics and optional units:\n            Time: time_wall_clock, time_cpu, time_user, time_system\n              Units: ns, us, ms, s, min, h\n            Memory: memory_peak_resident\n              Units: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB\n            Counters: cpu_cycles, instructions, cache_references,\n              cache_misses, branch_misses\n              Units: count, k (thousand), M (million), B (billion)\n          \n          Examples:\n            --metrics time_cpu,instructions\n            --metrics memory_peak_resident:MiB,time_wall_clock:ms\n            --metrics time\n  -w, --warmup <NUM>\n          Perform NUM warmup runs before the actual benchmark. This can be used\n          to fill (disk) caches for I/O-heavy programs.\n  -m, --min-runs <NUM>\n          Perform at least NUM runs for each command (default: 10).\n  -M, --max-runs <NUM>\n          Perform at most NUM runs for each command. By default, there is no\n          limit.\n  -r, --runs <NUM>\n          Perform exactly NUM runs for each command. If this option is not\n          specified, hyperfine automatically determines the number of runs.\n      --env <ASSIGNMENTS>\n          Set environment variables for benchmark commands and their respective\n          setup, prepare, conclude, and cleanup commands. Assignments are\n          space-separated and support shell-style quoting, but no shell\n          expansion:\n          \n            hyperfine \\\n              --env 'OMP_NUM_THREADS=8 CFLAGS=\"-O3 -march=native\"' \\\n              'my_command'\n          \n          Specify once for all commands or once per benchmark command:\n          \n            hyperfine \\\n              --env 'OMP_NUM_THREADS=8' './benchmark-cpp' \\\n              --env 'RAYON_NUM_THREADS=8' './benchmark-rust'\n          \n          Use an empty --env='' for no overrides. Values can contain parameter\n          placeholders. For example, the following benchmarks 'my_command' with\n          OMP_NUM_THREADS ranging from 1 to 8:\n          \n            hyperfine -P threads 1 8 \\\n              --env 'OMP_NUM_THREADS={threads}' 'my_command'\n  -s, --setup <CMD>\n          Execute CMD before each set of benchmark runs. This is useful for\n          compiling your software with the provided parameters, or to do any\n          other work that should happen once before a series of benchmark runs,\n          not every time as would happen with the --prepare option.\n  -p, --prepare <CMD>\n          Execute CMD before each benchmark run. This is useful for clearing\n          disk caches, for example.\n          The --prepare option can be specified once for all commands or\n          multiple times, once for each command. In the latter case, each\n          preparation command will be run prior to the corresponding benchmark\n          command.\n  -C, --conclude <CMD>\n          Execute CMD after each benchmark run. This is useful for killing\n          long-running processes started (e.g. a web server started in\n          --prepare), for example.\n          The --conclude option can be specified once for all commands or\n          multiple times, once for each command. In the latter case, each\n          conclude command will be run after the corresponding benchmark\n          command.\n  -c, --cleanup <CMD>\n          Execute CMD after the completion of all benchmarking runs for each\n          individual command to be benchmarked. This is useful if the commands\n          to be benchmarked produce artifacts that need to be cleaned up.\n  -P, --parameter-scan <VAR> <MIN> <MAX>\n          Perform benchmark runs for each value in the range MIN..MAX. Replaces\n          the string '{VAR}' in each command by the current parameter value.\n          \n            Example:  hyperfine --prepare 'make clean' -P threads 1 8 'make -j\n            {threads}'\n          \n          This performs benchmarks for 'make -j 1', 'make -j 2', …, 'make -j 8'.\n          \n          To have the value increase following different patterns, use shell\n          arithmetic.\n          \n            Example: hyperfine --shell=bash -P size 0 3 'sleep $((2**{size}))'\n          \n          This performs benchmarks with power of 2 increases: 'sleep 1', 'sleep\n          2', 'sleep 4', …\n          The exact syntax may vary depending on your shell and OS.\n  -D, --parameter-step-size <DELTA>\n          This argument requires --parameter-scan to be specified as well.\n          Traverse the range MIN..MAX in steps of DELTA, which must be positive.\n          \n            Example:  hyperfine -P delay 0.3 0.7 -D 0.2 'sleep {delay}'\n          \n          This performs benchmarks for 'sleep 0.3', 'sleep 0.5' and 'sleep 0.7'.\n  -L, --parameter-list <VAR> <VALUES>\n          Perform benchmark runs for each value in the comma-separated list\n          VALUES. Replaces the string '{VAR}' in each command by the current\n          parameter value.\n          \n          Example:  hyperfine -L compiler g++,clang++ '{compiler} -O2 main.cpp'\n          \n          This performs benchmarks for 'g++ -O2 main.cpp' and 'clang++ -O2\n          main.cpp'.\n          \n          The option can be specified multiple times to run benchmarks for all\n          possible parameter combinations.\n      --shell <SHELL>\n          Set the shell to use for executing benchmarked commands, including\n          warmup runs (default: none). This can be the name or the path to the\n          shell executable, or a full command line like \"bash --norc\". It can\n          also be set to \"default\" to explicitly select the platform shell (sh\n          on Unix, cmd.exe on Windows). It can also be set to \"none\" to disable\n          the shell. In this case, benchmarked commands will be executed\n          directly. They can still have arguments, but more complex things like\n          \"sleep 0.1; sleep 0.2\" are not possible without a shell. Setup,\n          prepare, conclude, and cleanup commands always use a shell: the\n          selected shell, or the platform shell when this option is omitted or\n          set to \"none\".\n  -S\n          An alias for '--shell=default' (sh on Unix, cmd.exe on Windows).\n  -N\n          An alias for '--shell=none'.\n  -i, --ignore-failure[=<MODE>]\n          Ignore failures of the benchmarked programs. Without a value or with\n          'all-non-zero', all non-zero exit codes are ignored. You can also\n          provide a comma-separated list of exit codes to ignore (e.g.,\n          --ignore-failure=1,2).\n      --style <TYPE>\n          Set output style type (default: auto). Set this to 'basic' to disable\n          output coloring and interactive elements. Set it to 'full' to enable\n          all effects even if no interactive terminal was detected. Set this to\n          'nocolor' to keep the interactive output without any colors. Set this\n          to 'color' to keep the colors without any interactive output. Set this\n          to 'none' to disable all the output of the tool.\n      --export-asciidoc <FILE>\n          Export the primary metric summary statistics as an AsciiDoc table to\n          the given FILE. The unit can be set with --metrics METRIC:UNIT.\n      --export-csv <FILE>\n          Export summary statistics for all selected metrics as CSV to the given\n          FILE. If you need all metrics for each individual run, use the JSON\n          export format. Column names are prefixed with the metric name. Use the\n          explicitly selected units, or base units when unspecified.\n      --export-json <FILE>\n          Export all collected metrics and individual runs as JSON to the given\n          FILE. Values always use base units (seconds, bytes, counts).\n      --export-markdown <FILE>\n          Export the primary metric summary statistics as a Markdown table to\n          the given FILE. The unit can be set with --metrics METRIC:UNIT.\n      --export-orgmode <FILE>\n          Export the primary metric summary statistics as an Emacs org-mode\n          table to the given FILE. The unit can be set with --metrics\n          METRIC:UNIT.\n      --show-output\n          Print the stdout and stderr of the benchmark instead of suppressing\n          it. This will increase the time it takes for benchmarks to run, so it\n          should only be used for debugging purposes or when trying to benchmark\n          output speed.\n      --output <WHERE>\n          Control where the output of the benchmark is redirected. Note that\n          some programs like 'grep' detect when standard output is /dev/null and\n          apply certain optimizations. To avoid that, consider using\n          '--output=pipe'.\n          \n          <WHERE> can be:\n          \n            null:     Redirect output to /dev/null (the default).\n          \n            pipe:     Feed the output through a pipe before discarding it.\n          \n            inherit:  Don't redirect the output at all (same as\n            '--show-output').\n          \n            <FILE>:   Write the output to the given file.\n          \n          This option can be specified once for all commands or multiple times,\n          once for each command. Note: If you want to log the output of each and\n          every iteration, you can use a shell redirection and the\n          '$HYPERFINE_ITERATION' environment variable:\n              hyperfine -S 'my-command > output-${HYPERFINE_ITERATION}.log'\n      --input <WHERE>\n          Control where the input of the benchmark comes from.\n          \n          <WHERE> can be:\n          \n            null:     Read from /dev/null (the default).\n          \n            <FILE>:   Read the input from the given file.\n  -n, --command-name <NAME>\n          Give a meaningful name to a command. This can be specified multiple\n          times if several commands are benchmarked.\n  -h, --help\n          Print help\n  -V, --version\n          Print version\n",
+          "stdout": "A command-line benchmarking tool.\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nArguments:\n  <command>...\n          The command to benchmark. This can be the name of an executable, a\n          command line like \"grep -i todo\" or a shell command like \"sleep 0.5 &&\n          echo test\". The latter requires a shell, which can be enabled via '-S'\n          or '--shell=...'. If multiple commands are given, hyperfine will show\n          a comparison with the first command as the reference.\n\nOptions:\n      --metrics <PRESET|METRIC[:UNIT],…>\n          Performance metrics to measure, in order.\n          \n          This is either a preset name, or a comma-separated list of metrics\n          with optional units. CSV exports all selected metrics; markup exports\n          use the first metric. JSON always includes all collected metrics.\n          \n          Presets (use one on its own):\n            default  Wall-clock time and peak RSS\n            time     Wall-clock, CPU, user, and system time\n            all      All available metrics\n          \n          Presets use automatic units.\n          \n          Metrics and optional units:\n            Time: time_wall_clock, time_cpu, time_user, time_system\n              Units: ns, us, ms, s, min, h\n            Memory: memory_peak_resident\n              Units: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB\n            Counters: cpu_cycles, instructions, cache_references,\n              cache_misses, branch_misses\n              Units: count, k (thousand), M (million), B (billion)\n          \n          Examples:\n            --metrics time_cpu,instructions\n            --metrics memory_peak_resident:MiB,time_wall_clock:ms\n            --metrics time\n  -w, --warmup <NUM>\n          Perform NUM warmup runs before the actual benchmark. This can be used\n          to fill (disk) caches for I/O-heavy programs.\n  -m, --min-runs <NUM>\n          Perform at least NUM runs for each command (default: 10).\n  -M, --max-runs <NUM>\n          Perform at most NUM runs for each command. By default, there is no\n          limit.\n  -r, --runs <NUM>\n          Perform exactly NUM runs for each command. If this option is not\n          specified, hyperfine automatically determines the number of runs.\n      --env <ASSIGNMENTS>\n          Set environment variables for benchmark commands and their respective\n          setup, prepare, conclude, and cleanup commands. Assignments are\n          space-separated and support shell-style quoting, but no shell\n          expansion:\n          \n            hyperfine \\\n              --env 'OMP_NUM_THREADS=8 CFLAGS=\"-O3 -march=native\"' \\\n              'my_command'\n          \n          Specify once for all commands or once per benchmark command:\n          \n            hyperfine \\\n              --env 'OMP_NUM_THREADS=8' './benchmark-cpp' \\\n              --env 'RAYON_NUM_THREADS=8' './benchmark-rust'\n          \n          Use an empty --env='' for no overrides. Values can contain parameter\n          placeholders. For example, the following benchmarks 'my_command' with\n          OMP_NUM_THREADS ranging from 1 to 8:\n          \n            hyperfine -P threads 1 8 \\\n              --env 'OMP_NUM_THREADS={threads}' 'my_command'\n  -s, --setup <CMD>\n          Execute CMD before each set of benchmark runs. This is useful for\n          compiling your software with the provided parameters, or to do any\n          other work that should happen once before a series of benchmark runs,\n          not every time as would happen with the --prepare option.\n  -p, --prepare <CMD>\n          Execute CMD before each benchmark run. This is useful for clearing\n          disk caches, for example.\n          The --prepare option can be specified once for all commands or\n          multiple times, once for each command. In the latter case, each\n          preparation command will be run prior to the corresponding benchmark\n          command.\n  -C, --conclude <CMD>\n          Execute CMD after each benchmark run. This is useful for killing\n          long-running processes started (e.g. a web server started in\n          --prepare), for example.\n          The --conclude option can be specified once for all commands or\n          multiple times, once for each command. In the latter case, each\n          conclude command will be run after the corresponding benchmark\n          command.\n  -c, --cleanup <CMD>\n          Execute CMD after the completion of all benchmarking runs for each\n          individual command to be benchmarked. This is useful if the commands\n          to be benchmarked produce artifacts that need to be cleaned up.\n  -P, --parameter-scan <VAR> <MIN> <MAX>\n          Perform benchmark runs for each value in the range MIN..MAX. Replaces\n          the string '{VAR}' in each command by the current parameter value.\n          \n            Example:  hyperfine --prepare 'make clean' -P threads 1 8 'make -j\n            {threads}'\n          \n          This performs benchmarks for 'make -j 1', 'make -j 2', …, 'make -j 8'.\n          \n          To have the value increase following different patterns, use shell\n          arithmetic.\n          \n            Example: hyperfine --shell=bash -P size 0 3 'sleep $((2**{size}))'\n          \n          This performs benchmarks with power of 2 increases: 'sleep 1', 'sleep\n          2', 'sleep 4', …\n          The exact syntax may vary depending on your shell and OS.\n  -D, --parameter-step-size <DELTA>\n          This argument requires --parameter-scan to be specified as well.\n          Traverse the range MIN..MAX in steps of DELTA, which must be positive.\n          \n            Example:  hyperfine -P delay 0.3 0.7 -D 0.2 'sleep {delay}'\n          \n          This performs benchmarks for 'sleep 0.3', 'sleep 0.5' and 'sleep 0.7'.\n  -L, --parameter-list <VAR> <VALUES>\n          Perform benchmark runs for each value in the comma-separated list\n          VALUES. Replaces the string '{VAR}' in each command by the current\n          parameter value.\n          \n          Example:  hyperfine -L compiler g++,clang++ '{compiler} -O2 main.cpp'\n          \n          This performs benchmarks for 'g++ -O2 main.cpp' and 'clang++ -O2\n          main.cpp'.\n          \n          The option can be specified multiple times to run benchmarks for all\n          possible parameter combinations.\n      --shell <SHELL>\n          Set the shell to use for executing benchmarked commands, including\n          warmup runs (default: none). This can be the name or the path to the\n          shell executable, or a full command line like \"bash --norc\". It can\n          also be set to \"default\" to explicitly select the platform shell (sh\n          on Unix, cmd.exe on Windows). It can also be set to \"none\" to disable\n          the shell. In this case, benchmarked commands will be executed\n          directly. They can still have arguments, but more complex things like\n          \"sleep 0.1; sleep 0.2\" are not possible without a shell. Setup,\n          prepare, conclude, and cleanup commands always use a shell: the\n          selected shell, or the platform shell when this option is omitted or\n          set to \"none\".\n  -S\n          An alias for '--shell=default' (sh on Unix, cmd.exe on Windows).\n  -N\n          An alias for '--shell=none'.\n  -i, --ignore-failure[=<MODE>]\n          Ignore failures of the benchmarked programs. Without a value or with\n          'all-non-zero', all non-zero exit codes are ignored. You can also\n          provide a comma-separated list of exit codes to ignore (e.g.,\n          --ignore-failure=1,2).\n      --style <TYPE>\n          Set output style type (default: auto). Set this to 'basic' to disable\n          output coloring and interactive elements. Set it to 'full' to enable\n          all effects even if no interactive terminal was detected. Set this to\n          'nocolor' to keep the interactive output without any colors. Set this\n          to 'color' to keep the colors without any interactive output. Set this\n          to 'none' to disable all the output of the tool.\n      --export-asciidoc <FILE>\n          Export the primary metric summary statistics as an AsciiDoc table to\n          the given FILE. The unit can be set with --metrics METRIC:UNIT.\n      --export-csv <FILE>\n          Export summary statistics for all selected metrics as CSV to the given\n          FILE. If you need all metrics for each individual run, use the JSON\n          export format. Column names are prefixed with the metric name. Use the\n          explicitly selected units, or base units when unspecified.\n      --export-json <FILE>\n          Export all collected metrics and individual runs as JSON to the given\n          FILE. Values always use base units (seconds, bytes, counts).\n      --export-markdown <FILE>\n          Export the primary metric summary statistics as a Markdown table to\n          the given FILE. The unit can be set with --metrics METRIC:UNIT.\n      --export-orgmode <FILE>\n          Export the primary metric summary statistics as an Emacs org-mode\n          table to the given FILE. The unit can be set with --metrics\n          METRIC:UNIT.\n      --show-output\n          Print the stdout and stderr of the benchmark instead of suppressing\n          it. This will increase the time it takes for benchmarks to run, so it\n          should only be used for debugging purposes or when trying to benchmark\n          output speed.\n      --output <WHERE>\n          Control where the output of the benchmark is redirected. Note that\n          some programs like 'grep' detect when standard output is /dev/null and\n          apply certain optimizations. To avoid that, consider using\n          '--output=pipe'.\n          \n          <WHERE> can be:\n          \n            null:     Redirect output to /dev/null (the default).\n          \n            pipe:     Feed the output through a pipe before discarding it.\n          \n            inherit:  Don't redirect the output at all (same as\n            '--show-output').\n          \n            <FILE>:   Write the output to the given file.\n          \n          This option can be specified once for all commands or multiple times,\n          once for each command. Note: If you want to log the output of each and\n          every iteration, you can use a shell redirection and the\n          '$HYPERFINE_ITERATION' environment variable:\n              hyperfine -S 'my-command > output-${HYPERFINE_ITERATION}.log'\n      --input <WHERE>\n          Control where the input of the benchmark comes from.\n          \n          <WHERE> can be:\n          \n            null:     Read from /dev/null (the default).\n          \n            <FILE>:   Read the input from the given file.\n  -n, --command-name <NAME>\n          Give a meaningful name to a command. This can be specified multiple\n          times if several commands are benchmarked.\n  -h, --help\n          Print help\n  -V, --version\n          Print version\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -175,7 +175,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "A command-line benchmarking tool.\n\nUsage: hyperfine [OPTIONS] <command>...\n\nArguments:\n  <command>...\n          The command to benchmark. This can be the name of an executable, a\n          command line like \"grep -i todo\" or a shell command like \"sleep 0.5 &&\n          echo test\". The latter requires a shell, which can be enabled via '-S'\n          or '--shell=...'. If multiple commands are given, hyperfine will show\n          a comparison with the first command as the reference.\n\nOptions:\n      --metrics <PRESET|METRIC[:UNIT],…>\n          Performance metrics to measure, in order.\n          \n          This is either a preset name, or a comma-separated list of metrics\n          with optional units. CSV exports all selected metrics; markup exports\n          use the first metric. JSON always includes all collected metrics.\n          \n          Presets (use one on its own):\n            default  Wall-clock time and peak RSS\n            time     Wall-clock, CPU, user, and system time\n            all      All available metrics\n          \n          Presets use automatic units.\n          \n          Metrics and optional units:\n            Time: time_wall_clock, time_cpu, time_user, time_system\n              Units: ns, us, ms, s, min, h\n            Memory: memory_peak_resident\n              Units: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB\n            Counters: cpu_cycles, instructions, cache_references,\n              cache_misses, branch_misses\n              Units: count, k (thousand), M (million), B (billion)\n          \n          Examples:\n            --metrics time_cpu,instructions\n            --metrics memory_peak_resident:MiB,time_wall_clock:ms\n            --metrics time\n  -w, --warmup <NUM>\n          Perform NUM warmup runs before the actual benchmark. This can be used\n          to fill (disk) caches for I/O-heavy programs.\n  -m, --min-runs <NUM>\n          Perform at least NUM runs for each command (default: 10).\n  -M, --max-runs <NUM>\n          Perform at most NUM runs for each command. By default, there is no\n          limit.\n  -r, --runs <NUM>\n          Perform exactly NUM runs for each command. If this option is not\n          specified, hyperfine automatically determines the number of runs.\n      --env <ASSIGNMENTS>\n          Set environment variables for benchmark commands and their respective\n          setup, prepare, conclude, and cleanup commands. Assignments are\n          space-separated and support shell-style quoting, but no shell\n          expansion:\n          \n            hyperfine \\\n              --env 'OMP_NUM_THREADS=8 CFLAGS=\"-O3 -march=native\"' \\\n              'my_command'\n          \n          Specify once for all commands or once per benchmark command:\n          \n            hyperfine \\\n              --env 'OMP_NUM_THREADS=8' './benchmark-cpp' \\\n              --env 'RAYON_NUM_THREADS=8' './benchmark-rust'\n          \n          Use an empty --env='' for no overrides. Values can contain parameter\n          placeholders. For example, the following benchmarks 'my_command' with\n          OMP_NUM_THREADS ranging from 1 to 8:\n          \n            hyperfine -P threads 1 8 \\\n              --env 'OMP_NUM_THREADS={threads}' 'my_command'\n  -s, --setup <CMD>\n          Execute CMD before each set of benchmark runs. This is useful for\n          compiling your software with the provided parameters, or to do any\n          other work that should happen once before a series of benchmark runs,\n          not every time as would happen with the --prepare option.\n  -p, --prepare <CMD>\n          Execute CMD before each benchmark run. This is useful for clearing\n          disk caches, for example.\n          The --prepare option can be specified once for all commands or\n          multiple times, once for each command. In the latter case, each\n          preparation command will be run prior to the corresponding benchmark\n          command.\n  -C, --conclude <CMD>\n          Execute CMD after each benchmark run. This is useful for killing\n          long-running processes started (e.g. a web server started in\n          --prepare), for example.\n          The --conclude option can be specified once for all commands or\n          multiple times, once for each command. In the latter case, each\n          conclude command will be run after the corresponding benchmark\n          command.\n  -c, --cleanup <CMD>\n          Execute CMD after the completion of all benchmarking runs for each\n          individual command to be benchmarked. This is useful if the commands\n          to be benchmarked produce artifacts that need to be cleaned up.\n  -P, --parameter-scan <VAR> <MIN> <MAX>\n          Perform benchmark runs for each value in the range MIN..MAX. Replaces\n          the string '{VAR}' in each command by the current parameter value.\n          \n            Example:  hyperfine --prepare 'make clean' -P threads 1 8 'make -j\n            {threads}'\n          \n          This performs benchmarks for 'make -j 1', 'make -j 2', …, 'make -j 8'.\n          \n          To have the value increase following different patterns, use shell\n          arithmetic.\n          \n            Example: hyperfine --shell=bash -P size 0 3 'sleep $((2**{size}))'\n          \n          This performs benchmarks with power of 2 increases: 'sleep 1', 'sleep\n          2', 'sleep 4', …\n          The exact syntax may vary depending on your shell and OS.\n  -D, --parameter-step-size <DELTA>\n          This argument requires --parameter-scan to be specified as well.\n          Traverse the range MIN..MAX in steps of DELTA, which must be positive.\n          \n            Example:  hyperfine -P delay 0.3 0.7 -D 0.2 'sleep {delay}'\n          \n          This performs benchmarks for 'sleep 0.3', 'sleep 0.5' and 'sleep 0.7'.\n  -L, --parameter-list <VAR> <VALUES>\n          Perform benchmark runs for each value in the comma-separated list\n          VALUES. Replaces the string '{VAR}' in each command by the current\n          parameter value.\n          \n          Example:  hyperfine -L compiler g++,clang++ '{compiler} -O2 main.cpp'\n          \n          This performs benchmarks for 'g++ -O2 main.cpp' and 'clang++ -O2\n          main.cpp'.\n          \n          The option can be specified multiple times to run benchmarks for all\n          possible parameter combinations.\n      --shell <SHELL>\n          Set the shell to use for executing benchmarked commands, including\n          warmup runs (default: none). This can be the name or the path to the\n          shell executable, or a full command line like \"bash --norc\". It can\n          also be set to \"default\" to explicitly select the platform shell (sh\n          on Unix, cmd.exe on Windows). It can also be set to \"none\" to disable\n          the shell. In this case, benchmarked commands will be executed\n          directly. They can still have arguments, but more complex things like\n          \"sleep 0.1; sleep 0.2\" are not possible without a shell. Setup,\n          prepare, conclude, and cleanup commands always use a shell: the\n          selected shell, or the platform shell when this option is omitted or\n          set to \"none\".\n  -S\n          An alias for '--shell=default' (sh on Unix, cmd.exe on Windows).\n  -N\n          An alias for '--shell=none'.\n  -i, --ignore-failure[=<MODE>]\n          Ignore failures of the benchmarked programs. Without a value or with\n          'all-non-zero', all non-zero exit codes are ignored. You can also\n          provide a comma-separated list of exit codes to ignore (e.g.,\n          --ignore-failure=1,2).\n      --style <TYPE>\n          Set output style type (default: auto). Set this to 'basic' to disable\n          output coloring and interactive elements. Set it to 'full' to enable\n          all effects even if no interactive terminal was detected. Set this to\n          'nocolor' to keep the interactive output without any colors. Set this\n          to 'color' to keep the colors without any interactive output. Set this\n          to 'none' to disable all the output of the tool.\n      --export-asciidoc <FILE>\n          Export the primary metric summary statistics as an AsciiDoc table to\n          the given FILE. The unit can be set with --metrics METRIC:UNIT.\n      --export-csv <FILE>\n          Export summary statistics for all selected metrics as CSV to the given\n          FILE. If you need all metrics for each individual run, use the JSON\n          export format. Column names are prefixed with the metric name. Use the\n          explicitly selected units, or base units when unspecified.\n      --export-json <FILE>\n          Export all collected metrics and individual runs as JSON to the given\n          FILE. Values always use base units (seconds, bytes, counts).\n      --export-markdown <FILE>\n          Export the primary metric summary statistics as a Markdown table to\n          the given FILE. The unit can be set with --metrics METRIC:UNIT.\n      --export-orgmode <FILE>\n          Export the primary metric summary statistics as an Emacs org-mode\n          table to the given FILE. The unit can be set with --metrics\n          METRIC:UNIT.\n      --show-output\n          Print the stdout and stderr of the benchmark instead of suppressing\n          it. This will increase the time it takes for benchmarks to run, so it\n          should only be used for debugging purposes or when trying to benchmark\n          output speed.\n      --output <WHERE>\n          Control where the output of the benchmark is redirected. Note that\n          some programs like 'grep' detect when standard output is /dev/null and\n          apply certain optimizations. To avoid that, consider using\n          '--output=pipe'.\n          \n          <WHERE> can be:\n          \n            null:     Redirect output to /dev/null (the default).\n          \n            pipe:     Feed the output through a pipe before discarding it.\n          \n            inherit:  Don't redirect the output at all (same as\n            '--show-output').\n          \n            <FILE>:   Write the output to the given file.\n          \n          This option can be specified once for all commands or multiple times,\n          once for each command. Note: If you want to log the output of each and\n          every iteration, you can use a shell redirection and the\n          '$HYPERFINE_ITERATION' environment variable:\n              hyperfine -S 'my-command > output-${HYPERFINE_ITERATION}.log'\n      --input <WHERE>\n          Control where the input of the benchmark comes from.\n          \n          <WHERE> can be:\n          \n            null:     Read from /dev/null (the default).\n          \n            <FILE>:   Read the input from the given file.\n  -n, --command-name <NAME>\n          Give a meaningful name to a command. This can be specified multiple\n          times if several commands are benchmarked.\n  -h, --help\n          Print help\n  -V, --version\n          Print version\n",
+          "stdout": "A command-line benchmarking tool.\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nArguments:\n  <command>...\n          The command to benchmark. This can be the name of an executable, a\n          command line like \"grep -i todo\" or a shell command like \"sleep 0.5 &&\n          echo test\". The latter requires a shell, which can be enabled via '-S'\n          or '--shell=...'. If multiple commands are given, hyperfine will show\n          a comparison with the first command as the reference.\n\nOptions:\n      --metrics <PRESET|METRIC[:UNIT],…>\n          Performance metrics to measure, in order.\n          \n          This is either a preset name, or a comma-separated list of metrics\n          with optional units. CSV exports all selected metrics; markup exports\n          use the first metric. JSON always includes all collected metrics.\n          \n          Presets (use one on its own):\n            default  Wall-clock time and peak RSS\n            time     Wall-clock, CPU, user, and system time\n            all      All available metrics\n          \n          Presets use automatic units.\n          \n          Metrics and optional units:\n            Time: time_wall_clock, time_cpu, time_user, time_system\n              Units: ns, us, ms, s, min, h\n            Memory: memory_peak_resident\n              Units: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB\n            Counters: cpu_cycles, instructions, cache_references,\n              cache_misses, branch_misses\n              Units: count, k (thousand), M (million), B (billion)\n          \n          Examples:\n            --metrics time_cpu,instructions\n            --metrics memory_peak_resident:MiB,time_wall_clock:ms\n            --metrics time\n  -w, --warmup <NUM>\n          Perform NUM warmup runs before the actual benchmark. This can be used\n          to fill (disk) caches for I/O-heavy programs.\n  -m, --min-runs <NUM>\n          Perform at least NUM runs for each command (default: 10).\n  -M, --max-runs <NUM>\n          Perform at most NUM runs for each command. By default, there is no\n          limit.\n  -r, --runs <NUM>\n          Perform exactly NUM runs for each command. If this option is not\n          specified, hyperfine automatically determines the number of runs.\n      --env <ASSIGNMENTS>\n          Set environment variables for benchmark commands and their respective\n          setup, prepare, conclude, and cleanup commands. Assignments are\n          space-separated and support shell-style quoting, but no shell\n          expansion:\n          \n            hyperfine \\\n              --env 'OMP_NUM_THREADS=8 CFLAGS=\"-O3 -march=native\"' \\\n              'my_command'\n          \n          Specify once for all commands or once per benchmark command:\n          \n            hyperfine \\\n              --env 'OMP_NUM_THREADS=8' './benchmark-cpp' \\\n              --env 'RAYON_NUM_THREADS=8' './benchmark-rust'\n          \n          Use an empty --env='' for no overrides. Values can contain parameter\n          placeholders. For example, the following benchmarks 'my_command' with\n          OMP_NUM_THREADS ranging from 1 to 8:\n          \n            hyperfine -P threads 1 8 \\\n              --env 'OMP_NUM_THREADS={threads}' 'my_command'\n  -s, --setup <CMD>\n          Execute CMD before each set of benchmark runs. This is useful for\n          compiling your software with the provided parameters, or to do any\n          other work that should happen once before a series of benchmark runs,\n          not every time as would happen with the --prepare option.\n  -p, --prepare <CMD>\n          Execute CMD before each benchmark run. This is useful for clearing\n          disk caches, for example.\n          The --prepare option can be specified once for all commands or\n          multiple times, once for each command. In the latter case, each\n          preparation command will be run prior to the corresponding benchmark\n          command.\n  -C, --conclude <CMD>\n          Execute CMD after each benchmark run. This is useful for killing\n          long-running processes started (e.g. a web server started in\n          --prepare), for example.\n          The --conclude option can be specified once for all commands or\n          multiple times, once for each command. In the latter case, each\n          conclude command will be run after the corresponding benchmark\n          command.\n  -c, --cleanup <CMD>\n          Execute CMD after the completion of all benchmarking runs for each\n          individual command to be benchmarked. This is useful if the commands\n          to be benchmarked produce artifacts that need to be cleaned up.\n  -P, --parameter-scan <VAR> <MIN> <MAX>\n          Perform benchmark runs for each value in the range MIN..MAX. Replaces\n          the string '{VAR}' in each command by the current parameter value.\n          \n            Example:  hyperfine --prepare 'make clean' -P threads 1 8 'make -j\n            {threads}'\n          \n          This performs benchmarks for 'make -j 1', 'make -j 2', …, 'make -j 8'.\n          \n          To have the value increase following different patterns, use shell\n          arithmetic.\n          \n            Example: hyperfine --shell=bash -P size 0 3 'sleep $((2**{size}))'\n          \n          This performs benchmarks with power of 2 increases: 'sleep 1', 'sleep\n          2', 'sleep 4', …\n          The exact syntax may vary depending on your shell and OS.\n  -D, --parameter-step-size <DELTA>\n          This argument requires --parameter-scan to be specified as well.\n          Traverse the range MIN..MAX in steps of DELTA, which must be positive.\n          \n            Example:  hyperfine -P delay 0.3 0.7 -D 0.2 'sleep {delay}'\n          \n          This performs benchmarks for 'sleep 0.3', 'sleep 0.5' and 'sleep 0.7'.\n  -L, --parameter-list <VAR> <VALUES>\n          Perform benchmark runs for each value in the comma-separated list\n          VALUES. Replaces the string '{VAR}' in each command by the current\n          parameter value.\n          \n          Example:  hyperfine -L compiler g++,clang++ '{compiler} -O2 main.cpp'\n          \n          This performs benchmarks for 'g++ -O2 main.cpp' and 'clang++ -O2\n          main.cpp'.\n          \n          The option can be specified multiple times to run benchmarks for all\n          possible parameter combinations.\n      --shell <SHELL>\n          Set the shell to use for executing benchmarked commands, including\n          warmup runs (default: none). This can be the name or the path to the\n          shell executable, or a full command line like \"bash --norc\". It can\n          also be set to \"default\" to explicitly select the platform shell (sh\n          on Unix, cmd.exe on Windows). It can also be set to \"none\" to disable\n          the shell. In this case, benchmarked commands will be executed\n          directly. They can still have arguments, but more complex things like\n          \"sleep 0.1; sleep 0.2\" are not possible without a shell. Setup,\n          prepare, conclude, and cleanup commands always use a shell: the\n          selected shell, or the platform shell when this option is omitted or\n          set to \"none\".\n  -S\n          An alias for '--shell=default' (sh on Unix, cmd.exe on Windows).\n  -N\n          An alias for '--shell=none'.\n  -i, --ignore-failure[=<MODE>]\n          Ignore failures of the benchmarked programs. Without a value or with\n          'all-non-zero', all non-zero exit codes are ignored. You can also\n          provide a comma-separated list of exit codes to ignore (e.g.,\n          --ignore-failure=1,2).\n      --style <TYPE>\n          Set output style type (default: auto). Set this to 'basic' to disable\n          output coloring and interactive elements. Set it to 'full' to enable\n          all effects even if no interactive terminal was detected. Set this to\n          'nocolor' to keep the interactive output without any colors. Set this\n          to 'color' to keep the colors without any interactive output. Set this\n          to 'none' to disable all the output of the tool.\n      --export-asciidoc <FILE>\n          Export the primary metric summary statistics as an AsciiDoc table to\n          the given FILE. The unit can be set with --metrics METRIC:UNIT.\n      --export-csv <FILE>\n          Export summary statistics for all selected metrics as CSV to the given\n          FILE. If you need all metrics for each individual run, use the JSON\n          export format. Column names are prefixed with the metric name. Use the\n          explicitly selected units, or base units when unspecified.\n      --export-json <FILE>\n          Export all collected metrics and individual runs as JSON to the given\n          FILE. Values always use base units (seconds, bytes, counts).\n      --export-markdown <FILE>\n          Export the primary metric summary statistics as a Markdown table to\n          the given FILE. The unit can be set with --metrics METRIC:UNIT.\n      --export-orgmode <FILE>\n          Export the primary metric summary statistics as an Emacs org-mode\n          table to the given FILE. The unit can be set with --metrics\n          METRIC:UNIT.\n      --show-output\n          Print the stdout and stderr of the benchmark instead of suppressing\n          it. This will increase the time it takes for benchmarks to run, so it\n          should only be used for debugging purposes or when trying to benchmark\n          output speed.\n      --output <WHERE>\n          Control where the output of the benchmark is redirected. Note that\n          some programs like 'grep' detect when standard output is /dev/null and\n          apply certain optimizations. To avoid that, consider using\n          '--output=pipe'.\n          \n          <WHERE> can be:\n          \n            null:     Redirect output to /dev/null (the default).\n          \n            pipe:     Feed the output through a pipe before discarding it.\n          \n            inherit:  Don't redirect the output at all (same as\n            '--show-output').\n          \n            <FILE>:   Write the output to the given file.\n          \n          This option can be specified once for all commands or multiple times,\n          once for each command. Note: If you want to log the output of each and\n          every iteration, you can use a shell redirection and the\n          '$HYPERFINE_ITERATION' environment variable:\n              hyperfine -S 'my-command > output-${HYPERFINE_ITERATION}.log'\n      --input <WHERE>\n          Control where the input of the benchmark comes from.\n          \n          <WHERE> can be:\n          \n            null:     Read from /dev/null (the default).\n          \n            <FILE>:   Read the input from the given file.\n  -n, --command-name <NAME>\n          Give a meaningful name to a command. This can be specified multiple\n          times if several commands are benchmarked.\n  -h, --help\n          Print help\n  -V, --version\n          Print version\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -299,7 +299,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "A command-line benchmarking tool.\n\nUsage: hyperfine [OPTIONS] <command>...\n\nArguments:\n  <command>...\n          The command to benchmark. This can be the name of an executable, a\n          command line like \"grep -i todo\" or a shell command like \"sleep 0.5 &&\n          echo test\". The latter requires a shell, which can be enabled via '-S'\n          or '--shell=...'. If multiple commands are given, hyperfine will show\n          a comparison with the first command as the reference.\n\nOptions:\n      --metrics <PRESET|METRIC[:UNIT],…>\n          Performance metrics to measure, in order.\n          \n          This is either a preset name, or a comma-separated list of metrics\n          with optional units. CSV exports all selected metrics; markup exports\n          use the first metric. JSON always includes all collected metrics.\n          \n          Presets (use one on its own):\n            default  Wall-clock time and peak RSS\n            time     Wall-clock, CPU, user, and system time\n            all      All available metrics\n          \n          Presets use automatic units.\n          \n          Metrics and optional units:\n            Time: time_wall_clock, time_cpu, time_user, time_system\n              Units: ns, us, ms, s, min, h\n            Memory: memory_peak_resident\n              Units: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB\n            Counters: cpu_cycles, instructions, cache_references,\n              cache_misses, branch_misses\n              Units: count, k (thousand), M (million), B (billion)\n          \n          Examples:\n            --metrics time_cpu,instructions\n            --metrics memory_peak_resident:MiB,time_wall_clock:ms\n            --metrics time\n  -w, --warmup <NUM>\n          Perform NUM warmup runs before the actual benchmark. This can be used\n          to fill (disk) caches for I/O-heavy programs.\n  -m, --min-runs <NUM>\n          Perform at least NUM runs for each command (default: 10).\n  -M, --max-runs <NUM>\n          Perform at most NUM runs for each command. By default, there is no\n          limit.\n  -r, --runs <NUM>\n          Perform exactly NUM runs for each command. If this option is not\n          specified, hyperfine automatically determines the number of runs.\n      --env <ASSIGNMENTS>\n          Set environment variables for benchmark commands and their respective\n          setup, prepare, conclude, and cleanup commands. Assignments are\n          space-separated and support shell-style quoting, but no shell\n          expansion:\n          \n            hyperfine \\\n              --env 'OMP_NUM_THREADS=8 CFLAGS=\"-O3 -march=native\"' \\\n              'my_command'\n          \n          Specify once for all commands or once per benchmark command:\n          \n            hyperfine \\\n              --env 'OMP_NUM_THREADS=8' './benchmark-cpp' \\\n              --env 'RAYON_NUM_THREADS=8' './benchmark-rust'\n          \n          Use an empty --env='' for no overrides. Values can contain parameter\n          placeholders. For example, the following benchmarks 'my_command' with\n          OMP_NUM_THREADS ranging from 1 to 8:\n          \n            hyperfine -P threads 1 8 \\\n              --env 'OMP_NUM_THREADS={threads}' 'my_command'\n  -s, --setup <CMD>\n          Execute CMD before each set of benchmark runs. This is useful for\n          compiling your software with the provided parameters, or to do any\n          other work that should happen once before a series of benchmark runs,\n          not every time as would happen with the --prepare option.\n  -p, --prepare <CMD>\n          Execute CMD before each benchmark run. This is useful for clearing\n          disk caches, for example.\n          The --prepare option can be specified once for all commands or\n          multiple times, once for each command. In the latter case, each\n          preparation command will be run prior to the corresponding benchmark\n          command.\n  -C, --conclude <CMD>\n          Execute CMD after each benchmark run. This is useful for killing\n          long-running processes started (e.g. a web server started in\n          --prepare), for example.\n          The --conclude option can be specified once for all commands or\n          multiple times, once for each command. In the latter case, each\n          conclude command will be run after the corresponding benchmark\n          command.\n  -c, --cleanup <CMD>\n          Execute CMD after the completion of all benchmarking runs for each\n          individual command to be benchmarked. This is useful if the commands\n          to be benchmarked produce artifacts that need to be cleaned up.\n  -P, --parameter-scan <VAR> <MIN> <MAX>\n          Perform benchmark runs for each value in the range MIN..MAX. Replaces\n          the string '{VAR}' in each command by the current parameter value.\n          \n            Example:  hyperfine --prepare 'make clean' -P threads 1 8 'make -j\n            {threads}'\n          \n          This performs benchmarks for 'make -j 1', 'make -j 2', …, 'make -j 8'.\n          \n          To have the value increase following different patterns, use shell\n          arithmetic.\n          \n            Example: hyperfine --shell=bash -P size 0 3 'sleep $((2**{size}))'\n          \n          This performs benchmarks with power of 2 increases: 'sleep 1', 'sleep\n          2', 'sleep 4', …\n          The exact syntax may vary depending on your shell and OS.\n  -D, --parameter-step-size <DELTA>\n          This argument requires --parameter-scan to be specified as well.\n          Traverse the range MIN..MAX in steps of DELTA, which must be positive.\n          \n            Example:  hyperfine -P delay 0.3 0.7 -D 0.2 'sleep {delay}'\n          \n          This performs benchmarks for 'sleep 0.3', 'sleep 0.5' and 'sleep 0.7'.\n  -L, --parameter-list <VAR> <VALUES>\n          Perform benchmark runs for each value in the comma-separated list\n          VALUES. Replaces the string '{VAR}' in each command by the current\n          parameter value.\n          \n          Example:  hyperfine -L compiler g++,clang++ '{compiler} -O2 main.cpp'\n          \n          This performs benchmarks for 'g++ -O2 main.cpp' and 'clang++ -O2\n          main.cpp'.\n          \n          The option can be specified multiple times to run benchmarks for all\n          possible parameter combinations.\n      --shell <SHELL>\n          Set the shell to use for executing benchmarked commands, including\n          warmup runs (default: none). This can be the name or the path to the\n          shell executable, or a full command line like \"bash --norc\". It can\n          also be set to \"default\" to explicitly select the platform shell (sh\n          on Unix, cmd.exe on Windows). It can also be set to \"none\" to disable\n          the shell. In this case, benchmarked commands will be executed\n          directly. They can still have arguments, but more complex things like\n          \"sleep 0.1; sleep 0.2\" are not possible without a shell. Setup,\n          prepare, conclude, and cleanup commands always use a shell: the\n          selected shell, or the platform shell when this option is omitted or\n          set to \"none\".\n  -S\n          An alias for '--shell=default' (sh on Unix, cmd.exe on Windows).\n  -N\n          An alias for '--shell=none'.\n  -i, --ignore-failure[=<MODE>]\n          Ignore failures of the benchmarked programs. Without a value or with\n          'all-non-zero', all non-zero exit codes are ignored. You can also\n          provide a comma-separated list of exit codes to ignore (e.g.,\n          --ignore-failure=1,2).\n      --style <TYPE>\n          Set output style type (default: auto). Set this to 'basic' to disable\n          output coloring and interactive elements. Set it to 'full' to enable\n          all effects even if no interactive terminal was detected. Set this to\n          'nocolor' to keep the interactive output without any colors. Set this\n          to 'color' to keep the colors without any interactive output. Set this\n          to 'none' to disable all the output of the tool.\n      --export-asciidoc <FILE>\n          Export the primary metric summary statistics as an AsciiDoc table to\n          the given FILE. The unit can be set with --metrics METRIC:UNIT.\n      --export-csv <FILE>\n          Export summary statistics for all selected metrics as CSV to the given\n          FILE. If you need all metrics for each individual run, use the JSON\n          export format. Column names are prefixed with the metric name. Use the\n          explicitly selected units, or base units when unspecified.\n      --export-json <FILE>\n          Export all collected metrics and individual runs as JSON to the given\n          FILE. Values always use base units (seconds, bytes, counts).\n      --export-markdown <FILE>\n          Export the primary metric summary statistics as a Markdown table to\n          the given FILE. The unit can be set with --metrics METRIC:UNIT.\n      --export-orgmode <FILE>\n          Export the primary metric summary statistics as an Emacs org-mode\n          table to the given FILE. The unit can be set with --metrics\n          METRIC:UNIT.\n      --show-output\n          Print the stdout and stderr of the benchmark instead of suppressing\n          it. This will increase the time it takes for benchmarks to run, so it\n          should only be used for debugging purposes or when trying to benchmark\n          output speed.\n      --output <WHERE>\n          Control where the output of the benchmark is redirected. Note that\n          some programs like 'grep' detect when standard output is /dev/null and\n          apply certain optimizations. To avoid that, consider using\n          '--output=pipe'.\n          \n          <WHERE> can be:\n          \n            null:     Redirect output to /dev/null (the default).\n          \n            pipe:     Feed the output through a pipe before discarding it.\n          \n            inherit:  Don't redirect the output at all (same as\n            '--show-output').\n          \n            <FILE>:   Write the output to the given file.\n          \n          This option can be specified once for all commands or multiple times,\n          once for each command. Note: If you want to log the output of each and\n          every iteration, you can use a shell redirection and the\n          '$HYPERFINE_ITERATION' environment variable:\n              hyperfine -S 'my-command > output-${HYPERFINE_ITERATION}.log'\n      --input <WHERE>\n          Control where the input of the benchmark comes from.\n          \n          <WHERE> can be:\n          \n            null:     Read from /dev/null (the default).\n          \n            <FILE>:   Read the input from the given file.\n  -n, --command-name <NAME>\n          Give a meaningful name to a command. This can be specified multiple\n          times if several commands are benchmarked.\n  -h, --help\n          Print help\n  -V, --version\n          Print version\n",
+          "stdout": "A command-line benchmarking tool.\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nArguments:\n  <command>...\n          The command to benchmark. This can be the name of an executable, a\n          command line like \"grep -i todo\" or a shell command like \"sleep 0.5 &&\n          echo test\". The latter requires a shell, which can be enabled via '-S'\n          or '--shell=...'. If multiple commands are given, hyperfine will show\n          a comparison with the first command as the reference.\n\nOptions:\n      --metrics <PRESET|METRIC[:UNIT],…>\n          Performance metrics to measure, in order.\n          \n          This is either a preset name, or a comma-separated list of metrics\n          with optional units. CSV exports all selected metrics; markup exports\n          use the first metric. JSON always includes all collected metrics.\n          \n          Presets (use one on its own):\n            default  Wall-clock time and peak RSS\n            time     Wall-clock, CPU, user, and system time\n            all      All available metrics\n          \n          Presets use automatic units.\n          \n          Metrics and optional units:\n            Time: time_wall_clock, time_cpu, time_user, time_system\n              Units: ns, us, ms, s, min, h\n            Memory: memory_peak_resident\n              Units: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB\n            Counters: cpu_cycles, instructions, cache_references,\n              cache_misses, branch_misses\n              Units: count, k (thousand), M (million), B (billion)\n          \n          Examples:\n            --metrics time_cpu,instructions\n            --metrics memory_peak_resident:MiB,time_wall_clock:ms\n            --metrics time\n  -w, --warmup <NUM>\n          Perform NUM warmup runs before the actual benchmark. This can be used\n          to fill (disk) caches for I/O-heavy programs.\n  -m, --min-runs <NUM>\n          Perform at least NUM runs for each command (default: 10).\n  -M, --max-runs <NUM>\n          Perform at most NUM runs for each command. By default, there is no\n          limit.\n  -r, --runs <NUM>\n          Perform exactly NUM runs for each command. If this option is not\n          specified, hyperfine automatically determines the number of runs.\n      --env <ASSIGNMENTS>\n          Set environment variables for benchmark commands and their respective\n          setup, prepare, conclude, and cleanup commands. Assignments are\n          space-separated and support shell-style quoting, but no shell\n          expansion:\n          \n            hyperfine \\\n              --env 'OMP_NUM_THREADS=8 CFLAGS=\"-O3 -march=native\"' \\\n              'my_command'\n          \n          Specify once for all commands or once per benchmark command:\n          \n            hyperfine \\\n              --env 'OMP_NUM_THREADS=8' './benchmark-cpp' \\\n              --env 'RAYON_NUM_THREADS=8' './benchmark-rust'\n          \n          Use an empty --env='' for no overrides. Values can contain parameter\n          placeholders. For example, the following benchmarks 'my_command' with\n          OMP_NUM_THREADS ranging from 1 to 8:\n          \n            hyperfine -P threads 1 8 \\\n              --env 'OMP_NUM_THREADS={threads}' 'my_command'\n  -s, --setup <CMD>\n          Execute CMD before each set of benchmark runs. This is useful for\n          compiling your software with the provided parameters, or to do any\n          other work that should happen once before a series of benchmark runs,\n          not every time as would happen with the --prepare option.\n  -p, --prepare <CMD>\n          Execute CMD before each benchmark run. This is useful for clearing\n          disk caches, for example.\n          The --prepare option can be specified once for all commands or\n          multiple times, once for each command. In the latter case, each\n          preparation command will be run prior to the corresponding benchmark\n          command.\n  -C, --conclude <CMD>\n          Execute CMD after each benchmark run. This is useful for killing\n          long-running processes started (e.g. a web server started in\n          --prepare), for example.\n          The --conclude option can be specified once for all commands or\n          multiple times, once for each command. In the latter case, each\n          conclude command will be run after the corresponding benchmark\n          command.\n  -c, --cleanup <CMD>\n          Execute CMD after the completion of all benchmarking runs for each\n          individual command to be benchmarked. This is useful if the commands\n          to be benchmarked produce artifacts that need to be cleaned up.\n  -P, --parameter-scan <VAR> <MIN> <MAX>\n          Perform benchmark runs for each value in the range MIN..MAX. Replaces\n          the string '{VAR}' in each command by the current parameter value.\n          \n            Example:  hyperfine --prepare 'make clean' -P threads 1 8 'make -j\n            {threads}'\n          \n          This performs benchmarks for 'make -j 1', 'make -j 2', …, 'make -j 8'.\n          \n          To have the value increase following different patterns, use shell\n          arithmetic.\n          \n            Example: hyperfine --shell=bash -P size 0 3 'sleep $((2**{size}))'\n          \n          This performs benchmarks with power of 2 increases: 'sleep 1', 'sleep\n          2', 'sleep 4', …\n          The exact syntax may vary depending on your shell and OS.\n  -D, --parameter-step-size <DELTA>\n          This argument requires --parameter-scan to be specified as well.\n          Traverse the range MIN..MAX in steps of DELTA, which must be positive.\n          \n            Example:  hyperfine -P delay 0.3 0.7 -D 0.2 'sleep {delay}'\n          \n          This performs benchmarks for 'sleep 0.3', 'sleep 0.5' and 'sleep 0.7'.\n  -L, --parameter-list <VAR> <VALUES>\n          Perform benchmark runs for each value in the comma-separated list\n          VALUES. Replaces the string '{VAR}' in each command by the current\n          parameter value.\n          \n          Example:  hyperfine -L compiler g++,clang++ '{compiler} -O2 main.cpp'\n          \n          This performs benchmarks for 'g++ -O2 main.cpp' and 'clang++ -O2\n          main.cpp'.\n          \n          The option can be specified multiple times to run benchmarks for all\n          possible parameter combinations.\n      --shell <SHELL>\n          Set the shell to use for executing benchmarked commands, including\n          warmup runs (default: none). This can be the name or the path to the\n          shell executable, or a full command line like \"bash --norc\". It can\n          also be set to \"default\" to explicitly select the platform shell (sh\n          on Unix, cmd.exe on Windows). It can also be set to \"none\" to disable\n          the shell. In this case, benchmarked commands will be executed\n          directly. They can still have arguments, but more complex things like\n          \"sleep 0.1; sleep 0.2\" are not possible without a shell. Setup,\n          prepare, conclude, and cleanup commands always use a shell: the\n          selected shell, or the platform shell when this option is omitted or\n          set to \"none\".\n  -S\n          An alias for '--shell=default' (sh on Unix, cmd.exe on Windows).\n  -N\n          An alias for '--shell=none'.\n  -i, --ignore-failure[=<MODE>]\n          Ignore failures of the benchmarked programs. Without a value or with\n          'all-non-zero', all non-zero exit codes are ignored. You can also\n          provide a comma-separated list of exit codes to ignore (e.g.,\n          --ignore-failure=1,2).\n      --style <TYPE>\n          Set output style type (default: auto). Set this to 'basic' to disable\n          output coloring and interactive elements. Set it to 'full' to enable\n          all effects even if no interactive terminal was detected. Set this to\n          'nocolor' to keep the interactive output without any colors. Set this\n          to 'color' to keep the colors without any interactive output. Set this\n          to 'none' to disable all the output of the tool.\n      --export-asciidoc <FILE>\n          Export the primary metric summary statistics as an AsciiDoc table to\n          the given FILE. The unit can be set with --metrics METRIC:UNIT.\n      --export-csv <FILE>\n          Export summary statistics for all selected metrics as CSV to the given\n          FILE. If you need all metrics for each individual run, use the JSON\n          export format. Column names are prefixed with the metric name. Use the\n          explicitly selected units, or base units when unspecified.\n      --export-json <FILE>\n          Export all collected metrics and individual runs as JSON to the given\n          FILE. Values always use base units (seconds, bytes, counts).\n      --export-markdown <FILE>\n          Export the primary metric summary statistics as a Markdown table to\n          the given FILE. The unit can be set with --metrics METRIC:UNIT.\n      --export-orgmode <FILE>\n          Export the primary metric summary statistics as an Emacs org-mode\n          table to the given FILE. The unit can be set with --metrics\n          METRIC:UNIT.\n      --show-output\n          Print the stdout and stderr of the benchmark instead of suppressing\n          it. This will increase the time it takes for benchmarks to run, so it\n          should only be used for debugging purposes or when trying to benchmark\n          output speed.\n      --output <WHERE>\n          Control where the output of the benchmark is redirected. Note that\n          some programs like 'grep' detect when standard output is /dev/null and\n          apply certain optimizations. To avoid that, consider using\n          '--output=pipe'.\n          \n          <WHERE> can be:\n          \n            null:     Redirect output to /dev/null (the default).\n          \n            pipe:     Feed the output through a pipe before discarding it.\n          \n            inherit:  Don't redirect the output at all (same as\n            '--show-output').\n          \n            <FILE>:   Write the output to the given file.\n          \n          This option can be specified once for all commands or multiple times,\n          once for each command. Note: If you want to log the output of each and\n          every iteration, you can use a shell redirection and the\n          '$HYPERFINE_ITERATION' environment variable:\n              hyperfine -S 'my-command > output-${HYPERFINE_ITERATION}.log'\n      --input <WHERE>\n          Control where the input of the benchmark comes from.\n          \n          <WHERE> can be:\n          \n            null:     Read from /dev/null (the default).\n          \n            <FILE>:   Read the input from the given file.\n  -n, --command-name <NAME>\n          Give a meaningful name to a command. This can be specified multiple\n          times if several commands are benchmarked.\n  -h, --help\n          Print help\n  -V, --version\n          Print version\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -383,7 +383,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: unexpected argument '--bogus' found\n\ntip: to pass '--bogus' as a value, use '-- --bogus'\n\nUsage: hyperfine [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: unexpected argument '--bogus' found\n\ntip: to pass '--bogus' as a value, use '-- --bogus'\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -424,7 +424,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: unexpected argument '-Z' found\n\ntip: to pass '-Z' as a value, use '-- -Z'\n\nUsage: hyperfine [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: unexpected argument '-Z' found\n\ntip: to pass '-Z' as a value, use '-- -Z'\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -462,7 +462,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the following required arguments were not provided:\n<command>...\n\nUsage: hyperfine <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the following required arguments were not provided:\n<command>...\n\nUsage: hyperfine-489996c7328fcd0e <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -672,7 +672,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (10 runs)\nmean ± σ min … max\nWall Time <num> µs ± <num> µs <num> µs … <num> µs\nCPU time <num> µs ± <num> µs <num> µs … <num> µs\nUser time <num> µs ± <num> µs <num> µs … <num> µs\nSystem time <num> s ± <num> s <num> s … <num> s\n\n",
+          "stdout": "Benchmark 1: true (10 runs)\nmean ± σ min … max\nWall Time <num> µs ± <num> µs <num> µs … <num> µs\nCPU time <num> µs ± <num> µs <num> µs … <num> µs\nUser time <num> µs ± <num> µs <num> µs … <num> µs\nSystem time <num> µs ± <num> µs <num> µs … <num> µs\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -682,7 +682,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (10 runs)\nmean ± σ min … max\nWall Time <num> µs ± <num> µs <num> µs … <num> µs\nCPU time <num> µs ± <num> µs <num> µs … <num> µs\nUser time <num> µs ± <num> µs <num> µs … <num> µs\nSystem time <num> µs ± <num> µs <num> µs … <num> µs\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>\n95% CI [µs]: <num> .. <num>\n\n",
+          "stdout": "Benchmark 1: true (10 runs)\nmean ± σ min … max\nWall Time <num> µs ± <num> µs <num> µs … <num> µs\nCPU time <num> µs ± <num> µs <num> µs … <num> µs\nUser time <num> µs ± <num> µs <num> µs … <num> µs\nSystem time <num> s ± <num> s <num> s … <num> s\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>\n95% CI [µs]: <num> .. <num>\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -693,12 +693,6 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
-      },
-      "unfocused_repeat_differences": {
-        "reference.stdout": [
-          "Benchmark 1: true (10 runs)\nmean ± σ min … max\nWall Time <num> µs ± <num> µs <num> µs … <num> µs\nCPU time <num> µs ± <num> µs <num> µs … <num> µs\nUser time <num> µs ± <num> µs <num> µs … <num> µs\nSystem time <num> s ± <num> s <num> s … <num> s\n\n",
-          "Benchmark 1: true (10 runs)\nmean ± σ min … max\nWall Time <num> µs ± <num> µs <num> µs … <num> µs\nCPU time <num> µs ± <num> µs <num> µs … <num> µs\nUser time <num> µs ± <num> µs <num> µs … <num> µs\nSystem time <num> µs ± <num> µs <num> µs … <num> µs\n\n"
-        ]
       }
     },
     {
@@ -936,7 +930,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: 2 values required for '--parameter-list <VAR> <VALUES>' but 1 was provided\n\nUsage: hyperfine [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: 2 values required for '--parameter-list <VAR> <VALUES>' but 1 was provided\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -981,7 +975,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: 3 values required for '--parameter-scan <VAR> <MIN> <MAX>' but 1 was provided\n\nUsage: hyperfine [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: 3 values required for '--parameter-scan <VAR> <MIN> <MAX>' but 1 was provided\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -1449,7 +1443,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the argument '--runs <NUM>' cannot be used multiple times\n\nUsage: hyperfine [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the argument '--runs <NUM>' cannot be used multiple times\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -1495,7 +1489,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the argument '--warmup <NUM>' cannot be used multiple times\n\nUsage: hyperfine [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the argument '--warmup <NUM>' cannot be used multiple times\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -1541,7 +1535,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the argument '--metrics <PRESET|METRIC[:UNIT],…>' cannot be used multiple times\n\nUsage: hyperfine [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the argument '--metrics <PRESET|METRIC[:UNIT],…>' cannot be used multiple times\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -1587,7 +1581,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the argument '--style <TYPE>' cannot be used multiple times\n\nUsage: hyperfine [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the argument '--style <TYPE>' cannot be used multiple times\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -1676,7 +1670,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the argument '-S' cannot be used multiple times\n\nUsage: hyperfine [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the argument '-S' cannot be used multiple times\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -1719,7 +1713,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the argument '-N' cannot be used multiple times\n\nUsage: hyperfine [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the argument '-N' cannot be used multiple times\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -1763,7 +1757,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the argument '--show-output' cannot be used multiple times\n\nUsage: hyperfine [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the argument '--show-output' cannot be used multiple times\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -1806,7 +1800,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the argument '--runs <NUM>' cannot be used with '--min-runs <NUM>'\n\nUsage: hyperfine --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the argument '--runs <NUM>' cannot be used with '--min-runs <NUM>'\n\nUsage: hyperfine-489996c7328fcd0e --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -1849,7 +1843,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the argument '--runs <NUM>' cannot be used with '--max-runs <NUM>'\n\nUsage: hyperfine --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the argument '--runs <NUM>' cannot be used with '--max-runs <NUM>'\n\nUsage: hyperfine-489996c7328fcd0e --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -1937,7 +1931,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the argument '-S' cannot be used with '-N'\n\nUsage: hyperfine -S --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the argument '-S' cannot be used with '-N'\n\nUsage: hyperfine-489996c7328fcd0e -S --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -1982,7 +1976,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the argument '-S' cannot be used with '--shell <SHELL>'\n\nUsage: hyperfine -S --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the argument '-S' cannot be used with '--shell <SHELL>'\n\nUsage: hyperfine-489996c7328fcd0e -S --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -2027,7 +2021,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the argument '-N' cannot be used with '--shell <SHELL>'\n\nUsage: hyperfine -N --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the argument '-N' cannot be used with '--shell <SHELL>'\n\nUsage: hyperfine-489996c7328fcd0e -N --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -2072,7 +2066,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the argument '--show-output' cannot be used with '--output <WHERE>'\n\nUsage: hyperfine --show-output --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the argument '--show-output' cannot be used with '--output <WHERE>'\n\nUsage: hyperfine-489996c7328fcd0e --show-output --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -2117,7 +2111,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the argument '--show-output' cannot be used with '--style <TYPE>'\n\nUsage: hyperfine --show-output --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the argument '--show-output' cannot be used with '--style <TYPE>'\n\nUsage: hyperfine-489996c7328fcd0e --show-output --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -2160,7 +2154,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: unexpected value '1' for '--show-output' found; no more were expected\n\nUsage: hyperfine --show-output <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: unexpected value '1' for '--show-output' found; no more were expected\n\nUsage: hyperfine-489996c7328fcd0e --show-output <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -2376,7 +2370,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: unexpected argument '--run' found\n\ntip: a similar argument exists: '--runs'\n\nUsage: hyperfine --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: unexpected argument '--run' found\n\ntip: a similar argument exists: '--runs'\n\nUsage: hyperfine-489996c7328fcd0e --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -2463,7 +2457,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: unexpected argument '--unit' found\n\ntip: to pass '--unit' as a value, use '-- --unit'\n\nUsage: hyperfine [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: unexpected argument '--unit' found\n\ntip: to pass '--unit' as a value, use '-- --unit'\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -2547,7 +2541,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: unexpected argument '-1' found\n\ntip: to pass '-1' as a value, use '-- -1'\n\nUsage: hyperfine [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: unexpected argument '-1' found\n\ntip: to pass '-1' as a value, use '-- -1'\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -2591,7 +2585,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: unexpected argument '-1' found\n\ntip: to pass '-1' as a value, use '-- -1'\n\nUsage: hyperfine [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: unexpected argument '-1' found\n\ntip: to pass '-1' as a value, use '-- -1'\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -2754,7 +2748,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the following required arguments were not provided:\n<command>...\n\nUsage: hyperfine --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the following required arguments were not provided:\n<command>...\n\nUsage: hyperfine-489996c7328fcd0e --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -3711,7 +3705,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the argument '--export-json <FILE>' cannot be used multiple times\n\nUsage: hyperfine [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the argument '--export-json <FILE>' cannot be used multiple times\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -4027,7 +4021,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: unexpected argument '-1' found\n\ntip: to pass '-1' as a value, use '-- -1'\n\nUsage: hyperfine [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: unexpected argument '-1' found\n\ntip: to pass '-1' as a value, use '-- -1'\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -4161,7 +4155,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: 3 values required for '--parameter-scan <VAR> <MIN> <MAX>' but 2 were provided\n\nUsage: hyperfine [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: 3 values required for '--parameter-scan <VAR> <MIN> <MAX>' but 2 were provided\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -4256,7 +4250,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the argument '--parameter-list <VAR> <VALUES>' cannot be used with '--parameter-step-size <DELTA>'\n\nUsage: hyperfine --parameter-list <VAR> <VALUES> --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the argument '--parameter-list <VAR> <VALUES>' cannot be used with '--parameter-step-size <DELTA>'\n\nUsage: hyperfine-489996c7328fcd0e --parameter-list <VAR> <VALUES> --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -4300,7 +4294,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the following required arguments were not provided:\n--parameter-scan <VAR> <MIN> <MAX>\n\nUsage: hyperfine --parameter-scan <VAR> <MIN> <MAX> --parameter-step-size <DELTA> --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the following required arguments were not provided:\n--parameter-scan <VAR> <MIN> <MAX>\n\nUsage: hyperfine-489996c7328fcd0e --parameter-scan <VAR> <MIN> <MAX> --parameter-step-size <DELTA> --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -4635,7 +4629,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the argument '--setup <CMD>' cannot be used multiple times\n\nUsage: hyperfine [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the argument '--setup <CMD>' cannot be used multiple times\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -4681,7 +4675,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the argument '--cleanup <CMD>' cannot be used multiple times\n\nUsage: hyperfine [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the argument '--cleanup <CMD>' cannot be used multiple times\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -4723,7 +4717,7 @@
           "exit": 2,
           "timed_out": false,
           "stdout": "",
-          "stderr": "error: the following required arguments were not provided:\n<command>...\n\nUsage: hyperfine --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
+          "stderr": "error: the following required arguments were not provided:\n<command>...\n\nUsage: hyperfine-489996c7328fcd0e --runs <NUM> <command>...\n\nFor more information, try '--help'.\n",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {},
@@ -8643,23 +8637,45 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (1 run)\nValue\nUser time <num> µs\nOutliers: User time <n>\n95% CI [µs]: N/A\n\n",
+          "stdout": "Benchmark 1: true (1 run)\nValue\nUser time <num> s\nOutliers: User time <n>\n95% CI [s]: N/A\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {
             "out.csv": "command,time_user_unit,time_user_mean,time_user_stddev,time_user_median,time_user_min,time_user_max\ntrue,s,<num>,,<num>,<num>,<num>\n"
           },
-          "effect_numeric_formats": {
-            "out.csv": [
-              "dec"
-            ]
-          }
+          "effect_numeric_formats": {}
         }
       },
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "reference.stdout": [
+          "Benchmark 1: true (1 run)\nValue\nUser time <num> µs\n\n",
+          "Benchmark 1: true (1 run)\nValue\nUser time <num> s\n\n"
+        ],
+        "reference.effect_numeric_formats": [
+          {
+            "out.csv": [
+              "dec"
+            ]
+          },
+          {}
+        ],
+        "candidate.stdout": [
+          "Benchmark 1: true (1 run)\nValue\nUser time <num> s\nOutliers: User time <n>\n95% CI [s]: N/A\n\n",
+          "Benchmark 1: true (1 run)\nValue\nUser time <num> µs\nOutliers: User time <n>\n95% CI [µs]: N/A\n\n"
+        ],
+        "candidate.effect_numeric_formats": [
+          {},
+          {
+            "out.csv": [
+              "dec"
+            ]
+          }
+        ]
       }
     },
     {
@@ -8697,37 +8713,19 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (1 run)\nValue\nSystem time <num> µs\nOutliers: System time <n>\n95% CI [µs]: N/A\n\n",
+          "stdout": "Benchmark 1: true (1 run)\nValue\nSystem time <num> s\nOutliers: System time <n>\n95% CI [s]: N/A\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
           "effects": {
             "out.csv": "command,time_system_unit,time_system_mean,time_system_stddev,time_system_median,time_system_min,time_system_max\ntrue,s,<num>,,<num>,<num>,<num>\n"
           },
-          "effect_numeric_formats": {
-            "out.csv": [
-              "dec"
-            ]
-          }
+          "effect_numeric_formats": {}
         }
       },
       "repeat_consistent": {
         "reference": true,
         "candidate": true
-      },
-      "unfocused_repeat_differences": {
-        "candidate.stdout": [
-          "Benchmark 1: true (1 run)\nValue\nSystem time <num> µs\nOutliers: System time <n>\n95% CI [µs]: N/A\n\n",
-          "Benchmark 1: true (1 run)\nValue\nSystem time <num> s\nOutliers: System time <n>\n95% CI [s]: N/A\n\n"
-        ],
-        "candidate.effect_numeric_formats": [
-          {
-            "out.csv": [
-              "dec"
-            ]
-          },
-          {}
-        ]
       }
     },
     {
@@ -9177,7 +9175,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>\n95% CI [µs]: N/A\n\n",
+          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>\n95% CI [µs]: N/A\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -9194,6 +9192,16 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "reference.stdout": [
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\n\n",
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\n\n"
+        ],
+        "candidate.stdout": [
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>\n95% CI [µs]: N/A\n\n",
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>\n95% CI [µs]: N/A\n\n"
+        ]
       }
     },
     {
@@ -9219,7 +9227,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\nMemory <num> MiB\nCPU cycles <num> k\nInstructions <num> k\nCache references <num> k\nCache misses <num> k\nBranch misses <num> k\n\n",
+          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nMemory <num> MiB\nCPU cycles <num> k\nInstructions <num> k\nCache references <num> k\nCache misses <num> k\nBranch misses <num> k\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -9254,12 +9262,6 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
-      },
-      "unfocused_repeat_differences": {
-        "reference.stdout": [
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\nMemory <num> MiB\nCPU cycles <num> k\nInstructions <num> k\nCache references <num> k\nCache misses <num> k\nBranch misses <num> k\n\n",
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nMemory <num> MiB\nCPU cycles <num> k\nInstructions <num> k\nCache references <num> k\nCache misses <num> k\nBranch misses <num> k\n\n"
-        ]
       }
     },
     {
@@ -9286,7 +9288,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nMemory <num> MiB\n\n",
+          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> s\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nMemory <num> MiB\n\n",
           "stderr": "\nWarning: Command took less than 5 ms to complete. Note that the wall-clock measurements might be inaccurate because hyperfine can not calibrate the shell startup time much more precise than this limit. You can try to use the `-N`/`--shell=none` option to disable the shell completely.\n",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -9303,7 +9305,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> s\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>, Memory <n>\n95% CI [s]: N/A\n\n",
+          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nMemory <num> MiB\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>, Memory <n>\n95% CI [µs]: N/A\n\n",
           "stderr": "\nWarning: Command took less than 5 ms to complete. Note that the wall-clock measurements might be inaccurate because hyperfine can not calibrate the shell startup time much more precise than this limit. You can try to use the `-N`/`--shell=none` option to disable the shell completely.\n",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -9324,12 +9326,12 @@
       },
       "unfocused_repeat_differences": {
         "reference.stdout": [
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nMemory <num> MiB\n\n",
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> ns\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nMemory <num> MiB\n\n"
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> s\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nMemory <num> MiB\n\n",
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nMemory <num> MiB\n\n"
         ],
         "candidate.stdout": [
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> s\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>, Memory <n>\n95% CI [s]: N/A\n\n",
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>, Memory <n>\n95% CI [µs]: N/A\n\n"
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nMemory <num> MiB\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>, Memory <n>\n95% CI [µs]: N/A\n\n",
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> s\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nMemory <num> MiB\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>, Memory <n>\n95% CI [s]: N/A\n\n"
         ]
       }
     },
@@ -9478,7 +9480,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>\n95% CI [µs]: N/A\n\n",
+          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>\n95% CI [µs]: N/A\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -9496,6 +9498,16 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "reference.stdout": [
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\n\n",
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\n\n"
+        ],
+        "candidate.stdout": [
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> s\nSystem time <num> µs\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>\n95% CI [µs]: N/A\n\n",
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nCPU time <num> µs\nUser time <num> µs\nSystem time <num> s\nOutliers: Wall Time <n>, CPU time <n>, User time <n>, System time <n>\n95% CI [µs]: N/A\n\n"
+        ]
       }
     },
     {
@@ -9883,7 +9895,7 @@
           },
           "effect_numeric_formats": {
             "out.csv": [
-              "dec"
+              "int"
             ]
           }
         },
@@ -9907,6 +9919,20 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "reference.effect_numeric_formats": [
+          {
+            "out.csv": [
+              "int"
+            ]
+          },
+          {
+            "out.csv": [
+              "dec"
+            ]
+          }
+        ]
       }
     },
     {
@@ -11195,7 +11221,7 @@
       "unfocused_repeat_differences": {
         "candidate.stdout": [
           "Benchmark 1: true 1 x (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true 2 x (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true 1 y (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 4: true 2 y (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
-          "Benchmark 1: true 1 x (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true 2 x (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true 1 y (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 4: true 2 y (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
+          "Benchmark 1: true 1 x (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true 2 x (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true 1 y (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 4: true 2 y (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
         ]
       }
     },
@@ -11260,12 +11286,6 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
-      },
-      "unfocused_repeat_differences": {
-        "candidate.stdout": [
-          "Benchmark 1: name,\"q\" (x = a,b) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\n",
-          "Benchmark 1: name,\"q\" (x = a,b) (1 run)\nValue\nWall Time <num> ms\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [ms]: N/A\n\n"
-        ]
       }
     },
     {
@@ -13005,7 +13025,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> s\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [s]: N/A\n\n",
+          "stdout": "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\n",
           "stderr": "\nWarning: Command took less than 5 ms to complete. Note that the wall-clock measurements might be inaccurate because hyperfine can not calibrate the shell startup time much more precise than this limit. You can try to use the `-N`/`--shell=none` option to disable the shell completely.\n",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -13020,11 +13040,7 @@
       "unfocused_repeat_differences": {
         "reference.stdout": [
           "Benchmark 1: true (1 run)\nValue\nWall Time <num> ns\nMemory <num> MiB\n\n",
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> s\nMemory <num> MiB\n\n"
-        ],
-        "candidate.stdout": [
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> s\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [s]: N/A\n\n",
-          "Benchmark 1: true (1 run)\nValue\nWall Time <num> ns\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [ns]: N/A\n\n"
+          "Benchmark 1: true (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\n"
         ]
       }
     },
@@ -13154,7 +13170,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (n = 2) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (n = 3) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "stdout": "Benchmark 1: true (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (n = 2) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (n = 3) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -13172,12 +13188,6 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
-      },
-      "unfocused_repeat_differences": {
-        "reference.stdout": [
-          "Benchmark 1: true (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (n = 2) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\nBenchmark 3: true (n = 3) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
-          "Benchmark 1: true (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (n = 2) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (n = 3) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n"
-        ]
       }
     },
     {
@@ -13207,7 +13217,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (d = <num>) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\nBenchmark 3: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
+          "stdout": "Benchmark 1: true (d = <num>) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -13224,7 +13234,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (d = <num>) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "stdout": "Benchmark 1: true (d = <num>) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -13244,9 +13254,9 @@
         "candidate": true
       },
       "unfocused_repeat_differences": {
-        "reference.stdout": [
-          "Benchmark 1: true (d = <num>) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\nBenchmark 3: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
-          "Benchmark 1: true (d = <num>) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n"
+        "candidate.stdout": [
+          "Benchmark 1: true (d = <num>) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "Benchmark 1: true (d = <num>) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
         ]
       }
     },
@@ -13292,7 +13302,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (n = -2) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (n = -1) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (n = 0) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 4: true (n = 1) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "stdout": "Benchmark 1: true (n = -2) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (n = -1) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (n = 0) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 4: true (n = 1) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -13310,16 +13320,6 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
-      },
-      "unfocused_repeat_differences": {
-        "reference.stdout": [
-          "Benchmark 1: true (n = -2) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (n = -1) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (n = 0) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 4: true (n = 1) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n",
-          "Benchmark 1: true (n = -2) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (n = -1) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (n = 0) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 4: true (n = 1) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n"
-        ],
-        "candidate.stdout": [
-          "Benchmark 1: true (n = -2) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (n = -1) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (n = 0) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 4: true (n = 1) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
-          "Benchmark 1: true (n = -2) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (n = -1) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x slower)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (n = 0) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 4: true (n = 1) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
-        ]
       }
     },
     {
@@ -13364,7 +13364,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (n = 2147483645) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (n = 2147483646) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "stdout": "Benchmark 1: true (n = 2147483645) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (n = 2147483646) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -13382,6 +13382,12 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "candidate.stdout": [
+          "Benchmark 1: true (n = 2147483645) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (n = 2147483646) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "Benchmark 1: true (n = 2147483645) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (n = 2147483646) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
+        ]
       }
     },
     {
@@ -13428,7 +13434,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (n = 2147483648) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (n = 2147483649) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "stdout": "Benchmark 1: true (n = 2147483648) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (n = 2147483649) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -13485,7 +13491,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (d = <num>) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "stdout": "Benchmark 1: true (d = <num>) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -13503,12 +13509,6 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
-      },
-      "unfocused_repeat_differences": {
-        "candidate.stdout": [
-          "Benchmark 1: true (d = <num>) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
-          "Benchmark 1: true (d = <num>) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (d = <num>) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
-        ]
       }
     },
     {
@@ -13588,7 +13588,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (x = a,b) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (x = c\\d) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (x = e\\nf) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n",
+          "stdout": "Benchmark 1: true (x = a,b) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (x = c\\d) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\nBenchmark 3: true (x = e\\nf) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -13605,7 +13605,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (x = a,b) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (x = c\\d) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (x = e\\nf) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "stdout": "Benchmark 1: true (x = a,b) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (x = c\\d) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (x = e\\nf) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -13625,9 +13625,9 @@
         "candidate": true
       },
       "unfocused_repeat_differences": {
-        "candidate.stdout": [
-          "Benchmark 1: true (x = a,b) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (x = c\\d) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (x = e\\nf) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
-          "Benchmark 1: true (x = a,b) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (x = c\\d) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (x = e\\nf) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
+        "reference.stdout": [
+          "Benchmark 1: true (x = a,b) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (x = c\\d) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\nBenchmark 3: true (x = e\\nf) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
+          "Benchmark 1: true (x = a,b) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (x = c\\d) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (x = e\\nf) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n"
         ]
       }
     },
@@ -13655,7 +13655,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (x = ) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (x = a) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (x = ) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
+          "stdout": "Benchmark 1: true (x = ) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (x = a) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (x = ) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -13672,7 +13672,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: true (x = ) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (x = a) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (x = ) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "stdout": "Benchmark 1: true (x = ) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (x = a) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (x = ) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -13692,13 +13692,9 @@
         "candidate": true
       },
       "unfocused_repeat_differences": {
-        "reference.stdout": [
-          "Benchmark 1: true (x = ) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (x = a) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (x = ) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
-          "Benchmark 1: true (x = ) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: true (x = a) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\nBenchmark 3: true (x = ) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n"
-        ],
         "candidate.stdout": [
-          "Benchmark 1: true (x = ) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (x = a) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (x = ) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
-          "Benchmark 1: true (x = ) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (x = a) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (x = ) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
+          "Benchmark 1: true (x = ) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (x = a) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (x = ) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "Benchmark 1: true (x = ) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true (x = a) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\nBenchmark 3: true (x = ) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
         ]
       }
     },
@@ -13761,6 +13757,12 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "candidate.stdout": [
+          "Benchmark 1: true ( = a) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true ( = b) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "Benchmark 1: true ( = a) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: true ( = b) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
+        ]
       }
     },
     {
@@ -13968,7 +13970,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: first (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: second (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "stdout": "Benchmark 1: first (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: second (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -13986,6 +13988,12 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "candidate.stdout": [
+          "Benchmark 1: first (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: second (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "Benchmark 1: first (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: second (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
+        ]
       }
     },
     {
@@ -14092,7 +14100,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: only (x = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: only (x = 2) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "stdout": "Benchmark 1: only (x = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: only (x = 2) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -14361,7 +14369,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: n-1 (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: n-2 (n = 2) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n",
+          "stdout": "Benchmark 1: n-1 (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: n-2 (n = 2) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -14378,7 +14386,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: n-1 (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: n-2 (n = 2) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "stdout": "Benchmark 1: n-1 (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: n-2 (n = 2) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -14398,9 +14406,13 @@
         "candidate": true
       },
       "unfocused_repeat_differences": {
+        "reference.stdout": [
+          "Benchmark 1: n-1 (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: n-2 (n = 2) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\n\n",
+          "Benchmark 1: n-1 (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\nBenchmark 2: n-2 (n = 2) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\n\n"
+        ],
         "candidate.stdout": [
-          "Benchmark 1: n-1 (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: n-2 (n = 2) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
-          "Benchmark 1: n-1 (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: n-2 (n = 2) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
+          "Benchmark 1: n-1 (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: n-2 (n = 2) (1 run)\nValue\nWall Time <num> µs <num>% (<num>x faster)\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n",
+          "Benchmark 1: n-1 (n = 1) (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\nBenchmark 2: n-2 (n = 2) (1 run)\nValue\nWall Time <num> µs <num>%\nMemory <num> MiB <num>%\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\nEffect size vs first (Cohen's d): N/A\n\n"
         ]
       }
     },
@@ -14537,6 +14549,12 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
+      },
+      "unfocused_repeat_differences": {
+        "reference.stdout": [
+          "Benchmark 1: printf ok > matched.out (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\n\n",
+          "Benchmark 1: printf ok > matched.out (1 run)\nValue\nWall Time <num> s\nMemory <num> MiB\n\n"
+        ]
       }
     },
     {
@@ -14714,7 +14732,7 @@
         "candidate": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "Benchmark 1: printf ok > matched.out (1 run)\nValue\nWall Time <num> ns\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [ns]: N/A\n\n",
+          "stdout": "Benchmark 1: printf ok > matched.out (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\n",
           "stderr": "\nWarning: Command took less than 5 ms to complete. Note that the wall-clock measurements might be inaccurate because hyperfine can not calibrate the shell startup time much more precise than this limit. You can try to use the `-N`/`--shell=none` option to disable the shell completely.\n",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -14727,12 +14745,6 @@
       "repeat_consistent": {
         "reference": true,
         "candidate": true
-      },
-      "unfocused_repeat_differences": {
-        "candidate.stdout": [
-          "Benchmark 1: printf ok > matched.out (1 run)\nValue\nWall Time <num> ns\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [ns]: N/A\n\n",
-          "Benchmark 1: printf ok > matched.out (1 run)\nValue\nWall Time <num> µs\nMemory <num> MiB\nOutliers: Wall Time <n>, Memory <n>\n95% CI [µs]: N/A\n\n"
-        ]
       }
     },
     {
@@ -15181,7 +15193,7 @@
         "reference": {
           "exit": 0,
           "timed_out": false,
-          "stdout": "A command-line benchmarking tool.\n\nUsage: hyperfine [OPTIONS] <command>...\n\nArguments:\n<command>...\nThe command to benchmark. This can be the name of an executable, a\ncommand line like \"grep -i todo\" or a shell command like \"sleep <num> &&\necho test\". The latter requires a shell, which can be enabled via '-S'\nor '--shell=...'. If multiple commands are given, hyperfine will show\na comparison with the first command as the reference.\n\nOptions:\n--metrics <PRESET|METRIC[:UNIT],…>\nPerformance metrics to measure, in order.\n\nThis is either a preset name, or a comma-separated list of metrics\nwith optional units. CSV exports all selected metrics; markup exports\nuse the first metric. JSON always includes all collected metrics.\n\nPresets (use one on its own):\ndefault Wall-clock time and peak RSS\ntime Wall-clock, CPU, user, and system time\nall All available metrics\n\nPresets use automatic units.\n\nMetrics and optional units:\nTime: time_wall_clock, time_cpu, time_user, time_system\nUnits: ns, us, ms, s, min, h\nMemory: memory_peak_resident\nUnits: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB\nCounters: cpu_cycles, instructions, cache_references,\ncache_misses, branch_misses\nUnits: count, k (thousand), M (million), B (billion)\n\nExamples:\n--metrics time_cpu,instructions\n--metrics memory_peak_resident:MiB,time_wall_clock:ms\n--metrics time\n-w, --warmup <NUM>\nPerform NUM warmup runs before the actual benchmark. This can be used\nto fill (disk) caches for I/O-heavy programs.\n-m, --min-runs <NUM>\nPerform at least NUM runs for each command (default: 10).\n-M, --max-runs <NUM>\nPerform at most NUM runs for each command. By default, there is no\nlimit.\n-r, --runs <NUM>\nPerform exactly NUM runs for each command. If this option is not\nspecified, hyperfine automatically determines the number of runs.\n--env <ASSIGNMENTS>\nSet environment variables for benchmark commands and their respective\nsetup, prepare, conclude, and cleanup commands. Assignments are\nspace-separated and support shell-style quoting, but no shell\nexpansion:\n\nhyperfine \\\n--env 'OMP_NUM_THREADS=8 CFLAGS=\"-O3 -march=native\"' \\\n'my_command'\n\nSpecify once for all commands or once per benchmark command:\n\nhyperfine \\\n--env 'OMP_NUM_THREADS=8' './benchmark-cpp' \\\n--env 'RAYON_NUM_THREADS=8' './benchmark-rust'\n\nUse an empty --env='' for no overrides. Values can contain parameter\nplaceholders. For example, the following benchmarks 'my_command' with\nOMP_NUM_THREADS ranging from 1 to 8:\n\nhyperfine -P threads 1 8 \\\n--env 'OMP_NUM_THREADS={threads}' 'my_command'\n-s, --setup <CMD>\nExecute CMD before each set of benchmark runs. This is useful for\ncompiling your software with the provided parameters, or to do any\nother work that should happen once before a series of benchmark runs,\nnot every time as would happen with the --prepare option.\n-p, --prepare <CMD>\nExecute CMD before each benchmark run. This is useful for clearing\ndisk caches, for example.\nThe --prepare option can be specified once for all commands or\nmultiple times, once for each command. In the latter case, each\npreparation command will be run prior to the corresponding benchmark\ncommand.\n-C, --conclude <CMD>\nExecute CMD after each benchmark run. This is useful for killing\nlong-running processes started (e.g. a web server started in\n--prepare), for example.\nThe --conclude option can be specified once for all commands or\nmultiple times, once for each command. In the latter case, each\nconclude command will be run after the corresponding benchmark\ncommand.\n-c, --cleanup <CMD>\nExecute CMD after the completion of all benchmarking runs for each\nindividual command to be benchmarked. This is useful if the commands\nto be benchmarked produce artifacts that need to be cleaned up.\n-P, --parameter-scan <VAR> <MIN> <MAX>\nPerform benchmark runs for each value in the range MIN..MAX. Replaces\nthe string '{VAR}' in each command by the current parameter value.\n\nExample: hyperfine --prepare 'make clean' -P threads 1 8 'make -j\n{threads}'\n\nThis performs benchmarks for 'make -j 1', 'make -j 2', …, 'make -j 8'.\n\nTo have the value increase following different patterns, use shell\narithmetic.\n\nExample: hyperfine --shell=bash -P size 0 3 'sleep $((2**{size}))'\n\nThis performs benchmarks with power of 2 increases: 'sleep 1', 'sleep\n2', 'sleep 4', …\nThe exact syntax may vary depending on your shell and OS.\n-D, --parameter-step-size <DELTA>\nThis argument requires --parameter-scan to be specified as well.\nTraverse the range MIN..MAX in steps of DELTA, which must be positive.\n\nExample: hyperfine -P delay <num> <num> -D <num> 'sleep {delay}'\n\nThis performs benchmarks for 'sleep <num>', 'sleep <num>' and 'sleep <num>'.\n-L, --parameter-list <VAR> <VALUES>\nPerform benchmark runs for each value in the comma-separated list\nVALUES. Replaces the string '{VAR}' in each command by the current\nparameter value.\n\nExample: hyperfine -L compiler g++,clang++ '{compiler} -O2 main.cpp'\n\nThis performs benchmarks for 'g++ -O2 main.cpp' and 'clang++ -O2\nmain.cpp'.\n\nThe option can be specified multiple times to run benchmarks for all\npossible parameter combinations.\n--shell <SHELL>\nSet the shell to use for executing benchmarked commands, including\nwarmup runs (default: none). This can be the name or the path to the\nshell executable, or a full command line like \"bash --norc\". It can\nalso be set to \"default\" to explicitly select the platform shell (sh\non Unix, cmd.exe on Windows). It can also be set to \"none\" to disable\nthe shell. In this case, benchmarked commands will be executed\ndirectly. They can still have arguments, but more complex things like\n\"sleep 0.1; sleep 0.2\" are not possible without a shell. Setup,\nprepare, conclude, and cleanup commands always use a shell: the\nselected shell, or the platform shell when this option is omitted or\nset to \"none\".\n-S\nAn alias for '--shell=default' (sh on Unix, cmd.exe on Windows).\n-N\nAn alias for '--shell=none'.\n-i, --ignore-failure[=<MODE>]\nIgnore failures of the benchmarked programs. Without a value or with\n'all-non-zero', all non-zero exit codes are ignored. You can also\nprovide a comma-separated list of exit codes to ignore (e.g.,\n--ignore-failure=1,2).\n--style <TYPE>\nSet output style type (default: auto). Set this to 'basic' to disable\noutput coloring and interactive elements. Set it to 'full' to enable\nall effects even if no interactive terminal was detected. Set this to\n'nocolor' to keep the interactive output without any colors. Set this\nto 'color' to keep the colors without any interactive output. Set this\nto 'none' to disable all the output of the tool.\n--export-asciidoc <FILE>\nExport the primary metric summary statistics as an AsciiDoc table to\nthe given FILE. The unit can be set with --metrics METRIC:UNIT.\n--export-csv <FILE>\nExport summary statistics for all selected metrics as CSV to the given\nFILE. If you need all metrics for each individual run, use the JSON\nexport format. Column names are prefixed with the metric name. Use the\nexplicitly selected units, or base units when unspecified.\n--export-json <FILE>\nExport all collected metrics and individual runs as JSON to the given\nFILE. Values always use base units (seconds, bytes, counts).\n--export-markdown <FILE>\nExport the primary metric summary statistics as a Markdown table to\nthe given FILE. The unit can be set with --metrics METRIC:UNIT.\n--export-orgmode <FILE>\nExport the primary metric summary statistics as an Emacs org-mode\ntable to the given FILE. The unit can be set with --metrics\nMETRIC:UNIT.\n--show-output\nPrint the stdout and stderr of the benchmark instead of suppressing\nit. This will increase the time it takes for benchmarks to run, so it\nshould only be used for debugging purposes or when trying to benchmark\noutput speed.\n--output <WHERE>\nControl where the output of the benchmark is redirected. Note that\nsome programs like 'grep' detect when standard output is /dev/null and\napply certain optimizations. To avoid that, consider using\n'--output=pipe'.\n\n<WHERE> can be:\n\nnull: Redirect output to /dev/null (the default).\n\npipe: Feed the output through a pipe before discarding it.\n\ninherit: Don't redirect the output at all (same as\n'--show-output').\n\n<FILE>: Write the output to the given file.\n\nThis option can be specified once for all commands or multiple times,\nonce for each command. Note: If you want to log the output of each and\nevery iteration, you can use a shell redirection and the\n'$HYPERFINE_ITERATION' environment variable:\nhyperfine -S 'my-command > output-${HYPERFINE_ITERATION}.log'\n--input <WHERE>\nControl where the input of the benchmark comes from.\n\n<WHERE> can be:\n\nnull: Read from /dev/null (the default).\n\n<FILE>: Read the input from the given file.\n-n, --command-name <NAME>\nGive a meaningful name to a command. This can be specified multiple\ntimes if several commands are benchmarked.\n-h, --help\nPrint help\n-V, --version\nPrint version\n",
+          "stdout": "A command-line benchmarking tool.\n\nUsage: hyperfine-489996c7328fcd0e [OPTIONS] <command>...\n\nArguments:\n<command>...\nThe command to benchmark. This can be the name of an executable, a\ncommand line like \"grep -i todo\" or a shell command like \"sleep <num> &&\necho test\". The latter requires a shell, which can be enabled via '-S'\nor '--shell=...'. If multiple commands are given, hyperfine will show\na comparison with the first command as the reference.\n\nOptions:\n--metrics <PRESET|METRIC[:UNIT],…>\nPerformance metrics to measure, in order.\n\nThis is either a preset name, or a comma-separated list of metrics\nwith optional units. CSV exports all selected metrics; markup exports\nuse the first metric. JSON always includes all collected metrics.\n\nPresets (use one on its own):\ndefault Wall-clock time and peak RSS\ntime Wall-clock, CPU, user, and system time\nall All available metrics\n\nPresets use automatic units.\n\nMetrics and optional units:\nTime: time_wall_clock, time_cpu, time_user, time_system\nUnits: ns, us, ms, s, min, h\nMemory: memory_peak_resident\nUnits: B, kB, MB, GB, TB, KiB, MiB, GiB, TiB\nCounters: cpu_cycles, instructions, cache_references,\ncache_misses, branch_misses\nUnits: count, k (thousand), M (million), B (billion)\n\nExamples:\n--metrics time_cpu,instructions\n--metrics memory_peak_resident:MiB,time_wall_clock:ms\n--metrics time\n-w, --warmup <NUM>\nPerform NUM warmup runs before the actual benchmark. This can be used\nto fill (disk) caches for I/O-heavy programs.\n-m, --min-runs <NUM>\nPerform at least NUM runs for each command (default: 10).\n-M, --max-runs <NUM>\nPerform at most NUM runs for each command. By default, there is no\nlimit.\n-r, --runs <NUM>\nPerform exactly NUM runs for each command. If this option is not\nspecified, hyperfine automatically determines the number of runs.\n--env <ASSIGNMENTS>\nSet environment variables for benchmark commands and their respective\nsetup, prepare, conclude, and cleanup commands. Assignments are\nspace-separated and support shell-style quoting, but no shell\nexpansion:\n\nhyperfine \\\n--env 'OMP_NUM_THREADS=8 CFLAGS=\"-O3 -march=native\"' \\\n'my_command'\n\nSpecify once for all commands or once per benchmark command:\n\nhyperfine \\\n--env 'OMP_NUM_THREADS=8' './benchmark-cpp' \\\n--env 'RAYON_NUM_THREADS=8' './benchmark-rust'\n\nUse an empty --env='' for no overrides. Values can contain parameter\nplaceholders. For example, the following benchmarks 'my_command' with\nOMP_NUM_THREADS ranging from 1 to 8:\n\nhyperfine -P threads 1 8 \\\n--env 'OMP_NUM_THREADS={threads}' 'my_command'\n-s, --setup <CMD>\nExecute CMD before each set of benchmark runs. This is useful for\ncompiling your software with the provided parameters, or to do any\nother work that should happen once before a series of benchmark runs,\nnot every time as would happen with the --prepare option.\n-p, --prepare <CMD>\nExecute CMD before each benchmark run. This is useful for clearing\ndisk caches, for example.\nThe --prepare option can be specified once for all commands or\nmultiple times, once for each command. In the latter case, each\npreparation command will be run prior to the corresponding benchmark\ncommand.\n-C, --conclude <CMD>\nExecute CMD after each benchmark run. This is useful for killing\nlong-running processes started (e.g. a web server started in\n--prepare), for example.\nThe --conclude option can be specified once for all commands or\nmultiple times, once for each command. In the latter case, each\nconclude command will be run after the corresponding benchmark\ncommand.\n-c, --cleanup <CMD>\nExecute CMD after the completion of all benchmarking runs for each\nindividual command to be benchmarked. This is useful if the commands\nto be benchmarked produce artifacts that need to be cleaned up.\n-P, --parameter-scan <VAR> <MIN> <MAX>\nPerform benchmark runs for each value in the range MIN..MAX. Replaces\nthe string '{VAR}' in each command by the current parameter value.\n\nExample: hyperfine --prepare 'make clean' -P threads 1 8 'make -j\n{threads}'\n\nThis performs benchmarks for 'make -j 1', 'make -j 2', …, 'make -j 8'.\n\nTo have the value increase following different patterns, use shell\narithmetic.\n\nExample: hyperfine --shell=bash -P size 0 3 'sleep $((2**{size}))'\n\nThis performs benchmarks with power of 2 increases: 'sleep 1', 'sleep\n2', 'sleep 4', …\nThe exact syntax may vary depending on your shell and OS.\n-D, --parameter-step-size <DELTA>\nThis argument requires --parameter-scan to be specified as well.\nTraverse the range MIN..MAX in steps of DELTA, which must be positive.\n\nExample: hyperfine -P delay <num> <num> -D <num> 'sleep {delay}'\n\nThis performs benchmarks for 'sleep <num>', 'sleep <num>' and 'sleep <num>'.\n-L, --parameter-list <VAR> <VALUES>\nPerform benchmark runs for each value in the comma-separated list\nVALUES. Replaces the string '{VAR}' in each command by the current\nparameter value.\n\nExample: hyperfine -L compiler g++,clang++ '{compiler} -O2 main.cpp'\n\nThis performs benchmarks for 'g++ -O2 main.cpp' and 'clang++ -O2\nmain.cpp'.\n\nThe option can be specified multiple times to run benchmarks for all\npossible parameter combinations.\n--shell <SHELL>\nSet the shell to use for executing benchmarked commands, including\nwarmup runs (default: none). This can be the name or the path to the\nshell executable, or a full command line like \"bash --norc\". It can\nalso be set to \"default\" to explicitly select the platform shell (sh\non Unix, cmd.exe on Windows). It can also be set to \"none\" to disable\nthe shell. In this case, benchmarked commands will be executed\ndirectly. They can still have arguments, but more complex things like\n\"sleep 0.1; sleep 0.2\" are not possible without a shell. Setup,\nprepare, conclude, and cleanup commands always use a shell: the\nselected shell, or the platform shell when this option is omitted or\nset to \"none\".\n-S\nAn alias for '--shell=default' (sh on Unix, cmd.exe on Windows).\n-N\nAn alias for '--shell=none'.\n-i, --ignore-failure[=<MODE>]\nIgnore failures of the benchmarked programs. Without a value or with\n'all-non-zero', all non-zero exit codes are ignored. You can also\nprovide a comma-separated list of exit codes to ignore (e.g.,\n--ignore-failure=1,2).\n--style <TYPE>\nSet output style type (default: auto). Set this to 'basic' to disable\noutput coloring and interactive elements. Set it to 'full' to enable\nall effects even if no interactive terminal was detected. Set this to\n'nocolor' to keep the interactive output without any colors. Set this\nto 'color' to keep the colors without any interactive output. Set this\nto 'none' to disable all the output of the tool.\n--export-asciidoc <FILE>\nExport the primary metric summary statistics as an AsciiDoc table to\nthe given FILE. The unit can be set with --metrics METRIC:UNIT.\n--export-csv <FILE>\nExport summary statistics for all selected metrics as CSV to the given\nFILE. If you need all metrics for each individual run, use the JSON\nexport format. Column names are prefixed with the metric name. Use the\nexplicitly selected units, or base units when unspecified.\n--export-json <FILE>\nExport all collected metrics and individual runs as JSON to the given\nFILE. Values always use base units (seconds, bytes, counts).\n--export-markdown <FILE>\nExport the primary metric summary statistics as a Markdown table to\nthe given FILE. The unit can be set with --metrics METRIC:UNIT.\n--export-orgmode <FILE>\nExport the primary metric summary statistics as an Emacs org-mode\ntable to the given FILE. The unit can be set with --metrics\nMETRIC:UNIT.\n--show-output\nPrint the stdout and stderr of the benchmark instead of suppressing\nit. This will increase the time it takes for benchmarks to run, so it\nshould only be used for debugging purposes or when trying to benchmark\noutput speed.\n--output <WHERE>\nControl where the output of the benchmark is redirected. Note that\nsome programs like 'grep' detect when standard output is /dev/null and\napply certain optimizations. To avoid that, consider using\n'--output=pipe'.\n\n<WHERE> can be:\n\nnull: Redirect output to /dev/null (the default).\n\npipe: Feed the output through a pipe before discarding it.\n\ninherit: Don't redirect the output at all (same as\n'--show-output').\n\n<FILE>: Write the output to the given file.\n\nThis option can be specified once for all commands or multiple times,\nonce for each command. Note: If you want to log the output of each and\nevery iteration, you can use a shell redirection and the\n'$HYPERFINE_ITERATION' environment variable:\nhyperfine -S 'my-command > output-${HYPERFINE_ITERATION}.log'\n--input <WHERE>\nControl where the input of the benchmark comes from.\n\n<WHERE> can be:\n\nnull: Read from /dev/null (the default).\n\n<FILE>: Read the input from the given file.\n-n, --command-name <NAME>\nGive a meaningful name to a command. This can be specified multiple\ntimes if several commands are benchmarked.\n-h, --help\nPrint help\n-V, --version\nPrint version\n",
           "stderr": "",
           "stdout_markers": [],
           "stderr_markers": [],
@@ -16116,23 +16128,6 @@
         "reference": true,
         "candidate": true
       }
-    },
-    {
-      "id": "platform_macos_reference_unprobed",
-      "area": "platform",
-      "description": "macOS behavior of the built reference",
-      "args": [],
-      "focus": [
-        "exit",
-        "stdout",
-        "stderr",
-        "effects"
-      ],
-      "notes": "",
-      "status": "unavailable",
-      "unavailable_reason": "No macOS host or built macOS reference was reachable from this session.",
-      "observations": null,
-      "repeat_consistent": null
     },
     {
       "id": "platform_windows_reference_unprobed",

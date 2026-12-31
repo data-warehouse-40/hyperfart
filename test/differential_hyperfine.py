@@ -1307,8 +1307,6 @@ def define_probes():
 
     # ---------------- Platform and instrument limits ----------------
     a = "platform"
-    add(Probe("platform_macos_reference_unprobed", a, "macOS behavior of the built reference",
-              [], unavailable="No macOS host or built macOS reference was reachable from this session."))
     add(Probe("platform_windows_reference_unprobed", a, "Windows behavior of the built reference",
               [], unavailable="No Windows host was reachable and reference Windows behavior is outside this audit."))
 
