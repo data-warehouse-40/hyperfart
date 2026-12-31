@@ -670,9 +670,13 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   an empty terminal bar and a 0-height `<rect>`, and the scaled value is
   monotonic non-decreasing in count. It applies to terminal, SVG, and HTML
   histogram output for every command in every input file, with each command
-  normalized by its own maximum bin count. Header text, bin range labels,
-  `count=` text, panel geometry, title text, colors, and XML structure stay
-  unchanged, and progression, whisker, comparison, parametrized, and
+  normalized by its own maximum bin count. Header text, command and metric
+  labels, x-axis boundary tick labels and units, y-axis integer count labels,
+  bar-top count labels, bar colors, panel geometry, and XML structure stay
+  unchanged; bar `<rect>` heights, bar `y` coordinates, bar-top count label `y`
+  coordinates, and y-axis tick positions change under logarithmic scaling, so a
+  bar-top count label suppressed by collision in linear mode may appear in log
+  mode or vice versa. Progression, whisker, comparison, parametrized, and
   non-histogram chart output stay unchanged. With `--histogram --progression`
   and `--log-count`, only histogram bars are scaled while progression output
   stays unchanged. Without `--log-count`, default terminal, SVG, and HTML bytes
@@ -979,14 +983,20 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   conversion still scales only terminal summary time fields by 1000 with the
   ` ms` suffix.
 
-  Value formatting stays the existing deterministic 17-significant-digit
-  scientific notation; memory values are scaled exactly by `1048576` before
-  formatting, hardware counters have no unit suffix and are unscaled, and time
-  values keep existing seconds and `--time-unit` behavior. HTML embeds the same
-  SVG as `--svg`; repeat runs are byte-identical. Without `--reference-metrics`,
-  all default terminal, SVG, and HTML bytes, arbitrary metric names, raw metric
-  labels, and base-unit values (`memory_peak_resident` in bytes, counters as raw
-  counts) remain unchanged. For example,
+  Value formatting for terminal summaries and progression, whisker, comparison,
+  and parametrized output stays the existing deterministic
+  17-significant-digit scientific notation; memory values are scaled exactly by
+  `1048576` before formatting, hardware counters have no unit suffix and are
+  unscaled, and time values keep existing seconds and `--time-unit` behavior.
+  Histogram SVG x-axis tick labels use fixed decimal values with the bracket
+  unit token appended, while terminal, progression, whisker, comparison, and
+  parametrized bytes and non-histogram SVG and HTML bytes do not change because
+  of the flag. HTML embeds the same SVG as `--svg`; repeat runs are
+  byte-identical. Without `--reference-metrics`, terminal and non-histogram
+  chart bytes, arbitrary metric names, raw metric labels, and base-unit values
+  (`memory_peak_resident` in bytes, counters as raw counts) are preserved;
+  histogram SVG tick labels derive `s` for raw `time_*` names and `B` for raw
+  `memory_peak_resident` and add no suffix otherwise. For example,
   `hyperfart-plot --reference-metrics --metric memory_peak_resident results.json`
   prints `Metric: Peak resident memory [MiB]` and MiB-scaled values.
 - `--percentiles`: print five deterministic ASCII-only percentile fields
@@ -1384,7 +1394,9 @@ each value goes to bin
 the first bin and the maximum in the last bin. When all values are equal the
 histogram has one bin containing every value with that value as its range. Bin
 counts always sum to the command's sample count. Empty bins remain present with
-count 0. Range labels use deterministic ASCII scientific notation.
+count 0. Terminal bin range labels use deterministic ASCII scientific notation;
+histogram SVG boundary ticks use separate fixed-decimal labels described in
+[SVG histogram output](#svg-histogram-output).
 
 With `--min`/`--t-min` only, the effective range is `[lower, data_max]` where
 `lower` is the supplied value and `data_max` is that command's maximum sample;
@@ -1416,10 +1428,12 @@ width `(upper - lower) / N`, the first bin starts at `lower`, and the last bin
 ends at `upper`. Each sample strictly below `lower` or strictly above `upper`
 is excluded from counts; samples equal to either endpoint are included. A range
 containing no samples is allowed and produces `N` bins with all counts 0, while
-the `samples=` header remains the total input sample count. Range labels use
-deterministic ASCII scientific notation. Without `--min`/`--t-min` and
-`--max`/`--t-max`, binning and output bytes are unchanged, including the
-all-equal one-bin behavior.
+the `samples=` header remains the total input sample count. Terminal bin range
+labels use deterministic ASCII scientific notation; histogram SVG boundary
+ticks use separate fixed-decimal labels described in [SVG histogram
+output](#svg-histogram-output). Without `--min`/`--t-min` and
+`--max`/`--t-max`, binning stays unchanged, including the all-equal one-bin
+behavior.
 
 ### Terminal histogram output
 
@@ -1446,8 +1460,8 @@ produces byte-identical output. With `--labels`, the panel header becomes
 `  Histogram for Command N: <label> (bins=..., samples=...):` with the raw label
 text before the metadata parenthesis; bin lines, counts, bars, and line counts
 are unchanged, and the per-file terminal summary `Command N:` headings keep
-the result display name. Under `--reference-metrics`, bin range labels and
-counts use display-unit samples, while all header, label, and bar formatting
+the result display name. Under `--reference-metrics`, terminal bin range labels
+and counts use display-unit samples, while all header, label, and bar formatting
 stays unchanged.
 
 ### SVG histogram output
@@ -1455,27 +1469,89 @@ stays unchanged.
 `--svg FILE` writes one SVG document with an XML declaration, `xmlns`,
 explicit `width`, `height`, and `viewBox`, a `<title>`, a background rectangle,
 and one stacked `<g>` panel per command. Each panel contains the command
-display name, the metric label, an axis baseline, one `<rect>` bar per bin, and
-a range/count label per bin. Text is escaped for `&`, `<`, `>`, `"`, and `'` in XML text and
-attributes. The document contains no `<script>`, external links, external
-images, CSS imports, embedded or referenced fonts, runtime-generated IDs, or
-network references, and ends with a newline. Identical input and options produce
-byte-identical SVG bytes. With `--min`/`--t-min` or `--max`/`--t-max`, the SVG
-histogram uses the same effective-range bins, excluded samples, counts, and
-range labels as terminal histograms. With `--log-count`, each bar `<rect>`
-height is
+display name, the metric label, a horizontal axis baseline, a vertical y-axis
+line at `plot_left` from `baseline - 100` to `baseline`, one `<rect>` bar per
+bin, x-axis boundary tick labels, y-axis integer count tick labels, and
+bar-top count labels for non-zero bins. Per-bin `[low, high) count=N` labels
+are not emitted; histogram SVG contains neither a `count=` substring nor a
+bracketed bin-range label. Text is escaped for `&`, `<`, `>`, `"`, and `'` in
+XML text and attributes. The document contains no `<script>`, external links,
+external images, CSS imports, embedded or referenced fonts, runtime-generated
+IDs, or network references, and ends with a newline. Identical input and
+options produce byte-identical SVG bytes.
+
+X-axis boundary ticks come from the bin boundaries from `lows(1)` through
+`highs(bin_count)`. The first and last boundaries are shown, interior
+boundaries use a deterministic uniform stride, and at most five tick labels are
+drawn. The stride is large enough that estimated label boxes at spacing
+`bin_width * stride` do not overlap, using a conservative character-width
+estimate of `0.6 * font-size` per character plus padding. Each tick label uses
+`text-anchor="middle"` when its centered estimated box lies within the 800px
+viewBox; otherwise it uses `text-anchor="start"` at its tick x when that box
+fits the viewBox, otherwise `text-anchor="end"` at its tick x when that box
+fits the viewBox. A label whose estimated box fits none of those anchors is
+omitted, so labels wider than the plot or viewBox are dropped deterministically
+rather than clipped. Interior ticks whose estimated boxes overlap a kept label
+are omitted. When the first and last boundary labels fit individually but
+their anchored boxes overlap after interior pruning, the first
+(lower-boundary) label is kept and the last is omitted; otherwise fitting first
+and last boundary labels are kept. Duplicate formatted ticks are omitted while
+fitting endpoints are kept, and an all-equal or one-bin all-equal histogram
+emits one tick for its value when that label fits the viewBox and no x tick
+when it does not. With `--min`/`--t-min` or `--max`/`--t-max`, the histogram
+uses the same effective-range bins, excluded samples, and counts as terminal
+histograms, and fitting first and last boundary ticks show the effective range
+endpoints.
+
+Tick values use fixed decimal notation with up to four fractional digits,
+trimming trailing zeros and a trailing decimal point, with integers printed
+without a decimal point and zero printed as `0`; scientific notation is not
+used. Each tick label appends a unit separated by a space when one is known:
+raw `time_*` metric names use `s`, labels containing a bracketed unit such as
+`[s]` or `[MiB]` use the bracketed token (`s`, `MiB`, `ms`, and so on)
+verbatim, raw `memory_peak_resident` uses `B`, and arbitrary metrics with no
+known or bracketed unit get no suffix. Values are not rescaled by this
+formatting:
+without `--reference-metrics` the ticks print base units and with it they print
+the existing display units, so examples include `0.0505 s`, `5.25 MiB`, and
+`1048576 B`. The panel `Metric: ...` line, command label, and title keep their
+existing text.
+
+Each panel draws y-axis count tick labels for integer counts `0`, a midpoint
+count `max_count / 2` (integer division), and `max_count`, deduplicated when
+`max_count` is 0 or 1; `max_count = 0` shows only `0`. Each count maps to its y
+coordinate through the same height function used for bars, linear or
+`histogram_log_bar(count, max_count, 100)` under `--log-count`, so tick
+positions match bar heights. Y tick labels are right-aligned just left of
+`plot_left` at font-size 10. The default fixtures fit in the normal 40px left
+margin; if a widest count label would extend left of x=0, `plot_left` increases
+by the needed gutter (`max(40, 12 + 6 * max_label_len + 6)`) and the plot width
+and bar geometry shrink accordingly.
+
+For every bin with count greater than 0, a centered text element at
+`x = bar_x + rect_width / 2` and `y = rect_y - 3`, font-size 9,
+`text-anchor="middle"`, prints the exact integer count; count 0 has no label.
+Bars are processed left to right, and a bar-top count label is skipped when its
+estimated text box would overlap an already placed panel text box (including
+previous bar-count labels, axis tick labels, and panel headers) or cross the
+canvas edge. For the default 10-bin fixture every non-zero bar has a count
+label. With `--log-count`, each bar `<rect>` height is
 `min(100, max(1, floor(log(count + 1) / log(max_count + 1) * 100)))` for
 non-zero counts with that command's `max_count`, and 0 for count 0 or
-`max_count` 0; `y` is the baseline minus the height, while panel geometry,
-labels, colors, and title text stay unchanged. With `--labels`, each panel's
-command label is the comma-separated label for that input result, XML-escaped
-and control-byte filtered through the existing escaper in
-`Command N: <label>`, while bin bars, counts, ranges, metric labels, and title
-text stay unchanged. Under `--reference-metrics`, histogram SVG/HTML panel
-metric labels and default titles use the table axis label and bin ranges and
-counts use display-unit samples; a user `--title` still overrides the title. `--svg FILE` without `--progression`, `--whisker`,
-`--comparison`, or `--parametrized`, with or without `--histogram`, writes this
-histogram chart for one input file.
+`max_count` 0; `y` is the baseline minus the height. Log scaling changes bar
+heights, bar-top label positions, and y tick positions, while x tick labels and
+y and bar-top count labels remain exact integers.
+
+With `--labels`, each panel's command label is the comma-separated label for
+that input result, XML-escaped and control-byte filtered through the existing
+escaper in `Command N: <label>`, while bars, ticks, counts, metric labels, and
+title text stay unchanged. Under `--reference-metrics`, histogram SVG/HTML
+panel metric labels and default titles use the table axis label, displayed
+values and counts use display-unit samples, and x tick labels append the table
+bracket unit token such as `MiB`; a user `--title` still overrides the title.
+`--svg FILE` without `--progression`, `--whisker`, `--comparison`, or
+`--parametrized`, with or without `--histogram`, writes this histogram chart
+for one input file.
 
 ### Moving-average semantics
 
@@ -2002,9 +2078,10 @@ removing only its leading `<?xml version="1.0" encoding="UTF-8"?>` line and
 following newline; the `<svg>` element and all chart content match the
 corresponding `--svg` output byte for byte. With `--min`/`--t-min` or
 `--max`/`--t-max`, the embedded histogram SVG uses the same effective-range
-bins, excluded samples, counts, and range labels as terminal and SVG
-histograms, and with `--log-count` the embedded SVG uses the same logarithmic
-bar heights as `--svg`. The document contains no `<script>`,
+bins, excluded samples, and counts as terminal and SVG histograms, and its x
+ticks show the effective range endpoints; with `--log-count` the embedded SVG
+uses the same logarithmic bar heights and y tick positions as `--svg`. The
+document contains no `<script>`,
 `<link>`, `<img>`, `<iframe>`, external references beyond the SVG `xmlns` URL,
 CSS imports, `url(`, `font-family`, runtime IDs, timestamps, or random values,
 and ends with a newline. Identical input and options produce byte-identical

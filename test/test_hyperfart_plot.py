@@ -658,10 +658,15 @@ LOG_BAR_RECT_RE = re.compile(
     r'(<rect x="\d+" y=")\d+(" width="\d+" height=")\d+('
     r'" fill="#4c72b0"/>)'
 )
+LOG_TEXT_Y_RE = re.compile(
+    r'(<text x="\d+" y=")\d+(" font-size="(?:9|10)" fill="#000000" '
+    r'text-anchor="(?:middle|end)")'
+)
 
 
 def normalized_log_svg(svg_text: str) -> str:
-    return LOG_BAR_RECT_RE.sub(r"\1Y\2H\3", svg_text)
+    text = LOG_BAR_RECT_RE.sub(r"\1Y\2H\3", svg_text)
+    return LOG_TEXT_Y_RE.sub(r"\1T\2", text)
 
 
 def without_histogram_lines(text: str) -> str:
@@ -958,16 +963,122 @@ def parse_svg(text: str, label: str) -> tuple[ET.Element, str]:
     return root, namespace
 
 
-def check_svg(
+def metric_unit_suffix(metric: str) -> str:
+    match = re.search(r"\[([^\]]+)\]", metric)
+    if match:
+        return match.group(1)
+    if metric.startswith("time_"):
+        return "s"
+    if metric == "memory_peak_resident":
+        return "B"
+    return ""
+
+
+def format_fixed_tick(value: float) -> str:
+    if abs(value) < 2.220446049250313e-16:
+        return "0"
+    text = "%.4f" % value
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    if text == "-0" or not text:
+        return "0"
+    return text
+
+
+def expected_tick_label(value: float, metric: str) -> str:
+    text = format_fixed_tick(value)
+    unit = metric_unit_suffix(metric)
+    return text + (" " + unit if unit else "")
+
+
+def expected_histogram_range(
+    values: list[float],
+    lower: float | None,
+    upper: float | None,
+) -> tuple[float, float, bool]:
+    if lower is None and upper is None:
+        minimum = min(values)
+        maximum = max(values)
+        return minimum, maximum, minimum == maximum
+    range_lower = lower if lower is not None else min(values)
+    range_upper = upper if upper is not None else max(values)
+    return range_lower, range_upper, False
+
+
+def expected_y_ticks(max_count: int) -> list[int]:
+    counts: list[int] = []
+    for count in (0, max_count // 2, max_count):
+        if count not in counts:
+            counts.append(count)
+    return counts
+
+
+def expected_svg_bar_height(count: int, max_count: int, log_scale: bool) -> int:
+    if max_count <= 0:
+        return 0
+    if log_scale:
+        return expected_log_bar_length(count, max_count, 100)
+    height = (count * 100) // max_count
+    if count > 0 and height < 1:
+        height = 1
+    return height
+
+
+def svg_text_box(text: str, font_size: int, x: int, y: int, anchor: str) -> tuple[int, int, int, int]:
+    width = (len(text) * 3 * font_size + 4) // 5 + 4
+    if anchor == "middle":
+        left2, right2 = 2 * x - width, 2 * x + width
+    elif anchor == "end":
+        left2, right2 = 2 * x - 2 * width, 2 * x
+    else:
+        left2, right2 = 2 * x, 2 * x + 2 * width
+    top5, bottom5 = 5 * y - 4 * font_size, 5 * y + font_size
+    return left2, right2, top5, bottom5
+
+
+def check_svg_geometry(text: str, label: str) -> None:
+    root, namespace = parse_svg(text, label)
+    view_width = int(root.attrib["width"])
+    view_height = int(root.attrib["height"])
+    for group_index, group in enumerate(root.findall(namespace + "g")):
+        boxes: list[tuple[str, tuple[int, int, int, int]]] = []
+        for element in group.iter(namespace + "text"):
+            content = element.text or ""
+            font_size = int(element.attrib.get("font-size", "10"))
+            x = int(element.attrib["x"])
+            y = int(element.attrib["y"])
+            anchor = element.attrib.get("text-anchor", "start")
+            box = svg_text_box(content, font_size, x, y, anchor)
+            assert box[0] >= 0 and box[1] <= 2 * view_width, (label, group_index, content, box)
+            assert box[2] >= 0 and box[3] <= 5 * view_height, (label, group_index, content, box)
+            boxes.append((content, box))
+        for first_index in range(len(boxes)):
+            first_text, first_box = boxes[first_index]
+            for second_index in range(first_index + 1, len(boxes)):
+                second_text, second_box = boxes[second_index]
+                if (
+                    first_box[0] < second_box[1]
+                    and first_box[1] > second_box[0]
+                    and first_box[2] < second_box[3]
+                    and first_box[3] > second_box[2]
+                ):
+                    raise AssertionError(
+                        (label, group_index, "overlap", first_text, second_text)
+                    )
+
+
+def check_histogram_svg(
     svg_path: Path,
     metric: str,
     commands: list[str],
     values: dict[str, list[float]],
     bins: int,
     label: str,
+    log_scale: bool,
     display_commands: list[str] | None = None,
     lower: float | None = None,
     upper: float | None = None,
+    require_metric_in_title: bool = True,
 ) -> str:
     text = read_svg_text(svg_path, label)
     root, namespace = parse_svg(text, label)
@@ -975,7 +1086,11 @@ def check_svg(
     assert root.attrib["height"].isdigit(), root.attrib
     assert root.attrib["viewBox"].startswith("0 0 "), root.attrib
     titles = root.findall(namespace + "title")
-    assert len(titles) == 1 and metric in (titles[0].text or ""), label
+    assert len(titles) == 1, label
+    if require_metric_in_title:
+        assert metric in (titles[0].text or ""), label
+    else:
+        assert (titles[0].text or ""), label
     groups = root.findall(namespace + "g")
     assert len(groups) == len(commands), (label, len(groups))
     expected_bars = sum(
@@ -988,17 +1103,151 @@ def check_svg(
     ]
     assert len(bars) == expected_bars, (label, len(bars), expected_bars)
     lines = root.findall(".//" + namespace + "line")
-    assert len(lines) == len(commands), (label, len(lines))
+    assert len(lines) == 2 * len(commands), (label, len(lines))
+    assert "count=" not in text, label
+    assert not re.search(r"\[[^\]]*,\s*[^\]]*[\)\]]", text), label
     texts = [element.text or "" for element in root.iter(namespace + "text")]
     joined = "\n".join(texts)
     assert metric in joined, (label, metric)
     for index, command in enumerate(commands):
         display = display_commands[index] if display_commands is not None else command
         assert "Command %d: %s" % (index + 1, display) in joined, (label, display)
+        group = groups[index]
+        group_bars = [
+            rect
+            for rect in group.findall(namespace + "rect")
+            if rect.attrib.get("fill") == "#4c72b0"
+        ]
         expected = expected_histogram(values[command], bins, lower, upper)
-        for count in expected:
-            assert "count=%d" % count in joined, (label, count)
+        assert len(group_bars) == len(expected), (label, len(group_bars), len(expected))
+        baseline = 50 + index * 220 + 170
+        group_lines = group.findall(namespace + "line")
+        assert len(group_lines) == 2, (label, index, len(group_lines))
+        vertical_lines = [
+            line for line in group_lines if line.attrib.get("x1") == line.attrib.get("x2")
+        ]
+        horizontal_lines = [
+            line for line in group_lines if line.attrib.get("y1") == line.attrib.get("y2")
+        ]
+        assert len(vertical_lines) == 1 and len(horizontal_lines) == 1, (label, index)
+        assert horizontal_lines[0].attrib["y1"] == str(baseline), (label, index)
+        assert horizontal_lines[0].attrib["x1"] == vertical_lines[0].attrib["x1"], (label, index)
+        assert vertical_lines[0].attrib["y1"] == str(baseline - 100), (label, index)
+        assert vertical_lines[0].attrib["y2"] == str(baseline), (label, index)
+        plot_left = int(vertical_lines[0].attrib["x1"])
+        plot_right = 760
+        plot_width = plot_right - plot_left
+        assert plot_width > 0, (label, index, plot_left)
+        max_count = max(expected)
+        bin_width = max(1, plot_width // len(expected))
+        rect_width = bin_width - 2
+        if rect_width < 1:
+            rect_width = 1
+        if rect_width > plot_width:
+            rect_width = plot_width
+        for bin_index, (rect, count) in enumerate(zip(group_bars, expected)):
+            height = expected_svg_bar_height(count, max_count, log_scale)
+            x = plot_left + bin_index * bin_width
+            assert rect.attrib.get("x") == str(x), (label, rect.attrib)
+            assert rect.attrib.get("width") == str(rect_width), (label, rect.attrib)
+            assert rect.attrib.get("height") == str(height), (label, rect.attrib, count)
+            assert rect.attrib.get("y") == str(baseline - height), (
+                label,
+                rect.attrib,
+                count,
+            )
+        group_texts = list(group.iter(namespace + "text"))
+        y_ticks = [
+            element
+            for element in group_texts
+            if element.attrib.get("font-size") == "10"
+            and element.attrib.get("text-anchor") == "end"
+            and int(element.attrib["y"]) < baseline + 10
+        ]
+        x_ticks = [
+            element
+            for element in group_texts
+            if element.attrib.get("font-size") == "10"
+            and int(element.attrib["y"]) == baseline + 16
+        ]
+        bar_labels = [
+            element
+            for element in group_texts
+            if element.attrib.get("font-size") == "9"
+            and element.attrib.get("text-anchor") == "middle"
+        ]
+        expected_counts = expected_y_ticks(max_count)
+        assert [element.text or "" for element in y_ticks] == [
+            str(count) for count in expected_counts
+        ], (label, index, [element.text for element in y_ticks], expected_counts)
+        for element, count in zip(y_ticks, expected_counts):
+            height = expected_svg_bar_height(count, max_count, log_scale)
+            assert int(element.attrib["y"]) == baseline - height + 3, (label, index, count)
+            assert element.attrib["x"] == str(plot_left - 6), (label, index)
+        range_lower, range_upper, all_equal = expected_histogram_range(
+            values[command], lower, upper
+        )
+        first_label = expected_tick_label(range_lower, metric)
+        last_label = expected_tick_label(range_upper, metric)
+        x_texts = [element.text or "" for element in x_ticks]
+        for element in x_ticks:
+            assert int(element.attrib["y"]) == baseline + 16, (label, index)
+        if all_equal:
+            assert len(x_ticks) == 1, (label, index, x_texts)
+            assert x_texts == [first_label], (label, x_texts, first_label)
+        else:
+            assert first_label in x_texts, (label, index, first_label, x_texts)
+            assert last_label in x_texts, (label, index, last_label, x_texts)
+            assert len(x_ticks) <= 5, (label, len(x_ticks))
+            assert int(x_ticks[0].attrib["x"]) == plot_left, (label, index)
+            assert int(x_ticks[-1].attrib["x"]) == plot_left + len(expected) * bin_width, (
+                label,
+                index,
+            )
+        label_by_x = {}
+        for bin_index, count in enumerate(expected):
+            if count > 0:
+                x = plot_left + bin_index * bin_width
+                label_by_x[x + rect_width // 2] = count
+        seen_x = set()
+        for element in bar_labels:
+            x = int(element.attrib["x"])
+            assert x in label_by_x, (label, index, x, label_by_x)
+            assert x not in seen_x, (label, index, x)
+            seen_x.add(x)
+            count = label_by_x[x]
+            assert (element.text or "") == str(count), (label, index, element.text, count)
+            height = expected_svg_bar_height(count, max_count, log_scale)
+            assert int(element.attrib["y"]) == baseline - height - 3, (label, index, count)
+        if bins == 10:
+            assert seen_x == set(label_by_x), (label, index, seen_x, label_by_x)
+    check_svg_geometry(text, label)
     return text
+
+
+def check_svg(
+    svg_path: Path,
+    metric: str,
+    commands: list[str],
+    values: dict[str, list[float]],
+    bins: int,
+    label: str,
+    display_commands: list[str] | None = None,
+    lower: float | None = None,
+    upper: float | None = None,
+) -> str:
+    return check_histogram_svg(
+        svg_path,
+        metric,
+        commands,
+        values,
+        bins,
+        label,
+        False,
+        display_commands=display_commands,
+        lower=lower,
+        upper=upper,
+    )
 
 
 def check_log_svg(
@@ -1012,48 +1261,19 @@ def check_log_svg(
     lower: float | None = None,
     upper: float | None = None,
 ) -> str:
-    text = read_svg_text(svg_path, label)
-    root, namespace = parse_svg(text, label)
-    groups = root.findall(namespace + "g")
-    assert len(groups) == len(commands), (label, len(groups))
-    lines = root.findall(".//" + namespace + "line")
-    assert len(lines) == len(commands), (label, len(lines))
-    joined = "\n".join(element.text or "" for element in root.iter(namespace + "text"))
-    assert metric in joined, (label, metric)
-    for index, command in enumerate(commands):
-        display = display_commands[index] if display_commands is not None else command
-        assert "Command %d: %s" % (index + 1, display) in joined, (label, display)
-        expected = expected_histogram(values[command], bins, lower, upper)
-        max_count = max(expected)
-        bars = [
-            rect
-            for rect in groups[index].findall(namespace + "rect")
-            if rect.attrib.get("fill") == "#4c72b0"
-        ]
-        assert len(bars) == len(expected), (label, len(bars), len(expected))
-        plot_left = 40
-        plot_width = 720
-        bin_width = max(1, plot_width // len(expected))
-        rect_width = bin_width - 2
-        if rect_width < 1:
-            rect_width = 1
-        if rect_width > plot_width:
-            rect_width = plot_width
-        baseline = 50 + index * 220 + 170
-        for bin_index, (rect, count) in enumerate(zip(bars, expected)):
-            height = expected_log_bar_length(count, max_count, 100)
-            x = plot_left + bin_index * bin_width
-            assert rect.attrib.get("x") == str(x), (label, rect.attrib)
-            assert rect.attrib.get("width") == str(rect_width), (label, rect.attrib)
-            assert rect.attrib.get("height") == str(height), (label, rect.attrib, count)
-            assert rect.attrib.get("y") == str(baseline - height), (
-                label,
-                rect.attrib,
-                count,
-            )
-        for count in expected:
-            assert "count=%d" % count in joined, (label, count)
-    return text
+    return check_histogram_svg(
+        svg_path,
+        metric,
+        commands,
+        values,
+        bins,
+        label,
+        True,
+        display_commands=display_commands,
+        lower=lower,
+        upper=upper,
+        require_metric_in_title=False,
+    )
 
 
 def check_html_file(html_path: Path, svg_path: Path, expected_title: str, label: str) -> str:
@@ -3419,6 +3639,175 @@ def main() -> int:
             "special xml svg",
         )
         print("ok: self-contained deterministic SVG histogram and XML escaping")
+
+        equal_values = [3.0, 3.0, 3.0]
+        equal_path = root / "hist-equal.json"
+        write_json(equal_path, time_document([("equal", equal_values)]))
+        equal_linear_svg = root / "hist-equal.svg"
+        run_checked(binary, ["--svg", str(equal_linear_svg), str(equal_path)])
+        check_svg(
+            equal_linear_svg,
+            "time_wall_clock",
+            ["equal"],
+            {"equal": equal_values},
+            10,
+            "histogram svg all-equal",
+        )
+        equal_log_svg = root / "hist-equal-log.svg"
+        run_checked(
+            binary, ["--log-count", "--svg", str(equal_log_svg), str(equal_path)]
+        )
+        check_log_svg(
+            equal_log_svg,
+            "time_wall_clock",
+            ["equal"],
+            {"equal": equal_values},
+            10,
+            "log histogram svg all-equal",
+        )
+        zero_values = [1.0, 2.0]
+        zero_path = root / "hist-zero.json"
+        write_json(zero_path, time_document([("zero", zero_values)]))
+        zero_svg = root / "hist-zero.svg"
+        run_checked(
+            binary,
+            [
+                "--min", "10", "--max", "20", "--bins", "2",
+                "--svg", str(zero_svg), str(zero_path),
+            ],
+        )
+        zero_text = check_svg(
+            zero_svg,
+            "time_wall_clock",
+            ["zero"],
+            {"zero": zero_values},
+            2,
+            "histogram svg zero range",
+            lower=10.0,
+            upper=20.0,
+        )
+        assert zero_text.count('text-anchor="end">0</text>') == 1, zero_text
+        assert 'font-size="9"' not in zero_text, zero_text
+        zero_log_svg = root / "hist-zero-log.svg"
+        run_checked(
+            binary,
+            [
+                "--log-count", "--min", "10", "--max", "20", "--bins", "2",
+                "--svg", str(zero_log_svg), str(zero_path),
+            ],
+        )
+        check_log_svg(
+            zero_log_svg,
+            "time_wall_clock",
+            ["zero"],
+            {"zero": zero_values},
+            2,
+            "log histogram svg zero range",
+            lower=10.0,
+            upper=20.0,
+        )
+        dense_values = [float(index) / 100.0 for index in range(100)]
+        dense_path = root / "hist-dense.json"
+        write_json(dense_path, time_document([("dense", dense_values)]))
+        dense_svg = root / "hist-dense.svg"
+        run_checked(
+            binary, ["--bins", "100", "--svg", str(dense_svg), str(dense_path)]
+        )
+        dense_text = check_svg(
+            dense_svg,
+            "time_wall_clock",
+            ["dense"],
+            {"dense": dense_values},
+            100,
+            "histogram svg dense bins",
+        )
+        dense_labels = dense_text.count(
+            'font-size="9" fill="#000000" text-anchor="middle"'
+        )
+        dense_bars = dense_text.count('fill="#4c72b0"')
+        assert 0 < dense_labels < dense_bars, (dense_labels, dense_bars)
+        huge_values = [1e12, 1e12 + 1.0]
+        huge_path = root / "hist-huge.json"
+        write_json(huge_path, time_document([("huge", huge_values)]))
+        huge_svg = root / "hist-huge.svg"
+        run_checked(binary, ["--svg", str(huge_svg), str(huge_path)])
+        huge_text = check_svg(
+            huge_svg,
+            "time_wall_clock",
+            ["huge"],
+            {"huge": huge_values},
+            10,
+            "histogram svg huge ticks",
+        )
+        assert 'text-anchor="start">1000000000000 s</text>' in huge_text
+        assert 'text-anchor="end">1000000000001 s</text>' in huge_text
+        huge_memory_path = root / "hist-huge-memory.json"
+        write_json(
+            huge_memory_path,
+            time_document(
+                [("huge-memory", huge_values)],
+                metric="memory_peak_resident",
+                unit="byte",
+            ),
+        )
+        huge_memory_svg = root / "hist-huge-memory.svg"
+        run_checked(
+            binary, ["--svg", str(huge_memory_svg), str(huge_memory_path)]
+        )
+        huge_memory_text = check_svg(
+            huge_memory_svg,
+            "memory_peak_resident",
+            ["huge-memory"],
+            {"huge-memory": huge_values},
+            10,
+            "histogram svg huge memory ticks",
+        )
+        assert 'text-anchor="start">1000000000000 B</text>' in huge_memory_text
+        assert 'text-anchor="end">1000000000001 B</text>' in huge_memory_text
+        wide_values = [1e100, 2e100]
+        wide_path = root / "hist-wide.json"
+        write_json(wide_path, time_document([("wide", wide_values)]))
+        wide_svg = root / "hist-wide.svg"
+        run_checked(binary, ["--svg", str(wide_svg), str(wide_path)])
+        wide_text = wide_svg.read_text(encoding="utf-8")
+        check_svg_geometry(wide_text, "histogram svg wide ticks")
+        wide_root, wide_ns = parse_svg(wide_text, "histogram svg wide ticks")
+        wide_x_ticks = [
+            element
+            for element in wide_root.iter(wide_ns + "text")
+            if element.attrib.get("font-size") == "10"
+            and element.attrib.get("y") == "236"
+        ]
+        assert len(wide_x_ticks) == 1, wide_text
+        assert wide_x_ticks[0].attrib["x"] == "40"
+        assert wide_x_ticks[0].attrib["text-anchor"] == "start"
+        assert wide_x_ticks[0].text == expected_tick_label(1e100, "time_wall_clock")
+        wide_texts = [element.text or "" for element in wide_root.iter(wide_ns + "text")]
+        assert expected_tick_label(2e100, "time_wall_clock") not in wide_texts
+        single_wide_values = [1e300, 2e300]
+        single_wide_path = root / "hist-single-wide.json"
+        write_json(
+            single_wide_path, time_document([("single-wide", single_wide_values)])
+        )
+        single_wide_svg = root / "hist-single-wide.svg"
+        run_checked(
+            binary, ["--svg", str(single_wide_svg), str(single_wide_path)]
+        )
+        single_wide_text = single_wide_svg.read_text(encoding="utf-8")
+        check_svg_geometry(single_wide_text, "histogram svg single-wide ticks")
+        single_wide_root, single_wide_ns = parse_svg(
+            single_wide_text, "histogram svg single-wide ticks"
+        )
+        single_wide_ticks = [
+            element
+            for element in single_wide_root.iter(single_wide_ns + "text")
+            if element.attrib.get("font-size") == "10"
+            and element.attrib.get("y") == "236"
+        ]
+        assert single_wide_ticks == [], single_wide_text
+        print(
+            "ok: histogram SVG tick, count, dense, huge, and wide-label geometry"
+        )
 
         progression_svg_path = root / "progression.svg"
         _, progression_svg_terminal = run_sections(binary, ["--progression", "--svg", str(progression_svg_path), str(hyperfine_path)], 1, ok=True)
@@ -6859,7 +7248,7 @@ def main() -> int:
         default_inv_svg = root / "default-invariance.svg"
         run_checked( binary, ["--svg", str(default_inv_svg), "default-invariance.json"], cwd=root )
         default_inv_svg_bytes = default_inv_svg.read_bytes()
-        check_pinned_bytes(default_inv_svg_bytes, 3905, "df488106af4261c654121532618f90963538a235324fbb8aa63a3763a74ba369", "default_inv_svg_bytes")
+        check_pinned_bytes(default_inv_svg_bytes, 3603, "82e57e80d76c3d710638be921063c6d866934ed881c1e044c3d4edbb7841b1a0", "default_inv_svg_bytes")
         default_inv_html = root / "default-invariance.html"
         run_checked(
             binary,
@@ -6867,7 +7256,7 @@ def main() -> int:
             cwd=root,
         )
         default_inv_html_bytes = default_inv_html.read_bytes()
-        check_pinned_bytes(default_inv_html_bytes, 4017, "21e3662aa1bc20ca7c5e428e4fcb40632fa69afc39a66ac156727d627d2306a4", "default_inv_html_bytes")
+        check_pinned_bytes(default_inv_html_bytes, 3715, "b0b7dae18832bc49d36c4a372b7b2c16345133ca2431aadd600dae25de962311", "default_inv_html_bytes")
         print("ok: unnamed terminal, SVG, and HTML bytes match pre-change output")
 
         time_unit_doc = time_document(
@@ -6891,11 +7280,11 @@ def main() -> int:
         time_unit_default_svg = root / "tu-default.svg"
         run_checked( binary, ["--svg", "tu-default.svg", "time-unnamed.json"], cwd=root )
         time_unit_default_svg_bytes = time_unit_default_svg.read_bytes()
-        check_pinned_bytes(time_unit_default_svg_bytes, 4301, "05e9dffc702fd6cc39f80aeb807933089480053d20b3b16588e8d3a8feec33b3", "time_unit_default_svg_bytes")
+        check_pinned_bytes(time_unit_default_svg_bytes, 4316, "77602c407e190a6e1c5e20c716ceb2494c7ae84bff200d53191aa73ceea73455", "time_unit_default_svg_bytes")
         time_unit_default_html = root / "tu-default.html"
         run_checked( binary, ["--html", "tu-default.html", "time-unnamed.json"], cwd=root )
         time_unit_default_html_bytes = time_unit_default_html.read_bytes()
-        check_pinned_bytes(time_unit_default_html_bytes, 4413, "94e1bcf6e9fae266556ea5a5c0a662e6ec9f2ce7d30728ce1852db4993dc7dcb", "time_unit_default_html_bytes")
+        check_pinned_bytes(time_unit_default_html_bytes, 4428, "d44ac0e143f8f7a4bed64830f873f847dd4caee020461bb45df214410f2faddd", "time_unit_default_html_bytes")
         time_unit_default_sections = parse_output(time_unit_default.stdout)
 
         for option_args, milliseconds, label in (
@@ -7393,8 +7782,8 @@ def main() -> int:
             "min lower svg",
             lower=0.0,
         )
-        assert "[0.000000E+000, 1.000000E+000)" in min_svg_text
-        assert "[6.000000E+000, 8.000000E+000]" in min_svg_text
+        assert ">0 s</text>" in min_svg_text
+        assert ">8 s</text>" in min_svg_text
 
         min_html_path = min_root / "min-lower.html"
         min_html_repeat_path = min_root / "min-lower-repeat.html"
@@ -7415,8 +7804,8 @@ def main() -> int:
             "hyperfart-plot histogram: time_wall_clock",
             "min lower html",
         )
-        assert "[0.000000E+000, 1.000000E+000)" in min_html_text
-        assert "[6.000000E+000, 8.000000E+000]" in min_html_text
+        assert ">0 s</text>" in min_html_text
+        assert ">8 s</text>" in min_html_text
         print("ok: terminal, SVG, and HTML histogram output applies lower bound deterministically")
 
         min_default_terminal = run_ok(binary, ["--histogram", "min-invariance.json"], cwd=min_root)
@@ -7430,7 +7819,7 @@ def main() -> int:
             cwd=min_root,
         )
         min_default_svg_bytes = min_default_svg_path.read_bytes()
-        check_pinned_bytes(min_default_svg_bytes, 4310, "68a6dd4eeffb43fa8074b66172cc0a048b347888ab1e314920009456a874e080", "min_default_svg_bytes")
+        check_pinned_bytes(min_default_svg_bytes, 4961, "2e59c2f9a00ebd9b9e38ebbcaa6c1ea529bc4c1c91ce1a8dcc93c7243a02da63", "min_default_svg_bytes")
 
         min_default_html_path = min_root / "min-default.html"
         run_checked(
@@ -7439,7 +7828,7 @@ def main() -> int:
             cwd=min_root,
         )
         min_default_html_bytes = min_default_html_path.read_bytes()
-        check_pinned_bytes(min_default_html_bytes, 4422, "b8781d36b64461a6dcb491af6bb3a07afa0e923963dee7c85b961405a27262fc", "min_default_html_bytes")
+        check_pinned_bytes(min_default_html_bytes, 5073, "b114847a01bd675e3cb40893529bb54919d66b198602264ef7f1b8c00a151a52", "min_default_html_bytes")
         print("ok: default histogram terminal, SVG, and HTML bytes match pre-change output")
 
         min_validation_cases = [
@@ -7721,8 +8110,8 @@ def main() -> int:
             "max upper svg",
             upper=6.0,
         )
-        assert "[5.000000E+000, 5.250000E+000)" in max_svg_text
-        assert "[5.750000E+000, 6.000000E+000]" in max_svg_text
+        assert ">5 s</text>" in max_svg_text
+        assert ">6 s</text>" in max_svg_text
 
         max_combined_svg_path = max_root / "max-combined.svg"
         max_combined_svg_repeat_path = max_root / "max-combined-repeat.svg"
@@ -7746,8 +8135,8 @@ def main() -> int:
             lower=0.0,
             upper=4.0,
         )
-        assert "[0.000000E+000, 1.000000E+000)" in max_combined_svg_text
-        assert "[3.000000E+000, 4.000000E+000]" in max_combined_svg_text
+        assert ">0 s</text>" in max_combined_svg_text
+        assert ">4 s</text>" in max_combined_svg_text
 
         max_html_path = max_root / "max-upper.html"
         max_html_repeat_path = max_root / "max-upper-repeat.html"
@@ -7766,8 +8155,8 @@ def main() -> int:
             "hyperfart-plot histogram: time_wall_clock",
             "max upper html",
         )
-        assert "[5.000000E+000, 5.250000E+000)" in max_html_text
-        assert "[5.750000E+000, 6.000000E+000]" in max_html_text
+        assert ">5 s</text>" in max_html_text
+        assert ">6 s</text>" in max_html_text
 
         max_combined_html_path = max_root / "max-combined.html"
         max_combined_html_repeat_path = max_root / "max-combined-repeat.html"
@@ -7787,8 +8176,8 @@ def main() -> int:
             "hyperfart-plot histogram: time_wall_clock",
             "max combined html",
         )
-        assert "[0.000000E+000, 1.000000E+000)" in max_combined_html_text
-        assert "[3.000000E+000, 4.000000E+000]" in max_combined_html_text
+        assert ">0 s</text>" in max_combined_html_text
+        assert ">4 s</text>" in max_combined_html_text
         print(
             "ok: terminal, SVG, and HTML histogram output applies upper and "
             "combined bounds deterministically"
@@ -7805,7 +8194,7 @@ def main() -> int:
             cwd=max_root,
         )
         max_default_svg_bytes = max_default_svg_path.read_bytes()
-        check_pinned_bytes(max_default_svg_bytes, 6144, "3b8aa41e6f0322da869d8b81f8d31165fb96a0988b885d081a662c1a3316069a", "max_default_svg_bytes")
+        check_pinned_bytes(max_default_svg_bytes, 6803, "a83436a62f739e53a6e9c0a3c77cbc5dca662625f1c6a3ebb2ca8677cb9b38bd", "max_default_svg_bytes")
 
         max_default_html_path = max_root / "max-default.html"
         run_checked(
@@ -7814,7 +8203,7 @@ def main() -> int:
             cwd=max_root,
         )
         max_default_html_bytes = max_default_html_path.read_bytes()
-        check_pinned_bytes(max_default_html_bytes, 6256, "529ace670abf93bc3954976578964e3d86d16c0ca00e776e49b28320086705ab", "max_default_html_bytes")
+        check_pinned_bytes(max_default_html_bytes, 6915, "6d9bff1605a28ec6cd01ea7c502869bbe20ab8bcd0f0a184a88bc8711058773f", "max_default_html_bytes")
 
         max_min_terminal = run_checked(
             binary,
@@ -7833,7 +8222,7 @@ def main() -> int:
             cwd=max_root
         )
         max_min_svg_bytes = max_min_svg_path.read_bytes()
-        check_pinned_bytes(max_min_svg_bytes, 3778, "8969a699a8fb7553b7091bfa9b36248c2f91ce0e49150c590167681d09727416", "max_min_svg_bytes")
+        check_pinned_bytes(max_min_svg_bytes, 5975, "e231b96d4a616aa201a48b36551b84b3af8a81ab42ccc7d82358a543ccc10980", "max_min_svg_bytes")
 
         max_min_html_path = max_root / "max-min.html"
         run_checked(
@@ -7844,7 +8233,7 @@ def main() -> int:
             cwd=max_root
         )
         max_min_html_bytes = max_min_html_path.read_bytes()
-        check_pinned_bytes(max_min_html_bytes, 3890, "d8683d97a6aa4a89b3af7a295bad6558460f7222ad9a5bd48df34593ff29bc5b", "max_min_html_bytes")
+        check_pinned_bytes(max_min_html_bytes, 6087, "e32df28dbfc0ffe99e9250206d064971427ee428d895ed155f50bb7f6d2720a1", "max_min_html_bytes")
         print("ok: default and --min lower-bound histogram bytes match pre-change pinned hashes")
 
         max_validation_cases = [
@@ -7922,10 +8311,10 @@ def main() -> int:
                 "<title>hyperfart-plot histogram: time_wall_clock</title>",
                 2482,
                 "d45ecba267eab0f4a77832f8e9542b71e843d3f48227daa4b90f2e71512d0538",
-                4689,
-                "409af0eb0c365003d8f144ae389efe42774b234cce67b06ced60578662151ef0",
-                4801,
-                "023ed1e61bf00d5c4b5b3f125dff90955f71fd1b7bb5fc7a410f6983cf89ad41",
+                5095,
+                "b5abf2550ef8109b4323b11f1940e42753135d2c9b60105bd7fea0cff5f8acfd",
+                5207,
+                "3237119da6f3468497f975cdbf08e9307556e51c0057c66148a65acb048018a3",
             ),
             (
                 "progression",
@@ -8512,14 +8901,14 @@ def main() -> int:
             plot_args("--svg", default_svg_single, "--bins", "4", "--max", "4", "log_a.json"),
             cwd=log_root
         )
-        check_pinned_bytes(default_svg_single.read_bytes(), 1130, "c14acf134a04b02ef1844c38ab29a53c32314d4eb48e4dbfe5aba78d0003b80c", "default_svg_single")
+        check_pinned_bytes(default_svg_single.read_bytes(), 1716, "1495aa93e9688941023f9c0fa3a30b66414204aaa26aeedb3d9cc60879faef5b", "default_svg_single")
         default_html_single = log_root / "log-a-default.html"
         run_checked(
             binary,
             plot_args("--html", default_html_single, "--bins", "4", "--max", "4", "log_a.json"),
             cwd=log_root
         )
-        check_pinned_bytes(default_html_single.read_bytes(), 1242, "429c5821e23cee76fd2399e9992a6d3ba6bd8b82f9ac00be00e37c280e05be39", "default_html_single")
+        check_pinned_bytes(default_html_single.read_bytes(), 1828, "69a86e45d24249dabf9d1d001e3310af9f394642b5fa589f968971b12b9e354a", "default_html_single")
 
         combo_plain_run = run_checked(
             binary,

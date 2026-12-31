@@ -7,7 +7,8 @@ module plot_render_mod
                             comparison_bar_width, comparison_svg_y, &
                             parametrized_data_t, &
                             parametrized_terminal_column, &
-                            parametrized_svg_x, parametrized_svg_y
+                            parametrized_svg_x, parametrized_svg_y, &
+                            is_time_metric
   implicit none
   private
 
@@ -40,6 +41,11 @@ module plot_render_mod
   integer, parameter :: svg_panel_height = 220
   integer, parameter :: svg_plot_height = 100
   integer, parameter :: svg_axis_offset = 170
+  integer, parameter :: histogram_svg_tick_font = 10
+  integer, parameter :: histogram_svg_bar_label_font = 9
+  integer, parameter :: histogram_svg_max_ticks = 5
+  integer, parameter :: histogram_svg_label_len = 512
+  integer, parameter :: histogram_svg_max_boxes = 256
   integer, parameter :: comparison_bar_columns = 40
   integer, parameter :: comparison_plot_height = 100
   integer, parameter :: comparison_header_height = 78
@@ -302,6 +308,308 @@ contains
     svg = svg // '</svg>' // nl
   end function render_svg_histogram
 
+  pure function format_hist_svg_number(value) result(text)
+    real(real64), intent(in) :: value
+    character(len=:), allocatable :: text
+    character(len=histogram_svg_label_len) :: buffer
+    integer :: i, last, dot
+    logical :: nonzero
+
+    if (abs(value) < epsilon(1.0_real64)) then
+       text = '0'
+       return
+    end if
+    write(buffer, '(F0.4)') value
+    text = trim(adjustl(buffer))
+    if (len(text) > 0) then
+       if (text(1:1) == '.') then
+          text = '0' // text
+       else if (len(text) >= 2) then
+          if (text(1:2) == '-.') text = '-0' // text(2:)
+       end if
+    end if
+    dot = index(text, '.')
+    if (dot > 0) then
+       last = len(text)
+       do while (last > dot .and. text(last:last) == '0')
+          last = last - 1
+       end do
+       if (last == dot) last = last - 1
+       if (last >= 1) then
+          text = text(1:last)
+       else
+          text = '0'
+       end if
+    end if
+    if (len(text) > 0) then
+       if (text(1:1) == '-') then
+          nonzero = .false.
+          do i = 2, len(text)
+             if (text(i:i) /= '0' .and. text(i:i) /= '.') then
+                nonzero = .true.
+             end if
+          end do
+          if (.not. nonzero) text = '0'
+       end if
+    end if
+  end function format_hist_svg_number
+
+  pure function histogram_svg_unit(metric) result(unit)
+    character(len=*), intent(in) :: metric
+    character(len=:), allocatable :: unit
+    integer :: lb, rb
+
+    unit = ''
+    lb = index(metric, '[')
+    if (lb > 0) then
+       rb = index(metric(lb + 1:), ']')
+       if (rb > 1) then
+          unit = metric(lb + 1:lb + rb - 1)
+          return
+       end if
+    end if
+    if (is_time_metric(metric)) then
+       unit = 's'
+    else if (metric == 'memory_peak_resident') then
+       unit = 'B'
+    end if
+  end function histogram_svg_unit
+
+  pure function histogram_svg_tick_label(value, unit) result(label)
+    real(real64), intent(in) :: value
+    character(len=*), intent(in) :: unit
+    character(len=:), allocatable :: label
+
+    label = format_hist_svg_number(value)
+    if (len(unit) > 0) label = label // ' ' // unit
+  end function histogram_svg_tick_label
+
+  pure function histogram_svg_bar_height(count, max_count, log_scale) &
+       result(height)
+    integer, intent(in) :: count, max_count
+    logical, intent(in) :: log_scale
+    integer :: height
+
+    height = 0
+    if (max_count <= 0) return
+    if (log_scale) then
+       height = histogram_log_bar(count, max_count, svg_plot_height)
+    else
+       height = (count * svg_plot_height) / max_count
+       if (count > 0 .and. height < 1) height = 1
+    end if
+  end function histogram_svg_bar_height
+
+  pure function histogram_svg_text_width(chars, font_size) result(width)
+    integer, intent(in) :: chars, font_size
+    integer :: width
+
+    width = (chars * 3 * font_size + 4) / 5 + 4
+  end function histogram_svg_text_width
+
+  pure integer function histogram_svg_anchor(chars, x, font_size) &
+       result(anchor)
+    integer, intent(in) :: chars, x, font_size
+    integer :: width, left2, right2
+
+    width = histogram_svg_text_width(chars, font_size)
+    anchor = -1
+    left2 = 2 * x - width
+    right2 = 2 * x + width
+    if (left2 >= 0 .and. right2 <= 2 * svg_width) then
+       anchor = 1
+       return
+    end if
+    left2 = 2 * x
+    right2 = 2 * (x + width)
+    if (left2 >= 0 .and. right2 <= 2 * svg_width) then
+       anchor = 0
+       return
+    end if
+    left2 = 2 * (x - width)
+    right2 = 2 * x
+    if (left2 >= 0 .and. right2 <= 2 * svg_width) then
+       anchor = 2
+    end if
+  end function histogram_svg_anchor
+
+  pure subroutine histogram_svg_text_box(chars, x, y, font_size, anchor, &
+       left2, right2, top5, bottom5)
+    integer, intent(in) :: chars, x, y, font_size, anchor
+    integer, intent(out) :: left2, right2, top5, bottom5
+    integer :: width
+
+    width = histogram_svg_text_width(chars, font_size)
+    if (anchor == 1) then
+       left2 = 2 * x - width
+       right2 = 2 * x + width
+    else if (anchor == 2) then
+       left2 = 2 * x - 2 * width
+       right2 = 2 * x
+    else
+       left2 = 2 * x
+       right2 = 2 * x + 2 * width
+    end if
+    top5 = 5 * y - 4 * font_size
+    bottom5 = 5 * y + font_size
+  end subroutine histogram_svg_text_box
+
+  pure logical function histogram_svg_boxes_overlap(l1, r1, t1, b1, &
+       l2, r2, t2, b2)
+    integer, intent(in) :: l1, r1, t1, b1, l2, r2, t2, b2
+
+    histogram_svg_boxes_overlap = l1 < r2 .and. r1 > l2 .and. &
+         t1 < b2 .and. b1 > t2
+  end function histogram_svg_boxes_overlap
+
+  pure subroutine histogram_svg_select_x_ticks(hist, unit, plot_left, &
+       bin_width, indices, labels, xs, tick_count)
+    type(histogram_t), intent(in) :: hist
+    character(len=*), intent(in) :: unit
+    integer, intent(in) :: plot_left, bin_width
+    integer, intent(out) :: indices(histogram_svg_max_ticks)
+    integer, intent(out) :: xs(histogram_svg_max_ticks), tick_count
+    character(len=histogram_svg_label_len), intent(out) :: &
+         labels(histogram_svg_max_ticks)
+    integer :: boundary_count, j, max_len, max_width, required_spacing
+    integer :: stride_fit, stride_cap, stride, bw, n, k
+    integer :: keep_count, p, idx, label_chars, tick_x, anchor
+    integer :: l2, r2, t5, b5
+    integer :: first_x, first_anchor, first_l2, first_r2
+    integer :: last_x, last_anchor, last_l2, last_r2
+    integer :: sel(histogram_svg_max_ticks)
+    integer :: sel_l2(histogram_svg_max_ticks)
+    integer :: sel_r2(histogram_svg_max_ticks)
+    integer, allocatable :: cand(:)
+    character(len=histogram_svg_label_len) :: all_labels(hist%bin_count + 1)
+    logical :: keep_first, keep_last, duplicate, collides
+    real(real64) :: value
+
+    tick_count = 0
+    if (hist%bin_count < 1) return
+    if (hist%all_equal .or. (hist%bin_count == 1 .and. &
+         .not. (hist%highs(1) > hist%lows(1)))) then
+       labels(1) = histogram_svg_tick_label(hist%lows(1), unit)
+       label_chars = len_trim(labels(1))
+       anchor = histogram_svg_anchor(label_chars, plot_left, &
+            histogram_svg_tick_font)
+       if (anchor >= 0) then
+          indices(1) = 0
+          xs(1) = plot_left
+          tick_count = 1
+       end if
+       return
+    end if
+    boundary_count = hist%bin_count + 1
+    max_len = 0
+    do j = 1, boundary_count
+       if (j == 1) then
+          value = hist%lows(1)
+       else
+          value = hist%highs(j - 1)
+       end if
+       all_labels(j) = histogram_svg_tick_label(value, unit)
+       max_len = max(max_len, len_trim(all_labels(j)))
+    end do
+    max_width = histogram_svg_text_width(max_len, histogram_svg_tick_font)
+    required_spacing = max_width + 4
+    bw = max(1, bin_width)
+    stride_fit = (required_spacing + bw - 1) / bw
+    if (stride_fit < 1) stride_fit = 1
+    stride_cap = max(1, (hist%bin_count + 3) / 4)
+    stride = max(stride_fit, stride_cap)
+    allocate(cand(hist%bin_count + 2))
+    n = 0
+    j = 0
+    do while (j < hist%bin_count)
+       n = n + 1
+       cand(n) = j
+       j = j + stride
+    end do
+    n = n + 1
+    cand(n) = hist%bin_count
+
+    first_x = plot_left
+    label_chars = len_trim(all_labels(1))
+    first_anchor = histogram_svg_anchor(label_chars, first_x, &
+         histogram_svg_tick_font)
+    keep_first = first_anchor >= 0
+    if (keep_first) then
+       call histogram_svg_text_box(label_chars, first_x, 0, &
+            histogram_svg_tick_font, first_anchor, first_l2, first_r2, &
+            t5, b5)
+    end if
+    last_x = plot_left + hist%bin_count * bw
+    label_chars = len_trim(all_labels(boundary_count))
+    last_anchor = histogram_svg_anchor(label_chars, last_x, &
+         histogram_svg_tick_font)
+    keep_last = last_anchor >= 0
+    if (keep_last) then
+       call histogram_svg_text_box(label_chars, last_x, 0, &
+            histogram_svg_tick_font, last_anchor, last_l2, last_r2, t5, b5)
+    end if
+    if (keep_first .and. keep_last) then
+       if (first_l2 < last_r2 .and. first_r2 > last_l2) keep_last = .false.
+    end if
+
+    keep_count = 0
+    if (keep_first) then
+       keep_count = 1
+       sel(1) = 0
+       sel_l2(1) = first_l2
+       sel_r2(1) = first_r2
+    end if
+    do p = 2, n - 1
+       idx = cand(p)
+       label_chars = len_trim(all_labels(idx + 1))
+       tick_x = plot_left + idx * bw
+       anchor = histogram_svg_anchor(label_chars, tick_x, &
+            histogram_svg_tick_font)
+       if (anchor < 0) cycle
+       call histogram_svg_text_box(label_chars, tick_x, 0, &
+            histogram_svg_tick_font, anchor, l2, r2, t5, b5)
+       duplicate = .false.
+       do k = 1, keep_count
+          if (all_labels(idx + 1) == all_labels(sel(k) + 1)) then
+             duplicate = .true.
+          end if
+       end do
+       if (.not. duplicate .and. keep_last) then
+          if (all_labels(idx + 1) == all_labels(boundary_count)) then
+             duplicate = .true.
+          end if
+       end if
+       collides = .false.
+       if (.not. duplicate) then
+          do k = 1, keep_count
+             if (l2 < sel_r2(k) .and. r2 > sel_l2(k)) then
+                collides = .true.
+             end if
+          end do
+          if (.not. collides .and. keep_last) then
+             if (l2 < last_r2 .and. r2 > last_l2) collides = .true.
+          end if
+       end if
+       if (.not. duplicate .and. .not. collides) then
+          keep_count = keep_count + 1
+          sel(keep_count) = idx
+          sel_l2(keep_count) = l2
+          sel_r2(keep_count) = r2
+       end if
+    end do
+    if (keep_last) then
+       keep_count = keep_count + 1
+       sel(keep_count) = hist%bin_count
+    end if
+    tick_count = keep_count
+    do k = 1, keep_count
+       indices(k) = sel(k)
+       labels(k) = all_labels(sel(k) + 1)
+       xs(k) = plot_left + sel(k) * bw
+    end do
+    deallocate(cand)
+  end subroutine histogram_svg_select_x_ticks
+
   subroutine append_svg_panel(svg, command_index, metric, item, log_count)
     character(len=:), allocatable, intent(inout) :: svg
     integer, intent(in) :: command_index
@@ -311,63 +619,183 @@ contains
     character(len=1), parameter :: nl = achar(10)
     integer :: top, baseline, plot_left, plot_right, plot_width
     integer :: bin_width, i, bar_height, max_count, x, rect_width, rect_y
-    logical :: log_scale
-    character(len=:), allocatable :: text
+    integer :: y_counts(3), y_count_n, y_px, y_text_y
+    integer :: max_y_label_len, candidate, k
+    integer :: x_text, tick_count, tick_x, label_chars, tick_anchor
+    integer :: tick_indices(histogram_svg_max_ticks)
+    integer :: tick_xs(histogram_svg_max_ticks)
+    character(len=histogram_svg_label_len) :: &
+         tick_labels(histogram_svg_max_ticks)
+    character(len=:), allocatable :: anchor_text
+    integer :: box_count
+    integer :: box_left2(histogram_svg_max_boxes)
+    integer :: box_right2(histogram_svg_max_boxes)
+    integer :: box_top5(histogram_svg_max_boxes)
+    integer :: box_bottom5(histogram_svg_max_boxes)
+    integer :: c_left2, c_right2, c_top5, c_bottom5
+    logical :: log_scale, duplicate, collides
+    character(len=:), allocatable :: text, unit, y_text
 
     log_scale = .false.
     if (present(log_count)) log_scale = log_count
 
     top = svg_top + (command_index - 1) * svg_panel_height
     baseline = top + svg_axis_offset
-    plot_left = svg_margin
     plot_right = svg_width - svg_margin
+    unit = histogram_svg_unit(metric)
+
+    max_count = 0
+    if (item%hist%bin_count > 0) max_count = histogram_max_count(item%hist)
+    y_count_n = 0
+    do i = 1, 3
+       if (i == 1) then
+          candidate = 0
+       else if (i == 2) then
+          candidate = max_count / 2
+       else
+          candidate = max_count
+       end if
+       duplicate = .false.
+       do k = 1, y_count_n
+          if (y_counts(k) == candidate) duplicate = .true.
+       end do
+       if (.not. duplicate) then
+          y_count_n = y_count_n + 1
+          y_counts(y_count_n) = candidate
+       end if
+    end do
+    max_y_label_len = 0
+    do k = 1, y_count_n
+       y_text = int_to_text(y_counts(k))
+       max_y_label_len = max(max_y_label_len, len(y_text))
+    end do
+    plot_left = max(svg_margin, 12 + 6 * max_y_label_len + 6)
     plot_width = plot_right - plot_left
+    if (plot_width < 1) plot_width = 1
 
     svg = svg // '<g>' // nl
+    text = 'Command ' // int_to_text(command_index) // ': ' // item%command
     svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
           int_to_text(top + 24) // '" font-size="14" fill="#000000">' // &
-          'Command ' // int_to_text(command_index) // ': ' // &
-          xml_escape(item%command) // '</text>' // nl
+          xml_escape(text) // '</text>' // nl
+    box_count = 1
+    call histogram_svg_text_box(len(text), plot_left, top + 24, 14, 0, &
+         box_left2(1), box_right2(1), box_top5(1), box_bottom5(1))
+    text = 'Metric: ' // metric
     svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
           int_to_text(top + 44) // '" font-size="12" fill="#333333">' // &
-          'Metric: ' // xml_escape(metric) // '</text>' // nl
+          xml_escape(text) // '</text>' // nl
+    box_count = box_count + 1
+    call histogram_svg_text_box(len(text), plot_left, top + 44, 12, 0, &
+         box_left2(box_count), box_right2(box_count), &
+         box_top5(box_count), box_bottom5(box_count))
     svg = svg // '<line x1="' // int_to_text(plot_left) // '" y1="' // &
           int_to_text(baseline) // '" x2="' // int_to_text(plot_right) // &
           '" y2="' // int_to_text(baseline) // &
           '" stroke="#333333" stroke-width="1"/>' // nl
+    svg = svg // '<line x1="' // int_to_text(plot_left) // '" y1="' // &
+          int_to_text(baseline - svg_plot_height) // '" x2="' // &
+          int_to_text(plot_left) // '" y2="' // &
+          int_to_text(baseline) // &
+          '" stroke="#333333" stroke-width="1"/>' // nl
 
+    do k = 1, y_count_n
+       y_text = int_to_text(y_counts(k))
+       bar_height = histogram_svg_bar_height(y_counts(k), max_count, &
+                                              log_scale)
+       y_px = baseline - bar_height
+       y_text_y = y_px + 3
+       call histogram_svg_text_box(len(y_text), plot_left - 6, y_text_y, &
+            histogram_svg_tick_font, 2, c_left2, c_right2, c_top5, c_bottom5)
+       box_count = box_count + 1
+       box_left2(box_count) = c_left2
+       box_right2(box_count) = c_right2
+       box_top5(box_count) = c_top5
+       box_bottom5(box_count) = c_bottom5
+       svg = svg // '<text x="' // int_to_text(plot_left - 6) // &
+             '" y="' // int_to_text(y_text_y) // &
+             '" font-size="10" fill="#000000" text-anchor="end">' // &
+             xml_escape(y_text) // '</text>' // nl
+    end do
+
+    bin_width = 0
     if (item%hist%bin_count > 0) then
-       max_count = histogram_max_count(item%hist)
        bin_width = plot_width / item%hist%bin_count
        if (bin_width < 1) bin_width = 1
+       call histogram_svg_select_x_ticks(item%hist, unit, plot_left, &
+            bin_width, tick_indices, tick_labels, tick_xs, tick_count)
+       do k = 1, tick_count
+          tick_x = tick_xs(k)
+          label_chars = len_trim(tick_labels(k))
+          tick_anchor = histogram_svg_anchor(label_chars, tick_x, &
+               histogram_svg_tick_font)
+          if (tick_anchor == 0) then
+             anchor_text = 'start'
+          else if (tick_anchor == 2) then
+             anchor_text = 'end'
+          else
+             anchor_text = 'middle'
+          end if
+          call histogram_svg_text_box(label_chars, tick_x, baseline + 16, &
+               histogram_svg_tick_font, tick_anchor, c_left2, c_right2, &
+               c_top5, c_bottom5)
+          box_count = box_count + 1
+          box_left2(box_count) = c_left2
+          box_right2(box_count) = c_right2
+          box_top5(box_count) = c_top5
+          box_bottom5(box_count) = c_bottom5
+          svg = svg // '<text x="' // int_to_text(tick_x) // '" y="' // &
+                int_to_text(baseline + 16) // &
+                '" font-size="10" fill="#000000" text-anchor="' // &
+                anchor_text // '">' // &
+                xml_escape(trim(tick_labels(k))) // '</text>' // nl
+       end do
+    end if
+
+    if (item%hist%bin_count > 0) then
        do i = 1, item%hist%bin_count
           x = plot_left + (i - 1) * bin_width
           rect_width = bin_width - 2
           if (rect_width < 1) rect_width = 1
           if (rect_width > plot_width) rect_width = plot_width
-          bar_height = 0
-          if (max_count > 0) then
-             if (log_scale) then
-                bar_height = histogram_log_bar(item%hist%counts(i), &
-                                               max_count, svg_plot_height)
-             else
-                bar_height = (item%hist%counts(i) * svg_plot_height) / &
-                             max_count
-                if (item%hist%counts(i) > 0 .and. bar_height < 1) &
-                     bar_height = 1
-             end if
-          end if
+          bar_height = histogram_svg_bar_height(item%hist%counts(i), &
+                                                 max_count, log_scale)
           rect_y = baseline - bar_height
           svg = svg // '<rect x="' // int_to_text(x) // '" y="' // &
-                int_to_text(rect_y) // '" width="' // int_to_text(rect_width) // &
-                '" height="' // int_to_text(bar_height) // &
-                '" fill="#4c72b0"/>' // nl
-          text = histogram_range_label(item%hist, i) // &
-                 ' count=' // int_to_text(item%hist%counts(i))
-          svg = svg // '<text x="' // int_to_text(x) // '" y="' // &
-                int_to_text(baseline + 16) // &
-                '" font-size="8" fill="#000000">' // xml_escape(text) // &
-                '</text>' // nl
+                int_to_text(rect_y) // '" width="' // &
+                int_to_text(rect_width) // '" height="' // &
+                int_to_text(bar_height) // '" fill="#4c72b0"/>' // nl
+          if (item%hist%counts(i) > 0) then
+             text = int_to_text(item%hist%counts(i))
+             x_text = x + rect_width / 2
+             y_text_y = rect_y - 3
+             call histogram_svg_text_box(len(text), x_text, y_text_y, &
+                  histogram_svg_bar_label_font, 1, c_left2, c_right2, &
+                  c_top5, c_bottom5)
+             collides = c_left2 < 0 .or. c_right2 > 2 * svg_width .or. &
+                        c_top5 < 0
+             if (.not. collides) then
+                do k = 1, box_count
+                   if (histogram_svg_boxes_overlap(c_left2, c_right2, &
+                        c_top5, c_bottom5, box_left2(k), box_right2(k), &
+                        box_top5(k), box_bottom5(k))) then
+                      collides = .true.
+                      exit
+                   end if
+                end do
+             end if
+             if (.not. collides) then
+                box_count = box_count + 1
+                box_left2(box_count) = c_left2
+                box_right2(box_count) = c_right2
+                box_top5(box_count) = c_top5
+                box_bottom5(box_count) = c_bottom5
+                svg = svg // '<text x="' // int_to_text(x_text) // &
+                      '" y="' // int_to_text(y_text_y) // &
+                      '" font-size="9" fill="#000000" text-anchor="middle">' // &
+                      xml_escape(text) // '</text>' // nl
+             end if
+          end if
        end do
     end if
     svg = svg // '</g>' // nl

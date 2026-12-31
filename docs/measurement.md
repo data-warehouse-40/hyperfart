@@ -234,27 +234,26 @@ path `reference/hyperfine-2.0.0/target/release/hyperfine` remains absent.
 
 The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`),
-`bin/hyperfart-plot` (298,872 bytes, sha256
-`436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`), and
+`bin/hyperfart-plot` (307,064 bytes, sha256
+`44920af82060509d81eacdb5be2f571ca7f6b1af5cecb13eed41141439b92a19`), and
 `bin/hyperfart-mcp` (287,128 bytes, sha256
 `fecf71bcae4e0963fbc20872121408215aa73e65524b3ff0f58b713316d2f35c`), totaling
-984,416 bytes, 70.79% of the 1,390,536-byte reference binary size; the plot
-binary is 298,872 bytes, 82,016 bytes above the 216,856-byte Phase 2 increment 3
-baseline, 65,632 bytes above the 233,240-byte Phase 2 increment 11 baseline, and
-49,184 bytes above the 249,688-byte Phase 2 increment 14 binary, with an updated
-sha256 from the Phase 2 increment 15 `--reference-metrics` reference metric
-table, labels, and MiB scaling change, the later `hyperfart-plot` leak-audit
-teardown change, the `--summary-json` machine-readable summary JSON extension,
-the repeated `--metric` multi-metric selection extension, the plot-only
-`-fno-asynchronous-unwind-tables` size reduction, the F26 plot `-Oz` optimization
-flag, and the F27 C stdio output
-write and close failure fix, and
-`bin/hyperfart` remains
-28.65% of the reference
-(-71.35%), and `bin/hyperfart-mcp` is 20.65% of the reference. This supersedes
-the earlier 611,176-byte and 697,288-byte shipped-set measurements in
-historical increment records and the Phase 2 claims record; those records
-remain historical for their recorded commits.
+992,608 bytes, 71.38% of the 1,390,536-byte reference binary size; the plot
+binary is 307,064 bytes (22.08% of the reference), 90,208 bytes above the
+216,856-byte Phase 2 increment 3 baseline, 73,824 bytes above the 233,240-byte
+Phase 2 increment 11 baseline, and 57,376 bytes above the 249,688-byte Phase 2
+increment 14 binary, with an updated sha256 from the Phase 2 increment 15
+`--reference-metrics` reference metric table, labels, and MiB scaling change,
+the later `hyperfart-plot` leak-audit teardown change, the `--summary-json`
+machine-readable summary JSON extension, the repeated `--metric` multi-metric
+selection extension, the plot-only `-fno-asynchronous-unwind-tables` size
+reduction, the F26 plot `-Oz` optimization flag, the F27 C stdio output write
+and close failure fix, and the F33a histogram SVG presentation change, and
+`bin/hyperfart` remains 28.65% of the reference (-71.35%), and
+`bin/hyperfart-mcp` is 20.65% of the reference. This supersedes the earlier
+611,176-byte and 697,288-byte shipped-set measurements in historical increment
+records and the Phase 2 claims record; those records remain historical for
+their recorded commits.
 
 The historical artifacts `bench/baseline-final-tree-linux-x86_64.json` (commit
 `c4c9f03c94e1cebdd3489ee4344f97a069034d50`, candidate 390,192 bytes sha256
@@ -20927,3 +20926,99 @@ warning/error/FAIL line or changed `make test` marker count, a changed
 documentation link, anchor, or archive marker, a changed `STATE.md`, archived
 record, or `| F<n> |` row, or any change outside the three allowed paths would
 refute these claims; none was observed locally.
+
+## F33a record: histogram SVG presentation
+
+- Scope and baseline: branch `phase-f33a-histogram-svg-ticks` from `main` at
+  `6643547c07a35c08f20e0f81fb33ef3ffd211a3f`; changed files
+  `src/plot_render.f90`, `test/test_plot.f90`, `test/test_hyperfart_plot.py`,
+  `docs/usage.md`, `docs/compatibility.md`, `docs/FINDINGS.md`,
+  `docs/measurement.md`, `docs/hyperfine-parity-plan.md`, and
+  `skills/hyperfart/SKILL.md`. No change to `src/hyperfart_plot.f90`, CLI
+  parsing, option validation, `--summary-json`, terminal histograms, or
+  non-histogram chart renderers.
+- Histogram SVG change: `append_svg_panel` and histogram-SVG-only helpers in
+  `src/plot_render.f90` remove per-bin `[low, high) count=N` text, draw a
+  per-panel vertical y-axis line and integer count ticks at `0`,
+  `max_count / 2`, and `max_count` mapped through the bar height function, draw
+  selective non-overlapping x-axis boundary ticks in fixed decimal notation (up
+  to four fractional digits with trailing zeros trimmed) with unit suffixes
+  (`s` for raw `time_*` or bracketed tokens, `B` for raw
+  `memory_peak_resident`, bracketed tokens verbatim, none for unknown units),
+  and draw exact integer bar-top count labels for non-zero bins with
+  left-to-right collision and canvas-edge suppression. Each x tick label picks
+  `middle` when its centered estimated box fits the 800px viewBox, otherwise
+  `start` at its tick x when that box fits, otherwise `end` at its tick x when
+  that box fits, and is omitted when no anchor fits. Interior ticks whose
+  estimated boxes overlap a kept tick are omitted; if fitting first and last
+  endpoint boxes overlap after pruning, the first endpoint is kept and the last
+  is omitted. Panel geometry stays at `plot_left = 40`, `plot_width = 720`,
+  panel height 220, baseline `top + 170`, unless the widest y count label needs
+  a wider left gutter.
+- Binary evidence after `make clean && make build`: `bin/hyperfart` 398,416
+  bytes sha256
+  `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+  `bin/hyperfart-plot` 307,064 bytes sha256
+  `44920af82060509d81eacdb5be2f571ca7f6b1af5cecb13eed41141439b92a19`;
+  `bin/hyperfart-mcp` 287,128 bytes sha256
+  `fecf71bcae4e0963fbc20872121408215aa73e65524b3ff0f58b713316d2f35c`;
+  shipped set 992,608 bytes = 71.38% of the 1,390,536-byte reference. The
+  runtime dependency gate lists the unchanged six libraries.
+- Invariance evidence: before and after captures of
+  `./bin/hyperfart-plot --histogram .../basic-a.json`,
+  `./bin/hyperfart-plot --summary-json .../basic-a.json`, progression SVG, and
+  whisker SVG compared byte-identical with `cmp` exit 0; terminal capture
+  sha256 `5432b0...`, summary JSON sha256 `e84a0c...`. Non-histogram pinned
+  bytes in `test/test_hyperfart_plot.py` pass unchanged. Two default histogram
+  SVG runs and two `--log-count` histogram SVG runs were byte-identical: default
+  sha256 `c5e737aad528d1f361eaec6e4bf3562ceee65fa4016b0fd1ec374338201aaf04`
+  (6,143 bytes), log sha256
+  `1cf95b2089bd1ba10f394e280c7e4970b4df466c6cf2e1748ef34a046cd1048b`
+  (6,148 bytes).
+- Geometry and fixture evidence: the character-width bounding-box check in the
+  Python test (0.6 * font-size per character plus padding, exact integer box
+  comparison) passed for default, `--log-count`, `--min`, `--max`, all-equal,
+  zero-count, `--bins 100`, large-magnitude `[1e12, 1e12 + 1]` time and raw
+  memory fixtures, `[1e100, 2e100]` wide-label fixture, and `[1e300, 2e300]`
+  single-label-wider-than-viewBox fixture with zero clipped or overlapping text
+  boxes. The `1e12` fixtures keep `1000000000000 s`/`1000000000001 s` and
+  `1000000000000 B`/`1000000000001 B` endpoint labels at `x=40` with
+  `text-anchor="start"` and `x=760` with `text-anchor="end"`, with any
+  overlapping interior tick removed. The `[1e100, 2e100]` fixture keeps only
+  the first endpoint at `x=40` with `text-anchor="start"` and omits the
+  overlapping last endpoint; the `[1e300, 2e300]` fixture omits both x tick
+  labels because each estimated box is wider than the 800px viewBox. Default
+  and log 10-bin fixtures show a bar-top label for every non-zero bar; the
+  dense 100-bin fixture skips colliding labels while every shown label maps to
+  a non-zero bar. Read-only inspector inputs
+  (`basic-a.json`, `basic-b.json`, `param.json`) generated in a temporary
+  directory produced 18 SVGs (default, `--log-count`, `--min 0`, `--max 0.5`,
+  `--bins 100`, `--log-count --bins 100` per input) with zero geometry issues,
+  default/log skipped labels 0, and dense 100-bin skipped labels 8-9 per input.
+  The inspector directory was not modified and no generated images were
+  committed.
+- Gates: `make clean && make build` exited 0 in 7.95 s with zero
+  `Warning:`/`Error:` lines; `make test` exited 0 in 80.40 s with zero lines
+  matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and markers 5,203 `ok:`,
+  20 `passed:`, and 1 `skip:` (fish completion only), including the 101-marker
+  plot CLI suite and the skill drift check.
+  `python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in 0.65 s
+  with 101 `ok:` markers and `passed: hyperfart-plot cli tests`.
+  `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.09 s with
+  12 `ok:` lines, 8 files, 211 links, 181 anchors, 27 help options, 30
+  documented options, 3 documented exceptions, 27 long/17 short options, plot
+  30 long/1 short options, MCP 2/2 options, 3 binaries/3 man pages, 3
+  binaries/6 completions, 332 probes (236 match, 94 diverge, 2 unavailable, 0
+  nondeterministic), 94 diverging probes/5 exception classes, and 2 docs/13
+  bench records. `python3 test/test_python_imports.py` exited 0 in 0.22 s with
+  25 files and 281 imports (272 stdlib, 9 local);
+  `python3 test/test_runtime_dependencies.py ./bin/hyperfart
+  ./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 0.03 s with 3 binaries,
+  30 product source files, and the six recorded libraries; `git diff --check`
+  exited 0 in 0.02 s.
+- Deferral and limits: inspector regeneration and README demo images remain for
+  F33e; F33 remains Open with F33b-F33e pending: F33b whisker presentation,
+  F33c parametrized/comparison/progression presentation, F33d terminal tables,
+  and F33e inspector regeneration and README demo images. `STATE.md` and archived records were not edited. The geometry
+  instrument is a character-width estimate on SVG XML and does not measure true
+  font-metric overflow; no raster check was used as gate evidence.
