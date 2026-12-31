@@ -938,8 +938,35 @@ metadata identity exception). Remaining divergences:
   with the run ID, commit, runner OS and arch, tool versions, reference
   verification result, differential summary counts, and both named probes. The
   job timeout is 45 minutes and the workflow does not set or rely on a
-  `HYPERFINE_REFERENCE` environment variable. Dispatch is pending merge to
-  `main` and has not run. The unmodified harness still hardcodes
+  `HYPERFINE_REFERENCE` environment variable. Attempt 1 of 3 ran on 2026-12-31:
+  run `52881490165` on `main` at
+  `5feffa15f8b8e8ff31b959095add18e476daefbe`, job `163711067407`, conclusion
+  `failure`, started `01:49:03Z`, completed `01:49:43Z`. Steps through `Set up
+  toolchain and record versions` succeeded; `Build candidate` failed at
+  `01:49:39Z`; `Build and verify pinned reference`, `Run differential harness`,
+  and `Summarize results` were skipped; artifact `f3-macos-results` contains
+  only `candidate-gate.log` and `tool-versions.txt`. Recorded host and
+  toolchain: macOS 26.7.3 (25G342), arm64 Apple M1 (Virtual), Python 3.15.3,
+  GNU Make 3.81, Homebrew gcc/gfortran 16.2.0, rustc/cargo 1.99.1, git 2.56.1.
+  Exact failure in `candidate-gate.log`: `src/mcp_bench_posix.c:89:52: error:
+  'O_NOFOLLOW' undeclared`, `src/mcp_bench_posix.c:95:10: error: implicit
+  declaration of function 'flock'`, `src/mcp_bench_posix.c:95:20: error:
+  'LOCK_EX' undeclared`, `src/mcp_bench_posix.c:95:30: error: 'LOCK_NB'
+  undeclared`, `src/mcp_bench_posix.c:109:25: error: 'LOCK_UN' undeclared`,
+  and `make: *** [build/mcp_bench_posix.o] Error 1`. Non-fatal pre-existing
+  observations in the same log: `src/export.f90:921` `best_first` and
+  `best_last` `-Wmaybe-uninitialized` warnings under GCC 16.2.0, and `ld:
+  warning: -s is obsolete` while linking `bin/hyperfart` and
+  `bin/hyperfart-plot`; `bin/hyperfart` and `bin/hyperfart-plot` built and
+  linked before the C failure. Attempt count: 1 of 3 used. The fix in this
+  increment adds a guarded `__APPLE__` feature macro `_DARWIN_C_SOURCE` before
+  the existing `_POSIX_C_SOURCE 200809L` in `src/mcp_bench_posix.c` with no
+  function logic, type, include, or error-handling change; on Linux the three
+  production binaries remain byte-identical. Whether `_DARWIN_C_SOURCE`
+  exposes all required Darwin declarations and whether the MCP link and
+  differential paths then succeed are unverified until attempt 2 runs. Attempt
+  2 is pending merge of this fix and dispatch; no dispatch was performed in
+  this increment. The unmodified harness still hardcodes
   `platform_macos_reference_unprobed` as unavailable, so the first dispatch
   cannot resolve that probe and F3 cannot close from this workflow alone;
   `metrics_cache_references_darwin_unavailable` is active on darwin and is
@@ -1745,7 +1772,26 @@ Probe limitation: `platform_macos_reference_unprobed` remains hardcoded
 unavailable in the unmodified harness, so the first dispatch cannot resolve it
 and F3 cannot close from this workflow alone;
 `metrics_cache_references_darwin_unavailable` is active on darwin and is
-measured by a dispatch. Dispatch is pending merge to `main` and has not run.
+measured by a dispatch. Attempt 1 of 3 ran on 2026-12-31: run `52881490165` on
+`main` at `5feffa15f8b8e8ff31b959095add18e476daefbe`, job `163711067407`,
+conclusion `failure`, started `01:49:03Z`, completed `01:49:43Z`; steps through
+`Set up toolchain and record versions` succeeded, `Build candidate` failed at
+`01:49:39Z`, `Build and verify pinned reference`, `Run differential harness`,
+and `Summarize results` were skipped, and artifact `f3-macos-results` contains
+only `candidate-gate.log` and `tool-versions.txt`. Recorded toolchain: macOS
+26.7.3 (25G342), arm64 Apple M1 (Virtual), Python 3.15.3, GNU Make 3.81,
+Homebrew gcc/gfortran 16.2.0, rustc/cargo 1.99.1, git 2.56.1. Failure in
+`candidate-gate.log`: `src/mcp_bench_posix.c:89:52: error: 'O_NOFOLLOW'
+undeclared`, lines 95:10, 95:20, 95:30 (`flock`, `LOCK_EX`, `LOCK_NB`), line
+109:25 (`LOCK_UN`), and `make: *** [build/mcp_bench_posix.o] Error 1`;
+non-fatal `src/export.f90:921` `best_first`/`best_last`
+`-Wmaybe-uninitialized` warnings and `ld: warning: -s is obsolete` on
+`bin/hyperfart` and `bin/hyperfart-plot` were pre-existing. The fix adds a
+guarded `__APPLE__` `_DARWIN_C_SOURCE` feature macro before the existing
+`_POSIX_C_SOURCE 200809L` in `src/mcp_bench_posix.c` with no function logic
+change; Linux binaries are byte-identical. The macOS fix is unverified until
+attempt 2 runs; attempt 2 is pending merge and dispatch, and no dispatch was
+performed in this increment.
 
 Dispatch and read commands (after merge to `main`):
 
@@ -1757,7 +1803,10 @@ gh run download <run-id> -n f3-macos-results -D <local-dir>
 ```
 
 Attempt cap: at most 3 dispatch attempts after merge; record each run ID and
-outcome; after 3 attempts stop without a new architect decision.
+outcome; after 3 attempts stop without a new architect decision. Attempt 1 is
+used (`52881490165`, failure at `Build candidate`); attempt 2 is next and is
+pending merge of the Darwin feature-macro fix and dispatch, with no dispatch
+performed in this increment.
 
 Reasons:
 
@@ -6221,10 +6270,27 @@ and the macOS CI job's zero-step cancellations and timing failures observed on
 PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
 matrix and run the differential probes. A dispatch-only workflow
 `.github/workflows/f3-macos-reference.yml` is recorded for a `macos-26`
-evidence attempt; dispatch is pending merge to `main` and has not run, the
-results artifact is `f3-macos-results`, the dispatch cap is 3 attempts, and
-`platform_macos_reference_unprobed` remains hardcoded unavailable in the
-unmodified harness so F3 cannot close from this workflow alone. F4
+evidence attempt; attempt 1 of 3 ran on 2026-12-31 as run `52881490165` on
+`main` at `5feffa15f8b8e8ff31b959095add18e476daefbe`, job `163711067407`,
+conclusion `failure`, started `01:49:03Z`, completed `01:49:43Z`, with steps
+through `Set up toolchain and record versions` successful, `Build candidate`
+failed at `01:49:39Z`, the reference, differential, and summary steps skipped,
+and artifact `f3-macos-results` containing only `candidate-gate.log` and
+`tool-versions.txt`. The failure was `src/mcp_bench_posix.c:89:52: error:
+'O_NOFOLLOW' undeclared`, `flock` implicit declaration at 95:10, `LOCK_EX`,
+`LOCK_NB`, and `LOCK_UN` undeclared (lines 95 and 109), and `make: ***
+[build/mcp_bench_posix.o] Error 1`; non-fatal pre-existing `src/export.f90:921`
+`best_first`/`best_last` warnings and `ld: warning: -s is obsolete` were also
+logged. Recorded toolchain: macOS 26.7.3 (25G342), arm64 Apple M1 (Virtual),
+Python 3.15.3, GNU Make 3.81, Homebrew gcc/gfortran 16.2.0, rustc/cargo
+1.99.1, git 2.56.1. A guarded `__APPLE__` `_DARWIN_C_SOURCE` feature macro is
+added before the existing `_POSIX_C_SOURCE 200809L` in `src/mcp_bench_posix.c`
+with no function logic change and byte-identical Linux binaries; the macOS fix
+is unverified until attempt 2 runs. Attempt 2 is pending merge and dispatch,
+the results artifact is `f3-macos-results`, the dispatch cap remains 3 attempts
+with 1 used and attempt 2 next, and `platform_macos_reference_unprobed`
+remains hardcoded unavailable in the unmodified harness so F3 cannot close
+from this workflow alone. F4
 (permission-denied hardware-counter
 collection) is closed with the recorded seccomp-filter probes; F10 (`STATE.md`
 Decisions and Open-findings ledger reconciliation) and F25 (very-short-sleep
@@ -17526,3 +17592,73 @@ test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.088 s with all ten
 `9be6cf3b...`, and the workflow contains no `HYPERFINE_REFERENCE` string. The
 local `make test` gate in the earlier paragraph is the Linux host gate; the
 macOS workflow candidate step remains build-only.
+
+## Charter 4 record: F3 attempt 1 failure and Darwin feature-macro fix
+
+This increment ran on branch `fix/f3-macos-feature-macro` from `main` at
+`5feffa15f8b8e8ff31b959095add18e476daefbe` with a clean worktree before
+changes. It edits `src/mcp_bench_posix.c` and updates the live F3 row in
+`docs/FINDINGS.md`, the live "Not probed and instrument limits", "CI
+verification and refresh policy", and "Current findings and pending ledger
+entries" sections in this document, and appends this matching record to
+`docs/measurement.md` and `docs/hyperfine-parity-plan.md`. No workflow, test,
+artifact, Makefile, other source, `STATE.md`, binary, or archived record or
+marker changed.
+
+Attempt 1 evidence: run `52881490165` on `main` at
+`5feffa15f8b8e8ff31b959095add18e476daefbe`, job `163711067407`, conclusion
+`failure`, started `2026-12-31T01:49:03Z`, completed `2026-12-31T01:49:43Z`,
+verified with `gh run view 52881490165 --json ...` and downloaded artifact
+`f3-macos-results`. Steps `Set up job`, `Check out repository`, and `Set up
+toolchain and record versions` succeeded; `Build candidate` failed at
+`01:49:39Z`; `Build and verify pinned reference`, `Run differential harness`,
+and `Summarize results` were skipped; `Upload results` succeeded with artifact
+containing only `candidate-gate.log` (5,863 bytes) and `tool-versions.txt`
+(1,079 bytes). Recorded host and toolchain: macOS 26.7.3 (25G342), Darwin
+25.6.0 arm64 Apple M1 (Virtual), Python 3.15.3, GNU Make 3.81, Homebrew
+gcc/gfortran 16.2.0, rustc/cargo 1.99.1, git 2.56.1. Exact failure in
+`candidate-gate.log`: `src/mcp_bench_posix.c:89:52: error: 'O_NOFOLLOW'
+undeclared`, `src/mcp_bench_posix.c:95:10: error: implicit declaration of
+function 'flock'`, `src/mcp_bench_posix.c:95:20: error: 'LOCK_EX' undeclared`,
+`src/mcp_bench_posix.c:95:30: error: 'LOCK_NB' undeclared`,
+`src/mcp_bench_posix.c:109:25: error: 'LOCK_UN' undeclared`, and `make: ***
+[build/mcp_bench_posix.o] Error 1`. Non-fatal pre-existing observations in the
+same log: `src/export.f90:921` `best_first` and `best_last`
+`-Wmaybe-uninitialized` warnings under GCC 16.2.0, and `ld: warning: -s is
+obsolete` while linking `bin/hyperfart` and `bin/hyperfart-plot`; both binaries
+built and linked before the C failure.
+
+C change in `src/mcp_bench_posix.c`: the existing `#define _POSIX_C_SOURCE
+200809L` is preceded by:
+
+```c
+#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
+#define _DARWIN_C_SOURCE 1
+#endif
+```
+
+No function logic, type, include, or error handling changed. On Linux the
+three production binaries remain byte-identical to baseline: `bin/hyperfart`
+398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`bin/hyperfart-plot` 298,872 bytes sha256
+`436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`, and
+`bin/hyperfart-mcp` 258,328 bytes sha256
+`3222251bb4a525e79367d51b70793f674f9521a0be60ff24d7f8c42501aabb75`. Gates on
+the corrected Linux tree: `make clean && make build` exited 0 in 7.29 s with
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`; `make clean && make
+build && make test` exited 0 in 83.52 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and preserved markers 5,147 `ok:`, 19
+`passed:`, and 2 `skip:`; `python3 test/verify_documentation.py ./bin/hyperfart`
+exited 0 with all ten `ok:` lines; `git diff --check` exited 0; `git diff
+--name-only` listed only `src/mcp_bench_posix.c`, `docs/FINDINGS.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`; `STATE.md`
+remained 511 bytes sha256
+`35fb62c1a2a568b84bf0c3ea23dc620fe9ac6ec72221522e554563a094005f08`. F3 stays
+`Deferred`. The probe limitation remains: `platform_macos_reference_unprobed`
+is hardcoded unavailable in the unmodified harness and both probes remain
+unresolved. The macOS fix is unverified until attempt 2 runs. Attempt count is
+1 of 3 used; attempt 2 is pending merge and dispatch and was not dispatched in
+this increment. Expected required CI time change is 0 s; attempt 2 costs one
+`macos-26` job with 45-minute timeout under the 3-attempt cap. Dispatch path
+remains `gh workflow run f3-macos-reference.yml --ref main` after merge.

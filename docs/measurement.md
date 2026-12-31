@@ -19159,3 +19159,72 @@ test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.088 s with all ten
 `9be6cf3b...`, and the workflow contains no `HYPERFINE_REFERENCE` string. The
 local `make test` gate in the earlier paragraph is the Linux host gate; the
 macOS workflow candidate step remains build-only.
+
+## Charter 4 record: F3 attempt 1 failure and Darwin feature-macro fix
+
+This increment ran on branch `fix/f3-macos-feature-macro` from `main` at
+`5feffa15f8b8e8ff31b959095add18e476daefbe` with a clean worktree before
+changes. It edits `src/mcp_bench_posix.c` and updates the live F3 row in
+`docs/FINDINGS.md`, the live "Not probed and instrument limits", "CI
+verification and refresh policy", and "Current findings and pending ledger
+entries" sections in `docs/hyperfine-parity-plan.md`, and appends this matching
+record to `docs/measurement.md` and `docs/hyperfine-parity-plan.md`. No
+workflow, test, artifact, Makefile, other source, `STATE.md`, binary, or
+archived record or marker changed.
+
+Attempt 1 evidence: run `52881490165` on `main` at
+`5feffa15f8b8e8ff31b959095add18e476daefbe`, job `163711067407`, conclusion
+`failure`, started `2026-12-31T01:49:03Z`, completed `2026-12-31T01:49:43Z`,
+verified with `gh run view 52881490165 --json ...` and downloaded artifact
+`f3-macos-results`. Steps `Set up job`, `Check out repository`, and `Set up
+toolchain and record versions` succeeded; `Build candidate` failed at
+`01:49:39Z`; `Build and verify pinned reference`, `Run differential harness`,
+and `Summarize results` were skipped; `Upload results` succeeded with artifact
+containing only `candidate-gate.log` (5,863 bytes) and `tool-versions.txt`
+(1,079 bytes). Recorded host and toolchain: macOS 26.7.3 (25G342), Darwin
+25.6.0 arm64 Apple M1 (Virtual), Python 3.15.3, GNU Make 3.81, Homebrew
+gcc/gfortran 16.2.0, rustc/cargo 1.99.1, git 2.56.1. Exact failure in
+`candidate-gate.log`: `src/mcp_bench_posix.c:89:52: error: 'O_NOFOLLOW'
+undeclared`, `src/mcp_bench_posix.c:95:10: error: implicit declaration of
+function 'flock'`, `src/mcp_bench_posix.c:95:20: error: 'LOCK_EX' undeclared`,
+`src/mcp_bench_posix.c:95:30: error: 'LOCK_NB' undeclared`,
+`src/mcp_bench_posix.c:109:25: error: 'LOCK_UN' undeclared`, and `make: ***
+[build/mcp_bench_posix.o] Error 1`. Non-fatal pre-existing observations in the
+same log: `src/export.f90:921` `best_first` and `best_last`
+`-Wmaybe-uninitialized` warnings under GCC 16.2.0, and `ld: warning: -s is
+obsolete` while linking `bin/hyperfart` and `bin/hyperfart-plot`; both binaries
+built and linked before the C failure.
+
+C change in `src/mcp_bench_posix.c`: the existing `#define _POSIX_C_SOURCE
+200809L` is preceded by:
+
+```c
+#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
+#define _DARWIN_C_SOURCE 1
+#endif
+```
+
+No function logic, type, include, or error handling changed. On Linux the
+three production binaries remain byte-identical to baseline: `bin/hyperfart`
+398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`bin/hyperfart-plot` 298,872 bytes sha256
+`436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`, and
+`bin/hyperfart-mcp` 258,328 bytes sha256
+`3222251bb4a525e79367d51b70793f674f9521a0be60ff24d7f8c42501aabb75`. Gates on
+the corrected Linux tree: `make clean && make build` exited 0 in 7.29 s with
+zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:`; `make clean && make
+build && make test` exited 0 in 83.52 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and preserved markers 5,147 `ok:`, 19
+`passed:`, and 2 `skip:`; `python3 test/verify_documentation.py ./bin/hyperfart`
+exited 0 with all ten `ok:` lines; `git diff --check` exited 0; `git diff
+--name-only` listed only `src/mcp_bench_posix.c`, `docs/FINDINGS.md`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`; `STATE.md`
+remained 511 bytes sha256
+`35fb62c1a2a568b84bf0c3ea23dc620fe9ac6ec72221522e554563a094005f08`. F3 stays
+`Deferred`. The probe limitation remains: `platform_macos_reference_unprobed`
+is hardcoded unavailable in the unmodified harness and both probes remain
+unresolved. The macOS fix is unverified until attempt 2 runs. Attempt count is
+1 of 3 used; attempt 2 is pending merge and dispatch and was not dispatched in
+this increment. Expected required CI time change is 0 s; attempt 2 costs one
+`macos-26` job with 45-minute timeout under the 3-attempt cap.
