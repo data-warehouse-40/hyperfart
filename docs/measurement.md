@@ -1746,7 +1746,7 @@ test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
 | `bench/tool-overhead-linux-x86_64.py` | 685 | bench one-shot provenance script |
 | `bench/orgmode-wall-linux-x86_64.py` | 903 | bench one-shot provenance script |
 | `bench/sleep002-wall-linux-x86_64.py` | 1,591 | bench one-shot provenance script |
-| `test/test_hyperfart_plot.py` | 11,193 | test suite (plot CLI) |
+| `test/test_hyperfart_plot.py` | 11,928 | test suite (plot CLI) |
 | `test/differential_hyperfine.py` | 2,886 | differential harness / gate |
 | `test/verify_documentation.py` | 1,426 | documentation verifier / gate |
 | `test/test_hyperfart_mcp.py` | 3,179 | test suite (MCP protocol) |
@@ -1767,25 +1767,25 @@ Footprint totals (measured with the commands above):
 - Bench Python: 10 files, 18,881 lines; harness and common 3 files 11,250 lines,
   baseline measurement driver 1 file 984 lines, and one-shot provenance scripts
   6 files 6,647 lines.
-- Test Python: 15 files, 22,206 lines; gates, harness, and helper 7 files 5,668
-  lines, and test suites 8 files 16,538 lines.
-- Total dev-side Python: 25 files, 41,087 lines.
-- Fortran: 25 `src/*.f90` files, 20,813 lines; dev-side Python to Fortran line
-  ratio 41,087 / 20,813 = 1.97x.
+- Test Python: 15 files, 22,941 lines; gates, harness, and helper 7 files 5,668
+  lines, and test suites 8 files 17,273 lines.
+- Total dev-side Python: 25 files, 41,822 lines.
+- Fortran: 25 `src/*.f90` files, 22,035 lines; dev-side Python to Fortran line
+  ratio 41,822 / 22,035 = 1.90x.
 - C, header, and include product sources: 5 files (`src/spawn_actions.c` 502
   lines, `src/mcp_bench_posix.c` 911 lines, and 3 `.inc` files), 1,583 lines
   total; 30 product source files across Fortran, C, and includes.
-- Goal snapshot difference: dev-side Python 36,374 to 41,087 lines (+4,713), of
-  which `test/test_hyperfart_plot.py` 14,723 to 11,193 (-3,530), bench 15,802
+- Goal snapshot difference: dev-side Python 36,374 to 41,822 lines (+5,448), of
+  which `test/test_hyperfart_plot.py` 14,723 to 11,928 (-2,795), bench 15,802
   to 18,881 (+3,079), `test/test_hyperfart_mcp.py` 0 to 3,179 (+3,179), and
   `test/test_hyperfart_skill.py` 0 to 737 (+737);
-  Fortran 16,191 to 20,813 (+4,622).
+  Fortran 16,191 to 22,035 (+5,844).
 - Runtime dependency gate: `passed: runtime dependency gate (3 binaries, 30
   product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
   libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`; product source
   extensions are `.f90` (25), `.c` (2), and `.inc` (3).
-- Import gate: `passed: python standard-library import gate (25 files, 281
-  imports: 272 stdlib, 9 local)`, with `bench_common` as the only allowlisted
+- Import gate: `passed: python standard-library import gate (25 files, 282
+  imports: 273 stdlib, 9 local)`, with `bench_common` as the only allowlisted
   local module in `test/test_python_imports.py`.
 
 ### Boundary
@@ -1819,7 +1819,7 @@ the allowlisted local `bench_common` module.
   `docs/FINDINGS.md`. Backlog item
   21 is evaluated and closed by finding F30: the 15 orchestration-only test
   scripts (12 Python files 17,869 lines and 3 shell scripts 5,833 lines at base
-  `5a107ca166992bb448f4148778e43db079fdea1b`; 12 Python files 17,704 lines and
+  `5a107ca166992bb448f4148778e43db079fdea1b`; 12 Python files 18,439 lines and
   3 shell scripts 5,946 lines on the current tree) stay in
   place, and a Fortran/C port is rejected for now with measured scope, marker
   and assertion counts, dependency, effort, parity, and boundary reasons in the
@@ -1832,8 +1832,8 @@ the allowlisted local `bench_common` module.
 ### Target and deferral
 
 Steps 19a, 19b, and 19c of backlog item 19 are complete: `test/test_hyperfart_plot.py`
-is 11,193 lines at the current tree, down from 17,109 lines (-5,916, -34.6%),
-with all 99 existing `ok:` markers retained and one new marker added (100 `ok:`
+is 11,928 lines at the current tree, down from 17,109 lines (-5,181, -30.3%),
+with all existing `ok:` markers retained (105 `ok:`
 markers at the current tree). Step 19a
 reduced 17,109 to 14,502 lines (-2,607, -15.2%), step 19b reduced 14,502 to
 13,148 lines (-1,354, -9.3%), and step 19c reduced 13,148 to 11,940 lines
@@ -1867,7 +1867,7 @@ Finding F28 in `docs/FINDINGS.md` is closed with recorded evidence:
 2026-12-31 snapshot at default-branch commit
 `39694a9fe7f508f6e649f6ab3c86e5a2b19548b8`; they are not current-tree counts.
 The tracked inventory table after the API table is refreshed from the current
-tree at baseline commit `695291883e60c1f9056ad7585f19a594d7cf59e0`.
+tree at baseline commit `45c61d3321b6bec6cc9c3ce7534cb73de64d3e40`.
 
 The GitHub languages endpoint was queried read-only on the default branch at
 2026-12-31T00:29:14Z:
@@ -1891,23 +1891,23 @@ the same JSON. Fortran is first and Python and Shell are absent.
 | Total | 834,437 | 30 product source files plus `Makefile` |
 
 The current tracked inventory was measured with `git ls-files`, `wc -l`, and
-`wc -c` at baseline commit `695291883e60c1f9056ad7585f19a594d7cf59e0`:
+`wc -c` at baseline commit `45c61d3321b6bec6cc9c3ce7534cb73de64d3e40`:
 
 | Path | Files | Lines | Bytes |
 | --- | ---: | ---: | ---: |
-| `src/` | 30 | 22,396 | 842,520 |
-| `Makefile` | 1 | 356 | 21,676 |
+| `src/` | 30 | 23,618 | 888,089 |
+| `Makefile` | 1 | 356 | 21,802 |
 | `doc/` | 12 | 1,167 | 60,629 |
 | `.github/` | 2 | 306 | 11,326 |
-| `README.md` | 1 | 254 | 13,644 |
-| `docs/` | 7 | 45,207 | 3,213,077 |
-| `test/` (excluded) | 31 | 42,065 | 1,903,482 |
+| `README.md` | 1 | 170 | 7,247 |
+| `docs/` | 11 | 48,336 | 3,410,931 |
+| `test/` (excluded) | 31 | 43,497 | 2,001,326 |
 | `bench/` (excluded) | 94 | 816,515 | 31,357,320 |
 
 The 3 `src/*.inc` files total 9,107 bytes (8,015 + 300 + 792), which the API
 splits into C++ 8,315 and Pascal 792. The dated API snapshot records 21,064
 `Makefile` bytes against 21,102 bytes in its `wc -c` cross-check; the current
-`Makefile` is 356 lines and 21,676 bytes. The MCP product sources are present
+`Makefile` is 356 lines and 21,802 bytes. The MCP product sources are present
 in `src/`: `hyperfart_mcp.f90`, `mcp_json.f90`, `mcp_plot_tools.f90`,
 `mcp_bench.f90`, and `mcp_bench_posix.c`.
 
@@ -21887,3 +21887,201 @@ refute these claims; none was observed locally.
   `test/test_hyperfart_plot.py` adds lines and crosses the 11,940 trigger, or if
   a live documentation pin mismatches the built binaries, the claims are
   refuted; none was observed.
+
+## Phase 4 increment 2 record: live findings scope note and GitHub inventory refresh
+
+Baseline commit `45c61d3321b6bec6cc9c3ce7534cb73de64d3e40` had `origin/main` at
+the same commit and a clean worktree; `STATE.md` was observed read-only at 817
+bytes, sha256 `18c23697a996115cda1337c215f83800cd448609659241fc8d1cfde97a1ec4c4`
+(`Decisions: None`, `Open findings: None`) and is unchanged. Changed paths:
+`docs/FINDINGS.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No `STATE.md`, product, test, bench, `Makefile`,
+workflow, binary, artifact, other doc, completion, or skill changed; no file was
+deleted or renamed. The branch was rebased from old base
+`4a850ee5567a1d2095406e5d49035cdaa72bd74b` onto
+`45c61d3321b6bec6cc9c3ce7534cb73de64d3e40`, preserving F1-F33 closed status,
+all F33a-F33e live notes and evidence, all 33 `| F<n> |` rows, and all
+pre-existing archived records and archive markers.
+
+### Refreshed values
+
+- `docs/FINDINGS.md` `## Scope notes` lines 52 and 66 current-state summary and
+  F29 live update: `STATE.md` baseline observation
+  `695291883e60c1f9056ad7585f19a594d7cf59e0`, 1,735 bytes, sha256
+  `72b00543c805b89cfd1a3df02dedf7638139ade75479974ebe4c5c2bbc6280ae` ->
+  `45c61d3321b6bec6cc9c3ce7534cb73de64d3e40`, 817 bytes, sha256
+  `18c23697a996115cda1337c215f83800cd448609659241fc8d1cfde97a1ec4c4`.
+- `docs/FINDINGS.md` line 68 F30 live update: current-tree test Python lines
+  22,390 -> 22,941; 15 test Python files and 3 shell scripts with 5,946 lines
+  unchanged; historical base `5a107ca...` inventory evidence unchanged.
+- `docs/FINDINGS.md` F29 current-tree bench counts re-verified unchanged: 10
+  bench Python scripts and 18,881 lines; scoreboard/accuracy/common aggregate 3
+  files, 11,250 lines, 145 top-level functions, and 1 top-level class. No other
+  `## Scope notes` current-tree number changed, and all 33 `| F<n> |` rows are
+  byte-identical. F33 remains `Closed.` and all F33a-F33e live notes and
+  historical closure evidence are unchanged.
+- `docs/measurement.md` `### GitHub language statistics` baseline-commit
+  sentence and inventory-measurement sentence:
+  `695291883e60c1f9056ad7585f19a594d7cf59e0` ->
+  `45c61d3321b6bec6cc9c3ce7534cb73de64d3e40`.
+- Inventory rows refreshed at baseline `45c61d3321b6bec6cc9c3ce7534cb73de64d3e40`:
+  `src/` 30 files, 23,618 lines, 888,089 bytes (previously 30 / 22,396 /
+  842,520); `Makefile` 1 / 356 / 21,802 (previously 1 / 356 / 21,676); `doc/`
+  12 / 1,167 / 60,629 unchanged; `.github/` 2 / 306 / 11,326 unchanged;
+  `README.md` 1 / 170 / 7,247 (previously 1 / 254 / 13,644); `docs/` 11 /
+  48,336 / 3,410,931 (previously 7 / 45,207 / 3,213,077; includes the four
+  F33e assets `docs/examples/plot-demo.json` and
+  `docs/images/plot-histogram.svg`, `docs/images/plot-whisker.svg`, and
+  `docs/images/plot-progression.svg`); `test/` (excluded) 31 / 43,497 /
+  2,001,326 (previously 31 / 42,065 / 1,903,482); `bench/` (excluded) 94 /
+  816,515 / 31,357,320 unchanged.
+- Live prose `current Makefile is 356 lines and 21,676 bytes` -> 21,802 bytes.
+  The dated 2026-12-31 API snapshot at `39694a9fe7f508f6e649f6ab3c86e5a2b19548b8`,
+  the API table, the `.gitattributes` exclusion sentence, and the heuristic
+  `.inc` split prose are unchanged.
+- `docs/measurement.md` `## Dev-side Python footprint and boundary` table row
+  `test/test_hyperfart_plot.py` 11,193 -> 11,928 lines; all other table rows
+  re-measured and unchanged.
+- Footprint totals: Test Python 15 files, 22,206 -> 22,941 lines; gates,
+  harness, and helper 7 files 5,668 lines unchanged; test suites 8 files,
+  16,538 -> 17,273 lines; total dev-side Python 25 files, 41,087 -> 41,822
+  lines; Bench Python unchanged 10 files 18,881 lines; Fortran 25
+  `src/*.f90` files, 20,813 -> 22,035 lines and ratio 41,087 / 20,813 = 1.97x
+  -> 41,822 / 22,035 = 1.90x; C, header, and include product sources unchanged
+  5 files 1,583 lines and 30 product source files across Fortran, C, and
+  includes.
+- Goal snapshot difference: dev-side Python 36,374 to 41,087 (+4,713) -> 41,822
+  (+5,448), of which `test/test_hyperfart_plot.py` 14,723 to 11,193 (-3,530) ->
+  11,928 (-2,795), bench 15,802 to 18,881 (+3,079) unchanged,
+  `test/test_hyperfart_mcp.py` 0 to 3,179 (+3,179) unchanged, and
+  `test/test_hyperfart_skill.py` 0 to 737 (+737) unchanged; Fortran 16,191 to
+  20,813 (+4,622) -> 22,035 (+5,844).
+- Import gate: 25 files, 281 imports (272 stdlib, 9 local) -> 282 imports (273
+  stdlib, 9 local); runtime dependency gate unchanged at 3 binaries, 30 product
+  source files, and six libraries. The orchestration-only current-tree sentence
+  updated from 12 Python files 17,704 lines to 18,439 lines with 3 shell
+  scripts 5,946 lines unchanged. The `### Target and deferral` live sentence
+  updated from 11,193 to 11,928 lines, down from 17,109 lines (-5,916, -34.6%)
+  to (-5,181, -30.3%), with 105 `ok:` markers at the current tree; the F28
+  at-most-12,000-line target, historical steps 19a/19b/19c, and closure
+  evidence are intact.
+
+### Measurement commands
+
+`git rev-parse HEAD` and `git rev-parse origin/main` both returned
+`45c61d3321b6bec6cc9c3ce7534cb73de64d3e40`; `git status --porcelain` was empty;
+`wc -c STATE.md` returned 817 and `sha256sum STATE.md` returned
+`18c23697a996115cda1337c215f83800cd448609659241fc8d1cfde97a1ec4c4`. Current
+inventory at baseline was measured with:
+
+```sh
+for p in src Makefile doc .github README.md docs test bench; do
+  f=$(git ls-files "$p" | wc -l)
+  l=$(git ls-files "$p" | xargs wc -l | tail -1 | awk '{print $1}')
+  b=$(git ls-files "$p" | xargs wc -c | tail -1 | awk '{print $1}')
+  echo "$p $f $l $b"
+done
+git ls-files 'test/*.py' | wc -l
+git ls-files 'test/*.py' | xargs wc -l | tail -1
+git ls-files 'test/*.sh' | wc -l
+git ls-files 'test/*.sh' | xargs wc -l | tail -1
+git ls-files 'bench/*.py' | wc -l
+git ls-files 'bench/*.py' | xargs wc -l | tail -1
+git ls-files 'src/*.f90' | wc -l
+git ls-files 'src/*.f90' | xargs wc -l | tail -1
+find src \( -name '*.c' -o -name '*.h' -o -name '*.inc' \) -print0 |
+  xargs -0 wc -l | tail -1
+git ls-files '*.py' | wc -l
+git ls-files '*.py' | xargs wc -l | tail -1
+git ls-files bench/scoreboard-linux-x86_64.py bench/accuracy-linux-x86_64.py \
+  bench/bench_common.py | xargs wc -l
+python3 test/test_python_imports.py
+```
+
+The inventory rows were `src/` 30 / 23,618 / 888,089; `Makefile` 1 / 356 /
+21,802; `doc/` 12 / 1,167 / 60,629; `.github/` 2 / 306 / 11,326; `README.md`
+1 / 170 / 7,247; `docs/` 11 / 48,336 / 3,410,931; `test/` 31 / 43,497 /
+2,001,326; and `bench/` 94 / 816,515 / 31,357,320. The test Python counts were
+15 files and 22,941 lines, shell scripts 3 files and 5,946 lines, bench Python
+10 files and 18,881 lines, Fortran 25 files and 22,035 lines, C/header/include
+sources 5 files and 1,583 lines, and dev-side Python 25 files and 41,822
+lines. An AST count of top-level definitions in the three
+scoreboard/accuracy/common files returned 145 functions and 1 class. Direct
+`python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 and printed
+105 `ok:` lines and `passed: hyperfart-plot cli tests`.
+
+### Gate results
+
+- `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.10 s
+  with 12 `ok:` lines, 8 files, 217 links, 183 anchors, 27 help/30
+  documented/3 exception options, 27 long/17 short options, plot 30 long/1
+  short, MCP 2/2, 3 binaries/3 man pages, 3 binaries/6 completions, 332 probes
+  (236 match, 94 diverge, 2 unavailable, 0 nondeterministic), 94 diverging
+  probes/5 classes, and 2 docs/13 bench records.
+- `make clean && make build` exited 0 in 7.832 s with zero lines matching
+  `Warning:|Error:|:[0-9]+:[0-9]+:` and unchanged binaries.
+- `make test` exited 0 in 80.201 s with zero lines matching
+  `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and markers 5,409 `ok:`, 20
+  `passed:`, and 1 `skip:` (fish completion only).
+- `python3 test/test_python_imports.py` exited 0 in 0.220 s with `passed: python
+  standard-library import gate (25 files, 282 imports: 273 stdlib, 9 local)`.
+- `python3 test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
+  ./bin/hyperfart-mcp` exited 0 in 0.026 s with `passed: runtime dependency gate
+  (3 binaries, 30 product source files, dependencies: ld-linux-x86-64.so.2,
+  libc.so.6, libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`.
+- `HYPERFART_SKILL_PATH=skills/hyperfart/SKILL.md python3
+  test/test_hyperfart_skill.py` exited 0 in 0.042 s with 3 `ok:` lines and
+  `passed: hyperfart skill drift check`.
+- `git diff --check` exited 0; `git status --porcelain` is clean at the PR
+  commit; the PR diff lists only the three docs paths; `STATE.md` is absent from
+  the diff; no file was deleted or renamed. The final
+  `python3 test/verify_documentation.py ./bin/hyperfart` run after appending
+  this record returned the same 12 `ok:` lines and counts.
+
+### Frozen and archive checks
+
+`git diff -U0 docs/FINDINGS.md` touches only lines 52, 66, and 68 and contains
+zero changed lines beginning `| F`; all 33 `| F<n> |` rows are byte-identical
+to the baseline. `git diff -U0 docs/measurement.md` has hunks only in the live
+`## Dev-side Python footprint and boundary` section and `### GitHub language
+statistics` before the archive marker and the appended file-end record. The
+archive-begin marker remains at `docs/measurement.md` line 1926; the
+archive-begin, archive-end, and archive-resume markers remain at
+`docs/hyperfine-parity-plan.md` lines 1923, 6323, and 6770; no archived record
+changed. The `docs/hyperfine-parity-plan.md` diff is a file-end append only.
+
+### Unchanged binaries and artifacts
+
+After the build and test gate: `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` 335,832 bytes sha256
+`770c013d95e6e31009e2a377be0742f557c94f219584a1c2d74412affb7173c5`;
+`bin/hyperfart-mcp` 291,224 bytes sha256
+`af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`; shipped
+set 1,025,472 bytes, 73.75% of the 1,390,536-byte reference;
+`bench/differential-linux-x86_64.json` sha256
+`b2bfba4d2b4ebbeecd75789b753129217ca8409b1ebdc2ee7c8772f7fc36b25c`;
+`bench/differential-macos-arm64.json` sha256
+`2715e3037fc4ad3255ad02165c98223ff8da0a6838e2e02589d3dbd165867b33`;
+`bench/scoreboard-linux-x86_64.json` sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`;
+`bench/accuracy-linux-x86_64.json` sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`.
+
+CI expectation: docs-only change; product, tests, `Makefile`, and workflows are
+unchanged. The expected required `test (ubuntu-latest)` duration change is about
+0 s (noise +/-5 s); the prior docs-only PR #157 runs were green at 2m54s and
+2m59s, below the 30-minute timeout and the 1,440 s 80% threshold.
+
+Carried observations: none outside the allowed paths; the live
+`## Dev-side Python footprint and boundary` section and GitHub inventory table
+are refreshed in this change, and no other live location outside the allowed
+paths was verified stale. F33 is `Closed.` and its F33a-F33e evidence remains
+unchanged.
+
+Falsifiers: any current-tree number disagreeing across `docs/FINDINGS.md`,
+`docs/measurement.md`, and direct measurement; any changed `| F<n> |` row,
+intro, archived record, or archive marker; any changed link or anchor count,
+option or probe count, gate marker, `STATE.md`, binary or artifact hash; or any
+change outside the three allowed paths would refute these claims; none was
+observed locally.
