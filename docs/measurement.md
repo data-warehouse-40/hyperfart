@@ -20817,8 +20817,8 @@ Line reduction: `test/test_hyperfart_plot.py` went from 11,377 to 11,193 lines
 `min_validation_cases` went from 132 lines (7445-7576) to 40 lines (7445-7484)
 with 38 cases (-92 lines), and `max_validation_cases` from 135 lines
 (7942-8076) to 43 lines (7850-7892) with 41 cases (-92 lines). `main` went from
-9,020 lines (2354-11373) to 8,836 lines (2354-11189). The change contains 65
-insertions and 249 deletions across the two changed files.
+9,020 lines (2354-11373) to 8,836 lines (2354-11189). The test and live-footprint
+edits are 65 insertions and 249 deletions; including both 137-line appended records the diff is 339 insertions and 249 deletions across three files.
 
 Preservation proofs captured before and after the edit:
 
