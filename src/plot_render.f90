@@ -42,6 +42,8 @@ module plot_render_mod
   integer, parameter :: svg_plot_height = 100
   integer, parameter :: svg_axis_offset = 170
   integer, parameter :: whisker_svg_panel_height = 240
+  integer, parameter :: progression_svg_panel_height = 240
+  integer, parameter :: parametrized_svg_panel_height = 240
   integer, parameter :: whisker_svg_min_box_height = 6
   integer, parameter :: histogram_svg_tick_font = 10
   integer, parameter :: histogram_svg_bar_label_font = 9
@@ -463,6 +465,142 @@ contains
     histogram_svg_boxes_overlap = l1 < r2 .and. r1 > l2 .and. &
          t1 < b2 .and. b1 > t2
   end function histogram_svg_boxes_overlap
+
+  pure integer function svg_tick_gutter(tick_count, labels) result(plot_left)
+    integer, intent(in) :: tick_count
+    character(len=histogram_svg_label_len), intent(in) :: labels(:)
+    integer :: k, max_len
+
+    max_len = 0
+    do k = 1, tick_count
+       max_len = max(max_len, len_trim(labels(k)))
+    end do
+    plot_left = min(300, max(svg_margin, 12 + 6 * max_len + 6))
+  end function svg_tick_gutter
+
+  pure subroutine svg_select_y_ticks(tick_count, labels, ys, plot_left, &
+       keep)
+    integer, intent(in) :: tick_count
+    character(len=histogram_svg_label_len), intent(in) :: labels(:)
+    integer, intent(in) :: ys(:), plot_left
+    logical, intent(out) :: keep(:)
+    integer :: order(histogram_svg_max_ticks), order_count
+    integer :: kept_l2(histogram_svg_max_ticks)
+    integer :: kept_r2(histogram_svg_max_ticks)
+    integer :: kept_t5(histogram_svg_max_ticks)
+    integer :: kept_b5(histogram_svg_max_ticks)
+    character(len=histogram_svg_label_len) :: &
+         kept_labels(histogram_svg_max_ticks)
+    integer :: p, k, label_chars, kept_count, c_l2, c_r2, c_t5, c_b5, j
+    logical :: duplicate, collides
+
+    keep = .false.
+    kept_count = 0
+    order_count = 0
+    if (tick_count < 1) return
+    order_count = 1
+    order(1) = 1
+    if (tick_count > 1) then
+       order_count = order_count + 1
+       order(order_count) = tick_count
+    end if
+    do k = 2, tick_count - 1
+       order_count = order_count + 1
+       order(order_count) = k
+    end do
+    do p = 1, order_count
+       k = order(p)
+       label_chars = len_trim(labels(k))
+       call histogram_svg_text_box(label_chars, plot_left - 6, ys(k) + 3, &
+            histogram_svg_tick_font, 2, c_l2, c_r2, c_t5, c_b5)
+       if (c_l2 < 0 .or. c_r2 > 2 * svg_width .or. c_t5 < 0) cycle
+       duplicate = .false.
+       do j = 1, kept_count
+          if (trim(labels(k)) == trim(kept_labels(j))) duplicate = .true.
+       end do
+       collides = .false.
+       if (.not. duplicate) then
+          do j = 1, kept_count
+             if (histogram_svg_boxes_overlap(c_l2, c_r2, c_t5, c_b5, &
+                  kept_l2(j), kept_r2(j), kept_t5(j), kept_b5(j))) then
+                collides = .true.
+             end if
+          end do
+       end if
+       if (duplicate .or. collides) cycle
+       keep(k) = .true.
+       kept_count = kept_count + 1
+       kept_labels(kept_count) = labels(k)
+       kept_l2(kept_count) = c_l2
+       kept_r2(kept_count) = c_r2
+       kept_t5(kept_count) = c_t5
+       kept_b5(kept_count) = c_b5
+    end do
+  end subroutine svg_select_y_ticks
+
+  pure subroutine svg_select_x_ticks(tick_count, labels, xs, tick_y, &
+       keep)
+    integer, intent(in) :: tick_count, tick_y
+    character(len=histogram_svg_label_len), intent(in) :: labels(:)
+    integer, intent(in) :: xs(:)
+    logical, intent(out) :: keep(:)
+    integer :: order(histogram_svg_max_ticks), order_count
+    integer :: kept_l2(histogram_svg_max_ticks)
+    integer :: kept_r2(histogram_svg_max_ticks)
+    integer :: kept_t5(histogram_svg_max_ticks)
+    integer :: kept_b5(histogram_svg_max_ticks)
+    character(len=histogram_svg_label_len) :: &
+         kept_labels(histogram_svg_max_ticks)
+    integer :: p, k, label_chars, anchor, kept_count
+    integer :: c_l2, c_r2, c_t5, c_b5, j
+    logical :: duplicate, collides
+
+    keep = .false.
+    kept_count = 0
+    order_count = 0
+    if (tick_count < 1) return
+    order_count = 1
+    order(1) = 1
+    if (tick_count > 1) then
+       order_count = order_count + 1
+       order(order_count) = tick_count
+    end if
+    do k = 2, tick_count - 1
+       order_count = order_count + 1
+       order(order_count) = k
+    end do
+    do p = 1, order_count
+       k = order(p)
+       label_chars = len_trim(labels(k))
+       anchor = histogram_svg_anchor(label_chars, xs(k), &
+            histogram_svg_tick_font)
+       if (anchor < 0) cycle
+       call histogram_svg_text_box(label_chars, xs(k), tick_y, &
+            histogram_svg_tick_font, anchor, c_l2, c_r2, c_t5, c_b5)
+       if (c_l2 < 0 .or. c_r2 > 2 * svg_width .or. c_t5 < 0) cycle
+       duplicate = .false.
+       do j = 1, kept_count
+          if (trim(labels(k)) == trim(kept_labels(j))) duplicate = .true.
+       end do
+       collides = .false.
+       if (.not. duplicate) then
+          do j = 1, kept_count
+             if (histogram_svg_boxes_overlap(c_l2, c_r2, c_t5, c_b5, &
+                  kept_l2(j), kept_r2(j), kept_t5(j), kept_b5(j))) then
+                collides = .true.
+             end if
+          end do
+       end if
+       if (duplicate .or. collides) cycle
+       keep(k) = .true.
+       kept_count = kept_count + 1
+       kept_labels(kept_count) = labels(k)
+       kept_l2(kept_count) = c_l2
+       kept_r2(kept_count) = c_r2
+       kept_t5(kept_count) = c_t5
+       kept_b5(kept_count) = c_b5
+    end do
+  end subroutine svg_select_x_ticks
 
   pure subroutine histogram_svg_select_x_ticks(hist, unit, plot_left, &
        bin_width, indices, labels, xs, tick_count)
@@ -903,7 +1041,8 @@ contains
     else
        title_text = 'hyperfart-plot progression: ' // xml_escape(metric)
     end if
-    total_height = svg_top + max(1, size(commands)) * svg_panel_height + 20
+    total_height = svg_top + max(1, size(commands)) * &
+                   progression_svg_panel_height + 20
     svg = '<?xml version="1.0" encoding="UTF-8"?>' // nl // &
           '<svg xmlns="http://www.w3.org/2000/svg" width="' // &
           int_to_text(svg_width) // '" height="' // &
@@ -926,23 +1065,86 @@ contains
     type(command_progression_t), intent(in) :: item
     character(len=1), parameter :: nl = achar(10)
     integer :: top, baseline, plot_left, plot_right, plot_width
-    integer :: i, x, y, row_count
-    real(real64) :: span
-    character(len=:), allocatable :: text, points
+    integer :: i, x, y, row_count, sample_count
+    integer :: y_tick_count, x_tick_count, k, idx, last_idx, stride
+    integer :: label_chars, anchor
+    integer :: y_ys(histogram_svg_max_ticks)
+    integer :: x_positions(histogram_svg_max_ticks)
+    logical :: y_keep(histogram_svg_max_ticks)
+    logical :: x_keep(histogram_svg_max_ticks)
+    character(len=histogram_svg_label_len) :: &
+         y_labels(histogram_svg_max_ticks)
+    character(len=histogram_svg_label_len) :: &
+         x_labels(histogram_svg_max_ticks)
+    real(real64) :: span, value_k
+    character(len=:), allocatable :: text, points, unit, anchor_text
 
-    top = svg_top + (command_index - 1) * svg_panel_height
-    baseline = top + svg_axis_offset
-    plot_left = svg_margin
+    top = svg_top + (command_index - 1) * progression_svg_panel_height
+    baseline = top + 200
     plot_right = svg_width - svg_margin
-    plot_width = plot_right - plot_left
     span = item%prog%maximum - item%prog%minimum
+    unit = histogram_svg_unit(metric)
+
+    if (span > 0.0_real64) then
+       y_tick_count = histogram_svg_max_ticks
+       do k = 1, y_tick_count
+          value_k = item%prog%minimum + &
+                    span * real(k - 1, real64) / 4.0_real64
+          y_labels(k) = histogram_svg_tick_label(value_k, unit)
+          y_ys(k) = progression_svg_y(value_k, item%prog%minimum, span, &
+                                      baseline)
+       end do
+    else
+       y_tick_count = 1
+       y_labels(1) = histogram_svg_tick_label(item%prog%minimum, unit)
+       y_ys(1) = baseline - svg_plot_height / 2
+    end if
+    plot_left = svg_tick_gutter(y_tick_count, y_labels)
+    plot_width = plot_right - plot_left
+    if (plot_width < 1) plot_width = 1
+    call svg_select_y_ticks(y_tick_count, y_labels, y_ys, plot_left, &
+         y_keep)
+
+    sample_count = item%prog%sample_count
+    x_tick_count = 0
+    if (sample_count >= 1) then
+       if (sample_count == 1) then
+          x_tick_count = 1
+          x_labels(1) = int_to_text(1)
+          x_positions(1) = progression_svg_x(1, 1, plot_left, plot_width)
+       else
+          stride = max(1, (sample_count - 1 + 3) / 4)
+          x_tick_count = 1
+          x_labels(1) = int_to_text(1)
+          x_positions(1) = progression_svg_x(1, sample_count, plot_left, &
+                                             plot_width)
+          idx = 1 + stride
+          do while (idx < sample_count .and. &
+               x_tick_count < histogram_svg_max_ticks - 1)
+             x_tick_count = x_tick_count + 1
+             x_labels(x_tick_count) = int_to_text(idx)
+             x_positions(x_tick_count) = progression_svg_x( &
+                  idx, sample_count, plot_left, plot_width)
+             idx = idx + stride
+          end do
+          last_idx = x_tick_count
+          if (trim(x_labels(last_idx)) /= int_to_text(sample_count)) then
+             x_tick_count = x_tick_count + 1
+             x_labels(x_tick_count) = int_to_text(sample_count)
+             x_positions(x_tick_count) = progression_svg_x( &
+                  sample_count, sample_count, plot_left, plot_width)
+          end if
+       end if
+       call svg_select_x_ticks(x_tick_count, x_labels, x_positions, &
+            baseline + 16, x_keep)
+    end if
 
     svg = svg // '<g>' // nl
-    svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
+    svg = svg // '<text x="40" y="' // &
           int_to_text(top + 24) // '" font-size="14" fill="#000000">' // &
           'Command ' // int_to_text(command_index) // ': ' // &
           xml_escape(item%command) // '</text>' // nl
-    svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
+    svg = svg // '<text x="40" y="' // &
           int_to_text(top + 44) // '" font-size="12" fill="#333333">' // &
           'Metric: ' // xml_escape(metric) // '</text>' // nl
     if (item%prog%moving_average_enabled) then
@@ -953,15 +1155,43 @@ contains
        text = 'samples=' // int_to_text(item%prog%sample_count) // &
               ' moving_average_width=none'
     end if
-    text = text // ' min=' // format_hist_number(item%prog%minimum) // &
-           ' max=' // format_hist_number(item%prog%maximum)
-    svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
-          int_to_text(top + 60) // '" font-size="10" fill="#333333">' // &
+    svg = svg // '<text x="40" y="' // &
+          int_to_text(top + 66) // '" font-size="10" fill="#333333">' // &
           xml_escape(text) // '</text>' // nl
     svg = svg // '<line x1="' // int_to_text(plot_left) // '" y1="' // &
           int_to_text(baseline) // '" x2="' // int_to_text(plot_right) // &
           '" y2="' // int_to_text(baseline) // &
           '" stroke="#333333" stroke-width="1"/>' // nl
+    svg = svg // '<line x1="' // int_to_text(plot_left) // '" y1="' // &
+          int_to_text(baseline - svg_plot_height) // '" x2="' // &
+          int_to_text(plot_left) // '" y2="' // &
+          int_to_text(baseline) // &
+          '" stroke="#333333" stroke-width="1"/>' // nl
+    do k = 1, y_tick_count
+       if (.not. y_keep(k)) cycle
+       svg = svg // '<text x="' // int_to_text(plot_left - 6) // &
+             '" y="' // int_to_text(y_ys(k) + 3) // &
+             '" font-size="10" fill="#000000" text-anchor="end">' // &
+             xml_escape(trim(y_labels(k))) // '</text>' // nl
+    end do
+    do k = 1, x_tick_count
+       if (.not. x_keep(k)) cycle
+       label_chars = len_trim(x_labels(k))
+       anchor = histogram_svg_anchor(label_chars, x_positions(k), &
+            histogram_svg_tick_font)
+       if (anchor == 0) then
+          anchor_text = 'start'
+       else if (anchor == 2) then
+          anchor_text = 'end'
+       else
+          anchor_text = 'middle'
+       end if
+       svg = svg // '<text x="' // int_to_text(x_positions(k)) // &
+             '" y="' // int_to_text(baseline + 16) // &
+             '" font-size="10" fill="#000000" text-anchor="' // &
+             anchor_text // '">' // &
+             xml_escape(trim(x_labels(k))) // '</text>' // nl
+    end do
 
     row_count = 0
     if (allocated(item%prog%values)) then
@@ -1446,48 +1676,115 @@ contains
     type(comparison_data_t), intent(in) :: data
     real(real64), intent(in) :: low, span
     character(len=1), parameter :: nl = achar(10)
-    character(len=:), allocatable :: mean_text
+    character(len=:), allocatable :: text, label, unit
     integer :: top, baseline, plot_left, plot_right, plot_width
     integer :: slot_width, bar_width, f, x, y0, ym, rect_y, rect_height
+    integer :: y_tick_count, k, label_chars, bar_label_y
+    integer :: y_ys(histogram_svg_max_ticks)
+    logical :: y_keep(histogram_svg_max_ticks)
+    character(len=histogram_svg_label_len) :: &
+         y_labels(histogram_svg_max_ticks)
+    integer :: box_count
+    integer :: box_left2(histogram_svg_max_boxes)
+    integer :: box_right2(histogram_svg_max_boxes)
+    integer :: box_top5(histogram_svg_max_boxes)
+    integer :: box_bottom5(histogram_svg_max_boxes)
+    integer :: c_l2, c_r2, c_t5, c_b5
+    logical :: collides
+    real(real64) :: value_k
 
     top = svg_top + (command_index - 1) * panel_height
     baseline = top + comparison_header_height + &
                data%file_count * comparison_file_line_height + &
                comparison_plot_height
-    plot_left = svg_margin
     plot_right = svg_width - svg_margin
+    unit = histogram_svg_unit(data%metric)
+
+    if (span > 0.0_real64) then
+       y_tick_count = histogram_svg_max_ticks
+       do k = 1, y_tick_count
+          value_k = low + span * real(k - 1, real64) / 4.0_real64
+          y_labels(k) = histogram_svg_tick_label(value_k, unit)
+          y_ys(k) = comparison_svg_y(value_k, low, span, baseline)
+       end do
+    else
+       y_tick_count = 1
+       y_labels(1) = histogram_svg_tick_label(0.0_real64, unit)
+       y_ys(1) = baseline
+    end if
+    plot_left = svg_tick_gutter(y_tick_count, y_labels)
     plot_width = plot_right - plot_left
+    if (plot_width < 1) plot_width = 1
+    call svg_select_y_ticks(y_tick_count, y_labels, y_ys, plot_left, &
+         y_keep)
 
     svg = svg // '<g>' // nl
-    svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
+    svg = svg // '<text x="40" y="' // &
           int_to_text(top + 24) // '" font-size="14" fill="#000000">' // &
           'Command ' // int_to_text(command_index) // ': ' // &
           xml_escape(data%commands(command_index)%text) // '</text>' // nl
-    svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
+    svg = svg // '<text x="40" y="' // &
           int_to_text(top + 44) // '" font-size="12" fill="#000000">' // &
           'Metric: ' // xml_escape(data%metric) // '</text>' // nl
-    svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
+    svg = svg // '<text x="40" y="' // &
           int_to_text(top + 60) // '" font-size="10" fill="#000000">' // &
           'files=' // int_to_text(data%file_count) // &
           ' metric=' // xml_escape(data%metric) // '</text>' // nl
     do f = 1, data%file_count
-       svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
+       if (allocated(data%svg_paths)) then
+          if (size(data%svg_paths) >= f) then
+             if (allocated(data%svg_paths(f)%text)) then
+                label = data%svg_paths(f)%text
+             else
+                label = data%paths(f)%text
+             end if
+          else
+             label = data%paths(f)%text
+          end if
+       else
+          label = data%paths(f)%text
+       end if
+       svg = svg // '<text x="40" y="' // &
              int_to_text(top + comparison_header_height + &
                          (f - 1) * comparison_file_line_height) // &
              '" font-size="10" fill="#000000">' // &
-             int_to_text(f) // ': ' // xml_escape(data%paths(f)%text) // &
+             int_to_text(f) // ': ' // xml_escape(label) // &
              '</text>' // nl
     end do
     svg = svg // '<line x1="' // int_to_text(plot_left) // '" y1="' // &
           int_to_text(baseline) // '" x2="' // int_to_text(plot_right) // &
           '" y2="' // int_to_text(baseline) // &
           '" stroke="#333333" stroke-width="1"/>' // nl
+    svg = svg // '<line x1="' // int_to_text(plot_left) // '" y1="' // &
+          int_to_text(baseline - comparison_plot_height) // &
+          '" x2="' // int_to_text(plot_left) // '" y2="' // &
+          int_to_text(baseline) // &
+          '" stroke="#333333" stroke-width="1"/>' // nl
+
+    box_count = 0
+    do k = 1, y_tick_count
+       if (.not. y_keep(k)) cycle
+       svg = svg // '<text x="' // int_to_text(plot_left - 6) // &
+             '" y="' // int_to_text(y_ys(k) + 3) // &
+             '" font-size="10" fill="#000000" text-anchor="end">' // &
+             xml_escape(trim(y_labels(k))) // '</text>' // nl
+       label_chars = len_trim(y_labels(k))
+       call histogram_svg_text_box(label_chars, plot_left - 6, &
+            y_ys(k) + 3, histogram_svg_tick_font, 2, &
+            c_l2, c_r2, c_t5, c_b5)
+       box_count = box_count + 1
+       box_left2(box_count) = c_l2
+       box_right2(box_count) = c_r2
+       box_top5(box_count) = c_t5
+       box_bottom5(box_count) = c_b5
+    end do
 
     slot_width = plot_width / max(1, data%file_count)
     if (slot_width < 1) slot_width = 1
     bar_width = (slot_width * 3) / 4
     if (bar_width < 1) bar_width = 1
     y0 = comparison_svg_y(0.0_real64, low, span, baseline)
+    bar_label_y = baseline + 14
     do f = 1, data%file_count
        x = plot_left + (f - 1) * slot_width + &
            (slot_width - bar_width) / 2
@@ -1501,12 +1798,33 @@ contains
              int_to_text(rect_y) // '" width="' // &
              int_to_text(bar_width) // '" height="' // &
              int_to_text(rect_height) // '" fill="#4c72b0"/>' // nl
-       mean_text = format_comparison_number( &
-            data%means(command_index, f))
-       svg = svg // '<text x="' // int_to_text(x) // '" y="' // &
-             int_to_text(baseline + 14) // &
-             '" font-size="8" fill="#000000">' // int_to_text(f) // ': ' // &
-             mean_text // '</text>' // nl
+       text = int_to_text(f) // ': ' // &
+              histogram_svg_tick_label(data%means(command_index, f), unit)
+       label_chars = len(text)
+       call histogram_svg_text_box(label_chars, x + bar_width / 2, &
+            bar_label_y, histogram_svg_bar_label_font, 1, &
+            c_l2, c_r2, c_t5, c_b5)
+       collides = c_l2 < 0 .or. c_r2 > 2 * svg_width .or. c_t5 < 0
+       if (.not. collides) then
+          do k = 1, box_count
+             if (histogram_svg_boxes_overlap(c_l2, c_r2, c_t5, c_b5, &
+                  box_left2(k), box_right2(k), box_top5(k), &
+                  box_bottom5(k))) then
+                collides = .true.
+                exit
+             end if
+          end do
+       end if
+       if (collides) cycle
+       box_count = box_count + 1
+       box_left2(box_count) = c_l2
+       box_right2(box_count) = c_r2
+       box_top5(box_count) = c_t5
+       box_bottom5(box_count) = c_b5
+       svg = svg // '<text x="' // int_to_text(x + bar_width / 2) // &
+             '" y="' // int_to_text(bar_label_y) // &
+             '" font-size="9" fill="#000000" text-anchor="middle">' // &
+             xml_escape(text) // '</text>' // nl
     end do
     svg = svg // '</g>' // nl
   end subroutine append_svg_comparison_panel
@@ -1574,7 +1892,8 @@ contains
     log_metric_scale = .false.
     if (present(log_y)) log_metric_scale = log_y
 
-    total_height = svg_top + max(1, data%file_count) * svg_panel_height + 20
+    total_height = svg_top + max(1, data%file_count) * &
+                   parametrized_svg_panel_height + 20
     svg = '<?xml version="1.0" encoding="UTF-8"?>' // nl // &
           '<svg xmlns="http://www.w3.org/2000/svg" width="' // &
           int_to_text(svg_width) // '" height="' // &
@@ -1601,48 +1920,156 @@ contains
     type(parametrized_data_t), intent(in) :: data
     logical, intent(in), optional :: log_x, log_y
     character(len=1), parameter :: nl = achar(10)
-    character(len=:), allocatable :: text, subtitle
+    character(len=:), allocatable :: text, label, anchor_text, unit
     integer :: top, baseline, plot_left, plot_right, plot_width
     integer :: count, p, x, y_low, y_high, y_mean, cap_left, cap_right
-    integer :: label_y
+    integer :: y_tick_count, x_tick_count, k, label_chars, anchor
+    integer :: y_ys(histogram_svg_max_ticks)
+    integer :: x_positions(histogram_svg_max_ticks)
+    logical :: y_keep(histogram_svg_max_ticks)
+    logical :: x_keep(histogram_svg_max_ticks)
+    character(len=histogram_svg_label_len) :: &
+         y_labels(histogram_svg_max_ticks)
+    character(len=histogram_svg_label_len) :: &
+         x_labels(histogram_svg_max_ticks)
     real(real64) :: point_value, mean_value, stddev_value
-    logical :: use_log, use_log_y
+    real(real64) :: value_k, fraction, log_min, log_max
+    logical :: use_log, use_log_y, log_x_ok, log_y_ok
 
     use_log = .false.
     if (present(log_x)) use_log = log_x
     use_log_y = .false.
     if (present(log_y)) use_log_y = log_y
-    top = svg_top + (file_index - 1) * svg_panel_height
-    baseline = top + svg_axis_offset
-    plot_left = svg_margin
+    top = svg_top + (file_index - 1) * parametrized_svg_panel_height
+    baseline = top + 200
     plot_right = svg_width - svg_margin
-    plot_width = plot_right - plot_left
     count = 0
     if (allocated(data%files(file_index)%points)) then
        count = size(data%files(file_index)%points)
     end if
+    unit = histogram_svg_unit(data%metric)
+
+    if (data%y_max > data%y_min) then
+       log_y_ok = use_log_y .and. ieee_is_finite(data%y_min) .and. &
+            ieee_is_finite(data%y_max) .and. data%y_min > 0.0_real64 .and. &
+            data%y_max > 0.0_real64
+       y_tick_count = histogram_svg_max_ticks
+       if (log_y_ok) then
+          log_min = log(data%y_min)
+          log_max = log(data%y_max)
+          do k = 1, y_tick_count
+             fraction = real(k - 1, real64) / 4.0_real64
+             value_k = exp(log_min + (log_max - log_min) * fraction)
+             y_labels(k) = histogram_svg_tick_label(value_k, unit)
+             y_ys(k) = parametrized_svg_y(value_k, data%y_min, &
+                  data%y_max, baseline, log_y=use_log_y)
+          end do
+       else
+          do k = 1, y_tick_count
+             fraction = real(k - 1, real64) / 4.0_real64
+             value_k = data%y_min + &
+                  (data%y_max - data%y_min) * fraction
+             y_labels(k) = histogram_svg_tick_label(value_k, unit)
+             y_ys(k) = parametrized_svg_y(value_k, data%y_min, &
+                  data%y_max, baseline, log_y=use_log_y)
+          end do
+       end if
+    else
+       y_tick_count = 1
+       y_labels(1) = histogram_svg_tick_label(data%y_min, unit)
+       y_ys(1) = baseline - 50
+    end if
+    plot_left = svg_tick_gutter(y_tick_count, y_labels)
+    plot_width = plot_right - plot_left
+    if (plot_width < 1) plot_width = 1
+    call svg_select_y_ticks(y_tick_count, y_labels, y_ys, plot_left, &
+         y_keep)
+
+    if (data%x_max > data%x_min) then
+       log_x_ok = use_log .and. ieee_is_finite(data%x_min) .and. &
+            ieee_is_finite(data%x_max) .and. data%x_min > 0.0_real64 .and. &
+            data%x_max > 0.0_real64
+       x_tick_count = histogram_svg_max_ticks
+       if (log_x_ok) then
+          log_min = log(data%x_min)
+          log_max = log(data%x_max)
+          do k = 1, x_tick_count
+             fraction = real(k - 1, real64) / 4.0_real64
+             value_k = exp(log_min + (log_max - log_min) * fraction)
+             x_labels(k) = format_hist_svg_number(value_k)
+             x_positions(k) = parametrized_svg_x(value_k, data%x_min, &
+                  data%x_max, plot_left, plot_width, log_x=use_log)
+          end do
+       else
+          do k = 1, x_tick_count
+             fraction = real(k - 1, real64) / 4.0_real64
+             value_k = data%x_min + &
+                  (data%x_max - data%x_min) * fraction
+             x_labels(k) = format_hist_svg_number(value_k)
+             x_positions(k) = parametrized_svg_x(value_k, data%x_min, &
+                  data%x_max, plot_left, plot_width, log_x=use_log)
+          end do
+       end if
+    else
+       x_tick_count = 1
+       x_labels(1) = format_hist_svg_number(data%x_min)
+       x_positions(1) = parametrized_svg_x(data%x_min, data%x_min, &
+            data%x_max, plot_left, plot_width, log_x=use_log)
+    end if
+    call svg_select_x_ticks(x_tick_count, x_labels, x_positions, &
+         baseline + 16, x_keep)
 
     svg = svg // '<g>' // nl
-    svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
+    if (allocated(data%files(file_index)%svg_label)) then
+       label = data%files(file_index)%svg_label
+    else
+       label = data%files(file_index)%path
+    end if
+    svg = svg // '<text x="40" y="' // &
           int_to_text(top + 24) // '" font-size="14" fill="#000000">' // &
-          'File: ' // xml_escape(data%files(file_index)%path) // &
-          '</text>' // nl
-    svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
+          'File: ' // xml_escape(label) // '</text>' // nl
+    svg = svg // '<text x="40" y="' // &
           int_to_text(top + 44) // '" font-size="12" fill="#000000">' // &
           'Parameter: ' // xml_escape(data%parameter_name) // &
           ' Metric: ' // xml_escape(data%metric) // '</text>' // nl
-    subtitle = 'points=' // int_to_text(count) // &
-               ' x_min=' // format_hist_number(data%x_min) // &
-               ' x_max=' // format_hist_number(data%x_max) // &
-               ' y_min=' // format_hist_number(data%y_min) // &
-               ' y_max=' // format_hist_number(data%y_max)
-    svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
-          int_to_text(top + 60) // '" font-size="10" fill="#000000">' // &
-          xml_escape(subtitle) // '</text>' // nl
+    text = 'points=' // int_to_text(count)
+    svg = svg // '<text x="40" y="' // &
+          int_to_text(top + 66) // '" font-size="10" fill="#333333">' // &
+          xml_escape(text) // '</text>' // nl
     svg = svg // '<line x1="' // int_to_text(plot_left) // '" y1="' // &
           int_to_text(baseline) // '" x2="' // int_to_text(plot_right) // &
           '" y2="' // int_to_text(baseline) // &
           '" stroke="#333333" stroke-width="1"/>' // nl
+    svg = svg // '<line x1="' // int_to_text(plot_left) // '" y1="' // &
+          int_to_text(baseline - svg_plot_height) // '" x2="' // &
+          int_to_text(plot_left) // '" y2="' // &
+          int_to_text(baseline) // &
+          '" stroke="#333333" stroke-width="1"/>' // nl
+    do k = 1, y_tick_count
+       if (.not. y_keep(k)) cycle
+       svg = svg // '<text x="' // int_to_text(plot_left - 6) // &
+             '" y="' // int_to_text(y_ys(k) + 3) // &
+             '" font-size="10" fill="#000000" text-anchor="end">' // &
+             xml_escape(trim(y_labels(k))) // '</text>' // nl
+    end do
+    do k = 1, x_tick_count
+       if (.not. x_keep(k)) cycle
+       label_chars = len_trim(x_labels(k))
+       anchor = histogram_svg_anchor(label_chars, x_positions(k), &
+            histogram_svg_tick_font)
+       if (anchor == 0) then
+          anchor_text = 'start'
+       else if (anchor == 2) then
+          anchor_text = 'end'
+       else
+          anchor_text = 'middle'
+       end if
+       svg = svg // '<text x="' // int_to_text(x_positions(k)) // &
+             '" y="' // int_to_text(baseline + 16) // &
+             '" font-size="10" fill="#000000" text-anchor="' // &
+             anchor_text // '">' // &
+             xml_escape(trim(x_labels(k))) // '</text>' // nl
+    end do
 
     do p = 1, count
        point_value = data%files(file_index)%points(p)%parameter
@@ -1674,14 +2101,6 @@ contains
              '" stroke="#333333" stroke-width="1"/>' // nl
        svg = svg // '<circle cx="' // int_to_text(x) // '" cy="' // &
              int_to_text(y_mean) // '" r="3" fill="#4c72b0"/>' // nl
-       label_y = top + 78 + (p - 1) * 12
-       text = 'parameter=' // format_hist_number(point_value) // &
-              ' mean=' // format_hist_number(mean_value) // &
-              ' stddev=' // format_hist_number(stddev_value) // &
-              ' command=' // data%files(file_index)%points(p)%command
-       svg = svg // '<text x="' // int_to_text(plot_left) // '" y="' // &
-             int_to_text(label_y) // '" font-size="10" fill="#000000">' // &
-             xml_escape(text) // '</text>' // nl
     end do
     svg = svg // '</g>' // nl
   end subroutine append_svg_parametrized_panel

@@ -23,7 +23,7 @@ program test_plot
                             parametrized_data_t, &
                             parametrized_terminal_column, &
                             parametrized_svg_x, parametrized_svg_y, &
-                            parametrized_file_label, &
+                            parametrized_file_label, file_basename, &
                             reference_metric_count, reference_metric_info, &
                             reference_metric_axis_label, &
                             reference_metric_scale, &
@@ -90,6 +90,7 @@ program test_plot
   call test_parametrized_log_y()
   call test_reference_metric_table()
   call test_summary_json_helpers()
+  call test_svg_labels_and_axes()
 
   if (failures > 0) then
      write(error_unit, '(A,I0,A)') 'FAILED: ', failures, &
@@ -1862,12 +1863,53 @@ contains
                    'progression svg two command panels')
     call check_int(count_substring(svg, '<circle '), 5, &
                    'progression svg sample markers')
-    call check_int(count_substring(svg, '<line '), 2, &
+    call check_int(count_substring(svg, '<line '), 4, &
                    'progression svg axis lines')
     call check_int(count_substring(svg, '<polyline '), 1, &
                    'progression svg moving average polyline count')
     call check_true(index(svg, 'moving_average_width=none') > 0, &
                     'progression svg disabled average label')
+    call check_true(index(svg, 'samples=3 moving_average_width=2') > 0, &
+                    'progression svg counts-only metadata')
+    call check_true(index(svg, ' min=') == 0 .and. index(svg, ' max=') == 0, &
+                    'progression svg omits min max metadata')
+    call check_int(count_substring(svg, &
+         '<text x="40" y="116" font-size="10" fill="#333333">'), 1, &
+         'progression svg metadata position')
+    call check_true(index(svg, &
+         '<line x1="40" y1="250" x2="760" y2="250" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'progression svg baseline')
+    call check_true(index(svg, &
+         '<line x1="40" y1="150" x2="40" y2="250" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'progression svg y axis')
+    call check_true(index(svg, &
+         '<text x="34" y="253" font-size="10" fill="#000000" ' // &
+         'text-anchor="end">1</text>') > 0, &
+         'progression svg lower y tick')
+    call check_true(index(svg, &
+         '<text x="34" y="153" font-size="10" fill="#000000" ' // &
+         'text-anchor="end">3</text>') > 0, &
+         'progression svg upper y tick')
+    call check_true(index(svg, &
+         '<text x="34" y="443" font-size="10" fill="#000000" ' // &
+         'text-anchor="end">5</text>') > 0, &
+         'progression svg zero-span midpoint tick')
+    call check_true(index(svg, &
+         '<text x="40" y="266" font-size="10" fill="#000000" ' // &
+         'text-anchor="middle">1</text>') > 0, &
+         'progression svg x tick first index')
+    call check_true(index(svg, &
+         '<text x="760" y="266" font-size="10" fill="#000000" ' // &
+         'text-anchor="middle">3</text>') > 0, &
+         'progression svg x tick last index')
+    call check_true(index(svg, &
+         '<circle cx="40" cy="250" r="3" fill="#4c72b0"/>') > 0, &
+         'progression svg first sample mapped')
+    call check_true(index(svg, &
+         '<circle cx="760" cy="150" r="3" fill="#4c72b0"/>') > 0, &
+         'progression svg third sample mapped')
     call check_true(index(svg, '<script') == 0, 'progression svg no script')
     call check_true(index(svg, 'xlink') == 0, 'progression svg no xlink')
     call check_true(index(svg, '<image') == 0, 'progression svg no image')
@@ -2792,13 +2834,13 @@ contains
          'comparison svg background')
     call check_int(count_substring(svg, '<g>'), 2, &
                    'comparison svg two command panels')
-    call check_int(count_substring(svg, '<line '), 2, &
-                   'comparison svg one axis per command')
+    call check_int(count_substring(svg, '<line '), 4, &
+                   'comparison svg axis lines per command')
     call check_int(count_substring(svg, 'fill="#4c72b0"'), 4, &
                    'comparison svg bar count')
-    call check_int(count_substring(svg, 'fill="#000000"'), 14, &
+    call check_int(count_substring(svg, 'fill="#000000"'), 24, &
                    'comparison svg text count')
-    call check_int(count_substring(svg, 'stroke="#333333"'), 2, &
+    call check_int(count_substring(svg, 'stroke="#333333"'), 4, &
                    'comparison svg axis stroke count')
     call check_true(index(svg, 'Command 1: echo one') > 0, &
                     'comparison svg command 1 text')
@@ -2808,27 +2850,41 @@ contains
                     'comparison svg metric label')
     call check_true(index(svg, 'files=2 metric=time_wall_clock') > 0, &
                     'comparison svg subtitle')
-    call check_true(index(svg, '1: /tmp/c1.json') > 0, &
-                    'comparison svg file mapping 1')
-    call check_true(index(svg, '2: /tmp/c2.json') > 0, &
-                    'comparison svg file mapping 2')
-    call check_true(index(svg, '1: 2.0000000000000000E+000') > 0, &
+    call check_true(index(svg, '1: c1.json') > 0, &
+                    'comparison svg basename file mapping 1')
+    call check_true(index(svg, '2: c2.json') > 0, &
+                    'comparison svg basename file mapping 2')
+    call check_true(index(svg, '/tmp/c1.json') == 0, &
+                    'comparison svg omits default absolute path')
+    call check_true(index(svg, '1: 2 s</text>') > 0, &
                     'comparison svg bar label 1')
-    call check_true(index(svg, '2: 4.0000000000000000E+001') > 0, &
+    call check_true(index(svg, '2: 40 s</text>') > 0, &
                     'comparison svg bar label 2')
     call check_true(index(svg, &
-         '<rect x="85" y="251" width="270" height="5" fill="#4c72b0"/>') > 0, &
+         '<text x="36" y="259" font-size="10" fill="#000000" ' // &
+         'text-anchor="end">0 s</text>') > 0, &
+         'comparison svg lower y tick with unit')
+    call check_true(index(svg, &
+         '<text x="36" y="159" font-size="10" fill="#000000" ' // &
+         'text-anchor="end">40 s</text>') > 0, &
+         'comparison svg upper y tick with unit')
+    call check_true(index(svg, &
+         '<text x="221" y="270" font-size="9" fill="#000000" ' // &
+         'text-anchor="middle">1: 2 s</text>') > 0, &
+         'comparison svg bar label centered under bar')
+    call check_true(index(svg, &
+         '<rect x="87" y="251" width="269" height="5" fill="#4c72b0"/>') > 0, &
          'comparison svg shared scale panel 1 bar 1')
     call check_true(index(svg, &
-         '<rect x="445" y="246" width="270" height="10" fill="#4c72b0"/>') > 0, &
+         '<rect x="446" y="246" width="269" height="10" fill="#4c72b0"/>') > 0, &
          'comparison svg shared scale panel 1 bar 2')
     call check_true(index(svg, &
-         '<rect x="85" y="436" width="270" height="50" fill="#4c72b0"/>') > 0, &
+         '<rect x="87" y="436" width="269" height="50" fill="#4c72b0"/>') > 0, &
          'comparison svg shared scale panel 2 bar 1')
     call check_true(index(svg, &
-         '<rect x="445" y="386" width="270" height="100" fill="#4c72b0"/>') > 0, &
+         '<rect x="446" y="386" width="269" height="100" fill="#4c72b0"/>') > 0, &
          'comparison svg shared scale panel 2 bar 2')
-    call check_true(index(svg, '<rect x="85" y="206"') == 0, &
+    call check_true(index(svg, '<rect x="87" y="206"') == 0, &
                     'comparison svg is not per-command scaled')
     call check_true(index(svg, '<script') == 0, 'comparison svg no script')
     call check_true(index(svg, 'xlink') == 0, 'comparison svg no xlink')
@@ -2848,9 +2904,11 @@ contains
     data%file_count = 1
     allocate(data%commands(1))
     allocate(data%paths(1))
+    allocate(data%svg_paths(1))
     allocate(data%means(1, 1))
     data%commands(1)%text = 'a & <b> "c" ''d''' // achar(1)
     data%paths(1)%text = 'p & <q>' // achar(1)
+    data%svg_paths(1)%text = 'p & <q>' // achar(1)
     data%means(1, 1) = 2.0_real64
     data%global_min_mean = 2.0_real64
     data%global_max_mean = 2.0_real64
@@ -2872,21 +2930,28 @@ contains
     data%file_count = 2
     allocate(data%commands(1))
     allocate(data%paths(2))
+    allocate(data%svg_paths(2))
     allocate(data%means(1, 2))
     data%commands(1)%text = 'signed'
     data%paths(1)%text = '/tmp/n1.json'
     data%paths(2)%text = '/tmp/z1.json'
+    data%svg_paths(1)%text = 'n1.json'
+    data%svg_paths(2)%text = 'z1.json'
     data%means(1, 1) = -3.0_real64
     data%means(1, 2) = 0.0_real64
     data%global_min_mean = -3.0_real64
     data%global_max_mean = 0.0_real64
     svg = render_svg_comparison(data)
     call check_true(index(svg, &
-         '<rect x="85" y="156" width="270" height="100" fill="#4c72b0"/>') > 0, &
+         '<rect x="104" y="156" width="262" height="100" fill="#4c72b0"/>') > 0, &
          'comparison svg negative mean rect')
     call check_true(index(svg, &
-         '<rect x="445" y="156" width="270" height="0" fill="#4c72b0"/>') > 0, &
+         '<rect x="454" y="156" width="262" height="0" fill="#4c72b0"/>') > 0, &
          'comparison svg zero mean rect under signed scale')
+    call check_true(index(svg, &
+         '<text x="54" y="159" font-size="10" fill="#000000" ' // &
+         'text-anchor="end">0 s</text>') > 0, &
+         'comparison svg signed upper y tick')
 
     data%means(1, 1) = 0.0_real64
     data%means(1, 2) = 0.0_real64
@@ -2899,6 +2964,10 @@ contains
     call check_int(count_substring(svg, &
          '<rect x="445" y="256" width="270" height="0" fill="#4c72b0"/>'), 1, &
          'comparison svg zero span bar 2 at baseline')
+    call check_true(index(svg, &
+         '<text x="34" y="259" font-size="10" fill="#000000" ' // &
+         'text-anchor="end">0 s</text>') > 0, &
+         'comparison svg zero span tick at baseline')
     i = 1
     call check_true(i == 1, 'comparison test completed')
   end subroutine test_comparison_render
@@ -2922,6 +2991,8 @@ contains
     call fill_comparison(data, 'time_wall_clock', commands, paths, means)
     data%paths(1)%text = special_name
     data%paths(2)%text = 'candidate'
+    data%svg_paths(1)%text = special_name
+    data%svg_paths(2)%text = 'candidate'
     text = render_terminal_comparison(data)
     call check_true(index(text, '    ' // special_name // &
          '  2.0000000000000000E+000 |##......................................') > 0, &
@@ -2942,14 +3013,14 @@ contains
                     'comparison svg supplied label replaces path')
     call check_int(count_substring(svg, '<g>'), 2, &
                    'comparison svg supplied labels panel count')
-    call check_int(count_substring(svg, '<line '), 2, &
+    call check_int(count_substring(svg, '<line '), 4, &
                    'comparison svg supplied labels axis count')
     call check_int(count_substring(svg, 'fill="#4c72b0"'), 4, &
                    'comparison svg supplied labels bar count')
-    call check_int(count_substring(svg, 'fill="#000000"'), 14, &
+    call check_int(count_substring(svg, 'fill="#000000"'), 24, &
                    'comparison svg supplied labels text count')
     call check_true(index(svg, &
-         '<rect x="85" y="251" width="270" height="5" fill="#4c72b0"/>') > 0, &
+         '<rect x="87" y="251" width="269" height="5" fill="#4c72b0"/>') > 0, &
          'comparison svg supplied labels geometry unchanged')
     call check_true(index(svg, 'Command 1: echo one') > 0, &
                     'comparison svg supplied labels command unchanged')
@@ -3569,23 +3640,23 @@ contains
     call check_true(index(svg, '<svg xmlns="http://www.w3.org/2000/svg"') > 0, &
                     'parametrized svg namespace')
     call check_true(index(svg, &
-         'width="800" height="510" viewBox="0 0 800 510"') > 0, &
+         'width="800" height="550" viewBox="0 0 800 550"') > 0, &
          'parametrized svg dimensions')
     call check_true(index(svg, &
          '<title>hyperfart-plot parametrized: p vs time_wall_clock</title>') > 0, &
          'parametrized svg title')
     call check_true(index(svg, &
-         '<rect x="0" y="0" width="800" height="510" fill="#ffffff"/>') > 0, &
+         '<rect x="0" y="0" width="800" height="550" fill="#ffffff"/>') > 0, &
          'parametrized svg background')
     call check_int(count_substring(svg, '<g>'), 2, &
                    'parametrized svg two file panels')
     call check_int(count_substring(svg, '<rect '), 1, &
                    'parametrized svg one background rect')
-    call check_int(count_substring(svg, '<line '), 14, &
+    call check_int(count_substring(svg, '<line '), 16, &
                    'parametrized svg axis, errorbar, and cap lines')
     call check_int(count_substring(svg, '<circle '), 4, &
                    'parametrized svg point circles')
-    call check_int(count_substring(svg, '<text '), 10, &
+    call check_int(count_substring(svg, '<text '), 26, &
                    'parametrized svg text labels')
     call check_true(index(svg, 'File: a.json') > 0, &
                     'parametrized svg file a label')
@@ -3594,65 +3665,85 @@ contains
     call check_true(index(svg, &
          'Parameter: p Metric: time_wall_clock') > 0, &
          'parametrized svg parameter and metric label')
+    call check_true(index(svg, 'points=2') > 0, &
+                    'parametrized svg counts-only metadata')
+    call check_true(index(svg, 'x_min=') == 0 .and. &
+                    index(svg, 'y_min=') == 0, &
+                    'parametrized svg omits range subtitle')
+    call check_true(index(svg, 'parameter=') == 0 .and. &
+                    index(svg, 'command=') == 0, &
+                    'parametrized svg omits per-point labels')
     call check_true(index(svg, &
-         'points=2 x_min=1.000000E+000 x_max=4.000000E+000 ' // &
-         'y_min=9.000000E+000 y_max=4.400000E+001') > 0, &
-         'parametrized svg shared range subtitle')
+         '<text x="54" y="253" font-size="10" fill="#000000" ' // &
+         'text-anchor="end">9 s</text>') > 0, &
+         'parametrized svg lower y tick with unit')
     call check_true(index(svg, &
-         'parameter=1.000000E+000 mean=1.000000E+001 ' // &
-         'stddev=1.000000E+000 command=a-one') > 0, &
-         'parametrized svg result label 1')
+         '<text x="54" y="153" font-size="10" fill="#000000" ' // &
+         'text-anchor="end">44 s</text>') > 0, &
+         'parametrized svg upper y tick with unit')
     call check_true(index(svg, &
-         'parameter=4.000000E+000 mean=4.000000E+001 ' // &
-         'stddev=4.000000E+000 command=b-two') > 0, &
-         'parametrized svg result label 4')
+         '<text x="60" y="266" font-size="10" fill="#000000" ' // &
+         'text-anchor="middle">1</text>') > 0, &
+         'parametrized svg x tick lower endpoint')
     call check_true(index(svg, &
-         '<line x1="40" y1="220" x2="40" y2="215" ' // &
+         '<text x="760" y="266" font-size="10" fill="#000000" ' // &
+         'text-anchor="middle">4</text>') > 0, &
+         'parametrized svg x tick upper endpoint')
+    call check_true(index(svg, &
+         '<line x1="60" y1="250" x2="760" y2="250" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'parametrized svg baseline')
+    call check_true(index(svg, &
+         '<line x1="60" y1="150" x2="60" y2="250" ' // &
+         'stroke="#333333" stroke-width="1"/>') > 0, &
+         'parametrized svg y axis')
+    call check_true(index(svg, &
+         '<line x1="60" y1="250" x2="60" y2="245" ' // &
          'stroke="#333333" stroke-width="1"/>') > 0, &
          'parametrized svg first errorbar')
     call check_true(index(svg, &
-         '<line x1="40" y1="220" x2="45" y2="220" ' // &
+         '<line x1="60" y1="250" x2="65" y2="250" ' // &
          'stroke="#333333" stroke-width="1"/>') > 0, &
          'parametrized svg first low cap clamps left')
     call check_true(index(svg, &
-         '<line x1="40" y1="215" x2="45" y2="215" ' // &
+         '<line x1="60" y1="245" x2="65" y2="245" ' // &
          'stroke="#333333" stroke-width="1"/>') > 0, &
          'parametrized svg first high cap clamps left')
     call check_true(index(svg, &
-         '<circle cx="40" cy="218" r="3" fill="#4c72b0"/>') > 0, &
+         '<circle cx="60" cy="248" r="3" fill="#4c72b0"/>') > 0, &
          'parametrized svg first point')
     call check_true(index(svg, &
-         '<line x1="280" y1="195" x2="280" y2="183" ' // &
+         '<line x1="293" y1="225" x2="293" y2="213" ' // &
          'stroke="#333333" stroke-width="1"/>') > 0, &
          'parametrized svg second point shared x errorbar')
     call check_true(index(svg, &
-         '<line x1="275" y1="195" x2="285" y2="195" ' // &
+         '<line x1="288" y1="225" x2="298" y2="225" ' // &
          'stroke="#333333" stroke-width="1"/>') > 0, &
          'parametrized svg second point low cap')
     call check_true(index(svg, &
-         '<circle cx="280" cy="189" r="3" fill="#4c72b0"/>') > 0, &
+         '<circle cx="293" cy="219" r="3" fill="#4c72b0"/>') > 0, &
          'parametrized svg second point')
     call check_true(index(svg, &
-         '<line x1="280" y1="389" x2="280" y2="372" ' // &
+         '<line x1="293" y1="439" x2="293" y2="422" ' // &
          'stroke="#333333" stroke-width="1"/>') > 0, &
          'parametrized svg third point shared x errorbar')
     call check_true(index(svg, &
-         '<circle cx="280" cy="380" r="3" fill="#4c72b0"/>') > 0, &
+         '<circle cx="293" cy="430" r="3" fill="#4c72b0"/>') > 0, &
          'parametrized svg third point')
     call check_true(index(svg, &
-         '<line x1="760" y1="363" x2="760" y2="340" ' // &
+         '<line x1="760" y1="413" x2="760" y2="390" ' // &
          'stroke="#333333" stroke-width="1"/>') > 0, &
          'parametrized svg fourth point right edge errorbar')
     call check_true(index(svg, &
-         '<line x1="755" y1="340" x2="760" y2="340" ' // &
+         '<line x1="755" y1="390" x2="760" y2="390" ' // &
          'stroke="#333333" stroke-width="1"/>') > 0, &
          'parametrized svg fourth point cap clamps right')
     call check_true(index(svg, &
-         '<circle cx="760" cy="352" r="3" fill="#4c72b0"/>') > 0, &
+         '<circle cx="760" cy="402" r="3" fill="#4c72b0"/>') > 0, &
          'parametrized svg fourth point')
-    call check_int(count_substring(svg, 'cx="280"'), 2, &
+    call check_int(count_substring(svg, 'cx="293"'), 2, &
                    'parametrized svg shared x for equal parameter 2')
-    call check_true(index(svg, '<circle cx="40" cy="380"') == 0, &
+    call check_true(index(svg, '<circle cx="60" cy="430"') == 0, &
                     'parametrized svg not per-file x scale')
     call check_true(index(svg, '<script') == 0, 'parametrized svg no script')
     call check_true(index(svg, 'xlink') == 0, 'parametrized svg no xlink')
@@ -3676,23 +3767,28 @@ contains
          'terminal parametrized one sample zero stddev')
     svg = render_svg_parametrized(data)
     call check_true(index(svg, &
-         'width="800" height="290" viewBox="0 0 800 290"') > 0, &
+         'width="800" height="310" viewBox="0 0 800 310"') > 0, &
          'parametrized svg one sample height')
     call check_true(index(svg, &
-         '<line x1="400" y1="170" x2="400" y2="170" ' // &
+         '<text x="34" y="203" font-size="10" fill="#000000" ' // &
+         'text-anchor="end">7 s</text>') > 0, &
+         'parametrized svg zero span y tick')
+    call check_true(index(svg, &
+         '<line x1="400" y1="200" x2="400" y2="200" ' // &
          'stroke="#333333" stroke-width="1"/>') > 0, &
          'parametrized svg zero-height errorbar')
     call check_int(count_substring(svg, &
-         '<line x1="395" y1="170" x2="405" y2="170" ' // &
+         '<line x1="395" y1="200" x2="405" y2="200" ' // &
          'stroke="#333333" stroke-width="1"/>'), 2, &
          'parametrized svg zero stddev caps at mean')
     call check_true(index(svg, &
-         '<circle cx="400" cy="170" r="3" fill="#4c72b0"/>') > 0, &
+         '<circle cx="400" cy="200" r="3" fill="#4c72b0"/>') > 0, &
          'parametrized svg one sample midpoint point')
 
     data%metric = 'time & <metric>'
     data%parameter_name = 'p&<"' // "'" // achar(1)
     data%files(1)%path = 'p & <q>' // achar(1)
+    data%files(1)%svg_label = 'p & <q>' // achar(1)
     data%files(1)%points(1)%command = 'a & <b> "c" ' // "'" // &
                                      'd' // "'" // achar(1)
     svg = render_svg_parametrized(data)
@@ -3705,9 +3801,6 @@ contains
     call check_true(index(svg, &
          'File: p &amp; &lt;q&gt;' // replacement) > 0, &
          'parametrized svg escaped path with replacement')
-    call check_true(index(svg, &
-         'a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;' // replacement) > 0, &
-         'parametrized svg escaped command with replacement')
     call check_true(index(svg, achar(1)) == 0, &
                     'parametrized svg escaped output has no control byte')
   end subroutine test_parametrized_render
@@ -3743,6 +3836,8 @@ contains
                                                   special)
     data%files(2)%path = parametrized_file_label(data%files(2)%path, &
                                                   'candidate')
+    data%files(1)%svg_label = special
+    data%files(2)%svg_label = 'candidate'
     text = render_terminal_parametrized(data)
     call check_true(index(text, '  File: ' // special // nl) > 0, &
          'terminal parametrized raw supplied title')
@@ -3794,16 +3889,15 @@ contains
     call check_true(index(svg, &
          'Parameter: p Metric: time_wall_clock') > 0, &
          'parametrized svg supplied titles parameter metric unchanged')
+    call check_true(index(svg, 'points=2') > 0, &
+         'parametrized svg supplied titles metadata unchanged')
+    call check_true(index(svg, 'x_min=') == 0, &
+         'parametrized svg supplied titles omits range subtitle')
+    call check_true(index(svg, 'parameter=') == 0 .and. &
+         index(svg, 'command=') == 0, &
+         'parametrized svg supplied titles omits point labels')
     call check_true(index(svg, &
-         'points=2 x_min=1.000000E+000 x_max=4.000000E+000 ' // &
-         'y_min=9.000000E+000 y_max=4.400000E+001') > 0, &
-         'parametrized svg supplied titles subtitle unchanged')
-    call check_true(index(svg, &
-         'parameter=1.000000E+000 mean=1.000000E+001 ' // &
-         'stddev=1.000000E+000 command=a-one') > 0, &
-         'parametrized svg supplied titles command label unchanged')
-    call check_true(index(svg, &
-         '<circle cx="40" cy="218" r="3" fill="#4c72b0"/>') > 0, &
+         '<circle cx="60" cy="248" r="3" fill="#4c72b0"/>') > 0, &
          'parametrized svg supplied titles geometry unchanged')
     call check_text(render_svg_parametrized(data), svg, &
          'parametrized svg supplied titles deterministic')
@@ -3933,58 +4027,63 @@ contains
     call check_int(count_substring(log_svg, '<rect '), &
                    count_substring(linear_svg, '<rect '), &
                    'log parametrized SVG rect count unchanged')
+    call check_true(index(log_svg, 'points=2') > 0, &
+         'log parametrized SVG metadata present')
+    call check_true(index(log_svg, 'x_min=') == 0 .and. &
+         index(log_svg, 'command=') == 0, &
+         'log parametrized SVG omits range and point labels')
     call check_true(index(log_svg, &
-         'points=2 x_min=1.000000E+000 x_max=1.000000E+002 ' // &
-         'y_min=9.000000E+000 y_max=4.400000E+001') > 0, &
-         'log parametrized SVG subtitle unchanged')
+         '<text x="235" y="266" font-size="10" fill="#000000" ' // &
+         'text-anchor="middle">3.1623</text>') > 0, &
+         'log parametrized SVG log x tick label')
     call check_true(index(log_svg, &
-         'parameter=1.000000E+000 mean=1.000000E+001 ' // &
-         'stddev=1.000000E+000 command=a-one') > 0, &
-         'log parametrized SVG first label unchanged')
+         '<text x="60" y="266" font-size="10" fill="#000000" ' // &
+         'text-anchor="middle">1</text>') > 0, &
+         'log parametrized SVG first x tick endpoint')
     call check_true(index(log_svg, &
-         'parameter=1.000000E+002 mean=4.000000E+001 ' // &
-         'stddev=4.000000E+000 command=b-two') > 0, &
-         'log parametrized SVG last label unchanged')
+         '<text x="760" y="266" font-size="10" fill="#000000" ' // &
+         'text-anchor="middle">100</text>') > 0, &
+         'log parametrized SVG last x tick endpoint')
     call check_true(index(log_svg, &
-         '<line x1="40" y1="220" x2="40" y2="215" ' // &
+         '<line x1="60" y1="250" x2="60" y2="245" ' // &
          'stroke="#333333" stroke-width="1"/>') > 0, &
          'log parametrized SVG first errorbar x unchanged')
     call check_true(index(log_svg, &
-         '<line x1="400" y1="195" x2="400" y2="183" ' // &
+         '<line x1="410" y1="225" x2="410" y2="213" ' // &
          'stroke="#333333" stroke-width="1"/>') > 0, &
          'log parametrized SVG second errorbar x midpoint')
     call check_true(index(log_svg, &
-         '<line x1="395" y1="195" x2="405" y2="195" ' // &
+         '<line x1="405" y1="225" x2="415" y2="225" ' // &
          'stroke="#333333" stroke-width="1"/>') > 0, &
          'log parametrized SVG second low cap midpoint')
     call check_true(index(log_svg, &
-         '<circle cx="400" cy="189" r="3" fill="#4c72b0"/>') > 0, &
+         '<circle cx="410" cy="219" r="3" fill="#4c72b0"/>') > 0, &
          'log parametrized SVG second point y unchanged')
     call check_true(index(log_svg, &
-         '<line x1="400" y1="389" x2="400" y2="372" ' // &
+         '<line x1="410" y1="439" x2="410" y2="422" ' // &
          'stroke="#333333" stroke-width="1"/>') > 0, &
          'log parametrized SVG third errorbar x midpoint')
     call check_true(index(log_svg, &
-         '<circle cx="400" cy="380" r="3" fill="#4c72b0"/>') > 0, &
+         '<circle cx="410" cy="430" r="3" fill="#4c72b0"/>') > 0, &
          'log parametrized SVG third point y unchanged')
     call check_true(index(log_svg, &
-         '<line x1="760" y1="363" x2="760" y2="340" ' // &
+         '<line x1="760" y1="413" x2="760" y2="390" ' // &
          'stroke="#333333" stroke-width="1"/>') > 0, &
          'log parametrized SVG fourth errorbar x unchanged')
     call check_true(index(log_svg, &
-         '<line x1="755" y1="340" x2="760" y2="340" ' // &
+         '<line x1="755" y1="390" x2="760" y2="390" ' // &
          'stroke="#333333" stroke-width="1"/>') > 0, &
          'log parametrized SVG fourth high cap unchanged')
     call check_true(index(log_svg, &
-         '<circle cx="760" cy="352" r="3" fill="#4c72b0"/>') > 0, &
+         '<circle cx="760" cy="402" r="3" fill="#4c72b0"/>') > 0, &
          'log parametrized SVG fourth point unchanged')
-    call check_int(count_substring(log_svg, 'cx="400"'), 2, &
+    call check_int(count_substring(log_svg, 'cx="410"'), 2, &
                    'log parametrized SVG shared x for equal parameter 10')
-    call check_true(index(log_svg, 'cx="280"') == 0, &
+    call check_true(index(log_svg, 'cx="123"') == 0, &
                     'log parametrized SVG linear midpoint replaced')
-    call check_true(index(log_svg, 'y1="195"') > 0, &
+    call check_true(index(log_svg, 'y1="225"') > 0, &
                     'log parametrized SVG errorbar y positions unchanged')
-    call check_true(index(log_svg, 'y1="389"') > 0, &
+    call check_true(index(log_svg, 'y1="439"') > 0, &
                     'log parametrized SVG baseline y positions unchanged')
     call check_text(render_svg_parametrized(data, log_x=.true.), log_svg, &
                     'log parametrized SVG deterministic')
@@ -4188,57 +4287,67 @@ contains
                    count_substring(linear_svg, '<rect '), &
                    'log parametrized SVG rect count unchanged')
     call check_true(index(log_svg, &
-         'width="800" height="510" viewBox="0 0 800 510"') > 0, &
+         'width="800" height="550" viewBox="0 0 800 550"') > 0, &
          'log parametrized SVG geometry unchanged')
     call check_true(index(log_svg, &
          '<title>hyperfart-plot parametrized: p vs time_wall_clock</title>') > 0, &
          'log parametrized SVG title unchanged')
-    call check_true(index(log_svg, &
-         'points=2 x_min=1.000000E+000 x_max=4.000000E+000 ' // &
-         'y_min=9.000000E+000 y_max=4.400000E+001') > 0, &
-         'log parametrized SVG subtitle unchanged')
+    call check_true(index(log_svg, 'points=2') > 0 .and. &
+         index(log_svg, 'x_min=') == 0, &
+         'log parametrized SVG counts-only metadata')
     call check_true(index(log_svg, &
          'Parameter: p Metric: time_wall_clock') > 0, &
          'log parametrized SVG parameter metric label unchanged')
+    call check_true(index(log_svg, 'parameter=') == 0 .and. &
+         index(log_svg, 'command=') == 0, &
+         'log parametrized SVG omits point labels')
     call check_true(index(log_svg, &
-         'parameter=1.000000E+000 mean=1.000000E+001 ' // &
-         'stddev=1.000000E+000 command=a-one') > 0, &
-         'log parametrized SVG first result label unchanged')
+         '<text x="66" y="253" font-size="10" fill="#000000" ' // &
+         'text-anchor="end">9 s</text>') > 0, &
+         'log parametrized SVG lower y tick')
     call check_true(index(log_svg, &
-         '<line x1="40" y1="220" x2="40" y2="208" ' // &
+         '<text x="66" y="153" font-size="10" fill="#000000" ' // &
+         'text-anchor="end">44 s</text>') > 0, &
+         'log parametrized SVG upper y tick')
+    call check_true(index(log_svg, &
+         '<text x="66" y="228" font-size="10" fill="#000000" ' // &
+         'text-anchor="end">13.3827 s</text>') > 0, &
+         'log parametrized SVG log-spaced y tick label')
+    call check_true(index(log_svg, &
+         '<line x1="72" y1="250" x2="72" y2="238" ' // &
          'stroke="#333333" stroke-width="1"/>') > 0, &
          'log parametrized SVG first errorbar y positions')
     call check_true(index(log_svg, &
-         '<line x1="40" y1="208" x2="45" y2="208" ' // &
+         '<line x1="72" y1="238" x2="77" y2="238" ' // &
          'stroke="#333333" stroke-width="1"/>') > 0, &
          'log parametrized SVG first high cap y position')
     call check_true(index(log_svg, &
-         '<circle cx="40" cy="214" r="3" fill="#4c72b0"/>') > 0, &
+         '<circle cx="72" cy="244" r="3" fill="#4c72b0"/>') > 0, &
          'log parametrized SVG first point y position')
     call check_true(index(log_svg, &
-         '<line x1="280" y1="177" x2="280" y2="164" ' // &
+         '<line x1="301" y1="207" x2="301" y2="194" ' // &
          'stroke="#333333" stroke-width="1"/>') > 0, &
          'log parametrized SVG second errorbar y positions')
     call check_true(index(log_svg, &
-         '<circle cx="280" cy="170" r="3" fill="#4c72b0"/>') > 0, &
+         '<circle cx="301" cy="200" r="3" fill="#4c72b0"/>') > 0, &
          'log parametrized SVG second point y position')
     call check_true(index(log_svg, &
-         '<line x1="280" y1="371" x2="280" y2="359" ' // &
+         '<line x1="301" y1="421" x2="301" y2="409" ' // &
          'stroke="#333333" stroke-width="1"/>') > 0, &
          'log parametrized SVG third errorbar y positions')
     call check_true(index(log_svg, &
-         '<circle cx="280" cy="365" r="3" fill="#4c72b0"/>') > 0, &
+         '<circle cx="301" cy="415" r="3" fill="#4c72b0"/>') > 0, &
          'log parametrized SVG third point y position')
     call check_true(index(log_svg, &
-         '<line x1="760" y1="353" x2="760" y2="340" ' // &
+         '<line x1="760" y1="403" x2="760" y2="390" ' // &
          'stroke="#333333" stroke-width="1"/>') > 0, &
          'log parametrized SVG fourth errorbar y positions')
     call check_true(index(log_svg, &
-         '<circle cx="760" cy="347" r="3" fill="#4c72b0"/>') > 0, &
+         '<circle cx="760" cy="397" r="3" fill="#4c72b0"/>') > 0, &
          'log parametrized SVG fourth point y position')
-    call check_int(count_substring(log_svg, 'cx="280"'), 2, &
-                   'log parametrized SVG x coordinates unchanged')
-    call check_true(index(log_svg, '<circle cx="40" cy="380"') == 0, &
+    call check_int(count_substring(log_svg, 'cx="301"'), 2, &
+                   'log parametrized SVG gutter-shifted shared x')
+    call check_true(index(log_svg, '<circle cx="72" cy="430"') == 0, &
                     'log parametrized SVG linear point y replaced')
     call check_text(render_svg_parametrized(data, log_y=.true.), log_svg, &
                     'log parametrized SVG deterministic')
@@ -4255,20 +4364,20 @@ contains
     call check_true(combined_svg /= linear_svg, &
                     'log x and log y combined differ from linear')
     call check_true(index(combined_svg, &
-         '<circle cx="40" cy="214" r="3" fill="#4c72b0"/>') > 0, &
+         '<circle cx="72" cy="244" r="3" fill="#4c72b0"/>') > 0, &
          'log x and log y first point both mapped')
     call check_true(index(combined_svg, &
-         '<circle cx="400" cy="170" r="3" fill="#4c72b0"/>') > 0, &
+         '<circle cx="416" cy="200" r="3" fill="#4c72b0"/>') > 0, &
          'log x and log y second point both mapped')
     call check_true(index(combined_svg, &
-         '<line x1="400" y1="177" x2="400" y2="164" ' // &
+         '<line x1="416" y1="207" x2="416" y2="194" ' // &
          'stroke="#333333" stroke-width="1"/>') > 0, &
          'log x and log y second errorbar both mapped')
     call check_true(index(combined_svg, &
-         '<circle cx="400" cy="365" r="3" fill="#4c72b0"/>') > 0, &
+         '<circle cx="416" cy="415" r="3" fill="#4c72b0"/>') > 0, &
          'log x and log y third point both mapped')
     call check_true(index(combined_svg, &
-         '<circle cx="760" cy="347" r="3" fill="#4c72b0"/>') > 0, &
+         '<circle cx="760" cy="397" r="3" fill="#4c72b0"/>') > 0, &
          'log x and log y fourth point both mapped')
     call check_text(render_svg_parametrized(combined_data, log_x=.true., &
                                             log_y=.true.), combined_svg, &
@@ -4285,6 +4394,7 @@ contains
     data%point_count = 4
     allocate(data%files(2))
     data%files(1)%path = 'a.json'
+    data%files(1)%svg_label = 'a.json'
     allocate(data%files(1)%points(2))
     data%files(1)%points(1)%command = 'a-one'
     data%files(1)%points(1)%parameter = 1.0_real64
@@ -4295,6 +4405,7 @@ contains
     data%files(1)%points(2)%mean = 20.0_real64
     data%files(1)%points(2)%stddev = 2.0_real64
     data%files(2)%path = 'b.json'
+    data%files(2)%svg_label = 'b.json'
     allocate(data%files(2)%points(2))
     data%files(2)%points(1)%command = 'b-one'
     data%files(2)%points(1)%parameter = 2.0_real64
@@ -4320,6 +4431,7 @@ contains
     data%point_count = 1
     allocate(data%files(1))
     data%files(1)%path = 'c.json'
+    data%files(1)%svg_label = 'c.json'
     allocate(data%files(1)%points(1))
     data%files(1)%points(1)%command = 'collision'
     data%files(1)%points(1)%parameter = 0.0_real64
@@ -4341,6 +4453,7 @@ contains
     data%point_count = 1
     allocate(data%files(1))
     data%files(1)%path = 'one.json'
+    data%files(1)%svg_label = 'one.json'
     allocate(data%files(1)%points(1))
     data%files(1)%points(1)%command = 'only'
     data%files(1)%points(1)%parameter = 5.0_real64
@@ -4364,12 +4477,14 @@ contains
     data%file_count = size(paths)
     allocate(data%commands(data%command_count))
     allocate(data%paths(data%file_count))
+    allocate(data%svg_paths(data%file_count))
     allocate(data%means(data%command_count, data%file_count))
     do c = 1, data%command_count
        data%commands(c)%text = trim(commands(c))
     end do
     do f = 1, data%file_count
        data%paths(f)%text = trim(paths(f))
+       data%svg_paths(f)%text = file_basename(trim(paths(f)))
     end do
     data%means = means
     data%global_min_mean = minval(means)
@@ -4401,6 +4516,205 @@ contains
        prog%moving_average_width = 0
     end if
   end subroutine build_progression
+
+  subroutine test_svg_labels_and_axes()
+    type(parametrized_data_t) :: pdata
+    type(comparison_data_t) :: cdata
+    type(progression_t) :: prog
+    type(command_progression_t) :: items(1)
+    character(len=:), allocatable :: svg, text
+    character(len=1), parameter :: nl = achar(10)
+    character(len=64) :: metric_list(5)
+    character(len=16) :: lower_label(5), upper_label(5)
+    character(len=8) :: commands(1)
+    character(len=24) :: paths(2)
+    real(real64) :: means(1, 2)
+    integer :: m
+
+    call check_text(file_basename('a.json'), 'a.json', &
+         'file basename relative')
+    call check_text(file_basename('/tmp/dir/a.json'), 'a.json', &
+         'file basename absolute')
+    call check_text(file_basename('a/b/c.json'), 'c.json', &
+         'file basename nested')
+    call check_text(file_basename('dir/'), 'dir/', &
+         'file basename trailing slash preserved')
+    call check_text(file_basename(''), '', 'file basename empty')
+    call check_text(file_basename('/a & <b>.json'), 'a & <b>.json', &
+         'file basename preserves special bytes')
+    call check_text(file_basename('a//b'), 'b', &
+         'file basename repeated slash')
+
+    call build_parametrized_fixture(pdata)
+    pdata%files(1)%path = '/abs/dir/a.json'
+    pdata%files(2)%path = '/abs/dir/b.json'
+    text = render_terminal_parametrized(pdata)
+    svg = render_svg_parametrized(pdata)
+    call check_true(index(text, '  File: /abs/dir/a.json' // nl) > 0, &
+         'parametrized terminal keeps absolute path')
+    call check_true(index(svg, 'File: a.json') > 0, &
+         'parametrized svg default basename label')
+    call check_true(index(svg, '/abs/dir') == 0, &
+         'parametrized svg omits absolute path')
+    pdata%files(1)%svg_label = 'custom title'
+    svg = render_svg_parametrized(pdata)
+    text = render_terminal_parametrized(pdata)
+    call check_true(index(svg, 'File: custom title') > 0, &
+         'parametrized svg uses supplied title label')
+    call check_true(index(text, '  File: /abs/dir/a.json' // nl) > 0, &
+         'parametrized terminal path independent of svg label')
+    pdata%files(1)%path = 'T1'
+    pdata%files(1)%svg_label = 'T1'
+    pdata%files(2)%path = 'T2'
+    pdata%files(2)%svg_label = 'T2'
+    text = render_terminal_parametrized(pdata)
+    svg = render_svg_parametrized(pdata)
+    call check_true(index(text, '  File: T1' // nl) > 0, &
+         'parametrized terminal titles override')
+    call check_true(index(svg, 'File: T1') > 0 .and. &
+         index(svg, 'File: T2') > 0, &
+         'parametrized svg titles override')
+
+    commands(1) = 'echo one'
+    paths(1) = '/abs/dir/c1.json'
+    paths(2) = '/abs/dir/c2.json'
+    means(1, 1) = 2.0_real64
+    means(1, 2) = 4.0_real64
+    call fill_comparison(cdata, 'time_wall_clock', commands, paths, means)
+    text = render_terminal_comparison(cdata)
+    svg = render_svg_comparison(cdata)
+    call check_true(index(text, '    /abs/dir/c1.json  ') > 0, &
+         'comparison terminal keeps absolute path')
+    call check_true(index(svg, '1: c1.json') > 0 .and. &
+         index(svg, '2: c2.json') > 0, &
+         'comparison svg default basename labels')
+    call check_true(index(svg, '/abs/dir') == 0, &
+         'comparison svg omits absolute path')
+    cdata%svg_paths(1)%text = 'custom label'
+    svg = render_svg_comparison(cdata)
+    text = render_terminal_comparison(cdata)
+    call check_true(index(svg, '1: custom label') > 0, &
+         'comparison svg uses supplied label')
+    call check_true(index(text, '    /abs/dir/c1.json  ') > 0, &
+         'comparison terminal path independent of svg label')
+    cdata%paths(1)%text = 'A'
+    cdata%svg_paths(1)%text = 'A'
+    cdata%paths(2)%text = 'B'
+    cdata%svg_paths(2)%text = 'B'
+    text = render_terminal_comparison(cdata)
+    svg = render_svg_comparison(cdata)
+    call check_true(index(text, '    A  2.0000000000000000E+000 |') > 0, &
+         'comparison terminal benchmark names override')
+    call check_true(index(svg, '1: A') > 0 .and. index(svg, '2: B') > 0, &
+         'comparison svg benchmark names override')
+
+    call build_progression(prog, [1.0_real64, 2.0_real64, 3.0_real64, &
+                                  4.0_real64, 5.0_real64], 3, .true.)
+    items(1)%command = 'unit-probe'
+    items(1)%prog = prog
+    metric_list(1) = 'time_wall_clock'
+    lower_label(1) = '1 s'
+    upper_label(1) = '5 s'
+    metric_list(2) = 'Wall-clock time [s]'
+    lower_label(2) = '1 s'
+    upper_label(2) = '5 s'
+    metric_list(3) = 'memory_peak_resident'
+    lower_label(3) = '1 B'
+    upper_label(3) = '5 B'
+    metric_list(4) = 'Peak resident memory [MiB]'
+    lower_label(4) = '1 MiB'
+    upper_label(4) = '5 MiB'
+    metric_list(5) = 'cpu_cycles'
+    lower_label(5) = '1'
+    upper_label(5) = '5'
+    do m = 1, 5
+       svg = render_svg_progression(trim(metric_list(m)), items)
+       call check_true(index(svg, &
+            'text-anchor="end">' // trim(lower_label(m)) // '</text>') > 0, &
+            'progression svg reference unit lower tick ' // &
+            trim(metric_list(m)))
+       call check_true(index(svg, &
+            'text-anchor="end">' // trim(upper_label(m)) // '</text>') > 0, &
+            'progression svg reference unit upper tick ' // &
+            trim(metric_list(m)))
+    end do
+    svg = render_svg_progression('cpu_cycles', items)
+    call check_true(index(svg, ' B</text>') == 0 .and. &
+         index(svg, ' s</text>') == 0, &
+         'progression svg counter has no unit suffix')
+
+    call render_svg_huge_and_log_checks()
+  end subroutine test_svg_labels_and_axes
+
+  subroutine render_svg_huge_and_log_checks()
+    type(progression_t) :: prog
+    type(command_progression_t) :: items(1)
+    type(parametrized_data_t) :: pdata
+    character(len=:), allocatable :: svg, svg_repeat, text
+    character(len=1), parameter :: nl = achar(10)
+
+    call build_progression(prog, [5.0_real64, 5.0_real64], 0, .false.)
+    items(1)%command = 'flat'
+    items(1)%prog = prog
+    svg = render_svg_progression('time_wall_clock', items)
+    call check_int(count_substring(svg, 'text-anchor="end"'), 1, &
+         'progression zero span single y tick')
+    call check_true(index(svg, '>5 s</text>') > 0, &
+         'progression zero span midpoint label with unit')
+
+    call build_progression(prog, [1.0e100_real64, 1.0e101_real64], 0, &
+                           .false.)
+    items(1)%command = 'huge'
+    items(1)%prog = prog
+    svg = render_svg_progression('time_wall_clock', items)
+    svg_repeat = render_svg_progression('time_wall_clock', items)
+    call check_text(svg, svg_repeat, &
+         'progression huge values deterministic')
+    call check_int(count_substring(svg, 'text-anchor="end"'), 0, &
+         'progression huge values omit y tick labels')
+    call check_true(index(svg, '100000000000000') == 0, &
+         'progression huge values omit huge text')
+    call check_int(count_substring(svg, '<line '), 2, &
+         'progression huge values keep axes')
+    call check_true(index(svg, '>1</text>') > 0 .and. &
+         index(svg, '>2</text>') > 0, &
+         'progression huge values keep index ticks')
+    call check_true(svg(len(svg):len(svg)) == nl, &
+         'progression huge svg ends with newline')
+    call check_true(index(svg, '<script') == 0, &
+         'progression huge svg no script')
+
+    call build_parametrized_fixture(pdata)
+    pdata%files(1)%points(1)%parameter = 1.0_real64
+    pdata%files(1)%points(2)%parameter = 10.0_real64
+    pdata%files(2)%points(1)%parameter = 10.0_real64
+    pdata%files(2)%points(2)%parameter = 100.0_real64
+    pdata%x_min = 1.0_real64
+    pdata%x_max = 100.0_real64
+    pdata%y_min = 1.0_real64
+    pdata%y_max = 100.0_real64
+    svg = render_svg_parametrized(pdata, log_x=.true., log_y=.true.)
+    call check_true(index(svg, &
+         '<text x="66" y="253" font-size="10" fill="#000000" ' // &
+         'text-anchor="end">1 s</text>') > 0, &
+         'log-xy lower y tick label')
+    call check_true(index(svg, &
+         'text-anchor="end">31.6228 s</text>') > 0, &
+         'log-xy log-spaced y tick label')
+    call check_true(index(svg, &
+         '<text x="244" y="266" font-size="10" fill="#000000" ' // &
+         'text-anchor="middle">3.1623</text>') > 0, &
+         'log-xy log-spaced x tick label')
+    call check_true(index(svg, &
+         '<text x="416" y="266" font-size="10" fill="#000000" ' // &
+         'text-anchor="middle">10</text>') > 0, &
+         'log-xy x decade tick label')
+    text = render_terminal_parametrized(pdata, log_y=.true.)
+    call check_true(index(text, '  File: a.json') > 0, &
+         'log-xy terminal output unaffected by gutter')
+    call check_true(index(svg, 'File: a.json') > 0, &
+         'log-xy svg basename label')
+  end subroutine render_svg_huge_and_log_checks
 
   pure integer function max_line_length(text) result(max_length)
     character(len=*), intent(in) :: text

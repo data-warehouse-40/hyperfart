@@ -21,6 +21,7 @@ program hyperfart_plot
                             split_label_list, label_item_t, label_list_ok, &
                             label_list_empty, label_list_empty_element, &
                             label_list_duplicate, parametrized_file_label, &
+                            file_basename, &
                             reference_metric_info, &
                             reference_metric_axis_label, &
                             reference_metric_scale_values
@@ -1368,6 +1369,7 @@ contains
     data%file_count = size(analyses)
     allocate(data%commands(data%command_count))
     allocate(data%paths(data%file_count))
+    allocate(data%svg_paths(data%file_count))
     allocate(data%means(data%command_count, data%file_count))
     do c = 1, data%command_count
        data%commands(c)%text = result_display_name(analyses(1)%doc%results(c))
@@ -1375,8 +1377,10 @@ contains
     do f = 1, data%file_count
        if (benchmark_names_set) then
           data%paths(f)%text = benchmark_names(f)%value
+          data%svg_paths(f)%text = benchmark_names(f)%value
        else
           data%paths(f)%text = analyses(f)%path
+          data%svg_paths(f)%text = file_basename(analyses(f)%path)
        end if
        do c = 1, data%command_count
           data%means(c, f) = analyses(f)%commands(c)%stats%mean
@@ -1633,8 +1637,10 @@ contains
        if (titles_set) then
           data%files(f)%path = parametrized_file_label( &
                analyses(f)%path, titles(f)%value)
+          data%files(f)%svg_label = titles(f)%value
        else
           data%files(f)%path = parametrized_file_label(analyses(f)%path)
+          data%files(f)%svg_label = file_basename(analyses(f)%path)
        end if
        rcount = size(analyses(f)%doc%results)
        allocate(data%files(f)%points(rcount))
