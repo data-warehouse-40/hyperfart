@@ -57,6 +57,8 @@ from bench_common import (
     collect_toolchain_accuracy,
     describe_binary_accuracy,
     read_loadavg,
+    read_memory_state,
+    read_text_file,
     record_failure_accuracy as record_failure,
     require_reference_binary,
     run_command_accuracy as run_command,
@@ -121,37 +123,6 @@ LOCALE_VARIABLES = (
 version_record = partial(version_record_accuracy, run_command)
 describe_binary = partial(describe_binary_accuracy, run_command, version_record)
 collect_locale_record = partial(collect_locale_record_accuracy, run_command)
-
-
-def read_memory_state() -> dict | None:
-    try:
-        lines = Path("/proc/meminfo").read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return None
-    values = {}
-    wanted = (
-        "MemTotal",
-        "MemAvailable",
-        "MemFree",
-        "SwapTotal",
-        "SwapFree",
-    )
-    for line in lines:
-        parts = line.split()
-        if len(parts) >= 2 and parts[0].rstrip(":") in wanted:
-            try:
-                values[parts[0].rstrip(":") + "_kib"] = int(parts[1])
-            except ValueError:
-                continue
-    return values or None
-
-
-def read_text_file(path: str) -> dict | None:
-    try:
-        raw = Path(path).read_text(encoding="utf-8").strip()
-    except OSError:
-        return None
-    return {"path": path, "raw": raw}
 
 
 collect_host = partial(

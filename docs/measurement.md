@@ -1729,16 +1729,16 @@ test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
 
 | File | Lines | Classification |
 | --- | ---: | --- |
-| `bench/bench_common.py` | 3,495 | bench harness common |
+| `bench/bench_common.py` | 3,734 | bench harness common |
 | `bench/scoreboard-linux-x86_64.py` | 3,369 | bench harness |
-| `bench/accuracy-linux-x86_64.py` | 4,176 | bench harness |
+| `bench/accuracy-linux-x86_64.py` | 4,147 | bench harness |
 | `bench/baseline-linux-x86_64.py` | 984 | bench baseline measurement driver (reusable; live reproduction path) |
 | `bench/build-variants-linux-x86_64.py` | 1,262 | bench one-shot provenance script |
 | `bench/adopted-build-linux-x86_64.py` | 621 | bench one-shot provenance script |
 | `bench/shell-cpu-separation-linux-x86_64.py` | 1,585 | bench one-shot provenance script |
 | `bench/tool-overhead-linux-x86_64.py` | 685 | bench one-shot provenance script |
-| `bench/orgmode-wall-linux-x86_64.py` | 1,107 | bench one-shot provenance script |
-| `bench/sleep002-wall-linux-x86_64.py` | 1,824 | bench one-shot provenance script |
+| `bench/orgmode-wall-linux-x86_64.py` | 903 | bench one-shot provenance script |
+| `bench/sleep002-wall-linux-x86_64.py` | 1,591 | bench one-shot provenance script |
 | `test/test_hyperfart_plot.py` | 11,377 | test suite (plot CLI) |
 | `test/differential_hyperfine.py` | 2,886 | differential harness / gate |
 | `test/verify_documentation.py` | 1,426 | documentation verifier / gate |
@@ -1757,20 +1757,20 @@ test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
 
 Footprint totals (measured with the commands above):
 
-- Bench Python: 10 files, 19,108 lines; harness and common 3 files 11,040 lines,
+- Bench Python: 10 files, 18,881 lines; harness and common 3 files 11,250 lines,
   baseline measurement driver 1 file 984 lines, and one-shot provenance scripts
-  6 files 7,084 lines.
+  6 files 6,647 lines.
 - Test Python: 15 files, 22,390 lines; gates, harness, and helper 7 files 5,668
   lines, and test suites 8 files 16,722 lines.
-- Total dev-side Python: 25 files, 41,498 lines.
+- Total dev-side Python: 25 files, 41,271 lines.
 - Fortran: 25 `src/*.f90` files, 20,813 lines; dev-side Python to Fortran line
-  ratio 41,498 / 20,813 = 1.99x.
+  ratio 41,271 / 20,813 = 1.98x.
 - C, header, and include product sources: 5 files (`src/spawn_actions.c` 502
   lines, `src/mcp_bench_posix.c` 911 lines, and 3 `.inc` files), 1,583 lines
   total; 30 product source files across Fortran, C, and includes.
-- Goal snapshot difference: dev-side Python 36,374 to 41,498 lines (+5,124), of
+- Goal snapshot difference: dev-side Python 36,374 to 41,271 lines (+4,897), of
   which `test/test_hyperfart_plot.py` 14,723 to 11,377 (-3,346), bench 15,802
-  to 19,108 (+3,306), `test/test_hyperfart_mcp.py` 0 to 3,179 (+3,179), and
+  to 18,881 (+3,079), `test/test_hyperfart_mcp.py` 0 to 3,179 (+3,179), and
   `test/test_hyperfart_skill.py` 0 to 737 (+737);
   Fortran 16,191 to 20,813 (+4,622).
 - Runtime dependency gate: `passed: runtime dependency gate (3 binaries, 30
@@ -1802,13 +1802,14 @@ the allowlisted local `bench_common` module.
 - `test/verify_documentation.py` (1,426 lines) parses Markdown links and anchors
   and cross-checks CLI `--help`, man pages, completions, option lists,
   divergence classification, and archive notices.
-- The bench harness and common code (11,040 lines) and the orchestration test
+- The bench harness and common code (11,250 lines) and the orchestration test
   scripts stay Python standard library with reasons recorded in their existing
   gates. Backlog item 20 is evaluated and closed by finding F29: the seven bench
   measurement and provenance scripts stay in place, and a Fortran/C port of the
   scoreboard/accuracy harness and shared `bench_common.py` is rejected for now
   with measured scope, dependency, effort, parity, and boundary reasons in the
-  Phase 6 backlog item 9 records below and in `docs/FINDINGS.md`. Backlog item
+  Phase 6 backlog item 9 records below, the Charter 15 record below, and
+  `docs/FINDINGS.md`. Backlog item
   21 is evaluated and closed by finding F30: the 15 orchestration-only test
   scripts (12 Python files 17,869 lines and 3 shell scripts 5,833 lines at base
   `5a107ca166992bb448f4148778e43db079fdea1b`; 12 Python files 17,888 lines and
@@ -20473,3 +20474,127 @@ shipped-set total, a warning/error/FAIL line or changed `make test` marker
 count, a changed documentation link or anchor count, a changed `STATE.md`,
 archived record, or archive marker, or any change outside the allowed paths
 would refute these claims; none was observed locally.
+
+## Charter 15 record: post-F24/F25 bench audit and duplicate-helper consolidation
+
+Baseline commit: `a44ac6fb53ff57be29998643cfaf5f938c783eea`. Changed files:
+`bench/bench_common.py`, `bench/accuracy-linux-x86_64.py`,
+`bench/orgmode-wall-linux-x86_64.py`, `bench/sleep002-wall-linux-x86_64.py`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. `STATE.md` was
+observed read-only at 1,633 bytes with sha256
+`a7519a928b5de74da2ac2c69e36720fe763fa60a706968222519fedc5051e7e9`; no bench
+script was run in this increment. No bench script, artifact, or helper was
+deleted, moved, or renamed, and `docs/FINDINGS.md`, archived records, and
+archive markers were not edited.
+
+### Audit inventory and reference counts
+
+The inventory used `git ls-files 'bench/*.py'`, per-file `wc -l`, and
+`git grep -n 'bench/<script>'` at baseline commit `a44ac6fb53ff57be29998643cfaf5f938c783eea`
+over `README.md`, `test/`, `bench/*.md`, and `docs/`. Document reference counts
+split `docs/measurement.md` at the archived-records begin marker (live lines
+1-1909) and `docs/hyperfine-parity-plan.md` at its archive markers (live lines
+1-1904 and 6305-6740). The appended Charter 15 record adds references after
+the baseline counts in the tables. Non-Python tracked bench inventory: 94
+tracked paths total, of which 84 are non-Python files (2 C, 32 JSON, 13 MD, 6
+shell, 31 TXT); all 84 are read-only in this increment. `bench/accuracy_helpers.c`
+is compiled into a temporary directory by `bench/accuracy-linux-x86_64.py` and
+`bench/sleep002-wall-linux-x86_64.py`; `bench/ref_timer.c` is compiled into a
+temporary directory by `bench/accuracy-linux-x86_64.py` only. No non-Python
+bench file changed.
+
+| Script | Lines before | Lines after | Classification | Status | Produced artifacts and existing provenance |
+| --- | ---: | ---: | --- | --- | --- |
+| `bench/accuracy-linux-x86_64.py` | 4,176 | 4,147 | bench harness | no `make test` or CI consumer; manual accuracy suite | `bench/accuracy-linux-x86_64.json` (856,927 bytes, sha256 `d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`), repeat-2 through repeat-5 artifacts; kind `hyperfart-linux-x86_64-accuracy-suite`; provenance `all_checks_passed: true` with candidate 398,416 bytes sha256 `395e9f09...` and reference recorded at `/tmp/hf-ref-impl/target/release/hyperfine`, 1,390,536 bytes sha256 `81e263a2...`, pin `c5161524980522320c7d3425e714cc0965a869a5` |
+| `bench/scoreboard-linux-x86_64.py` | 3,369 | 3,369 | bench harness | no `make test` or CI consumer; manual precision scoreboard | `bench/scoreboard-linux-x86_64.json` (2,962,565 bytes, sha256 `bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`), repeat-2 through repeat-6 artifacts; kind `hyperfart-linux-x86_64-precision-scoreboard`; provenance `all_checks_passed: true` with candidate 398,416 bytes sha256 `395e9f09...` and reference recorded at `/tmp/hf-ref-impl/target/release/hyperfine`, 1,390,536 bytes sha256 `81e263a2...`, pin `c51615...` |
+| `bench/bench_common.py` | 3,495 | 3,734 | bench harness common | shared module imported by all nine bench CLI scripts; no standalone CLI | no artifact; shared helpers include the six moved functions |
+| `bench/baseline-linux-x86_64.py` | 984 | 984 | baseline driver | reusable live reproduction path; no `make test` or CI consumer; loaded as a module by build-variants and adopted-build | `bench/baseline-linux-x86_64.json` (173,208 bytes, sha256 `8db997a913024e259ce36449db3dbea718de9460e225666f1a950fb8505838e2`); derived `baseline-current-tree`, `baseline-final-tree`, `verification-baseline`, and `bench/baseline-phase-2-current-tree-linux-x86_64.json` (173,644 bytes, sha256 `80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`); kind `hyperfart-linux-x86_64-measurement-baseline`; run script `bench/baseline-linux-x86_64.py`; records reference provenance with pin `c51615...` |
+| `bench/build-variants-linux-x86_64.py` | 1,262 | 1,262 | one-shot provenance | historical build-flag and stripping experiment | `bench/build-variants-linux-x86_64.json` (2,655,850 bytes, sha256 `51fde479c39c83c47bd3121be97a02fa52fddd49b4decf0546c26dee5dd4a8cf`); kind `hyperfart-build-variants-linux-x86_64`; repository baseline commit `ad96a398f15ace823e789280c4e20b4bbb0078d2`; reference path `/tmp/hf-ref-impl/target/release/hyperfine`, sha256 `81e263a2...`, pin `c51615...` |
+| `bench/adopted-build-linux-x86_64.py` | 621 | 621 | one-shot provenance | historical adopted O2 and Os build comparison | `bench/adopted-build-linux-x86_64.json` (1,621,474 bytes, sha256 `6c15298d2e735589a647748bba95e768e4a4d55e688ba52d288b465a6ae88558`); kind `hyperfart-adopted-build-linux-x86_64`; script recorded; created 2026-12-20T21:56:13Z; reference path `/tmp/hf-ref-impl/target/release/hyperfine`, sha256 `81e263a2...`, pin `c51615...` |
+| `bench/shell-cpu-separation-linux-x86_64.py` | 1,585 | 1,585 | one-shot provenance | historical shell CPU separation experiment | `bench/shell-cpu-separation-linux-x86_64.json` (597,426 bytes, sha256 `a3a74db5d4c93667a5c55113a2d4a3bec1414853a2241dd1626d8a7d4c9275c1`); kind `hyperfart-linux-x86_64-shell-cpu-separation`; candidate provenance pins historical 390,088 bytes sha256 `aba5c16f011be749ece02b67e94c6e3bf61636d46684d383cb7294523b6f1ff8`; reference provenance pin `c51615...` |
+| `bench/tool-overhead-linux-x86_64.py` | 685 | 685 | one-shot provenance | historical tool RSS and CPU experiment | `bench/tool-overhead-linux-x86_64.json` (840,540 bytes, sha256 `808670738b8f12a17ea83494e48b721568da9bc51b518b4e2260b9c66eb79800`); kind `hyperfart-linux-x86_64-tool-overhead`; run script recorded; reference provenance path `/tmp/hf-ref-impl/target/release/hyperfine`, sha256 `81e263a2...`, pin `c51615...` |
+| `bench/orgmode-wall-linux-x86_64.py` | 1,107 | 903 | one-shot provenance | F24 closed paired wall experiment; reproduction path retained | `bench/orgmode-wall-f24-linux-x86_64.json` (283,829 bytes, sha256 `af9c396796b7e4eb1f9bec7f7e4facc5afc0f7f5897b64356b13a7d7cb37171b`); kind `hyperfart-linux-x86_64-orgmode-wall-f24`; generated 2026-12-30T21:05:44Z; reference identity recorded from `/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e`, 1,390,536 bytes sha256 `81e263a2...`, pin `c51615...`, source checkout unavailable |
+| `bench/sleep002-wall-linux-x86_64.py` | 1,824 | 1,591 | one-shot provenance | F25 closed accepted-limit experiment; reproduction path retained | `bench/sleep002-f25-linux-x86_64.json` (530,709 bytes, sha256 `b0adb8540ee1dd2afcef3b1fafc5e17e745f70f235f1c0ca8a3b35ee060fc33b`); kind `hyperfart-linux-x86_64-sleep002-wall-f25`; generated 2026-12-30T21:19:24Z; reference identity recorded from `/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e`, 1,390,536 bytes sha256 `81e263a2...`, pin `c51615...`, source checkout unavailable; helper compiled from `bench/accuracy_helpers.c` |
+
+| Script | README | test | bench/*.md | measurement live/arch | parity live/arch | other docs live | total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `bench/accuracy-linux-x86_64.py` | 0 | 0 | 0 | 2/29 | 1/24 | 2 | 58 |
+| `bench/scoreboard-linux-x86_64.py` | 0 | 0 | 0 | 4/34 | 0/28 | 4 | 70 |
+| `bench/bench_common.py` | 0 | 0 | 0 | 1/56 | 1/55 | 3 | 116 |
+| `bench/baseline-linux-x86_64.py` | 0 | 0 | 0 | 7/10 | 0/16 | 0 | 33 |
+| `bench/build-variants-linux-x86_64.py` | 0 | 0 | 0 | 1/5 | 0/6 | 0 | 12 |
+| `bench/adopted-build-linux-x86_64.py` | 0 | 0 | 0 | 1/5 | 0/4 | 0 | 10 |
+| `bench/shell-cpu-separation-linux-x86_64.py` | 0 | 0 | 0 | 1/13 | 0/9 | 0 | 23 |
+| `bench/tool-overhead-linux-x86_64.py` | 0 | 0 | 0 | 1/13 | 0/10 | 0 | 24 |
+| `bench/orgmode-wall-linux-x86_64.py` | 0 | 0 | 0 | 1/6 | 0/5 | 1 | 13 |
+| `bench/sleep002-wall-linux-x86_64.py` | 0 | 0 | 0 | 1/6 | 0/5 | 1 | 13 |
+
+| Script | Required external tools and host inputs | Reproducible as written at current tree | Disposition, reason, and revisit trigger |
+| --- | --- | --- | --- |
+| `bench/accuracy-linux-x86_64.py` | Python stdlib; `gcc` compiling `bench/ref_timer.c` and `bench/accuracy_helpers.c` into a temporary directory; `file`; version commands for gfortran, gcc, make, file, and GNU time at `/usr/bin/time`; `locale`; `uname -srmo`; `git` reference lookup; `/proc/cpuinfo`, `/proc/meminfo`, `/proc/loadavg`, `/proc/sys/kernel/perf_event_paranoid`, `/proc/self/status`, `/sys/kernel/mm/transparent_hugepage/{enabled,defrag}`; pinned candidate and reference binaries | No: default reference path `reference/hyperfine-2.0.0/target/release/hyperfine` is absent and `require_reference_binary` exits 2 explicitly; `--reference` override is accepted, but the reference source-commit and clean checks require the pinned source checkout at `c5161524980522320c7d3425e714cc0965a869a5` and the existing `/tmp/hf-ref-impl` copy has no `.git` metadata | Retain as bench harness; revisit only with a recorded product requirement to remove Python from these dev scripts, a maintained Fortran/C bench owner, or a measured boundary need, followed by a bounded deterministic-field parity experiment (F29 trigger) |
+| `bench/scoreboard-linux-x86_64.py` | Python stdlib; `file`; `perf stat -j --no-inherit -e task-clock:u,cycles:u,instructions:u`; `valgrind --tool=lackey --trace-syscalls=yes --trace-children=no`; `/usr/bin/time -o <report> -v`; `locale`; `uname -srmo`; `git` reference lookup; version commands for gfortran, gcc, make, file, valgrind, perf, and GNU time; `/proc` and `/sys` readers; pinned candidate and reference binaries | No: default reference path absent and `require_reference_binary` exits 2; `--reference` override is accepted, candidate pins match the current binary, but reference source-commit and clean checks fail and mark the preflight aborted because the pinned source checkout is unavailable | Retain as bench harness; same F29 revisit trigger |
+| `bench/bench_common.py` | Python stdlib shared helpers; read-only commands, `/proc` and `/sys` readers; no standalone CLI or artifact | Not applicable as a module; imported by all nine bench CLI scripts | Retain as bench harness common; same F29 revisit trigger |
+| `bench/baseline-linux-x86_64.py` | Python stdlib; `file`, `strip`, and version commands for gfortran, gcc, make, strip, and file; `uname -srmo`; `/proc` readers; pinned candidate and reference binaries | Yes with `--reference` set to the existing deps binary matching expected size, sha256, and version; the script has no historical candidate identity pin and records reference source-checkout availability as non-fatal; without the override the absent default path makes `require_reference_binary` exit 2 | Retain in place as the reusable baseline measurement driver and documented reproduction path; revisit if a replacement baseline driver lands |
+| `bench/build-variants-linux-x86_64.py` | Python stdlib; `make`, gfortran, gcc, `strip`, `file`, `git` repository checks, `test/differential_hyperfine.py`, `uname -srmo`, `/proc` readers, and pinned reference binary | No: the script has no `--reference` option (hardcoded `REFERENCE_PATH`, `supports_override=False`) and the absent default path makes `require_reference_binary` exit 2; repository-state checks pin baseline commit `ad96a398...`, Makefile sha256 `3fb8df05c66a24a66a4fe69251d91942a8f88a185fbb8076fdc835287c42c2db` versus current `3264db...`, protected paths, baseline binary sizes/hashes 1,848,072/`47e934e3...` and 1,811,400/`4cb5a427...`, and differential counts 220/83/4/0 versus current 236/94/2/0; reference source checkout pin also fails | Retain in place as historical provenance; revisit only after a path-preserving archive mechanism exists and no record needs direct execution (F29 trigger) |
+| `bench/adopted-build-linux-x86_64.py` | Python stdlib; `make`, gfortran, gcc, `file`, version commands, `git` provenance, `uname -srmo`, `/proc` readers, and pinned reference binary and source checkout pin check | No: default reference path absent and `require_reference_binary` exits 2; `--reference` override is accepted, but `verify_reference` requires the source checkout HEAD to equal pin `c5161524980522320c7d3425e714cc0965a869a5` and the existing deps binary's source directory has no `.git` metadata | Retain in place as historical O2 and Os provenance; revisit only after a path-preserving archive mechanism exists and no record needs direct execution |
+| `bench/shell-cpu-separation-linux-x86_64.py` | Python stdlib; `perf stat -j --no-inherit -e task-clock:u,cycles:u,instructions:u`; `locale`; `file`; version commands for gfortran, gcc, make, strip, file, and locale; `/proc` readers; pinned candidate and reference binaries | No: default reference path absent and `require_reference_binary` exits 2; `--reference` override is accepted, but candidate identity pins historical 390,088 bytes sha256 `aba5c16f...` versus current 398,416 bytes sha256 `395e9f09...`, and the reference source-commit pin fails without the pinned checkout | Retain in place as historical perf separation provenance; revisit only after a path-preserving archive mechanism exists and no record needs direct execution |
+| `bench/tool-overhead-linux-x86_64.py` | Python stdlib; `/usr/bin/time -o <report> -v`; wait4 RSS and CPU; `file`; version commands; `uname -srmo`; `git` reference lookup; `/proc` readers; pinned candidate and reference binaries | No: default reference path absent and `require_reference_binary` exits 2; `--reference` override is accepted, but reference preflight requires `source_commit_matches_pin` true, which fails because the pinned source checkout is unavailable | Retain in place as historical tool RSS and CPU provenance; revisit only after a path-preserving archive mechanism exists and no record needs direct execution |
+| `bench/orgmode-wall-linux-x86_64.py` | Python stdlib; `file`; candidate and reference `--version`; `locale`; `uname -srmo`; `git -C` source checkout lookup; `/proc` readers; pinned candidate and reference binaries | Yes with `--reference` set to the existing deps binary matching expected size, sha256, and version; candidate 398,416 bytes sha256 `395e9f09...` matches; source checkout unavailability is recorded as non-fatal and expected checks pass; without the override the absent default path makes `require_reference_binary` exit 2 | Retain in place as the F24 reproduction path; F24 is closed but no path-preserving archive mechanism exists in this repository, so the trigger is updated to require such a mechanism plus no record needing direct execution |
+| `bench/sleep002-wall-linux-x86_64.py` | Python stdlib; `gcc` compiling `bench/accuracy_helpers.c` into a temporary directory; `file`; candidate and reference `--version`; `locale`; `uname -srmo`; `git -C` source checkout lookup; `/proc/cpuinfo`, `/proc/meminfo`, `/proc/loadavg`, `/proc/sys/kernel/perf_event_paranoid`, `/proc/self/status`, and `/sys/kernel/mm/transparent_hugepage/{enabled,defrag}`; pinned candidate and reference binaries | Yes with `--reference` set to the existing deps binary matching expected size, sha256, and version; candidate 398,416 bytes sha256 `395e9f09...` matches; gcc and readable `/proc` and `/sys` inputs exist; source checkout unavailability is recorded as non-fatal and expected checks pass; without the override the absent default path makes `require_reference_binary` exit 2 | Retain in place as F25 experiment provenance; F25 is closed by accepting the direct 0.002 s first-sample outlier as a measured limit, but the path-preserving archive mechanism condition is still unmet, so the script stays in place with the same trigger |
+
+Reference counts are matching-line counts from `git grep -n 'bench/<script>'`; basename-only mentions without the `bench/` prefix are excluded. `other docs live` counts live `docs/FINDINGS.md` rows and scope notes. The nine CLI scripts default to `reference/hyperfine-2.0.0/target/release/hyperfine`; eight accept `--reference` and `bench/build-variants-linux-x86_64.py` has no `--reference` option and uses `supports_override=False`. `require_reference_binary` fails explicitly with exit status 2 when the reference is absent.
+
+### Duplication inventory
+
+An AST scan of all ten `bench/*.py` files at baseline commit `a44ac6fb` found 224 top-level function definitions and six exact duplicate groups (12 definitions), each pair AST-identical:
+
+| Function | Files | Body lines each |
+| --- | --- | ---: |
+| `read_memory_state` | `bench/accuracy-linux-x86_64.py`, `bench/sleep002-wall-linux-x86_64.py` | 21 |
+| `read_text_file` | `bench/accuracy-linux-x86_64.py`, `bench/sleep002-wall-linux-x86_64.py` | 6 |
+| `record_failure` | `bench/orgmode-wall-linux-x86_64.py`, `bench/sleep002-wall-linux-x86_64.py` | 9 |
+| `run_invocation` | `bench/orgmode-wall-linux-x86_64.py`, `bench/sleep002-wall-linux-x86_64.py` | 143 |
+| `expected_checks` | `bench/orgmode-wall-linux-x86_64.py`, `bench/sleep002-wall-linux-x86_64.py` | 33 |
+| `reference_source_checkout` | `bench/orgmode-wall-linux-x86_64.py`, `bench/sleep002-wall-linux-x86_64.py` | 15 |
+
+A normalized AST scan ignoring function name and docstring found one near-duplicate pair inside `bench/bench_common.py`: `describe_binary_adopted_build` and `describe_binary_build_variants` have the same three statements with formatting differences. Repeated text blocks across scripts include candidate/reference/timeout/pin CLI option boilerplate, argument validation, and timeout/spawn/reap code; none of those blocks is an exact AST-identical top-level function in the six-function table, so none was moved. After the move, the ten files contain 218 top-level function definitions; `bench/bench_common.py` has 94 functions and 1 class, `bench/accuracy-linux-x86_64.py` 23, `bench/scoreboard-linux-x86_64.py` 28, `bench/baseline-linux-x86_64.py` 7, `bench/build-variants-linux-x86_64.py` 12, `bench/adopted-build-linux-x86_64.py` 13, `bench/shell-cpu-separation-linux-x86_64.py` 16, `bench/tool-overhead-linux-x86_64.py` 7, `bench/orgmode-wall-linux-x86_64.py` 8, and `bench/sleep002-wall-linux-x86_64.py` 10.
+
+### F24 and F25 trigger resolution
+
+`bench/orgmode-wall-linux-x86_64.py`: F24 is closed, but no path-preserving archive mechanism exists in this repository, so the script stays in place with the trigger updated to require such a mechanism plus no record needing direct execution.
+
+`bench/sleep002-wall-linux-x86_64.py`: F25 is closed as of Charter 1 by accepting the direct 0.002 s candidate first-sample outlier as a measured limit under the recorded host, binary, and workload conditions. The accepted limit and the experiment artifact `bench/sleep002-f25-linux-x86_64.json` (530,709 bytes, sha256 `b0adb8540ee1dd2afcef3b1fafc5e17e745f70f235f1c0ca8a3b35ee060fc33b`) remain the recorded provenance, including 5 of 60 candidate invocations with initial-sample outliers, invocation-0 first sample `0.016529041808098555 s`, pooled mean error `+1.1608%` against end-to-end true, and relative-error gap `0.8022` percentage points. The path-preserving archive mechanism condition is still unmet, so the script stays in place with the same trigger.
+
+### Port-decision refresh
+
+The current aggregate for `bench/scoreboard-linux-x86_64.py`, `bench/accuracy-linux-x86_64.py`, and `bench/bench_common.py` is 3 files and 11,250 lines (3,369 + 4,147 + 3,734), 145 top-level functions (28 + 23 + 94), 1 class (`ExperimentError`), and a 20-module standard-library union (`argparse`, `collections`, `datetime`, `functools`, `hashlib`, `importlib`, `json`, `os`, `pathlib`, `platform`, `re`, `shlex`, `shutil`, `signal`, `statistics`, `subprocess`, `sys`, `tempfile`, `threading`, `time`) plus the allowlisted local `bench_common`. External commands across the three files are `gcc` compiling `bench/ref_timer.c` and `bench/accuracy_helpers.c`, `file`, `perf stat -j --no-inherit -e task-clock:u,cycles:u,instructions:u`, `valgrind --tool=lackey --trace-syscalls=yes --trace-children=no`, `/usr/bin/time -o <report> -v`, `locale`, `uname -srmo`, `git`, and version commands for gfortran, gcc, make, file, valgrind, perf, and GNU time. File inputs are `/proc/cpuinfo`, `/proc/meminfo`, `/proc/loadavg`, `/proc/sys/kernel/perf_event_paranoid`, `/proc/self/status`, `/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq`, `/sys/kernel/mm/transparent_hugepage/enabled`, and `/sys/kernel/mm/transparent_hugepage/defrag`. Dev-side Python stays standard-library-only under `python3 test/test_python_imports.py` (25 files, 281 imports: 272 stdlib, 9 local), and product source and runtime stay Python-free (30 product source files: 25 `.f90`, 2 `.c`, 3 `.inc`; 3 binaries linking six libraries). The Fortran/C port rejection is confirmed for now with no measured port benefit; revisit only with a recorded product requirement to remove Python from these dev scripts, a maintained Fortran/C bench owner, or a measured boundary need, followed by a bounded deterministic-field parity experiment before any port work.
+
+### Line counts
+
+| File or total | Before | After | Delta |
+| --- | ---: | ---: | ---: |
+| `bench/bench_common.py` | 3,495 | 3,734 | +239 |
+| `bench/accuracy-linux-x86_64.py` | 4,176 | 4,147 | -29 |
+| `bench/orgmode-wall-linux-x86_64.py` | 1,107 | 903 | -204 |
+| `bench/sleep002-wall-linux-x86_64.py` | 1,824 | 1,591 | -233 |
+| Bench Python (10 files) | 19,108 | 18,881 | -227 |
+| Harness and common (3 files) | 11,040 | 11,250 | +210 |
+| Baseline driver (1 file) | 984 | 984 | 0 |
+| One-shot provenance (6 files) | 7,084 | 6,647 | -437 |
+| Test Python (15 files) | 22,390 | 22,390 | 0 |
+| Total dev-side Python (25 files) | 41,498 | 41,271 | -227 |
+| Fortran (25 files) | 20,813 | 20,813 | 0 |
+
+The Fortran ratio changes from 41,498 / 20,813 = 1.99x to 41,271 / 20,813 = 1.98x. The four changed bench files net -227 lines: 454 duplicated definition lines and 24 separator blank lines were removed from three scripts, 12 import-name continuation lines were added to existing `from bench_common import (` statements, and 227 function lines plus 12 separator blank lines were added to `bench/bench_common.py`.
+
+### Preservation evidence
+
+- AST equality: each of the six moved functions in `bench/bench_common.py` has an AST dump identical to both baseline script copies from `git show a44ac6fb53ff57be29998643cfaf5f938c783eea:bench/<file>`; the moved bodies retain names, signatures, docstrings, and call sites. `python3 -m py_compile bench/bench_common.py bench/accuracy-linux-x86_64.py bench/orgmode-wall-linux-x86_64.py bench/sleep002-wall-linux-x86_64.py` exited 0.
+- Import identity: with `bench` on `sys.path`, importing `bench_common` and the three scripts shows no local `def` for any moved name, and every imported moved name is the same object in the script and `bench_common` (`getattr(script, name) is getattr(bench_common, name)`): `read_memory_state` and `read_text_file` in accuracy and sleep002-wall, and `record_failure`, `run_invocation`, `expected_checks`, and `reference_source_checkout` in orgmode-wall and sleep002-wall. The existing accuracy alias `record_failure_accuracy as record_failure` is unchanged and separate from the moved `record_failure`. No new `from ... import` statement was added; the import gate count stays 281 imports (272 stdlib, 9 local).
+- CLI parity: `--help` stdout, stderr (empty), and exit status (0) are byte-identical between baseline commit `a44ac6fb` and the changed tree for all nine CLI bench scripts (`accuracy-linux-x86_64`, `adopted-build-linux-x86_64`, `baseline-linux-x86_64`, `build-variants-linux-x86_64`, `orgmode-wall-linux-x86_64`, `scoreboard-linux-x86_64`, `shell-cpu-separation-linux-x86_64`, `sleep002-wall-linux-x86_64`, `tool-overhead-linux-x86_64`); recursive `diff` of the captures was empty.
+- Binding-equivalence probe: `bench_common.reference_source_checkout` resolves `run_command` to `bench_common.run_command` in the shared module, whereas in the scripts the moved function previously resolved it to the imported `run_command_with_environment` alias. Both have the same return shape and default timeout 15.0 s and inherit the environment (`env=None`). Calling both on `["git", "-C", "/tmp/hf-ref-impl", "rev-parse", "HEAD"]` returned identical dicts (exit 128, empty stdout, `fatal: not a git repository` on stderr), and calling both on `["head", "-n", "1", "/proc/meminfo"]` returned identical dicts (exit 0, `MemTotal:       195455324 kB\n` on stdout, empty stderr).
+- Gates and timings on the code and live-footprint tree: `make clean && make build && make test` exited 0 in 86.20 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and markers 5,172 `ok:`, 20 `passed:`, and 1 `skip:` (fish completion only), including the 34-case leak audit, install target checks, plot 100 `ok:` markers plus `passed:`, MCP 27 `ok:` markers plus `passed:`, and skill drift 3 `ok:` markers plus `passed:`. `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.09 s with 12 `ok:` lines, 8 files, 223 links, 188 anchors, 332 probes (236 match, 94 diverge, 2 unavailable, 0 nondeterministic), 94 diverging probes and 5 exception classes, 2 docs and 13 bench records, 27 help options and 30 documented options, 3 binaries and 3 man pages, and 3 binaries and 6 completions. `python3 test/test_python_imports.py` exited 0 in 0.19 s with `passed: python standard-library import gate (25 files, 281 imports: 272 stdlib, 9 local)`. `python3 test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 0.02 s with `passed: runtime dependency gate (3 binaries, 30 product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`. `git diff --check` exited 0. The final docs gate was rerun after appending this record and returned the same 12 `ok:` counts.
+- Unchanged binaries and artifacts: `bin/hyperfart` 398,416 bytes sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`; `bin/hyperfart-plot` 298,872 bytes sha256 `436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`; `bin/hyperfart-mcp` 287,128 bytes sha256 `fecf71bcae4e0963fbc20872121408215aa73e65524b3ff0f58b713316d2f35c`; `bench/differential-linux-x86_64.json` sha256 `b2bfba4d2b4ebbeecd75789b753129217ca8409b1ebdc2ee7c8772f7fc36b25c`; `bench/differential-macos-arm64.json` sha256 `2715e3037fc4ad3255ad02165c98223ff8da0a6838e2e02589d3dbd165867b33`; `bench/scoreboard-linux-x86_64.json` sha256 `bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`; `bench/accuracy-linux-x86_64.json` sha256 `d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`; `bench/baseline-phase-2-current-tree-linux-x86_64.json` sha256 `80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`; `bench/sleep002-f25-linux-x86_64.json` sha256 `b0adb8540ee1dd2afcef3b1fafc5e17e745f70f235f1c0ca8a3b35ee060fc33b`.
+- CI expectation: bench scripts are not invoked by `make test` or CI; the expected required-CI duration change is about 0 s (noise +/-5 s). The current required `test (ubuntu-latest)` baseline is 146 s with push 163 s and historical range 106-167 s, below the 30-minute timeout and the 1,440 s 80% threshold.
+
+Falsifiers: any AST mismatch in a moved function, any `--help` byte difference, any import identity mismatch or changed import-gate count, any changed test marker count, documentation gate count, binary or artifact hash, or any change outside the six changed files would refute these claims; none was observed locally. Revisit trigger for the retained scripts and the F29 port decision is a path-preserving archive mechanism with no record needing direct execution, or a recorded product requirement to remove Python from these dev scripts, a maintained Fortran/C bench owner, or a measured boundary need, followed by a bounded deterministic-field parity experiment before any port work.
