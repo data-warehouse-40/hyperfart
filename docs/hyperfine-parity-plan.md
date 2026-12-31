@@ -924,8 +924,13 @@ metadata identity exception). Remaining divergences:
 - Dispatch-only macOS evidence path: `.github/workflows/f3-macos-reference.yml`
   is a `workflow_dispatch`-only workflow with no `push` or `pull_request`
   trigger, not a required check, and `ci.yml` is unchanged. It builds the
-  candidate and the pinned hyperfine 2.0.0 reference on `macos-26`, verifies
-  the reference size, sha256, version, pin, and clean worktree, runs
+  candidate with `make clean && make build` only (no `make test`, because
+  `test/test_runtime_dependencies.py` requires ELF headers and `ldd` and cannot
+  pass on macOS) and the pinned hyperfine 2.0.0 reference on `macos-26`,
+  verifies the reference version, pin, and clean worktree, records the actual
+  macOS architecture, `file` output, size, and sha256 in
+  `f3-results/reference-verification.txt` and `f3-results/probe-status.json`
+  instead of asserting the Linux x86-64 size and sha256, runs
   `test/differential_hyperfine.py` with default `--repeats 2` and `--timeout
   20`, uploads artifact `f3-macos-results` (`differential-macos.json`,
   `probe-status.json`, `tool-versions.txt`, `reference-verification.txt`,
@@ -1725,9 +1730,12 @@ scheduled refresh workflow exists. `.github/workflows/f3-macos-reference.yml`
 is a separate `workflow_dispatch`-only F3 macOS evidence attempt outside the
 required push and pull_request matrix; it is not a differential-refresh
 workflow and does not change this Linux refresh decision. The F3 workflow runs
-on `macos-26` with job timeout `45` minutes, builds the candidate and the
-pinned hyperfine 2.0.0 reference, runs `test/differential_hyperfine.py` with
-default repeats and timeout and no `HYPERFINE_REFERENCE` environment variable,
+on `macos-26` with job timeout `45` minutes, builds the candidate with
+`make clean && make build` only and the pinned hyperfine 2.0.0 reference,
+verifies the reference version, pin, and clean worktree and records its actual
+macOS architecture, `file` output, size, and sha256, runs
+`test/differential_hyperfine.py` with default repeats and timeout and no
+`HYPERFINE_REFERENCE` environment variable,
 uploads artifact `f3-macos-results` (`differential-macos.json`,
 `probe-status.json`, `tool-versions.txt`, `reference-verification.txt`,
 `candidate-gate.log`, and `differential.log`), and writes the job summary with
@@ -17419,20 +17427,25 @@ is missing and add `$(brew --prefix)/bin` to `GITHUB_PATH`, install Rust
 when `rustup` is absent, record `sw_vers`, `uname -a`, `uname -m`, CPU brand,
 `python3 --version`, `git --version`, `make --version`, `brew list --versions
 gcc`, `gfortran --version`, `rustc +1.99.1 --version`, and `cargo +1.99.1
---version` in `f3-results/tool-versions.txt`; run `make clean && make build &&
-make test` with `set -o pipefail` into `f3-results/candidate-gate.log`; clone
-and build the pinned reference at `reference/hyperfine-2.0.0` from commit
+--version` in `f3-results/tool-versions.txt`; run `make clean && make build`
+only (no `make test`, because `test/test_runtime_dependencies.py` requires ELF
+headers and `ldd` and cannot pass on macOS) with `set -o pipefail` into
+`f3-results/candidate-gate.log`; clone and build the pinned reference at
+`reference/hyperfine-2.0.0` from commit
 `c5161524980522320c7d3425e714cc0965a869a5` with `cargo +1.99.1 build --release
---locked` and verify size `1390536`, sha256
-`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, version
-`hyperfine 2.0.0`, pin, and empty `git status --porcelain` in
-`f3-results/reference-verification.txt`; run `test/differential_hyperfine.py`
+--locked` and verify `--version` `hyperfine 2.0.0`, pin, and empty `git status
+--porcelain`, while recording the actual macOS `uname -m`, `file` output,
+size, and sha256 in `f3-results/reference-verification.txt` instead of
+asserting the Linux x86-64 size and sha256; run `test/differential_hyperfine.py`
 with default `--repeats 2` and `--timeout 20`, the pinned reference and
-provenance flags, no filter, no `HYPERFINE_REFERENCE` variable, and log to
-`f3-results/differential.log`; write `f3-results/probe-status.json` with
-`summary` counts, the complete entries for `platform_macos_reference_unprobed`
-and `metrics_cache_references_darwin_unavailable`, and the report `host`,
-`reference`, and `candidate` provenance objects, and write the job summary with
+provenance flags, no filter, no `HYPERFINE_REFERENCE` variable, log to
+`f3-results/differential.log`, and validate the report exists and is JSON
+under `set -euo pipefail`; write `f3-results/probe-status.json` with `summary`
+counts, the complete entries for `platform_macos_reference_unprobed` and
+`metrics_cache_references_darwin_unavailable`, the report `host`, `reference`,
+and `candidate` provenance objects, and `reference_identity` with the actual
+macOS architecture, `file` output, size, sha256, version, pin, and worktree
+status, and write the job summary with
 run ID, commit, runner OS and arch, tool versions, reference verification
 result, differential summary counts, and both named probe statuses and reasons;
 upload `f3-macos-results` with `actions/upload-artifact@v4` under `if: always()`
@@ -17490,3 +17503,26 @@ minutes and job timeout 45 minutes. Historical macOS `make test` jobs ran
 the full differential suite add unmeasured time until the first dispatch, and
 historical macOS runs had zero-step cancellations needing 2-3 attempts and
 about 15-minute cancellation waits, which the 3-attempt cap bounds.
+
+Review fix (architect direction 2191): the initial workflow ran the full `make
+clean && make build && make test` candidate gate even though
+`test/test_runtime_dependencies.py` requires ELF headers and `ldd` and cannot
+pass on macOS, asserted the Linux x86-64 reference size and sha256, and
+validated the differential report without `set -e`. The revised workflow runs
+`make clean && make build` only, verifies the reference `--version`, pin, and
+empty `git status --porcelain`, records the actual macOS `uname -m`, `file`
+output, size, and sha256 in `f3-results/reference-verification.txt` and
+`reference_identity` in `f3-results/probe-status.json`, and uses `set -euo
+pipefail` with checked report existence and JSON validation in the differential
+step. Review-fix gates on the corrected tree: `make clean && make build && make
+test` exited 0 in 86 s with zero `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` lines
+and markers 5,147 `ok:`, 19 `passed:`, and 2 `skip:`; `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.088 s with all ten
+`ok:` lines; the PyYAML parse check exited 0 and printed `workflow parsed:
+['workflow_dispatch'] ['f3-macos-reference']`; `git diff --check` exited 0;
+`git diff --name-only` listed only `.github/workflows/f3-macos-reference.yml`,
+`docs/FINDINGS.md`, `docs/hyperfine-parity-plan.md`, and `docs/measurement.md`;
+`ci.yml` remained unchanged, `STATE.md` remained 409 bytes sha256
+`9be6cf3b...`, and the workflow contains no `HYPERFINE_REFERENCE` string. The
+local `make test` gate in the earlier paragraph is the Linux host gate; the
+macOS workflow candidate step remains build-only.
