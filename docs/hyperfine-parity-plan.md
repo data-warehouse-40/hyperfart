@@ -6494,8 +6494,8 @@ settled decisions and
 explicit compatibility exceptions recorded in this plan, the deferred finding
 F3 with its restore condition, the open findings F10 and F25, and the
 closed findings F1, F2, F4, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16,
-F17, F18, F19, F20, F21, F22, F23, F24, F26, F27, and F28 with their recorded
-evidence. F24 is closed by the recorded architect decision on the Phase 1
+F17, F18, F19, F20, F21, F22, F23, F24, F26, F27, F28, F29, and F30 with their
+recorded evidence. F24 is closed by the recorded architect decision on the Phase 1
 increment 22 paired wall experiment `bench/orgmode-wall-f24-linux-x86_64.json`
 (283,829 bytes, sha256
 `af9c396796b7e4eb1f9bec7f7e4facc5afc0f7f5897b64356b13a7d7cb37171b`, pooled
@@ -6526,7 +6526,9 @@ the 423-node list-first AST multiset, and all 49 assigned table shapes
 preserved, before/after stdout byte-identical, `make test` green, and dev
 Python standard-library-only and runtime Python-free, with backlog item 20
 (one-shot bench scripts) evaluated and closed by F29 and backlog item 21
-(orchestration test scripts) still holding a deferred evaluation. `STATE.md` is not
+(orchestration test scripts) evaluated and closed by F30, which retains the 15
+orchestration-only test scripts in place and rejects a Fortran/C port for now
+with a recorded revisit trigger. `STATE.md` is not
 edited by this documentation update, and F10 tracks this gap.
 
 Historical final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json`
@@ -17039,3 +17041,120 @@ item 21 separate and deferred, and revisit only with a recorded product
 requirement to remove Python from these development scripts, a maintained
 Fortran/C bench owner, or a measured boundary need, followed by a bounded
 deterministic-field parity experiment before any port work.
+
+## Phase 6 backlog item 10 record: orchestration-only test script audit and port evaluation
+
+This evaluation ran on branch `phase-6-backlog-item-10-test-script-audit` from
+`main` at `5a107ca166992bb448f4148778e43db079fdea1b`. Changed files:
+`docs/FINDINGS.md`, `docs/measurement.md`, and `docs/hyperfine-parity-plan.md`.
+No product source, test script, C helper, shell script, bench file, artifact,
+binary, `Makefile`, workflow, `README.md`, or `STATE.md` changed; no test script
+was moved, renamed, or deleted. The decision is recorded as F30 (`Closed`) in
+`docs/FINDINGS.md` and the full audit tables are in the Phase 6 backlog item 10
+record in `docs/measurement.md`.
+
+The measured inventory at base `5a107ca` is 18 test-side interpreter scripts,
+27,999 lines: 15 Python files 22,166 lines and 3 shell scripts 5,833 lines.
+Compiled product-language tests are 12 files and 13,370 lines. Three scripts
+stay held in Python by the recorded boundary, 3 files and 4,297 lines
+(`test/differential_hyperfine.py` 2,888, `test/verify_documentation.py` 1,219,
+`test/test_probe_definitions.py` 190), and 15 scripts are orchestration-only,
+23,702 lines (12 Python files 17,869 lines and 3 shell scripts 5,833 lines).
+`README.md` has 0 references to all 18 scripts; `Makefile` invokes 16 of the 18
+through `make test`; `test/differential_hyperfine.py` is manual and
+`test/rss_reference.py` is a helper invoked by `test/cli_tests.sh`. References
+are matching lines from `git grep -n <script>` over `README.md`, `Makefile`,
+`test/`, and `docs/`, separated into live and archived document regions; the
+current `test/differential_hyperfine.py` is 2,888 lines and the historical R4
+table line count of 2,661 and its other line counts are historical. No
+scoreboard, accuracy, differential, or bench experiment ran in this increment.
+
+Host tool discovery on this host: valgrind 3.28.1, `mktemp`, ldd (Solus) 2.44,
+git 2.98.0, CPython 3.14.11, bash 5.3.20(1), zsh 5.9.3, fish absent, GNU Make
+4.4.1, GNU sed 4.10, GNU awk 5.4.2, GNU grep 3.12, GNU diff and cmp 3.12, GNU
+stat 9.12, `uname -srmo` `Linux 7.3.8-378.current x86_64 GNU/Linux`, `locale`
+present, and `/dev/full` character device 1,7.
+
+| Script | Lines | Docs refs live/archived | Recommendation |
+| --- | ---: | ---: | --- |
+| `test/cli_tests.sh` | 5,234 | 26 / 67 | Retain in place |
+| `test/leak_audit.sh` | 358 | 5 / 52 | Retain in place |
+| `test/rss_reference.py` | 17 | 1 / 2 | Retain in place |
+| `test/test_export_roundtrip.py` | 635 | 1 / 22 | Retain in place |
+| `test/test_hyperfart_mcp.py` | 2,453 | 2 / 26 | Retain in place |
+| `test/test_hyperfart_plot.py` | 11,968 | 15 / 251 | Retain in place |
+| `test/test_hyperfart_skill.py` | 853 | 2 / 8 | Retain in place |
+| `test/test_install.sh` | 241 | 2 / 109 | Retain in place |
+| `test/test_iteration.py` | 268 | 3 / 31 | Retain in place |
+| `test/test_locale_independence.py` | 551 | 1 / 12 | Retain in place |
+| `test/test_probe_definitions.py` | 190 | 4 / 150 | Retain in Python |
+| `test/test_python_imports.py` | 177 | 7 / 202 | Retain in place |
+| `test/test_runtime_dependencies.py` | 235 | 5 / 94 | Retain in place |
+| `test/test_shell_syntax_edge.py` | 204 | 1 / 10 | Retain in place |
+| `test/test_signals_exit_codes.py` | 219 | 1 / 14 | Retain in place |
+| `test/test_streams.py` | 289 | 3 / 16 | Retain in place |
+| `test/differential_hyperfine.py` | 2,888 | 14 / 43 | Retain in Python |
+| `test/verify_documentation.py` | 1,219 | 8 / 242 | Retain in Python |
+
+Port evaluation summary: the 15 orchestration-only scripts total 23,702 lines.
+`test/cli_tests.sh` embeds 83 `python3` invocations (73 `<<'PY'` heredocs, 9
+`-c`, and the `test/rss_reference.py` call) alongside PTY/termios/fcntl,
+JSON/CSV/markup, diff/grep/sed, and `mktemp` work. The eight Python CLI and
+protocol suites total 16,587 lines with 138 static `print("ok:` sites plus 5
+dynamic group markers, 9 `passed:` or `FAIL:` prints, 1,403 `assert`
+statements, 12 check calls and the assert_equal helper, and requirements for
+JSON/CSV/XML/markup/regex parsing, temporary directories, environment control,
+timeouts, `select`, `fcntl.flock`, `os.killpg`, pipes, FIFOs, and `/proc/loadavg`.
+The four Python gates and helper total 1,282 lines with 65 require calls in
+`test/test_hyperfart_skill.py`, `ldd` and ELF parsing in
+`test/test_runtime_dependencies.py`, AST scanning in
+`test/test_python_imports.py`, and `resource.getrusage` in
+`test/rss_reference.py`. A Fortran/C port would add dev-side sources under
+`test/`, `Makefile` rules and `TEST_BINS`, implementations of process, PTY,
+signal, parser, AST, hashing, `ldd`, install, and JSON-schema requirements, and
+boundary, import-gate, and runtime-gate decisions while product and runtime stay
+Python-free and dev Python stays standard-library-only; `test/cli_tests.sh`
+would still carry Python unless all embedded invocations were ported. Parity
+would require the same `make test` coverage and marker parity (baseline 5,147
+`ok:`, 19 `passed:`, 2 `skip:`), identical exit-status and error behavior, no
+weakened assertions, and unchanged or bounded gate runtime (local `make test`
+about 61-82 s against the 1,800 s CI timeout, docs verifier under 0.2 s).
+
+No port speed or other benefit was measured and no product requirement exists.
+Decision: reject the Fortran/C port for now, retain all 15 orchestration-only
+scripts in place, keep the three held scripts in Python with their recorded
+reasons, close backlog item 21 through F30, and keep the boundary unchanged:
+dev Python remains standard-library-only, product and runtime remain
+Python-free, R1 remains scoped to product sources, and no new runtime
+dependency is added. Revisit only with a recorded product requirement to remove
+Python from these dev test scripts, a maintained Fortran/C test owner, or a
+measured boundary need, followed by a bounded marker-parity and exit-status
+experiment before any port work. Falsifier: a later recorded requirement or
+bounded parity experiment showing marker and exit-status parity at acceptable
+effort, risk, and runtime, or a path-preserving archive mechanism with no live
+consumer for a script, would reopen F30.
+
+Local gates after the documentation edits: `make clean && make build` exited 0
+in 8.69 s with 0 warning or error lines and unchanged binaries (`bin/hyperfart`
+398,416 bytes sha256 `395e9f09...`, `bin/hyperfart-plot` 298,872 bytes sha256
+`436257fb...`, `bin/hyperfart-mcp` 258,328 bytes sha256 `3222251b...`);
+`make test` exited 0 in 82.28 s with 0 warning, error, or `FAIL:` lines and
+5,147 `ok:`, 19 `passed:`, and 2 `skip:` markers; `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.09 s with 8 files,
+221 links, 188 anchors, 333 probes (236 match, 94 diverge, 3 unavailable, 0
+nondeterministic), 94 diverging probes, 5 exception classes, and 2 docs and 13
+bench records; `python3 test/test_python_imports.py` exited 0 in 0.20 s with 25
+files and 281 imports (272 stdlib, 9 local); `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
+./bin/hyperfart-mcp` exited 0 in 0.03 s with 3 binaries and 30 product source
+files; and `git diff --check` exited 0 with only the three allowed docs files
+changed and 0 untracked files.
+
+No-refresh determination: no product source, test, bench script, artifact,
+binary, or `Makefile` changed, so no scoreboard, accuracy, or differential
+refresh was required. Canonical scoreboard, accuracy, differential, and
+baseline hashes are unchanged (`bfb0e620...`, `d49858f8...`, `6aa3c7e4...`,
+`80be6206...`); `STATE.md` remains 1,327 bytes sha256
+`7cbc788986e8c36e279bce6a6ac30bde4e9b739ca9f8c63300a28acc02a57704`; `bench/**`
+is untouched; archive markers and counts are unchanged; no new Markdown link
+was added, so the docs link count remains 221.

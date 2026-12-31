@@ -1728,8 +1728,16 @@ the allowlisted local `bench_common` module.
   measurement and provenance scripts stay in place, and a Fortran/C port of the
   scoreboard/accuracy harness and shared `bench_common.py` is rejected for now
   with measured scope, dependency, effort, parity, and boundary reasons in the
-  Phase 6 backlog item 9 records below and in `docs/FINDINGS.md`; backlog item 21
-  (orchestration test scripts) remains separate and deferred.
+  Phase 6 backlog item 9 records below and in `docs/FINDINGS.md`. Backlog item
+  21 is evaluated and closed by finding F30: the 15 orchestration-only test
+  scripts (12 Python files 17,869 lines and 3 shell scripts 5,833 lines) stay in
+  place, and a Fortran/C port is rejected for now with measured scope, marker
+  and assertion counts, dependency, effort, parity, and boundary reasons in the
+  Phase 6 backlog item 10 records below and in `docs/FINDINGS.md`. Revisit only
+  with a recorded product requirement to remove Python from these dev test
+  scripts, a maintained Fortran/C test owner, or a measured boundary need,
+  followed by a bounded marker-parity and exit-status experiment before any port
+  work.
 
 ### Target and deferral
 
@@ -18560,3 +18568,220 @@ deferred, and no bench script or artifact changed. Falsifier for the decision:
 a later recorded requirement or bounded parity experiment showing that a
 Fortran/C port gives deterministic-field parity at acceptable effort and risk;
 that record would reopen F29.
+
+## Phase 6 backlog item 10 record: orchestration-only test script audit and port evaluation
+
+This evaluation ran on branch `phase-6-backlog-item-10-test-script-audit` from
+`main` at `5a107ca166992bb448f4148778e43db079fdea1b`. Changed files:
+`docs/FINDINGS.md`, `docs/measurement.md`, and `docs/hyperfine-parity-plan.md`.
+No product source, test script, C helper, shell script, bench file, artifact,
+binary, `Makefile`, workflow, `README.md`, or `STATE.md` changed; no test script
+was moved, renamed, or deleted, and no scoreboard, accuracy, differential, or
+bench experiment ran. The decision is recorded as F30 (`Closed`) in
+`docs/FINDINGS.md`.
+
+### Audit scope and measurements
+
+Read-only inventory commands were `git ls-files 'test/*.py' 'test/*.sh' | sort`
+with per-file `wc -l`, `git ls-files 'test/*.f90' 'test/*.c'` with `wc -l`,
+`git grep -n <script>` over `README.md`, `Makefile`, `test/`, and `docs/`, and
+host tool discovery. The tree at base `5a107ca` measured 18 test-side
+interpreter scripts, 27,999 lines: 15 Python files 22,166 lines and 3 shell
+scripts 5,833 lines (`test/cli_tests.sh` 5,234, `test/leak_audit.sh` 358,
+`test/test_install.sh` 241). Compiled product-language tests measured 12 files,
+13,370 lines (11 `.f90` files plus `test/test_spawn_actions.c`).
+
+Classification from the measured inventory agrees with the charter split: three
+scripts are held in Python by the recorded boundary, 3 files and 4,297 lines
+(`test/differential_hyperfine.py` 2,888, `test/verify_documentation.py` 1,219,
+`test/test_probe_definitions.py` 190), and the remaining 15 are
+orchestration-only scripts, 23,702 lines (12 Python files 17,869 lines and 3
+shell scripts 5,833 lines). The 12 orchestration-only Python files are eight
+test suites 16,587 lines (`test/test_hyperfart_plot.py` 11,968,
+`test/test_hyperfart_mcp.py` 2,453, `test/test_export_roundtrip.py` 635,
+`test/test_locale_independence.py` 551, `test/test_streams.py` 289,
+`test/test_iteration.py` 268, `test/test_signals_exit_codes.py` 219,
+`test/test_shell_syntax_edge.py` 204), the skill drift check
+`test/test_hyperfart_skill.py` 853, the runtime dependency gate
+`test/test_runtime_dependencies.py` 235, the Python import gate
+`test/test_python_imports.py` 177, and the 17-line RSS helper
+`test/rss_reference.py`. `Makefile` `test` invokes 12 compiled test programs,
+`test/leak_audit.sh` conditionally on valgrind, `test/cli_tests.sh`,
+`test/test_install.sh`, and 13 Python invocations; `test/differential_hyperfine.py`
+is manual, and `test/rss_reference.py` is invoked by `test/cli_tests.sh` at line
+183.
+
+Host tool discovery on this host: `/usr/bin/valgrind` valgrind-3.28.1,
+`/usr/bin/mktemp`, `/usr/bin/ldd` ldd (Solus) 2.44, `/usr/bin/git` 2.98.0,
+`/usr/bin/python3` 3.14.11, `/usr/bin/bash` 5.3.20(1), `/usr/bin/zsh` 5.9.3,
+fish absent, GNU Make 4.4.1, GNU sed 4.10, GNU awk 5.4.2, GNU grep 3.12,
+GNU diff and cmp 3.12, GNU stat 9.12, `uname -srmo` `Linux 7.3.8-378.current
+x86_64 GNU/Linux`, `locale` present, and `/dev/full` is character device
+`crw-rw-rw- 1,7`.
+
+References are matching lines from `git grep -n <script>` at base `5a107ca`
+over `README.md`, `Makefile`, `test/`, and `docs/`. Live `docs/` includes all of
+`docs/FINDINGS.md`, `docs/measurement.md` lines before the archived-records
+begin marker at line 1767, and `docs/hyperfine-parity-plan.md` lines before the
+archived-records begin marker at line 1716 plus the live current findings
+section lines 6117 through 6549; other `docs/measurement.md` and
+`docs/hyperfine-parity-plan.md` lines are archived. `README.md` has 0 references
+to all 18 scripts. `Makefile` has 1 matching line for each of the 16 scripts in
+`make test` and 0 for `test/differential_hyperfine.py` and
+`test/rss_reference.py`; `test/` has 5 matching lines for `test/cli_tests.sh`
+and 1 each for `test/rss_reference.py`, `test/test_iteration.py`, and
+`test/test_streams.py` and 0 for the other 14 scripts. The historical R4 table
+records `test/differential_hyperfine.py` at 2,661 lines and other historical
+line counts for the scripts; the current line count is 2,888 and the per-file
+counts below are measured at base `5a107ca`.
+
+| Script | Lines | Role and invocation | Docs refs live/archived | Recommendation |
+| --- | ---: | --- | ---: | --- |
+| `test/cli_tests.sh` | 5,234 | `make test` `sh test/cli_tests.sh ./bin/hyperfart`; 203 pass calls, 204 fail calls, 1 `passed:` print, 4 skip literals, 83 `python3` invocations | 26 / 67 | Retain in place |
+| `test/leak_audit.sh` | 358 | `make test` conditionally with valgrind; `sh test/leak_audit.sh ./bin/hyperfart ./bin/hyperfart-plot`; 11 hyperfart cases plus 18 plot cases, 13 fail calls, 1 `ok:` print, 1 `passed:` print, 1 skip literal | 5 / 52 | Retain in place |
+| `test/rss_reference.py` | 17 | Helper invoked by `test/cli_tests.sh` line 183; writes Linux bytes peak RSS to a path | 1 / 2 | Retain in place |
+| `test/test_export_roundtrip.py` | 635 | `make test`; 2 `ok:` prints, 108 assert statements | 1 / 22 | Retain in place |
+| `test/test_hyperfart_mcp.py` | 2,453 | `make test`; 22 `ok:` prints, 1 `passed:` print, 281 assert statements | 2 / 26 | Retain in place |
+| `test/test_hyperfart_plot.py` | 11,968 | `make test`; 101 `ok:` prints, 1 `passed:` print, 1 skip literal, 919 assert statements | 15 / 251 | Retain in place |
+| `test/test_hyperfart_skill.py` | 853 | `make test`; 3 `ok:` prints, 1 `passed:` print, 1 `FAIL:` print, 1 skip marker, 65 require calls | 2 / 8 | Retain in place |
+| `test/test_install.sh` | 241 | `make test` `sh test/test_install.sh ./bin/hyperfart`; 17 pass calls, 23 fail calls, 1 `passed:` print, 2 skip literals | 2 / 109 | Retain in place |
+| `test/test_iteration.py` | 268 | `make test`; 3 `ok:` prints, 30 assert statements | 3 / 31 | Retain in place |
+| `test/test_locale_independence.py` | 551 | `make test`; 6 `ok:` prints, 1 `FAIL:` print, 12 check calls and assert_equal helper | 1 / 12 | Retain in place |
+| `test/test_probe_definitions.py` | 190 | `make test`; 1 `ok:` print, 1 `FAIL:` print; held in Python by recorded boundary | 4 / 150 | Retain in Python |
+| `test/test_python_imports.py` | 177 | `make test`; 1 `passed:` print, 2 `FAIL:` prints, 5 AST references | 7 / 202 | Retain in place |
+| `test/test_runtime_dependencies.py` | 235 | `make test`; 1 `passed:` print, 1 `FAIL:` print | 5 / 94 | Retain in place |
+| `test/test_shell_syntax_edge.py` | 204 | `make test`; 5 dynamic `ok:` group markers, 21 check calls | 1 / 10 | Retain in place |
+| `test/test_signals_exit_codes.py` | 219 | `make test`; 2 `ok:` prints, 1 `passed:` print, 1 `FAIL:` print | 1 / 14 | Retain in place |
+| `test/test_streams.py` | 289 | `make test`; 2 `ok:` prints, 65 assert statements | 3 / 16 | Retain in place |
+| `test/differential_hyperfine.py` | 2,888 | Manual parity gate; 52 top-level functions, no `ok:`, `passed:`, or `FAIL:` source markers; held in Python by recorded boundary | 14 / 43 | Retain in Python |
+| `test/verify_documentation.py` | 1,219 | `make test`; 1 `ok:` print, 1 `FAIL:` print; held in Python by recorded boundary | 8 / 242 | Retain in Python |
+
+| Script | External tools or host inputs | Overlap with compiled test coverage | Reason for recommendation |
+| --- | --- | --- | --- |
+| `test/cli_tests.sh` | `hyperfart`; 83 `python3` invocations (73 `<<'PY'` heredocs, 9 `-c`, `test/rss_reference.py`); `uname`, `awk`, `grep`, `sed`, `diff`, `mktemp`, `/bin/sh`, `/dev/full`; `HOME`, `PATH`, environment, PTY/termios/fcntl in embedded Python | `test_cli.f90` CLI and usage, `test_export.f90` formats, `test_shell_syntax.f90` guard, `test_progress.f90`; end-to-end CLI, PTY layout, and resize not compiled | Retain: shell orchestrator with embedded Python, PTY/termios/fcntl, JSON/CSV/markup parsing, and diff/grep/sed; a Fortran/C port would duplicate the stack or keep Python, with no measured benefit |
+| `test/leak_audit.sh` | `valgrind --tool=memcheck --leak-check=full --show-leak-kinds=all --track-fds=yes`, `mktemp`, `grep`, `sed`, `cut`, `sort`, `tail`, JSON heredoc fixtures, both binaries | None; valgrind leak and descriptor audit of binaries is not compiled | Retain: shell log and fixture orchestration is small, valgrind is the instrument, and no port benefit is measured |
+| `test/rss_reference.py` | None external; Python `resource.getrusage`, `platform`, 64 MiB allocation, output path | None; supplies RSS truth consumed by `test/cli_tests.sh`, not compiled | Retain: 17-line stdlib helper; a C or Fortran port would add a compiled test binary, Makefile rule, and gate surface for no measured benefit |
+| `test/test_export_roundtrip.py` | `hyperfart`; temporary directories; subprocess timeout 30 s; JSON, CSV, Markdown, AsciiDoc, and org-mode parsing; seeded random and `struct` bit patterns | `test_export.f90` unit render/export; seeded round-trip, bit-pattern, and five-format integration not compiled | Retain: needs JSON/CSV/markup parsers, seeded random, struct conversion, and temporary-directory orchestration |
+| `test/test_hyperfart_mcp.py` | `hyperfart-mcp` and `hyperfart-plot`; line-delimited JSON-RPC over pipes; `select` 5 s; `fcntl.flock`; `/proc/loadavg`; temporary directories and `/bin/sh` fixtures; copied binary; `PATH=/nonexistent`, `TMPDIR`, uid; `urllib.parse.quote` | None; JSON-RPC protocol, plot tool comparison, benchmark mutex/timeout/missing-sibling behavior not compiled (`test_spawn_actions.c` covers spawn actions only) | Retain: line protocol, pipe/select, file locking, `/proc` input, fixture scripts, and JSON schema assertions would require a large Fortran/C process and JSON stack |
+| `test/test_hyperfart_plot.py` | `hyperfart-plot`; temporary directories; JSON fixtures; XML ElementTree, regex, hashlib; `PATH=/nonexistent`; `LC_ALL`/`COLUMNS`; `/dev/full`; subprocess timeouts | `test_plot.f90` parser, statistics, and render units; CLI/HTML/SVG/chart fixtures, option errors, and byte pins not compiled | Retain: 11,968 lines and 919 asserts with JSON/XML/regex/hashlib/tempfile orchestration; port risk is large, F28 line target is met, and no port benefit is measured |
+| `test/test_hyperfart_skill.py` | Three binaries; optional external skill path via `--skill` or `HYPERFART_SKILL_PATH`; `sh -c` documented commands; temporary directory; JSON schema, hashlib pins, regex, ANSI check; skip path when skill absent | None; external skill drift and schema validation not compiled | Retain: needs JSON/schema/hash validation, external skill path resolution, and the recorded skip behavior; do not weaken the skip path |
+| `test/test_iteration.py` | `hyperfart`; self Python child re-exec; `/bin/sh` wrapper; temporary directories; environment variables; JSONL records; base64 debug-report fixtures; subprocess timeouts 25-60 s | `test_cli.f90` and `test_posix.f90` option and spawn units; process-level iteration environment, random offset, and debug byte fixtures not compiled | Retain: JSONL/base64/environment/self-reexec orchestration; the historical R4 shell and Fortran port assessment rejected both |
+| `test/test_locale_independence.py` | `hyperfart` and `hyperfart-plot`; environment matrix for `LANG`, `LC_ALL`, `LC_NUMERIC`, `TZ`, `HOME`, `PATH`, `TERM`; temporary directories; JSON, CSV, and markup; regex; subprocess timeout 30 s | `test_environment.f90` environment assignment and quoting; end-to-end locale matrix not compiled | Retain: environment matrices, JSON/CSV/markup comparisons, and temp directories need Python orchestration |
+| `test/test_python_imports.py` | None external; walks `test/` and `bench/*.py`; `ast.parse`; `sys.stdlib_module_names`; relative import check; `bench_common` allowlist | None; dev-side import gate R2 is not compiled | Retain: AST scanning of Python source and stdlib module names is a Python gate; a port would need a Python parser and add dev-source surface for no measured benefit |
+| `test/test_runtime_dependencies.py` | `ldd` on three binaries; `src/` walk with suffix allowlist; ELF magic read; `--version` under `PATH=/nonexistent`; subprocess timeout 10 s; `fnmatch` | None; ELF and `ldd` dependency gate R1 is not compiled | Retain: `ldd` and ELF parsing, filesystem walk, and environment control are small stdlib gate code; a port would add dev C/Fortran source and gate decisions |
+| `test/test_shell_syntax_edge.py` | `hyperfart`; temporary directory; subprocess timeout 30 s; shell commands executed through the binary | `test_shell_syntax.f90` pure guard functions; end-to-end guard diagnostics, direct mode, and shell execution not compiled | Retain: check harness, subprocess orchestration, and temp directory; port would duplicate spawn and assertion machinery |
+| `test/test_signals_exit_codes.py` | `hyperfart` and `hyperfart-plot`; `os.pipe`, `os.mkfifo`; SIGTERM, SIGINT, SIGPIPE; `start_new_session=True`; `os.killpg`; temporary directory; JSON fixture; timeout 10 s | `test_posix.f90` alarm/timeout and `test_spawn_actions.c` spawn/fd primitives; own-process signal and SIGPIPE exit codes not compiled | Retain: signals, pipe and FIFO creation, process groups, and timeout cleanup are process orchestration; a port needs the same signal and process-group machinery |
+| `test/test_streams.py` | `hyperfart`; self Python child; `/bin/sh` wrapper; temporary directory; JSONL records; stdout/stderr capture; 200,000-byte pipe drain; subprocess timeouts | `test_posix.f90` and `test_spawn_actions.c` spawn/stream primitives; lifecycle stream policies and export ordering not compiled | Retain: JSONL parsing, stdio capture, wrapper scripts, and pipe drain; the historical R4 shell and Fortran port assessment rejected both |
+| `test/test_probe_definitions.py` | Imports `test/differential_hyperfine.py` through `importlib`; inspects probe objects and sleep commands | None; probe-definition gate loads the Python differential module | Retain in Python: recorded boundary reason is module-object inspection of the differential harness probe definitions |
+| `test/verify_documentation.py` | `hyperfart --help`; reads Markdown, man pages, completions, differential JSON, and archive notices; regex, JSON, subprocess, collections | None; documentation verifier is not compiled | Retain in Python: recorded boundary reason is Markdown link and anchor parsing plus CLI, roff, completion, JSON, and archive cross-checks |
+| `test/differential_hyperfine.py` | Candidate and reference binaries; `ctypes` seccomp BPF and `prctl`; `pty.openpty`, `termios.TIOCSWINSZ`, `fcntl.ioctl`, `select`; `os.killpg`, `start_new_session`; temporary directories; JSON normalization; base64; shell wrappers; timeouts | `test_probe_definitions.py` imports it; compiled tests cover some individual behaviors; the 333-probe parity gate is not compiled | Retain in Python: recorded boundary reason is `ctypes` seccomp filter construction, subprocess and PTY orchestration, and per-probe normalization; current line count is 2,888, not the historical 2,661 |
+
+### Port evaluation
+
+Measured scope for the 15 orchestration-only scripts:
+
+| Group | Files | Lines | Measured markers, assertions, and requirements |
+| --- | ---: | ---: | --- |
+| Shell orchestration | 3 | 5,833 | `test/cli_tests.sh` 5,234 lines with 203 pass calls, 204 fail calls, and 83 embedded `python3` invocations; `test/leak_audit.sh` 358 lines with 13 fail calls and 29 valgrind cases; `test/test_install.sh` 241 lines with 17 pass calls and 23 fail calls |
+| Python CLI and protocol suites | 8 | 16,587 | 138 static `print("ok:` sites plus 5 dynamic shell-syntax group markers, 9 `passed:` or `FAIL:` prints, 1,403 `assert` statements, 12 check calls and the assert_equal helper, JSON/CSV/XML/markup/regex parsing, PTY and fcntl use in `test/cli_tests.sh`, pipe drain, signals, and process groups |
+| Python gates and helper | 4 | 1,282 | `test/test_hyperfart_skill.py` 65 require calls; `test/test_runtime_dependencies.py` `ldd` and ELF checks; `test/test_python_imports.py` AST scanning; `test/rss_reference.py` `resource.getrusage` |
+| Total orchestration-only | 15 | 23,702 | All 15 retained in place |
+
+The three held scripts remain 3 files and 4,297 lines with the recorded boundary
+reasons: `test/differential_hyperfine.py` needs `ctypes` seccomp BPF filter
+construction, subprocess and PTY orchestration, and per-probe normalization
+across 333 probes; `test/test_probe_definitions.py` imports the harness module
+to assert probe definitions and stable sleep workloads; and
+`test/verify_documentation.py` parses Markdown links and anchors and
+cross-checks CLI `--help`, man pages, completions, option lists, divergence
+classification, and archive notices. The live boundary is unchanged: the three
+held scripts and the 15 orchestration-only scripts stay Python standard library
+(or POSIX shell for the three shell scripts), dev Python remains
+standard-library-only, product and runtime remain Python-free, and R1 remains
+scoped to product sources.
+
+A Fortran/C port would require new dev-side sources under `test/`, new
+`Makefile` build and test rules and `TEST_BINS` entries, and implementations or
+wrappers for process spawn and wait, timeouts, process groups, signals, pipes
+and FIFOs, PTY/termios/fcntl ioctls and `select`, JSON/CSV/Markdown/AsciiDoc/
+org/XML parsing and emission, regular-expression and text parsing, Python AST
+scanning for `test_python_imports.py`, base64, temporary directories,
+filesystem traversal and hashing, `ldd` and ELF parsing, `make install`
+orchestration, and external skill JSON schema validation. `test/cli_tests.sh`
+would still carry Python unless its 83 embedded invocations were also ported.
+Boundary, import-gate, and runtime-gate decisions would need review because
+`test/test_python_imports.py` scans `test/` and `bench/*.py` and
+`test/test_runtime_dependencies.py` scans `src/`; dev Python must stay
+standard-library-only, product and runtime must stay Python-free, R1 for
+product sources must remain unchanged, and no new runtime dependency may be
+added.
+
+Evidence parity for any port would require the same `make test` coverage and
+marker parity, identical exit-status and error behavior, no weakened
+assertions, and unchanged or bounded gate runtime. The current baseline is
+5,147 `ok:` markers, 19 `passed:` markers, and 2 `skip:` markers from `make
+test`, with local `make test` baseline about 61-82 s against the 1,800 s Ubuntu
+CI timeout and the docs verifier under 0.2 s. A bounded marker-parity and
+exit-status experiment on fixed inputs would be required before port work,
+comparing marker sets, exit statuses, error diagnostics, fixture behavior, and
+gate runtime without writing canonical artifacts.
+
+No port speed or other benefit was measured, and no product requirement exists
+to remove Python from these dev-side test scripts; porting would add dev-source
+surface and maintenance risk while the scripts already run under the recorded
+standard-library-only Python and POSIX shell boundary. Decision: reject the
+Fortran/C port for now and retain all 15 orchestration-only scripts in place.
+No script is archived now because `make test` invokes 16 of the 18 scripts and
+documentation records cite the paths; any future archive would need a
+path-preserving mechanism. Record F30 as `Closed`; backlog item 21 is evaluated
+and closed by this evaluation. Revisit only with a recorded product requirement
+to remove Python from these dev test scripts, a maintained Fortran/C test owner,
+or a measured boundary need, followed by the bounded marker-parity and
+exit-status experiment before any port work. Falsifier: a later recorded
+requirement or bounded parity experiment showing marker and exit-status parity
+at acceptable effort, risk, and runtime, or a path-preserving archive mechanism
+with no live consumer for a script, would reopen F30.
+
+### Gates and artifact preservation
+
+Local gates after the documentation edits: `make clean && make build` exited
+0 in 8.69 s with 0 lines matching `Warning:|Error:|:[0-9]+:[0-9]+:` and
+reproduced unchanged binaries (`bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`bin/hyperfart-plot` 298,872 bytes sha256
+`436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`,
+`bin/hyperfart-mcp` 258,328 bytes sha256
+`3222251bb4a525e79367d51b70793f674f9521a0be60ff24d7f8c42501aabb75`);
+`make test` exited 0 in 82.28 s with 0 lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and 5,147 `ok:`, 19 `passed:`, and 2
+`skip:` markers (`skip: fish completion syntax (fish not installed)` and
+`skip: hyperfart skill drift check (set HYPERFART_SKILL_PATH or pass --skill;
+external skill checkout not available)`); `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 in 0.09 s with all 10 `ok:` lines: `8 files, 221
+links, 188 anchors`; `27 help options, 30 documented options, 3 documented
+exceptions`; `27 long options, 17 short options, 8 man sections, 3
+completions`; `30 long options, 1 short option, 8 man sections, 3 completions`;
+`30 long options, 1 short option`; `2 binaries, 2 man pages`; `2 binaries, 4
+completions`; `333 probes (236 match, 94 diverge, 3 unavailable, 0
+nondeterministic)`; `94 diverging probes, 5 exception classes`; and `2 docs, 13
+bench records`; `python3 test/test_python_imports.py` exited 0 in 0.20 s with
+`passed: python standard-library import gate (25 files, 281 imports: 272
+stdlib, 9 local)`; `python3 test/test_runtime_dependencies.py ./bin/hyperfart
+./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 0.03 s with `passed:
+runtime dependency gate (3 binaries, 30 product source files, dependencies:
+ld-linux-x86-64.so.2, libc.so.6, libgcc_s.so.1, libgfortran.so.5, libm.so.6,
+linux-vdso.so.1)`; and `git diff --check` exited 0 with only the three allowed
+docs files changed and 0 untracked files.
+
+No-refresh determination: no product source, test, bench script, artifact,
+binary, or `Makefile` changed, so no scoreboard, accuracy, or differential
+refresh was required. Canonical artifacts are unchanged: scoreboard
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`, accuracy
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`,
+differential `6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`,
+and baseline `80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`.
+`STATE.md` is unchanged at 1,327 bytes sha256
+`7cbc788986e8c36e279bce6a6ac30bde4e9b739ca9f8c63300a28acc02a57704`, and
+`bench/**` is untouched. Archive policy markers and their counts are unchanged;
+no archived section or historical record was edited, and no new Markdown link
+was added, so the docs link count remains 221.
