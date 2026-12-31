@@ -33,6 +33,17 @@ PLOT_COMPLETION_PATHS = (
 )
 EXPECTED_PLOT_LONG_OPTIONS = 30
 EXPECTED_PLOT_SHORT_OPTIONS = ("-w",)
+MCP_MAN_PAGE_PATH = ROOT / "doc" / "hyperfart-mcp.1"
+MCP_COMPLETION_PATHS = (
+    ROOT / "doc" / "completions" / "hyperfart-mcp.bash",
+    ROOT / "doc" / "completions" / "hyperfart-mcp.zsh",
+    ROOT / "doc" / "completions" / "hyperfart-mcp.fish",
+)
+EXPECTED_MCP_LONG_OPTIONS = ("--help", "--version")
+MCP_COMPLETION_REQUIREMENTS = {
+    "--help": ("exit 0",),
+    "--version": ("0.1.0", "exit 0"),
+}
 MAIN_COMPLETION_REQUIREMENTS = {
     "-w": ("default: 0",),
     "--warmup": ("default: 0",),
@@ -262,6 +273,14 @@ def resolve_plot_binary(argument):
     if candidate.exists():
         return candidate.resolve()
     return (ROOT / "bin" / "hyperfart-plot").resolve()
+
+
+def resolve_mcp_binary(argument):
+    main_binary = resolve_binary(argument)
+    candidate = main_binary.parent / "hyperfart-mcp"
+    if candidate.exists():
+        return candidate.resolve()
+    return (ROOT / "bin" / "hyperfart-mcp").resolve()
 
 
 def check_option_list(binary_argument):
@@ -510,6 +529,170 @@ def check_plot_man_and_completions(binary_argument):
     return summary, failures
 
 
+def check_mcp_option_list(binary_argument):
+    failures = []
+    mcp_doc_text = (ROOT / "docs" / "mcp.md").read_text(encoding="utf-8")
+    binary = resolve_mcp_binary(binary_argument)
+    help_text = ""
+    try:
+        result = subprocess.run(
+            [str(binary), "--help"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if result.returncode != 0:
+            failures.append("%s --help exited %d" % (binary, result.returncode))
+        if not result.stdout.strip():
+            failures.append("%s --help produced empty output" % binary)
+        help_text = result.stdout
+    except (OSError, subprocess.SubprocessError) as error:
+        failures.append("could not run %s --help: %s" % (binary, error))
+
+    help_long = tuple(sorted(extract_help_options(help_text)))
+    help_short = sorted(extract_help_short_options(help_text))
+    if help_long != EXPECTED_MCP_LONG_OPTIONS:
+        failures.append(
+            "hyperfart-mcp --help exposes long options %r, expected %r"
+            % (list(help_long), list(EXPECTED_MCP_LONG_OPTIONS))
+        )
+    if help_short:
+        failures.append(
+            "hyperfart-mcp --help exposes short options %r, expected none"
+            % help_short
+        )
+
+    documented = set()
+    for option in EXPECTED_MCP_LONG_OPTIONS:
+        if contains_option(mcp_doc_text, option):
+            documented.add(option)
+        else:
+            failures.append(
+                "mcp help option %s is not documented in docs/mcp.md" % option
+            )
+
+    if not MCP_MAN_PAGE_PATH.is_file():
+        failures.append("missing mcp man page doc/hyperfart-mcp.1")
+    else:
+        man_text = MCP_MAN_PAGE_PATH.read_text(encoding="utf-8")
+        if not man_text.strip():
+            failures.append("empty mcp man page doc/hyperfart-mcp.1")
+        else:
+            normalized_man = normalize_roff(man_text)
+            for option in EXPECTED_MCP_LONG_OPTIONS:
+                if not contains_option(normalized_man, option):
+                    failures.append(
+                        "mcp man page does not document %s" % option
+                    )
+
+    for path in MCP_COMPLETION_PATHS:
+        rel = path.relative_to(ROOT).as_posix()
+        if not path.is_file():
+            failures.append("missing mcp completion %s" % rel)
+            continue
+        text = path.read_text(encoding="utf-8")
+        if not text.strip():
+            failures.append("empty mcp completion %s" % rel)
+            continue
+        check_text = normalize_fish_completions(text) if path.suffix == ".fish" else text
+        for option in EXPECTED_MCP_LONG_OPTIONS:
+            if not contains_option(check_text, option):
+                failures.append("%s does not complete %s" % (rel, option))
+
+    summary = (
+        "mcp option list matches --help: %d help options, %d documented options"
+        % (len(help_long), len(documented))
+    )
+    return summary, failures
+
+
+def check_mcp_man_and_completions(binary_argument):
+    failures = []
+    binary = resolve_mcp_binary(binary_argument)
+    help_text = ""
+    try:
+        result = subprocess.run(
+            [str(binary), "--help"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if result.returncode != 0:
+            failures.append("%s --help exited %d" % (binary, result.returncode))
+        if not result.stdout.strip():
+            failures.append("%s --help produced empty output" % binary)
+        help_text = result.stdout
+    except (OSError, subprocess.SubprocessError) as error:
+        failures.append("could not run %s --help: %s" % (binary, error))
+
+    long_options = sorted(extract_help_options(help_text))
+    short_options = sorted(extract_help_short_options(help_text))
+    if tuple(long_options) != EXPECTED_MCP_LONG_OPTIONS:
+        failures.append(
+            "hyperfart-mcp --help exposes long options %r, expected %r"
+            % (long_options, list(EXPECTED_MCP_LONG_OPTIONS))
+        )
+    if short_options:
+        failures.append(
+            "hyperfart-mcp --help exposes short options %r, expected none"
+            % short_options
+        )
+
+    if not MCP_MAN_PAGE_PATH.is_file():
+        failures.append("missing mcp man page doc/hyperfart-mcp.1")
+    else:
+        mcp_man_text = MCP_MAN_PAGE_PATH.read_text(encoding="utf-8")
+        if not mcp_man_text.strip():
+            failures.append("empty mcp man page doc/hyperfart-mcp.1")
+        else:
+            normalized_mcp_man = normalize_roff(mcp_man_text)
+            if not re.search(
+                r"^\.TH\s+HYPERFART-MCP\s+1\b", mcp_man_text, re.M
+            ):
+                failures.append("mcp man page missing .TH HYPERFART-MCP 1")
+            present_sections = set()
+            for line in mcp_man_text.splitlines():
+                stripped = line.strip()
+                if stripped.startswith(".SH "):
+                    present_sections.add(stripped[4:].strip().strip('"\''))
+            for section in REQUIRED_MAN_SECTIONS:
+                if section not in present_sections:
+                    failures.append("mcp man page missing section %s" % section)
+            for option in long_options + short_options:
+                if not contains_option(normalized_mcp_man, option):
+                    failures.append("mcp man page does not document %s" % option)
+
+    completion_count = 0
+    for path in MCP_COMPLETION_PATHS:
+        rel = path.relative_to(ROOT).as_posix()
+        if not path.is_file():
+            failures.append("missing mcp completion %s" % rel)
+            continue
+        text = path.read_text(encoding="utf-8")
+        if not text.strip():
+            failures.append("empty mcp completion %s" % rel)
+            continue
+        completion_count += 1
+        check_text = normalize_fish_completions(text) if path.suffix == ".fish" else text
+        for option in long_options + short_options:
+            if not contains_option(check_text, option):
+                failures.append("%s does not complete %s" % (rel, option))
+
+    short_word = "short option" if len(short_options) == 1 else "short options"
+    summary = (
+        "mcp man page and completions match --help: %d long options, "
+        "%d %s, %d man sections, %d completions"
+        % (
+            len(long_options),
+            len(short_options),
+            short_word,
+            len(REQUIRED_MAN_SECTIONS),
+            completion_count,
+        )
+    )
+    return summary, failures
+
+
 def extract_plot_documented_options(usage_text):
     lines = usage_text.splitlines()
     try:
@@ -641,30 +824,46 @@ def check_synopsis(binary_argument):
     usage_text = USAGE_PATH.read_text(encoding="utf-8")
     fenced = extract_fenced_lines(usage_text)
     binaries = (
-        ("hyperfart", resolve_binary(binary_argument), "COMMAND...", MAN_PAGE_PATH),
+        ("hyperfart", resolve_binary(binary_argument), "COMMAND...", MAN_PAGE_PATH, True),
         (
             "hyperfart-plot",
             resolve_plot_binary(binary_argument),
             "FILE...",
             PLOT_MAN_PAGE_PATH,
+            True,
+        ),
+        (
+            "hyperfart-mcp",
+            resolve_mcp_binary(binary_argument),
+            "hyperfart-mcp",
+            MCP_MAN_PAGE_PATH,
+            False,
         ),
     )
     man_pages_checked = 0
-    for name, binary, operand, man_path in binaries:
+    for name, binary, operand, man_path, require_usage in binaries:
         usage_line = run_usage_line(binary, failures)
-        synopsis_lines = [
-            line.strip()
-            for line in fenced
-            if line.startswith(name + " ")
-        ]
-        if not synopsis_lines:
-            failures.append("docs/usage.md has no %s synopsis line" % name)
-        elif len(synopsis_lines) > 1:
-            failures.append("docs/usage.md has multiple %s synopsis lines" % name)
-        elif usage_line is not None and synopsis_lines[0] != usage_line:
+        if require_usage:
+            synopsis_lines = [
+                line.strip()
+                for line in fenced
+                if line.startswith(name + " ")
+            ]
+            if not synopsis_lines:
+                failures.append("docs/usage.md has no %s synopsis line" % name)
+            elif len(synopsis_lines) > 1:
+                failures.append("docs/usage.md has multiple %s synopsis lines" % name)
+            elif usage_line is not None and synopsis_lines[0] != usage_line:
+                failures.append(
+                    "docs/usage.md %s synopsis %r does not match --help usage %r"
+                    % (name, synopsis_lines[0], usage_line)
+                )
+        elif usage_line is not None and not re.search(
+            r"(?<![A-Za-z0-9-])%s(?![A-Za-z0-9-])" % re.escape(name), usage_line
+        ):
             failures.append(
-                "docs/usage.md %s synopsis %r does not match --help usage %r"
-                % (name, synopsis_lines[0], usage_line)
+                "%s --help usage line %r does not name %s"
+                % (name, usage_line, name)
             )
 
         rel = man_path.relative_to(ROOT).as_posix()
@@ -750,6 +949,12 @@ def check_completion_descriptions(binary_argument):
             ROOT / "doc" / "completions" / "hyperfart-plot.zsh",
             ROOT / "doc" / "completions" / "hyperfart-plot.fish",
             PLOT_COMPLETION_REQUIREMENTS,
+        ),
+        (
+            "hyperfart-mcp",
+            ROOT / "doc" / "completions" / "hyperfart-mcp.zsh",
+            ROOT / "doc" / "completions" / "hyperfart-mcp.fish",
+            MCP_COMPLETION_REQUIREMENTS,
         ),
     )
     completion_count = 0
@@ -1194,6 +1399,8 @@ def main(argv):
         check_man_and_completions(binary_argument),
         check_plot_man_and_completions(binary_argument),
         check_plot_option_list(binary_argument),
+        check_mcp_option_list(binary_argument),
+        check_mcp_man_and_completions(binary_argument),
         check_synopsis(binary_argument),
         check_completion_descriptions(binary_argument),
         check_differential_report(),

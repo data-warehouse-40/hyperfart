@@ -100,12 +100,16 @@ install: build
 	install -m 0755 "$(BIN_DIR)/hyperfart-mcp" "$(DESTDIR)$(PREFIX)/bin/hyperfart-mcp"
 	install -m 0644 doc/hyperfart.1 "$(DESTDIR)$(PREFIX)/share/man/man1/hyperfart.1"
 	install -m 0644 doc/hyperfart-plot.1 "$(DESTDIR)$(PREFIX)/share/man/man1/hyperfart-plot.1"
+	install -m 0644 doc/hyperfart-mcp.1 "$(DESTDIR)$(PREFIX)/share/man/man1/hyperfart-mcp.1"
 	install -m 0644 doc/completions/hyperfart.bash "$(DESTDIR)$(PREFIX)/share/bash-completion/completions/hyperfart"
 	install -m 0644 doc/completions/hyperfart-plot.bash "$(DESTDIR)$(PREFIX)/share/bash-completion/completions/hyperfart-plot"
+	install -m 0644 doc/completions/hyperfart-mcp.bash "$(DESTDIR)$(PREFIX)/share/bash-completion/completions/hyperfart-mcp"
 	install -m 0644 doc/completions/hyperfart.zsh "$(DESTDIR)$(PREFIX)/share/zsh/site-functions/_hyperfart"
 	install -m 0644 doc/completions/hyperfart-plot.zsh "$(DESTDIR)$(PREFIX)/share/zsh/site-functions/_hyperfart-plot"
+	install -m 0644 doc/completions/hyperfart-mcp.zsh "$(DESTDIR)$(PREFIX)/share/zsh/site-functions/_hyperfart-mcp"
 	install -m 0644 doc/completions/hyperfart.fish "$(DESTDIR)$(PREFIX)/share/fish/vendor_completions.d/hyperfart.fish"
 	install -m 0644 doc/completions/hyperfart-plot.fish "$(DESTDIR)$(PREFIX)/share/fish/vendor_completions.d/hyperfart-plot.fish"
+	install -m 0644 doc/completions/hyperfart-mcp.fish "$(DESTDIR)$(PREFIX)/share/fish/vendor_completions.d/hyperfart-mcp.fish"
 
 clean:
 	rm -rf $(BUILD_DIR) $(TEST_BUILD_DIR) $(BIN_DIR)

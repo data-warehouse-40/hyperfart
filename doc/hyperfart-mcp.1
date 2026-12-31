@@ -1,0 +1,172 @@
+.TH HYPERFART-MCP 1 "2026-12-31" "hyperfart-mcp 0.1.0" "User Commands"
+.SH NAME
+hyperfart\-mcp \- stateless MCP 2026\-07\-28 stdio server for hyperfart
+.SH SYNOPSIS
+.B hyperfart\-mcp
+[\fIOPTIONS\fR]
+.SH DESCRIPTION
+.B hyperfart\-mcp
+is a stateless Model Context Protocol (MCP) stdio server for hyperfart metric
+discovery, schema discovery, export summary and comparison, and benchmark runs
+through the sibling
+.B hyperfart
+binary. It speaks protocol revision \fB2026\-07\-28\fR only. It uses only the
+Fortran runtime and libc and does not use Python at runtime.
+.PP
+With no arguments, the server reads newline\-delimited JSON\-RPC 2.0 requests
+from standard input and writes responses to standard output. Protocol messages
+go to standard output only; diagnostics go to standard error only. Each input
+line carries one JSON object; blank lines are ignored, a trailing carriage
+return is stripped, and batch arrays are rejected with \fB\-32600\fR. An
+incomplete final record without a trailing newline at end of input is processed
+like a newline\-terminated record. EOF on standard input writes any pending
+response and exits 0.
+.PP
+The server has no \fBinitialize\fR handshake, no session, no
+\fBnotifications/initialized\fR method, and no \fBping\fR method. It retains no
+state between requests. Clients use \fBserver/discover\fR for discovery. The
+supported methods are \fBserver/discover\fR, \fBtools/list\fR,
+\fBtools/call\fR, \fBresources/list\fR, \fBresources/read\fR, and
+\fBresources/templates/list\fR; \fBresources/templates/list\fR returns an empty
+list.
+.PP
+The server exposes four tools. \fBlist_metrics\fR takes no arguments and
+returns the ten canonical hyperfart metrics with their labels, units, and
+kinds. \fBsummarize\fR requires a \fBfiles\fR array of 1 through 16 non\-empty
+path strings and accepts an optional non\-empty \fBmetric\fR string; it returns
+a deterministic \fBhyperfart\-plot\-summary/v1\fR artifact without a
+\fBcomparison\fR block. \fBcompare\fR accepts the same arguments except that
+\fBfiles\fR requires 2 through 16 entries; all inputs must select the same
+metric and have the same command count and display names in order, and the
+artifact includes a \fBcomparison\fR block. Both tools reject more than 16
+files, more than 8 MiB (8,388,608 bytes) per file, and more than 16 MiB
+(16,777,216 bytes) of total input bytes. File order and path strings are
+preserved verbatim.
+.PP
+\fBbenchmark\fR requires \fBcommand\fR (a non\-empty string of at most 4,096
+bytes) and \fBruns\fR (an integer from 1 through 1,000). It accepts optional
+\fBwarmup\fR (an integer from 0 through 1,000), \fBtimeoutSeconds\fR (an
+integer from 1 through 60, default 30), and the optional lifecycle strings
+\fBprepare\fR, \fBsetup\fR, \fBconclude\fR, and \fBcleanup\fR (each non\-empty
+and at most 2,048 bytes). Integer fields require integer JSON number tokens.
+The tool spawns the sibling \fBhyperfart\fR binary directly as an argv array
+with no shell, using direct mode with explicit runs and warmup; lifecycle
+options are passed to \fBhyperfart\fR, whose CLI runs them through
+.BR sh (1).
+No extra benchmark options are exposed. The invocation uses a host benchmark
+mutex under \fBTMPDIR\fR or \fB/tmp\fR, bounds the single hyperfart invocation
+by \fBtimeoutSeconds\fR, retains at most 4 MiB (4,194,304 bytes) of stdout and
+64 KiB (65,536 bytes) of stderr, and reports host load before and after the
+run. The export document is emitted with schema version 2 and all collected
+metrics; \fBtime_wall_clock\fR is the primary metric.
+.PP
+The server exposes three static schema resources and stateless result artifact
+URIs. The static schema resources are
+\fBhyperfart://schema/export\-json/v2\fR,
+\fBhyperfart://schema/plot\-summary/v1\fR, and
+\fBhyperfart://schema/mcp\-benchmark\-result/v1\fR. The recomputable result URIs
+for \fBsummarize\fR and \fBcompare\fR are
+\fBhyperfart://result/summarize/v1?...\fR and
+\fBhyperfart://result/compare/v1?...\fR, where file paths and optional metric
+are percent\-encoded query arguments. The \fBbenchmark\fR result URI is the
+fixed embedded\-only URI \fBhyperfart://result/benchmark/v1\fR; it is not listed
+by \fBresources/list\fR or \fBresources/templates/list\fR, and reading it with
+\fBresources/read\fR returns a \fB\-32602\fR error.
+.PP
+JSON\-RPC protocol errors are returned in\-band as JSON\-RPC error responses
+with \fBid\fR echoed for requests, using codes including \fB\-32700\fR parse
+error, \fB\-32600\fR invalid request, \fB\-32601\fR method not found,
+\fB\-32602\fR invalid params, and \fB\-32022\fR unsupported protocol version.
+Tool argument and input failures return tool results with
+\fBisError: true\fR, \fBresultType: "complete"\fR, and
+\fBstructuredContent\fR shaped as
+\fB{"error":{"code":"<code>","message":"<diagnostic>"}}\fR. Documented tool
+error codes are \fBinvalid_arguments\fR, \fBinput_unavailable\fR,
+\fBinput_too_large\fR, \fBinvalid_input_schema\fR, \fBincompatible_inputs\fR,
+\fBbenchmark_busy\fR, \fBbenchmark_timeout\fR, and \fBbenchmark_failed\fR. An
+unsupported command\-line option or an extra command\-line argument writes an
+\fBerror:\fR diagnostic to standard error and exits 2. EOF exits 0.
+.SH OPTIONS
+.TP
+.B \-\-help
+Print usage and exit 0.
+.TP
+.B \-\-version
+Print \fBhyperfart\-mcp 0.1.0\fR and exit 0.
+.PP
+No other command\-line options are supported.
+.SH "EXIT STATUS"
+.TP
+.B 0
+\fB\-\-help\fR and \fB\-\-version\fR print their output and exit 0. EOF on
+standard input exits 0. JSON\-RPC protocol and tool errors are returned as
+in\-band responses, and the process still exits 0 at EOF.
+.TP
+.B 2
+An unsupported command\-line option or an extra argument prints a lowercase
+\fBerror:\fR diagnostic and the usage line on standard error and exits 2.
+.SH ENVIRONMENT
+.TP
+.B TMPDIR
+Selects the benchmark lock directory when non\-empty; otherwise \fB/tmp\fR is
+used. The lock path is
+\fI<base>\fR/hyperfart\-mcp\-\fI<uid>\fR\-benchmark.lock, where \fI<base>\fR is
+the selected directory and \fI<uid>\fR is the decimal real user id.
+.TP
+.B PATH
+Used to resolve \fBhyperfart\fR when \fBhyperfart\-mcp\fR was invoked without
+a slash in its program path. When the program path contains a slash, the
+sibling \fBhyperfart\fR in the same directory is used.
+.PP
+Benchmark children inherit the working directory and environment of the MCP
+process. The server does not use the network. No configuration file is read.
+.SH EXAMPLES
+Print the version and usage:
+.PP
+.RS
+.nf
+hyperfart\-mcp \-\-version
+hyperfart\-mcp \-\-help
+.fi
+.RE
+.PP
+Send a single \fBserver/discover\fR request on standard input:
+.PP
+.RS
+.nf
+printf '%s\\n' '{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026\-07\-28","io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0"},"io.modelcontextprotocol/clientCapabilities":{}}}}' | hyperfart\-mcp
+.fi
+.RE
+.PP
+Call \fBsummarize\fR on one export file:
+.PP
+.RS
+.nf
+printf '%s\\n' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"summarize","arguments":{"files":["results.json"]},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026\-07\-28","io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0"},"io.modelcontextprotocol/clientCapabilities":{}}}}' | hyperfart\-mcp
+.fi
+.RE
+.PP
+Call \fBbenchmark\fR with explicit runs and a timeout:
+.PP
+.RS
+.nf
+printf '%s\\n' '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"benchmark","arguments":{"command":"true","runs":1,"warmup":0,"timeoutSeconds":5},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026\-07\-28","io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0"},"io.modelcontextprotocol/clientCapabilities":{}}}}' | hyperfart\-mcp
+.fi
+.RE
+.PP
+Read a static schema resource:
+.PP
+.RS
+.nf
+printf '%s\\n' '{"jsonrpc":"2.0","id":4,"method":"resources/read","params":{"uri":"hyperfart://schema/export\-json/v2","_meta":{"io.modelcontextprotocol/protocolVersion":"2026\-07\-28","io.modelcontextprotocol/clientInfo":{"name":"example","version":"1.0"},"io.modelcontextprotocol/clientCapabilities":{}}}}' | hyperfart\-mcp
+.fi
+.RE
+.SH "SEE ALSO"
+.BR hyperfart (1),
+.BR hyperfart\-plot (1),
+.BR sh (1),
+.BR man (1)
+.PP
+The project documentation in the source tree includes the MCP server guide,
+usage reference, compatibility matrix, measurement notes, and shell
+completions.
