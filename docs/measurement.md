@@ -22483,3 +22483,216 @@ assertion, pin, hash, size, threshold, or case, any gate failure or marker-total
 change, any binary or artifact hash change, any remote ref change, or any live
 footprint count disagreeing with direct measurement across `docs/FINDINGS.md`,
 `docs/measurement.md`, and the tree would refute this record.
+
+## Phase 3 bench-script audit record
+
+Baseline commit: `bc7f1149964ca85c51bd4c8824722830979379e3`, matching
+`origin/main`, clean tree. Branch: `phase-3-bench-script-audit`. Changed files:
+`docs/measurement.md` (this file-end append), `docs/hyperfine-parity-plan.md`
+(matching file-end append), and `docs/FINDINGS.md` (live F29 note only). No file
+under `bench/`, `test/`, `src/`, `Makefile`, `.github/`, `README.md`, `skills/`,
+`docs/examples/`, `docs/images/`, `docs/mcp.md`, `docs/usage.md`,
+`docs/compatibility.md`, `STATE.md`, or canonical `bench/*.json` changed; no
+existing record, archive line, or historical `| F<n> |` row changed. The bench
+audit is read-only: no `bench/*.py` file was edited, moved, renamed, deleted, or
+executed; evidence came from `git grep`, `wc -l`, `sha256sum`, AST parsing, and
+`python3 -B` static and import checks; no `__pycache__` or untracked file was
+created.
+
+Baseline preflight commands and results: `git status --porcelain` was empty;
+`git rev-parse HEAD` and `git rev-parse origin/main` both returned
+`bc7f1149964ca85c51bd4c8824722830979379e3`; `git diff --name-status` was empty;
+`sha256sum bin/hyperfart bin/hyperfart-plot bin/hyperfart-mcp` returned
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`770c013d95e6e31009e2a377be0742f557c94f219584a1c2d74412affb7173c5`, and
+`af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`;
+`git ls-files 'bench/*.py' | wc -l` returned 10 and `wc -l bench/*.py` returned
+18,881 lines; `wc -l docs/measurement.md docs/hyperfine-parity-plan.md
+docs/FINDINGS.md` returned 22,485, 19,816, and 315;
+`git ls-files bench | wc -l` returned 94 tracked paths (10 Python, 2 C, 32 JSON,
+13 Markdown, 6 shell, 31 text).
+
+### Local branch cleanup
+
+`gh pr view 166 --json
+state,headRefName,headRefOid,mergeCommit,mergedAt` returned `MERGED`,
+`headRefName` `phase-3-python-reduction-plot-2`, `headRefOid`
+`5b15fafa1bfa0f78d54e0608a01b8bc448b07bc9`, `mergeCommit`
+`43096734302c730334247f09f02df144417748de`, and `mergedAt`
+`2026-12-31T15:10:16Z`. Pre-delete `git branch -vv` listed `main` at `bc7f114`
+tracking `origin/main` and `phase-3-python-reduction-plot-2` at `5b15faf`
+tracking `origin/phase-3-python-reduction-plot-2`; the pre-delete remote-ref
+snapshot `git for-each-ref refs/remotes/ | sha256sum` was
+`285d656ac13819f8e1dd59e4328c6d833a8f86949e02d76806fc91867b77e417`.
+`git branch -D phase-3-python-reduction-plot-2` exited 0 and printed
+`Deleted branch phase-3-python-reduction-plot-2 (was 5b15faf).` Post-delete
+`git branch -vv` listed only `main`; the post-delete remote-ref snapshot hash
+was unchanged at
+`285d656ac13819f8e1dd59e4328c6d833a8f86949e02d76806fc91867b77e417`, and no
+remote branch was deleted or modified. After creating the audit branch,
+`git branch -vv` listed `main` and `phase-3-bench-script-audit`.
+
+### Audit inventory and reference counts
+
+Static inspection used `git ls-files 'bench/*.py'`, per-file `wc -l`,
+`git grep -n 'bench/<script>'` over `README.md`, `test/`, `bench/*.md`, and
+`docs/`, and an AST scan with `python3 -B`. The doc split uses live lines 1-1925
+and archived lines 1926+ for `docs/measurement.md`, and live lines 1-1922 and
+6324-6769 with archived lines elsewhere for `docs/hyperfine-parity-plan.md`;
+the appended audit record is excluded from these counts. Reference counts are
+matching-line counts with the `bench/` prefix; basename-only mentions are
+excluded. None of the ten scripts has a `README.md`, `test/`, or `bench/*.md`
+reference, and `git grep -n 'bench/' -- Makefile .github` returned no match, so
+no bench script is invoked by `make test` or CI.
+
+| Script | Lines | Top-level defs/classes | Docstring purpose | Classification | CLI or module | Artifacts produced |
+| --- | ---: | ---: | --- | --- | --- | --- |
+| `bench/accuracy-linux-x86_64.py` | 4,147 | 23 / 0 | Measure candidate and reference accuracy against known true values | bench harness | standalone CLI (`if __name__`), imports `bench_common` | `accuracy-linux-x86_64.json` and `accuracy-repeat-2` through `accuracy-repeat-5-linux-x86_64.json` |
+| `bench/scoreboard-linux-x86_64.py` | 3,369 | 28 / 0 | Record a precision and host-imprint scoreboard on Linux x86_64 | bench harness | standalone CLI, imports `bench_common` | `scoreboard-linux-x86_64.json` and `scoreboard-repeat-2` through `scoreboard-repeat-6-linux-x86_64.json` |
+| `bench/bench_common.py` | 3,734 | 94 / 1 | Shared helpers for the Linux x86_64 bench measurement scripts | bench harness common | module only, no CLI, no artifact, imports no `bench_common` | none |
+| `bench/baseline-linux-x86_64.py` | 984 | 7 / 0 | Measured Linux x86_64 baseline for hyperfart and a pinned hyperfine 2.0.0 | reusable baseline driver | standalone CLI and module loaded by build-variants and adopted-build, imports `bench_common` | `baseline-linux-x86_64.json`, `baseline-current-tree-linux-x86_64.json`, `baseline-final-tree-linux-x86_64.json`, `baseline-phase-2-current-tree-linux-x86_64.json`, `verification-baseline-linux-x86_64.json` |
+| `bench/build-variants-linux-x86_64.py` | 1,262 | 12 / 0 | Measured Linux x86_64 build-flag and stripping experiment for hyperfart | one-shot provenance | standalone CLI, imports `bench_common`, loads baseline module | `build-variants-linux-x86_64.json` |
+| `bench/adopted-build-linux-x86_64.py` | 621 | 13 / 0 | Record adopted-build measurements for hyperfart and a pinned hyperfine 2.0.0 | one-shot provenance | standalone CLI, imports `bench_common`, loads baseline module | `adopted-build-linux-x86_64.json` |
+| `bench/shell-cpu-separation-linux-x86_64.py` | 1,585 | 16 / 0 | Separate shell-mode parent tool CPU from shell/child CPU on Linux x86_64 | one-shot provenance | standalone CLI, imports `bench_common` | `shell-cpu-separation-linux-x86_64.json` |
+| `bench/tool-overhead-linux-x86_64.py` | 685 | 7 / 0 | Measure tool-specific peak RSS and direct-mode tool-only CPU on Linux x86_64 | one-shot provenance | standalone CLI, imports `bench_common` | `tool-overhead-linux-x86_64.json` |
+| `bench/orgmode-wall-linux-x86_64.py` | 903 | 8 / 0 | Record a bounded paired external-wall experiment for export_orgmode | one-shot provenance | standalone CLI, imports `bench_common` | `orgmode-wall-f24-linux-x86_64.json` |
+| `bench/sleep002-wall-linux-x86_64.py` | 1,591 | 10 / 0 | Record a bounded direct 0.002 s sleep experiment for finding F25 | one-shot provenance | standalone CLI, imports `bench_common` | `sleep002-f25-linux-x86_64.json` |
+
+| Script | README | test | bench/*.md | measurement live/arch | parity live/arch | FINDINGS live | total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `bench/accuracy-linux-x86_64.py` | 0 | 0 | 0 | 2/42 | 1/37 | 2 | 84 |
+| `bench/scoreboard-linux-x86_64.py` | 0 | 0 | 0 | 4/40 | 0/34 | 4 | 82 |
+| `bench/bench_common.py` | 0 | 0 | 0 | 1/67 | 2/66 | 5 | 141 |
+| `bench/baseline-linux-x86_64.py` | 0 | 0 | 0 | 7/14 | 0/20 | 0 | 41 |
+| `bench/build-variants-linux-x86_64.py` | 0 | 0 | 0 | 1/10 | 0/11 | 0 | 22 |
+| `bench/adopted-build-linux-x86_64.py` | 0 | 0 | 0 | 1/9 | 0/8 | 0 | 18 |
+| `bench/shell-cpu-separation-linux-x86_64.py` | 0 | 0 | 0 | 1/17 | 0/13 | 0 | 31 |
+| `bench/tool-overhead-linux-x86_64.py` | 0 | 0 | 0 | 1/17 | 0/14 | 0 | 32 |
+| `bench/orgmode-wall-linux-x86_64.py` | 0 | 0 | 0 | 1/18 | 0/17 | 1 | 37 |
+| `bench/sleep002-wall-linux-x86_64.py` | 0 | 0 | 0 | 1/21 | 0/20 | 1 | 43 |
+
+| Script | Reference default and override | Reproducible as written at `bc7f114` | Disposition, reason, and revisit trigger |
+| --- | --- | --- | --- |
+| `bench/accuracy-linux-x86_64.py` | `reference/hyperfine-2.0.0/target/release/hyperfine`; `--reference` accepted | No: default path is absent and `require_reference_binary` exits 2; `--reference` override is accepted, candidate pin matches 398,416 bytes sha256 `395e9f09...`, but reference source-commit and clean checks require the pinned checkout at `c51615...`, and `/tmp/hf-ref-impl` is not a readable git repository (`git -C /tmp/hf-ref-impl rev-parse HEAD` exits 128) | Retained Python bench harness under the recorded dev-side Python boundary; revisit only with a recorded product requirement to remove Python from these dev scripts, a maintained Fortran/C bench owner, or a measured boundary need, followed by a bounded deterministic-field parity experiment (F29 trigger) |
+| `bench/scoreboard-linux-x86_64.py` | same default; `--reference` accepted | No: default path absent and `require_reference_binary` exits 2; `--reference` is accepted and candidate pins match 398,416 bytes sha256 `395e9f09...`, but reference source-commit and clean checks fail because the pinned source checkout is unavailable and mark the preflight aborted | Retained Python bench harness under the recorded dev-side Python boundary; same F29 revisit trigger |
+| `bench/bench_common.py` | no CLI reference option | Not applicable as a module; imported by all nine CLI scripts | Retained Python bench harness common shared by all nine CLI scripts; same F29 revisit trigger |
+| `bench/baseline-linux-x86_64.py` | same default; `--reference` accepted | Yes with `--reference` set to the existing deps binary `/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e` (1,390,536 bytes sha256 `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`), as recorded in the Charter 15 record; the script has no historical candidate identity pin and records reference source-checkout availability as non-fatal; without the override the absent default path exits 2; not executed in this increment | Retained as the reusable baseline measurement driver and live reproduction path; revisit if a replacement baseline driver lands |
+| `bench/build-variants-linux-x86_64.py` | hardcoded `REFERENCE_PATH` equal to the default path; no `--reference` option (`supports_override=False`) | No: default path absent; `--reference` is not accepted; repository checks pin baseline commit `ad96a398...`, historical Makefile sha256 `3fb8df05...` versus current `3264db13...`, baseline binary hashes, and differential counts; reference source-checkout pin also fails | Retained Python one-shot provenance; revisit only after a path-preserving archive mechanism exists and no record needs direct execution, or the F29 trigger |
+| `bench/adopted-build-linux-x86_64.py` | same default; `--reference` accepted | No: default path absent and `require_reference_binary` exits 2; `--reference` is accepted, but `verify_reference` requires the source checkout HEAD to equal pin `c5161524980522320c7d3425e714cc0965a869a5` and the existing deps directory has no readable git metadata | Retained Python one-shot provenance for the O2 and Os build comparison; revisit after a path-preserving archive mechanism exists and no record needs direct execution, or the F29 trigger |
+| `bench/shell-cpu-separation-linux-x86_64.py` | same default; `--reference` accepted | No: default path absent; `--reference` is accepted, but candidate identity pins historical 390,088 bytes sha256 `aba5c16f...` versus current 398,416 bytes sha256 `395e9f09...`, and the reference source-commit pin fails without the pinned checkout | Retained Python one-shot provenance for perf CPU separation; revisit after a path-preserving archive mechanism exists and no record needs direct execution, or the F29 trigger |
+| `bench/tool-overhead-linux-x86_64.py` | same default; `--reference` accepted | No: default path absent; `--reference` is accepted, but the reference preflight requires `source_commit_matches_pin` true, which fails because the pinned source checkout is unavailable | Retained Python one-shot provenance for tool RSS and CPU; revisit after a path-preserving archive mechanism exists and no record needs direct execution, or the F29 trigger |
+| `bench/orgmode-wall-linux-x86_64.py` | same default; `--reference` accepted | Yes with `--reference` set to the existing matching deps binary as recorded in the Charter 15 record; candidate 398,416 bytes sha256 `395e9f09...` matches; source-checkout unavailability is non-fatal; without the override the absent default path exits 2; not executed in this increment | Retained Python one-shot provenance and F24 reproduction path; F24 is closed, but no path-preserving archive mechanism exists, so revisit only after such a mechanism exists and no record needs direct execution, or the F29 trigger |
+| `bench/sleep002-wall-linux-x86_64.py` | same default; `--reference` accepted | Yes with `--reference` set to the existing matching deps binary as recorded in the Charter 15 record; candidate 398,416 bytes sha256 `395e9f09...` matches; compiles `bench/accuracy_helpers.c` with gcc; source-checkout unavailability is non-fatal; without the override the absent default path exits 2; not executed in this increment | Retained Python one-shot provenance and F25 experiment reproduction path; F25 is closed by the accepted measured limit, but the path-preserving archive mechanism condition is unmet, so revisit only after such a mechanism exists and no record needs direct execution, or the F29 trigger |
+
+### Consolidation and duplication findings
+
+All nine CLI scripts contain one `from bench_common import (` statement, and
+`bench/bench_common.py` has no CLI entry point. The six moved helpers are all
+defined at top level in `bench_common.py`: `read_memory_state`, `read_text_file`,
+`record_failure`, `run_invocation`, `expected_checks`, and
+`reference_source_checkout`. An AST scan found 0 local redefinitions of those six
+names in the importing scripts. A `python3 -B` import identity check resolved
+`read_memory_state` and `read_text_file` in accuracy and
+`record_failure`, `run_invocation`, `expected_checks`, and
+`reference_source_checkout` in orgmode-wall and sleep002-wall to the same
+function objects in `bench_common`; accuracy's local `record_failure` alias is
+`record_failure_accuracy` and is separate from the moved `record_failure`. No
+`bench_common` import statement was added because no bench file changed.
+
+The scoreboard/accuracy/common aggregate is 3 files, 11,250 lines
+(3,369 + 4,147 + 3,734), 145 top-level functions (28 + 23 + 94), and 1 class
+(`ExperimentError`). Their imported module names union is 22 names: 21
+non-local names including `__future__` (the 20 standard-library modules
+`argparse`, `collections`,
+`datetime`, `functools`, `hashlib`, `importlib`, `json`, `os`, `pathlib`,
+`platform`, `re`, `shlex`, `shutil`, `signal`, `statistics`, `subprocess`, `sys`,
+`tempfile`, `threading`, `time`, plus `__future__`) plus the allowlisted local
+`bench_common`. The
+ten files contain 218 top-level function definitions and 1 class (219 top-level
+def/class nodes).
+
+The AST scan over all ten `bench/*.py` files found 0 exact top-level duplicate
+groups after the six-helper consolidation. A normalized scan ignoring function
+and argument names, return annotations, docstrings, and whitespace found one
+near-duplicate pair inside `bench/bench_common.py`:
+`describe_binary_adopted_build` (lines 1214-1221, 8 lines) and
+`describe_binary_build_variants` (lines 1224-1229, 6 lines) have the same three
+statements with a line-wrap difference in `parse_stripped_state`. Repeated text
+blocks include the reference provenance constants
+(`REFERENCE_SHA256`, `REFERENCE_SIZE_BYTES`, `REFERENCE_VERSION`,
+`REFERENCE_PIN`, `REFERENCE_BUILD_COMMAND`, `REFERENCE_TOOLCHAIN`) in all nine
+CLI scripts, the default reference path in eight scripts plus `REFERENCE_PATH`
+in build-variants, and candidate/reference/timeout CLI option blocks in eight or
+nine scripts. Those blocks are repeated constants, option registration, and
+statements rather than exact AST-identical top-level functions.
+
+Bounded future candidate list (not applied because this increment is a
+read-only audit and any bench edit requires a separate bounded increment):
+
+| Candidate | Estimated net line saving | Risk | Why deferred |
+| --- | ---: | --- | --- |
+| Merge the near-duplicate `describe_binary_adopted_build` and `describe_binary_build_variants` bodies into one definition plus an alias or wrapper | about 5-6 lines | Low: both have identical signatures and call shape; must keep both imported names and AST/import identity | Bench code edit is outside this read-only audit charter |
+| Move the eight-line reference provenance constant block plus the three-line default reference path (11 lines per script, 99 lines across nine scripts) into `bench_common` | about 25 lines at the current one-name-per-line import style (bounded 25-55 depending on import packing) | Low: constants are identical across scripts, but import lists and module attributes must preserve provenance values and import-gate counts | Bench code edit is outside this read-only audit charter; requires a separate parity and import-gate check |
+| Replace repeated `--candidate` (5 lines in 7 scripts), `--reference` (8 lines in 7 scripts plus 5 in adopted-build), and `--timeout-seconds` (6 lines in 8 scripts) option blocks with shared argparse helpers | about 80-90 lines net (144 repeated lines removed, about 23 call lines and 30-40 helper lines added) | Medium: argparse option order, defaults, and help text affect `--help` byte parity for eight scripts | Bench code edit is outside this read-only audit charter; requires captured `--help` byte parity for all nine scripts and the import gate |
+
+### Before/after footprint and gates
+
+No bench code changed, so all before/after counts are unchanged: bench Python
+10 files 18,881 lines; harness and common 3 files 11,250 lines; baseline driver
+1 file 984 lines; one-shot provenance 6 files 6,647 lines; test Python 15 files
+20,946 lines; gates, harness, and helper 7 files 5,624 lines; test suites 8
+files 15,322 lines; total dev-side Python 25 files 39,827 lines; Fortran 25
+files 22,035 lines; ratio 39,827 / 22,035 = 1.81x; import gate 25 files with 282
+imports (273 standard-library, 9 local). The pre- and post-edit
+`sha256sum bench/*.py` values are identical for all ten files, and
+`git diff --name-only origin/main...HEAD` lists only the three allowed docs
+files.
+
+Gate results on the edited tree: `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 with 8 files, 219 links, 185 anchors, 12 `ok:` lines,
+332 probes (236 match, 94 diverge, 2 unavailable, 0 nondeterministic), 94
+diverging probes, 5 exception classes, and 2 docs/13 bench records;
+`python3 -B test/test_python_imports.py` exited 0 with 25 files, 282 imports
+(273 stdlib, 9 local); `python3 test/test_runtime_dependencies.py ./bin/hyperfart
+./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 with 3 binaries and 30
+product source files; `git diff --check` exited 0; `git status --porcelain` was
+empty after commit and push. Archive markers remain at `docs/measurement.md`
+line 1926 and `docs/hyperfine-parity-plan.md` lines 1923, 6323, and 6770;
+`docs/FINDINGS.md` has 33 `| F<n> |` rows with F1-F33 closed and the F29 live
+note updated only.
+
+Unchanged binaries and canonical artifacts: `bin/hyperfart` 398,416 bytes
+sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` 335,832 bytes sha256
+`770c013d95e6e31009e2a377be0742f557c94f219584a1c2d74412affb7173c5`;
+`bin/hyperfart-mcp` 291,224 bytes sha256
+`af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`;
+shipped set 1,025,472 bytes, 73.75% of 1,390,536 bytes;
+`bench/differential-linux-x86_64.json` sha256
+`b2bfba4d2b4ebbeecd75789b753129217ca8409b1ebdc2ee7c8772f7fc36b25c`;
+`bench/differential-macos-arm64.json` sha256
+`2715e3037fc4ad3255ad02165c98223ff8da0a6838e2e02589d3dbd165867b33`;
+`bench/scoreboard-linux-x86_64.json` sha256
+`bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`;
+`bench/accuracy-linux-x86_64.json` sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`;
+`bench/baseline-phase-2-current-tree-linux-x86_64.json` sha256
+`80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`;
+`bench/sleep002-f25-linux-x86_64.json` sha256
+`b0adb8540ee1dd2afcef3b1fafc5e17e745f70f235f1c0ca8a3b35ee060fc33b`. No
+`bench/**` file is in the diff.
+
+CI expectation: the change is docs-only, no source, build, test, or workflow
+file changes, and the expected required-CI duration change is about 0 s (the
+verifier cost is about 0.1 s). Both required `test (ubuntu-latest)` checks must
+be green on the PR head; `make test` was not run for this docs-only increment.
+
+Limits: this audit supplies static inventory, reference-count, AST, and import
+identity evidence; it is not runtime execution evidence and no bench script was
+run. Reference counts exclude basename-only mentions and exclude the appended
+audit record, and the live/archive split follows the recorded archive marker
+lines. Falsifiers: any changed bench line count or hash, any failed gate, any
+changed archive marker line, any changed register row or historical record, any
+unexpected file or cache, or any count inconsistent with direct measurement
+across `docs/FINDINGS.md`, `docs/measurement.md`,
+`docs/hyperfine-parity-plan.md`, and the tree would refute this record.
