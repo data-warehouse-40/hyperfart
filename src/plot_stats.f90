@@ -28,7 +28,7 @@ module plot_stats_mod
             parametrized_point_t, parametrized_file_t, &
             parametrized_data_t, parametrized_terminal_column, &
             parametrized_svg_x, parametrized_svg_y, &
-            parametrized_file_label, &
+            parametrized_file_label, file_basename, &
             reference_metric_count, reference_metric_info, &
             reference_metric_axis_label, reference_metric_scale, &
             reference_metric_scale_values
@@ -103,6 +103,7 @@ module plot_stats_mod
     integer :: file_count = 0
     type(comparison_label_t), allocatable :: commands(:)
     type(comparison_label_t), allocatable :: paths(:)
+    type(comparison_label_t), allocatable :: svg_paths(:)
     real(real64), allocatable :: means(:,:)
     real(real64) :: global_min_mean = 0.0_real64
     real(real64) :: global_max_mean = 0.0_real64
@@ -117,6 +118,7 @@ module plot_stats_mod
 
   type :: parametrized_file_t
     character(len=:), allocatable :: path
+    character(len=:), allocatable :: svg_label
     type(parametrized_point_t), allocatable :: points(:)
   end type parametrized_file_t
 
@@ -802,6 +804,23 @@ contains
        if (len(title) > 0) label = title
     end if
   end function parametrized_file_label
+
+  pure function file_basename(path) result(base)
+    character(len=*), intent(in) :: path
+    character(len=:), allocatable :: base
+    integer :: slash
+
+    if (len(path) == 0) then
+       base = ''
+       return
+    end if
+    slash = index(path, '/', back=.true.)
+    if (slash > 0 .and. slash < len(path)) then
+       base = path(slash + 1:)
+    else
+       base = path
+    end if
+  end function file_basename
 
   pure subroutine stable_median_order(medians, order)
     real(real64), intent(in) :: medians(:)

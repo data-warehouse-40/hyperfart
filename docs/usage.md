@@ -738,19 +738,19 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   with an uppercase `Error:` diagnostic naming the result, file, and parameter,
   empty stdout, and no SVG or HTML file written. Without `--log-x`, zero and
   negative parameter values remain accepted with the existing linear x mapping.
-  With positive parameters, `--log-x` changes only the x coordinates of
-  parametrized SVG/HTML circles, vertical error bars, and error-bar caps, using
-  the shared global `x_min`/`x_max` across all files and the formula under SVG
-  parametrized output; the y mapping, cap y
-  coordinates, subtitle `x_min`/`x_max` text, labels, title, geometry, colors,
-  and XML structure stay unchanged, and HTML embeds the same log-mapped SVG as
-  `--svg`. Terminal parametrized output stays byte-identical with and without
-  `--log-x` because its columns use the shared metric mean ± stddev scale and
-  parameter values appear only as text; `--parametrized --log-x` without
-  `--svg`/`--html` is accepted when the parameters are positive and validates
-  without changing terminal output. `--log-x` does not enable `--title` with
-  parametrized output. Without `--log-x`, default terminal, SVG, and HTML bytes
-  are unchanged. For example,
+  With positive parameters, `--log-x` changes the x-axis tick values and
+  positions and the x coordinates of parametrized SVG/HTML circles, vertical
+  error bars, and error-bar caps, using the shared global `x_min`/`x_max`
+  across all files and the formulas under SVG parametrized output; the y
+  mapping, y tick labels, cap y coordinates, counts-only `points=N` metadata,
+  title, colors, and XML structure stay unchanged, and HTML embeds the same
+  log-mapped SVG as `--svg`. Terminal parametrized output stays byte-identical
+  with and without `--log-x` because its columns use the shared metric mean ±
+  stddev scale and parameter values appear only as text; `--parametrized
+  --log-x` without `--svg`/`--html` is accepted when the parameters are
+  positive and validates without changing terminal output. `--log-x` does not
+  enable `--title` with parametrized output. Without `--log-x`, default
+  terminal, SVG, and HTML bytes are unchanged by the flag. For example,
   `hyperfart-plot --parametrized --log-x --svg parametrized.svg results-a.json results-b.json`.
 - `--log-y`, `--log-time`: aliases for one opt-in logarithmic metric y axis for
   parametrized output. Only the exact flag forms `--log-y` and `--log-time` are
@@ -770,13 +770,16 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   empty stdout, and no SVG or HTML file written. Without either alias, zero and
   negative y values and bounds remain accepted with the existing linear mapping.
   With positive bounds, the terminal 32-column plot and SVG/HTML y coordinates
-  use the shared global `y_min`/`y_max` across all results and files with the
-  exact formulas under Terminal parametrized output and SVG parametrized output;
-  only terminal plot `-`/`*` columns, errorbar `y1`/`y2`, cap `y1`/`y2`, and
-  circle `cy` positions change, while x coordinates, subtitle `y_min`/`y_max`
-  text, labels, title, geometry, colors, XML structure, metric labels and units,
-  and default bytes stay unchanged, and HTML embeds the same log-mapped SVG as
-  `--svg`. `--log-y` and `--log-time` apply independently of `--log-x`, so
+  and y-axis ticks use the shared global `y_min`/`y_max` across all results and
+  files with the exact formulas under Terminal parametrized output and SVG
+  parametrized output; log-axis y tick candidates are spaced at equal fractions
+  in log space and mapped through the existing y mapping. Terminal plot `-`/`*`
+  columns, errorbar `y1`/`y2`, cap `y1`/`y2`, circle `cy`, and SVG y tick
+  labels and positions change; wider log tick labels can widen the left gutter
+  and therefore shift SVG x positions, while y mapping and tick rules, title,
+  colors, XML structure, metric labels and units, and summary JSON values stay
+  unchanged, and HTML embeds the same log-mapped SVG as `--svg`. `--log-y` and
+  `--log-time` apply independently of `--log-x`, so
   `--log-x --log-y` and `--log-x --log-time` map both axes. Neither alias enables
   `--title` with parametrized output. For example,
   `hyperfart-plot --parametrized --log-y --svg parametrized.svg results-a.json results-b.json`
@@ -849,16 +852,17 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   print `f: <label>` through the existing XML escaper and control-byte filter
   (HTML embeds the same SVG as `--svg`). Per-file terminal `File: <path>`
   summaries, `Command N: <display name>` summary and comparison panel headers,
-  bar legend and command labels, comparison command-list matching and
-  diagnostics, title text, metric text, subtitles, bar labels `f: <mean>`,
-  geometry, colors, and XML structure stay unchanged. Terminal labels are
+  comparison command-list matching and
+  diagnostics, title text, metric text, subtitle text, fixed-decimal bar
+  labels, geometry, colors, and XML structure stay unchanged. Terminal labels are
   printed raw and raw non-ASCII bytes remain preserved without UTF-8
   validation. `--benchmark-names` and `--labels` are independent: combined
   terminal runs label histogram and whisker panels with `--labels` and
   comparison file rows with `--benchmark-names`. Without `--benchmark-names`,
-  all default terminal, SVG, and HTML bytes and input-path comparison file
-  labels stay unchanged; result `name` display names and comparison matching
-  keep using `name` then `command`. For example,
+  comparison terminal rows and summary JSON keep raw input paths, while
+  default SVG/HTML comparison file lines use input basenames; result `name`
+  display names and comparison matching keep using `name` then `command`.
+  For example,
   `hyperfart-plot --comparison --benchmark-names baseline,candidate results-a.json results-b.json`
   and
   `hyperfart-plot --comparison --svg comparison.svg --benchmark-names baseline,candidate results-a.json results-b.json`.
@@ -892,21 +896,22 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   headers print `File: <title>` through the existing XML escaper and
   control-byte filter (HTML embeds the same SVG as `--svg`). Per-file terminal
   summary `File: <path>` sections, `Command N: <display name>` headings,
-  parametrized result point labels `command=<display name>`,
-  parameter/mean/stddev and subtitle text, SVG `<title>` text, metrics,
-  geometry, colors, and XML structure stay unchanged. Terminal titles are
+  terminal parameter/mean/stddev text, SVG `<title>` text, counts-only
+  `points=N` metadata, fixed-decimal axis ticks, metrics, geometry, colors,
+  and XML structure stay unchanged. Terminal titles are
   printed raw and raw non-ASCII bytes remain preserved without UTF-8
   validation. `--titles` combines independently with `--log-x` and
-  `--log-y`/`--log-time` (only the `File:` panel labels change; coordinate
-  mappings, validation, and error behavior stay unchanged), with `--title`
+  `--log-y`/`--log-time` (only the
+  `File:` panel labels change; coordinate mappings, tick rules, validation, and
+  error behavior stay unchanged), with `--title`
   rejection for parametrized output unchanged, and with terminal
   `--comparison --benchmark-names TEXT` runs (each option labels only its own
   section and count scope), `--histogram --labels TEXT` when the file and
   result counts agree, and `--progression`. `--titles` does not enable
-  `--parametrized` or `--comparison`. Without `--titles`, all default terminal,
-  SVG, and HTML bytes and input-path parametrized `File:` labels stay
-  unchanged, and result `name` display names and comparison matching keep using
-  `name` then `command`. For example,
+  `--parametrized` or `--comparison`. Without `--titles`, terminal, summary JSON,
+  and SVG/HTML output use raw paths for terminal/summary JSON file labels and
+  input basenames for SVG/HTML `File:` panel labels, and result `name` display
+  names and comparison matching keep using `name` then `command`. For example,
   `hyperfart-plot --parametrized --titles baseline,candidate results-a.json results-b.json`
   and
   `hyperfart-plot --parametrized --svg parametrized.svg --titles baseline,candidate results-a.json results-b.json`.
@@ -983,25 +988,31 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   conversion still scales only terminal summary time fields by 1000 with the
   ` ms` suffix.
 
-  Terminal summary fields and progression, comparison, and parametrized output
-  keep the existing deterministic 17-significant-digit scientific notation;
-  memory values are scaled exactly by `1048576` before formatting, hardware
-  counters have no unit suffix and are unscaled, and time values keep existing
-  seconds and `--time-unit` behavior. Histogram SVG x-axis tick labels use
-  fixed decimal values with the bracket unit token appended. Whisker SVG
-  metadata prints counts only, and whisker SVG value-axis tick labels use fixed
-  decimal values with the metric unit token appended: the bracketed axis-label
-  token (`s` for time, `MiB` for memory under the flag), or `s` for raw
-  `time_*` and `B` for raw `memory_peak_resident` without the flag, with no
-  suffix for unscaled counters or other metrics. Apart from the documented
-  label, unit, and scaling changes, terminal, progression, comparison, and
-  parametrized output and non-histogram, non-whisker SVG and HTML output keep
-  their existing formats. HTML embeds the same SVG as `--svg`; repeat runs are
+  Terminal summary fields and progression, comparison, and parametrized
+  terminal output keep the existing deterministic 17-significant-digit
+  scientific notation; memory values are scaled exactly by `1048576` before
+  formatting, hardware counters have no unit suffix and are unscaled, and time
+  values keep existing seconds and `--time-unit` behavior. Histogram SVG
+  x-axis tick labels, whisker and parametrized SVG value-axis tick labels,
+  comparison SVG y-axis tick labels, and progression SVG value-axis tick labels
+  use fixed-decimal values with the metric unit token appended: the bracketed
+  axis-label token (`s` for time, `MiB` for memory under the flag), or `s` for
+  raw `time_*` and `B` for raw `memory_peak_resident` without the flag, with no
+  suffix for unscaled counters or other metrics; parametrized x-axis ticks use
+  fixed-decimal parameter values with no unit suffix. Progression and
+  parametrized SVG metadata are counts only (`samples=<N>
+  moving_average_width=<W|none>` and `points=<N>`), comparison bar labels use
+  fixed-decimal display values with the metric unit suffix, and the old
+  scientific range subtitles, per-point labels, and scientific comparison bar
+  labels are removed from SVG; exact values remain in terminal output and
+  `--summary-json`. Apart from the documented label, unit, scaling, and SVG
+  presentation changes, terminal output and `--summary-json` keep their
+  existing formats. HTML embeds the same SVG as `--svg`; repeat runs are
   byte-identical. Without `--reference-metrics`, arbitrary metric names, raw
   metric labels, and base-unit values (`memory_peak_resident` in bytes,
-  counters as raw counts) are preserved; histogram and whisker SVG tick labels
-  derive `s` for raw `time_*` names and `B` for raw `memory_peak_resident` and
-  add no suffix otherwise. For example,
+  counters as raw counts) are preserved; all five SVG chart types derive `s`
+  for raw `time_*` names and `B` for raw `memory_peak_resident` and add no
+  suffix otherwise. For example,
   `hyperfart-plot --reference-metrics --metric memory_peak_resident results.json`
   prints `Metric: Peak resident memory [MiB]` and MiB-scaled values.
 - `--percentiles`: print five deterministic ASCII-only percentile fields
@@ -1612,24 +1623,70 @@ locale, host, and terminal width.
 `--progression --svg FILE` writes one SVG document with an XML declaration,
 `xmlns`, explicit `width`, `height`, and `viewBox`, a `<title>`, a background
 rectangle, and one stacked `<g>` panel per command. Each panel contains the
-command display name, the metric label, a subtitle with sample count, moving-average
-width or `none`, and minimum and maximum values, an axis baseline `<line>`, one
+XML-escaped command display name at x 40, y top + 24 in font size 14; the
+XML-escaped metric label at x 40, y top + 44 in font size 12 with fill
+`#333333`; a counts-only metadata line `samples=<N>
+moving_average_width=<W|none>` at x 40, y top + 66 in font size 10 with fill
+`#333333`; a baseline `<line>`, a vertical value-axis `<line>`,
+fixed-decimal value tick labels, integer sample-index tick labels, one
 `<circle>` sample marker per sample in run order, and one `<polyline>` for the
-moving average when enabled. `--no-moving-average` omits the `<polyline>`. Panel
-height is 220 units with the first panel top at 50, plot left at 40, plot right
-at 760, plot height 100, and baseline at top + 170. Sample x coordinates use
-integer arithmetic: the midpoint 400 for one sample, otherwise
-`40 + ((i - 1) * 720) / (N - 1)`; y coordinates map the value range onto the
-100-unit plot height with integer truncation, using the vertical midpoint when
-`max <= min`. Palette and stroke values are fixed constants (`#ffffff`
-background, `#4c72b0` samples and histogram bars, `#dd8452` moving average,
-`#333333` axes, `#000000` command text). The document contains no `<script>`,
-external links, external images, CSS imports, embedded or referenced fonts,
-runtime-generated IDs, timestamps, or random values, and ends with a newline.
-Identical input and options produce byte-identical SVG bytes. Under
-`--reference-metrics`, progression SVG/HTML panel metric labels and default
-titles use the table axis label, and sample values and subtitle minimum and
-maximum use display-unit values; a user `--title` still overrides the title.
+moving average when enabled. `--no-moving-average` omits the `<polyline>`. The
+old `min=` and `max=` scientific text is removed from progression SVG; exact
+minimum and maximum remain in terminal progression output and `--summary-json`.
+
+Panel height is 240 units with the first panel top at 50, the total height is
+`50 + max(1, command_count) * 240 + 20`, plot right is 760, plot height is 100,
+and baseline is top + 200 (plot top is top + 100). The left gutter is reserved
+from the widest candidate y tick label with
+`plot_left = min(300, max(40, 12 + 6 * max_label_len + 6))` and
+`plot_width = 760 - plot_left`, leaving at most 300 for the gutter. Sample x
+coordinates use `left + ((i - 1) * width) / (count - 1)` integer arithmetic
+for `count > 1`, and the horizontal midpoint `left + width / 2` for one sample;
+y coordinates map `[minimum, maximum]` onto the 100-unit plot height with
+`offset = clamp(floor((value - minimum) / span * 100), 0, 100)` and
+`y = baseline - offset` when `span > 0`, using `y = baseline - 50` when
+`span <= 0`.
+
+Each panel draws a horizontal baseline from `plot_left` to 760 and a vertical
+value axis at `plot_left` from `baseline - 100` to `baseline`, both with stroke
+`#333333` and stroke width 1. When `span > 0`, the panel has five evenly spaced
+candidate y ticks at `value_k = minimum + span * k / 4` for `k = 0..4`, mapped
+through the progression scale. When `span <= 0`, the panel has one candidate
+tick for the shared value at midpoint `y = baseline - 50`. Tick labels are
+right-aligned at x `plot_left - 6` with `text-anchor="end"`, font size 10,
+fill `#000000`, and y `tick_y + 3`, using fixed decimal notation with up to
+four fractional digits and unit suffixes as described under Reference-metrics
+formatting: raw `time_*` append `s`, raw `memory_peak_resident` appends `B`,
+a bracketed unit token in the metric label is used verbatim without brackets,
+and other metrics such as counters have no suffix. Candidate y labels whose
+estimated text box would start left of x 0, duplicate formatted labels, and
+labels whose estimated box overlaps a previously kept y tick label box are
+omitted rather than clipped; lower and upper endpoint candidates are evaluated
+first, then interior candidates in ascending value order.
+
+Sample-index x ticks are drawn below the baseline at y `baseline + 16` with
+font size 10, fill `#000000`, integer index labels with no unit, and
+`histogram_svg_anchor` edge anchoring. For one sample, one tick is emitted for
+index 1 at the midpoint. For `N > 1`, candidate indices are 1, `N`, and evenly
+spaced interior indices with stride `max(1, (N - 1 + 3) / 4)`, capped at five
+candidates. First and last candidates are evaluated first and kept when
+distinct and fitting; duplicate formatted labels, labels whose anchor cannot
+fit the viewBox, and interior labels whose estimated text box overlaps a kept
+label box are omitted deterministically. No text element is placed inside the
+plot rectangle `[plot_left, 760] x [baseline - 100, baseline]`; headers and
+metadata stay above the plot, y ticks stay left of `plot_left`, and x ticks
+stay below `baseline`.
+
+Palette and stroke values are fixed constants (`#ffffff` background, `#4c72b0`
+samples, `#dd8452` moving-average polyline with stroke width 2, `#333333`
+axes, `#000000` command and tick text, `#333333` metric and metadata text).
+The document contains no `<script>`, external links, external images, CSS
+imports, embedded or referenced fonts, runtime-generated IDs, timestamps, or
+random values, and ends with a newline. Identical input and options produce
+byte-identical SVG bytes. Under `--reference-metrics`, progression SVG/HTML
+panel metric labels and default titles use the table axis label, and sample
+values and y tick values use display-unit values; a user `--title` still
+overrides the title.
 
 ### Whisker statistics
 
@@ -1864,16 +1921,21 @@ bytes are not capped at 80 columns.
 more input files. The document contains an XML declaration, `<svg>` with
 `xmlns`, explicit `width`, `height`, and `viewBox`, a `<title>` naming the
 metric, a background rectangle, and one stacked `<g>` panel per command in file
-order. Each panel contains the command display name, the metric label, a subtitle
-`files=N metric=<metric>`, one text line `f: <path>` per input file in argument
-order (or `f: <label>` when `--benchmark-names` is set), an axis baseline
-`<line>`, one `<rect>` bar per input file in argument order, and one text label
-`f: <mean>` per bar with the 1-based file index and the mean in ASCII scientific
-notation. The title is `hyperfart-plot comparison: <metric>` by default, or the
-escaped `--title` text when `--title` is set. Under `--reference-metrics`, the
-default title, panel `Metric:` label, and `metric=` subtitle use the table axis
-label, and bars and mean labels use display-unit values; `--title` still
-overrides the title.
+order. Each panel contains the XML-escaped command display name at x 40, y
+top + 24 in font size 14; the XML-escaped metric label at x 40, y top + 44 in
+font size 12; a subtitle `files=N metric=<metric>` at x 40, y top + 60 in font
+size 10; one text line `f: <label>` per input file at x 40, y
+`top + 78 + (f - 1) * 14` in font size 10; a horizontal baseline `<line>`, a
+vertical value-axis `<line>`, fixed-decimal y-axis tick labels, one `<rect>`
+bar per input file in argument order, and one fixed-decimal bar label per bar.
+Default file lines use the input file basename (`file_basename`: the substring
+after the last `/` unless the path ends in `/`, otherwise the raw path); with
+`--benchmark-names`, file lines use the supplied labels verbatim. Both forms
+pass through the XML escaper. The title is `hyperfart-plot comparison: <metric>`
+by default, or the escaped `--title` text when `--title` is set. Under
+`--reference-metrics`, the default title, panel `Metric:` label, and `metric=`
+subtitle use the table axis label, and bars and bar labels use display-unit
+values; `--title` still overrides the title.
 
 All panels share one vertical value scale computed from all command means across
 all files. For global minimum mean `gmin` and global maximum mean `gmax`, define
@@ -1881,31 +1943,54 @@ all files. For global minimum mean `gmin` and global maximum mean `gmax`, define
 `v` maps to `offset = clamp(floor((v - low) / span * 100), 0, 100)` and
 `y = baseline - offset` when `span > 0`; when `span <= 0`, every mapped value is
 `y = baseline`. Each bar spans from `y(0)` to `y(mean)`, with rectangle `y`
-`min(y(0), y(mean))` and height `abs(y(mean) - y(0))`.
+`min(y(0), y(mean))` and height `abs(y(mean) - y(0))`. When `span > 0`, each
+panel has five evenly spaced candidate y ticks at `value_k = low + span * k / 4`
+for `k = 0..4`; when `span <= 0`, one tick `0` with the metric unit suffix is
+drawn at `baseline`. Tick labels use fixed decimal notation with unit suffixes,
+are right-aligned at x `plot_left - 6` with `text-anchor="end"`, font size 10,
+fill `#000000`, and y `tick_y + 3`. The left gutter is
+`plot_left = min(300, max(40, 12 + 6 * max_label_len + 6))`; candidate labels
+whose estimated box starts left of x 0, duplicate formatted labels, and labels
+overlapping a previously kept y tick label box are omitted rather than clipped,
+with lower and upper endpoints evaluated first.
 
-The SVG width is 800, the left and right margins are 40 (plot area x 40 to
-760, width 720), and the first panel top is 50. For `N` input files, file map
-lines have y `top + 78 + (f - 1) * 14`, the axis baseline is
-`top + 78 + N * 14 + 100`, plot height is 100, footer is 24, and panel height is
-`78 + N * 14 + 100 + 24 = 202 + 14 * N`. The document height is
-`50 + C * panel_height + 20` for `C` commands. Bar x-slot geometry uses integer
-arithmetic: `slot_width = max(1, 720 / max(1, N))`,
+The SVG width is 800, plot right is 760, the first panel top is 50, plot height
+is 100, and for `N` input files file map lines have y
+`top + 78 + (f - 1) * 14`, the axis baseline is `top + 78 + N * 14 + 100`,
+footer is 24, and panel height is `78 + N * 14 + 100 + 24 = 202 + 14 * N`. The
+document height is `50 + C * panel_height + 20` for `C` commands. Each panel
+draws a horizontal baseline from `plot_left` to 760 and a vertical axis at
+`plot_left` from `baseline - 100` to `baseline`, both stroke `#333333`, width 1.
+Bar x-slot geometry uses integer arithmetic:
+`slot_width = max(1, plot_width / max(1, N))`,
 `bar_width = max(1, (slot_width * 3) / 4)`, and
-`bar_x = 40 + (f - 1) * slot_width + (slot_width - bar_width) / 2`, clamped to
-`[40, 760 - bar_width]`. Panel header text is at `top + 24` (command),
-`top + 44` (metric label), and `top + 60` (subtitle); bar labels are at
-`baseline + 14`.
+`bar_x = plot_left + (f - 1) * slot_width + (slot_width - bar_width) / 2`,
+clamped to `[plot_left, 760 - bar_width]`. Bar labels are
+`f: <value>[ unit]` with the 1-based file index and fixed-decimal display value
+plus the metric unit suffix, placed centered under each bar at
+`x = bar_x + bar_width / 2`, `y = baseline + 14`, font size 9, fill `#000000`,
+and `text-anchor="middle"`. Bars are processed left to right; a bar label is
+omitted when its estimated text box crosses the viewBox or overlaps a kept y
+tick label or an earlier kept bar label, so crowded panels drop labels instead
+of clipping or overlapping text. No text element is placed inside the plot
+rectangle `[plot_left, 760] x [baseline - 100, baseline]`.
 
-For the two-file, two-command fixture above, the SVG height is 530, panel
-baselines are 256 and 486, bar x positions are 85 and 445 with width 270, and
-the bars are `(x=85, y=251, height=5)`, `(x=445, y=246, height=10)`,
-`(x=85, y=436, height=50)`, and `(x=445, y=386, height=100)`. A per-command
-scale for the first command would place its first bar at `y=206, height=50`,
-which the shared scale does not do. For means `-3` and `0` with `N=2`, each
-panel baseline is 256, `low=-3`, `high=0`, `span=3`, `y(0)=156`; the negative
-bar is `(x=85, y=156, height=100)` and the zero bar is
-`(x=445, y=156, height=0)`. When all means are zero, `span=0` maps every bar to
-`y=256, height=0`.
+For the two-file, two-command `time_wall_clock` fixture with means 2 and 4 in
+`c1.json` and 20 and 40 in `c2.json`, y tick labels are `0 s` through `40 s`,
+so `plot_left` is 42 and `plot_width` is 718; the SVG height is 530, panel
+baselines are 256 and 486, `slot_width` is 359, `bar_width` is 269, and bar x
+positions are 87 and 446. The bars are `(x=87, y=251, height=5)`,
+`(x=446, y=246, height=10)`, `(x=87, y=436, height=50)`, and
+`(x=446, y=386, height=100)` with bar labels `1: 2 s`, `2: 4 s`, `1: 20 s`,
+and `2: 40 s`. A per-command scale for the first command would place its first
+bar at `y=206, height=50`, which the shared scale does not do. For means `-3`
+and `0` with `N=2`, y tick labels up to `-2.25 s` make `plot_left` 60 and
+`plot_width` 700, `slot_width` 350, `bar_width` 262, and bar x positions 104 and
+454; each panel baseline is 256, `low=-3`, `high=0`, `span=3`, `y(0)=156`; the
+negative bar is `(x=104, y=156, height=100)` and the zero bar is
+`(x=454, y=156, height=0)`. When all means are zero, `span=0` emits one `0 s`
+tick at the baseline, gives `plot_left` 40 and `plot_width` 720, and maps every
+bar to `y=256, height=0` at bar x positions 85 and 445 with width 270.
 
 Palette and stroke values are fixed constants (`#ffffff` background, `#4c72b0`
 bars, `#333333` axes, `#000000` text). Display-name, metric, and file-label text
@@ -2029,90 +2114,114 @@ parameter and metric as `hyperfart-plot parametrized: <parameter> vs <metric>`,
 a background rectangle, and one stacked `<g>` panel per input file in argument
 order. Under `--reference-metrics`, the SVG title and panel metric label use
 the table axis label and point means, standard deviations, and y bounds are
-display-unit values. Each panel contains the file path text `File: <path>`, or `File:
-<title>` when `--titles` is set, the text
-`Parameter: <parameter> Metric: <metric>`, a subtitle `points=N x_min=...
-x_max=... y_min=... y_max=...`, an axis baseline `<line>`, and for each result
-one vertical errorbar `<line>` from `mean - stddev` to `mean + stddev`, two
-horizontal cap `<line>` elements at the errorbar ends, one `<circle>` at
-`(parameter, mean)` with radius 3, and one text label
-`parameter=... mean=... stddev=... command=<display name>`.
+display-unit values. Each panel contains the XML-escaped file text
+`File: <label>` at x 40, y top + 24 in font size 14, where `<label>` is the
+`--titles` title verbatim when set and otherwise the input file basename
+(`file_basename`); the text `Parameter: <parameter> Metric: <metric>` at x 40,
+y top + 44 in font size 12; a counts-only metadata line `points=<N>` at x 40,
+y top + 66 in font size 10 with fill `#333333`; a horizontal baseline `<line>`,
+a vertical value-axis `<line>`, fixed-decimal y-axis tick labels,
+fixed-decimal x-axis parameter tick labels, and for each result one vertical
+errorbar `<line>` from `mean - stddev` to `mean + stddev`, two horizontal cap
+`<line>` elements at the errorbar ends, and one `<circle>` at `(parameter,
+mean)` with radius 3. The old scientific `x_min`/`x_max`/`y_min`/`y_max`
+subtitle and the per-point `parameter=... mean=... stddev=... command=...` text
+elements are removed from parametrized SVG; exact point values and command
+display names remain in terminal parametrized output and the `--summary-json`
+parametrized block.
 
 All panels share one horizontal scale across all files: `x_min` and `x_max` are
-the minimum and maximum parameter values across all results. With `plot_left =
-40`, `plot_right = 760`, and `plot_width = 720`, a parameter `p` maps to
-`x = 40 + clamp(floor((p - x_min) / (x_max - x_min) * 720), 0, 720)` when `x_max
-> x_min`, and to the horizontal midpoint `400` when `x_max <= x_min`. With
-`--log-x`, the same shared global `x_min` and `x_max` are used and a positive
-parameter `p` maps to
-`x = 40 + clamp(floor((log(p) - log(x_min)) / (log(x_max) - log(x_min)) * 720), 0, 720)`
-when `x_max > x_min` and `p`, `x_min`, and `x_max` are positive, using the
-natural-log intrinsic (the ratio is base-independent); when `x_max <= x_min` it
-keeps the midpoint `400`. If the renderer receives a non-positive `p`,
-`x_min`, or `x_max`, it avoids evaluating `log` of a non-positive value and
-falls back to the linear clamped mapping; the CLI already rejects non-positive
-parameters with exit 1 before rendering. With `--log-x`, only the circle `cx`,
-vertical error bar `x1`/`x2`, and cap `x1`/`x2` coordinates change: for `x_min=1`
-and `x_max=100`, `p=1`, `10`, and `100` map to x `40`, `400`, and `760`. The y
-mapping, cap y coordinates, subtitle `x_min`/`x_max` text, labels, title,
-geometry, colors, and XML structure remain unchanged, default SVG and HTML bytes
-without `--log-x` are unchanged, and HTML embeds the same log-mapped SVG as
-`--svg`. All panels
-share one vertical scale across all files: `y_min` is the minimum of `mean -
-stddev` and `y_max` is the maximum of `mean + stddev` across all results. A
-value `v` maps to `offset = clamp(floor((v - y_min) / (y_max - y_min) * 100), 0,
-100)` and `y = baseline - offset` when `y_max > y_min`, and to the vertical
-midpoint `baseline - 50` when `y_max <= y_min`. Errorbar endpoints use `y(mean -
-stddev)` as `y1` and `y(mean + stddev)` as `y2`; the two caps have y coordinates
-`y(mean - stddev)` and `y(mean + stddev)`. Cap half-width is 5, clamped to
-`[40, 760]`, so caps span `[max(40, x - 5), min(760, x + 5)]`. All plot geometry
-stays within x 40 to 760.
+the minimum and maximum parameter values across all results. With
+`plot_left` and `plot_width = 760 - plot_left`, a parameter `p` maps to
+`x = plot_left + clamp(floor((p - x_min) / (x_max - x_min) * plot_width), 0,
+plot_width)` when `x_max > x_min`, and to the horizontal midpoint
+`plot_left + plot_width / 2` when `x_max <= x_min`. With `--log-x`, the same
+shared global `x_min` and `x_max` are used and a positive parameter `p` maps to
+`x = plot_left + clamp(floor((log(p) - log(x_min)) / (log(x_max) -
+log(x_min)) * plot_width), 0, plot_width)` when `x_max > x_min` and `p`,
+`x_min`, and `x_max` are positive, using the natural-log intrinsic (the ratio
+is base-independent); when `x_max <= x_min` it keeps the midpoint. If the
+renderer receives a non-positive `p`, `x_min`, or `x_max`, it avoids evaluating
+`log` of a non-positive value and falls back to the linear clamped mapping; the
+CLI already rejects non-positive parameters with exit 1 before rendering.
 
-With `--log-y` or `--log-time`, the same shared global `y_min` and `y_max` are
-used and a finite positive value `v` maps to
-`offset = clamp(floor((log(v) - log(y_min)) / (log(y_max) - log(y_min)) * 100), 0, 100)`
-and `y = baseline - offset` when `y_max > y_min`, using the natural-log intrinsic
-(the ratio is base-independent); when `y_max <= y_min` it keeps the midpoint
-`baseline - 50`. If the renderer receives a non-positive or non-finite `v`,
-`y_min`, or `y_max`, it avoids evaluating `log` of a non-positive value and
-falls back to the linear clamped mapping; the CLI rejects non-positive or
-non-finite bounds with exit 1 before rendering. With `--log-y`/`--log-time`,
-only the errorbar `y1`/`y2`, cap `y1`/`y2`, and circle `cy` coordinates change:
-for `y_min=1` and `y_max=100`, values `1`, `10`, and `100` map to offsets `0`,
-`50`, and `100`, or `y=baseline`, `baseline - 50`, and `baseline - 100`. The x
-mapping, cap x coordinates, subtitle `y_min`/`y_max` text, labels, title,
-geometry, colors, and XML structure remain unchanged, default SVG and HTML bytes
-without `--log-y`/`--log-time` are unchanged, and HTML embeds the same log-mapped
-SVG as `--svg`. `--log-y`/`--log-time` combines independently with `--log-x`, so
-both mappings apply when both are set. Metric names, base-unit scientific
-notation, and the fixed reference metric label/unit table divergence remain
-unchanged.
+All panels share one vertical scale across all files: `y_min` is the minimum of
+`mean - stddev` and `y_max` is the maximum of `mean + stddev` across all
+results. A value `v` maps to
+`offset = clamp(floor((v - y_min) / (y_max - y_min) * 100), 0, 100)` and
+`y = baseline - offset` when `y_max > y_min`, and to the vertical midpoint
+`baseline - 50` when `y_max <= y_min`. Errorbar endpoints use `y(mean -
+stddev)` as `y1` and `y(mean + stddev)` as `y2`; the two caps have y
+coordinates `y(mean - stddev)` and `y(mean + stddev)`. Cap half-width is 5,
+clamped to `[plot_left, 760]`, so caps span `[max(plot_left, x - 5),
+min(760, x + 5)]`. All plot geometry stays within x `plot_left` to 760 and y
+`baseline - 100` to `baseline`. With `--log-y` or `--log-time`, the same shared
+`y_min` and `y_max` are used and a finite positive value maps through
+`offset = clamp(floor((log(v) - log(y_min)) / (log(y_max) - log(y_min)) *
+100), 0, 100)` when `y_max > y_min`; when `y_max <= y_min` it keeps the midpoint.
+If the renderer receives a non-positive or non-finite `v`, `y_min`, or `y_max`,
+it falls back to the linear clamped mapping; the CLI rejects non-positive or
+non-finite bounds with exit 1 before rendering.
 
-Panel height is 220 units with the first panel top at 50, the axis baseline at
-`top + 170`, plot height 100, and total height `50 + F * 220 + 20` for `F` input
-files. Panel text coordinates are `top + 24` for the file path (font 14),
-`top + 44` for the parameter and metric label (font 12), `top + 60` for the
-subtitle (font 10), and `top + 78 + (p - 1) * 12` for result label `p` (font
-10). For the two-file fixture above the SVG height is 510, the panel baselines
-are 220 and 440, `x_min=1`, `x_max=4`, `y_min=9`, and `y_max=44`. The point
-coordinates are `(40, 218)`, `(280, 189)`, `(280, 380)`, and `(760, 352)` with
-errorbars `(40, 220)-(40, 215)`, `(280, 195)-(280, 183)`,
-`(280, 389)-(280, 372)`, and `(760, 363)-(760, 340)`. A per-file scale would
-place `p=2` at x=760 in the first file and at x=40 in the second file, and would
-place the first file's second mean at y=136 instead of 189; the shared scale
-places both `p=2` points at x=280. For a one-sample result `p=5 mean=7
-stddev=0`, `x_max <= x_min` and `y_max <= y_min` map to the midpoints, giving a
-zero-height errorbar `(400, 170)-(400, 170)`, caps from x=395 to x=405 at
-y=170, and circle `(400, 170)` with SVG height 290.
+Panel height is 240 units with the first panel top at 50, the total height is
+`50 + max(1, file_count) * 240 + 20`, plot right is 760, plot height is 100, and
+baseline is top + 200 (plot top is top + 100). The left gutter is
+`plot_left = min(300, max(40, 12 + 6 * max_label_len + 6))` and
+`plot_width = 760 - plot_left`. Each panel draws a horizontal baseline from
+`plot_left` to 760 and a vertical axis at `plot_left` from `baseline - 100` to
+`baseline`, both stroke `#333333`, width 1. When `y_max > y_min`, y-axis ticks
+use five candidate values evenly spaced in linear space, or in log space
+`exp(log(y_min) + (log(y_max) - log(y_min)) * k / 4)` for `k = 0..4` when
+`--log-y`/`--log-time` is set and both bounds are positive and finite; each
+candidate maps through the y mapping and is formatted in fixed decimal with the
+metric unit suffix. When `y_max <= y_min`, one midpoint y tick is emitted at
+`baseline - 50` for `y_min`. When `x_max > x_min`, x-axis ticks use five
+candidate parameter values at equal fractions `k / 4` in linear space, or in
+log space `exp(log(x_min) + (log(x_max) - log(x_min)) * k / 4)` when `--log-x`
+is set and both bounds are positive and finite, mapped through the x mapping;
+when `x_max <= x_min`, one midpoint tick is emitted for `x_min`. X tick labels
+use fixed decimal notation with no unit suffix, are centered at the mapped x
+with `histogram_svg_anchor` edge anchoring, and are placed at `y = baseline +
+16`, font size 10, fill `#000000`. Y tick labels are right-aligned at
+`plot_left - 6` with `text-anchor="end"`, font size 10, fill `#000000`, and
+`y = tick_y + 3`. For both axes, candidate labels whose estimated text box
+starts left of x 0, duplicate formatted labels, and labels whose estimated box
+overlaps a previously kept label box are omitted rather than clipped; endpoints
+are evaluated first, then interior candidates. No text element is placed inside
+the plot rectangle `[plot_left, 760] x [baseline - 100, baseline]`.
+
+For the two-file fixture above (`p=1,2,2,4`, means 10, 20, 30, 40, standard
+deviations 1, 2, 3, 4, `time_wall_clock`), the y range is 9 to 44 and the
+widest y tick label `17.75 s` gives `plot_left=60` and `plot_width=700`; the SVG
+height is 550 and the panel baselines are 250 and 490. The point coordinates
+are `(60, 248)`, `(293, 219)`, `(293, 430)`, and `(760, 402)` with errorbars
+`(60, 250)-(60, 245)`, `(293, 225)-(293, 213)`,
+`(293, 439)-(293, 422)`, and `(760, 413)-(760, 390)`; the first caps clamp to
+x 60..65 and the last caps clamp to x 755..760. A per-file scale would place
+`p=2` at x=760 in the first file and at x=60 in the second file, and would
+place the first file's second mean at y=166 instead of 219; the shared scale
+places both `p=2` points at x=293. For a one-sample result `p=5 mean=7
+stddev=0`, the y tick label `7 s` gives `plot_left=40` and `plot_width=720`,
+`x_max <= x_min` and `y_max <= y_min` map to the midpoints, giving a zero-height
+errorbar `(400, 200)-(400, 200)`, caps from x=395 to x=405 at y=200, and circle
+`(400, 200)` with SVG height 310. With `--log-x` and `x_min=1`, `x_max=100`,
+`p=1`, `10`, and `100` map to x `plot_left`, `plot_left + plot_width / 2`, and
+760; with `--log-y` and `y_min=1`, `y_max=100`, values `1`, `10`, and `100`
+map to offsets `0`, `50`, and `100` or `y=baseline`, `baseline - 50`, and
+`baseline - 100`, with log-spaced y tick labels. Log-axis flags change axis
+ticks and labels as well as coordinates, and wider log y tick labels can widen
+`plot_left`, shifting all x positions in the panel. Terminal parametrized
+output and `--summary-json` remain unchanged; HTML embeds the same SVG as
+`--svg`.
 
 Palette and stroke values are fixed constants (`#ffffff` background, `#4c72b0`
-points, `#333333` error bars and axes, `#000000` text). Path, supplied-title,
-display-name, metric, parameter name, and label text use the same XML escaper as the other SVG
-charts, including U+FFFD replacement of disallowed C0 control bytes. The
-document contains no `<script>`, external links, external images, CSS imports,
-embedded or referenced fonts, runtime-generated IDs, timestamps, or random
-values, and ends with a newline. Identical input and options produce
-byte-identical SVG bytes.
+points, `#333333` error bars and axes, `#000000` panel and tick text, `#333333`
+metadata text). File labels, supplied titles, metric, parameter name, and tick
+text use the same XML escaper as the other SVG charts, including U+FFFD
+replacement of disallowed C0 control bytes. The document contains no `<script>`,
+external links, external images, CSS imports, embedded or referenced fonts,
+runtime-generated IDs, timestamps, or random values, and ends with a newline.
+Identical input and options produce byte-identical SVG bytes.
 
 ### HTML chart output
 
@@ -2150,8 +2259,10 @@ corresponding `--svg` output byte for byte. With `--min`/`--t-min` or
 `--max`/`--t-max`, the embedded histogram SVG uses the same effective-range
 bins, excluded samples, and counts as terminal and SVG histograms, and its x
 ticks show the effective range endpoints; with `--log-count` the embedded SVG
-uses the same logarithmic bar heights and y tick positions as `--svg`. The
-document contains no `<script>`,
+uses the same logarithmic bar heights and y tick positions as `--svg`. With
+`--log-x` or `--log-y`/`--log-time`, the embedded parametrized SVG uses the
+same log-axis tick labels, tick positions, gutter geometry, and point
+coordinates as `--svg`. The document contains no `<script>`,
 `<link>`, `<img>`, `<iframe>`, external references beyond the SVG `xmlns` URL,
 CSS imports, `url(`, `font-family`, runtime IDs, timestamps, or random values,
 and ends with a newline. Identical input and options produce byte-identical
@@ -2341,12 +2452,14 @@ histogram upper bound with combined `--min`/`--max` ranges, `--log-count`
 logarithmic histogram bar scaling with per-command maximum normalization and
 stricter validation (duplicate rejected and histogram output required),
 `--log-x` logarithmic parametrized parameter x mapping for SVG/HTML with
-unchanged terminal output, y mapping, labels, and default bytes and stricter
-validation (requires `--parametrized`, duplicate rejected, and non-positive
-parameters exit 1), `--log-y`/`--log-time` logarithmic parametrized metric y
-mapping for terminal, SVG, and HTML with shared global `y_min`/`y_max`,
-unchanged labels, subtitle, geometry, metric labels and units, and default
-bytes, and stricter validation (aliases share duplicate rejection, requires
+unchanged terminal output, y mapping, y tick labels, and summary JSON while
+x-axis ticks and x coordinates change, and stricter validation (requires
+`--parametrized`, duplicate rejected, and non-positive parameters exit 1),
+`--log-y`/`--log-time` logarithmic parametrized metric y mapping for terminal,
+SVG, and HTML with shared global `y_min`/`y_max`, log-spaced y tick
+candidates, changed y tick labels and positions and possible gutter shift,
+unchanged metric labels and units, XML structure, and summary JSON, and
+stricter validation (aliases share duplicate rejection, requires
 `--parametrized`, and non-positive or non-finite y bounds exit 1),
 `--labels` comma-separated histogram and whisker labels with whitespace
 preserved, stricter validation (missing, empty, duplicate option or label
@@ -2358,15 +2471,16 @@ unchanged absent-option result `name`/`command` fallback and default bytes,
 preserved, stricter validation (missing, empty, duplicate option or label
 string, count mismatch, and comparison output required exit 2), single and
 multiple input files, raw terminal comparison row labels, XML-escaped SVG/HTML
-comparison file labels, unchanged per-file paths, command labels, matching,
-title, metric, subtitle, bar labels, geometry, and default bytes,
+comparison file labels, default SVG comparison basenames, fixed-decimal unit
+ticks and bar labels, and unchanged command labels, matching, title, metric,
+subtitle, terminal and summary JSON paths, and geometry,
 `--titles` comma-separated parametrized file titles mapped to `File:` panel
 labels with whitespace preserved, stricter validation (missing, empty, empty
 element, duplicate option or duplicate identical title, count mismatch,
 zero files, and parametrized output required exit 2), raw terminal and
-XML-escaped SVG/HTML panel labels, unchanged per-file summary paths, command
-and point labels, comparison matching, title, metrics, subtitles, geometry, and
-default bytes, `--reference-metrics` opt-in reference metric table labels,
+XML-escaped SVG/HTML panel labels, default SVG parametrized basenames,
+counts-only metadata, fixed-decimal ticks, and unchanged per-file summary
+paths, comparison matching, title, metrics, and XML structure, `--reference-metrics` opt-in reference metric table labels,
 axis labels, `1024**2` MiB scaling, unscaled counters, case-sensitive metric
 restriction, display-unit bounds, and unchanged default bytes, raw labels,
 base units, and arbitrary metric names without the flag, and `--title`

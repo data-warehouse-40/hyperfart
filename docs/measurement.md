@@ -234,24 +234,26 @@ path `reference/hyperfine-2.0.0/target/release/hyperfine` remains absent.
 
 The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`),
-`bin/hyperfart-plot` (307,064 bytes, sha256
-`1b53cf16a1dc17c0fa97d9284fa7c6cad9f076dd45e668f16be39b7a52ad1ca8`), and
-`bin/hyperfart-mcp` (287,128 bytes, sha256
-`fecf71bcae4e0963fbc20872121408215aa73e65524b3ff0f58b713316d2f35c`), totaling
-992,608 bytes, 71.38% of the 1,390,536-byte reference binary size; the plot
-binary is 307,064 bytes (22.08% of the reference), 90,208 bytes above the
-216,856-byte Phase 2 increment 3 baseline, 73,824 bytes above the 233,240-byte
-Phase 2 increment 11 baseline, and 57,376 bytes above the 249,688-byte Phase 2
+`bin/hyperfart-plot` (319,352 bytes, sha256
+`b01252e18197857b536abedee3b3ca7d5de0a38c22dcde28ef5ba86d8d54ae49`), and
+`bin/hyperfart-mcp` (291,224 bytes, sha256
+`af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`), totaling
+1,008,992 bytes, 72.56% of the 1,390,536-byte reference binary size; the plot
+binary is 319,352 bytes (22.97% of the reference), 102,496 bytes above the
+216,856-byte Phase 2 increment 3 baseline, 86,112 bytes above the 233,240-byte
+Phase 2 increment 11 baseline, and 69,664 bytes above the 249,688-byte Phase 2
 increment 14 binary, with an updated sha256 from the Phase 2 increment 15
 `--reference-metrics` reference metric table, labels, and MiB scaling change,
 the later `hyperfart-plot` leak-audit teardown change, the `--summary-json`
 machine-readable summary JSON extension, the repeated `--metric` multi-metric
 selection extension, the plot-only `-fno-asynchronous-unwind-tables` size
 reduction, the F26 plot `-Oz` optimization flag, the F27 C stdio output write
-and close failure fix, the F33a histogram SVG presentation change, and the
-F33b whisker SVG presentation change, and
-`bin/hyperfart` remains 28.65% of the reference (-71.35%), and
-`bin/hyperfart-mcp` is 20.65% of the reference. This supersedes the earlier
+and close failure fix, the F33a histogram SVG presentation change, the F33b
+whisker SVG presentation change, and the F33c progression, comparison, and
+parametrized SVG presentation change; the shared `src/plot_stats.f90` object
+change in F33c also changed `bin/hyperfart-mcp` bytes to 291,224 bytes
+(20.94% of the reference) with unchanged MCP protocol and CLI behavior, and
+`bin/hyperfart` remains 28.65% of the reference (-71.35%). This supersedes the earlier
 611,176-byte and 697,288-byte shipped-set measurements in historical increment
 records and the Phase 2 claims record; those records remain historical for
 their recorded commits.
@@ -21144,3 +21146,162 @@ refute these claims; none was observed locally.
   or outside plot bounds, a missing lower/upper endpoint tick on an ordinary
   fitting fixture, a flier `cx` outside the documented spread, or any clipped
   geometry on the listed fixtures would refute the geometry claim.
+
+## F33c record: progression, comparison, and parametrized SVG presentation
+
+- Scope and baseline: branch `phase-f33c-svg-axes-and-labels` from `main` at
+  `63583ffd36cd769ba92278e3a851180069949b77`; source/test changed files
+  `src/plot_stats.f90`, `src/hyperfart_plot.f90`, `src/plot_render.f90`,
+  `test/test_plot.f90`, and `test/test_hyperfart_plot.py`; documentation and
+  pin updates in `docs/usage.md`, `docs/compatibility.md`, `docs/FINDINGS.md`,
+  `docs/measurement.md`, `docs/hyperfine-parity-plan.md`, and
+  `skills/hyperfart/SKILL.md`. No change to CLI parsing, option validation,
+  terminal comparison/parametrized/progression output, `--summary-json`,
+  histogram/whisker renderers or bytes, MCP source, Makefile, workflows, or
+  canonical bench artifacts.
+- Design summary: `src/plot_stats.f90` adds the exported pure `file_basename`
+  helper and SVG-only label fields `comparison_data_t%svg_paths` and
+  `parametrized_file_t%svg_label`; `src/hyperfart_plot.f90` populates SVG
+  basenames by default and supplied `--benchmark-names`/`--titles` labels
+  verbatim while terminal output and summary JSON keep their existing
+  `path`/`label` values. `src/plot_render.f90` gives progression and
+  parametrized SVG 240-unit panels (`50 + max(1, count) * 240 + 20`, baseline
+  `top + 200`), keeps comparison panel height `202 + 14 * N`, and adds shared
+  y/x tick generation with fixed-decimal formatting, metric unit suffixes,
+  dynamic left gutters `plot_left = min(300, max(40, 12 + 6 * max_label_len +
+  6))`, horizontal baselines and vertical value axes, log-space tick
+  candidates for positive log bounds, and deterministic omission of
+  duplicate, left-of-zero, over-wide, or overlapping tick labels with endpoints
+  evaluated first. Progression metadata is counts only
+  (`samples=<N> moving_average_width=<W or none>`) with old scientific min/max
+  removed and integer sample-index x ticks at `baseline + 16` with stride
+  `max(1, (N - 1 + 3) / 4)`. Comparison file lines use basenames or verbatim
+  benchmark labels; bar labels are fixed-decimal `f: <value>[ unit]` centered
+  under bars at `baseline + 14` with left-to-right omission when a label crosses
+  the viewBox or overlaps a kept tick or earlier bar label. Parametrized panels
+  print `File: <basename or title>` and `points=<N>` only, remove the scientific
+  `x_min`/`x_max`/`y_min`/`y_max` subtitle and all per-point text, and use
+  fixed-decimal unit y ticks and fixed-decimal parameter x ticks (linear or
+  log-spaced). No text element lies inside the plot rectangle
+  `[plot_left, 760] x [baseline - 100, baseline]`. Log-axis flags now change
+  axis ticks and labels as well as coordinates, and wider log y tick labels can
+  widen `plot_left` and shift SVG x positions. Exact point values and series
+  ranges remain in terminal output and `--summary-json`.
+- Binary evidence after `make clean && make build` (GNU Fortran (Solus)
+  15.2.1 20260604, elapsed 7.71 s, exit 0, zero `Warning:`/`Error:` lines):
+  `bin/hyperfart` 398,416 bytes sha256
+  `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`
+  (unchanged); `bin/hyperfart-plot` 319,352 bytes sha256
+  `b01252e18197857b536abedee3b3ca7d5de0a38c22dcde28ef5ba86d8d54ae49`;
+  `bin/hyperfart-mcp` 291,224 bytes sha256
+  `af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`;
+  shipped set 1,008,992 bytes = 72.56% of the 1,390,536-byte reference
+  (`bin/hyperfart` 28.65%, `bin/hyperfart-plot` 22.97%, `bin/hyperfart-mcp`
+  20.94%); the plot binary is 102,496 bytes above the 216,856-byte Phase 2
+  increment 3 baseline, 86,112 bytes above the 233,240-byte Phase 2 increment 11
+  baseline, and 69,664 bytes above the 249,688-byte Phase 2 increment 14 binary.
+  The `bin/hyperfart-mcp` byte change is a code/layout delta from the shared
+  `src/plot_stats.f90` object linked into both binaries; MCP source, protocol,
+  CLI, and output semantics are unchanged.
+- MCP behavior-invariance evidence: `src/hyperfart_mcp.f90` and `src/mcp_*.f90`
+  are unchanged; `./bin/hyperfart-mcp --version` prints `hyperfart-mcp 0.1.0`
+  and `--help` starts with the existing usage line; `python3
+  test/test_hyperfart_mcp.py ./bin/hyperfart-mcp` exited 0 in 1.77 s with 27
+  `ok:` markers and `passed: hyperfart-mcp protocol tests`; `make test`
+  includes those protocol tests, the install checks (including `mcp binary
+  matches source bytes`, installed `--version`/`--help`, and completions), and
+  the leak audit `passed: leak audit (11 hyperfart cases, 18 hyperfart-plot
+  cases, 5 hyperfart-mcp cases)` with `mcp-list`, `mcp-summarize`,
+  `mcp-compare`, and `mcp-benchmark` all reporting 0 leaks and 3/3 fds.
+- Invariance and determinism evidence: pre/post captures in
+  `/tmp/f33c-captures` compared with `cmp` exit 0 for 18 files: progression
+  terminal with/without moving average, comparison terminal with/without
+  `--benchmark-names`, parametrized terminal linear/log-x/log-y/log-x-log-y,
+  three `--summary-json` captures, histogram terminal/SVG/HTML/log SVG, and
+  whisker terminal/SVG/HTML. Only progression, comparison, and parametrized
+  SVG/HTML changed. Two runs each of inspector progression (titled),
+  progression `--no-moving-average`, comparison default, comparison with
+  `--benchmark-names "base, cand"` and `--title`, parametrized with `--titles`,
+  parametrized linear/log-x/log-y/log-x-log-y, and HTML progression, comparison,
+  and log-x-log-y were byte-identical with `cmp` exit 0; output sizes ranged
+  8,423-9,307 bytes for progression SVG, 4,045-4,118 bytes for comparison SVG,
+  and 2,633-2,642 bytes for parametrized SVG.
+- Geometry and fixture evidence: the character-width bounding-box check
+  (`0.6 * font-size` estimate plus padding on SVG XML, exact integer boxes)
+  passed on every affected fixture through `check_svg_geometry` with zero text
+  boxes outside the viewBox, zero overlapping text boxes, and zero text boxes
+  intersecting the panel plot rectangle. Inspector `basic-a.json` progression
+  SVG (3 panels, titled): viewBox `0 0 800 790`, 39 texts, 90 circles, 6 lines, 1
+  background rect, 3 polylines (0 with `--no-moving-average`), `plot_left` 66,
+  baselines 250/490/730, 15 y ticks `0.0505 s`..`0.1009 s`, metadata
+  `samples=30 moving_average_width=6`, basename-free command labels, and no
+  `min=`/`max=`/`E+` text. Inspector comparison default SVG (`basic-a.json`,
+  `basic-b.json`): viewBox `0 0 800 760`, 36 texts, 6 lines, 7 rects
+  (background plus 6 bars), `plot_left` 66, baselines 256/486/716, 15 y ticks
+  `0 s`..`0.1006 s`, 6 bar labels, file lines `1: basic-a.json` and
+  `2: basic-b.json`, and no absolute path text; the titled/`--benchmark-names`
+  variant uses `1: base` and `2:  cand` verbatim. Parametrized inspector
+  `param.json` linear/titled SVG: viewBox `0 0 800 310`, 13 texts, 4 circles,
+  14 lines, 1 rect, `plot_left` 66, baseline 250, y ticks `0.0204 s`..`0.2012
+  s`, x ticks `0.02`..`0.2`, `points=4`, and no `parameter=`, `command=`,
+  `x_min=`, or `y_min=` text; log-x x ticks are `0.02`, `0.0356`, `0.0632`,
+  `0.1125`, `0.2`; log-y and log-x-log-y y ticks are `0.0204 s`, `0.0361 s`,
+  `0.064 s`, ..., `0.2012 s`. Fallback fixtures: 24-file comparison crowding
+  produced viewBox `0 0 800 608`, 44 texts, `plot_left` 54, baseline 564, 5 y
+  ticks `0 s`..`1024 s`, and kept 12 of 24 bar labels while omitting 12
+  colliding labels with zero clipping or overlap; progression flat/huge fixture
+  produced viewBox `0 0 800 550`, 11 texts, `plot_left` 40/300, one `5 s`
+  midpoint tick for the flat panel, and zero y labels for the huge panel;
+  parameterized huge-y fixture produced viewBox `0 0 800 310`, 4 texts,
+  `plot_left` 300, and zero y ticks; huge-x fixture produced viewBox
+  `0 0 800 310`, 8 texts, `plot_left` 48, 5 y ticks `1 s`..`3 s`, and no x tick
+  labels. Reference-metric unit fixtures emitted `s`, `MiB`, `B`, and no
+  counter suffix; `test/test_hyperfart_plot.py` covers absolute-path SVG
+  basename versus terminal raw path versus JSON `path`/`label`, `--titles` and
+  `--benchmark-names` overrides, crowded comparison, linear/log-x/log-y/log-xy
+  parametrized, huge/degenerate parameter values, long basename/title, and
+  progression single/many/flat/huge samples with `--no-moving-average`.
+- Test budget and compaction: `test/test_hyperfart_plot.py` went from 11,900
+  lines to 11,635 lines (below the 11,940 F28 trigger) with 104 `ok:` markers:
+  the 103 existing markers preserved plus one new F33c marker; all existing
+  cases and assertions remain. Bounded compaction joined continuation lines in
+  the new/rewritten SVG helpers and check functions (for example
+  `check_progression_svg` 129->80, `check_comparison_svg_file` 137->87,
+  `check_parametrized_svg_file` 136->86, `check_svg_geometry` 44->28,
+  `parametrized_svg_x/y` 21->8 each), compressed the pinned-byte
+  `default_chart_cases` table 67->1 line, compressed the repeated
+  log-x/log-y option/data failure fixture tuples 542->158 lines, and compacted
+  the new F33c fixture block 148->118 lines; no marker or assertion was removed.
+- Gates: `make clean && make build` exited 0 in 7.71 s with zero
+  `Warning:`/`Error:` lines; `make test` exited 0 in 80.97 s after that clean
+  build (63.53 s on the final-tree rerun) with zero lines matching
+  `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and
+  markers 5,336 `ok:`, 20 `passed:`, and 1 `skip:` (fish completion only),
+  including the plot CLI suite, 27-marker MCP protocol suite, install checks,
+  leak audit, and skill drift check. `PYTHONDONTWRITEBYTECODE=1 python3
+  test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in 0.65 s with 104
+  `ok:` markers. `python3 test/verify_documentation.py ./bin/hyperfart` exited 0
+  in 0.09 s with 12 `ok:` lines, 8 files, 211 links, 181 anchors, 27 help
+  options, 30 documented options, 3 documented exceptions, 27 long/17 short
+  options, plot 30 long/1 short options, MCP 2/2 options, 3 binaries/3 man
+  pages, 3 binaries/6 completions, 332 probes (236 match, 94 diverge, 2
+  unavailable, 0 nondeterministic), 94 diverging probes/5 exception classes,
+  and 2 docs/13 bench records. `python3 test/test_python_imports.py` exited 0 in
+  0.21 s with 25 files and 281 imports (272 stdlib, 9 local); `python3
+  test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
+  ./bin/hyperfart-mcp` exited 0 in 0.02 s with 3 binaries, 30 product source
+  files, and the unchanged six recorded libraries; `git diff --check` exited 0.
+  CI duration was not observed locally; the local plot CLI suite took 0.65 s.
+- Deferral and limits: F33 remains Open with F33d terminal ASCII tables and
+  F33e inspector regeneration and README demo images pending. The inspector
+  directory was not modified and no generated images were committed; `STATE.md`
+  and archived records were not edited. The geometry instrument is the
+  character-width estimate on SVG XML and cannot see true font-metric overflow;
+  no raster check is a gate. Falsifier: any text box outside the viewBox, any
+  pair of overlapping text boxes in a panel, any text box intersecting a panel
+  plot rectangle `[plot_left, 760] x [baseline - 100, baseline]`, a missing
+  lower/upper y tick or endpoint x tick on an ordinary fitting fixture, an
+  absolute path in a default comparison or parametrized SVG file label, an
+  unexpected clipped or omitted label on a normal fixture, or a changed
+  terminal/summary/histogram/whisker byte or MCP protocol behavior would refute
+  these claims; none was observed.

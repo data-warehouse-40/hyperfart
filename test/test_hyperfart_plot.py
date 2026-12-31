@@ -1036,11 +1036,75 @@ def svg_text_box(text: str, font_size: int, x: int, y: int, anchor: str) -> tupl
     return left2, right2, top5, bottom5
 
 
-def check_svg_geometry(text: str, label: str) -> None:
+def file_basename(path: str) -> str:
+    slash = path.rfind("/")
+    return path[slash + 1 :] if 0 <= slash < len(path) - 1 else path
+
+
+def svg_tick_gutter(labels: list[str]) -> int:
+    return min(300, max(40, 12 + 6 * max((len(label) for label in labels), default=0) + 6))
+
+
+def svg_anchor(label: str, x: int, font_size: int = 10) -> str | None:
+    width = (len(label) * 3 * font_size + 4) // 5 + 4
+    if 2 * x - width >= 0 and 2 * x + width <= 1600:
+        return "middle"
+    if 2 * x >= 0 and 2 * (x + width) <= 1600:
+        return "start"
+    if 2 * (x - width) >= 0 and 2 * x <= 1600:
+        return "end"
+    return None
+
+
+def svg_tick_order(count: int) -> list[int]:
+    return [0] + ([count - 1] if count > 1 else []) + list(range(1, count - 1))
+
+
+def svg_select_y_ticks( candidates: list[tuple[str, int]], plot_left: int ) -> list[tuple[str, int, int]]:
+    kept: dict[int, tuple[str, int]] = {}
+    boxes: list[tuple[int, int, int, int]] = []
+    for index in svg_tick_order(len(candidates)):
+        label, y = candidates[index]
+        box = svg_text_box(label, 10, plot_left - 6, y + 3, "end")
+        if box[0] < 0 or box[1] > 1600 or box[2] < 0:
+            continue
+        if any(label == kept[i][0] for i in kept):
+            continue
+        if any(box[0] < b[1] and box[1] > b[0] and box[2] < b[3] and box[3] > b[2] for b in boxes):
+            continue
+        kept[index] = (label, y)
+        boxes.append(box)
+    return [(kept[index][0], kept[index][1], plot_left - 6) for index in sorted(kept)]
+
+
+def svg_select_x_ticks( candidates: list[tuple[str, int]], tick_y: int ) -> list[tuple[str, int, str]]:
+    kept: dict[int, tuple[str, int, str]] = {}
+    boxes: list[tuple[int, int, int, int]] = []
+    for index in svg_tick_order(len(candidates)):
+        label, x = candidates[index]
+        anchor = svg_anchor(label, x)
+        if anchor is None:
+            continue
+        box = svg_text_box(label, 10, x, tick_y, anchor)
+        if box[0] < 0 or box[1] > 1600 or box[2] < 0:
+            continue
+        if any(label == kept[i][0] for i in kept):
+            continue
+        if any(box[0] < b[1] and box[1] > b[0] and box[2] < b[3] and box[3] > b[2] for b in boxes):
+            continue
+        kept[index] = (label, x, anchor)
+        boxes.append(box)
+    return [(kept[index][0], kept[index][1], kept[index][2]) for index in sorted(kept)]
+
+
+def check_svg_geometry( text: str, label: str, plot_rects: list[tuple[int, int]] | None = None, ) -> None:
     root, namespace = parse_svg(text, label)
     view_width = int(root.attrib["width"])
     view_height = int(root.attrib["height"])
-    for group_index, group in enumerate(root.findall(namespace + "g")):
+    groups = root.findall(namespace + "g")
+    if plot_rects is not None:
+        assert len(plot_rects) == len(groups), (label, len(plot_rects), len(groups))
+    for group_index, group in enumerate(groups):
         boxes: list[tuple[str, tuple[int, int, int, int]]] = []
         for element in group.iter(namespace + "text"):
             content = element.text or ""
@@ -1051,20 +1115,16 @@ def check_svg_geometry(text: str, label: str) -> None:
             box = svg_text_box(content, font_size, x, y, anchor)
             assert box[0] >= 0 and box[1] <= 2 * view_width, (label, group_index, content, box)
             assert box[2] >= 0 and box[3] <= 5 * view_height, (label, group_index, content, box)
+            if plot_rects is not None:
+                plot_left, baseline = plot_rects[group_index]
+                assert not ( box[0] < 2 * 760 and box[1] > 2 * plot_left and box[2] < 5 * baseline and box[3] > 5 * (baseline - 100) ), (label, group_index, "plot-rect", content, box, plot_left, baseline)
             boxes.append((content, box))
         for first_index in range(len(boxes)):
             first_text, first_box = boxes[first_index]
             for second_index in range(first_index + 1, len(boxes)):
                 second_text, second_box = boxes[second_index]
-                if (
-                    first_box[0] < second_box[1]
-                    and first_box[1] > second_box[0]
-                    and first_box[2] < second_box[3]
-                    and first_box[3] > second_box[2]
-                ):
-                    raise AssertionError(
-                        (label, group_index, "overlap", first_text, second_text)
-                    )
+                if ( first_box[0] < second_box[1] and first_box[1] > second_box[0] and first_box[2] < second_box[3] and first_box[3] > second_box[2] ):
+                    raise AssertionError( (label, group_index, "overlap", first_text, second_text) )
 
 
 def check_histogram_svg(
@@ -1332,50 +1392,105 @@ def assert_xml_without_control_bytes(data: bytes, label: str) -> ET.Element:
     return ET.fromstring(text)
 
 
-def check_progression_svg(
-    svg_path: Path,
-    metric: str,
-    commands: list[str],
-    values: dict[str, list[float]],
-    widths: list[int | None],
-    label: str,
-    display_commands: list[str] | None = None,
-) -> str:
+def svg_text_attrs( x: int, y: int, font_size: int, fill: str = "#000000", anchor: str | None = None ) -> dict[str, str]:
+    result = {"x": str(x), "y": str(y), "font-size": str(font_size), "fill": fill}
+    if anchor is not None:
+        result["text-anchor"] = anchor
+    return result
+
+
+def progression_svg_x(index: int, count: int, left: int, width: int) -> int:
+    if count <= 1:
+        return left + width // 2
+    return left + ((index - 1) * width) // (count - 1)
+
+
+def progression_svg_y(value: float, minimum: float, span: float, baseline: int) -> int:
+    if not span > 0.0:
+        return baseline - 50
+    offset = math.floor((value - minimum) / span * 100.0)
+    return baseline - max(0, min(100, offset))
+
+
+def check_progression_svg( svg_path: Path, metric: str, commands: list[str], values: dict[str, list[float]], widths: list[int | None], label: str, display_commands: list[str] | None = None, require_metric_in_title: bool = True, ) -> str:
     text = read_svg_text(svg_path, label)
     root, namespace = parse_svg(text, label)
-    assert root.attrib["width"].isdigit(), root.attrib
-    assert root.attrib["height"].isdigit(), root.attrib
-    assert root.attrib["viewBox"].startswith("0 0 "), root.attrib
+    total_height = 50 + len(commands) * 240 + 20
+    assert root.attrib["width"] == "800", root.attrib
+    assert root.attrib["height"] == str(total_height), root.attrib
+    assert root.attrib["viewBox"] == "0 0 800 %d" % total_height, root.attrib
     titles = root.findall(namespace + "title")
-    assert len(titles) == 1 and metric in (titles[0].text or ""), label
+    assert len(titles) == 1 and (metric in (titles[0].text or "") or not require_metric_in_title), label
     groups = root.findall(namespace + "g")
     assert len(groups) == len(commands), (label, len(groups))
     circles = root.findall(".//" + namespace + "circle")
-    assert len(circles) == sum(len(values[command]) for command in commands), (
-        label,
-        len(circles),
-    )
+    assert len(circles) == sum(len(values[command]) for command in commands), (label, len(circles))
     lines = root.findall(".//" + namespace + "line")
-    assert len(lines) == len(commands), (label, len(lines))
+    assert len(lines) == 2 * len(commands), (label, len(lines))
     polylines = root.findall(".//" + namespace + "polyline")
     expected_polylines = sum(1 for width in widths if width is not None)
-    assert len(polylines) == expected_polylines, (
-        label,
-        len(polylines),
-        expected_polylines,
-    )
+    assert len(polylines) == expected_polylines, (label, len(polylines), expected_polylines)
     texts = [element.text or "" for element in root.iter(namespace + "text")]
     joined = "\n".join(texts)
     assert metric in joined, (label, metric)
+    for key in ("min=", "max=", "E+"):
+        assert key not in joined, (label, key)
+    plot_rects: list[tuple[int, int]] = []
     for index, command in enumerate(commands):
         display = display_commands[index] if display_commands is not None else command
         assert "Command %d: %s" % (index + 1, display) in joined, (label, display)
         width_text = "none" if widths[index] is None else str(widths[index])
-        expected_label = "samples=%d moving_average_width=%s" % (
-            len(values[command]),
-            width_text,
-        )
-        assert expected_label in joined, (label, expected_label)
+        metadata = "samples=%d moving_average_width=%s" % (len(values[command]), width_text)
+        assert metadata in joined, (label, metadata)
+        top = 50 + index * 240
+        baseline = top + 200
+        vals = values[command]
+        n = len(vals)
+        minimum, maximum = min(vals), max(vals)
+        span = maximum - minimum
+        if span > 0.0:
+            y_candidates = [ ( expected_tick_label(minimum + span * k / 4.0, metric), progression_svg_y(minimum + span * k / 4.0, minimum, span, baseline), ) for k in range(5) ]
+        else:
+            y_candidates = [(expected_tick_label(minimum, metric), baseline - 50)]
+        plot_left = svg_tick_gutter([item[0] for item in y_candidates])
+        plot_width = 760 - plot_left
+        plot_rects.append((plot_left, baseline))
+        y_ticks = svg_select_y_ticks(y_candidates, plot_left)
+        if n == 1:
+            indices = [1]
+        elif n > 1:
+            stride = max(1, (n - 1 + 3) // 4)
+            indices = [1]
+            idx = 1 + stride
+            while idx < n and len(indices) < 4:
+                indices.append(idx)
+                idx += stride
+            if indices[-1] != n:
+                indices.append(n)
+        else:
+            indices = []
+        x_candidates = [ (str(i), progression_svg_x(i, n, plot_left, plot_width)) for i in indices ]
+        x_ticks = svg_select_x_ticks(x_candidates, baseline + 16)
+        expected_texts = [ ("Command %d: %s" % (index + 1, display), svg_text_attrs(40, top + 24, 14)), ("Metric: %s" % metric, svg_text_attrs(40, top + 44, 12, "#333333")), (metadata, svg_text_attrs(40, top + 66, 10, "#333333")), ]
+        expected_texts.extend( (label_text, svg_text_attrs(x, y + 3, 10, anchor="end")) for label_text, y, x in y_ticks )
+        expected_texts.extend( (label_text, svg_text_attrs(x, baseline + 16, 10, anchor=anchor)) for label_text, x, anchor in x_ticks )
+        panel = groups[index]
+        actual_texts = [ (element.text or "", dict(element.attrib)) for element in panel.findall(namespace + "text") ]
+        assert actual_texts == expected_texts, (label, index, actual_texts, expected_texts)
+        expected_lines = [ {"x1": str(plot_left), "y1": str(baseline), "x2": "760", "y2": str(baseline), "stroke": "#333333", "stroke-width": "1"}, {"x1": str(plot_left), "y1": str(baseline - 100), "x2": str(plot_left), "y2": str(baseline), "stroke": "#333333", "stroke-width": "1"}, ]
+        actual_lines = [dict(element.attrib) for element in panel.findall(namespace + "line")]
+        assert actual_lines == expected_lines, (label, index, actual_lines, expected_lines)
+        expected_circles = [ { "cx": str(progression_svg_x(i, n, plot_left, plot_width)), "cy": str(progression_svg_y(vals[i - 1], minimum, span, baseline)), "r": "3", "fill": "#4c72b0", } for i in range(1, n + 1) ]
+        actual_circles = [dict(element.attrib) for element in panel.findall(namespace + "circle")]
+        assert actual_circles == expected_circles, (label, index, actual_circles, expected_circles)
+        panel_polylines = panel.findall(namespace + "polyline")
+        if widths[index] is None:
+            assert panel_polylines == [], (label, index)
+        else:
+            average = expected_moving_average(vals, widths[index])
+            points = " ".join( "%d,%d" % ( progression_svg_x(i, n, plot_left, plot_width), progression_svg_y(average[i - 1], minimum, span, baseline), ) for i in range(1, n + 1) )
+            assert [dict(p.attrib) for p in panel_polylines] == [ {"fill": "none", "stroke": "#dd8452", "stroke-width": "2", "points": points} ], (label, index)
+    check_svg_geometry(text, label, plot_rects)
     return text
 
 
@@ -1934,18 +2049,21 @@ def check_comparison_section(
             assert row["bar"] == expected_bar, (label, row["bar"], expected_bar)
 
 
-def check_comparison_svg_file(
-    svg_path: Path,
-    metric: str,
-    commands: list[str],
-    paths: list[str],
-    means: list[list[float]],
-    label: str,
-) -> str:
+def comparison_svg_y(value: float, low: float, span: float, baseline: int) -> int:
+    if not span > 0.0:
+        return baseline
+    offset = max(0, min(100, math.floor((value - low) / span * 100)))
+    return baseline - offset
+
+
+def check_comparison_svg_file( svg_path: Path, metric: str, commands: list[str], paths: list[str], means: list[list[float]], label: str, svg_labels: list[str] | None = None, ) -> str:
     text = read_svg_text(svg_path, label)
     root, namespace = parse_svg(text, label)
     ncommands = len(commands)
     nfiles = len(paths)
+    if svg_labels is None:
+        svg_labels = [file_basename(path) for path in paths]
+    assert len(svg_labels) == nfiles, (label, len(svg_labels), nfiles)
     panel_height = 78 + nfiles * 14 + 100 + 24
     total_height = 50 + ncommands * panel_height + 20
     assert root.tag == namespace + "svg", root.tag
@@ -1960,68 +2078,70 @@ def check_comparison_svg_file(
     assert background is not None, label
     assert background.attrib["fill"] == "#ffffff", background.attrib
     lines = root.findall(".//" + namespace + "line")
-    assert len(lines) == ncommands, (label, len(lines))
+    assert len(lines) == 2 * ncommands, (label, len(lines))
     slots = [value for row in means for value in row]
     low = min(0.0, min(slots))
     high = max(0.0, max(slots))
     span = high - low
-
-    def mapped_y(value: float, baseline: int) -> int:
-        if not span > 0.0:
-            return baseline
-        offset = max(0, min(100, math.floor((value - low) / span * 100)))
-        return baseline - offset
-
-    def bar_geometry(file_index: int) -> tuple[int, int]:
-        slot_width = max(1, 720 // max(1, nfiles))
-        bar_width = max(1, (slot_width * 3) // 4)
-        x = 40 + file_index * slot_width + (slot_width - bar_width) // 2
-        if x + bar_width > 760:
-            x = 760 - bar_width
-        if x < 40:
-            x = 40
-        return x, bar_width
-
+    plot_rects: list[tuple[int, int]] = []
     for command_index, command_text in enumerate(commands):
         top = 50 + command_index * panel_height
         baseline = top + 78 + nfiles * 14 + 100
+        if span > 0.0:
+            y_candidates = [ ( expected_tick_label(low + span * k / 4.0, metric), comparison_svg_y(low + span * k / 4.0, low, span, baseline), ) for k in range(5) ]
+        else:
+            y_candidates = [(expected_tick_label(0.0, metric), baseline)]
+        plot_left = svg_tick_gutter([item[0] for item in y_candidates])
+        plot_width = 760 - plot_left
+        plot_rects.append((plot_left, baseline))
+        y_ticks = svg_select_y_ticks(y_candidates, plot_left)
+        slot_width = max(1, plot_width // max(1, nfiles))
+        bar_width = max(1, (slot_width * 3) // 4)
+
+        def bar_geometry(file_index: int) -> tuple[int, int]:
+            x = plot_left + file_index * slot_width + (slot_width - bar_width) // 2
+            if x + bar_width > 760:
+                x = 760 - bar_width
+            if x < plot_left:
+                x = plot_left
+            return x, bar_width
+
         panel = groups[command_index]
-        panel_texts = [element.text or "" for element in panel.iter(namespace + "text")]
-        assert "Command %d: %s" % (command_index + 1, command_text) in (panel_texts), (
-            label,
-            panel_texts,
-        )
-        assert "Metric: %s" % metric in panel_texts, (label, panel_texts)
-        assert "files=%d metric=%s" % (nfiles, metric) in panel_texts, (
-            label,
-            panel_texts,
-        )
-        for file_index, path in enumerate(paths):
-            assert "%d: %s" % (file_index + 1, path) in panel_texts, (
-                label,
-                panel_texts,
-            )
-        bar_rects = [
-            rect
-            for rect in panel.findall(namespace + "rect")
-            if rect.attrib.get("fill") == "#4c72b0"
-        ]
-        assert len(bar_rects) == nfiles, (label, len(bar_rects))
+        expected_texts: list[tuple[str, dict[str, str]]] = [ ("Command %d: %s" % (command_index + 1, command_text), svg_text_attrs(40, top + 24, 14)), ("Metric: %s" % metric, svg_text_attrs(40, top + 44, 12)), ("files=%d metric=%s" % (nfiles, metric), svg_text_attrs(40, top + 60, 10)), ]
+        expected_texts.extend( ("%d: %s" % (file_index + 1, svg_labels[file_index]), svg_text_attrs(40, top + 78 + file_index * 14, 10)) for file_index in range(nfiles) )
+        expected_texts.extend( (tick_label, svg_text_attrs(tick_x, tick_y + 3, 10, anchor="end")) for tick_label, tick_y, tick_x in y_ticks )
+        boxes = [ svg_text_box(tick_label, 10, tick_x, tick_y + 3, "end") for tick_label, tick_y, tick_x in y_ticks ]
+        bar_labels: list[tuple[int, str, int]] = []
         for file_index in range(nfiles):
             value = means[command_index][file_index]
-            expected_y = min(mapped_y(0.0, baseline), mapped_y(value, baseline))
-            expected_height = abs(mapped_y(value, baseline) - mapped_y(0.0, baseline))
             x, width = bar_geometry(file_index)
-            rect = bar_rects[file_index]
-            assert rect.attrib["x"] == str(x), (label, rect.attrib)
-            assert rect.attrib["width"] == str(width), (label, rect.attrib)
-            assert rect.attrib["y"] == str(expected_y), (label, rect.attrib)
-            assert rect.attrib["height"] == str(expected_height), (label, rect.attrib)
-            expected_label = "%d: %s" % (
-                file_index + 1,
-                _format_comparison_float(value),
-            )
-            assert expected_label in panel_texts, (label, expected_label, panel_texts)
+            bar_label = "%d: %s" % (file_index + 1, expected_tick_label(value, metric))
+            box = svg_text_box(bar_label, 9, x + width // 2, baseline + 14, "middle")
+            collides = box[0] < 0 or box[1] > 1600 or box[2] < 0
+            if not collides:
+                collides = any( box[0] < other[1] and box[1] > other[0] and box[2] < other[3] and box[3] > other[2] for other in boxes )
+            if collides:
+                continue
+            boxes.append(box)
+            bar_labels.append((file_index, bar_label, x + width // 2))
+        expected_texts.extend( (bar_label, svg_text_attrs(label_x, baseline + 14, 9, anchor="middle")) for _, bar_label, label_x in bar_labels )
+        panel_texts = [ (element.text or "", dict(element.attrib)) for element in panel.findall(namespace + "text") ]
+        assert panel_texts == expected_texts, (label, command_index, panel_texts, expected_texts)
+        expected_lines = [ {"x1": str(plot_left), "y1": str(baseline), "x2": "760", "y2": str(baseline), "stroke": "#333333", "stroke-width": "1"}, {"x1": str(plot_left), "y1": str(baseline - 100), "x2": str(plot_left), "y2": str(baseline), "stroke": "#333333", "stroke-width": "1"}, ]
+        actual_lines = [dict(element.attrib) for element in panel.findall(namespace + "line")]
+        assert actual_lines == expected_lines, (label, command_index, actual_lines, expected_lines)
+        bar_rects = [rect for rect in panel.findall(namespace + "rect") if rect.attrib.get("fill") == "#4c72b0"]
+        assert len(bar_rects) == nfiles, (label, len(bar_rects))
+        expected_rects = []
+        for file_index in range(nfiles):
+            value = means[command_index][file_index]
+            y0 = comparison_svg_y(0.0, low, span, baseline)
+            ym = comparison_svg_y(value, low, span, baseline)
+            x, width = bar_geometry(file_index)
+            expected_rects.append( { "x": str(x), "y": str(min(y0, ym)), "width": str(width), "height": str(abs(ym - y0)), "fill": "#4c72b0", } )
+        actual_rects = [dict(rect.attrib) for rect in bar_rects]
+        assert actual_rects == expected_rects, (label, command_index, actual_rects, expected_rects)
+    check_svg_geometry(text, label, plot_rects)
     return text
 
 
@@ -2103,18 +2223,30 @@ def expected_parametrized_text(
     return "\n".join(lines) + "\n"
 
 
-def check_parametrized_svg_file(
-    svg_path: Path,
-    parameter_name: str,
-    metric: str,
-    files: list[dict],
-    label: str,
-    log_x: bool = False,
-    log_y: bool = False,
-) -> str:
+def parametrized_svg_x( value: float, minimum: float, maximum: float, left: int, width: int, log_x: bool = False ) -> int:
+    if not maximum > minimum:
+        return left + width // 2
+    if ( log_x and value > 0 and minimum > 0 and maximum > 0 and math.isfinite(value) and math.isfinite(minimum) and math.isfinite(maximum) and math.log(maximum) > math.log(minimum) ):
+        offset = math.floor( (math.log(value) - math.log(minimum)) / (math.log(maximum) - math.log(minimum)) * width )
+    else:
+        offset = math.floor((value - minimum) / (maximum - minimum) * width)
+    return left + max(0, min(width, offset))
+
+
+def parametrized_svg_y( value: float, minimum: float, maximum: float, baseline: int, log_y: bool = False ) -> int:
+    if not maximum > minimum:
+        return baseline - 50
+    if ( log_y and value > 0 and minimum > 0 and maximum > 0 and math.isfinite(value) and math.isfinite(minimum) and math.isfinite(maximum) and math.log(maximum) > math.log(minimum) ):
+        offset = math.floor( (math.log(value) - math.log(minimum)) / (math.log(maximum) - math.log(minimum)) * 100.0 )
+    else:
+        offset = math.floor((value - minimum) / (maximum - minimum) * 100.0)
+    return baseline - max(0, min(100, offset))
+
+
+def check_parametrized_svg_file( svg_path: Path, parameter_name: str, metric: str, files: list[dict], label: str, log_x: bool = False, log_y: bool = False, ) -> str:
     text = read_svg_text(svg_path, label)
     root, namespace = parse_svg(text, label)
-    total_height = 50 + len(files) * 220 + 20
+    total_height = 50 + len(files) * 240 + 20
     assert root.tag == namespace + "svg", root.tag
     assert root.attrib["width"] == "800", root.attrib
     assert root.attrib["height"] == str(total_height), root.attrib
@@ -2133,138 +2265,69 @@ def check_parametrized_svg_file(
     x_max = max(point[1] for point in all_points)
     y_min = min(point[2] - point[3] for point in all_points)
     y_max = max(point[2] + point[3] for point in all_points)
-
-    def mapped_x(value: float) -> int:
-        if not x_max > x_min:
-            return 400
-        if (
-            log_x
-            and value > 0
-            and x_min > 0
-            and x_max > 0
-            and math.isfinite(value)
-            and math.isfinite(x_min)
-            and math.isfinite(x_max)
-            and math.log(x_max) > math.log(x_min)
-        ):
-            offset = math.floor(
-                (math.log(value) - math.log(x_min)) / (math.log(x_max) - math.log(x_min)) * 720
-            )
-            return 40 + max(0, min(720, offset))
-        offset = math.floor((value - x_min) / (x_max - x_min) * 720)
-        return 40 + max(0, min(720, offset))
-
-    def mapped_y(value: float, baseline: int) -> int:
-        if not y_max > y_min:
-            return baseline - 50
-        if (
-            log_y
-            and value > 0
-            and y_min > 0
-            and y_max > 0
-            and math.isfinite(value)
-            and math.isfinite(y_min)
-            and math.isfinite(y_max)
-            and math.log(y_max) > math.log(y_min)
-        ):
-            offset = math.floor(
-                (math.log(value) - math.log(y_min)) / (math.log(y_max) - math.log(y_min)) * 100
-            )
-            return baseline - max(0, min(100, offset))
-        offset = math.floor((value - y_min) / (y_max - y_min) * 100)
-        return baseline - max(0, min(100, offset))
-
+    if y_max > y_min:
+        if ( log_y and math.isfinite(y_min) and math.isfinite(y_max) and y_min > 0 and y_max > 0 ):
+            log_min, log_max = math.log(y_min), math.log(y_max)
+            y_values = [math.exp(log_min + (log_max - log_min) * k / 4.0) for k in range(5)]
+        else:
+            y_values = [y_min + (y_max - y_min) * k / 4.0 for k in range(5)]
+        y_labels = [expected_tick_label(value, metric) for value in y_values]
+    else:
+        y_values = [y_min]
+        y_labels = [expected_tick_label(y_min, metric)]
+    plot_left = svg_tick_gutter(y_labels)
+    plot_width = 760 - plot_left
+    if x_max > x_min:
+        if ( log_x and math.isfinite(x_min) and math.isfinite(x_max) and x_min > 0 and x_max > 0 ):
+            log_min, log_max = math.log(x_min), math.log(x_max)
+            x_values = [math.exp(log_min + (log_max - log_min) * k / 4.0) for k in range(5)]
+        else:
+            x_values = [x_min + (x_max - x_min) * k / 4.0 for k in range(5)]
+    else:
+        x_values = [x_min]
+    x_labels = [format_fixed_tick(value) for value in x_values]
+    plot_rects: list[tuple[int, int]] = []
     for file_index, item in enumerate(files):
-        top = 50 + file_index * 220
-        baseline = top + 170
+        top = 50 + file_index * 240
+        baseline = top + 200
+        plot_rects.append((plot_left, baseline))
         panel = groups[file_index]
-        panel_texts = [element.text or "" for element in panel.iter(namespace + "text")]
-        assert "File: %s" % item["path"] in panel_texts, (label, panel_texts)
-        assert "Parameter: %s Metric: %s" % (parameter_name, metric) in (panel_texts), (
-            label,
-            panel_texts,
-        )
-        subtitle = "points=%d x_min=%s x_max=%s y_min=%s y_max=%s" % (
-            len(item["points"]),
-            _format_chart_float(x_min),
-            _format_chart_float(x_max),
-            _format_chart_float(y_min),
-            _format_chart_float(y_max),
-        )
-        assert subtitle in panel_texts, (label, subtitle, panel_texts)
+        y_candidates = [ (y_labels[k], parametrized_svg_y(y_values[k], y_min, y_max, baseline, log_y=log_y)) for k in range(len(y_values)) ]
+        y_ticks = svg_select_y_ticks(y_candidates, plot_left)
+        x_candidates = [ (x_labels[k], parametrized_svg_x(x_values[k], x_min, x_max, plot_left, plot_width, log_x=log_x)) for k in range(len(x_values)) ]
+        x_ticks = svg_select_x_ticks(x_candidates, baseline + 16)
+        file_label = item.get("svg_label", file_basename(item["path"]))
+        expected_texts: list[tuple[str, dict[str, str]]] = [ ("File: %s" % file_label, svg_text_attrs(40, top + 24, 14)), ("Parameter: %s Metric: %s" % (parameter_name, metric), svg_text_attrs(40, top + 44, 12)), ("points=%d" % len(item["points"]), svg_text_attrs(40, top + 66, 10, "#333333")), ]
+        expected_texts.extend( (label_text, svg_text_attrs(x, y + 3, 10, anchor="end")) for label_text, y, x in y_ticks )
+        expected_texts.extend( (label_text, svg_text_attrs(x, baseline + 16, 10, anchor=anchor)) for label_text, x, anchor in x_ticks )
+        panel_texts = [ (element.text or "", dict(element.attrib)) for element in panel.findall(namespace + "text") ]
+        assert panel_texts == expected_texts, (label, file_index, panel_texts, expected_texts)
+        joined = "\n".join(content for content, _ in panel_texts)
+        for key in ("x_min=", "y_min=", "parameter=", "command=", "E+"):
+            assert key not in joined, (label, file_index, key)
         lines = panel.findall(namespace + "line")
-        assert len(lines) == 1 + 3 * len(item["points"]), (label, len(lines))
-        axis = lines[0].attrib
-        assert axis == {
-            "x1": "40",
-            "y1": str(baseline),
-            "x2": "760",
-            "y2": str(baseline),
-            "stroke": "#333333",
-            "stroke-width": "1",
-        }, (label, axis)
+        assert len(lines) == 2 + 3 * len(item["points"]), (label, len(lines))
+        expected_lines = [ {"x1": str(plot_left), "y1": str(baseline), "x2": "760", "y2": str(baseline), "stroke": "#333333", "stroke-width": "1"}, {"x1": str(plot_left), "y1": str(baseline - 100), "x2": str(plot_left), "y2": str(baseline), "stroke": "#333333", "stroke-width": "1"}, ]
         circles = panel.findall(namespace + "circle")
         assert len(circles) == len(item["points"]), (label, len(circles))
-        for point_index, (command, parameter, mean, stddev) in enumerate(item["points"]):
-            x = mapped_x(parameter)
-            y_low = mapped_y(mean - stddev, baseline)
-            y_high = mapped_y(mean + stddev, baseline)
-            y_mean = mapped_y(mean, baseline)
-            cap_left = max(40, x - 5)
+        expected_circles = []
+        for _, parameter, mean, stddev in item["points"]:
+            x = parametrized_svg_x(parameter, x_min, x_max, plot_left, plot_width, log_x=log_x)
+            y_low = parametrized_svg_y(mean - stddev, y_min, y_max, baseline, log_y=log_y)
+            y_high = parametrized_svg_y(mean + stddev, y_min, y_max, baseline, log_y=log_y)
+            y_mean = parametrized_svg_y(mean, y_min, y_max, baseline, log_y=log_y)
+            cap_left = max(plot_left, x - 5)
             cap_right = min(760, x + 5)
-            assert 40 <= x <= 760, (label, x)
-            base_line = 1 + 3 * point_index
-            expected_lines = (
-                {
-                    "x1": str(x),
-                    "y1": str(y_low),
-                    "x2": str(x),
-                    "y2": str(y_high),
-                    "stroke": "#333333",
-                    "stroke-width": "1",
-                },
-                {
-                    "x1": str(cap_left),
-                    "y1": str(y_low),
-                    "x2": str(cap_right),
-                    "y2": str(y_low),
-                    "stroke": "#333333",
-                    "stroke-width": "1",
-                },
-                {
-                    "x1": str(cap_left),
-                    "y1": str(y_high),
-                    "x2": str(cap_right),
-                    "y2": str(y_high),
-                    "stroke": "#333333",
-                    "stroke-width": "1",
-                },
-            )
-            for offset, expected_attrs in enumerate(expected_lines):
-                actual = lines[base_line + offset].attrib
-                assert actual == expected_attrs, (
-                    label,
-                    point_index + 1,
-                    offset,
-                    actual,
-                    expected_attrs,
-                )
-                assert 40 <= int(actual["x1"]) <= 760, (label, actual)
-                assert 40 <= int(actual["x2"]) <= 760, (label, actual)
-            circle = circles[point_index].attrib
-            assert circle == {
-                "cx": str(x),
-                "cy": str(y_mean),
-                "r": "3",
-                "fill": "#4c72b0",
-            }, (label, point_index + 1, circle)
-            expected_label = "parameter=%s mean=%s stddev=%s command=%s" % (
-                _format_chart_float(parameter),
-                _format_chart_float(mean),
-                _format_chart_float(stddev),
-                command,
-            )
-            assert expected_label in panel_texts, (label, expected_label, panel_texts)
+            expected_lines.extend( [ {"x1": str(x), "y1": str(y_low), "x2": str(x), "y2": str(y_high), "stroke": "#333333", "stroke-width": "1"}, {"x1": str(cap_left), "y1": str(y_low), "x2": str(cap_right), "y2": str(y_low), "stroke": "#333333", "stroke-width": "1"}, {"x1": str(cap_left), "y1": str(y_high), "x2": str(cap_right), "y2": str(y_high), "stroke": "#333333", "stroke-width": "1"}, ] )
+            expected_circles.append( {"cx": str(x), "cy": str(y_mean), "r": "3", "fill": "#4c72b0"} )
+        actual_lines = [dict(element.attrib) for element in lines]
+        assert actual_lines == expected_lines, (label, file_index, actual_lines, expected_lines)
+        for line in actual_lines:
+            assert plot_left <= int(line["x1"]) <= 760, (label, line)
+            assert plot_left <= int(line["x2"]) <= 760, (label, line)
+        actual_circles = [dict(element.attrib) for element in circles]
+        assert actual_circles == expected_circles, (label, file_index, actual_circles, expected_circles)
+    check_svg_geometry(text, label, plot_rects)
     return text
 
 
@@ -3431,14 +3494,14 @@ def main() -> int:
             ["--progression", "--svg", str(default_short_svg), str(progression_path)],
         )
         default_short_svg_bytes = default_short_svg.read_bytes()
-        check_pinned_bytes(default_short_svg_bytes, 4133, "230ca16e83c3ef738409b2b17f9fb916def3fafd6737b0d8fd5a92aada2780c9", "default_short_svg_bytes")
+        check_pinned_bytes(default_short_svg_bytes, 7598, "2c99ab3257a5da6ebdf0f60be614961e4f48a59bd3312fd69537cd265839c0b5", "default_short_svg_bytes")
         default_short_html = root / "inc5-default-progression.html"
         run_checked(
             binary,
             ["--progression", "--html", str(default_short_html), str(progression_path)],
         )
         default_short_html_bytes = default_short_html.read_bytes()
-        check_pinned_bytes(default_short_html_bytes, 4247, "6ec0925dca634073c99ff599ea37270cb21b15f17023de5d2bf7c7c399451080", "default_short_html_bytes")
+        check_pinned_bytes(default_short_html_bytes, 7712, "2b0221e457a0ae8e2ef2eb3e694551a23a3593574ba5f04d9670cafd7f297533", "default_short_html_bytes")
         print("ok: default progression terminal, SVG, and HTML bytes match pre-change output")
 
         short_error_cases = (
@@ -4903,8 +4966,8 @@ def main() -> int:
             (rect.attrib["x"], rect.attrib["y"], rect.attrib["height"])
             for rect in groups[1].findall(ns + "rect")
         ]
-        assert first_panel_rects == [("85", "251", "5"), ("445", "246", "10")], first_panel_rects
-        assert second_panel_rects == [("85", "436", "50"), ("445", "386", "100")], (
+        assert first_panel_rects == [("87", "251", "5"), ("446", "246", "10")], first_panel_rects
+        assert second_panel_rects == [("87", "436", "50"), ("446", "386", "100")], (
             second_panel_rects
         )
         assert first_panel_rects[0][1] != "206"
@@ -5271,7 +5334,7 @@ def main() -> int:
         grammar_root = ET.fromstring(grammar_text)
         grammar_ns = "{http://www.w3.org/2000/svg}"
         grammar_circles = grammar_root.findall(".//" + grammar_ns + "circle")
-        assert [circle.attrib["cx"] for circle in grammar_circles] == ["760", "40"], [
+        assert [circle.attrib["cx"] for circle in grammar_circles] == ["760", "54"], [
             circle.attrib for circle in grammar_circles
         ]
 
@@ -5310,7 +5373,7 @@ def main() -> int:
         )
         dup_root = ET.fromstring(dup_svg_text)
         dup_circles = dup_root.findall(".//{http://www.w3.org/2000/svg}circle")
-        assert [circle.attrib["cx"] for circle in dup_circles] == ["400", "400"], [
+        assert [circle.attrib["cx"] for circle in dup_circles] == ["410", "410"], [
             circle.attrib for circle in dup_circles
         ]
 
@@ -5337,17 +5400,17 @@ def main() -> int:
             [{"path": "one-sample.json", "points": [("only", 5.0, 7.0, 0.0)]}],
             "one sample parametrized svg",
         )
-        assert 'width="800" height="290" viewBox="0 0 800 290"' in one_sample_text
+        assert 'width="800" height="310" viewBox="0 0 800 310"' in one_sample_text
         assert (
-            '<line x1="400" y1="170" x2="400" y2="170" stroke="#333333" stroke-width="1"/>'
+            '<line x1="400" y1="200" x2="400" y2="200" stroke="#333333" stroke-width="1"/>'
         ) in one_sample_text
         assert (
             one_sample_text.count(
-                '<line x1="395" y1="170" x2="405" y2="170" stroke="#333333" stroke-width="1"/>'
+                '<line x1="395" y1="200" x2="405" y2="200" stroke="#333333" stroke-width="1"/>'
             )
             == 2
         )
-        assert ('<circle cx="400" cy="170" r="3" fill="#4c72b0"/>') in one_sample_text
+        assert ('<circle cx="400" cy="200" r="3" fill="#4c72b0"/>') in one_sample_text
 
         combo1_doc = make_param_document(
             [
@@ -5421,42 +5484,42 @@ def main() -> int:
         panel2_lines = param_groups[1].findall(param_ns + "line")
         assert [
             (line.attrib["x1"], line.attrib["y1"], line.attrib["x2"], line.attrib["y2"])
-            for line in panel1_lines[1:]
+            for line in panel1_lines[2:]
         ] == [
-            ("40", "220", "40", "215"),
-            ("40", "220", "45", "220"),
-            ("40", "215", "45", "215"),
-            ("280", "195", "280", "183"),
-            ("275", "195", "285", "195"),
-            ("275", "183", "285", "183"),
+            ("60", "250", "60", "245"),
+            ("60", "250", "65", "250"),
+            ("60", "245", "65", "245"),
+            ("293", "225", "293", "213"),
+            ("288", "225", "298", "225"),
+            ("288", "213", "298", "213"),
         ]
         assert [
             (line.attrib["x1"], line.attrib["y1"], line.attrib["x2"], line.attrib["y2"])
-            for line in panel2_lines[1:]
+            for line in panel2_lines[2:]
         ] == [
-            ("280", "389", "280", "372"),
-            ("275", "389", "285", "389"),
-            ("275", "372", "285", "372"),
-            ("760", "363", "760", "340"),
-            ("755", "363", "760", "363"),
-            ("755", "340", "760", "340"),
+            ("293", "439", "293", "422"),
+            ("288", "439", "298", "439"),
+            ("288", "422", "298", "422"),
+            ("760", "413", "760", "390"),
+            ("755", "413", "760", "413"),
+            ("755", "390", "760", "390"),
         ]
         panel1_circles = param_groups[0].findall(param_ns + "circle")
         panel2_circles = param_groups[1].findall(param_ns + "circle")
         assert [(circle.attrib["cx"], circle.attrib["cy"]) for circle in panel1_circles] == [
-            ("40", "218"),
-            ("280", "189"),
+            ("60", "248"),
+            ("293", "219"),
         ]
         assert [(circle.attrib["cx"], circle.attrib["cy"]) for circle in panel2_circles] == [
-            ("280", "380"),
-            ("760", "352"),
+            ("293", "430"),
+            ("760", "402"),
         ]
-        assert panel1_circles[1].attrib["cx"] == "280"
+        assert panel1_circles[1].attrib["cx"] == "293"
         assert panel1_circles[1].attrib["cx"] != "760"
-        assert panel2_circles[0].attrib["cx"] == "280"
-        assert panel2_circles[0].attrib["cx"] != "40"
-        assert panel1_circles[1].attrib["cy"] == "189"
-        assert panel1_circles[1].attrib["cy"] != "136"
+        assert panel2_circles[0].attrib["cx"] == "293"
+        assert panel2_circles[0].attrib["cx"] != "60"
+        assert panel1_circles[1].attrib["cy"] == "219"
+        assert panel1_circles[1].attrib["cy"] != "166"
 
         param_svg_repeat = root / "parametrized-repeat.svg"
         assert_same_file_bytes(binary, ["--parametrized", "--svg", str(param_svg_repeat), "pa.json", "pb.json"], param_svg_repeat, param_svg, cwd=root, expected_stdout=param_svg_run.stdout)
@@ -5528,7 +5591,8 @@ def main() -> int:
         assert "\ufffd" in special_param_joined
         assert special_param_metric in special_param_joined
         assert "p&<\"'\ufffd" in special_param_joined
-        assert "esc & <x> \"q\" 's'\ufffd" in special_param_joined
+        assert special_param_command not in special_param_joined
+        assert special_param_command in special_param_run.stdout
 
         multi_param_doc = make_param_document([make_param_result("multi", [1.0, 2.0], "p", "1")])
         multi_param_doc["results"][0]["parameters"]["q"] = {"value": "2"}
@@ -7052,10 +7116,10 @@ def main() -> int:
         check_pinned_bytes(t_default_term_normalized, 1594, "4ba3ab574fe0ddbd6b9fb4db20fceb72d2e42398040517724df9112b65ccb85b", "t_default_term_normalized")
         t_default_svg = root / "titles-default.svg"
         assert_same_stdout(binary, t_args("--svg", str(t_default_svg)), t_default_term, cwd=root)
-        check_pinned_bytes(t_default_svg.read_bytes(), 2726, "2cb3643380e9188f7e2d16debecfb2e53068adb0e705de90e28b99e5d4ee0156", "t_default_svg")
+        check_pinned_bytes(t_default_svg.read_bytes(), 3832, "ea6e28052bf2b8efcd578dae6db5db68775ac1cc608408b80819ca24523044b0", "t_default_svg")
         t_default_html = root / "titles-default.html"
         assert_same_stdout(binary, t_args("--html", str(t_default_html)), t_default_term, cwd=root)
-        check_pinned_bytes(t_default_html.read_bytes(), 2846, "7cc405d3ca8a01988307d700ed3225210b544f1005474037b356901140d9107b", "t_default_html")
+        check_pinned_bytes(t_default_html.read_bytes(), 3952, "02cfa60bc12e31cd6dc57ffb8abc2be02a9b0635e585c87a26068380d1741920", "t_default_html")
 
         t_titles = ("--titles", "baseline,candidate")
         t_term = run_ok(binary, t_args(*t_titles), cwd=root)
@@ -7203,8 +7267,8 @@ def main() -> int:
             t_named_files,
             "titles named parametrized svg",
         )
-        assert "command=alpha task" in t_named_svg_text
-        assert "command=beta task" in t_named_svg_text
+        assert "alpha task" not in t_named_svg_text
+        assert "beta task" not in t_named_svg_text
         assert "raw-a-one" not in t_named_svg_text
         assert "File: pt-named-a.json" not in t_named_svg_text
         t_named_html = root / "titles-named.html"
@@ -7219,8 +7283,8 @@ def main() -> int:
             "hyperfart-plot parametrized: p vs time_wall_clock",
             "titles named parametrized html",
         )
-        assert "command=alpha task" in t_named_inline
-        assert "command=beta task" in t_named_inline
+        assert "alpha task" not in t_named_inline
+        assert "beta task" not in t_named_inline
 
         t_special = "a & <b> \"c\" 'd'\u0001"
         t_special_escaped = "a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;\ufffd"
@@ -8620,73 +8684,7 @@ def main() -> int:
         title_special_escaped = "a &amp; b &lt; c &gt; d &quot; e &apos; f\ufffd"
         title_special_parsed = title_special.replace("\u0001", "\ufffd")
         title_plain = "baseline vs candidate"
-        default_chart_cases = (
-            (
-                "histogram",
-                [],
-                ["--histogram"],
-                ["hyperfine.json"],
-                "<title>hyperfart-plot histogram: time_wall_clock</title>",
-                2482,
-                "d45ecba267eab0f4a77832f8e9542b71e843d3f48227daa4b90f2e71512d0538",
-                5095,
-                "b5abf2550ef8109b4323b11f1940e42753135d2c9b60105bd7fea0cff5f8acfd",
-                5207,
-                "3237119da6f3468497f975cdbf08e9307556e51c0057c66148a65acb048018a3",
-            ),
-            (
-                "progression",
-                ["--progression"],
-                ["--progression"],
-                ["progression.json"],
-                "<title>hyperfart-plot progression: time_wall_clock</title>",
-                4172,
-                "c066507f54ddeb434950a4cad3e1574e2c1b85936843c30c9c4fbf5b28d4a2df",
-                4133,
-                "230ca16e83c3ef738409b2b17f9fb916def3fafd6737b0d8fd5a92aada2780c9",
-                4247,
-                "6ec0925dca634073c99ff599ea37270cb21b15f17023de5d2bf7c7c399451080",
-            ),
-            (
-                "whisker",
-                ["--whisker"],
-                ["--whisker"],
-                ["whisker.json"],
-                "<title>hyperfart-plot whisker: time_wall_clock</title>",
-                3779,
-                "966540c95bb524e5b18feba830d99899d2f598ae9f03c3015e3f80040ca576ac",
-                9575,
-                "8a506746e680cb86255b834ea29c89e0218b3ac9cb38e66f1628eca31dcb4110",
-                9685,
-                "fbd2ebd4c2d08fd363b9eeec7671c1114d56211478d7c7b04b07ac1faaa27dc6",
-            ),
-            (
-                "comparison",
-                ["--comparison"],
-                ["--comparison"],
-                ["c1.json", "c2.json"],
-                "<title>hyperfart-plot comparison: time_wall_clock</title>",
-                1306,
-                "03ab5f8fcfe4c3f6b4fe3d9a2e8cb3c32677b146504f1a539cb0721fd0bb0255",
-                1784,
-                "7365a04d9e89692d0667a1719eba163b7acf99a1bb76e090c3b9f63ac9229a72",
-                1897,
-                "db5fbda30f39cd09607844d73086b72411e08645959ea748af28533216fabd26",
-            ),
-            (
-                "parametrized",
-                ["--parametrized"],
-                ["--parametrized"],
-                ["pa.json", "pb.json"],
-                "<title>hyperfart-plot parametrized: p vs time_wall_clock</title>",
-                1594,
-                "4ba3ab574fe0ddbd6b9fb4db20fceb72d2e42398040517724df9112b65ccb85b",
-                2726,
-                "2cb3643380e9188f7e2d16debecfb2e53068adb0e705de90e28b99e5d4ee0156",
-                2846,
-                "7cc405d3ca8a01988307d700ed3225210b544f1005474037b356901140d9107b",
-            ),
-        )
+        default_chart_cases = ( ( "histogram", [], ["--histogram"], ["hyperfine.json"], "<title>hyperfart-plot histogram: time_wall_clock</title>", 2482, "d45ecba267eab0f4a77832f8e9542b71e843d3f48227daa4b90f2e71512d0538", 5095, "b5abf2550ef8109b4323b11f1940e42753135d2c9b60105bd7fea0cff5f8acfd", 5207, "3237119da6f3468497f975cdbf08e9307556e51c0057c66148a65acb048018a3", ), ( "progression", ["--progression"], ["--progression"], ["progression.json"], "<title>hyperfart-plot progression: time_wall_clock</title>", 4172, "c066507f54ddeb434950a4cad3e1574e2c1b85936843c30c9c4fbf5b28d4a2df", 7598, "2c99ab3257a5da6ebdf0f60be614961e4f48a59bd3312fd69537cd265839c0b5", 7712, "2b0221e457a0ae8e2ef2eb3e694551a23a3593574ba5f04d9670cafd7f297533", ), ( "whisker", ["--whisker"], ["--whisker"], ["whisker.json"], "<title>hyperfart-plot whisker: time_wall_clock</title>", 3779, "966540c95bb524e5b18feba830d99899d2f598ae9f03c3015e3f80040ca576ac", 9575, "8a506746e680cb86255b834ea29c89e0218b3ac9cb38e66f1628eca31dcb4110", 9685, "fbd2ebd4c2d08fd363b9eeec7671c1114d56211478d7c7b04b07ac1faaa27dc6", ), ( "comparison", ["--comparison"], ["--comparison"], ["c1.json", "c2.json"], "<title>hyperfart-plot comparison: time_wall_clock</title>", 1306, "03ab5f8fcfe4c3f6b4fe3d9a2e8cb3c32677b146504f1a539cb0721fd0bb0255", 2752, "a3013e4e5dea51eaf0dda25a8c6f4b0fdc156efffd253330036efd1cdbc33aac", 2865, "a81848724fa7ecf805e6c37fd8a6366c8541ad1965638524f8954cee5286c091", ), ( "parametrized", ["--parametrized"], ["--parametrized"], ["pa.json", "pb.json"], "<title>hyperfart-plot parametrized: p vs time_wall_clock</title>", 1594, "4ba3ab574fe0ddbd6b9fb4db20fceb72d2e42398040517724df9112b65ccb85b", 3832, "ea6e28052bf2b8efcd578dae6db5db68775ac1cc608408b80819ca24523044b0", 3952, "02cfa60bc12e31cd6dc57ffb8abc2be02a9b0635e585c87a26068380d1741920", ), )
         default_outputs = {}
         for (
             chart_name,
@@ -9457,11 +9455,11 @@ def main() -> int:
         lx_linear_groups = lx_linear_root.findall(lx_ns + "g")
         assert len(lx_groups) == 2
         assert [circle.attrib["cx"] for circle in lx_groups[0].findall(lx_ns + "circle")] == [
-            "40",
-            "400",
+            "60",
+            "410",
         ]
         assert [circle.attrib["cx"] for circle in lx_groups[1].findall(lx_ns + "circle")] == [
-            "400",
+            "410",
             "760",
         ]
         assert [circle.attrib["cy"] for circle in lx_groups[0].findall(lx_ns + "circle")] == [
@@ -9470,16 +9468,16 @@ def main() -> int:
         assert [circle.attrib["cy"] for circle in lx_groups[1].findall(lx_ns + "circle")] == [
             circle.attrib["cy"] for circle in lx_linear_groups[1].findall(lx_ns + "circle")
         ]
-        lx_panel_lines = lx_groups[0].findall(lx_ns + "line")[1:]
+        lx_panel_lines = lx_groups[0].findall(lx_ns + "line")[2:]
         assert [(line.attrib["x1"], line.attrib["x2"]) for line in lx_panel_lines] == [
-            ("40", "40"),
-            ("40", "45"),
-            ("40", "45"),
-            ("400", "400"),
-            ("395", "405"),
-            ("395", "405"),
+            ("60", "60"),
+            ("60", "65"),
+            ("60", "65"),
+            ("410", "410"),
+            ("405", "415"),
+            ("405", "415"),
         ]
-        lx_linear_lines = lx_linear_groups[0].findall(lx_ns + "line")[1:]
+        lx_linear_lines = lx_linear_groups[0].findall(lx_ns + "line")[2:]
         assert [(line.attrib["y1"], line.attrib["y2"]) for line in lx_panel_lines] == [
             (line.attrib["y1"], line.attrib["y2"]) for line in lx_linear_lines
         ]
@@ -9487,7 +9485,7 @@ def main() -> int:
         lx_html = lx_root / "lx-log.html"
         assert_same_stdout(binary, lx_args("--log-x", "--html", str(lx_html)), lx_terminal_default, cwd=lx_root, runner=run_ok)
         lx_inline = check_html_file(lx_html, lx_svg, lx_title, "log-x html")
-        assert '<circle cx="400"' in lx_inline
+        assert '<circle cx="410"' in lx_inline
         assert lx_html.read_bytes().endswith(b"</body>\n</html>\n")
         lx_html_repeat = lx_root / "lx-log-repeat.html"
         assert_same_file_bytes(
@@ -9524,15 +9522,15 @@ def main() -> int:
         lx_single_root = ET.fromstring(lx_single_text)
         assert [
             circle.attrib["cx"] for circle in lx_single_root.findall(".//" + lx_ns + "circle")
-        ] == ["40", "400", "760"]
-        lx_single_errors = lx_single_root.findall(".//" + lx_ns + "line")[1:]
+        ] == ["60", "410", "760"]
+        lx_single_errors = lx_single_root.findall(".//" + lx_ns + "line")[2:]
         assert [(line.attrib["x1"], line.attrib["x2"]) for line in lx_single_errors] == [
-            ("40", "40"),
-            ("40", "45"),
-            ("40", "45"),
-            ("400", "400"),
-            ("395", "405"),
-            ("395", "405"),
+            ("60", "60"),
+            ("60", "65"),
+            ("60", "65"),
+            ("410", "410"),
+            ("405", "415"),
+            ("405", "415"),
             ("760", "760"),
             ("755", "760"),
             ("755", "760"),
@@ -9554,7 +9552,7 @@ def main() -> int:
             cwd=lx_root,
         )
         lx_default_svg_bytes = lx_default_svg.read_bytes()
-        check_pinned_bytes(lx_default_svg_bytes, 2726, "2cb3643380e9188f7e2d16debecfb2e53068adb0e705de90e28b99e5d4ee0156", "lx_default_svg_bytes")
+        check_pinned_bytes(lx_default_svg_bytes, 3832, "ea6e28052bf2b8efcd578dae6db5db68775ac1cc608408b80819ca24523044b0", "lx_default_svg_bytes")
         lx_default_html = lx_root / "lx-default.html"
         run_checked(
             binary,
@@ -9562,7 +9560,7 @@ def main() -> int:
             cwd=lx_root,
         )
         lx_default_html_bytes = lx_default_html.read_bytes()
-        check_pinned_bytes(lx_default_html_bytes, 2846, "7cc405d3ca8a01988307d700ed3225210b544f1005474037b356901140d9107b", "lx_default_html_bytes")
+        check_pinned_bytes(lx_default_html_bytes, 3952, "02cfa60bc12e31cd6dc57ffb8abc2be02a9b0635e585c87a26068380d1741920", "lx_default_html_bytes")
 
         lx_nonpositive_linear_doc = make_param_document(
             [
@@ -9592,7 +9590,7 @@ def main() -> int:
         lx_nonpositive_root = ET.fromstring(lx_nonpositive_text)
         assert [
             circle.attrib["cx"] for circle in lx_nonpositive_root.findall(".//" + lx_ns + "circle")
-        ] == ["40", "760"]
+        ] == ["60", "760"]
 
         lx_later_nonpositive_doc = make_param_document(
             [
@@ -9606,150 +9604,24 @@ def main() -> int:
         )
         write_json(lx_root / "lx_file2_nonpositive.json", lx_file2_nonpositive_doc)
 
-        lx_option_failures = [
-            (
-                ["--parametrized", "--log-x", "--log-x", "lx_a.json"],
-                "duplicate --log-x",
-                "error: option '--log-x' specified more than once",
-                [],
-            ),
-            (['--parametrized', '--log-x=1', 'lx_a.json'], '--log-x equals', "error: unknown option '--log-x=1'", []),
-            ( ["--log-x"], "--log-x alone", "error: option '--log-x' requires '--parametrized'", [], ),
-            (
-                ["--log-x", "--histogram", "lx_a.json"],
-                "--log-x with histogram",
-                "error: option '--log-x' requires '--parametrized'",
-                [],
-            ),
-            (
-                ["--log-x", "--svg", "lx-invalid-svg.svg", "lx_a.json"],
-                "--log-x with svg",
-                "error: option '--log-x' requires '--parametrized'",
-                [lx_root / "lx-invalid-svg.svg"],
-            ),
-            (
-                ["--log-x", "--html", "lx-invalid-html.html", "lx_a.json"],
-                "--log-x with html",
-                "error: option '--log-x' requires '--parametrized'",
-                [lx_root / "lx-invalid-html.html"],
-            ),
-            (
-                ["--log-x", "--whisker", "lx_a.json"],
-                "--log-x with whisker",
-                "error: option '--log-x' requires '--parametrized'",
-                [],
-            ),
-            (
-                ["--log-x", "--progression", "lx_a.json"],
-                "--log-x with progression",
-                "error: option '--log-x' requires '--parametrized'",
-                [],
-            ),
-            (
-                ["--log-x", "--comparison", "lx_a.json", "lx_b.json"],
-                "--log-x with comparison",
-                "error: option '--log-x' requires '--parametrized'",
-                [],
-            ),
-        ]
-        check_usage_cases(
-            binary,
-            lx_option_failures,
-            cwd=lx_root,
-            shape="message_targets",
-            stderr_prefix="error:",
-            usage="Usage: hyperfart-plot ",
-        )
+        lx_option_failures = [ ( ["--parametrized", "--log-x", "--log-x", "lx_a.json"], "duplicate --log-x", "error: option '--log-x' specified more than once", [], ), (['--parametrized', '--log-x=1', 'lx_a.json'], '--log-x equals', "error: unknown option '--log-x=1'", []), ( ["--log-x"], "--log-x alone", "error: option '--log-x' requires '--parametrized'", [], ), ( ["--log-x", "--histogram", "lx_a.json"], "--log-x with histogram", "error: option '--log-x' requires '--parametrized'", [], ), ( ["--log-x", "--svg", "lx-invalid-svg.svg", "lx_a.json"], "--log-x with svg", "error: option '--log-x' requires '--parametrized'", [lx_root / "lx-invalid-svg.svg"], ), ( ["--log-x", "--html", "lx-invalid-html.html", "lx_a.json"], "--log-x with html", "error: option '--log-x' requires '--parametrized'", [lx_root / "lx-invalid-html.html"], ), ( ["--log-x", "--whisker", "lx_a.json"], "--log-x with whisker", "error: option '--log-x' requires '--parametrized'", [], ), ( ["--log-x", "--progression", "lx_a.json"], "--log-x with progression", "error: option '--log-x' requires '--parametrized'", [], ), ( ["--log-x", "--comparison", "lx_a.json", "lx_b.json"], "--log-x with comparison", "error: option '--log-x' requires '--parametrized'", [], ), ]
+        check_usage_cases( binary, lx_option_failures, cwd=lx_root, shape="message_targets", stderr_prefix="error:", usage="Usage: hyperfart-plot ", )
 
-        lx_data_failures = [
-            (
-                ["--parametrized", "--log-x", "lx_later_nonpositive.json"],
-                "log-x later result zero",
-                "lx_later_nonpositive.json",
-                None,
-            ),
-            (
-                [
-                    "--parametrized",
-                    "--log-x",
-                    "--svg",
-                    str(lx_root / "lx-invalid-data-svg.svg"),
-                    "lx_later_nonpositive.json",
-                ],
-                "log-x later result zero svg",
-                "lx_later_nonpositive.json",
-                lx_root / "lx-invalid-data-svg.svg",
-            ),
-            (
-                [
-                    "--parametrized",
-                    "--log-x",
-                    "--html",
-                    str(lx_root / "lx-invalid-data-html.html"),
-                    "lx_a.json",
-                    "lx_file2_nonpositive.json",
-                ],
-                "log-x second file negative html",
-                "lx_file2_nonpositive.json",
-                lx_root / "lx-invalid-data-html.html",
-            ),
-            (
-                [
-                    "--parametrized",
-                    "--log-x",
-                    "--svg",
-                    str(lx_root / "lx-invalid-data-file2.svg"),
-                    "lx_a.json",
-                    "lx_file2_nonpositive.json",
-                ],
-                "log-x second file negative svg",
-                "lx_file2_nonpositive.json",
-                lx_root / "lx-invalid-data-file2.svg",
-            ),
-        ]
-        check_runtime_cases(
-            binary,
-            lx_data_failures,
-            cwd=lx_root,
-            shape="file_target",
-            stderr_prefix="Error:",
-            stderr_contains=("non-positive parameter 'p'", "for --log-x"),
-        )
+        lx_data_failures = [ ( ["--parametrized", "--log-x", "lx_later_nonpositive.json"], "log-x later result zero", "lx_later_nonpositive.json", None, ), ( [ "--parametrized", "--log-x", "--svg", str(lx_root / "lx-invalid-data-svg.svg"), "lx_later_nonpositive.json", ], "log-x later result zero svg", "lx_later_nonpositive.json", lx_root / "lx-invalid-data-svg.svg", ), ( [ "--parametrized", "--log-x", "--html", str(lx_root / "lx-invalid-data-html.html"), "lx_a.json", "lx_file2_nonpositive.json", ], "log-x second file negative html", "lx_file2_nonpositive.json", lx_root / "lx-invalid-data-html.html", ), ( [ "--parametrized", "--log-x", "--svg", str(lx_root / "lx-invalid-data-file2.svg"), "lx_a.json", "lx_file2_nonpositive.json", ], "log-x second file negative svg", "lx_file2_nonpositive.json", lx_root / "lx-invalid-data-file2.svg", ), ]
+        check_runtime_cases( binary, lx_data_failures, cwd=lx_root, shape="file_target", stderr_prefix="Error:", stderr_contains=("non-positive parameter 'p'", "for --log-x"), )
 
-        print(
-            "ok: --log-x maps parametrized SVG and HTML x logarithmically "
-            "with unchanged terminal, y, labels, geometry, and defaults"
-        )
-        print(
-            "ok: --log-x validation errors exit 2 without stdout or chart "
-            "files and non-positive parameters exit 1"
-        )
+        print( "ok: --log-x maps parametrized SVG and HTML x logarithmically " "with unchanged terminal, y, labels, geometry, and defaults" )
+        print( "ok: --log-x validation errors exit 2 without stdout or chart " "files and non-positive parameters exit 1" )
 
     with tempfile.TemporaryDirectory() as log_y_temp_dir:
         ly_root = Path(log_y_temp_dir)
         ly_a_points = [("lya-one", 1.0, 1.0, 0.5), ("lya-ten", 10.0, 10.0, 5.0)]
-        ly_b_points = [
-            ("lyb-ten", 10.0, 10.0, 5.0),
-            ("lyb-hundred", 100.0, 100.0, 50.0),
-        ]
-        ly_a_doc = make_param_document(
-            [
-                make_param_result("lya-one", [0.5, 1.0, 1.5], "p", 1),
-                make_param_result("lya-ten", [5.0, 10.0, 15.0], "p", 10),
-            ]
-        )
-        ly_b_doc = make_param_document(
-            [
-                make_param_result("lyb-ten", [5.0, 10.0, 15.0], "p", 10),
-                make_param_result("lyb-hundred", [50.0, 100.0, 150.0], "p", 100),
-            ]
-        )
+        ly_b_points = [ ("lyb-ten", 10.0, 10.0, 5.0), ("lyb-hundred", 100.0, 100.0, 50.0), ]
+        ly_a_doc = make_param_document( [ make_param_result("lya-one", [0.5, 1.0, 1.5], "p", 1), make_param_result("lya-ten", [5.0, 10.0, 15.0], "p", 10), ] )
+        ly_b_doc = make_param_document( [ make_param_result("lyb-ten", [5.0, 10.0, 15.0], "p", 10), make_param_result("lyb-hundred", [50.0, 100.0, 150.0], "p", 100), ] )
         write_json(ly_root / "ly_a.json", ly_a_doc, indent=2)
         write_json(ly_root / "ly_b.json", ly_b_doc, indent=2)
-        ly_files = [
-            {"path": "ly_a.json", "points": ly_a_points},
-            {"path": "ly_b.json", "points": ly_b_points},
-        ]
+        ly_files = [ {"path": "ly_a.json", "points": ly_a_points}, {"path": "ly_b.json", "points": ly_b_points}, ]
 
         def ly_args(*options, files=("ly_a.json", "ly_b.json")):
             return ["--parametrized", *options, *files]
@@ -9759,15 +9631,11 @@ def main() -> int:
         assert ly_default_terminal.stdout.endswith(ly_default_text), ly_default_terminal.stdout
         ly_default_svg_path = ly_root / "ly-default.svg"
         run_checked( binary, ly_args("--svg", str(ly_default_svg_path)), cwd=ly_root )
-        ly_default_svg_text = check_parametrized_svg_file(
-            ly_default_svg_path, "p", "time_wall_clock", ly_files, "log-y default svg"
-        )
+        ly_default_svg_text = check_parametrized_svg_file( ly_default_svg_path, "p", "time_wall_clock", ly_files, "log-y default svg" )
 
         ly_terminal = run_ok(binary, ly_args("--log-y"), cwd=ly_root)
         assert ly_terminal.stdout != ly_default_terminal.stdout
-        assert ly_terminal.stdout.endswith(
-            expected_parametrized_text("p", "time_wall_clock", ly_files, log_y=True)
-        ), ly_terminal.stdout
+        assert ly_terminal.stdout.endswith( expected_parametrized_text("p", "time_wall_clock", ly_files, log_y=True) ), ly_terminal.stdout
         assert "plot [---*--..........................]" in (ly_terminal.stdout)
         assert "plot [............----*--.............]" in (ly_terminal.stdout)
         assert "plot [.........................---*---]" in (ly_terminal.stdout)
@@ -9786,60 +9654,34 @@ def main() -> int:
 
         ly_svg = ly_root / "ly-log.svg"
         assert_same_stdout(binary, ly_args("--log-y", "--svg", str(ly_svg)), ly_terminal, cwd=ly_root, runner=run_ok)
-        ly_svg_text = check_parametrized_svg_file(
-            ly_svg, "p", "time_wall_clock", ly_files, "log-y svg", log_y=True
-        )
+        ly_svg_text = check_parametrized_svg_file( ly_svg, "p", "time_wall_clock", ly_files, "log-y svg", log_y=True )
         assert ly_svg_text != ly_default_svg_text
         ly_svg_time = ly_root / "ly-log-time.svg"
-        assert_same_file_bytes(
-            binary,
-            ly_args("--log-time", "--svg", str(ly_svg_time)),
-            ly_svg_time,
-            ly_svg,
-            cwd=ly_root,
-        )
+        assert_same_file_bytes( binary, ly_args("--log-time", "--svg", str(ly_svg_time)), ly_svg_time, ly_svg, cwd=ly_root, )
         ly_svg_repeat = ly_root / "ly-log-repeat.svg"
-        assert_same_file_bytes(
-            binary,
-            ly_args("--log-y", "--svg", str(ly_svg_repeat)),
-            ly_svg_repeat,
-            ly_svg,
-            cwd=ly_root,
-        )
+        assert_same_file_bytes( binary, ly_args("--log-y", "--svg", str(ly_svg_repeat)), ly_svg_repeat, ly_svg, cwd=ly_root, )
 
         ly_ns = "{http://www.w3.org/2000/svg}"
         ly_svg_root = ET.fromstring(ly_svg_text)
         ly_linear_root = ET.fromstring(ly_default_svg_text)
         assert ly_svg_root.attrib == ly_linear_root.attrib
-        assert (ly_svg_root.find(ly_ns + "title").text) == (
-            ly_linear_root.find(ly_ns + "title").text
-        )
+        assert (ly_svg_root.find(ly_ns + "title").text) == ( ly_linear_root.find(ly_ns + "title").text )
         ly_groups = ly_svg_root.findall(ly_ns + "g")
         ly_linear_groups = ly_linear_root.findall(ly_ns + "g")
         assert len(ly_groups) == len(ly_linear_groups) == 2
-        ly_expected_circles = [[('40', '208'), ('105', '168')], [('105', '388'), ('760', '348')]]
-        ly_expected_ys = [[('220', '201', '208'), ('180', '161', '168')], [('400', '381', '388'), ('360', '340', '348')]]
+        ly_expected_circles = [[('72', '238'), ('134', '198')], [('134', '438'), ('760', '398')]]
+        ly_expected_ys = [[('250', '231', '238'), ('210', '191', '198')], [('450', '431', '438'), ('410', '390', '398')]]
         for panel_index, panel in enumerate(ly_groups):
             linear_panel = ly_linear_groups[panel_index]
             circles = panel.findall(ly_ns + "circle")
             linear_circles = linear_panel.findall(ly_ns + "circle")
-            assert [
-                (circle.attrib["cx"], circle.attrib["cy"]) for circle in circles
-            ] == ly_expected_circles[panel_index]
-            assert [circle.attrib["cx"] for circle in circles] == [
-                circle.attrib["cx"] for circle in linear_circles
-            ]
-            assert [circle.attrib["cy"] for circle in circles] != [
-                circle.attrib["cy"] for circle in linear_circles
-            ]
-            lines = panel.findall(ly_ns + "line")[1:]
-            linear_lines = linear_panel.findall(ly_ns + "line")[1:]
-            assert [(line.attrib["x1"], line.attrib["x2"]) for line in lines] == [
-                (line.attrib["x1"], line.attrib["x2"]) for line in linear_lines
-            ]
-            assert [(line.attrib["y1"], line.attrib["y2"]) for line in lines] != [
-                (line.attrib["y1"], line.attrib["y2"]) for line in linear_lines
-            ]
+            assert [ (circle.attrib["cx"], circle.attrib["cy"]) for circle in circles ] == ly_expected_circles[panel_index]
+            assert [circle.attrib["cx"] for circle in circles] == [ circle.attrib["cx"] for circle in linear_circles ]
+            assert [circle.attrib["cy"] for circle in circles] != [ circle.attrib["cy"] for circle in linear_circles ]
+            lines = panel.findall(ly_ns + "line")[2:]
+            linear_lines = linear_panel.findall(ly_ns + "line")[2:]
+            assert [(line.attrib["x1"], line.attrib["x2"]) for line in lines] == [ (line.attrib["x1"], line.attrib["x2"]) for line in linear_lines ]
+            assert [(line.attrib["y1"], line.attrib["y2"]) for line in lines] != [ (line.attrib["y1"], line.attrib["y2"]) for line in linear_lines ]
             for point_index in range(len(circles)):
                 base = 3 * point_index
                 low_y, high_y, mean_y = ly_expected_ys[panel_index][point_index]
@@ -9852,298 +9694,72 @@ def main() -> int:
                 assert circles[point_index].attrib["cy"] == mean_y
             panel_texts = [element.text or "" for element in panel.iter(ly_ns + "text")]
             linear_texts = [element.text or "" for element in linear_panel.iter(ly_ns + "text")]
-            assert panel_texts == linear_texts
+            assert panel_texts != linear_texts
+            assert any("2.0809 s" in text for text in panel_texts), panel_texts
         for tag in ("g", "line", "circle", "text", "rect"):
-            assert len(ly_svg_root.findall(".//" + ly_ns + tag)) == len(
-                ly_linear_root.findall(".//" + ly_ns + tag)
-            )
+            assert len(ly_svg_root.findall(".//" + ly_ns + tag)) == len( ly_linear_root.findall(".//" + ly_ns + tag) )
 
         ly_title = "hyperfart-plot parametrized: p vs time_wall_clock"
         ly_html = ly_root / "ly-log.html"
         assert_same_stdout(binary, ly_args("--log-y", "--html", str(ly_html)), ly_terminal, cwd=ly_root, runner=run_ok)
         check_html_file(ly_html, ly_svg, ly_title, "log-y html")
         ly_html_time = ly_root / "ly-log-time.html"
-        assert_same_file_bytes(
-            binary,
-            ly_args("--log-time", "--html", str(ly_html_time)),
-            ly_html_time,
-            ly_html,
-            cwd=ly_root,
-        )
+        assert_same_file_bytes( binary, ly_args("--log-time", "--html", str(ly_html_time)), ly_html_time, ly_html, cwd=ly_root, )
         ly_html_repeat = ly_root / "ly-log-repeat.html"
-        assert_same_file_bytes(
-            binary,
-            ly_args("--log-y", "--html", str(ly_html_repeat)),
-            ly_html_repeat,
-            ly_html,
-            cwd=ly_root,
-        )
+        assert_same_file_bytes( binary, ly_args("--log-y", "--html", str(ly_html_repeat)), ly_html_repeat, ly_html, cwd=ly_root, )
 
         ly_log_x_svg = ly_root / "ly-log-x.svg"
         run_checked( binary, ly_args("--log-x", "--svg", str(ly_log_x_svg)), cwd=ly_root )
-        ly_log_x_text = check_parametrized_svg_file(
-            ly_log_x_svg,
-            "p",
-            "time_wall_clock",
-            ly_files,
-            "log-x alone on log-y fixture",
-            log_x=True,
-        )
+        ly_log_x_text = check_parametrized_svg_file( ly_log_x_svg, "p", "time_wall_clock", ly_files, "log-x alone on log-y fixture", log_x=True, )
         assert ly_log_x_text != ly_default_svg_text
         assert ly_log_x_text != ly_svg_text
         ly_log_x_root = ET.fromstring(ly_log_x_text)
         ly_log_x_groups = ly_log_x_root.findall(ly_ns + "g")
-        assert [
-            (circle.attrib["cx"], circle.attrib["cy"])
-            for circle in ly_log_x_groups[0].findall(ly_ns + "circle")
-        ] == [("40", "220"), ("400", "214")]
+        assert [ (circle.attrib["cx"], circle.attrib["cy"]) for circle in ly_log_x_groups[0].findall(ly_ns + "circle") ] == [("72", "250"), ("416", "244")]
 
         ly_combined_svg = ly_root / "ly-log-xy.svg"
         assert_same_stdout(binary, ly_args("--log-x", "--log-y", "--svg", str(ly_combined_svg)), ly_terminal, cwd=ly_root, runner=run_ok)
-        ly_combined_text = check_parametrized_svg_file(
-            ly_combined_svg,
-            "p",
-            "time_wall_clock",
-            ly_files,
-            "log-x log-y combined svg",
-            log_x=True,
-            log_y=True,
-        )
+        ly_combined_text = check_parametrized_svg_file( ly_combined_svg, "p", "time_wall_clock", ly_files, "log-x log-y combined svg", log_x=True, log_y=True, )
         assert ly_combined_text != ly_log_x_text
         assert ly_combined_text != ly_svg_text
         ly_combined_time_svg = ly_root / "ly-log-x-time.svg"
-        assert_same_file_bytes(
-            binary,
-            ly_args("--log-x", "--log-time", "--svg", str(ly_combined_time_svg)),
-            ly_combined_time_svg,
-            ly_combined_svg,
-            cwd=ly_root,
-        )
+        assert_same_file_bytes( binary, ly_args("--log-x", "--log-time", "--svg", str(ly_combined_time_svg)), ly_combined_time_svg, ly_combined_svg, cwd=ly_root, )
         ly_combined_root = ET.fromstring(ly_combined_text)
         ly_combined_groups = ly_combined_root.findall(ly_ns + "g")
-        assert [
-            (circle.attrib["cx"], circle.attrib["cy"])
-            for circle in ly_combined_groups[0].findall(ly_ns + "circle")
-        ] == [("40", "208"), ("400", "168")]
-        assert [
-            (circle.attrib["cx"], circle.attrib["cy"])
-            for circle in ly_combined_groups[1].findall(ly_ns + "circle")
-        ] == [("400", "388"), ("760", "348")]
+        assert [ (circle.attrib["cx"], circle.attrib["cy"]) for circle in ly_combined_groups[0].findall(ly_ns + "circle") ] == [("72", "238"), ("416", "198")]
+        assert [ (circle.attrib["cx"], circle.attrib["cy"]) for circle in ly_combined_groups[1].findall(ly_ns + "circle") ] == [("416", "438"), ("760", "398")]
         ly_combined_html = ly_root / "ly-log-xy.html"
-        run_checked(
-            binary,
-            ly_args("--log-x", "--log-y", "--html", str(ly_combined_html)),
-            cwd=ly_root,
-        )
+        run_checked( binary, ly_args("--log-x", "--log-y", "--html", str(ly_combined_html)), cwd=ly_root, )
         check_html_file(ly_combined_html, ly_combined_svg, ly_title, "log-x log-y html")
-        ly_nonpositive_doc = make_param_document(
-            [
-                make_param_result("zero-y", [0.0], "p", 1),
-                make_param_result("neg-y", [-5.0], "p", 2),
-            ]
-        )
+        ly_nonpositive_doc = make_param_document( [ make_param_result("zero-y", [0.0], "p", 1), make_param_result("neg-y", [-5.0], "p", 2), ] )
         write_json(ly_root / "ly_nonpositive_linear.json", ly_nonpositive_doc)
         run_checked( binary, ly_args(files=("ly_nonpositive_linear.json",)), cwd=ly_root )
         ly_nonpositive_svg = ly_root / "ly-nonpositive-linear.svg"
-        run_checked(
-            binary,
-            ly_args("--svg", str(ly_nonpositive_svg), files=("ly_nonpositive_linear.json",)),
-            cwd=ly_root,
-        )
-        ly_nonpositive_text = check_parametrized_svg_file(
-            ly_nonpositive_svg,
-            "p",
-            "time_wall_clock",
-            [
-                {
-                    "path": "ly_nonpositive_linear.json",
-                    "points": [("zero-y", 1.0, 0.0, 0.0), ("neg-y", 2.0, -5.0, 0.0)],
-                }
-            ],
-            "linear non-positive y svg",
-        )
+        run_checked( binary, ly_args("--svg", str(ly_nonpositive_svg), files=("ly_nonpositive_linear.json",)), cwd=ly_root, )
+        ly_nonpositive_text = check_parametrized_svg_file( ly_nonpositive_svg, "p", "time_wall_clock", [ { "path": "ly_nonpositive_linear.json", "points": [("zero-y", 1.0, 0.0, 0.0), ("neg-y", 2.0, -5.0, 0.0)], } ], "linear non-positive y svg", )
         assert ly_nonpositive_text != ly_svg_text
 
-        ly_lower_doc = make_param_document(
-            [make_param_result("lower-negative", [-5.0, 5.0, 15.0], "p", 1)]
-        )
+        ly_lower_doc = make_param_document( [make_param_result("lower-negative", [-5.0, 5.0, 15.0], "p", 1)] )
         write_json(ly_root / "ly_lower_negative.json", ly_lower_doc)
-        ly_later_doc = make_param_document(
-            [
-                make_param_result("positive", [0.5, 1.0, 1.5], "p", 1),
-                make_param_result("zero-later", [0.0], "p", 2),
-            ]
-        )
+        ly_later_doc = make_param_document( [ make_param_result("positive", [0.5, 1.0, 1.5], "p", 1), make_param_result("zero-later", [0.0], "p", 2), ] )
         write_json(ly_root / "ly_later_nonpositive.json", ly_later_doc)
         ly_file2_doc = make_param_document([make_param_result("negative-file2", [-5.0], "p", 1)])
         write_json(ly_root / "ly_file2_nonpositive.json", ly_file2_doc)
-        ly_nonfinite_doc = make_param_document(
-            [make_param_result("nonfinite-upper", [1.0e308, 0.0], "p", 1)]
-        )
+        ly_nonfinite_doc = make_param_document( [make_param_result("nonfinite-upper", [1.0e308, 0.0], "p", 1)] )
         write_json(ly_root / "ly_nonfinite.json", ly_nonfinite_doc)
 
         ly_option_failures = []
         for flag in ("--log-y", "--log-time"):
-            ly_option_failures.extend(
-                [
-                    (
-                        ["--parametrized", flag, flag, "ly_a.json"],
-                        "duplicate %s" % flag,
-                        "error: option '--log-y' or '--log-time' specified more than once",
-                        [],
-                    ),
-                    (
-                        ["--parametrized", "%s=1" % flag, "ly_a.json"],
-                        "%s equals" % flag,
-                        "error: unknown option '%s=1'" % flag,
-                        [],
-                    ),
-                    ([flag], '%s alone' % flag, "error: option '--log-y' or '--log-time' requires '--parametrized'", []),
-                    (
-                        [flag, "--histogram", "ly_a.json"],
-                        "%s with histogram" % flag,
-                        "error: option '--log-y' or '--log-time' requires '--parametrized'",
-                        [],
-                    ),
-                    (
-                        [flag, "--log-count", "ly_a.json"],
-                        "%s with log-count" % flag,
-                        "error: option '--log-y' or '--log-time' requires '--parametrized'",
-                        [],
-                    ),
-                    (
-                        [flag, "--svg", "ly-invalid-svg.svg", "ly_a.json"],
-                        "%s with svg" % flag,
-                        "error: option '--log-y' or '--log-time' requires '--parametrized'",
-                        [ly_root / "ly-invalid-svg.svg"],
-                    ),
-                    (
-                        [flag, "--html", "ly-invalid-html.html", "ly_a.json"],
-                        "%s with html" % flag,
-                        "error: option '--log-y' or '--log-time' requires '--parametrized'",
-                        [ly_root / "ly-invalid-html.html"],
-                    ),
-                    (
-                        [flag, "--whisker", "ly_a.json"],
-                        "%s with whisker" % flag,
-                        "error: option '--log-y' or '--log-time' requires '--parametrized'",
-                        [],
-                    ),
-                    (
-                        [flag, "--progression", "ly_a.json"],
-                        "%s with progression" % flag,
-                        "error: option '--log-y' or '--log-time' requires '--parametrized'",
-                        [],
-                    ),
-                    (
-                        [flag, "--comparison", "ly_a.json", "ly_b.json"],
-                        "%s with comparison" % flag,
-                        "error: option '--log-y' or '--log-time' requires '--parametrized'",
-                        [],
-                    ),
-                ]
-            )
-        ly_option_failures.extend(
-            [
-                (
-                    ["--parametrized", "--log-y", "--log-time", "ly_a.json"],
-                    "mixed --log-y --log-time",
-                    "error: option '--log-y' or '--log-time' specified more than once",
-                    [],
-                ),
-                (
-                    ["--parametrized", "--log-time", "--log-y", "ly_a.json"],
-                    "mixed --log-time --log-y",
-                    "error: option '--log-y' or '--log-time' specified more than once",
-                    [],
-                ),
-            ]
-        )
-        check_usage_cases(
-            binary,
-            ly_option_failures,
-            cwd=ly_root,
-            shape="message_targets",
-            stderr_prefix="error:",
-            usage="Usage: hyperfart-plot ",
-        )
+            ly_option_failures.extend( [ ( ["--parametrized", flag, flag, "ly_a.json"], "duplicate %s" % flag, "error: option '--log-y' or '--log-time' specified more than once", [], ), ( ["--parametrized", "%s=1" % flag, "ly_a.json"], "%s equals" % flag, "error: unknown option '%s=1'" % flag, [], ), ([flag], '%s alone' % flag, "error: option '--log-y' or '--log-time' requires '--parametrized'", []), ( [flag, "--histogram", "ly_a.json"], "%s with histogram" % flag, "error: option '--log-y' or '--log-time' requires '--parametrized'", [], ), ( [flag, "--log-count", "ly_a.json"], "%s with log-count" % flag, "error: option '--log-y' or '--log-time' requires '--parametrized'", [], ), ( [flag, "--svg", "ly-invalid-svg.svg", "ly_a.json"], "%s with svg" % flag, "error: option '--log-y' or '--log-time' requires '--parametrized'", [ly_root / "ly-invalid-svg.svg"], ), ( [flag, "--html", "ly-invalid-html.html", "ly_a.json"], "%s with html" % flag, "error: option '--log-y' or '--log-time' requires '--parametrized'", [ly_root / "ly-invalid-html.html"], ), ( [flag, "--whisker", "ly_a.json"], "%s with whisker" % flag, "error: option '--log-y' or '--log-time' requires '--parametrized'", [], ), ( [flag, "--progression", "ly_a.json"], "%s with progression" % flag, "error: option '--log-y' or '--log-time' requires '--parametrized'", [], ), ( [flag, "--comparison", "ly_a.json", "ly_b.json"], "%s with comparison" % flag, "error: option '--log-y' or '--log-time' requires '--parametrized'", [], ), ] )
+        ly_option_failures.extend( [ ( ["--parametrized", "--log-y", "--log-time", "ly_a.json"], "mixed --log-y --log-time", "error: option '--log-y' or '--log-time' specified more than once", [], ), ( ["--parametrized", "--log-time", "--log-y", "ly_a.json"], "mixed --log-time --log-y", "error: option '--log-y' or '--log-time' specified more than once", [], ), ] )
+        check_usage_cases( binary, ly_option_failures, cwd=ly_root, shape="message_targets", stderr_prefix="error:", usage="Usage: hyperfart-plot ", )
 
         ly_data_failures = []
         for flag in ("--log-y", "--log-time"):
-            ly_data_failures.extend(
-                [
-                    (
-                        ["--parametrized", flag, "ly_lower_negative.json"],
-                        "%s negative lower bound" % flag,
-                        "ly_lower_negative.json",
-                        1,
-                        None,
-                    ),
-                    (
-                        ["--parametrized", flag, "ly_later_nonpositive.json"],
-                        "%s later zero bound" % flag,
-                        "ly_later_nonpositive.json",
-                        2,
-                        None,
-                    ),
-                    (['--parametrized', flag, 'ly_nonfinite.json'], '%s non-finite bound' % flag, 'ly_nonfinite.json', 1, None),
-                    (
-                        [
-                            "--parametrized",
-                            flag,
-                            "--svg",
-                            str(ly_root / "ly-invalid-data-svg.svg"),
-                            "ly_later_nonpositive.json",
-                        ],
-                        "%s later zero bound svg" % flag,
-                        "ly_later_nonpositive.json",
-                        2,
-                        ly_root / "ly-invalid-data-svg.svg",
-                    ),
-                    (
-                        [
-                            "--parametrized",
-                            flag,
-                            "--html",
-                            str(ly_root / "ly-invalid-data-html.html"),
-                            "ly_a.json",
-                            "ly_file2_nonpositive.json",
-                        ],
-                        "%s second file negative html" % flag,
-                        "ly_file2_nonpositive.json",
-                        1,
-                        ly_root / "ly-invalid-data-html.html",
-                    ),
-                    (
-                        [
-                            "--parametrized",
-                            flag,
-                            "--svg",
-                            str(ly_root / "ly-invalid-data-file2.svg"),
-                            "ly_a.json",
-                            "ly_file2_nonpositive.json",
-                        ],
-                        "%s second file negative svg" % flag,
-                        "ly_file2_nonpositive.json",
-                        1,
-                        ly_root / "ly-invalid-data-file2.svg",
-                    ),
-                ]
-            )
-        check_runtime_cases(
-            binary,
-            ly_data_failures,
-            cwd=ly_root,
-            shape="result_bounds_target",
-            stderr_prefix="Error:",
-            stderr_contains=("parameter 'p'", "metric 'time_wall_clock'", "for --log-y/--log-time"),
-        )
+            ly_data_failures.extend( [ ( ["--parametrized", flag, "ly_lower_negative.json"], "%s negative lower bound" % flag, "ly_lower_negative.json", 1, None, ), ( ["--parametrized", flag, "ly_later_nonpositive.json"], "%s later zero bound" % flag, "ly_later_nonpositive.json", 2, None, ), (['--parametrized', flag, 'ly_nonfinite.json'], '%s non-finite bound' % flag, 'ly_nonfinite.json', 1, None), ( [ "--parametrized", flag, "--svg", str(ly_root / "ly-invalid-data-svg.svg"), "ly_later_nonpositive.json", ], "%s later zero bound svg" % flag, "ly_later_nonpositive.json", 2, ly_root / "ly-invalid-data-svg.svg", ), ( [ "--parametrized", flag, "--html", str(ly_root / "ly-invalid-data-html.html"), "ly_a.json", "ly_file2_nonpositive.json", ], "%s second file negative html" % flag, "ly_file2_nonpositive.json", 1, ly_root / "ly-invalid-data-html.html", ), ( [ "--parametrized", flag, "--svg", str(ly_root / "ly-invalid-data-file2.svg"), "ly_a.json", "ly_file2_nonpositive.json", ], "%s second file negative svg" % flag, "ly_file2_nonpositive.json", 1, ly_root / "ly-invalid-data-file2.svg", ), ] )
+        check_runtime_cases( binary, ly_data_failures, cwd=ly_root, shape="result_bounds_target", stderr_prefix="Error:", stderr_contains=("parameter 'p'", "metric 'time_wall_clock'", "for --log-y/--log-time"), )
 
-        print(
-            "ok: --log-y and --log-time map parametrized terminal, SVG, and "
-            "HTML y logarithmically with unchanged x, labels, geometry, "
-            "and defaults"
-        )
+        print( "ok: --log-y and --log-time map parametrized terminal, SVG, and " "HTML y logarithmically with unchanged x, labels, geometry, " "and defaults" )
         print("ok: --log-x and --log-y/--log-time combine independently")
         print(
             "ok: --log-y/--log-time validation errors exit 2 without stdout "
@@ -11829,6 +11445,125 @@ def main() -> int:
             "ok: multi-metric chart selectors and outputs conflict before "
             "reads while chart-dependent validation keeps existing errors"
         )
+
+        with tempfile.TemporaryDirectory() as f33c_temp_dir:
+            f33c_root = Path(f33c_temp_dir)
+            abs_a = f33c_root / "param-abs-a.json"
+            abs_b = f33c_root / "param-abs-b.json"
+            write_json(abs_a, make_param_document([make_param_result("abs-one", [9.0, 10.0, 11.0], "p", "1")]), indent=2)
+            write_json(abs_b, make_param_document([make_param_result("abs-two", [18.0, 20.0, 22.0], "p", "2")]), indent=2)
+            abs_points_a = [("abs-one", 1.0, 10.0, 1.0)]
+            abs_points_b = [("abs-two", 2.0, 20.0, 2.0)]
+            abs_term = run_checked(binary, ["--parametrized", str(abs_a), str(abs_b)], cwd=f33c_root)
+            assert ("  File: " + str(abs_a) + "\n") in abs_term.stdout
+            abs_svg = f33c_root / "abs-param.svg"
+            abs_summary = f33c_root / "abs-param-summary.json"
+            run_checked(binary, ["--parametrized", "--svg", str(abs_svg), "--summary-json", str(abs_summary), str(abs_a), str(abs_b)], cwd=f33c_root)
+            abs_svg_text = check_parametrized_svg_file( abs_svg, "p", "time_wall_clock", [{"path": str(abs_a), "svg_label": "param-abs-a.json", "points": abs_points_a}, {"path": str(abs_b), "svg_label": "param-abs-b.json", "points": abs_points_b}], "absolute parametrized basenames", )
+            assert str(f33c_root) not in abs_svg_text
+            _, abs_doc = load_summary_json(abs_summary)
+            assert [item["path"] for item in abs_doc["parametrized"]["files"]] == [str(abs_a), str(abs_b)]
+            assert [item["label"] for item in abs_doc["parametrized"]["files"]] == [str(abs_a), str(abs_b)]
+            title_svg = f33c_root / "titles-param.svg"
+            title_summary = f33c_root / "titles-param-summary.json"
+            run_checked(binary, ["--parametrized", "--titles", "Title A,Title B", "--svg", str(title_svg), "--summary-json", str(title_summary), str(abs_a), str(abs_b)], cwd=f33c_root)
+            title_svg_text = check_parametrized_svg_file( title_svg, "p", "time_wall_clock", [{"path": "Title A", "points": abs_points_a}, {"path": "Title B", "points": abs_points_b}], "parametrized supplied titles svg", )
+            assert str(f33c_root) not in title_svg_text
+            _, title_doc = load_summary_json(title_summary)
+            assert [item["path"] for item in title_doc["parametrized"]["files"]] == [str(abs_a), str(abs_b)]
+            assert [item["label"] for item in title_doc["parametrized"]["files"]] == ["Title A", "Title B"]
+            comp_a = f33c_root / "comp-abs-a.json"
+            comp_b = f33c_root / "comp-abs-b.json"
+            write_json(comp_a, time_document([("echo one", (1.0, 2.0, 3.0)), ("echo two", (10.0, 20.0, 30.0))]))
+            write_json(comp_b, time_document([("echo one", (2.0, 4.0, 6.0)), ("echo two", (20.0, 40.0, 60.0))]))
+            abs_comp_term = run_checked(binary, ["--comparison", str(comp_a), str(comp_b)], cwd=f33c_root)
+            assert ("    " + str(comp_a) + "  ") in abs_comp_term.stdout
+            abs_comp_svg = f33c_root / "abs-comp.svg"
+            abs_comp_summary = f33c_root / "abs-comp-summary.json"
+            run_checked(binary, ["--comparison", "--svg", str(abs_comp_svg), "--summary-json", str(abs_comp_summary), str(comp_a), str(comp_b)], cwd=f33c_root)
+            abs_comp_text = check_comparison_svg_file( abs_comp_svg, "time_wall_clock", ["echo one", "echo two"], ["comp-abs-a.json", "comp-abs-b.json"], [[2.0, 4.0], [20.0, 40.0]], "absolute comparison basenames", )
+            assert str(f33c_root) not in abs_comp_text
+            _, abs_comp_doc = load_summary_json(abs_comp_summary)
+            assert [item["path"] for item in abs_comp_doc["comparison"]["files"]] == [str(comp_a), str(comp_b)]
+            assert [item["label"] for item in abs_comp_doc["comparison"]["files"]] == [str(comp_a), str(comp_b)]
+            bn_svg = f33c_root / "names-comp.svg"
+            bn_summary = f33c_root / "names-comp-summary.json"
+            run_checked(binary, ["--comparison", "--benchmark-names", "base, cand", "--svg", str(bn_svg), "--summary-json", str(bn_summary), str(comp_a), str(comp_b)], cwd=f33c_root)
+            bn_svg_text = check_comparison_svg_file( bn_svg, "time_wall_clock", ["echo one", "echo two"], ["base", " cand"], [[2.0, 4.0], [20.0, 40.0]], "comparison supplied benchmark names svg", )
+            assert str(f33c_root) not in bn_svg_text
+            _, bn_doc = load_summary_json(bn_summary)
+            assert [item["path"] for item in bn_doc["comparison"]["files"]] == [str(comp_a), str(comp_b)]
+            assert [item["label"] for item in bn_doc["comparison"]["files"]] == ["base", " cand"]
+            for metric_name, axis, scale, raw_values, expected_unit in ( ("time_wall_clock", "Wall-clock time [s]", 1.0, [1.0, 2.0, 4.0], " s"), ("memory_peak_resident", "Peak resident memory [MiB]", 1048576.0, [1048576.0, 2.0 * 1048576.0, 4.0 * 1048576.0], " MiB"), ("cpu_cycles", "CPU cycles", 1.0, [10.0, 20.0, 40.0], ""), ):
+                unit = "second" if metric_name.startswith("time_") else ("byte" if metric_name == "memory_peak_resident" else None)
+                ref_path = f33c_root / (metric_name + "-ref.json")
+                write_json(ref_path, make_document([time_result("unit-cmd", raw_values, metric=metric_name, unit=unit)], metric=metric_name))
+                ref_svg = f33c_root / (metric_name + "-ref.svg")
+                run_checked(binary, ["--reference-metrics", "--metric", metric_name, "--progression", "--svg", str(ref_svg), str(ref_path)], cwd=f33c_root)
+                ref_text = check_progression_svg(ref_svg, axis, ["unit-cmd"], {"unit-cmd": [value / scale for value in raw_values]}, [1], "reference progression " + metric_name)
+                if expected_unit:
+                    assert expected_unit + "</text>" in ref_text
+                else:
+                    assert " s</text>" not in ref_text and " B</text>" not in ref_text and " MiB</text>" not in ref_text
+            for case_label, first_values, second_values, expected_means in ( ("signed-zero", [("signed", (-5.0, -3.0, -1.0))], [("signed", (0.0, 0.0, 0.0))], [[-3.0, 0.0]]), ("zero-span", [("signed", (0.0, 0.0, 0.0))], [("signed", (0.0, 0.0, 0.0))], [[0.0, 0.0]]), ):
+                files = []
+                for suffix, commands in (("a", first_values), ("b", second_values)):
+                    path = f33c_root / (case_label + "-" + suffix + ".json")
+                    write_json(path, time_document(commands))
+                    files.append(path.name)
+                case_svg = f33c_root / (case_label + ".svg")
+                run_checked(binary, ["--comparison", "--svg", str(case_svg), *files], cwd=f33c_root)
+                check_comparison_svg_file(case_svg, "time_wall_clock", ["signed"], files, expected_means, "comparison " + case_label)
+            crowd_paths = []
+            crowd_means = []
+            for index in range(24):
+                name = "crowd-%02d.json" % index
+                write_json(f33c_root / name, time_document([("crowd-cmd", [1001.0 + index])]))
+                crowd_paths.append(name)
+                crowd_means.append(1001.0 + index)
+            crowd_svg = f33c_root / "crowd-comparison.svg"
+            run_checked(binary, ["--comparison", "--svg", str(crowd_svg), *crowd_paths], cwd=f33c_root)
+            crowd_text = check_comparison_svg_file(crowd_svg, "time_wall_clock", ["crowd-cmd"], crowd_paths, [crowd_means], "crowding comparison svg")
+            assert crowd_text.count('font-size="9"') < len(crowd_paths)
+            assert ">0 s</text>" in crowd_text
+            long_name = "param_f33c_long_basename_" + "x" * 32 + ".json"
+            long_path = f33c_root / long_name
+            write_json(long_path, make_param_document([make_param_result("long-one", [1.0, 2.0, 3.0], "p", 0.7), make_param_result("long-two", [4.0, 5.0, 6.0], "p", 1.9), make_param_result("long-three", [7.0, 8.0, 9.0], "p", 3.1)]), indent=2)
+            long_files = [{"path": long_name, "points": [("long-one", 0.7, 2.0, 1.0), ("long-two", 1.9, 5.0, 1.0), ("long-three", 3.1, 8.0, 1.0)]}]
+            for variant, log_x, log_y in (("linear", False, False), ("logx", True, False), ("logy", False, True), ("logxy", True, True)):
+                variant_svg = f33c_root / ("long-" + variant + ".svg")
+                args = ["--parametrized", "--svg", str(variant_svg)] + (["--log-x"] if log_x else []) + (["--log-y"] if log_y else []) + [long_name]
+                run_checked(binary, args, cwd=f33c_root)
+                text = check_parametrized_svg_file(variant_svg, "p", "time_wall_clock", long_files, "long basename " + variant, log_x=log_x, log_y=log_y)
+                assert str(f33c_root) not in text
+            long_title = "Long title " + "y" * 40
+            long_title_svg = f33c_root / "long-title.svg"
+            run_checked(binary, ["--parametrized", "--titles", long_title, "--svg", str(long_title_svg), long_name], cwd=f33c_root)
+            check_parametrized_svg_file(long_title_svg, "p", "time_wall_clock", [{"path": long_title, "points": long_files[0]["points"]}], "long title parametrized")
+            huge_y_path = f33c_root / "huge-y.json"
+            write_json(huge_y_path, make_param_document([make_param_result("huge-y", [1.0e100], "p", 1.0)]))
+            huge_y_svg = f33c_root / "huge-y.svg"
+            run_checked(binary, ["--parametrized", "--svg", str(huge_y_svg), str(huge_y_path)], cwd=f33c_root)
+            huge_y_text = check_parametrized_svg_file(huge_y_svg, "p", "time_wall_clock", [{"path": "huge-y.json", "points": [("huge-y", 1.0, 1.0e100, 0.0)]}], "huge y parametrized")
+            assert 'text-anchor="end"' not in huge_y_text
+            huge_x_path = f33c_root / "huge-x.json"
+            write_json(huge_x_path, make_param_document([make_param_result("huge-x", [1.0, 2.0, 3.0], "p", 1.0e300)]))
+            huge_x_svg = f33c_root / "huge-x.svg"
+            run_checked(binary, ["--parametrized", "--svg", str(huge_x_svg), str(huge_x_path)], cwd=f33c_root)
+            huge_x_text = check_parametrized_svg_file(huge_x_svg, "p", "time_wall_clock", [{"path": "huge-x.json", "points": [("huge-x", 1.0e300, 2.0, 1.0)]}], "huge x parametrized")
+            assert 'y="266"' not in huge_x_text
+            prog_many = [0.13 + index * 0.137 for index in range(25)]
+            prog_doc = make_document([ time_result("single", [7.0], name="single display"), time_result("many", prog_many), time_result("flat", [5.0, 5.0, 5.0]), time_result("huge", [1.0e100, 2.0e100]), ])
+            prog_path = f33c_root / "f33c-progression.json"
+            write_json(prog_path, prog_doc, indent=2)
+            prog_svg = f33c_root / "f33c-progression.svg"
+            prog_title = "Progression & <title> \"q\""
+            run_checked(binary, ["--progression", "--no-moving-average", "--title", prog_title, "--svg", str(prog_svg), str(prog_path)], cwd=f33c_root)
+            prog_text = check_progression_svg( prog_svg, "time_wall_clock", ["single", "many", "flat", "huge"], {"single": [7.0], "many": prog_many, "flat": [5.0, 5.0, 5.0], "huge": [1.0e100, 2.0e100]}, [None, None, None, None], "f33c progression fixture", display_commands=["single display", "many", "flat", "huge"], require_metric_in_title=False, )
+            assert "<title>" + "Progression &amp; &lt;title&gt; &quot;q&quot;" + "</title>" in prog_text
+            assert "100000000000000" not in prog_text
+            assert "<polyline" not in prog_text
+            print("ok: F33c SVG presentation fixtures: basenames, axes, units, log ticks, crowding, and fallback")
 
         if legacy_binary is not None:
             assert legacy_binary.is_file(), legacy_binary
