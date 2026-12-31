@@ -46,19 +46,26 @@ preserved verbatim.
 \fBbenchmark\fR requires \fBcommand\fR (a non\-empty string of at most 4,096
 bytes) and \fBruns\fR (an integer from 1 through 1,000). It accepts optional
 \fBwarmup\fR (an integer from 0 through 1,000), \fBtimeoutSeconds\fR (an
-integer from 1 through 60, default 30), and the optional lifecycle strings
-\fBprepare\fR, \fBsetup\fR, \fBconclude\fR, and \fBcleanup\fR (each non\-empty
-and at most 2,048 bytes). Integer fields require integer JSON number tokens.
-The tool spawns the sibling \fBhyperfart\fR binary directly as an argv array
-with no shell, using direct mode with explicit runs and warmup; lifecycle
-options are passed to \fBhyperfart\fR, whose CLI runs them through
+integer from 1 through 60, default 30), the optional pass\-through strings
+\fBshell\fR (at most 2,048 bytes), \fBenv\fR (at most 4,096 bytes), and
+\fBmetrics\fR (at most 1,024 bytes), each non\-empty, and the optional
+lifecycle strings \fBprepare\fR, \fBsetup\fR, \fBconclude\fR, and
+\fBcleanup\fR (each non\-empty and at most 2,048 bytes). Integer fields require
+integer JSON number tokens. The tool spawns the sibling \fBhyperfart\fR binary
+directly as an argv array with no shell of its own, using direct mode by
+default with explicit runs and warmup. The optional \fBshell\fR, \fBenv\fR,
+and \fBmetrics\fR values are passed to \fBhyperfart\fR as
+\fB\-\-shell=\fR, \fB\-\-env=\fR, and \fB\-\-metrics=\fR arguments, and
+lifecycle options are passed to \fBhyperfart\fR, whose CLI runs them through
 .BR sh (1).
-No extra benchmark options are exposed. The invocation uses a host benchmark
+The supplied pass\-through strings are echoed in result metadata, and the
+export document is emitted with schema version 2 and all collected metrics;
+\fBtime_wall_clock\fR is the primary metric unless \fBmetrics\fR selects
+another. The invocation uses a host benchmark
 mutex under \fBTMPDIR\fR or \fB/tmp\fR, bounds the single hyperfart invocation
 by \fBtimeoutSeconds\fR, retains at most 4 MiB (4,194,304 bytes) of stdout and
 64 KiB (65,536 bytes) of stderr, and reports host load before and after the
-run. The export document is emitted with schema version 2 and all collected
-metrics; \fBtime_wall_clock\fR is the primary metric.
+run.
 .PP
 The server exposes three static schema resources and stateless result artifact
 URIs. The static schema resources are

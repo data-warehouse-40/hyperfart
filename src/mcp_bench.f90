@@ -16,6 +16,9 @@ module mcp_bench_mod
        'cannot be recomputed statelessly'
   integer, parameter :: max_command_bytes = 4096
   integer, parameter :: max_lifecycle_bytes = 2048
+  integer, parameter :: max_shell_bytes = 2048
+  integer, parameter :: max_env_bytes = 4096
+  integer, parameter :: max_metrics_bytes = 1024
   integer, parameter :: default_timeout_seconds = 30
   integer(c_int), parameter :: mcp_bench_stdout_limit = 4194304_c_int
   integer(c_int), parameter :: mcp_bench_stderr_limit = 65536_c_int
@@ -54,7 +57,8 @@ module mcp_bench_mod
        integer(c_int) :: rc
      end function c_read_loadavg
 
-     function c_bench_run(exe, use_path, runs, warmup, has_prepare, prepare, &
+     function c_bench_run(exe, use_path, runs, warmup, has_shell, shell, &
+          has_env, env, has_metrics, metrics, has_prepare, prepare, &
           has_setup, setup, has_conclude, conclude, has_cleanup, cleanup, &
           command, timeout_seconds, stdout_ptr, stdout_len, stderr_ptr, &
           stderr_len, elapsed_seconds, child_exit_code, term_signal, err_no) &
@@ -63,6 +67,12 @@ module mcp_bench_mod
        type(c_ptr), value :: exe
        integer(c_int), value :: use_path
        type(c_ptr), value :: runs, warmup
+       integer(c_int), value :: has_shell
+       type(c_ptr), value :: shell
+       integer(c_int), value :: has_env
+       type(c_ptr), value :: env
+       integer(c_int), value :: has_metrics
+       type(c_ptr), value :: metrics
        integer(c_int), value :: has_prepare
        type(c_ptr), value :: prepare
        integer(c_int), value :: has_setup
@@ -108,14 +118,20 @@ contains
     character(len=:), allocatable :: output_schema, description
 
     output_schema = benchmark_result_schema_compact()
-    description = 'Run one command without a shell through the sibling ' // &
-         'bin/hyperfart in direct mode, with explicit runs and warmup, a ' // &
-         'host benchmark mutex, a bounded wall timeout, host-load capture, ' // &
-         'and a schema-2 export artifact. Lifecycle options are passed to ' // &
-         'hyperfart, whose CLI runs them through sh; commands with unquoted ' // &
-         'shell syntax are rejected by hyperfart''s direct-mode guard. The ' // &
-         'exported JSON includes all collected metrics and uses ' // &
-         'time_wall_clock as primary metric; use summarize or compare with ' // &
+    description = 'Run one command through the sibling bin/hyperfart in ' // &
+         'direct mode by default, with explicit runs and warmup, a host ' // &
+         'benchmark mutex, a bounded wall timeout, host-load capture, and a ' // &
+         'schema-2 export artifact. Optional shell, env, and metrics ' // &
+         'strings pass through verbatim as hyperfart --shell, --env, and ' // &
+         '--metrics options; shell selects a hyperfart shell mode, env ' // &
+         'supplies space-separated shell-style-quoted NAME=VALUE overrides ' // &
+         'without shell expansion, and metrics selects the metric preset ' // &
+         'or list and sets the export primary metric. Lifecycle options are ' // &
+         'passed to hyperfart, whose CLI runs them through sh; commands with ' // &
+         'unquoted shell syntax are rejected by hyperfart''s direct-mode ' // &
+         'guard when no shell is selected. The exported JSON includes all ' // &
+         'collected metrics and uses time_wall_clock as primary metric ' // &
+         'unless metrics selects another; use summarize or compare with ' // &
          'metric to analyze another metric.'
     text = '{"name":"benchmark","title":"Benchmark command",' // &
          '"description":' // json_quote(description) // ',' // &
@@ -125,6 +141,9 @@ contains
          '"runs":{"type":"integer","minimum":1,"maximum":1000},' // &
          '"warmup":{"type":"integer","minimum":0,"maximum":1000},' // &
          '"timeoutSeconds":{"type":"integer","minimum":1,"maximum":60},' // &
+         '"shell":{"type":"string","minLength":1,"maxLength":2048},' // &
+         '"env":{"type":"string","minLength":1,"maxLength":4096},' // &
+         '"metrics":{"type":"string","minLength":1,"maxLength":1024},' // &
          '"prepare":{"type":"string","minLength":1,"maxLength":2048},' // &
          '"setup":{"type":"string","minLength":1,"maxLength":2048},' // &
          '"conclude":{"type":"string","minLength":1,"maxLength":2048},' // &
@@ -151,6 +170,7 @@ contains
     integer, intent(in) :: args_idx
     character(len=:), allocatable, intent(out) :: result_json
     character(len=:), allocatable :: command, prepare, setup, conclude, cleanup
+    character(len=:), allocatable :: shell, env, metrics
     character(len=:), allocatable :: message, exe, arg0, directory
     character(len=:), allocatable :: runs_text, warmup_text
     character(len=:), allocatable :: stdout_text, stderr_text, artifact
@@ -160,6 +180,8 @@ contains
     character(kind=c_char), allocatable, target :: exe_buf(:), runs_buf(:)
     character(kind=c_char), allocatable, target :: warmup_buf(:)
     character(kind=c_char), allocatable, target :: prepare_buf(:), setup_buf(:)
+    character(kind=c_char), allocatable, target :: shell_buf(:), env_buf(:)
+    character(kind=c_char), allocatable, target :: metrics_buf(:)
     character(kind=c_char), allocatable, target :: conclude_buf(:)
     character(kind=c_char), allocatable, target :: cleanup_buf(:)
     character(kind=c_char), allocatable, target :: command_buf(:)
@@ -172,22 +194,30 @@ contains
     real(c_double) :: elapsed_c
     integer :: runs, warmup, timeout_seconds
     integer :: status, slash, version_idx, arg0_len
+    logical :: has_shell, has_env, has_metrics
     logical :: has_prepare, has_setup, has_conclude, has_cleanup
     logical :: ok, parse_ok
     character(len=:), allocatable :: parse_message
     character(len=:), allocatable :: path_text
 
+    shell = ''
+    env = ''
+    metrics = ''
     prepare = ''
     setup = ''
     conclude = ''
     cleanup = ''
+    has_shell = .false.
+    has_env = .false.
+    has_metrics = .false.
     has_prepare = .false.
     has_setup = .false.
     has_conclude = .false.
     has_cleanup = .false.
 
     call validate_benchmark_arguments(doc, args_idx, command, runs, warmup, &
-         timeout_seconds, prepare, has_prepare, setup, has_setup, conclude, &
+         timeout_seconds, shell, has_shell, env, has_env, metrics, &
+         has_metrics, prepare, has_prepare, setup, has_setup, conclude, &
          has_conclude, cleanup, has_cleanup, ok, message)
     if (.not. ok) then
        result_json = tool_error_json('invalid_arguments', message)
@@ -237,6 +267,9 @@ contains
     call to_c_string(exe, exe_buf)
     call to_c_string(runs_text, runs_buf)
     call to_c_string(warmup_text, warmup_buf)
+    call to_c_string(shell, shell_buf)
+    call to_c_string(env, env_buf)
+    call to_c_string(metrics, metrics_buf)
     call to_c_string(prepare, prepare_buf)
     call to_c_string(setup, setup_buf)
     call to_c_string(conclude, conclude_buf)
@@ -253,6 +286,9 @@ contains
     run_errno = 0_c_int
     status = c_bench_run(c_loc(exe_buf(1)), use_path_flag, &
          c_loc(runs_buf(1)), c_loc(warmup_buf(1)), &
+         merge(1_c_int, 0_c_int, has_shell), c_loc(shell_buf(1)), &
+         merge(1_c_int, 0_c_int, has_env), c_loc(env_buf(1)), &
+         merge(1_c_int, 0_c_int, has_metrics), c_loc(metrics_buf(1)), &
          merge(1_c_int, 0_c_int, has_prepare), c_loc(prepare_buf(1)), &
          merge(1_c_int, 0_c_int, has_setup), c_loc(setup_buf(1)), &
          merge(1_c_int, 0_c_int, has_conclude), c_loc(conclude_buf(1)), &
@@ -372,12 +408,16 @@ contains
     metadata = '{"command":' // json_quote(command) // &
          ',"runs":' // int_to_text(runs) // &
          ',"warmup":' // int_to_text(warmup) // &
-         ',"timeoutSeconds":' // int_to_text(timeout_seconds) // &
-         ',"elapsedSeconds":' // json_double_text(real(elapsed_c, real64))
+         ',"timeoutSeconds":' // int_to_text(timeout_seconds)
+    if (has_shell) metadata = metadata // ',"shell":' // json_quote(shell)
+    if (has_env) metadata = metadata // ',"env":' // json_quote(env)
+    if (has_metrics) metadata = metadata // ',"metrics":' // json_quote(metrics)
     if (has_prepare) metadata = metadata // ',"prepare":' // json_quote(prepare)
     if (has_setup) metadata = metadata // ',"setup":' // json_quote(setup)
     if (has_conclude) metadata = metadata // ',"conclude":' // json_quote(conclude)
     if (has_cleanup) metadata = metadata // ',"cleanup":' // json_quote(cleanup)
+    metadata = metadata // ',"elapsedSeconds":' // &
+         json_double_text(real(elapsed_c, real64))
     if (before_load%valid .or. after_load%valid) then
        sample_text = json_quote('/proc/loadavg')
     else
@@ -399,13 +439,15 @@ contains
   end subroutine benchmark_tool_result
 
   subroutine validate_benchmark_arguments(doc, args_idx, command, runs, &
-       warmup, timeout_seconds, prepare, has_prepare, setup, has_setup, &
+       warmup, timeout_seconds, shell, has_shell, env, has_env, metrics, &
+       has_metrics, prepare, has_prepare, setup, has_setup, &
        conclude, has_conclude, cleanup, has_cleanup, ok, message)
     type(json_document), intent(in) :: doc
     integer, intent(in) :: args_idx
-    character(len=:), allocatable, intent(out) :: command, prepare, setup, &
-         conclude, cleanup
+    character(len=:), allocatable, intent(out) :: command, shell, env, &
+         metrics, prepare, setup, conclude, cleanup
     integer, intent(out) :: runs, warmup, timeout_seconds
+    logical, intent(out) :: has_shell, has_env, has_metrics
     logical, intent(out) :: has_prepare, has_setup, has_conclude, has_cleanup
     logical, intent(out) :: ok
     character(len=:), allocatable, intent(out) :: message
@@ -413,6 +455,9 @@ contains
     integer :: child, idx
 
     command = ''
+    shell = ''
+    env = ''
+    metrics = ''
     prepare = ''
     setup = ''
     conclude = ''
@@ -420,6 +465,9 @@ contains
     runs = 1
     warmup = 0
     timeout_seconds = default_timeout_seconds
+    has_shell = .false.
+    has_env = .false.
+    has_metrics = .false.
     has_prepare = .false.
     has_setup = .false.
     has_conclude = .false.
@@ -439,8 +487,8 @@ contains
     do while (child /= 0)
        key = doc%nodes(child)%key
        select case (key)
-       case ('command', 'runs', 'warmup', 'timeoutSeconds', 'prepare', &
-            'setup', 'conclude', 'cleanup')
+       case ('command', 'runs', 'warmup', 'timeoutSeconds', 'shell', &
+            'env', 'metrics', 'prepare', 'setup', 'conclude', 'cleanup')
           continue
        case default
           message = "unknown argument '" // trim(key) // "'"
@@ -481,6 +529,15 @@ contains
        if (.not. ok) return
     end if
 
+    call validate_optional_string(doc, args_idx, 'shell', &
+         max_shell_bytes, shell, has_shell, ok, message)
+    if (.not. ok) return
+    call validate_optional_string(doc, args_idx, 'env', &
+         max_env_bytes, env, has_env, ok, message)
+    if (.not. ok) return
+    call validate_optional_string(doc, args_idx, 'metrics', &
+         max_metrics_bytes, metrics, has_metrics, ok, message)
+    if (.not. ok) return
     call validate_optional_string(doc, args_idx, 'prepare', &
          max_lifecycle_bytes, prepare, has_prepare, ok, message)
     if (.not. ok) return
@@ -933,6 +990,9 @@ contains
     call add_line(text, '        "runs": {"type": "integer", "minimum": 1, "maximum": 1000},')
     call add_line(text, '        "warmup": {"type": "integer", "minimum": 0, "maximum": 1000},')
     call add_line(text, '        "timeoutSeconds": {"type": "integer", "minimum": 1, "maximum": 60},')
+    call add_line(text, '        "shell": {"type": "string", "minLength": 1, "maxLength": 2048},')
+    call add_line(text, '        "env": {"type": "string", "minLength": 1, "maxLength": 4096},')
+    call add_line(text, '        "metrics": {"type": "string", "minLength": 1, "maxLength": 1024},')
     call add_line(text, '        "elapsedSeconds": {"type": "number", "minimum": 0},')
     call add_line(text, '        "prepare": {"type": "string", "minLength": 1, "maxLength": 2048},')
     call add_line(text, '        "setup": {"type": "string", "minLength": 1, "maxLength": 2048},')

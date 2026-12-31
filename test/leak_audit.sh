@@ -419,7 +419,7 @@ write_fixture "$work/mcp-compare.jsonl" <<JSON
 {"jsonrpc":"2.0","id":"compare","method":"tools/call","params":{"name":"compare","arguments":{"files":["$work/summary.json","$work/summary2.json"]},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"leak-audit","version":"1.0.0"},"io.modelcontextprotocol/clientCapabilities":{}}}}
 JSON
 write_fixture "$work/mcp-benchmark.jsonl" <<'JSON'
-{"jsonrpc":"2.0","id":"bench","method":"tools/call","params":{"name":"benchmark","arguments":{"command":"true","runs":1,"warmup":0,"timeoutSeconds":5},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"leak-audit","version":"1.0.0"},"io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":"bench","method":"tools/call","params":{"name":"benchmark","arguments":{"command":"true","runs":1,"warmup":0,"timeoutSeconds":5,"shell":"none","env":"HF_MCP_LEAK_AUDIT=1","metrics":"time"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"leak-audit","version":"1.0.0"},"io.modelcontextprotocol/clientCapabilities":{}}}}
 JSON
 
 run_mcp_case mcp-protocol 0 "$work/mcp-protocol.jsonl" '"id":1,' '"id":2,'

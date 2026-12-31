@@ -368,6 +368,9 @@ static int make_equals_argument(const char *prefix, const char *value,
 int hyperfart_mcp_bench_run(
     const char *exe, int use_path,
     const char *runs, const char *warmup,
+    int has_shell, const char *shell,
+    int has_env, const char *env,
+    int has_metrics, const char *metrics,
     int has_prepare, const char *prepare,
     int has_setup, const char *setup,
     int has_conclude, const char *conclude,
@@ -393,11 +396,14 @@ int hyperfart_mcp_bench_run(
     int actions_ready = 0;
     posix_spawnattr_t attr;
     int attr_ready = 0;
+    char *arg_shell = NULL;
+    char *arg_env = NULL;
+    char *arg_metrics = NULL;
     char *arg_prepare = NULL;
     char *arg_setup = NULL;
     char *arg_conclude = NULL;
     char *arg_cleanup = NULL;
-    char *argv[20];
+    char *argv[32];
     int argc = 0;
     pid_t pid = 0;
     int spawn_rc;
@@ -449,6 +455,30 @@ int hyperfart_mcp_bench_run(
     }
     err_capture_ready = 1;
 
+    if (has_shell) {
+        if (shell == NULL ||
+            make_equals_argument("--shell=", shell, &arg_shell) != 0) {
+            result_status = 3;
+            if (err_no != NULL) *err_no = EINVAL;
+            goto cleanup;
+        }
+    }
+    if (has_env) {
+        if (env == NULL ||
+            make_equals_argument("--env=", env, &arg_env) != 0) {
+            result_status = 3;
+            if (err_no != NULL) *err_no = EINVAL;
+            goto cleanup;
+        }
+    }
+    if (has_metrics) {
+        if (metrics == NULL ||
+            make_equals_argument("--metrics=", metrics, &arg_metrics) != 0) {
+            result_status = 3;
+            if (err_no != NULL) *err_no = EINVAL;
+            goto cleanup;
+        }
+    }
     if (has_prepare) {
         if (prepare == NULL ||
             make_equals_argument("--prepare=", prepare, &arg_prepare) != 0) {
@@ -491,6 +521,9 @@ int hyperfart_mcp_bench_run(
     argv[argc++] = (char *)runs;
     argv[argc++] = (char *)"--warmup";
     argv[argc++] = (char *)warmup;
+    if (arg_shell != NULL) argv[argc++] = arg_shell;
+    if (arg_env != NULL) argv[argc++] = arg_env;
+    if (arg_metrics != NULL) argv[argc++] = arg_metrics;
     if (arg_prepare != NULL) argv[argc++] = arg_prepare;
     if (arg_setup != NULL) argv[argc++] = arg_setup;
     if (arg_conclude != NULL) argv[argc++] = arg_conclude;
@@ -759,6 +792,9 @@ cleanup:
     if (stderr_fd >= 0 && err_open) close(stderr_fd);
     if (actions_ready) posix_spawn_file_actions_destroy(&actions);
     if (attr_ready) posix_spawnattr_destroy(&attr);
+    free(arg_shell);
+    free(arg_env);
+    free(arg_metrics);
     free(arg_prepare);
     free(arg_setup);
     free(arg_conclude);
