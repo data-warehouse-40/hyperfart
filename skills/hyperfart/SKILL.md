@@ -334,14 +334,23 @@ reference.
 
 ## Drift pins and commands
 
-Binary, schema, and command pins are checked by `test/test_hyperfart_skill.py`;
-any binary or schema pin change requires updating this file in the same change.
+Binary version, schema, and command pins are checked by
+`test/test_hyperfart_skill.py` and apply on every toolchain. Size and sha256
+byte pins are scoped to the recorded `byte_pins.toolchain`, so a different
+compiler does not fail the gate; on a different or undetected toolchain the
+check reports the scoped byte-pin message and still validates versions,
+commands, and schemas. Any binary or schema pin change requires updating this
+file in the same change.
 
 <!-- hyperfart-drift-contract -->
 ```json
 {
   "export_schema_version": 2,
   "plot_summary_schema": "hyperfart-plot-summary/v1",
+  "byte_pins": {
+    "toolchain": "GNU Fortran (Solus) 15.2.1 20260604",
+    "scope": "recorded-toolchain-only"
+  },
   "binaries": {
     "hyperfart": {
       "version": "hyperfart 0.1.0",
