@@ -40,11 +40,17 @@ from bench_common import (
     collect_host_accuracy,
     collect_locale_record_accuracy,
     describe_binary_accuracy,
+    expected_checks,
     order_for_index,
     order_name,
     read_loadavg,
+    read_memory_state,
+    read_text_file,
+    record_failure,
+    reference_source_checkout,
     require_reference_binary,
     run_command_with_environment as run_command,
+    run_invocation,
     sha256_file,
     summarize_accuracy,
     utc_now,
@@ -108,37 +114,6 @@ FALSIFIER = (
 version_record = partial(version_record_scoreboard, run_command)
 describe_binary = partial(describe_binary_accuracy, run_command, version_record)
 collect_locale_record = partial(collect_locale_record_accuracy, run_command)
-
-
-def read_memory_state() -> dict | None:
-    try:
-        lines = Path("/proc/meminfo").read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return None
-    values = {}
-    wanted = (
-        "MemTotal",
-        "MemAvailable",
-        "MemFree",
-        "SwapTotal",
-        "SwapFree",
-    )
-    for line in lines:
-        parts = line.split()
-        if len(parts) >= 2 and parts[0].rstrip(":") in wanted:
-            try:
-                values[parts[0].rstrip(":") + "_kib"] = int(parts[1])
-            except ValueError:
-                continue
-    return values or None
-
-
-def read_text_file(path: str) -> dict | None:
-    try:
-        raw = Path(path).read_text(encoding="utf-8").strip()
-    except OSError:
-        return None
-    return {"path": path, "raw": raw}
 
 
 collect_host = partial(
@@ -221,17 +196,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if args.global_deadline_seconds <= 0:
         parser.error("--global-deadline-seconds must be positive")
     return args
-
-
-def record_failure(
-    failures: list[dict],
-    stage: str,
-    detail: str,
-    **fields,
-) -> None:
-    record = {"stage": stage, "detail": detail}
-    record.update(fields)
-    failures.append(record)
 
 
 def parse_kv_line(line: str) -> dict:
@@ -382,203 +346,6 @@ def parse_tool_json(
             key: wall_summary.get(key)
             for key in ("count", "mean", "stddev", "median", "min", "max")
         },
-    }
-
-
-def run_invocation(
-    argv: list[str],
-    timeout_seconds: float,
-    environment: dict[str, str],
-    deadline: float,
-) -> dict:
-    """Spawn argv in its own session, redirect streams, and reap with wait4."""
-    base = {
-        "argv": argv,
-        "argv_string": shlex.join(argv),
-        "started_utc": utc_now(),
-        "timed_out": False,
-        "failure": False,
-        "failure_detail": None,
-    }
-    if time.monotonic() > deadline:
-        base.update(
-            {
-                "wall_seconds": None,
-                "wall_ns": None,
-                "exit_code": None,
-                "failure": True,
-                "deadline_exceeded": True,
-                "failure_detail": "global time budget exceeded before spawn",
-            }
-        )
-        return base
-
-    opened_fds: list[int] = []
-    try:
-        devnull_fd = os.open(os.devnull, os.O_WRONLY)
-        opened_fds.append(devnull_fd)
-        file_actions = [
-            (os.POSIX_SPAWN_DUP2, devnull_fd, 1),
-            (os.POSIX_SPAWN_DUP2, devnull_fd, 2),
-        ]
-        wall_start_ns = time.monotonic_ns()
-        try:
-            pid = os.posix_spawn(
-                argv[0],
-                argv,
-                environment,
-                file_actions=file_actions,
-                setsid=True,
-            )
-        except OSError as exc:
-            wall_end_ns = time.monotonic_ns()
-            base.update(
-                {
-                    "wall_seconds": (wall_end_ns - wall_start_ns) / 1e9,
-                    "wall_ns": wall_end_ns - wall_start_ns,
-                    "exit_code": None,
-                    "spawn_error": str(exc),
-                    "failure": True,
-                    "failure_detail": f"spawn failed: {exc}",
-                }
-            )
-            return base
-    finally:
-        for fd in opened_fds:
-            try:
-                os.close(fd)
-            except OSError:
-                pass
-
-    state = {"done": False, "timed_out": False}
-    lock = threading.Lock()
-
-    def on_timeout() -> None:
-        with lock:
-            if state["done"]:
-                return
-            state["timed_out"] = True
-            try:
-                os.killpg(pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                pass
-
-    timer = threading.Timer(timeout_seconds, on_timeout)
-    timer.daemon = True
-    timer.start()
-    try:
-        while True:
-            try:
-                _, status, _ = os.wait4(pid, 0)
-                break
-            except InterruptedError:
-                continue
-    except OSError as exc:
-        wall_end_ns = time.monotonic_ns()
-        with lock:
-            state["done"] = True
-            timed_out = state["timed_out"]
-        timer.cancel()
-        base.update(
-            {
-                "wall_seconds": (wall_end_ns - wall_start_ns) / 1e9,
-                "wall_ns": wall_end_ns - wall_start_ns,
-                "exit_code": None,
-                "timed_out": timed_out,
-                "wait_error": str(exc),
-                "failure": True,
-                "failure_detail": f"wait4 failed: {exc}",
-            }
-        )
-        return base
-    wall_end_ns = time.monotonic_ns()
-    with lock:
-        state["done"] = True
-        timed_out = state["timed_out"]
-    timer.cancel()
-
-    exit_code = os.waitstatus_to_exitcode(status)
-    exited = os.WIFEXITED(status)
-    signaled = os.WIFSIGNALED(status)
-    failure = bool(timed_out or exit_code != 0)
-    failure_detail = None
-    if timed_out:
-        failure_detail = (
-            f"invocation timed out after {timeout_seconds} seconds"
-        )
-    elif signaled:
-        failure_detail = f"terminated by signal {os.WTERMSIG(status)}"
-    elif exit_code != 0:
-        failure_detail = f"exited with status {exit_code}"
-
-    base.update(
-        {
-            "wall_seconds": (wall_end_ns - wall_start_ns) / 1e9,
-            "wall_ns": wall_end_ns - wall_start_ns,
-            "wait_status_raw": int(status),
-            "exit_code": int(exit_code),
-            "exited": exited,
-            "exit_status": os.WEXITSTATUS(status) if exited else None,
-            "terminated_by_signal": signaled,
-            "signal": os.WTERMSIG(status) if signaled else None,
-            "timed_out": timed_out,
-            "failure": failure,
-            "failure_detail": failure_detail,
-            "completed_utc": utc_now(),
-        }
-    )
-    return base
-
-
-def expected_checks(
-    metadata: dict,
-    expected_size: int,
-    expected_sha256: str,
-    expected_version: str,
-) -> dict:
-    observed = metadata or {}
-    checks = {
-        "size_bytes": {
-            "expected": expected_size,
-            "observed": observed.get("size_bytes"),
-            "passed": observed.get("size_bytes") == expected_size,
-        },
-        "sha256": {
-            "expected": expected_sha256,
-            "observed": observed.get("sha256"),
-            "passed": observed.get("sha256") == expected_sha256,
-        },
-        "version_output": {
-            "expected": expected_version,
-            "observed": observed.get("version_output"),
-            "passed": observed.get("version_output") == expected_version,
-        },
-        "version_exit_code": {
-            "expected": 0,
-            "observed": observed.get("version_exit_code"),
-            "passed": observed.get("version_exit_code") == 0,
-        },
-    }
-    return {
-        "checks": checks,
-        "all_passed": all(check["passed"] for check in checks.values()),
-    }
-
-
-def reference_source_checkout(reference_path: Path) -> dict:
-    resolved = reference_path.resolve()
-    parents = resolved.parents
-    source_dir = parents[2] if len(parents) > 2 else parents[-1]
-    git_present = (source_dir / ".git").exists()
-    head = run_command(["git", "-C", str(source_dir), "rev-parse", "HEAD"])
-    available = head.get("exit_code") == 0
-    return {
-        "source_directory_candidate": str(source_dir),
-        "git_metadata_exists": git_present,
-        "git_rev_parse_head_exit_code": head.get("exit_code"),
-        "git_rev_parse_head_stdout": head.get("stdout", "").strip(),
-        "git_rev_parse_head_stderr": head.get("stderr", "").strip(),
-        "source_checkout_available": available,
     }
 
 
