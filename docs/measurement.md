@@ -164,10 +164,41 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
   [Phase 1 increment 23
   record](#phase-1-increment-23-record-direct-0002-s-sleep-experiment-and-f25-keep-open)
   and `docs/FINDINGS.md`.
-- Differential report: `bench/differential-linux-x86_64.json`, 964,457 bytes,
+- Differential report: `bench/differential-linux-x86_64.json`, 962,992 bytes,
   sha256
-  `6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`,
-  333 probes (236 match, 94 diverge, 3 unavailable, 0 nondeterministic).
+  `b2bfba4d2b4ebbeecd75789b753129217ca8409b1ebdc2ee7c8772f7fc36b25c`,
+  332 probes (236 match, 94 diverge, 2 unavailable, 0 nondeterministic). The
+  two refresh runs exited 0 in 66 s and 67 s with 332 probes (236 match, 94
+  diverge, 2 unavailable, 0 nondeterministic), identical per-probe statuses and
+  repeat consistency, and the same 94 diverging probe IDs as the previous
+  report; run 1 was selected as the canonical report (run 1 962,992 bytes
+  sha256 `b2bfba4d2b4ebbeecd75789b753129217ca8409b1ebdc2ee7c8772f7fc36b25c`;
+  run 2 965,481 bytes sha256
+  `9417efd1670c7fe23dfd118eed7e369207ade5d943d8ac1a74e8ba822b28d9b2`). The
+  report records the resolved reference path
+  `/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e`; the stable
+  path `reference/hyperfine-2.0.0/target/release/hyperfine` remains absent.
+- Committed macOS report: `bench/differential-macos-arm64.json`, 910,442 bytes,
+  sha256
+  `2715e3037fc4ad3255ad02165c98223ff8da0a6838e2e02589d3dbd165867b33`, copied
+  unchanged from attempt 2 run `52883255996` job `163716906383` on `main` at
+  `36270c3ebd8dfc4e0d0b9e50aa3aac1f1f67af80` (created `2026-12-31T02:03:01Z`,
+  completed `02:08:38Z`). The file was recorded before placeholder removal and
+  contains 333 probes: 228 match, 92 diverge, 7 unavailable, 6 nondeterministic.
+  `metrics_cache_references_darwin_unavailable` recorded `match`; the 5
+  Linux-only probes (`metrics_counter_cache_references`,
+  `metrics_counter_cache_misses`, `metrics_counter_branch_misses`,
+  `metrics_permission_denied`, `metrics_permission_denied_all_csv`),
+  `platform_windows_reference_unprobed`, and the then-present
+  `platform_macos_reference_unprobed` placeholder account for the 7 unavailable
+  entries. The 92 divergences map under the five existing exception classes
+  (37 program identity, 24 JSON metadata identity, 37 retained console lines,
+  1 decimal parameter scan, 9 invalid debug input) and the 6 nondeterministic
+  probes (`export_markdown_two_commands`, `report_parameter_unused_suffix`,
+  `param_name_unused_suffix_markdown`, `param_unused_env_markdown`,
+  `param_unused_env_fixed_markdown`, `progress_shell_stderr_tty_w80`) are an
+  accepted single-run macOS timing-variance limit under the attempt 2 host
+  conditions.
 - Historical repeat measurement: the four 11-workload scoreboard runs
   `bench/scoreboard-repeat-4-linux-x86_64.json` (2,685,395 bytes, sha256
   `823ac135db71384b754af32d8f1991d86ad66f27485c534535460f96152f9771`),
@@ -193,10 +224,13 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
   `failures: []`, `aborted: false`, `temporary_directory_removed: true`,
   `exit_status: 0`.
 
-The current-tree artifacts record the old
+The scoreboard and accuracy artifacts record the old
 `/tmp/hf-ref-impl/target/release/hyperfine` reference path and
-`/tmp/hf-ref-impl` checkout as recorded historical provenance; no artifact was
-refreshed by the reference-path change.
+`/tmp/hf-ref-impl` checkout as recorded historical provenance; no scoreboard or
+accuracy artifact was refreshed by the reference-path change. The refreshed
+canonical differential report records the resolved reference path
+`/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e`; the stable
+path `reference/hyperfine-2.0.0/target/release/hyperfine` remains absent.
 
 The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`) plus
@@ -439,9 +473,9 @@ accuracy run is a single run bound to the 12-workload scoreboard hash
 `bfb0e620...`; the three historical accuracy runs bound to scoreboard hash
 `6a41187...` remain scoped to the unchanged historical artifacts. The
 differential report `bench/differential-linux-x86_64.json`
-(964,457 bytes, sha256
-`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`) records 333
-probes (236 match, 94 diverge, 3 unavailable, 0 nondeterministic).
+(962,992 bytes, sha256
+`b2bfba4d2b4ebbeecd75789b753129217ca8409b1ebdc2ee7c8772f7fc36b25c`) records 332
+probes (236 match, 94 diverge, 2 unavailable, 0 nondeterministic).
 
 ### Current-tree baseline refresh
 
@@ -498,7 +532,7 @@ scoreboard and accuracy artifacts were refreshed in the [Phase 1 increment 2
 record: scoreboard workload and artifact refresh](#phase-1-increment-2-record-scoreboard-workload-and-artifact-refresh)
 and again in the [Phase 1 increment 6 record: 12-workload scoreboard and
 accuracy refresh](#phase-1-increment-6-record-12-workload-scoreboard-and-accuracy-refresh),
-and the differential artifact remains `6aa3c7e4...` (964,457 bytes). The baseline
+and the differential artifact remains `b2bfba4d...` (962,992 bytes). The baseline
 was originally refreshed because `bench/baseline-final-tree-linux-x86_64.json`
 records candidate 390,192 bytes sha256 `66b3a36a...` at commit `c4c9f03...`,
 not the current 398,416-byte `395e9f09...` binary. Historical artifacts remain
@@ -535,14 +569,14 @@ Commands (default `--repeats 2`, `--timeout 20`):
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 python3 test/differential_hyperfine.py \
-  --reference reference/hyperfine-2.0.0/target/release/hyperfine \
+  --reference /tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e \
   --candidate ./bin/hyperfart \
   --report /tmp/differential-run1.json \
   --reference-commit c5161524980522320c7d3425e714cc0965a869a5 \
   --reference-build-command "cargo +1.99.1 build --release --locked" \
   --reference-toolchain "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
 PYTHONDONTWRITEBYTECODE=1 python3 test/differential_hyperfine.py \
-  --reference reference/hyperfine-2.0.0/target/release/hyperfine \
+  --reference /tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e \
   --candidate ./bin/hyperfart \
   --report /tmp/differential-run2.json \
   --reference-commit c5161524980522320c7d3425e714cc0965a869a5 \
@@ -550,13 +584,14 @@ PYTHONDONTWRITEBYTECODE=1 python3 test/differential_hyperfine.py \
   --reference-toolchain "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
 ```
 
-Both runs exited 0 in 66.84 s and 66.72 s. Both recorded 333 probes (236 match,
-94 diverge, 3 unavailable, 0 nondeterministic), with 0 differences between runs
-in per-probe status, `repeat_consistent`, or focused fields. The committed
-report `bench/differential-linux-x86_64.json` is 964,457 bytes, sha256
-`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`;
-`test/differential_hyperfine.py` is 141,786 bytes, sha256
-`6c16d6f357481b408570f67b7a2c0038757938e3360d0b4fa6ef248a6e2d9c33`; and
+Both runs exited 0 in 66 s and 67 s. Both recorded 332 probes (236 match,
+94 diverge, 2 unavailable, 0 nondeterministic), with 0 differences between runs
+in per-probe status, `repeat_consistent`, or focused fields, and the same 94
+diverging probe IDs as the previous report. The committed
+report `bench/differential-linux-x86_64.json` is 962,992 bytes, sha256
+`b2bfba4d2b4ebbeecd75789b753129217ca8409b1ebdc2ee7c8772f7fc36b25c`;
+`test/differential_hyperfine.py` is 141,585 bytes, sha256
+`4a451ee083fcfd880a962a1d85b729b60cb0ccbf1504fbb685d608c576cd2dbf`; and
 `test/differential_divergence_classification.json` is 12,067 bytes, sha256
 `3f38d523d6a041f83b0aaba6993c42592798a46c5705a288b4cf520c3f6e8d84`.
 
@@ -1733,9 +1768,9 @@ the allowlisted local `bench_common` module.
 
 ### Reasons the remaining Python scripts stay
 
-- `test/differential_hyperfine.py` (2,888 lines) needs `ctypes` seccomp BPF
+- `test/differential_hyperfine.py` (2,886 lines) needs `ctypes` seccomp BPF
   filter construction, subprocess and PTY orchestration, and per-probe
-  normalization across 333 probes as the parity-floor gate.
+  normalization across 332 probes as the parity-floor gate.
 - `test/test_probe_definitions.py` (190 lines) parses the harness AST to assert
   probe definitions and stable sleep workloads.
 - `test/verify_documentation.py` (1,219 lines) parses Markdown links and anchors
@@ -19228,3 +19263,133 @@ unresolved. The macOS fix is unverified until attempt 2 runs. Attempt count is
 1 of 3 used; attempt 2 is pending merge and dispatch and was not dispatched in
 this increment. Expected required CI time change is 0 s; attempt 2 costs one
 `macos-26` job with 45-minute timeout under the 3-attempt cap.
+
+## Charter 5 record: F3 attempt 2, macOS report, and F3 closure
+
+This increment ran on branch `f3-attempt2-closure` from `main` at
+`36270c3ebd8dfc4e0d0b9e50aa3aac1f1f67af80` with a clean worktree before
+changes. Baseline `STATE.md` was 613 bytes sha256
+`437bd390d109cbeb1f7c54a72a1b72c475a257360eb67b90a36a06f341031ea9` and was
+read only. Changed paths: `test/differential_hyperfine.py` (removed the
+obsolete `platform_macos_reference_unprobed` block at old lines 1310-1312 and
+left `platform_windows_reference_unprobed` and
+`metrics_cache_references_darwin_unavailable` unchanged; 141,585 bytes sha256
+`4a451ee083fcfd880a962a1d85b729b60cb0ccbf1504fbb685d608c576cd2dbf`),
+`.github/workflows/f3-macos-reference.yml` (top comment no longer claims the
+placeholder remains hardcoded; summarize `wanted` is only
+`metrics_cache_references_darwin_unavailable`; summary note states F3 closed
+after attempt 2 and the workflow is retained for future macOS reruns; no push
+or pull_request trigger), `bench/differential-macos-arm64.json` (new file,
+exact copy), `bench/differential-linux-x86_64.json` (refreshed report),
+`docs/FINDINGS.md`, `docs/measurement.md`, `docs/hyperfine-parity-plan.md`,
+`docs/compatibility.md`, and `README.md`. No dispatch, `ci.yml`, `STATE.md`,
+product source, Makefile, other test file, other bench file, archived region,
+or archive marker changed.
+
+Attempt 2 evidence: run `52883255996` on `main` at
+`36270c3ebd8dfc4e0d0b9e50aa3aac1f1f67af80`, job `163716906383`, created
+`2026-12-31T02:03:01Z`, completed `02:08:38Z`, job 332 s; all steps succeeded
+(toolchain setup, `Build candidate`, `Build and verify pinned reference`, `Run
+differential harness` exit 0 with valid JSON, `Summarize results`, `Upload
+results`). Downloaded artifact `/tmp/f3-macos-results-attempt2`:
+`candidate-gate.log` 5,032 bytes; `differential-macos.json` 910,442 bytes
+sha256 `2715e3037fc4ad3255ad02165c98223ff8da0a6838e2e02589d3dbd165867b33`;
+`differential.log` 89 bytes; `probe-status.json` 3,890 bytes;
+`reference-verification.txt` 368 bytes; `tool-versions.txt` 1,079 bytes. Host
+and toolchain: macOS 26.7.3 (25G342), Darwin 25.6.0, arm64 Apple M1 (Virtual),
+Python 3.15.3, GNU Make 3.81, Homebrew gcc/gfortran 16.2.0, rustc/cargo 1.99.1,
+git 2.56.1. macOS-built reference: Mach-O 64-bit arm64 executable, 1,183,216
+bytes, sha256
+`c881167949119b935d9ec81bf7ad381005e50d6f59d31a5b0feaf583ab89028d`,
+`hyperfine 2.0.0`, pin `c5161524980522320c7d3425e714cc0965a869a5`, clean
+worktree. Candidate: `bin/hyperfart` 407,576 bytes sha256
+`e68fa69e7623fb08b92efdf9dd4e346aba68fe41cf45ed54bde67ad98026babb`,
+`hyperfart 0.1.0`. Differential summary: 333 probes, 228 match, 92 diverge, 7
+unavailable, 6 nondeterministic. `metrics_cache_references_darwin_unavailable`
+recorded `match` (both tools exit 1 with `Error: Metric 'cache_references' is
+unavailable on macOS`, repeat-consistent); the unavailable 7 were the 5
+Linux-only probes (`metrics_counter_cache_references`,
+`metrics_counter_cache_misses`, `metrics_counter_branch_misses`,
+`metrics_permission_denied`, `metrics_permission_denied_all_csv`), the
+then-present `platform_macos_reference_unprobed` placeholder, and
+`platform_windows_reference_unprobed`. The unmodified report is committed as
+`bench/differential-macos-arm64.json`, 910,442 bytes sha256
+`2715e3037fc4ad3255ad02165c98223ff8da0a6838e2e02589d3dbd165867b33`, and was
+recorded before placeholder removal.
+
+macOS divergence audit: all 92 macOS diverge probe IDs are present in
+`test/differential_divergence_classification.json` under the five existing
+classes. Focused observations of all 92 were audited: 37 program identity
+(6 stdout help/version identity and 31 stderr pure program-name substitution),
+24 JSON metadata identity (exact replacement of
+`"hyperfine_version": "2.0.0"` with `"hyperfart_version": "0.1.0"` accounts for
+every focused `out.json` difference), 37 retained console lines (candidate
+stdout differs by `Outliers:`, `95% CI`, and Cohen's d lines; `export_stdout_json`
+also carries the metadata line in its JSON suffix), 1 decimal parameter scan
+(`param_scan_decimal_12_places`: reference exit 1, candidate exit 0), and 9
+invalid debug input (reference exit 101 panic, candidate exit 1 with
+`Error: Invalid --debug-mode ...`). No probe had a different failure shape.
+`metrics_counter_json_shape` (Linux diverge) became `match` on macOS and
+`report_parameter_unused_suffix` became `nondeterministic`. The 6
+nondeterministic probes and focused varying fields are
+`export_markdown_two_commands` (reference.effects),
+`report_parameter_unused_suffix` (reference.stdout),
+`param_name_unused_suffix_markdown` (reference.effects),
+`param_unused_env_markdown` (reference.effects, candidate.effects),
+`param_unused_env_fixed_markdown` (candidate.effects), and
+`progress_shell_stderr_tty_w80` (reference.stderr); all variation is in
+timing-dependent report output (`Change`, `<num>x faster/slower`, report
+stdout) and shell-progress PTY timing, accepted as a single-run macOS
+timing-variance limit under the attempt 2 host conditions with falsifier: a
+later macOS run that shows nondeterministic probes outside
+report/effects/progress or nondeterministic results changing the divergence
+class.
+
+Linux refresh: the surviving reference
+`/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e` was verified
+at 1,390,536 bytes sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+`hyperfine 2.0.0`; the stable path
+`reference/hyperfine-2.0.0/target/release/hyperfine` is absent and no network
+clone or rebuild was performed. Both runs used the resolved path and full
+toolchain string `rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1
+(5f94df478 2026-08-27)`: run 1 exited 0 in 66 s, `/tmp/differential-run1.json`
+962,992 bytes sha256
+`b2bfba4d2b4ebbeecd75789b753129217ca8409b1ebdc2ee7c8772f7fc36b25c`; run 2
+exited 0 in 67 s, `/tmp/differential-run2.json` 965,481 bytes sha256
+`9417efd1670c7fe23dfd118eed7e369207ade5d943d8ac1a74e8ba822b28d9b2`. Both
+recorded 332 probes (236 match, 94 diverge, 2 unavailable, 0
+nondeterministic), identical per-probe statuses and `repeat_consistent`, and
+the same 94 diverging probe IDs as the prior report. Run 1 was copied to
+`bench/differential-linux-x86_64.json` (962,992 bytes sha256
+`b2bfba4d2b4ebbeecd75789b753129217ca8409b1ebdc2ee7c8772f7fc36b25c`);
+`test/differential_divergence_classification.json` remains 12,067 bytes sha256
+`3f38d523d6a041f83b0aaba6993c42592798a46c5705a288b4cf520c3f6e8d84` with 94
+diverging probes and 5 exception classes.
+
+F3 closure uses the recorded architect decision path: the old two-probe
+criterion is amended because `platform_macos_reference_unprobed` was an
+obsolete placeholder removed rather than converted, while
+`metrics_cache_references_darwin_unavailable` resolved to `match`; this record
+does not claim the removed placeholder became a measured probe. Required CI
+matrix remains `os: [ubuntu-latest]`; attempts 1 and 2 of the 3-attempt cap are
+used; attempt 3 remains unused and was not dispatched; the dispatch-only
+workflow remains available for future macOS reruns. Non-fatal macOS build
+observations remain pre-existing `src/export.f90:921` `best_first`/`best_last`
+`-Wmaybe-uninitialized` warnings under GCC 16.2.0 and `ld: warning: -s is
+obsolete` on all three binaries; no source or linker flags changed.
+
+Gates on the final tree: `python3 test/test_probe_definitions.py` exited 0;
+`python3 test/test_python_imports.py` exited 0 (`25 files, 281 imports: 272
+stdlib, 9 local`); `make clean && make build && make test` exited 0 in 84 s
+with 0 lines matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and markers 5,147
+`ok:`, 19 `passed:`, 2 `skip:`; `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 with all ten `ok:` lines, including `differential
+report consistency: 332 probes (236 match, 94 diverge, 2 unavailable, 0
+nondeterministic)`, `differential divergence classification: 94 diverging
+probes, 5 exception classes`, and `historical archive notices: 2 docs, 13
+bench records`; `git diff --check` exited 0. Expected required CI time change
+is 0 s: `ci.yml` and the required `ubuntu-latest` job are unchanged, the harness
+change removes one probe definition, `make test` does not run the differential
+suite, and `verify_documentation.py` reads the refreshed report in the same
+time.

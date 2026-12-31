@@ -2,9 +2,8 @@
 # check: it has no push or pull_request trigger and does not modify ci.yml.
 # It builds the candidate and the pinned hyperfine 2.0.0 reference on
 # macos-26, runs test/differential_hyperfine.py, and uploads the results.
-# F3 is not closed by this workflow alone: probe
-# platform_macos_reference_unprobed remains hardcoded unavailable in the
-# unmodified harness.
+# F3 was closed after attempt 2; this workflow is retained for future macOS
+# reruns.
 name: f3-macos-reference
 
 on:
@@ -182,7 +181,6 @@ jobs:
           summary = report.get("summary") or {}
           by_status = summary.get("by_status") or {}
           wanted = [
-              "platform_macos_reference_unprobed",
               "metrics_cache_references_darwin_unavailable",
           ]
           probes = {probe.get("id"): probe for probe in report.get("probes", [])}
@@ -259,7 +257,7 @@ jobs:
           lines.extend(
               [
                   "",
-                  "Note: platform_macos_reference_unprobed is hardcoded unavailable in the unmodified harness; this run does not resolve it. metrics_cache_references_darwin_unavailable is active on darwin and its status above is measured by this run.",
+                  "Note: F3 was closed after attempt 2; this workflow is retained for future macOS reruns. metrics_cache_references_darwin_unavailable is active on darwin and its status above is measured by this run.",
                   "",
               ]
           )

@@ -725,8 +725,8 @@ counter inclusion, explicit counter shell rejection, and counter units
   filter that returns `SECCOMP_RET_ERRNO` with `EACCES` for `perf_event_open`
   (x86_64 audit arch `0xc000003e`, syscall 298; aarch64 audit arch
   `0xc00000b7`, syscall 241): `metrics_permission_denied` and
-  `metrics_permission_denied_all_csv` both match in the current 333-probe
-  report (236 match, 94 diverge, 3 unavailable, 0 nondeterministic), F4 is
+  `metrics_permission_denied_all_csv` both match in the current 332-probe
+  report (236 match, 94 diverge, 2 unavailable, 0 nondeterministic), F4 is
   closed. The filter denies at the syscall boundary, `perf_event_paranoid`
   remained 2, no restricted account was used, and kernel-side capability,
   cgroup, and paranoid checks are not exercised; unsupported architectures
@@ -885,23 +885,61 @@ metadata identity exception). Remaining divergences:
 
 ## Not probed and instrument limits
 
-- macOS behavior was not probed against a built reference. No macOS host or
-  built macOS reference was reachable on this host; probes
-  `platform_macos_reference_unprobed` and
-  `metrics_cache_references_darwin_unavailable` are marked unavailable. The
-  macOS counter path (`cpu_cycles` and `instructions` from `waitid(WNOWAIT)`
-  and `proc_pid_rusage`, zero omission, cache/branch absence) is source-derived
-  from the pinned reference and was compile/test-covered by the macOS CI job
-  before it was deferred, not measured parity. macOS clock, `ru_maxrss` units,
-  and `_NSGetEnviron` remain source-derived expectations. Re-verified
-  2026-12-30: the host is `Linux 7.3.8-378.current x86_64`; no macOS host or
-  macOS reference binary is present; `.github/workflows/ci.yml` matrix is
-  `os: [ubuntu-latest]` only and has no `macos-26` job; probes
-  `platform_macos_reference_unprobed` and
-  `metrics_cache_references_darwin_unavailable` are `unavailable` in the
-  current 333-probe report `6aa3c7e4...`; `/tmp/hf-ref-impl` is no longer a
-  source checkout or clean git worktree and contains only `.git/index` (7,209
-  bytes) and residual `target/release/{build,deps}` directories, and
+- macOS behavior is measured by the committed attempt 2 differential report
+  `bench/differential-macos-arm64.json` (910,442 bytes, sha256
+  `2715e3037fc4ad3255ad02165c98223ff8da0a6838e2e02589d3dbd165867b33`) from
+  run `52883255996` job `163716906383` on `main` at
+  `36270c3ebd8dfc4e0d0b9e50aa3aac1f1f67af80` (created `2026-12-31T02:03:01Z`,
+  completed `02:08:38Z`, job 332 s), on macOS 26.7.3 (25G342), Darwin 25.6.0,
+  arm64 Apple M1 (Virtual), Python 3.15.3, GNU Make 3.81, Homebrew gcc/gfortran
+  16.2.0, rustc/cargo 1.99.1, git 2.56.1, with a macOS-built pinned reference
+  (Mach-O 64-bit arm64 executable, 1,183,216 bytes, sha256
+  `c881167949119b935d9ec81bf7ad381005e50d6f59d31a5b0feaf583ab89028d`,
+  `hyperfine 2.0.0`, pin `c5161524980522320c7d3425e714cc0965a869a5`, clean
+  worktree) and candidate `bin/hyperfart` 407,576 bytes sha256
+  `e68fa69e7623fb08b92efdf9dd4e346aba68fe41cf45ed54bde67ad98026babb`. The
+  report was recorded before placeholder removal and contains 333 probes: 228
+  match, 92 diverge, 7 unavailable, 6 nondeterministic.
+  `metrics_cache_references_darwin_unavailable` recorded `match`; both tools
+  exited 1 with `Error: Metric 'cache_references' is unavailable on macOS` and
+  were repeat-consistent. The 5 Linux-only probes
+  (`metrics_counter_cache_references`, `metrics_counter_cache_misses`,
+  `metrics_counter_branch_misses`, `metrics_permission_denied`,
+  `metrics_permission_denied_all_csv`), `platform_windows_reference_unprobed`,
+  and the then-present `platform_macos_reference_unprobed` placeholder account
+  for the 7 unavailable entries. All 92 macOS diverge probe IDs are in
+  `test/differential_divergence_classification.json` under the five existing
+  classes (37 program identity, 24 JSON metadata identity, 37 retained console
+  lines, 1 decimal parameter scan, 9 invalid debug input);
+  `metrics_counter_json_shape` (Linux diverge) became `match` on macOS and
+  `report_parameter_unused_suffix` became `nondeterministic`; no macOS-specific
+  probe ID is unmapped, and focused observations of all 92 divergences fit the
+  recorded class definitions. The 6 nondeterministic probes are
+  `export_markdown_two_commands`, `report_parameter_unused_suffix`,
+  `param_name_unused_suffix_markdown`, `param_unused_env_markdown`,
+  `param_unused_env_fixed_markdown`, and `progress_shell_stderr_tty_w80`; their
+  focused variation is in timing-dependent report output (`Change`, `<num>x
+  faster/slower`, report stdout) and shell-progress PTY timing, accepted as a
+  single-run macOS timing-variance limit under the attempt 2 host conditions
+  with falsifier: a later macOS run that shows nondeterministic probes outside
+  report/effects/progress or nondeterministic results changing the divergence
+  class. The obsolete `platform_macos_reference_unprobed` placeholder was
+  removed from `test/differential_hyperfine.py`, leaving
+  `platform_windows_reference_unprobed` and the darwin cache probe unchanged;
+  the refreshed canonical Linux report
+  `bench/differential-linux-x86_64.json` is 962,992 bytes, sha256
+  `b2bfba4d2b4ebbeecd75789b753129217ca8409b1ebdc2ee7c8772f7fc36b25c`, with 332
+  probes (236 match, 94 diverge, 2 unavailable: the darwin cache probe and
+  Windows placeholder, 0 nondeterministic). F3 is closed by the recorded
+  architect decision path: the old two-probe criterion is amended because the
+  placeholder was removed rather than converted, while
+  `metrics_cache_references_darwin_unavailable` resolved to `match`; the
+  required CI matrix remains `os: [ubuntu-latest]` only, and the closure is
+  falsified by a later macOS run showing nondeterministic probes outside
+  report/effects/progress, nondeterminism changing a divergence class, or a
+  focused divergence outside the five classes. `/tmp/hf-ref-impl` is no longer
+  a source checkout or clean git worktree and contains only `.git/index`
+  (7,209 bytes) and residual `target/release/{build,deps}` directories, and
   `/tmp/hf-ref-impl/target/release/hyperfine` is absent; the pinned Linux
   reference binary remains at
   `/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e` and
@@ -915,12 +953,7 @@ metadata identity exception). Remaining divergences:
   host until the documented rebuild procedure is run; `/usr/bin/hyperfine`
   2.0.0 exists (1,440,664 bytes sha256
   `196976251aba6ab6b82fbc25f58b53f7bb21c9802af0d31151f2ca2abc25373d`) but is
-  not the pinned source-built reference. F3 is deferred. Restore condition: a
-  macOS host with the pinned reference built
-  (hyperfine 2.0.0, commit `c5161524980522320c7d3425e714cc0965a869a5`, Rust
-  `1.99.1`) becomes available, and the macOS CI job's zero-step cancellations
-  and timing failures observed on PRs #35, #37–#39, and #42 are resolved; then
-  restore `macos-26` to the CI matrix and run the differential probes.
+  not the pinned source-built reference.
 - Dispatch-only macOS evidence path: `.github/workflows/f3-macos-reference.yml`
   is a `workflow_dispatch`-only workflow with no `push` or `pull_request`
   trigger, not a required check, and `ci.yml` is unchanged. It builds the
@@ -936,7 +969,9 @@ metadata identity exception). Remaining divergences:
   `probe-status.json`, `tool-versions.txt`, `reference-verification.txt`,
   `candidate-gate.log`, and `differential.log`), and writes the job summary
   with the run ID, commit, runner OS and arch, tool versions, reference
-  verification result, differential summary counts, and both named probes. The
+  verification result, differential summary counts, and the named probe
+  `metrics_cache_references_darwin_unavailable`. F3 was closed after attempt
+  2; the workflow is retained for future macOS reruns. The
   job timeout is 45 minutes and the workflow does not set or rely on a
   `HYPERFINE_REFERENCE` environment variable. Attempt 1 of 3 ran on 2026-12-31:
   run `52881490165` on `main` at
@@ -962,21 +997,25 @@ metadata identity exception). Remaining divergences:
   increment adds a guarded `__APPLE__` feature macro `_DARWIN_C_SOURCE` before
   the existing `_POSIX_C_SOURCE 200809L` in `src/mcp_bench_posix.c` with no
   function logic, type, include, or error-handling change; on Linux the three
-  production binaries remain byte-identical. Whether `_DARWIN_C_SOURCE`
-  exposes all required Darwin declarations and whether the MCP link and
-  differential paths then succeed are unverified until attempt 2 runs. Attempt
-  2 is pending merge of this fix and dispatch; no dispatch was performed in
-  this increment. The unmodified harness still hardcodes
-  `platform_macos_reference_unprobed` as unavailable, so the first dispatch
-  cannot resolve that probe and F3 cannot close from this workflow alone;
-  `metrics_cache_references_darwin_unavailable` is active on darwin and is
-  measured by a dispatch. Dispatch command:
-  `gh workflow run f3-macos-reference.yml --ref main`. Read commands:
-  `gh run list --workflow f3-macos-reference.yml --limit 3`,
-  `gh run view <run-id> --log`, and
-  `gh run download <run-id> -n f3-macos-results -D <local-dir>`. Attempt cap:
-  at most 3 dispatch attempts after merge; record run IDs and outcomes and stop
-  after 3 without a new architect decision.
+  production binaries remain byte-identical. Attempt 2 of 3 ran on 2026-12-31:
+  run `52883255996` on `main` at
+  `36270c3ebd8dfc4e0d0b9e50aa3aac1f1f67af80`, job `163716906383`, conclusion
+  `success`, created `02:03:01Z`, completed `02:08:38Z`, job 332 s; all steps
+  succeeded including `Build candidate`, `Build and verify pinned reference`,
+  `Run differential harness` (exit 0, valid JSON), `Summarize results`, and
+  `Upload results`. The artifact `f3-macos-results` contains
+  `candidate-gate.log` (5,032 bytes), `differential-macos.json` (910,442 bytes,
+  sha256 `2715e3037fc4ad3255ad02165c98223ff8da0a6838e2e02589d3dbd165867b33`),
+  `differential.log` (89 bytes), `probe-status.json` (3,890 bytes),
+  `reference-verification.txt` (368 bytes), and `tool-versions.txt` (1,079
+  bytes). Attempt 2 measured `metrics_cache_references_darwin_unavailable` as
+  `match`, removed the obsolete placeholder from the harness, and closed F3
+  through the recorded decision path. Attempts 1 and 2 of the 3-attempt cap
+  are used; attempt 3 remains unused and no dispatch was performed in this
+  increment. Dispatch command: `gh workflow run f3-macos-reference.yml --ref
+  main`. Read commands: `gh run list --workflow f3-macos-reference.yml --limit
+  3`, `gh run view <run-id> --log`, and `gh run download <run-id> -n
+  f3-macos-results -D <local-dir>`.
 - Windows behavior is outside the target and was not probed
   (`platform_windows_reference_unprobed`). Architect decision recorded
   2026-12-29: Windows support is out of scope, F5 is closed, and the platform
@@ -987,7 +1026,7 @@ metadata identity exception). Remaining divergences:
   (x86_64 audit arch `0xc000003e`, syscall 298; aarch64 audit arch
   `0xc00000b7`, syscall 241): `metrics_permission_denied` and
   `metrics_permission_denied_all_csv` both record `match` in the current
-  333-probe report (236 match, 94 diverge, 3 unavailable, 0 nondeterministic),
+  332-probe report (236 match, 94 diverge, 2 unavailable, 0 nondeterministic),
   and F4 is closed. The filter denies at the syscall boundary; a direct
   `./bin/hyperfart --metrics all --runs 1 --warmup 0 --export-csv <tmp> true`
   run exits 0 with all five counter groups in the CSV header;
@@ -1594,8 +1633,9 @@ Workflow rule: `.github/workflows/ci.yml` keeps unfiltered `on: push:` and
 concurrency. Branch or path filters, `paths-ignore`, or `cancel-in-progress`
 concurrency can suppress the push run for the merge commit or the immediate
 ledger commit, so the workflow carries a comment warning against those
-additions. The CI matrix is `os: [ubuntu-latest]` only; `macos-26` was removed
-and the macOS job is deferred (F3).
+additions. The CI matrix is `os: [ubuntu-latest]` only; `macos-26` was removed, F3 is
+closed with the required matrix unchanged, and the dispatch-only workflow is
+retained for future macOS reruns.
 
 Process rule: after every merge, the architect verifies with `gh run view` and
 `gh run view --log` that the merge commit and the ledger commit each received a
@@ -1605,8 +1645,8 @@ runs pass. Each green run must log:
 - `passed: leak audit (11 hyperfart cases, 16 hyperfart-plot cases)` with no
   `skip: leak audit` line.
 - `ok: pty progress rendering, phases, widths, and visibility`.
-- `ok: differential report consistency` for the active report (333 probes, 236
-  match, 94 diverge, 3 unavailable, 0 nondeterministic at this writing; PR #37
+- `ok: differential report consistency` for the active report (332 probes, 236
+  match, 94 diverge, 2 unavailable, 0 nondeterministic at this writing; PR #37
   runs before the PR #38 report refresh logged 316 probes).
 
 Limits: workflow code cannot enforce this process rule. Repository code cannot
@@ -1646,12 +1686,12 @@ of 193–199 s and keeps one `test (ubuntu-latest)` job at about 106–131 s wit
 no added steps, so total job time per run drops by about 193–199 s (roughly
 60%) and run completion no longer waits on the macOS job or its zero-step
 cancellations. The Ubuntu job remains far below the 1,440 s 80% threshold of
-the 30-minute timeout. F3 restore condition: a macOS host with the pinned
-reference built (hyperfine 2.0.0, commit
-`c5161524980522320c7d3425e714cc0965a869a5`, Rust `1.99.1`) becomes available,
-and the macOS CI job's zero-step cancellations and timing failures observed on
-PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
-matrix and run the differential probes.
+the 30-minute timeout. F3 is closed by the recorded architect decision path: the
+required CI matrix remains `os: [ubuntu-latest]` only; the old two-probe
+criterion is amended because `platform_macos_reference_unprobed` was removed as
+an obsolete placeholder rather than converted, while
+`metrics_cache_references_darwin_unavailable` resolved to `match` on macOS
+attempt 2; attempt 3 remains unused.
 
 Historical evidence, PR #28 through #41 (push runs on `main` recorded while the
 matrix ran `ubuntu-latest` and `macos-26`):
@@ -1768,30 +1808,31 @@ uploads artifact `f3-macos-results` (`differential-macos.json`,
 `candidate-gate.log`, and `differential.log`), and writes the job summary with
 the run ID, commit, runner OS and arch, tool versions, reference verification
 result, differential summary counts, and both named probe statuses and reasons.
-Probe limitation: `platform_macos_reference_unprobed` remains hardcoded
-unavailable in the unmodified harness, so the first dispatch cannot resolve it
-and F3 cannot close from this workflow alone;
-`metrics_cache_references_darwin_unavailable` is active on darwin and is
-measured by a dispatch. Attempt 1 of 3 ran on 2026-12-31: run `52881490165` on
-`main` at `5feffa15f8b8e8ff31b959095add18e476daefbe`, job `163711067407`,
-conclusion `failure`, started `01:49:03Z`, completed `01:49:43Z`; steps through
-`Set up toolchain and record versions` succeeded, `Build candidate` failed at
+Probe limitation resolved by placeholder removal: attempt 2 ran `test/differential_hyperfine.py`
+with the placeholder still present and recorded
+`platform_macos_reference_unprobed` as unavailable and
+`metrics_cache_references_darwin_unavailable` as `match`; the obsolete
+placeholder was then removed from the harness and the Linux report refreshed to
+332 probes, leaving `platform_windows_reference_unprobed` and the darwin cache
+probe unchanged. The workflow summarize step now extracts only
+`metrics_cache_references_darwin_unavailable`; F3 was closed after attempt 2
+and the workflow is retained for future macOS reruns. Attempt 1 of 3 ran on
+2026-12-31: run `52881490165` on `main` at
+`5feffa15f8b8e8ff31b959095add18e476daefbe`, job `163711067407`, conclusion
+`failure`, started `01:49:03Z`, completed `01:49:43Z`; steps through `Set up
+toolchain and record versions` succeeded, `Build candidate` failed at
 `01:49:39Z`, `Build and verify pinned reference`, `Run differential harness`,
 and `Summarize results` were skipped, and artifact `f3-macos-results` contains
-only `candidate-gate.log` and `tool-versions.txt`. Recorded toolchain: macOS
-26.7.3 (25G342), arm64 Apple M1 (Virtual), Python 3.15.3, GNU Make 3.81,
-Homebrew gcc/gfortran 16.2.0, rustc/cargo 1.99.1, git 2.56.1. Failure in
-`candidate-gate.log`: `src/mcp_bench_posix.c:89:52: error: 'O_NOFOLLOW'
-undeclared`, lines 95:10, 95:20, 95:30 (`flock`, `LOCK_EX`, `LOCK_NB`), line
-109:25 (`LOCK_UN`), and `make: *** [build/mcp_bench_posix.o] Error 1`;
-non-fatal `src/export.f90:921` `best_first`/`best_last`
-`-Wmaybe-uninitialized` warnings and `ld: warning: -s is obsolete` on
-`bin/hyperfart` and `bin/hyperfart-plot` were pre-existing. The fix adds a
-guarded `__APPLE__` `_DARWIN_C_SOURCE` feature macro before the existing
-`_POSIX_C_SOURCE 200809L` in `src/mcp_bench_posix.c` with no function logic
-change; Linux binaries are byte-identical. The macOS fix is unverified until
-attempt 2 runs; attempt 2 is pending merge and dispatch, and no dispatch was
-performed in this increment.
+only `candidate-gate.log` and `tool-versions.txt`. Attempt 2 of 3 ran on
+2026-12-31: run `52883255996` on `main` at
+`36270c3ebd8dfc4e0d0b9e50aa3aac1f1f67af80`, job `163716906383`, conclusion
+`success`, created `02:03:01Z`, completed `02:08:38Z`, job 332 s; all steps
+succeeded and the artifact contains the six files listed in the measurement
+record. Recorded host and toolchain for both attempts: macOS 26.7.3 (25G342),
+Darwin 25.6.0, arm64 Apple M1 (Virtual), Python 3.15.3, GNU Make 3.81,
+Homebrew gcc/gfortran 16.2.0, rustc/cargo 1.99.1, git 2.56.1. Attempts 1 and 2
+of the 3-attempt cap are used; attempt 3 remains unused and no dispatch occurred
+in this increment.
 
 Dispatch and read commands (after merge to `main`):
 
@@ -1803,10 +1844,9 @@ gh run download <run-id> -n f3-macos-results -D <local-dir>
 ```
 
 Attempt cap: at most 3 dispatch attempts after merge; record each run ID and
-outcome; after 3 attempts stop without a new architect decision. Attempt 1 is
-used (`52881490165`, failure at `Build candidate`); attempt 2 is next and is
-pending merge of the Darwin feature-macro fix and dispatch, with no dispatch
-performed in this increment.
+outcome; after 3 attempts stop without a new architect decision. Attempts 1 and
+2 are used (`52881490165`, failure at `Build candidate`; `52883255996`, success
+and F3 closure); attempt 3 remains unused and is not required.
 
 Reasons:
 
@@ -1814,7 +1854,7 @@ Reasons:
   `c5161524980522320c7d3425e714cc0965a869a5` and Rust toolchain `1.99.1`
   (`cargo +1.99.1 build --release --locked`; hyperfine 2.0 requires Rust >=
   1.97).
-- The full 333-probe run has shared-host timing and nondeterminism and
+- The full 332-probe run has shared-host timing and nondeterminism and
   multi-minute cost; each probe runs twice, and two full runs are required
   before replacing the committed report.
 - A new workflow cannot be exercised before merge here, and the refresh path
@@ -6263,34 +6303,42 @@ and baseline.
 ## Current findings and pending ledger entries
 
 The current findings register is [docs/FINDINGS.md](FINDINGS.md). F3 (macOS
-reference parity) is deferred with the restore condition: a macOS host with the
-pinned reference built (hyperfine 2.0.0, commit
-`c5161524980522320c7d3425e714cc0965a869a5`, Rust `1.99.1`) becomes available,
-and the macOS CI job's zero-step cancellations and timing failures observed on
-PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
-matrix and run the differential probes. A dispatch-only workflow
-`.github/workflows/f3-macos-reference.yml` is recorded for a `macos-26`
-evidence attempt; attempt 1 of 3 ran on 2026-12-31 as run `52881490165` on
-`main` at `5feffa15f8b8e8ff31b959095add18e476daefbe`, job `163711067407`,
-conclusion `failure`, started `01:49:03Z`, completed `01:49:43Z`, with steps
-through `Set up toolchain and record versions` successful, `Build candidate`
-failed at `01:49:39Z`, the reference, differential, and summary steps skipped,
-and artifact `f3-macos-results` containing only `candidate-gate.log` and
-`tool-versions.txt`. The failure was `src/mcp_bench_posix.c:89:52: error:
-'O_NOFOLLOW' undeclared`, `flock` implicit declaration at 95:10, `LOCK_EX`,
-`LOCK_NB`, and `LOCK_UN` undeclared (lines 95 and 109), and `make: ***
-[build/mcp_bench_posix.o] Error 1`; non-fatal pre-existing `src/export.f90:921`
-`best_first`/`best_last` warnings and `ld: warning: -s is obsolete` were also
-logged. Recorded toolchain: macOS 26.7.3 (25G342), arm64 Apple M1 (Virtual),
-Python 3.15.3, GNU Make 3.81, Homebrew gcc/gfortran 16.2.0, rustc/cargo
-1.99.1, git 2.56.1. A guarded `__APPLE__` `_DARWIN_C_SOURCE` feature macro is
-added before the existing `_POSIX_C_SOURCE 200809L` in `src/mcp_bench_posix.c`
-with no function logic change and byte-identical Linux binaries; the macOS fix
-is unverified until attempt 2 runs. Attempt 2 is pending merge and dispatch,
-the results artifact is `f3-macos-results`, the dispatch cap remains 3 attempts
-with 1 used and attempt 2 next, and `platform_macos_reference_unprobed`
-remains hardcoded unavailable in the unmodified harness so F3 cannot close
-from this workflow alone. F4
+reference parity) is closed by the recorded architect decision path. Attempt 2
+of 3 ran on 2026-12-31 as run `52883255996` on `main` at
+`36270c3ebd8dfc4e0d0b9e50aa3aac1f1f67af80`, job `163716906383`, conclusion
+`success`, created `02:03:01Z`, completed `02:08:38Z`, job 332 s; every step
+succeeded and artifact `f3-macos-results` contains `candidate-gate.log`
+(5,032 bytes), `differential-macos.json` (910,442 bytes, sha256
+`2715e3037fc4ad3255ad02165c98223ff8da0a6838e2e02589d3dbd165867b33`),
+`differential.log` (89 bytes), `probe-status.json` (3,890 bytes),
+`reference-verification.txt` (368 bytes), and `tool-versions.txt` (1,079
+bytes). The report is committed unchanged as
+`bench/differential-macos-arm64.json`; it contains 333 probes recorded before
+placeholder removal (228 match, 92 diverge, 7 unavailable, 6 nondeterministic)
+and records `metrics_cache_references_darwin_unavailable` as `match`. All 92
+macOS divergences map under the five existing classes and focused observations
+fit the recorded definitions; the 6 nondeterministic probes are accepted as a
+single-run macOS timing-variance limit under the attempt 2 host conditions with
+falsifier: a later macOS run showing nondeterministic probes outside
+report/effects/progress or nondeterminism changing a divergence class. The
+obsolete `platform_macos_reference_unprobed` placeholder was removed from the
+harness, leaving `platform_windows_reference_unprobed` and the darwin cache
+probe unchanged; the refreshed canonical Linux report
+`bench/differential-linux-x86_64.json` is 962,992 bytes, sha256
+`b2bfba4d2b4ebbeecd75789b753129217ca8409b1ebdc2ee7c8772f7fc36b25c`, with 332
+probes (236 match, 94 diverge, 2 unavailable, 0 nondeterministic) and the same
+94 diverging probe IDs. The old two-probe closure criterion is amended by the
+recorded decision because the placeholder was removed rather than converted;
+the required CI matrix remains `os: [ubuntu-latest]` only, the dispatch-only
+workflow `.github/workflows/f3-macos-reference.yml` is retained for future
+macOS reruns, attempts 1 and 2 of the 3-attempt cap are used, and attempt 3
+remains unused. Attempt 1 of 3 ran on 2026-12-31 as run `52881490165` on `main`
+at `5feffa15f8b8e8ff31b959095add18e476daefbe`, job `163711067407`, conclusion
+`failure`, started `01:49:03Z`, completed `01:49:43Z`, failing at `Build
+candidate` in `src/mcp_bench_posix.c` before the Darwin feature-macro fix.
+Host and toolchain for both attempts: macOS 26.7.3 (25G342), Darwin 25.6.0,
+arm64 Apple M1 (Virtual), Python 3.15.3, GNU Make 3.81, Homebrew gcc/gfortran
+16.2.0, rustc/cargo 1.99.1, git 2.56.1. F4
 (permission-denied hardware-counter
 collection) is closed with the recorded seccomp-filter probes; F10 (`STATE.md`
 Decisions and Open-findings ledger reconciliation) and F25 (very-short-sleep
@@ -6414,8 +6462,8 @@ and three rows, and the refreshed scoreboard (sha256
 `6a411878f3ef0d88b518c683cfec014a1c01d67e1fe127aee034fa075a541b24`), accuracy
 (sha256 `9aaf1c7e04b4f9779df91e3c30da4c3a5c88f4e0aa9990dc5ee86bb45acf3546`), and
 differential report (sha256
-`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`, 333 probes:
-236 match, 94 diverge, 3 unavailable, 0 nondeterministic) carried the
+`b2bfba4d2b4ebbeecd75789b753129217ca8409b1ebdc2ee7c8772f7fc36b25c`, 332 probes:
+236 match, 94 diverge, 2 unavailable, 0 nondeterministic) carried the
 `bin/hyperfart` identity (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`); the
 current canonical scoreboard (`bfb0e620...`, 2,962,565 bytes) and accuracy
@@ -6430,8 +6478,8 @@ F4 is closed with the seccomp-filter probes `metrics_permission_denied` and
 `metrics_permission_denied_all_csv`: both recorded `match` in two full runs with
 identical per-probe statuses, `repeat_consistent`, and focused fields; the
 refreshed differential report (sha256
-`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`, 333 probes:
-236 match, 94 diverge, 3 unavailable, 0 nondeterministic) records the
+`b2bfba4d2b4ebbeecd75789b753129217ca8409b1ebdc2ee7c8772f7fc36b25c`, 332 probes:
+236 match, 94 diverge, 2 unavailable, 0 nondeterministic) records the
 explicit-counter diagnostic and the all-preset CSV omission of denied counters;
 the filter denies `perf_event_open` with EACCES at the syscall boundary,
 `perf_event_paranoid` remained 2, no restricted account was used, and
@@ -6624,8 +6672,8 @@ merged PR #139 table row (merge commit
 `6a8ae1b1f9c1dff02b7342c7a724989a7bbd20b4`, reviewed commit
 `a3b0442b0b724e73b9bc9277430d8ca457ca03e4`, review message 2134), `Decisions: None`, and `Open findings: None`. The pending ledger entries are the
 settled decisions and
-explicit compatibility exceptions recorded in this plan, the deferred finding
-F3 with its restore condition, the closed findings F10 and F25, and the
+explicit compatibility exceptions recorded in this plan, the closed finding F3
+with its closure criterion, falsifier, and review trigger, the closed findings F10 and F25, and the
 closed findings F1, F2, F4, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16,
 F17, F18, F19, F20, F21, F22, F23, F24, F26, F27, F28, F29, and F30 with their
 recorded evidence. F24 is closed by the recorded architect decision on the Phase 1
@@ -6676,11 +6724,15 @@ current-tree baseline is `bench/baseline-phase-2-current-tree-linux-x86_64.json`
 `80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`), whose
 conditions and limits are in [Current-tree measurement
 record](measurement.md#current-tree-measurement-record). The current
-differential report is `bench/differential-linux-x86_64.json` (333 probes: 236
-match, 94 diverge, 3 unavailable, 0 nondeterministic; sha256
-`6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`), and probe
+differential report is `bench/differential-linux-x86_64.json` (332 probes: 236
+match, 94 diverge, 2 unavailable, 0 nondeterministic; sha256
+`b2bfba4d2b4ebbeecd75789b753129217ca8409b1ebdc2ee7c8772f7fc36b25c`), and probe
 definitions are sha256
-`6c16d6f357481b408570f67b7a2c0038757938e3360d0b4fa6ef248a6e2d9c33`.
+`4a451ee083fcfd880a962a1d85b729b60cb0ccbf1504fbb685d608c576cd2dbf`. The
+committed macOS attempt 2 report is `bench/differential-macos-arm64.json`
+(333 probes as recorded before placeholder removal: 228 match, 92 diverge, 7
+unavailable, 6 nondeterministic; sha256
+`2715e3037fc4ad3255ad02165c98223ff8da0a6838e2e02589d3dbd165867b33`).
 
 > **Archived historical records resume.**
 
@@ -17662,3 +17714,54 @@ unresolved. The macOS fix is unverified until attempt 2 runs. Attempt count is
 this increment. Expected required CI time change is 0 s; attempt 2 costs one
 `macos-26` job with 45-minute timeout under the 3-attempt cap. Dispatch path
 remains `gh workflow run f3-macos-reference.yml --ref main` after merge.
+
+## Charter 5 record: F3 attempt 2, macOS report, and F3 closure
+
+This increment ran on branch `f3-attempt2-closure` from `main` at
+`36270c3ebd8dfc4e0d0b9e50aa3aac1f1f67af80` with a clean worktree before
+changes. Baseline `STATE.md` was 613 bytes sha256
+`437bd390d109cbeb1f7c54a72a1b72c475a257360eb67b90a36a06f341031ea9` and was
+read only. It removes the obsolete `platform_macos_reference_unprobed` probe
+from `test/differential_hyperfine.py`, updates
+`.github/workflows/f3-macos-reference.yml` so the summary extracts only
+`metrics_cache_references_darwin_unavailable` and notes F3 closure and future
+reruns, commits the unchanged macOS attempt 2 report as
+`bench/differential-macos-arm64.json`, refreshes
+`bench/differential-linux-x86_64.json` with two verified local runs, and updates
+the live F3 records in `docs/FINDINGS.md`, `docs/measurement.md`,
+`docs/hyperfine-parity-plan.md`, `docs/compatibility.md`, and `README.md`. No
+`STATE.md`, `ci.yml`, product source, Makefile, other test file, other bench
+file, archived record, or archive marker changed, and no workflow was
+dispatched.
+
+Attempt 2 evidence is recorded in the Charter 5 record in `docs/measurement.md`
+and the F3 row in `docs/FINDINGS.md`: run `52883255996` job `163716906383` on
+`main` at `36270c3ebd8dfc4e0d0b9e50aa3aac1f1f67af80` succeeded in 332 s and
+produced a 333-probe macOS report (228 match, 92 diverge, 7 unavailable, 6
+nondeterministic) recorded before placeholder removal, committed as
+`bench/differential-macos-arm64.json` (910,442 bytes sha256
+`2715e3037fc4ad3255ad02165c98223ff8da0a6838e2e02589d3dbd165867b33`).
+`metrics_cache_references_darwin_unavailable` recorded `match`; the 92 macOS
+divergences were audited under the five existing classes and the 6
+nondeterministic probes were accepted as a single-run macOS timing-variance
+limit with the recorded falsifier. The refreshed canonical Linux report
+`bench/differential-linux-x86_64.json` is 962,992 bytes sha256
+`b2bfba4d2b4ebbeecd75789b753129217ca8409b1ebdc2ee7c8772f7fc36b25c`, 332 probes
+(236 match, 94 diverge, 2 unavailable, 0 nondeterministic), from two runs that
+exited 0 in 66 s and 67 s with identical statuses and repeat consistency and
+the same 94 diverging IDs; the resolved reference path
+`/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e` is recorded
+and the stable path remains absent. Classification is unchanged at 94
+diverging probes and 5 exception classes. F3 closure uses the recorded
+architect decision path (the old two-probe criterion is amended by decision
+because the placeholder was removed rather than converted); the required CI
+matrix remains `os: [ubuntu-latest]`; attempts 1 and 2 of the 3-attempt cap are
+used; attempt 3 remains unused and no attempt 3 was dispatched; the
+dispatch-only workflow remains available for future macOS reruns. Expected
+required CI time change is 0 s. Gates on the final tree: `test_probe_definitions`
+exit 0; `test_python_imports` exit 0 (25 files, 281 imports: 272 stdlib, 9
+local); `make clean && make build && make test` exit 0 in 84 s with 0
+`Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` lines and markers 5,147 `ok:`, 19
+`passed:`, 2 `skip:`; `verify_documentation.py` exit 0 with all ten `ok:` lines
+including 332 probes (236 match, 94 diverge, 2 unavailable, 0 nondeterministic)
+and 94 diverging probes, 5 exception classes; `git diff --check` exit 0.
