@@ -21101,9 +21101,10 @@ refute these claims; none was observed locally.
   flier `cx` `400,410` per panel, and metadata `samples=6 fliers=2`. All-equal
   zero-span fixture emitted one midpoint tick `5 s` per panel, 6px boxes at y
   197/437, and metadata `samples=2 fliers=0`/`samples=1 fliers=0`. Huge
-  magnitude fixtures `[1e100, 2e100]` and `[1e300, 2e300]` emitted no tick
-  labels, kept baseline/value-axis at x 300 with zero clipped or overlapping
-  text boxes, and kept metadata `samples=2 fliers=0`. Close-flier fixture
+  magnitude fixtures `[1e100, 2e100, 6e100, 10e100]` and
+  `[1e300, 2e300, 6e300, 10e300]` emitted no tick labels, kept baseline/value
+  axis at x 300 with zero clipped or overlapping text boxes, and kept metadata
+  `samples=4 fliers=0`. Close-flier fixture
   emitted `cx` values `400,410,390,400` and metadata `samples=9 fliers=4`.
   Reference metric fixtures emitted `1 s`..`5 s`, `1 MiB`..`5 MiB`, and
   `10`..`50` with no counter suffix, each with zero geometry issues. The

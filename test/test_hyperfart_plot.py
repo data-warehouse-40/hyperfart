@@ -4127,8 +4127,18 @@ def main() -> int:
                 "second",
                 {"equal-a": [5.0, 5.0], "equal-b": [5.0]},
             ),
-            ("huge-1e100", "time_wall_clock", "second", {"huge-1e100": [1e100, 2e100]}),
-            ("huge-1e300", "time_wall_clock", "second", {"huge-1e300": [1e300, 2e300]}),
+            (
+                "huge-1e100",
+                "time_wall_clock",
+                "second",
+                {"huge-1e100": [1e100, 2e100, 6e100, 10e100]},
+            ),
+            (
+                "huge-1e300",
+                "time_wall_clock",
+                "second",
+                {"huge-1e300": [1e300, 2e300, 6e300, 10e300]},
+            ),
             (
                 "close-fliers",
                 "time_wall_clock",
