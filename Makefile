@@ -14,6 +14,7 @@ MOD_DIR = $(BUILD_DIR)/mod
 TEST_MOD_DIR = $(TEST_BUILD_DIR)/mod
 PREFIX ?= /usr/local
 DESTDIR ?=
+HYPERFART_SKILL_PATH ?= skills/hyperfart/SKILL.md
 
 HOST_OS := $(shell uname -s)
 HOST_ARCH := $(shell uname -m)
@@ -83,7 +84,7 @@ test: build $(TEST_BINS)
 	python3 test/test_export_roundtrip.py ./$(BIN_DIR)/hyperfart
 	python3 test/test_hyperfart_plot.py ./$(BIN_DIR)/hyperfart-plot
 	python3 test/test_hyperfart_mcp.py ./$(BIN_DIR)/hyperfart-mcp
-	python3 test/test_hyperfart_skill.py
+	HYPERFART_SKILL_PATH="$(HYPERFART_SKILL_PATH)" python3 test/test_hyperfart_skill.py
 	python3 test/test_runtime_dependencies.py ./$(BIN_DIR)/hyperfart ./$(BIN_DIR)/hyperfart-plot ./$(BIN_DIR)/hyperfart-mcp
 	python3 test/test_python_imports.py
 	python3 test/verify_documentation.py ./$(BIN_DIR)/hyperfart

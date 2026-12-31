@@ -18270,3 +18270,143 @@ changed `bin/hyperfart` or `bin/hyperfart-plot` hash, a nonzero Valgrind leak
 or error in the `mcp-benchmark` case, a changed protocol `ok:` marker count, a
 changed link or anchor count, or a changed `STATE.md`, archived record, or
 archive marker would refute these claims; no such mismatch was observed.
+
+## Charter 11 record: vendored hyperfart skill and drift-check gating
+
+Baseline commit `04c7b9e6d72026c39c0c0349443bb327949d726f` had a clean worktree
+and `STATE.md` 1,225 bytes sha256
+`c8afba4fa2edc35963087af3d22b51eb002ab6e74996f0fc61045a6e73bfaf0c`, unchanged
+after the change. Changed paths across PR #150: new `skills/hyperfart/SKILL.md`,
+`Makefile`, `test/test_hyperfart_skill.py`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No `STATE.md`, `.github/workflows/ci.yml`,
+`README.md`, `docs/FINDINGS.md`, `docs/mcp.md`, `docs/usage.md`,
+`docs/output.md`, `docs/compatibility.md`, `doc/**`, `src/**`, other `test/**`,
+`bench/**`, `bin/**`, `.gitattributes`, archived record, or archive marker
+changed.
+
+Decision: `skills/hyperfart/SKILL.md` is the authoritative in-tree copy of the
+hyperfart skill at the org skills repository relative path
+`skills/hyperfart/SKILL.md`. The loop cannot push to the separate org
+repository and CI cannot fetch an unknown private path, so the skill is vendored
+here and `make test` runs the drift check against the vendored path, which gates
+CI without a workflow change. The drift test's manual no-path skip and its
+`--skill`/`HYPERFART_SKILL_PATH` external override remain for the org copy.
+`Makefile` adds `HYPERFART_SKILL_PATH ?= skills/hyperfart/SKILL.md` (environment
+or command-line override wins) and changes the test recipe to
+`HYPERFART_SKILL_PATH="$(HYPERFART_SKILL_PATH)" python3
+test/test_hyperfart_skill.py`; no other Makefile change was made. Any binary or
+schema pin change requires updating the vendored `SKILL.md` and drift pins in
+the same change, because the drift test fails otherwise. Syncing to the org
+repository copies this vendored file to `skills/hyperfart/SKILL.md` and compares
+sha256; if the org copy diverges, update this repository's vendored file with
+matching pins in a reviewed PR instead of weakening the check. Commit
+`3d8befc` corrected the hardware-counter bullet to separate pre-run mode and
+platform rejection diagnostics from runtime permission or collection failure
+diagnostics.
+
+Toolchain-scoped byte-pin amendment: the local canonical toolchain first
+`gfortran --version` line is `GNU Fortran (Solus) 15.2.1 20260604`, and the
+canonical binaries remain `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`bin/hyperfart-plot` 298,872 bytes sha256
+`436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`, and
+`bin/hyperfart-mcp` 287,128 bytes sha256
+`fecf71bcae4e0963fbc20872121408215aa73e65524b3ff0f58b713316d2f35c`; the
+three-binary shipped set totals 984,416 bytes at 70.79% of the
+1,390,536-byte reference. CI run `52896936976` (`ubuntu-latest`) failed at
+`e285421` because apt installed `GNU Fortran (Ubuntu 15.2.0-16ubuntu1)
+15.2.0`, producing a 393,576-byte `bin/hyperfart`, and the drift check reported
+`FAIL: contract.binaries.hyperfart.size mismatch: expected 398416, actual
+393576`. Byte identity is not portable across compiler versions, so the
+contract keeps the canonical recorded byte pins and scopes them with new
+`byte_pins` fields `toolchain` `GNU Fortran (Solus) 15.2.1 20260604` and
+`scope` `recorded-toolchain-only`; `export_schema_version` 2,
+`plot_summary_schema` `hyperfart-plot-summary/v1`, and all three binary entries
+are unchanged. `test/test_hyperfart_skill.py` (923 lines) validates the
+contract top-level keys `export_schema_version`, `plot_summary_schema`,
+`byte_pins`, and `binaries`, rejects unknown keys, missing `byte_pins`, an
+empty toolchain, and a scope other than `recorded-toolchain-only`, detects the
+toolchain by running `[FC or gfortran, "--version"]` with `LC_ALL=C` and timeout
+10 s (first non-empty stdout line, or unavailable), always checks binary
+presence, readability, and `--version` output, and checks size and sha256 only
+when the detected toolchain matches `byte_pins.toolchain`. On a match it prints
+`ok: skill contract pins match built binaries`; on a different or unavailable
+toolchain it prints `ok: skill contract schema and version pins match built
+binaries (byte pins scoped to recorded toolchain 'GNU Fortran (Solus) 15.2.1
+20260604'; detected '<detected-or-unavailable>')` and continues with the
+command, export, and summary validation. The vendored skill is 382 lines,
+sha256 `0344f255efc6b1da9f63595d788ab4753909138af80ad653c8d4a8ba66e59d56`.
+
+Local proofs on the canonical toolchain: `python3
+test/test_hyperfart_skill.py --skill skills/hyperfart/SKILL.md` exited 0 in
+0.048 s with the three `ok:` lines and `passed: hyperfart skill drift check`;
+with a temporary fake `gfortran` printing `GNU Fortran (Ubuntu
+15.2.0-16ubuntu1) 15.2.0` on `PATH`, the same invocation exited 0 in 0.034 s
+with the explicit scoped message naming both toolchains, the schema `ok:`
+lines, and `passed: hyperfart skill drift check`; `FC=/nonexistent/gfortran`
+exited 0 in 0.033 s with the scoped message and `detected 'unavailable'`. With
+the fake Ubuntu toolchain on `PATH`, a temporary skill copy with `hyperfart`
+version `hyperfart 9.9.9` exited 1 in 0.024 s with `FAIL:
+contract.binaries.hyperfart.version mismatch: expected 'hyperfart 9.9.9',
+actual 'hyperfart 0.1.0'`; a copy with the `hyperfart` sha256 replaced by 64
+zeros exited 0 in 0.035 s with the scoped byte-pin message; a copy with scope
+`all-toolchains` exited 1 in 0.023 s with `FAIL: ... contract.byte_pins.scope:
+expected 'recorded-toolchain-only', got 'all-toolchains'`; a copy without
+`byte_pins` exited 1 in 0.024 s with `FAIL: ... contract: missing key(s)
+['byte_pins']`; a copy with a changed drift command exited 1 in 0.025 s with
+`FAIL: ... commands[1] mismatch`. On the real local toolchain, the zeroed-sha
+copy exited 1 in 0.024 s with `FAIL: contract.binaries.hyperfart.sha256
+mismatch: expected 0000000000000000000000000000000000000000000000000000000000000000,
+actual 395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and no
+`passed:` marker. Plain `python3 test/test_hyperfart_skill.py` exited 0 in
+0.023 s and printed only the exact skip marker; `--skill
+/nonexistent/path/SKILL.md` exited 1 in 0.022 s with `FAIL: skill path is
+missing or not a file: /nonexistent/path/SKILL.md`; `HYPERFART_SKILL_PATH=<temp
+valid copy> python3 test/test_hyperfart_skill.py` exited 0 in 0.035 s, and
+`make -n test` showed the override assigned on the skill command line. The
+temporary copies were removed and are not in the repository.
+
+Gates on the final tree: `make clean && make build && make test` exited 0 in
+86.53 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and
+markers 5,172 `ok:`, 20 `passed:`, and 1 `skip:` (the remaining skip is fish
+completion syntax), including `ok: skill contract pins match built binaries`,
+`ok: schema-2 export artifacts validated`, `ok:
+hyperfart-plot-summary/v1 and comparison schemas validated`, and `passed:
+hyperfart skill drift check`; the `skip: hyperfart skill drift check` line was
+absent. Live footprint in `docs/measurement.md` records `test/test_hyperfart_skill.py`
+923 lines, test Python 15 files 23,347 lines, gates/harness/helper 7 files
+5,854 lines, test suites 8 files 17,493 lines, total dev-side Python 25 files
+42,455 lines, Fortran 25 files 20,813 lines, ratio 42,455 / 20,813 = 2.04x,
+C/header/include product sources 5 files 1,583 lines, goal snapshot difference
+dev-side Python 36,374 to 42,455 (+6,081) with `test/test_hyperfart_skill.py`
+0 to 923 (+923), and orchestration-only scripts 12 Python files 18,845 lines
+plus 3 shell scripts 5,946 lines; no archived footprint table changed.
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.090 s with
+12 `ok:` lines and unchanged 8 files, 223 links, 188 anchors; `python3
+test/test_python_imports.py` exited 0 in 0.204 s with 25 files and 281 imports
+(272 stdlib, 9 local); `sh test/leak_audit.sh ./bin/hyperfart
+./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 10.474 s with 34 cases
+unchanged, `passed: leak audit (11 hyperfart cases, 18 hyperfart-plot cases, 5
+hyperfart-mcp cases)`, and every case reporting `leaks 0, fds 3/3`; `sh
+test/test_install.sh ./bin/hyperfart` exited 0 in 0.070 s with 45 `ok:` lines;
+`git diff --check` exited 0.
+
+Expected required CI time change is +0 to +1 s from one extra `gfortran
+--version` subprocess and the unchanged four drift commands and binary
+hashing, with no new Valgrind cases and no workflow change, far below the
+30-minute timeout and the 1,440 s 80% threshold. Current required PR CI
+baselines: PR #147 run `52891134168` 135 s (push `52891123336` 150 s), prior run
+`52887432889` 167 s, historical range 106-167 s. The required `test
+(ubuntu-latest)` run for the amendment head was pending at record time; its
+drift step is expected to log the scoped message naming `GNU Fortran (Solus)
+15.2.1 20260604` and `GNU Fortran (Ubuntu 15.2.0-16ubuntu1) 15.2.0`, the schema
+`ok:` lines, and `passed: hyperfart skill drift check`, with no skill skip
+line. Falsifiers: a stale pinned version, schema, or canonical byte pin, a
+changed canonical binary hash or shipped-set total, a byte-pin failure on a
+different toolchain, a wrong version accepted or valid schema rejected on the
+matching toolchain, a drift-check `ok:`/`passed:` marker count or missing
+marker, the skill drift skip line in `make test` output, an explicit missing
+path exiting 0, a broken environment override, a stale live footprint count, a
+changed link or anchor count, a changed `STATE.md`, archived record, or archive
+marker, or any change outside the allowed paths would refute these claims; none
+was observed locally.

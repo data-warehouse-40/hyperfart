@@ -20,6 +20,7 @@ CONTRACT_MARKER = "<!-- hyperfart-drift-contract -->"
 COMMANDS_MARKER = "<!-- hyperfart-drift-commands -->"
 EXPECTED_EXPORT_SCHEMA_VERSION = 2
 EXPECTED_PLOT_SUMMARY_SCHEMA = "hyperfart-plot-summary/v1"
+EXPECTED_BYTE_PIN_SCOPE = "recorded-toolchain-only"
 EXPECTED_COMMANDS = (
     './bin/hyperfart --style none --warmup 1 --runs 5 --export-json "$tmp/export.json" true',
     './bin/hyperfart --style none --warmup 1 --runs 5 --export-json "$tmp/compare.json" true',
@@ -177,8 +178,22 @@ def validate_contract_block(block, label):
         raise DriftError("%s: invalid JSON: %s" % (context, error))
     require_keys(
         contract,
-        frozenset(("export_schema_version", "plot_summary_schema", "binaries")),
-        frozenset(("export_schema_version", "plot_summary_schema", "binaries")),
+        frozenset(
+            (
+                "export_schema_version",
+                "plot_summary_schema",
+                "byte_pins",
+                "binaries",
+            )
+        ),
+        frozenset(
+            (
+                "export_schema_version",
+                "plot_summary_schema",
+                "byte_pins",
+                "binaries",
+            )
+        ),
         context,
     )
     require(
@@ -199,6 +214,19 @@ def validate_contract_block(block, label):
             EXPECTED_PLOT_SUMMARY_SCHEMA,
             contract["plot_summary_schema"],
         ),
+    )
+    byte_pins = require_dict(contract["byte_pins"], context + ".byte_pins")
+    require_keys(
+        byte_pins,
+        frozenset(("toolchain", "scope")),
+        frozenset(("toolchain", "scope")),
+        context + ".byte_pins",
+    )
+    require_string(byte_pins["toolchain"], context + ".byte_pins.toolchain")
+    require(
+        byte_pins["scope"] == EXPECTED_BYTE_PIN_SCOPE,
+        "%s.byte_pins.scope: expected %r, got %r"
+        % (context, EXPECTED_BYTE_PIN_SCOPE, byte_pins["scope"]),
     )
     binaries = require_dict(contract["binaries"], context + ".binaries")
     require(
@@ -226,7 +254,32 @@ def validate_contract_block(block, label):
     return contract
 
 
-def check_binary_pin(name, expected):
+def detect_toolchain():
+    fc = os.environ.get("FC", "gfortran")
+    env = dict(os.environ)
+    env["LC_ALL"] = "C"
+    try:
+        result = subprocess.run(
+            [fc, "--version"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=10,
+            env=env,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0:
+        return None
+    for line in result.stdout.splitlines():
+        stripped = line.strip()
+        if stripped:
+            return stripped
+    return None
+
+
+def check_binary_pin(name, expected, check_bytes):
     path = ROOT / "bin" / name
     context = "contract.binaries.%s" % name
     require(path.is_file(), "%s: binary missing: %s" % (context, path))
@@ -264,6 +317,8 @@ def check_binary_pin(name, expected):
         "%s.version mismatch: expected %r, actual %r"
         % (context, expected_version, actual_version),
     )
+    if not check_bytes:
+        return
     require(
         actual_size == expected_size,
         "%s.size mismatch: expected %d, actual %d"
@@ -798,10 +853,25 @@ def run_drift_check(skill_path):
         text, COMMANDS_MARKER, "```sh", label
     )
     contract = validate_contract_block(contract_block, label)
+    recorded_toolchain = contract["byte_pins"]["toolchain"]
+    detected_toolchain = detect_toolchain()
+    byte_pins_match = detected_toolchain == recorded_toolchain
     for name in BINARY_NAMES:
-        check_binary_pin(name, contract["binaries"][name])
+        check_binary_pin(name, contract["binaries"][name], byte_pins_match)
     commands = validate_commands_block(commands_block, label)
-    print("ok: skill contract pins match built binaries")
+    if byte_pins_match:
+        print("ok: skill contract pins match built binaries")
+    else:
+        print(
+            "ok: skill contract schema and version pins match built binaries "
+            "(byte pins scoped to recorded toolchain '%s'; detected '%s')"
+            % (
+                recorded_toolchain,
+                detected_toolchain
+                if detected_toolchain is not None
+                else "unavailable",
+            )
+        )
 
     tmpdir = Path(tempfile.mkdtemp(prefix="hyperfart-skill-"))
     try:
