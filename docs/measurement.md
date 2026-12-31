@@ -21134,9 +21134,11 @@ refute these claims; none was observed locally.
   F33e; F33 remains Open with F33c-F33e pending: F33c
   parametrized/comparison/progression presentation, F33d terminal ASCII tables,
   and F33e inspector regeneration and README demo images. `STATE.md` and
-  archived records were not edited. The geometry instrument is a
-  character-width estimate on SVG XML and cannot see true font-metric overflow;
-  no raster check was used as gate evidence. Falsifier: any text box outside
+  archived records were not edited. The flier `cx` offset pattern repeats every
+  three fliers, so more than three fliers at the same y coordinate can overlap.
+  The geometry instrument is a character-width estimate on SVG XML and cannot
+  see true font-metric overflow; no raster check was used as gate evidence.
+  Falsifier: any text box outside
   the viewBox, any overlapping text boxes in a panel, a tight-IQR box below 6px
   or outside plot bounds, a missing lower/upper endpoint tick on an ordinary
   fitting fixture, a flier `cx` outside the documented spread, or any clipped

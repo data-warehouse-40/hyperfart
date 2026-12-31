@@ -1724,8 +1724,11 @@ to Q3 with a 6px minimum display height, a median `<line>` at the true median
 y, lower and upper whisker `<line>` elements, two end-cap `<line>` elements,
 and one `<circle>` per flier in ascending flier order. Whisker statistics,
 `min`, `q1`, `median`, `q3`, `max`, `lower_whisker`, `upper_whisker`, `iqr`,
-and `flier_values` text are not emitted in whisker SVG; those exact values
-remain in terminal whisker output and `--summary-json`. A panel with
+and `flier_values` text are not emitted in whisker SVG; exact whisker
+statistics and flier values remain in terminal whisker output. `--summary-json`
+keeps its existing per-command summary and percentile fields; its `p25`, `p75`,
+and `iqr` correspond to Q1, Q3, and IQR, and it has no whisker block, lower or
+upper whisker values, or fliers. A panel with
 `sample_count > 0` contains seven `<line>` elements; a panel with
 `sample_count = 0` contains two `<line>` elements (baseline and value axis).
 The document has one background `<rect>`, one box `<rect>` per populated
@@ -1782,7 +1785,8 @@ coordinates. The median `<line>` stays at the true `y(median)` from x 320 to
 3 at `cy = y(flier)` with a deterministic horizontal spread
 `cx = 400 + offset`, cycling offsets `0`, `+10`, `-10` by ascending flier index
 (`i = 1` uses 400, `i = 2` uses 410, `i = 3` uses 390, repeating), and stays
-within the box x range 320 to 480.
+within the box x range 320 to 480. Because the offset pattern repeats every
+three fliers, more than three fliers at the same y coordinate can overlap.
 
 Palette and stroke values are fixed constants (`#ffffff` background, `#4c72b0`
 box fill, `#dd8452` flier fill, `#333333` axes and whisker lines, `#000000`
