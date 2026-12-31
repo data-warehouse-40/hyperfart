@@ -19963,8 +19963,8 @@ repository and CI cannot fetch an unknown private path, so the skill is vendored
 here and `make test` runs the existing drift check against the vendored path,
 which gates CI without a workflow change. The drift test's manual no-path skip
 and its `--skill`/`HYPERFART_SKILL_PATH` external override remain for the org
-copy. The vendored file is 366 lines, sha256
-`e929d62765b5bcd1bd073a0684551aef54dc21e449a9f0166af2a51721eb5c63`.
+copy. The vendored file is 373 lines, sha256
+`6fe5f0cbf8caca57626f0a9f0b5a235da82e471b294d36ecada7bcf8accda816`.
 
 Sync trigger: any binary or schema pin change requires updating the vendored
 `SKILL.md` and the drift pins in the same change, because the drift test fails

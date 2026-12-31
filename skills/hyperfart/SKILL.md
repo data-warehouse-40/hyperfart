@@ -128,14 +128,21 @@ reference.
 - Hardware counters (`cpu_cycles`, `instructions`, `cache_references`,
   `cache_misses`, `branch_misses`) are collected only for recorded direct-mode
   benchmark runs on Linux x86_64 and AArch64; warmup runs, lifecycle commands,
-  shell calibration, and shell-mode benchmarks do not collect counters. When
-  hardware permissions or support prevent collection, an explicit counter
-  selection exits 1 immediately after the first recorded run with
-  `Metric '<name>' is unavailable for '<command line>'. Check platform support
-  and hardware-counter permissions.` Under `--metrics all`, an unavailable
-  metric is marked incomplete and omitted from the report, from CSV columns
-  when unavailable across all results, from markup primary selection (wall
-  clock remains primary), and from JSON measurements and summary entries.
+  shell calibration, and shell-mode benchmarks do not collect counters. Before
+  any guard, export, or calibration action, an explicit counter selection that
+  is unavailable for the selected mode or platform exits 1 with one of these
+  pre-run diagnostics: `Metric '<name>' is unavailable when a shell is
+  enabled` with a shell, `Metric '<name>' is unavailable on this platform` on
+  an unsupported platform, or `Metric '<name>' is unavailable on macOS` for
+  `cache_references`, `cache_misses`, and `branch_misses` on macOS. When
+  collection fails during an otherwise supported direct-mode run because of
+  hardware permissions or support, an explicit counter selection exits 1
+  immediately after the first recorded run with `Metric '<name>' is
+  unavailable for '<command line>'. Check platform support and
+  hardware-counter permissions.` Under `--metrics all`, an unavailable metric
+  is marked incomplete and omitted from the report, from CSV columns when
+  unavailable across all results, from markup primary selection (wall clock
+  remains primary), and from JSON measurements and summary entries.
   Permission-denied collection was measured on Linux x86_64 under a seccomp
   filter returning `EACCES` from `perf_event_open` with `perf_event_paranoid`
   at 2; the filter does not exercise kernel-side capability, cgroup, or
