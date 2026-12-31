@@ -1772,6 +1772,60 @@ Finding F28 in `docs/FINDINGS.md` is closed with recorded evidence:
   lines; the import gate passes with 21 standard-library-only files and the
   runtime dependency gate passes with Python-free binaries.
 
+### GitHub language statistics
+
+The GitHub languages endpoint was queried read-only on the default branch at
+2026-12-31T00:29:14Z:
+
+```text
+timeout 20 curl -sS -H 'Accept: application/vnd.github+json' -H 'User-Agent: hyperfart-audit' -w '\nHTTP %{http_code}\n' https://api.github.com/repos/data-warehouse-40/hyperfart/languages
+```
+
+The command returned HTTP 200 with body
+`{"Fortran":768005,"C":36261,"Makefile":21064,"C++":8315,"Pascal":792}`.
+The cross-check `gh api repos/data-warehouse-40/hyperfart/languages` returned
+the same JSON. Fortran is first and Python and Shell are absent.
+
+| API language | Bytes | Tracked source |
+| --- | ---: | --- |
+| Fortran | 768,005 | `src/*.f90`: 25 files, 20,257 lines, 768,005 bytes |
+| C | 36,261 | `src/*.c`: 2 files, 36,261 bytes |
+| Makefile | 21,064 | `Makefile`: 351 lines, 21,102 bytes |
+| C++ | 8,315 | `src/*.inc`: heuristic share of 9,107 bytes |
+| Pascal | 792 | `src/*.inc`: heuristic share of 9,107 bytes |
+| Total | 834,437 | 30 product source files plus `Makefile` |
+
+The tracked inventory was measured with `git ls-files`, `wc -l`, and `wc -c`:
+
+| Path | Files | Lines | Bytes |
+| --- | ---: | ---: | ---: |
+| `src/` | 30 | 21,712 | 813,373 |
+| `Makefile` | 1 | 351 | 21,102 |
+| `doc/` | 8 | 918 | 48,325 |
+| `.github/` | 1 | 33 | 1,009 |
+| `README.md` | 1 | 235 | 12,438 |
+| `docs/` | 7 | 41,321 | 2,914,415 |
+| `test/` (excluded) | 31 | 41,728 | 1,877,060 |
+| `bench/` (excluded) | 93 | 800,049 | 30,451,655 |
+
+The 3 `src/*.inc` files total 9,107 bytes (8,015 + 300 + 792), which the API
+splits into C++ 8,315 and Pascal 792. The `Makefile` byte count differs between
+the API (21,064) and `wc -c` (21,102). The MCP product sources are present in
+`src/`: `hyperfart_mcp.f90`, `mcp_json.f90`, `mcp_plot_tools.f90`,
+`mcp_bench.f90`, and `mcp_bench_posix.c`.
+
+`.gitattributes` (commit `5ad5ef9`) sets `test/** linguist-detectable=false`
+and `bench/** linguist-detectable=false`, excluding 15 Python and 3 shell files
+under `test/` and 10 Python and 6 shell files under `bench/`.
+
+The response has no commit field or excluded-path list, so the commit binding
+is the separate default-branch query: `git ls-remote origin refs/heads/main`
+and `gh api repos/data-warehouse-40/hyperfart/commits/main --jq .sha` both
+returned `39694a9fe7f508f6e649f6ab3c86e5a2b19548b8` at 2026-12-31T00:29:16Z.
+The endpoint reports a snapshot of the default branch at the recorded UTC time,
+not a commit-tagged measurement. The `.inc` classification into C++ and Pascal
+is heuristic. No GitHub history rewrite or exclusion change was made.
+
 > **Archived historical records begin.**
 
 ## Performance profiling
