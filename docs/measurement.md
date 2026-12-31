@@ -235,7 +235,7 @@ path `reference/hyperfine-2.0.0/target/release/hyperfine` remains absent.
 The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`),
 `bin/hyperfart-plot` (307,064 bytes, sha256
-`44920af82060509d81eacdb5be2f571ca7f6b1af5cecb13eed41141439b92a19`), and
+`1b53cf16a1dc17c0fa97d9284fa7c6cad9f076dd45e668f16be39b7a52ad1ca8`), and
 `bin/hyperfart-mcp` (287,128 bytes, sha256
 `fecf71bcae4e0963fbc20872121408215aa73e65524b3ff0f58b713316d2f35c`), totaling
 992,608 bytes, 71.38% of the 1,390,536-byte reference binary size; the plot
@@ -248,7 +248,8 @@ the later `hyperfart-plot` leak-audit teardown change, the `--summary-json`
 machine-readable summary JSON extension, the repeated `--metric` multi-metric
 selection extension, the plot-only `-fno-asynchronous-unwind-tables` size
 reduction, the F26 plot `-Oz` optimization flag, the F27 C stdio output write
-and close failure fix, and the F33a histogram SVG presentation change, and
+and close failure fix, the F33a histogram SVG presentation change, and the
+F33b whisker SVG presentation change, and
 `bin/hyperfart` remains 28.65% of the reference (-71.35%), and
 `bin/hyperfart-mcp` is 20.65% of the reference. This supersedes the earlier
 611,176-byte and 697,288-byte shipped-set measurements in historical increment
@@ -21022,3 +21023,124 @@ refute these claims; none was observed locally.
   and F33e inspector regeneration and README demo images. `STATE.md` and archived records were not edited. The geometry
   instrument is a character-width estimate on SVG XML and does not measure true
   font-metric overflow; no raster check was used as gate evidence.
+
+## F33b record: whisker SVG presentation
+
+- Scope and baseline: branch `phase-f33b-whisker-svg-presentation` from `main`
+  at `b07634e0db37f2f7ae6abebbe5f2d2ef3f835646`; changed files
+  `src/plot_render.f90`, `test/test_plot.f90`, `test/test_hyperfart_plot.py`,
+  `docs/usage.md`, `docs/compatibility.md`, `docs/FINDINGS.md`,
+  `docs/measurement.md`, `docs/hyperfine-parity-plan.md`, and
+  `skills/hyperfart/SKILL.md`. No change to `src/hyperfart_plot.f90`, CLI
+  parsing, option validation, `--summary-json`, terminal whisker output,
+  histogram SVG, progression, comparison, or parametrized renderers.
+- Whisker SVG change: `render_svg_whisker` and
+  `append_svg_whisker_panel` in `src/plot_render.f90` now use a whisker-only
+  240-unit panel height, first panel top 50, total height
+  `50 + max(1, command_count) * 240 + 20`, baseline `top + 200`, plot height
+  100, and the shared global value span across all sampled commands. Each
+  panel draws a vertical value axis at `plot_left` and a baseline from
+  `plot_left` to 760, with five evenly spaced fixed-decimal tick labels (or one
+  midpoint tick for zero span; no ticks when no command has samples) using the
+  shared `format_hist_svg_number` and unit suffixes (`s` for raw `time_*` or
+  bracketed time tokens, `B` for raw `memory_peak_resident`, bracketed tokens
+  verbatim, none for counters or other metrics). The left gutter is
+  `plot_left = min(300, max(40, 12 + 6 * max_label_len + 6))`; candidate labels
+  are evaluated with the existing `histogram_svg_text_width` and
+  `histogram_svg_text_box`, with endpoints evaluated first, and labels whose
+  estimated box starts left of x 0, duplicate formatted labels, and labels
+  overlapping a kept box are omitted rather than clipped. Metadata is the
+  counts-only line `samples=<N> fliers=<K>`; old `min`/`q1`/`median`/`q3`/`max`/
+  `lower_whisker`/`upper_whisker`/`iqr`/`flier_values` SVG text is removed.
+  Box rectangles keep x 320..480 with a 6px minimum display height centered on
+  the true midpoint and clamped to `[baseline - 100, baseline - box_height]`;
+  median, whisker, cap, tick, and flier y coordinates stay true. Flier circles
+  use radius 3 with `cx` offsets `0,+10,-10` cycling by ascending flier index
+  within x 320..480. Populated panels emit seven `<line>` elements and empty
+  panels emit two; rects are background plus one box per populated panel, and
+  circles total the fliers.
+- Binary evidence after `make clean && make build` (GNU Fortran (Solus)
+  15.2.1 20260604, elapsed 7.74 s, exit 0, zero `Warning:`/`Error:` lines):
+  `bin/hyperfart` 398,416 bytes sha256
+  `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+  `bin/hyperfart-plot` 307,064 bytes sha256
+  `1b53cf16a1dc17c0fa97d9284fa7c6cad9f076dd45e668f16be39b7a52ad1ca8`;
+  `bin/hyperfart-mcp` 287,128 bytes sha256
+  `fecf71bcae4e0963fbc20872121408215aa73e65524b3ff0f58b713316d2f35c`;
+  shipped set 992,608 bytes = 71.38% of the 1,390,536-byte reference. The
+  runtime dependency gate lists the unchanged six libraries.
+- Invariance and determinism evidence: before and after captures of
+  `./bin/hyperfart-plot --whisker --sort-by median .../basic-a.json`,
+  `./bin/hyperfart-plot --whisker --summary-json .../basic-a.json`,
+  `--histogram --svg`, `--progression --svg`, `--comparison --svg`, and
+  `--parametrized --svg` plus their stdout summaries compared byte-identical
+  with `cmp` exit 0 (11 files; terminal whisker sha256 `7c2c13c8...`, summary
+  JSON sha256 `e84a0c73...`, histogram SVG sha256 `c5e737aa...`). Non-whisker
+  pinned bytes in `test/test_hyperfart_plot.py` pass unchanged; only the
+  whisker SVG and embedded-whisker HTML pins changed to default whisker SVG
+  9,575 bytes sha256
+  `8a506746e680cb86255b834ea29c89e0218b3ac9cb38e66f1628eca31dcb4110` and HTML
+  9,685 bytes sha256
+  `fbd2ebd4c2d08fd363b9eeec7671c1114d56211478d7c7b04b07ac1faaa27dc6`.
+  Two runs of the basic-a labeled/title whisker SVG were byte-identical
+  (4,602 bytes sha256
+  `04fff3e27c63cc599c15df1932be0a9da09507c6aec13bb258f616745201f96e`); the
+  Python fixture loop repeated default-style tight-IQR, all-equal, huge, close
+  flier, and reference-metric whisker SVGs byte-identically.
+- Geometry and fixture evidence: the character-width bounding-box check in
+  `test/test_hyperfart_plot.py` (0.6 * font-size per character plus padding,
+  exact integer box comparison) passed on every whisker SVG fixture through
+  `check_svg_geometry`, with zero text boxes outside the viewBox and zero
+  overlapping text boxes. Basic-a default `--whisker --svg` (3 panels,
+  viewBox `0 0 800 790`, 24 texts) showed ticks `0.0505 s`, `0.0631 s`,
+  `0.0757 s`, `0.0883 s`, `0.1009 s` at x 60 and y 253/228/203/178/153 per
+  panel, box heights 6/6/6 with y 244/467/630, flier `cx` cycling
+  400/410/390, and metadata `samples=30 fliers=4`, `samples=30 fliers=3`,
+  `samples=30 fliers=4`. Tight-IQR two-command fixture (0..100 shared span,
+  six samples each) kept both endpoint ticks `0 s`/`100 s`, both boxes at 6px,
+  flier `cx` `400,410` per panel, and metadata `samples=6 fliers=2`. All-equal
+  zero-span fixture emitted one midpoint tick `5 s` per panel, 6px boxes at y
+  197/437, and metadata `samples=2 fliers=0`/`samples=1 fliers=0`. Huge
+  magnitude fixtures `[1e100, 2e100, 6e100, 10e100]` and
+  `[1e300, 2e300, 6e300, 10e300]` emitted no tick labels, kept baseline/value
+  axis at x 300 with zero clipped or overlapping text boxes, and kept metadata
+  `samples=4 fliers=0`. Close-flier fixture
+  emitted `cx` values `400,410,390,400` and metadata `samples=9 fliers=4`.
+  Reference metric fixtures emitted `1 s`..`5 s`, `1 MiB`..`5 MiB`, and
+  `10`..`50` with no counter suffix, each with zero geometry issues. The
+  read-only inspector directory was not modified and no generated images were
+  committed.
+- Gates: `make clean && make build` exited 0 in 7.74 s with zero
+  `Warning:`/`Error:` lines; `make test` exited 0 in 80.83 s after that clean
+  build (62.56 s on a cached final-tree rerun) with zero lines matching
+  `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and markers 5,258 `ok:`,
+  20 `passed:`, and 1 `skip:` (fish completion only), including the 103-marker
+  plot CLI suite and the skill drift check.
+  `PYTHONDONTWRITEBYTECODE=1 python3 test/test_hyperfart_plot.py
+  ./bin/hyperfart-plot` exited 0 in 0.73 s with 103 `ok:` markers.
+  `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.09 s with
+  12 `ok:` lines, 8 files, 211 links, 181 anchors, 27 help options, 30
+  documented options, 3 documented exceptions, 27 long/17 short options, plot
+  30 long/1 short options, MCP 2/2 options, 3 binaries/3 man pages, 3
+  binaries/6 completions, 332 probes (236 match, 94 diverge, 2 unavailable, 0
+  nondeterministic), 94 diverging probes/5 exception classes, and 2 docs/13
+  bench records. `python3 test/test_python_imports.py` exited 0 in 0.20 s with
+  25 files and 281 imports (272 stdlib, 9 local);
+  `python3 test/test_runtime_dependencies.py ./bin/hyperfart
+  ./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 0.02 s with 3 binaries,
+  30 product source files, and the six recorded libraries; `git diff --check`
+  exited 0 in 0.01 s. CI duration was not observed locally; the local plot CLI
+  suite took 0.73 s.
+- Deferral and limits: inspector regeneration and README demo images remain for
+  F33e; F33 remains Open with F33c-F33e pending: F33c
+  parametrized/comparison/progression presentation, F33d terminal ASCII tables,
+  and F33e inspector regeneration and README demo images. `STATE.md` and
+  archived records were not edited. The flier `cx` offset pattern repeats every
+  three fliers, so more than three fliers at the same y coordinate can overlap.
+  The geometry instrument is a character-width estimate on SVG XML and cannot
+  see true font-metric overflow; no raster check was used as gate evidence.
+  Falsifier: any text box outside
+  the viewBox, any overlapping text boxes in a panel, a tight-IQR box below 6px
+  or outside plot bounds, a missing lower/upper endpoint tick on an ordinary
+  fitting fixture, a flier `cx` outside the documented spread, or any clipped
+  geometry on the listed fixtures would refute the geometry claim.
