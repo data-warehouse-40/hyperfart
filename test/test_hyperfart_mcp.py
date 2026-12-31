@@ -363,6 +363,8 @@ BENCHMARK_SCHEMA_TEXT = '''{
         "env": {"type": "string", "minLength": 1, "maxLength": 4096},
         "metrics": {"type": "string", "minLength": 1, "maxLength": 1024},
         "parameters": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"$ref": "#/$defs/parameter"}},
+        "ignoreFailure": {"type": "string", "minLength": 1, "maxLength": 256},
+        "commandName": {"type": "string", "minLength": 1, "maxLength": 1024},
         "elapsedSeconds": {"type": "number", "minimum": 0},
         "prepare": {"type": "string", "minLength": 1, "maxLength": 2048},
         "setup": {"type": "string", "minLength": 1, "maxLength": 2048},
@@ -1901,6 +1903,8 @@ def expected_benchmark_input_schema():
                     }
                 }
             },
+            "ignoreFailure": {"type": "string", "minLength": 1, "maxLength": 256},
+            "commandName": {"type": "string", "minLength": 1, "maxLength": 1024},
             "prepare": {"type": "string", "minLength": 1, "maxLength": 2048},
             "setup": {"type": "string", "minLength": 1, "maxLength": 2048},
             "conclude": {"type": "string", "minLength": 1, "maxLength": 2048},
@@ -1920,6 +1924,8 @@ def assert_benchmark_result(
     env=None,
     metrics=None,
     parameters=None,
+    ignore_failure=None,
+    command_name=None,
     result_count=1,
     primary_metric="time_wall_clock",
     label="",
@@ -1958,6 +1964,10 @@ def assert_benchmark_result(
         passthrough["metrics"] = metrics
     if parameters is not None:
         passthrough["parameters"] = parameters
+    if ignore_failure is not None:
+        passthrough["ignoreFailure"] = ignore_failure
+    if command_name is not None:
+        passthrough["commandName"] = command_name
     expected_keys = {
         "command",
         "runs",
@@ -2066,6 +2076,8 @@ def check_benchmark_listing(server):
         "env",
         "metrics",
         "parameters",
+        "ignore-failure",
+        "command-name",
     ):
         assert token in description, (token, description)
     print(
@@ -2305,6 +2317,197 @@ def check_benchmark_passthrough_options(server, tmpdir):
     )
 
 
+def check_benchmark_ignore_and_name_options(server, tmpdir):
+    response = call_tool(
+        server,
+        "benchmark",
+        {"command": "false", "runs": 1, "ignoreFailure": "all-non-zero"},
+        request_id="benchmark-ignore-all-non-zero",
+    )
+    resource = assert_benchmark_result(
+        response["result"],
+        "false",
+        1,
+        0,
+        30,
+        ignore_failure="all-non-zero",
+        label="benchmark ignore all non-zero",
+    )
+    artifact = json.loads(resource["text"])
+    assert artifact["results"][0]["measurements"][0]["exit_code"] == 1, artifact
+    assert "Warning: Ignoring non-zero exit code." not in json.dumps(
+        response["result"]
+    ), response["result"]
+    response = call_tool(
+        server,
+        "benchmark",
+        {"command": "false", "runs": 1},
+        request_id="benchmark-without-ignore-failure",
+    )
+    assert_tool_error(
+        response["result"],
+        "benchmark_failed",
+        ["hyperfart exited with status 1", "false"],
+        "benchmark without ignore failure",
+    )
+    response = call_tool(
+        server,
+        "benchmark",
+        {"command": "false", "runs": 1, "ignoreFailure": "1"},
+        request_id="benchmark-ignore-exit-1",
+    )
+    resource = assert_benchmark_result(
+        response["result"],
+        "false",
+        1,
+        0,
+        30,
+        ignore_failure="1",
+        label="benchmark ignore exit 1",
+    )
+    artifact = json.loads(resource["text"])
+    assert artifact["results"][0]["measurements"][0]["exit_code"] == 1, artifact
+    response = call_tool(
+        server,
+        "benchmark",
+        {"command": "false", "runs": 1, "ignoreFailure": "2"},
+        request_id="benchmark-ignore-exit-2",
+    )
+    assert_tool_error(
+        response["result"],
+        "benchmark_failed",
+        ["hyperfart exited with status 1", "false"],
+        "benchmark ignore exit 2",
+    )
+    response = call_tool(
+        server,
+        "benchmark",
+        {"command": "true", "runs": 1, "commandName": "custom name"},
+        request_id="benchmark-command-name",
+    )
+    resource = assert_benchmark_result(
+        response["result"],
+        "true",
+        1,
+        0,
+        30,
+        command_name="custom name",
+        label="benchmark command name",
+    )
+    artifact = json.loads(resource["text"])
+    assert artifact["results"][0]["name"] == "custom name", artifact
+    assert artifact["results"][0]["command"] == "true", artifact
+    placeholder_parameters = [{"name": "n", "values": ["1", "2"]}]
+    response = call_tool(
+        server,
+        "benchmark",
+        {
+            "command": "true {n}",
+            "runs": 1,
+            "parameters": placeholder_parameters,
+            "commandName": "custom {n}",
+        },
+        request_id="benchmark-command-name-placeholder",
+    )
+    resource = assert_benchmark_result(
+        response["result"],
+        "true {n}",
+        1,
+        0,
+        30,
+        parameters=placeholder_parameters,
+        command_name="custom {n}",
+        result_count=2,
+        label="benchmark command name placeholder",
+    )
+    artifact = json.loads(resource["text"])
+    assert [entry["name"] for entry in artifact["results"]] == [
+        "custom 1",
+        "custom 2",
+    ], artifact
+    combined_parameters = [{"name": "n", "values": ["1", "2"]}]
+    combined = {
+        "command": "true {n}",
+        "runs": 1,
+        "warmup": 0,
+        "timeoutSeconds": 30,
+        "shell": "none",
+        "env": "HF_MCP_COMBINED={n}",
+        "metrics": "time_cpu",
+        "parameters": combined_parameters,
+        "ignoreFailure": "all-non-zero",
+        "commandName": "combined {n}",
+        "prepare": "true",
+        "setup": "true",
+        "conclude": "true",
+        "cleanup": "true",
+    }
+    response = call_tool(
+        server,
+        "benchmark",
+        combined,
+        request_id="benchmark-combined-options",
+    )
+    lifecycle = {
+        name: combined[name] for name in ("prepare", "setup", "conclude", "cleanup")
+    }
+    assert_benchmark_result(
+        response["result"],
+        "true {n}",
+        1,
+        0,
+        30,
+        lifecycle=lifecycle,
+        shell="none",
+        env="HF_MCP_COMBINED={n}",
+        metrics="time_cpu",
+        parameters=combined_parameters,
+        ignore_failure="all-non-zero",
+        command_name="combined {n}",
+        result_count=2,
+        primary_metric="time_cpu",
+        label="benchmark combined options",
+    )
+    metadata = response["result"]["structuredContent"]["metadata"]
+    assert list(metadata) == [
+        "command",
+        "runs",
+        "warmup",
+        "timeoutSeconds",
+        "shell",
+        "env",
+        "metrics",
+        "parameters",
+        "ignoreFailure",
+        "commandName",
+        "prepare",
+        "setup",
+        "conclude",
+        "cleanup",
+        "elapsedSeconds",
+        "hostLoad",
+    ], list(metadata)
+    response = call_tool(
+        server,
+        "benchmark",
+        {"command": "true", "runs": 1, "ignoreFailure": "bogus"},
+        request_id="benchmark-ignore-bogus",
+    )
+    assert_tool_error(
+        response["result"],
+        "benchmark_failed",
+        [
+            "hyperfart exited with status 1",
+            "Could not read numeric integer argument",
+            "ignore-failure",
+        ],
+        "benchmark ignore bogus",
+    )
+    print(
+        "ok: benchmark ignoreFailure and commandName pass through to hyperfart with metadata echoes, exit codes, and placeholder substitution"
+    )
+
+
 def check_benchmark_argument_validation(server):
     def expect(arguments, substrings, request_id):
         response = call_tool(server, "benchmark", arguments, request_id=request_id)
@@ -2355,13 +2558,19 @@ def check_benchmark_argument_validation(server):
                 [name],
                 f"err-benchmark-{name}-{index}",
             )
-    for key in ("unexpected", "parameters", "style"):
+    for key in ("unexpected", "style", "output"):
         expect(
             {"command": "true", "runs": 1, key: 1},
             [key],
             f"err-benchmark-unknown-{key}",
         )
-    for name, max_len in (("shell", 2048), ("env", 4096), ("metrics", 1024)):
+    for name, max_len in (
+        ("shell", 2048),
+        ("env", 4096),
+        ("metrics", 1024),
+        ("ignoreFailure", 256),
+        ("commandName", 1024),
+    ):
         for index, value in enumerate((1, "", "a\u0000b", "a" * (max_len + 1))):
             expect(
                 {"command": "true", "runs": 1, name: value},
@@ -3130,6 +3339,7 @@ def main(argv):
             check_benchmark_success(bench_server, tmpdir)
             check_benchmark_lifecycle_and_failures(bench_server, tmpdir)
             check_benchmark_passthrough_options(bench_server, tmpdir)
+            check_benchmark_ignore_and_name_options(bench_server, tmpdir)
             check_benchmark_argument_validation(bench_server)
             check_benchmark_parameters(bench_server, tmpdir)
             check_benchmark_timeout(bench_server, tmpdir)

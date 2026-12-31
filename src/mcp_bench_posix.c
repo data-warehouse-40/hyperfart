@@ -379,6 +379,8 @@ int hyperfart_mcp_bench_run(
     int has_range,
     const char *range_name, const char *range_min, const char *range_max,
     int has_range_step, const char *range_step,
+    int has_ignore_failure, const char *ignore_failure,
+    int has_command_name, const char *command_name,
     int has_prepare, const char *prepare,
     int has_setup, const char *setup,
     int has_conclude, const char *conclude,
@@ -407,6 +409,8 @@ int hyperfart_mcp_bench_run(
     char *arg_shell = NULL;
     char *arg_env = NULL;
     char *arg_metrics = NULL;
+    char *arg_ignore_failure = NULL;
+    char *arg_command_name = NULL;
     char *arg_prepare = NULL;
     char *arg_setup = NULL;
     char *arg_conclude = NULL;
@@ -527,6 +531,24 @@ int hyperfart_mcp_bench_run(
             goto cleanup;
         }
     }
+    if (has_ignore_failure) {
+        if (ignore_failure == NULL ||
+            make_equals_argument("--ignore-failure=", ignore_failure,
+                                 &arg_ignore_failure) != 0) {
+            result_status = 3;
+            if (err_no != NULL) *err_no = EINVAL;
+            goto cleanup;
+        }
+    }
+    if (has_command_name) {
+        if (command_name == NULL ||
+            make_equals_argument("--command-name=", command_name,
+                                 &arg_command_name) != 0) {
+            result_status = 3;
+            if (err_no != NULL) *err_no = EINVAL;
+            goto cleanup;
+        }
+    }
     if (has_prepare) {
         if (prepare == NULL ||
             make_equals_argument("--prepare=", prepare, &arg_prepare) != 0) {
@@ -587,6 +609,8 @@ int hyperfart_mcp_bench_run(
             argv[argc++] = (char *)range_step;
         }
     }
+    if (arg_ignore_failure != NULL) argv[argc++] = arg_ignore_failure;
+    if (arg_command_name != NULL) argv[argc++] = arg_command_name;
     if (arg_prepare != NULL) argv[argc++] = arg_prepare;
     if (arg_setup != NULL) argv[argc++] = arg_setup;
     if (arg_conclude != NULL) argv[argc++] = arg_conclude;
@@ -858,6 +882,8 @@ cleanup:
     free(arg_shell);
     free(arg_env);
     free(arg_metrics);
+    free(arg_ignore_failure);
+    free(arg_command_name);
     free(arg_prepare);
     free(arg_setup);
     free(arg_conclude);

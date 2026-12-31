@@ -237,7 +237,7 @@ The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `bin/hyperfart-plot` (298,872 bytes, sha256
 `436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`), and
 `bin/hyperfart-mcp` (287,128 bytes, sha256
-`858ca613f9e06d8e522485ad557835d02edb3e2c7bbd3d39ec37dcff6967e753`), totaling
+`fecf71bcae4e0963fbc20872121408215aa73e65524b3ff0f58b713316d2f35c`), totaling
 984,416 bytes, 70.79% of the 1,390,536-byte reference binary size; the plot
 binary is 298,872 bytes, 82,016 bytes above the 216,856-byte Phase 2 increment 3
 baseline, 65,632 bytes above the 233,240-byte Phase 2 increment 11 baseline, and
@@ -1669,8 +1669,9 @@ LF-terminated JSON-RPC requests with
 `mcp-compare` calls `compare` on `$work/summary.json` and
 `$work/summary2.json`; `mcp-benchmark` calls `benchmark` with `command`
 `"true"`, `runs` 1, `warmup` 0, `timeoutSeconds` 5, `shell` `"none"`, `env`
-`"HF_MCP_LEAK_AUDIT={n}"`, `metrics` `"time"`, and `parameters`
-`[{"name":"n","values":["1"]}]` under `TMPDIR=$work`.
+`"HF_MCP_LEAK_AUDIT={n}"`, `metrics` `"time"`, `parameters`
+`[{"name":"n","values":["1"]}]`, `ignoreFailure` `"all-non-zero"`, and
+`commandName` `"leak-audit"` under `TMPDIR=$work`.
 All five expect exit 0 and check stdout for response markers: response ids 1
 and 2 with `resultType: "complete"`, the `list_metrics` `time_wall_clock`
 metric, `hyperfart-plot-summary/v1` and `"isError":false` for summarize and
@@ -1684,7 +1685,7 @@ hyperfart-mcp cases)` with no `skip: leak audit` line. The `skip: leak audit
 not found)` path in `test/leak_audit.sh` remain for environments without
 valgrind and still run the platform-neutral tests. Measured on the Linux
 x86_64 host with Valgrind 3.28.1: `sh test/leak_audit.sh ./bin/hyperfart
-./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 10.46 s on the final tree
+./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 10.53 s on the final tree
 with all 34 cases logging `ok: leak audit <case> (leaks 0, fds 3/3)`, against
 8.82 s for the 29-case two-argument baseline on the same host.
 
@@ -1741,7 +1742,7 @@ test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
 | `test/test_hyperfart_plot.py` | 11,968 | test suite (plot CLI) |
 | `test/differential_hyperfine.py` | 2,886 | differential harness / gate |
 | `test/verify_documentation.py` | 1,426 | documentation verifier / gate |
-| `test/test_hyperfart_mcp.py` | 3,149 | test suite (MCP protocol) |
+| `test/test_hyperfart_mcp.py` | 3,359 | test suite (MCP protocol) |
 | `test/test_hyperfart_skill.py` | 853 | skill drift check |
 | `test/test_export_roundtrip.py` | 635 | test suite |
 | `test/test_locale_independence.py` | 551 | test suite |
@@ -1759,19 +1760,19 @@ Footprint totals (measured with the commands above):
 - Bench Python: 10 files, 19,108 lines; harness and common 3 files 11,040 lines,
   baseline measurement driver 1 file 984 lines, and one-shot provenance scripts
   6 files 7,084 lines.
-- Test Python: 15 files, 23,067 lines; gates, harness, and helper 7 files 5,784
-  lines, and test suites 8 files 17,283 lines.
-- Total dev-side Python: 25 files, 42,175 lines.
-- Fortran: 25 `src/*.f90` files, 20,759 lines; dev-side Python to Fortran line
-  ratio 42,175 / 20,759 = 2.03x.
+- Test Python: 15 files, 23,277 lines; gates, harness, and helper 7 files 5,784
+  lines, and test suites 8 files 17,493 lines.
+- Total dev-side Python: 25 files, 42,385 lines.
+- Fortran: 25 `src/*.f90` files, 20,813 lines; dev-side Python to Fortran line
+  ratio 42,385 / 20,813 = 2.04x.
 - C, header, and include product sources: 5 files (`src/spawn_actions.c` 502
-  lines, `src/mcp_bench_posix.c` 885 lines, and 3 `.inc` files), 1,557 lines
+  lines, `src/mcp_bench_posix.c` 911 lines, and 3 `.inc` files), 1,583 lines
   total; 30 product source files across Fortran, C, and includes.
-- Goal snapshot difference: dev-side Python 36,374 to 42,175 lines (+5,801), of
+- Goal snapshot difference: dev-side Python 36,374 to 42,385 lines (+6,011), of
   which `test/test_hyperfart_plot.py` 14,723 to 11,968 (-2,755), bench 15,802
-  to 19,108 (+3,306), `test/test_hyperfart_mcp.py` 0 to 3,149 (+3,149), and
+  to 19,108 (+3,306), `test/test_hyperfart_mcp.py` 0 to 3,359 (+3,359), and
   `test/test_hyperfart_skill.py` 0 to 853 (+853);
-  Fortran 16,191 to 20,759 (+4,568).
+  Fortran 16,191 to 20,813 (+4,622).
 - Runtime dependency gate: `passed: runtime dependency gate (3 binaries, 30
   product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
   libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`; product source
@@ -1810,7 +1811,7 @@ the allowlisted local `bench_common` module.
   Phase 6 backlog item 9 records below and in `docs/FINDINGS.md`. Backlog item
   21 is evaluated and closed by finding F30: the 15 orchestration-only test
   scripts (12 Python files 17,869 lines and 3 shell scripts 5,833 lines at base
-  `5a107ca166992bb448f4148778e43db079fdea1b`; 12 Python files 18,565 lines and
+  `5a107ca166992bb448f4148778e43db079fdea1b`; 12 Python files 18,775 lines and
   3 shell scripts 5,946 lines on the current tree) stay in
   place, and a Fortran/C port is rejected for now with measured scope, marker
   and assertion counts, dependency, effort, parity, and boundary reasons in the
@@ -19807,3 +19808,138 @@ hash, a nonzero Valgrind leak or error in the `mcp-benchmark` case, a changed
 protocol `ok:` marker count, a changed link or anchor count, or a changed
 `STATE.md`, archived record, or archive marker would refute these claims; no
 such mismatch was observed.
+
+## Charter 10 record: MCP benchmark `ignoreFailure` and `commandName` options
+
+Baseline commit `72a32d1fd2bc17f4d1823f1ffeef47287f4d0f79` had a clean worktree
+and `STATE.md` 1,123 bytes sha256
+`7c3d62045d371cf735ef6ac90dedade3e9d28a81e22d2d88f822b12282164df6`, unchanged
+after the change. Changed paths: `src/mcp_bench.f90`, `src/mcp_bench_posix.c`,
+`test/test_hyperfart_mcp.py`, `test/leak_audit.sh`, `doc/hyperfart-mcp.1`,
+`docs/mcp.md`, `docs/FINDINGS.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No `STATE.md`, `src/hyperfart_mcp.f90`,
+`test/verify_documentation.py`, `Makefile`, `README.md`, `doc/completions/**`,
+`docs/usage.md`, `docs/output.md`, `docs/compatibility.md`, `.github/**`,
+`bench/**`, `bin/**`, other `src/**`, other `test/**`, archived record, or
+archive marker changed.
+
+Decision: `ignoreFailure` and `commandName` are implemented as the final MCP
+`benchmark` option increment. No benchmark options remain deferred. The
+remaining unexposed options (`style`, `output`, `show-output`, multiple
+commands, `debug-mode`, `min-benchmarking-time`, and extra exporters) keep the
+existing F32 non-goal decision text and review trigger. `docs/FINDINGS.md` adds
+only the brief Charter 10 appended note to closed row F32; F1-F31 rows and
+existing scope notes are unchanged.
+
+Implementation: `src/mcp_bench.f90` adds optional `ignoreFailure` (string 1
+through 256 bytes, no NUL) and `commandName` (string 1 through 1,024 bytes, no
+NUL) to the input schema after `parameters` and before `prepare`, validates
+them with `validate_optional_string` and the new length constants, echoes
+supplied values verbatim in result metadata after `[parameters]` and before
+`[prepare]`, and exposes both optional properties in the result schema
+`metadata.properties` with `additionalProperties: false`, required metadata
+keys, and `$defs` otherwise unchanged. Invalid JSON types, empty strings, NUL,
+and over-limit lengths return `invalid_arguments` naming the field; hyperfart
+validates `ignoreFailure` mode syntax and rejects invalid modes as
+`benchmark_failed` with the stderr excerpt. `src/mcp_bench_posix.c` extends
+`hyperfart_mcp_bench_run` and its Fortran `bind(c)` interface with
+`has_ignore_failure`/`ignore_failure` and `has_command_name`/`command_name`,
+builds `--ignore-failure=<MODE>` and `--command-name=<NAME>` with
+`make_equals_argument`, places them in fixed argv order after parameter options
+and before lifecycle options, and frees both on all cleanup paths. The wrapper
+`{metadata, export}` stays unchanged; with `commandName`, hyperfart's explicit
+name is the base display name substituted per combination with no env prefix
+and export results emit `name` when it differs from `command`; with
+`ignoreFailure`, accepted failures remain in export `measurements` with the
+actual `exit_code` (or `128 + signal`) and hyperfart's stderr warning is not
+part of the successful tool result. The `benchmark` tool description names the
+`ignore-failure` and `command-name` pass-throughs while preserving existing
+description tokens.
+
+Measured schema resource text is 8,826 bytes from `resources/list` and
+`resources/read` (`docs/mcp.md` updated from 8,669). `bin/hyperfart` remains
+398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-plot` remains 298,872 bytes sha256
+`436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`;
+`bin/hyperfart-mcp` is 287,128 bytes sha256
+`fecf71bcae4e0963fbc20872121408215aa73e65524b3ff0f58b713316d2f35c`. The
+three-binary shipped set totals 984,416 bytes, 70.79% of the 1,390,536-byte
+reference binary size (`bin/hyperfart` 28.65%, `bin/hyperfart-plot` 21.49%,
+`bin/hyperfart-mcp` 20.65%).
+
+Protocol tests preserve all 26 existing `ok:` markers and add one marker, 27
+`ok:` markers total, covering `ignoreFailure: "all-non-zero"` with `false`
+succeeding at `exit_code == 1` while the same command without it returns
+`benchmark_failed`; `ignoreFailure: "1"` accepting and `"2"` rejecting
+`false`; `commandName: "custom name"` yielding result `name` `"custom name"`
+with `command` `"true"`; `commandName: "custom {n}"` with parameters `n`
+values `1` and `2` yielding names `"custom 1"` and `"custom 2"` with both
+metadata echoes; one combined-option call asserting the exact metadata key
+order `command`, `runs`, `warmup`, `timeoutSeconds`, `shell`, `env`,
+`metrics`, `parameters`, `ignoreFailure`, `commandName`, `prepare`, `setup`,
+`conclude`, `cleanup`, `elapsedSeconds`, `hostLoad`; input-shape rejections for
+both fields; and `ignoreFailure: "bogus"` returning `benchmark_failed` with the
+hyperfart mode diagnostic excerpt. The unknown-key loop uses truly unknown keys
+(`unexpected`, `style`, `output`).
+
+Leak audit: the existing `mcp-benchmark` fixture now also passes
+`ignoreFailure` `"all-non-zero"` and `commandName` `"leak-audit"` alongside
+`shell: "none"`, `env: "HF_MCP_LEAK_AUDIT={n}"`, `metrics: "time"`, and
+`parameters: [{"name":"n","values":["1"]}]` under `TMPDIR=$work`, so the new
+equals-argument path runs under Valgrind. Case count remains 34 (11
+`hyperfart`, 18 `hyperfart-plot`, 5 `hyperfart-mcp`). Measured `sh
+test/leak_audit.sh ./bin/hyperfart ./bin/hyperfart-plot ./bin/hyperfart-mcp`
+exited 0 in 10.53 s with 34 `ok:` lines, `passed: leak audit (11 hyperfart
+cases, 18 hyperfart-plot cases, 5 hyperfart-mcp cases)`, and every case
+reporting `leaks 0, fds 3/3`.
+
+Live footprint update: `docs/measurement.md` "Dev-side Python footprint and
+boundary" records measured `wc -l` values on the final tree:
+`test/test_hyperfart_mcp.py` 3,359 lines (+210 from 3,149), test Python 15
+files 23,277 lines, total dev-side Python 25 files 42,385 lines, Fortran 25
+files 20,813 lines, ratio 42,385 / 20,813 = 2.04x, C/header/include product
+sources 5 files 1,583 lines (`src/mcp_bench_posix.c` 911 lines, +26), 30
+product source files, goal snapshot differences dev-side Python 36,374 to
+42,385 (+6,011) and Fortran 16,191 to 20,813 (+4,622), and orchestration-only
+scripts 12 Python files 18,775 lines plus 3 shell scripts 5,946 lines. Import
+gate passed with 25 files and 281 imports (272 stdlib, 9 local); runtime
+dependency gate passed with 3 binaries, 30 product source files, and the same
+six libraries. No archived footprint table changed.
+
+Gates on the final tree: `make clean && make build && make test` exited 0 in
+85.94 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and
+markers 5,169 `ok:`, 19 `passed:`, and 2 `skip:` (baseline 5,168/19/2, plus
+one new protocol marker), including the 34-case leak-audit pass line and
+`passed: install target checks`. `python3 test/test_hyperfart_mcp.py
+./bin/hyperfart-mcp` exited 0 in 1.21 s with 27 `ok:` markers and `passed:
+hyperfart-mcp protocol tests`. `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 in 0.08 s with 12 `ok:` lines and unchanged 8 files,
+223 links, 188 anchors. `python3 test/test_python_imports.py` exited 0 in
+0.19 s with 25 files and 281 imports (272 stdlib, 9 local); `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
+./bin/hyperfart-mcp` exited 0 in 0.02 s with 3 binaries, 30 product source
+files, and the same six libraries; `sh test/test_install.sh ./bin/hyperfart`
+exited 0 in 0.06 s with 45 `ok:` lines. `man --warnings -l doc/hyperfart-mcp.1
+>/dev/null` and `groff -mandoc -Tutf8 -ww -z doc/hyperfart-mcp.1` exited 0
+with empty stderr. `git diff --check` exited 0, `git diff --name-only
+72a32d1fd2bc17f4d1823f1ffeef47287f4d0f79` listed only the allowed paths, and
+`STATE.md` remained 1,123 bytes sha256
+`7c3d62045d371cf735ef6ac90dedade3e9d28a81e22d2d88f822b12282164df6`.
+
+Expected required CI time change is +1 to +3 s from the added MCP
+`ignoreFailure`/`commandName` test calls at unchanged leak-audit case count
+(34), far below the 30-minute timeout and the 1,440 s 80% threshold. Current
+required PR CI baselines: PR #147 run `52891134168` 135 s (push
+`52891123336` 150 s), prior run `52887432889` 167 s, historical range 106-167
+s. Falsifiers: a wrong `--ignore-failure=<MODE>` or `--command-name=<NAME>`
+argv form or placement, an accepted exit code not returned as the actual
+`exit_code` in export measurements, a failing command succeeding without
+`ignoreFailure` or an accepted failure failing, `commandName` placeholder
+substitution or `name` emission differing from the documented rule, metadata
+keys out of fixed order or missing echoes, an invalid field shape accepted or
+a valid shape rejected, a schema resource byte count different from 8,826, a
+changed `bin/hyperfart` or `bin/hyperfart-plot` hash, a nonzero Valgrind leak
+or error in the `mcp-benchmark` case, a changed protocol `ok:` marker count, a
+changed link or anchor count, or a changed `STATE.md`, archived record, or
+archive marker would refute these claims; no such mismatch was observed.
