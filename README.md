@@ -216,7 +216,7 @@ record](docs/measurement.md#decimal-formatting-redesign-and-scoreboard-refresh),
 and the [F13 closure
 record](docs/measurement.md#debug-report-iteration-environment-skip-and-artifact-refresh).
 
-F10 and F25 are open; F3 deferred; F23, F24, F26, F27, and F28 closed. See
+F10 and F25 are closed; F3 deferred; F23, F24, F26, F27, F28, F29, and F30 closed. See
 [Findings](docs/FINDINGS.md) for the register and evidence.
 
 This record covers the recorded host, binaries, build flags, commands, and

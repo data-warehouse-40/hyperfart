@@ -152,11 +152,18 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
   530,709 bytes, sha256
   `b0adb8540ee1dd2afcef3b1fafc5e17e745f70f235f1c0ca8a3b35ee060fc33b`,
   `measurement_valid: true`, `failures: []`, `temporary_directory_removed: true`,
-  `exit_status: 0`, and closure-rule outcome `keep_open` because candidate
-  invocation 0 first sample `0.016529041808098555 s` is an initial-sample outlier
-  (score 367.675) and 5 of 60 candidate invocations have initial-sample outliers;
-  see the [Phase 1 increment 23
-  record](#phase-1-increment-23-record-direct-0002-s-sleep-experiment-and-f25-keep-open).
+  `exit_status: 0`, and recorded closure-rule outcome `keep_open` because
+  candidate invocation 0 first sample `0.016529041808098555 s` is an
+  initial-sample outlier (score 367.675) and 5 of 60 candidate invocations have
+  initial-sample outliers; F25 is closed by the recorded architect decision
+  accepting the direct 0.002 s candidate first-sample outlier as a measured
+  limit under the recorded host, binary, and workload conditions (bounds: 5 of
+  60 initial-sample outliers, observed single-sample maximum
+  `0.016529041808098555 s`, candidate pooled mean error +1.1608% against
+  end-to-end true, relative-error gap 0.8022 percentage points); see the
+  [Phase 1 increment 23
+  record](#phase-1-increment-23-record-direct-0002-s-sleep-experiment-and-f25-keep-open)
+  and `docs/FINDINGS.md`.
 - Differential report: `bench/differential-linux-x86_64.json`, 964,457 bytes,
   sha256
   `6aa3c7e4db5703facb34b7a2508aac0b982f90ffd66f59cb39db1a58c5bb6da8`,
@@ -990,8 +997,11 @@ The F25 follow-up direct 0.002 s experiment is
 `measurement_valid: true` and closure-rule outcome `keep_open` because candidate
 invocation 0 first sample `0.016529041808098555 s` is an initial-sample outlier
 (score 367.675) and 5 of 60 candidate invocations have initial-sample outliers,
-so F25 remains Open; see the [Phase 1 increment 23
-record](#phase-1-increment-23-record-direct-0002-s-sleep-experiment-and-f25-keep-open).
+and F25 is closed by the recorded architect decision accepting the direct
+0.002 s candidate first-sample outlier as a measured limit under the recorded
+host, binary, and workload conditions; see the [Phase 1 increment 23
+record](#phase-1-increment-23-record-direct-0002-s-sleep-experiment-and-f25-keep-open)
+and `docs/FINDINGS.md`.
 The earlier Phase 1 increment 6 canonical accuracy artifact `fc7844ea...`
 (761,209 bytes) bound to scoreboard `bfb0e620...` remains historical, and the
 Phase 1 increment 2 accuracy artifact `9aaf1c7e...` (760,789 bytes) bound to
@@ -18839,3 +18849,75 @@ and baseline `80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`.
 `bench/**` is untouched. Archive policy markers and their counts are unchanged;
 no archived section or historical record was edited, and no new Markdown link
 was added, so the docs link count remains 221.
+
+## Charter 1 record: F10 and F25 closure decisions
+
+This increment ran on branch `charter-1-close-f10-f25` from `main` at
+`0e260336491cbb802e16f98426d6b5ece80d7702`. Changed files: `README.md`,
+`docs/FINDINGS.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No experiment, product source change, bench
+script, artifact, binary, test, `Makefile`, workflow, or `STATE.md` changed; no
+artifact refresh was performed. This is a documentation-only increment.
+
+The architect decisions close F10 and F25:
+
+F10 decision: `docs/FINDINGS.md` and `docs/hyperfine-parity-plan.md` are the
+authoritative decision and open-findings record. The `STATE.md` `Decisions` and
+`Open findings` sections remain orchestrator-owned and are not edited by
+implementation or documentation increments. The ledger gap in `STATE.md` is an
+ownership boundary, not an open finding. The F10 row now records `Closed`,
+replaces the stale observed-state pointer with the baseline observation
+(`STATE.md` 1,531 bytes, sha256
+`9470c53ff2faf98f08c98a82574f8b02af89167ba85e926aed21d7f7407530c0`, merged PR
+#139 table row, `Decisions: None`, `Open findings: None`), and records that this
+decision supersedes the earlier next `STATE.md` ledger update closure path.
+`STATE.md` was read only.
+
+F25 decision: F25 is closed by accepting the direct 0.002 s candidate
+first-sample outlier as a measured limit under the recorded host, binary, and
+workload conditions. The existing valid experiment records initial-sample
+outliers in 5 of 60 candidate invocations, an invocation-0 first sample of
+`0.016529041808098555 s`, and a candidate pooled mean error of +1.1608% against
+end-to-end true with a 0.8022 percentage-point gap to the reference. The
+historical `0.015561724 s` outlier is not bounded as absent, and first-sample
+outliers may recur. Accepted decision bounds: observed initial-sample outlier
+frequency 5 of 60 in the single valid experiment; observed single-sample maximum
+`0.016529041808098555 s`; candidate pooled mean error +1.1608% against
+end-to-end true; relative-error gap 0.8022 percentage points. Falsifier: a later
+valid direct 0.002 s experiment under the recorded conditions with more than 6
+of 60 candidate invocations showing an initial-sample outlier, any
+initial-sample outlier at or above `0.020 s`, candidate pooled mean signed error
+against end-to-end true above +2.0%, or relative-error gap above 1.0 percentage
+point refutes the accepted bound. This is an acceptance of a measured limit, not
+a product fix; F15, F16, and F17 accepted limits are unchanged; no syscall-count,
+RSS, or parent-instruction claim is made. The F25 row is `Closed` with the
+decision wording, evidence, bounds, falsifier, and closure-criterion path;
+original artifact paths and hashes remain as historical evidence.
+
+Evidence at baseline and after edits: `git rev-parse HEAD` returned
+`0e260336491cbb802e16f98426d6b5ece80d7702` before changes; `git status --short`
+was empty at baseline; `stat -c '%s' STATE.md` returned 1,531 and `sha256sum
+STATE.md` returned
+`9470c53ff2faf98f08c98a82574f8b02af89167ba85e926aed21d7f7407530c0`, unchanged
+after edits. `make clean && make build` exited 0 in 7.51 s with zero
+`Warning:|Error:|:[0-9]+:[0-9]+:` lines and reproduced unchanged binaries
+(`bin/hyperfart` 398,416 bytes sha256 `395e9f09...`, `bin/hyperfart-plot`
+298,872 bytes sha256 `436257fb...`, `bin/hyperfart-mcp` 258,328 bytes sha256
+`3222251b...`). `make test` exited 0 in 81.78 s with zero
+`Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` lines and preserved markers: 5,147
+`ok:`, 19 `passed:`, and 2 `skip:`. `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 in 0.11 s with all ten `ok:` summary lines: 8 files,
+221 links, 188 anchors; 333 probes (236 match, 94 diverge, 3 unavailable, 0
+nondeterministic); 94 diverging probes and 5 exception classes; 2 docs and 13
+bench records. `python3 test/test_probe_definitions.py` exited 0 in 0.07 s.
+`git diff --check` exited 0. `git diff --name-only` listed only `README.md`,
+`docs/FINDINGS.md`, `docs/hyperfine-parity-plan.md`, and `docs/measurement.md`.
+Live open-findings statements in the four allowed files no longer list F10 or
+F25 as open; historical archived records and all `bench/*.json` artifact hashes
+are unchanged (31 artifacts before and after). Archive markers remain unique and
+unchanged. `STATE.md` and all binaries are unchanged.
+
+Expected CI time change is about 0 s. The change is documentation only, adds no
+tests, and leaves the workflow and build inputs unchanged. The single
+`ubuntu-latest` CI job stays at its recorded range of about 106–131 s; local
+`make test` was 81.78 s, within the recorded 60–85 s range.

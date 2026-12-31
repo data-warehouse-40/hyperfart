@@ -6126,7 +6126,8 @@ PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
 matrix and run the differential probes. F4 (permission-denied hardware-counter
 collection) is closed with the recorded seccomp-filter probes; F10 (`STATE.md`
 Decisions and Open-findings ledger reconciliation) and F25 (very-short-sleep
-candidate first-run outlier and precision anomaly) are open; F26 (plot size
+candidate first-run outlier and precision anomaly) are closed by recorded
+architect decisions; F26 (plot size
 candidates `-Oz` and `-flto`) is closed by the measured landing of `-Oz`
 combined with the selected `-fno-asynchronous-unwind-tables` flag on the four
 plot production objects (`bin/hyperfart-plot` 307,064 bytes sha256 `01e07153...`
@@ -6373,8 +6374,8 @@ the direct `sleep 0.002` results, including candidate reported wall mean
 0.002809893 s (+18.2741% against the external bracket, +36.9110% against the
 sleep-only true value, with one candidate first-sample outlier of 0.015561724 s)
 and reference 0.002354922 s (-0.8765% and +14.7427%). The candidate direct
-0.002 s first-sample outlier and precision anomaly are tracked as open finding
-F25.
+0.002 s first-sample outlier and precision anomaly are closed as F25 by the
+recorded architect decision accepting the measured limit.
 
 F13 is closed with the increment 7 evidence. The increment 6 diagnosis artifact
 `bench/performance-profile-debug-report-linux-x86_64.json` (46,023 bytes,
@@ -6423,76 +6424,40 @@ closure. F23 remains closed with the repeat-4 evidence and the 2026-12-30
 architect decision. See the Phase 1 increment 22 record below and the F24 row in
 `docs/FINDINGS.md`.
 
-F25 is open for the very-short-sleep candidate first-run outlier and precision
-anomaly recorded in the refreshed accuracy artifact
-`bench/accuracy-linux-x86_64.json` (856,927 bytes, sha256
-`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`). The
-direct 0.002 s candidate invocation-0 first sample is 0.015561724 s versus the
-all-sample median 0.002352167 s; candidate mean is 0.002809893 s against
-end-to-end true 0.002375746 s (+18.2741%) and sleep-only true 0.002052350 s
-(+36.9110%); reference mean is 0.002354922 s (-0.8765% / +14.7427%); candidate
-within-run variance is 5.758968e-06 s² versus reference 4.192412e-09 s². The
-Phase 1 increment 23 direct 0.002 s experiment artifact
-`bench/sleep002-f25-linux-x86_64.json` (530,709 bytes, sha256
-`b0adb8540ee1dd2afcef3b1fafc5e17e745f70f235f1c0ca8a3b35ee060fc33b`) was valid
-but kept F25 open: candidate invocation 0 first sample was
-0.016529041808098555 s (score 367.675) and 5 of 60 candidate invocations had
-initial-sample outliers, so the historical outlier was reproduced; candidate
-pooled reported wall mean was 0.002400036972636978 s (+1.1608% versus fresh
-end-to-end true 0.0023724967 s, +16.9112% versus sleep-only true 0.002052872 s)
-and reference was 0.0023810040983333336 s (+0.3586% / +15.9841%), with a
-relative-error gap of 0.8022 percentage points. The anomaly is recorded, not
-fixed or accepted as resolved. F25 remains Open until
-a future chartered change records the candidate 0.002 s direct wall
-distribution without an invocation-0 first-sample outlier and with end-to-end
-signed error bounded comparably to the reference or an architect-accepted
-bound, or a recorded architect decision closes, bounds, or defers the residual
-with evidence.
+F25 is closed by accepting the direct 0.002 s candidate first-sample outlier as
+a measured limit under the recorded host, binary, and workload conditions. The
+existing valid experiment is the Phase 1 increment 23 direct 0.002 s experiment
+artifact `bench/sleep002-f25-linux-x86_64.json` (530,709 bytes, sha256
+`b0adb8540ee1dd2afcef3b1fafc5e17e745f70f235f1c0ca8a3b35ee060fc33b`): it records
+initial-sample outliers in 5 of 60 candidate invocations (0, 6, 12, 36, 57), an
+invocation-0 first sample of `0.016529041808098555 s` (score 367.675), and a
+candidate pooled mean error of +1.1608% against end-to-end true (`0.002400036972636978 s`
+versus `0.0023724967 s`, with reference `0.0023810040983333336 s` at +0.3586%
+and relative-error gap 0.8022 percentage points). The historical `0.015561724 s`
+outlier in the refreshed accuracy artifact `bench/accuracy-linux-x86_64.json`
+(856,927 bytes, sha256
+`d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`) is not
+bounded as absent, and first-sample outliers may recur. Accepted decision
+bounds: observed initial-sample outlier frequency 5 of 60 in the single valid
+experiment; observed single-sample maximum `0.016529041808098555 s`; candidate
+pooled mean error +1.1608% against end-to-end true; relative-error gap 0.8022
+percentage points. Falsifier: a later valid direct 0.002 s experiment under the
+recorded conditions with more than 6 of 60 candidate invocations showing an
+initial-sample outlier, any initial-sample outlier at or above `0.020 s`,
+candidate pooled mean signed error against end-to-end true above +2.0%, or
+relative-error gap above 1.0 percentage point refutes the accepted bound. This
+is an acceptance of a measured limit, not a product fix; F15, F16, and F17
+accepted limits are unchanged; no syscall-count, RSS, or parent-instruction
+claim is made.
 
-`STATE.md` (2,143 bytes, sha256
-`66cca99ac8803bbb1750a2e3d77f3040e2d480daff6304eb6cc102b2fc9b3b89`) records
-merged PR #107 at merge commit `aacc54f7b1a2e639e2d8d2ebe46fb6740a9318c6`,
-reviewed commit `a42e74a0d8cc4f741baef6e55bbe794ccad128b8`, review message 1559,
-merged PR #108 at merge commit `7f3ef431a1767ddb8f1f3b01fc0c1485497313cb`,
-reviewed commit `9020c32d6b01b5709308f3100b067679063bfa28`, review message 1601,
-merged PR #109 at merge commit `84dfbd4734c61cb1da7236377f34f24ccce39955`,
-reviewed commit `5c2daf54619dea9e5cf7cfae6aef996e66c75f25`, review message 1613,
-merged PR #110 at merge commit `49828a8371116a3790c4ee6ddbcd69018894f24e`,
-reviewed commit `3d6191ea287df7fb4415a5208575e41b1b92d3b1`, review message 1633,
-merged PR #111 at merge commit `0b037971e253a31647b2863a7a524aaab0669e45`,
-reviewed commit `0fa1af3ca393f7c8727155c8ff9dc9d4fd403936`, review message 1653,
-merged PR #112 at merge commit `e4e44d8bbe294ab5ac8297d5cd6ae5a754560ad4`,
-reviewed commit `4e7edc68befdefd543eaea9bbd0ef6fc85824cf8`, review message 1665,
-merged PR #113 at merge commit `37927c6c9abb8a67518a64a74f15b61739cfe651`,
-reviewed commit `37d4e345fab4f49b81cf1f6f3ee3ac2b5ae178e9`, review message 1677,
-and merged PR #114 at merge commit `a9feb25a7fc81436053de8116890cf939de412ae`,
-reviewed commit `29fb4d30ad96cde7d4d1807f8c5807cdc2497206`, review message 1689,
-and merged PR #115 at merge commit `f590d595ac3bea2300404213771f749ab2459ec5`,
-reviewed commit `aa0d24e7d3e5d83b36ad9800eee6114878926a8a`, review message 1713,
-and merged PR #116 at merge commit `eff1b4d304e14ec176065bb4e733dfa4b75727fc`,
-reviewed commit `5f96ea25fba3c8a7a2c566c7aca43b17c0c3cd61`, review message 1733,
-and merged PR #117 at merge commit `a7442688ad264ad90e09a313b87c6f47fc5a9e6c`,
-reviewed commit `f5e58bb9aa6182092ccfaa5cc7197abb9730fd39`, review message 1751,
-and merged PR #118 at merge commit `b8c21b606dde18bf77868f1f86343bdfcd7d1c56`,
-reviewed commit `0fc00241619df7029fe7b687db7b8923d980e6ce`, review message 1763,
-and merged PR #119 at merge commit `9f1a597565dd81fa4b76074782a598f1fbd8b989`,
-reviewed commit `4454b97eb58270cd9da5426a3b6bc3bf990120e8`, review message 1778,
-and merged PR #120 at merge commit `3ba03e8b19680573fbd692e744f1f20b14219b2d`,
-reviewed commit `d45e344be102dd15de4a7cfa0c37ff1100ef7ac8`, review message 1790,
-and merged PR #121 at merge commit `866475cf24591c2f5d1e752c4e7e3be2fda361bf`,
-reviewed commit `3103447dadd43f05c22440fafe002ca74469afbc`, review message 1805,
-and merged PR #122 at merge commit `516dcc578e63a6803e6623017bcad975d8231c61`,
-reviewed commit `6e2c423a5879094a730d71292b87c5360742128c`, review message 1828,
-and merged PR #123 at merge commit `57b9d3df099f27da35e74368d128b57d9b916c19`,
-reviewed commit `b1b38e6e1ac39b2060569e972a6b5a761c41fd8b`, review message 1840,
-and merged PR #124 at merge commit `6831e2f8ce47ccc19d8eb9443ef9dbb360789069`,
-reviewed commit `b8d36ba078d9e0adb869373f75c20fcdcd1e902a`, review message 1852,
-and merged PR #125 at merge commit `ee8246139ec09fca54d3e2f60df73058bee134e3`,
-reviewed commit `5660a3fd109a7315d551212bc8e789d0d129b36a`, review message 1864,
-`Decisions: None`, and `Open findings: None`. The pending ledger entries are the
+`STATE.md` observed at baseline commit `0e260336491cbb802e16f98426d6b5ece80d7702` is 1,531 bytes, sha256
+`9470c53ff2faf98f08c98a82574f8b02af89167ba85e926aed21d7f7407530c0`, with the
+merged PR #139 table row (merge commit
+`6a8ae1b1f9c1dff02b7342c7a724989a7bbd20b4`, reviewed commit
+`a3b0442b0b724e73b9bc9277430d8ca457ca03e4`, review message 2134), `Decisions: None`, and `Open findings: None`. The pending ledger entries are the
 settled decisions and
 explicit compatibility exceptions recorded in this plan, the deferred finding
-F3 with its restore condition, the open findings F10 and F25, and the
+F3 with its restore condition, the closed findings F10 and F25, and the
 closed findings F1, F2, F4, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16,
 F17, F18, F19, F20, F21, F22, F23, F24, F26, F27, F28, F29, and F30 with their
 recorded evidence. F24 is closed by the recorded architect decision on the Phase 1
@@ -6528,8 +6493,8 @@ Python standard-library-only and runtime Python-free, with backlog item 20
 (one-shot bench scripts) evaluated and closed by F29 and backlog item 21
 (orchestration test scripts) evaluated and closed by F30, which retains the 15
 orchestration-only test scripts in place and rejects a Fortran/C port for now
-with a recorded revisit trigger. `STATE.md` is not
-edited by this documentation update, and F10 tracks this gap.
+with a recorded revisit trigger. `STATE.md` was read only and was not
+edited by this documentation update; F10 is closed by the recorded ownership-boundary decision.
 
 Historical final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json`
 (sha256 `3e5faf0fe716bcec27c9a9f5b5d5cf8f8a661bfc69a55144d200d80502f55c8a`)
@@ -17158,3 +17123,75 @@ baseline hashes are unchanged (`bfb0e620...`, `d49858f8...`, `6aa3c7e4...`,
 `7cbc788986e8c36e279bce6a6ac30bde4e9b739ca9f8c63300a28acc02a57704`; `bench/**`
 is untouched; archive markers and counts are unchanged; no new Markdown link
 was added, so the docs link count remains 221.
+
+## Charter 1 record: F10 and F25 closure decisions
+
+This increment ran on branch `charter-1-close-f10-f25` from `main` at
+`0e260336491cbb802e16f98426d6b5ece80d7702`. Changed files: `README.md`,
+`docs/FINDINGS.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. No experiment, product source change, bench
+script, artifact, binary, test, `Makefile`, workflow, or `STATE.md` changed; no
+artifact refresh was performed. This is a documentation-only increment.
+
+The architect decisions close F10 and F25:
+
+F10 decision: `docs/FINDINGS.md` and `docs/hyperfine-parity-plan.md` are the
+authoritative decision and open-findings record. The `STATE.md` `Decisions` and
+`Open findings` sections remain orchestrator-owned and are not edited by
+implementation or documentation increments. The ledger gap in `STATE.md` is an
+ownership boundary, not an open finding. The F10 row now records `Closed`,
+replaces the stale observed-state pointer with the baseline observation
+(`STATE.md` 1,531 bytes, sha256
+`9470c53ff2faf98f08c98a82574f8b02af89167ba85e926aed21d7f7407530c0`, merged PR
+#139 table row, `Decisions: None`, `Open findings: None`), and records that this
+decision supersedes the earlier next `STATE.md` ledger update closure path.
+`STATE.md` was read only.
+
+F25 decision: F25 is closed by accepting the direct 0.002 s candidate
+first-sample outlier as a measured limit under the recorded host, binary, and
+workload conditions. The existing valid experiment records initial-sample
+outliers in 5 of 60 candidate invocations, an invocation-0 first sample of
+`0.016529041808098555 s`, and a candidate pooled mean error of +1.1608% against
+end-to-end true with a 0.8022 percentage-point gap to the reference. The
+historical `0.015561724 s` outlier is not bounded as absent, and first-sample
+outliers may recur. Accepted decision bounds: observed initial-sample outlier
+frequency 5 of 60 in the single valid experiment; observed single-sample maximum
+`0.016529041808098555 s`; candidate pooled mean error +1.1608% against
+end-to-end true; relative-error gap 0.8022 percentage points. Falsifier: a later
+valid direct 0.002 s experiment under the recorded conditions with more than 6
+of 60 candidate invocations showing an initial-sample outlier, any
+initial-sample outlier at or above `0.020 s`, candidate pooled mean signed error
+against end-to-end true above +2.0%, or relative-error gap above 1.0 percentage
+point refutes the accepted bound. This is an acceptance of a measured limit, not
+a product fix; F15, F16, and F17 accepted limits are unchanged; no syscall-count,
+RSS, or parent-instruction claim is made. The F25 row is `Closed` with the
+decision wording, evidence, bounds, falsifier, and closure-criterion path;
+original artifact paths and hashes remain as historical evidence.
+
+Evidence at baseline and after edits: `git rev-parse HEAD` returned
+`0e260336491cbb802e16f98426d6b5ece80d7702` before changes; `git status --short`
+was empty at baseline; `stat -c '%s' STATE.md` returned 1,531 and `sha256sum
+STATE.md` returned
+`9470c53ff2faf98f08c98a82574f8b02af89167ba85e926aed21d7f7407530c0`, unchanged
+after edits. `make clean && make build` exited 0 in 7.51 s with zero
+`Warning:|Error:|:[0-9]+:[0-9]+:` lines and reproduced unchanged binaries
+(`bin/hyperfart` 398,416 bytes sha256 `395e9f09...`, `bin/hyperfart-plot`
+298,872 bytes sha256 `436257fb...`, `bin/hyperfart-mcp` 258,328 bytes sha256
+`3222251b...`). `make test` exited 0 in 81.78 s with zero
+`Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` lines and preserved markers: 5,147
+`ok:`, 19 `passed:`, and 2 `skip:`. `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 in 0.11 s with all ten `ok:` summary lines: 8 files,
+221 links, 188 anchors; 333 probes (236 match, 94 diverge, 3 unavailable, 0
+nondeterministic); 94 diverging probes and 5 exception classes; 2 docs and 13
+bench records. `python3 test/test_probe_definitions.py` exited 0 in 0.07 s.
+`git diff --check` exited 0. `git diff --name-only` listed only `README.md`,
+`docs/FINDINGS.md`, `docs/hyperfine-parity-plan.md`, and `docs/measurement.md`.
+Live open-findings statements in the four allowed files no longer list F10 or
+F25 as open; historical archived records and all `bench/*.json` artifact hashes
+are unchanged (31 artifacts before and after). Archive markers remain unique and
+unchanged. `STATE.md` and all binaries are unchanged.
+
+Expected CI time change is about 0 s. The change is documentation only, adds no
+tests, and leaves the workflow and build inputs unchanged. The single
+`ubuntu-latest` CI job stays at its recorded range of about 106–131 s; local
+`make test` was 81.78 s, within the recorded 60–85 s range.
