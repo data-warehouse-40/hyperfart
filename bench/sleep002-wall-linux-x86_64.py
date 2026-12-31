@@ -43,6 +43,7 @@ from bench_common import (
     order_for_index,
     order_name,
     read_loadavg,
+    require_reference_binary,
     run_command_with_environment as run_command,
     sha256_file,
     summarize_accuracy,
@@ -52,6 +53,9 @@ from bench_common import (
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_REFERENCE = str(
+    REPO_ROOT / "reference/hyperfine-2.0.0/target/release/hyperfine"
+)
 CANDIDATE_SHA256 = "395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f"
 CANDIDATE_SIZE_BYTES = 398416
 CANDIDATE_VERSION = "hyperfart 0.1.0"
@@ -156,14 +160,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--reference",
-        default=(
-            "/tmp/hf-ref-impl/target/release/deps/"
-            "hyperfine-489996c7328fcd0e"
-        ),
+        default=DEFAULT_REFERENCE,
         help=(
             "Pinned reference binary path (default: "
-            "/tmp/hf-ref-impl/target/release/deps/"
-            "hyperfine-489996c7328fcd0e)."
+            f"{DEFAULT_REFERENCE})."
         ),
     )
     parser.add_argument(
@@ -568,7 +568,7 @@ def expected_checks(
 def reference_source_checkout(reference_path: Path) -> dict:
     resolved = reference_path.resolve()
     parents = resolved.parents
-    source_dir = parents[3] if len(parents) > 3 else parents[-1]
+    source_dir = parents[2] if len(parents) > 2 else parents[-1]
     git_present = (source_dir / ".git").exists()
     head = run_command(["git", "-C", str(source_dir), "rev-parse", "HEAD"])
     available = head.get("exit_code") == 0
@@ -910,6 +910,14 @@ def evaluate_closure_rule(
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    require_reference_binary(
+        args.reference,
+        "sleep002-wall",
+        REFERENCE_VERSION,
+        REFERENCE_SIZE_BYTES,
+        REFERENCE_SHA256,
+        REFERENCE_PIN,
+    )
     if platform.system() != "Linux" or platform.machine() not in (
         "x86_64",
         "amd64",

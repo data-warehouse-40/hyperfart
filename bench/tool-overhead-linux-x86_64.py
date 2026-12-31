@@ -41,6 +41,7 @@ from bench_common import (
     instrument_description_tool_overhead,
     parse_time_report_tool_overhead as parse_time_report,
     record_failure_block_tool_overhead as record_failure,
+    require_reference_binary,
     run_bounded_invocation_tool_overhead as run_bounded_invocation,
     run_command,
     run_workload_tool_overhead,
@@ -50,6 +51,10 @@ from bench_common import (
 )
 
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_REFERENCE = str(
+    REPO_ROOT / "reference/hyperfine-2.0.0/target/release/hyperfine"
+)
 REFERENCE_SHA256 = "81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf"
 REFERENCE_SIZE_BYTES = 1390536
 REFERENCE_VERSION = "hyperfine 2.0.0"
@@ -406,10 +411,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--reference",
-        default="/tmp/hf-ref-impl/target/release/hyperfine",
+        default=DEFAULT_REFERENCE,
         help=(
             "Reference binary path (default: "
-            "/tmp/hf-ref-impl/target/release/hyperfine)."
+            f"{DEFAULT_REFERENCE})."
         ),
     )
     parser.add_argument(
@@ -473,6 +478,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    require_reference_binary(
+        args.reference,
+        "tool-overhead",
+        REFERENCE_VERSION,
+        REFERENCE_SIZE_BYTES,
+        REFERENCE_SHA256,
+        REFERENCE_PIN,
+    )
     try:
         time_support = check_platform_and_time()
     except RuntimeError as exc:

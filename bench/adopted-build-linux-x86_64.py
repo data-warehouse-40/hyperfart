@@ -34,6 +34,7 @@ from bench_common import (
     describe_binary_adopted_build as describe_binary,
     extract_link_command,
     load_baseline_module as load_baseline_module_impl,
+    require_reference_binary,
     run_measurement_pass_adopted,
     run_read_command_adopted as run_read_command,
     run_shell_adopted as run_shell,
@@ -47,7 +48,9 @@ sys.dont_write_bytecode = True
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BASELINE_SCRIPT = REPO_ROOT / "bench" / "baseline-linux-x86_64.py"
 DEFAULT_OUTPUT = REPO_ROOT / "bench" / "adopted-build-linux-x86_64.json"
-DEFAULT_REFERENCE = "/tmp/hf-ref-impl/target/release/hyperfine"
+DEFAULT_REFERENCE = str(
+    REPO_ROOT / "reference/hyperfine-2.0.0/target/release/hyperfine"
+)
 BASELINE_COMMIT = "067bd36ea4903b8cf5422f1f48f25d69186c1baf"
 REFERENCE_SHA256 = "81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf"
 REFERENCE_SIZE_BYTES = 1390536
@@ -504,6 +507,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    require_reference_binary(
+        args.reference,
+        "adopted-build",
+        REFERENCE_VERSION,
+        REFERENCE_SIZE_BYTES,
+        REFERENCE_SHA256,
+        REFERENCE_PIN,
+    )
     module = load_baseline_module()
     evidence = load_or_initialize(args, module)
     output_path = Path(args.output)
