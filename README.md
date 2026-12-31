@@ -28,13 +28,6 @@ Effect size vs first (Cohen's d): +11.27
 
 *(Timings depend on the host.)*
 
-<p>
-  <img src="docs/images/hyperfart-whisker-demo.svg" width="720" alt="hyperfart-plot box-and-whisker chart for sleep 0.05 and sleep 0.10">
-</p>
-
-*`hyperfart-plot --whisker --svg chart.svg results.json` renders a
-self-contained SVG chart from an export.*
-
 ## Features
 
 - Direct execution by default, `-S` for shell syntax; warmup,
@@ -74,10 +67,6 @@ Summarize and plot an export with no external runtime tools:
 ./bin/hyperfart-plot --reference-metrics --histogram --svg memory.svg results.json
 ./bin/hyperfart-plot --percentiles --summary-json summary.json results.json
 ```
-
-<p>
-  <img src="docs/images/hyperfart-parametrized-demo.svg" width="720" alt="hyperfart-plot parametrized chart for a sleep delay scan">
-</p>
 
 For agents, `bin/hyperfart-mcp` exposes `list_metrics`, `summarize`,
 `compare`, and `benchmark`; see the [MCP server](docs/mcp.md) and the
