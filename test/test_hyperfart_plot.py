@@ -153,6 +153,13 @@ def run_ok(
     return result
 
 
+def make_runner(binary: Path, cwd: Path | None = None):
+    def run(args: list[str], *, ok: bool = False, label=None) -> subprocess.CompletedProcess:
+        return (run_ok if ok else run_checked)(binary, args, cwd=cwd, label=label)
+
+    return run
+
+
 def plot_args(*items: str | Path) -> list[str]:
     return [str(item) for item in items]
 
@@ -790,15 +797,17 @@ def expected_whisker_plot(whisker: dict) -> str:
     return "".join(chars)
 
 
+def assert_printed_close(actual: float, expected: float, label: str, what: str) -> None:
+    tolerance = max(1.0e-6, 1.0e-6 * abs(expected))
+    assert abs(actual - expected) <= tolerance, "%s %s: actual %.17g expected %.17g" % (
+        label,
+        what,
+        actual,
+        expected,
+    )
+
+
 def check_whisker(command: dict, values: list[float], label: str) -> None:
-    def close_printed(actual: float, expected: float, what: str) -> None:
-        tolerance = max(1.0e-6, 1.0e-6 * abs(expected))
-        assert abs(actual - expected) <= tolerance, "%s %s: actual %.17g expected %.17g" % (
-            label,
-            what,
-            actual,
-            expected,
-        )
 
     assert "whisker" in command, label
     whisker = command["whisker"]
@@ -815,7 +824,7 @@ def check_whisker(command: dict, values: list[float], label: str) -> None:
         "iqr",
     ):
         assert key in whisker, (label, key)
-        close_printed(float(whisker[key]), expected[key], key)
+        assert_printed_close(float(whisker[key]), expected[key], label, key)
     assert whisker["flier_count"] == len(expected["fliers"]), (
         label,
         whisker["flier_count"],
@@ -827,7 +836,7 @@ def check_whisker(command: dict, values: list[float], label: str) -> None:
         expected["fliers"],
     )
     for index, (actual, expected_flier) in enumerate(zip(whisker["fliers"], expected["fliers"])):
-        close_printed(actual, expected_flier, "flier %d" % (index + 1))
+        assert_printed_close(actual, expected_flier, label, "flier %d" % (index + 1))
     assert whisker["plot"] == expected_whisker_plot(expected), (
         label,
         whisker["plot"],
@@ -836,15 +845,6 @@ def check_whisker(command: dict, values: list[float], label: str) -> None:
 
 
 def check_progression(command: dict, values: list[float], width: int | None, label: str) -> None:
-    def close_printed(actual: float, expected: float, what: str) -> None:
-        tolerance = max(1.0e-6, 1.0e-6 * abs(expected))
-        assert abs(actual - expected) <= tolerance, "%s %s: actual %.17g expected %.17g" % (
-            label,
-            what,
-            actual,
-            expected,
-        )
-
     assert "progression" in command, label
     progression = command["progression"]
     assert progression["samples"] == len(values), label
@@ -853,8 +853,8 @@ def check_progression(command: dict, values: list[float], width: int | None, lab
         progression["moving_average_width"],
         width,
     )
-    close_printed(float(progression["min"]), min(values), "min")
-    close_printed(float(progression["max"]), max(values), "max")
+    assert_printed_close(float(progression["min"]), min(values), label, "min")
+    assert_printed_close(float(progression["max"]), max(values), label, "max")
     has_average = width is not None
     assert progression["has_average_column"] == has_average, label
     rows = progression["rows"]
@@ -863,12 +863,13 @@ def check_progression(command: dict, values: list[float], width: int | None, lab
     expected_plots = expected_progression_plot(values, average)
     for index, row in enumerate(rows):
         assert row["index"] == index + 1, (label, row["index"])
-        close_printed(float(row["sample"]), values[index], "sample %d" % (index + 1))
+        assert_printed_close(float(row["sample"]), values[index], label, "sample %d" % (index + 1))
         if has_average:
             assert row["moving_avg"] is not None, label
-            close_printed(
+            assert_printed_close(
                 float(row["moving_avg"]),
                 average[index],
+                label,
                 "moving average %d" % (index + 1),
             )
         else:
@@ -3044,6 +3045,7 @@ def check_summary_file(
 def main() -> int:
     binary = resolve_binary(sys.argv[1] if len(sys.argv) > 1 else None)
     assert binary.is_file(), "missing binary %s" % binary
+    run = make_runner(binary)
     legacy_binary = resolve_binary(sys.argv[2]) if len(sys.argv) > 2 else None
 
     hyperfine_doc, hyperfine_commands, hyperfine_values = hyperfine_fixture()
@@ -3052,6 +3054,7 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as temp_dir:
         root = Path(temp_dir)
+        root_run = make_runner(binary, root)
         hyperfine_path = root / "hyperfine.json"
         hyperfart_path = root / "hyperfart.json"
         write_json(hyperfine_path, hyperfine_doc, indent=2)
@@ -3085,6 +3088,14 @@ def main() -> int:
         )
         whisker_path = root / "whisker.json"
         write_json(whisker_path, whisker_doc, indent=2)
+
+        hyperfine_arg = str(hyperfine_path)
+        hyperfart_arg = str(hyperfart_path)
+        whisker_arg = str(whisker_path)
+
+        def root_arg(name):
+            return str(root / name)
+
         shared_commands = ["shared-low", "shared-high"]
         shared_values = {
             "shared-low": [1.0, 2.0, 3.0, 4.0, 5.0],
@@ -3096,11 +3107,11 @@ def main() -> int:
         shared_path = root / "shared-whisker.json"
         write_json(shared_path, shared_doc, indent=2)
 
-        version_run = run_checked(binary, ["--version"])
+        version_run = run(["--version"])
         assert version_run.stdout == "hyperfart-plot 0.1.0\n", version_run.stdout
         assert version_run.stderr == "", version_run.stderr
 
-        help_run = run_checked(binary, ["--help"])
+        help_run = run(["--help"])
         assert (
             "Usage: hyperfart-plot [--metric NAME] "
             "[--time-unit second|millisecond] [--bins N] [--min VALUE] "
@@ -3410,8 +3421,8 @@ def main() -> int:
             "3",
             str(hyperfine_path),
         ]
-        pct_chart_plain = run_checked(binary, pct_chart_args)
-        pct_chart_with = run_ok(binary, ["--percentiles", *pct_chart_args])
+        pct_chart_plain = run(pct_chart_args)
+        pct_chart_with = run(["--percentiles", *pct_chart_args], ok=True)
         assert without_percentile_lines(pct_chart_with.stdout) == (pct_chart_plain.stdout)
         pct_chart_sections = parse_output(pct_chart_with.stdout)
         check_percentiles_commands(
@@ -3436,8 +3447,8 @@ def main() -> int:
             )
             write_json(pct_path, pct_doc)
         pct_comp_args = ["--comparison", str(pct_comp_paths[0]), str(pct_comp_paths[1])]
-        pct_comp_plain = run_checked(binary, pct_comp_args)
-        pct_comp_with = run_ok(binary, ["--percentiles", *pct_comp_args])
+        pct_comp_plain = run(pct_comp_args)
+        pct_comp_with = run(["--percentiles", *pct_comp_args], ok=True)
         assert without_percentile_lines(pct_comp_with.stdout) == (pct_comp_plain.stdout)
         pct_comp_file_part, _, _ = split_comparison_output(pct_comp_with.stdout)
         pct_comp_sections = parse_sections(pct_comp_file_part, 2)
@@ -3458,8 +3469,8 @@ def main() -> int:
         )
         write_json(pct_param_path, pct_param_doc)
         pct_param_args = ["--parametrized", str(pct_param_path)]
-        pct_param_plain = run_checked(binary, pct_param_args)
-        pct_param_with = run_ok(binary, ["--percentiles", *pct_param_args])
+        pct_param_plain = run(pct_param_args)
+        pct_param_with = run(["--percentiles", *pct_param_args], ok=True)
         assert without_percentile_lines(pct_param_with.stdout) == (pct_param_plain.stdout)
         pct_param_file_part, _ = split_parametrized_output(pct_param_with.stdout)
         pct_param_sections = parse_output(pct_param_file_part)
@@ -3476,7 +3487,7 @@ def main() -> int:
 
         pct_svg_plain = root / "pct-histogram-plain.svg"
         pct_svg_with = root / "pct-histogram-with.svg"
-        pct_svg_plain_run = run_checked(binary, ["--svg", str(pct_svg_plain), str(hyperfine_path)])
+        pct_svg_plain_run = run(["--svg", str(pct_svg_plain), str(hyperfine_path)])
         pct_svg_with_run = assert_same_file_bytes(binary, ["--percentiles", "--svg", str(pct_svg_with), str(hyperfine_path)], pct_svg_with, pct_svg_plain, runner=run_ok)
         assert without_percentile_lines(pct_svg_with_run.stdout) == (pct_svg_plain_run.stdout)
         check_svg(
@@ -3491,9 +3502,7 @@ def main() -> int:
 
         pct_html_plain = root / "pct-histogram-plain.html"
         pct_html_with = root / "pct-histogram-with.html"
-        pct_html_plain_run = run_checked(
-            binary, ["--html", str(pct_html_plain), str(hyperfine_path)]
-        )
+        pct_html_plain_run = run(["--html", str(pct_html_plain), str(hyperfine_path)])
         pct_html_with_run = assert_same_file_bytes(binary, ["--percentiles", "--html", str(pct_html_with), str(hyperfine_path)], pct_html_with, pct_html_plain, runner=run_ok)
         assert without_percentile_lines(pct_html_with_run.stdout) == (pct_html_plain_run.stdout)
         check_html_file(
@@ -3553,13 +3562,13 @@ def main() -> int:
             hyperfine_values["time_wall_clock"], 10, "hyperfine histogram",
         )
         assert_same_stdout(binary, ["--histogram", str(hyperfine_path)], histogram_run)
-        bins3_run = run_checked(binary, ["--histogram", "--bins", "3", str(hyperfine_path)])
+        bins3_run = run(["--histogram", "--bins", "3", str(hyperfine_path)])
         bins3_sections = parse_output(bins3_run.stdout)
         check_histogram_commands(
             bins3_sections[0]["commands"], hyperfine_commands,
             hyperfine_values["time_wall_clock"], 3, "hyperfine bins=3 histogram",
         )
-        bins_equals_run = run_checked(binary, ["--histogram", "--bins=1", str(hyperfine_path)])
+        bins_equals_run = run(["--histogram", "--bins=1", str(hyperfine_path)])
         bins_equals_sections = parse_output(bins_equals_run.stdout)
         check_histogram_commands(
             bins_equals_sections[0]["commands"], hyperfine_commands,
@@ -3590,7 +3599,7 @@ def main() -> int:
         )
         print("ok: deterministic ASCII progression charts, multiple files, env -i")
 
-        default_width_run = run_checked(binary, ["--progression", str(progression_path)])
+        default_width_run = run(["--progression", str(progression_path)])
         default_width_sections = parse_output(default_width_run.stdout)
         expected_default_widths = [
             default_moving_average_width(count) for count in progression_counts
@@ -3601,26 +3610,19 @@ def main() -> int:
             progression_values, "default progression width",
             widths=expected_default_widths,
         )
-        width_run = run_checked(
-            binary,
-            ["--progression", "--moving-average-width", "3", str(progression_path)],
-        )
+        width_run = run(["--progression", "--moving-average-width", "3", str(progression_path)])
         width_sections = parse_output(width_run.stdout)
         check_progression_commands(
             width_sections[0]["commands"], progression_commands,
             progression_values, "width 3 progression", width=3,
         )
-        width_equals_run = run_checked(
-            binary, ["--progression", "--moving-average-width=1", str(progression_path)]
-        )
+        width_equals_run = run(["--progression", "--moving-average-width=1", str(progression_path)])
         width_equals_sections = parse_output(width_equals_run.stdout)
         check_progression_commands(
             width_equals_sections[0]["commands"], progression_commands,
             progression_values, "width=1 progression", width=1,
         )
-        no_average_run = run_checked(
-            binary, ["--progression", "--no-moving-average", str(progression_path)]
-        )
+        no_average_run = run(["--progression", "--no-moving-average", str(progression_path)])
         no_average_sections = parse_output(no_average_run.stdout)
         check_progression_commands(
             no_average_sections[0]["commands"], progression_commands,
@@ -3702,49 +3704,39 @@ def main() -> int:
             )
         print("ok: -w validates width and suppresses curve with --no-moving-average")
 
-        default_short_terminal = run_ok(binary, ["--progression", "progression.json"], cwd=root)
+        default_short_terminal = root_run(["--progression", "progression.json"], ok=True)
         default_short_bytes = default_short_terminal.stdout.encode("utf-8")
         check_pinned_bytes(default_short_bytes, 5304, "4a976e39998707976ce564abd2b19540f4a6df181a4a0504799288e3f8f8a5eb", "default_short_bytes")
         default_short_svg = root / "inc5-default-progression.svg"
-        run_checked(
-            binary,
-            ["--progression", "--svg", str(default_short_svg), str(progression_path)],
-        )
+        run(["--progression", "--svg", str(default_short_svg), str(progression_path)])
         default_short_svg_bytes = default_short_svg.read_bytes()
         check_pinned_bytes(default_short_svg_bytes, 7598, "2c99ab3257a5da6ebdf0f60be614961e4f48a59bd3312fd69537cd265839c0b5", "default_short_svg_bytes")
         default_short_html = root / "inc5-default-progression.html"
-        run_checked(
-            binary,
-            ["--progression", "--html", str(default_short_html), str(progression_path)],
-        )
+        run(["--progression", "--html", str(default_short_html), str(progression_path)])
         default_short_html_bytes = default_short_html.read_bytes()
         check_pinned_bytes(default_short_html_bytes, 7712, "2b0221e457a0ae8e2ef2eb3e694551a23a3593574ba5f04d9670cafd7f297533", "default_short_html_bytes")
         print("ok: default progression terminal, SVG, and HTML bytes match pre-change output")
 
         short_error_cases = (
             (["-w", "3", str(progression_path)], "-w without progression"),
-            ( ["--whisker", "-w", "3", str(hyperfine_path)], "-w with whisker without progression", ),
-            ( ["--histogram", "-w3", str(hyperfine_path)], "-w attached with histogram without progression", ),
+            (["--whisker", "-w", "3", str(hyperfine_path)],
+             "-w with whisker without progression"),
+            (["--histogram", "-w3", str(hyperfine_path)],
+             "-w attached with histogram without progression"),
             (["--progression", "-w"], "-w missing value"),
             (["--progression", "-w=", str(progression_path)], "-w empty equals value"),
             (["--progression", "-w", "abc", str(progression_path)], "-w non-integer"),
-            ( ["--progression", "-w3x", str(progression_path)], "-w attached non-integer", ),
+            (["--progression", "-w3x", str(progression_path)], "-w attached non-integer"),
             (["--progression", "-w", "-1", str(progression_path)], "-w negative"),
             (["--progression", "-w=0", str(progression_path)], "-w equals zero"),
             (["--progression", "-w", "10001", str(progression_path)], "-w over 10000"),
             (["--progression", "-w3", "-w4", str(progression_path)], "-w duplicate"),
-            (['--progression', '-w', '3', '--moving-average-width', '4', str(progression_path)], '-w mixed duplicate long'),
-            (['--progression', '--moving-average-width', '3', '-w=4', str(progression_path)], 'long mixed duplicate -w'),
-            (
-                [
-                    "--progression",
-                    "--no-moving-average",
-                    "-w",
-                    "0",
-                    str(progression_path),
-                ],
-                "no-moving-average -w still validates width",
-            ),
+            (["--progression", "-w", "3", "--moving-average-width", "4",
+              str(progression_path)], "-w mixed duplicate long"),
+            (["--progression", "--moving-average-width", "3", "-w=4",
+              str(progression_path)], "long mixed duplicate -w"),
+            (["--progression", "--no-moving-average", "-w", "0",
+              str(progression_path)], "no-moving-average -w still validates width"),
         )
         check_usage_cases(
             binary,
@@ -3864,24 +3856,17 @@ def main() -> int:
         )
 
         default_whisker_cases = (
-            ( ["--whisker", "whisker.json"], None, None, None, "default whisker terminal", ),
-            (
-                ["--whisker", "--svg", "sort-default-whisker.svg", "whisker.json"],
-                root / "sort-default-whisker.svg",
-                DEFAULT_WHISKER_SVG_SHA256,
-                DEFAULT_WHISKER_SVG_SIZE,
-                "default whisker svg",
-            ),
-            (
-                ["--whisker", "--html", "sort-default-whisker.html", "whisker.json"],
-                root / "sort-default-whisker.html",
-                DEFAULT_WHISKER_HTML_SHA256,
-                DEFAULT_WHISKER_HTML_SIZE,
-                "default whisker html",
-            ),
+            (["--whisker", "whisker.json"], None, None, None,
+             "default whisker terminal"),
+            (["--whisker", "--svg", "sort-default-whisker.svg", "whisker.json"],
+             root / "sort-default-whisker.svg", DEFAULT_WHISKER_SVG_SHA256,
+             DEFAULT_WHISKER_SVG_SIZE, "default whisker svg"),
+            (["--whisker", "--html", "sort-default-whisker.html", "whisker.json"],
+             root / "sort-default-whisker.html", DEFAULT_WHISKER_HTML_SHA256,
+             DEFAULT_WHISKER_HTML_SIZE, "default whisker html"),
         )
         for args, target, file_sha256, file_size, label in default_whisker_cases:
-            default_run = run_ok(binary, args, cwd=root, label=label)
+            default_run = root_run(args, ok=True, label=label)
             terminal_bytes = default_run.stdout.encode("utf-8")
             assert len(terminal_bytes) == DEFAULT_WHISKER_TERMINAL_SIZE, label
             normalized_terminal = TERMINAL_FLOAT_RE.sub(b"<FLOAT>", terminal_bytes)
@@ -3900,48 +3885,23 @@ def main() -> int:
 
         sort_error_cases = (
             (["--whisker", "--sort-by"], "sort missing", None),
-            (["--whisker", "--sort-by=", str(whisker_path)], "sort empty", None),
-            ( ["--whisker", "--sort-by", "mean", str(whisker_path)], "sort invalid", None, ),
-            ( ["--whisker", "--sort-by", "Median", str(whisker_path)], "sort case sensitive", None, ),
-            (['--whisker', '--sort-by', 'median', '--sort-by', 'median', str(whisker_path)], 'sort duplicate', None),
-            (['--whisker', '--sort-by=median', '--sort-by', 'median', str(whisker_path)], 'sort equals duplicate', None),
-            (["--sort-by", "median", str(whisker_path)], "sort without whisker", None),
-            ( ["--sort-by=median", str(whisker_path)], "sort equals without whisker", None, ),
-            (
-                [
-                    "--sort-by",
-                    "median",
-                    "--svg",
-                    str(root / "sort-no-whisker.svg"),
-                    str(whisker_path),
-                ],
-                "sort svg without whisker",
-                root / "sort-no-whisker.svg",
-            ),
-            (
-                [
-                    "--whisker",
-                    "--sort-by",
-                    "median",
-                    "--svg",
-                    str(root / "sort-conflict.svg"),
-                    "--histogram",
-                    str(whisker_path),
-                ],
-                "sort selector conflict",
-                root / "sort-conflict.svg",
-            ),
-            (
-                [
-                    "--whisker",
-                    "--sort-by=",
-                    "--svg",
-                    str(root / "sort-empty.svg"),
-                    str(whisker_path),
-                ],
-                "sort empty svg",
-                root / "sort-empty.svg",
-            ),
+            (["--whisker", "--sort-by=", whisker_arg], "sort empty", None),
+            (["--whisker", "--sort-by", "mean", whisker_arg], "sort invalid", None),
+            (["--whisker", "--sort-by", "Median", whisker_arg],
+             "sort case sensitive", None),
+            (["--whisker", "--sort-by", "median", "--sort-by", "median", whisker_arg],
+             "sort duplicate", None),
+            (["--whisker", "--sort-by=median", "--sort-by", "median", whisker_arg],
+             "sort equals duplicate", None),
+            (["--sort-by", "median", whisker_arg], "sort without whisker", None),
+            (["--sort-by=median", whisker_arg], "sort equals without whisker", None),
+            (["--sort-by", "median", "--svg", root_arg("sort-no-whisker.svg"),
+              whisker_arg], "sort svg without whisker", root / "sort-no-whisker.svg"),
+            (["--whisker", "--sort-by", "median", "--svg", root_arg("sort-conflict.svg"),
+              "--histogram", whisker_arg], "sort selector conflict",
+             root / "sort-conflict.svg"),
+            (["--whisker", "--sort-by=", "--svg", root_arg("sort-empty.svg"),
+              whisker_arg], "sort empty svg", root / "sort-empty.svg"),
         )
         check_usage_cases(
             binary,
@@ -3988,9 +3948,7 @@ def main() -> int:
                 "--whisker", "--comparison", "--sort-by", "median", whisker_path, whisker_path
             )
         )
-        comparison_default_run = run_checked(
-            binary, ["--comparison", str(whisker_path), str(whisker_path)]
-        )
+        comparison_default_run = run(["--comparison", str(whisker_path), str(whisker_path)])
         sorted_file_part, sorted_comp_text, _ = split_comparison_output(
             comparison_sorted_run.stdout
         )
@@ -4075,10 +4033,7 @@ def main() -> int:
         )
         svg_repeat_path = root / "histogram-repeat.svg"
         svg_repeat_run = assert_same_file_bytes(binary, ["--svg", str(svg_repeat_path), str(hyperfine_path)], svg_repeat_path, svg_path)
-        run_checked(
-            binary,
-            ["--bins=3", "--svg=" + str(root / "histogram-3.svg"), str(hyperfine_path)],
-        )
+        run(["--bins=3", "--svg=" + str(root / "histogram-3.svg"), str(hyperfine_path)])
         check_svg(
             root / "histogram-3.svg",
             "time_wall_clock",
@@ -4088,17 +4043,14 @@ def main() -> int:
             "hyperfine svg bins=3",
             display_commands=hyperfine_display,
         )
-        svg_hist_run = run_checked(
-            binary,
-            ["--histogram", "--svg", str(root / "both.svg"), str(hyperfine_path)],
-        )
+        svg_hist_run = run(["--histogram", "--svg", str(root / "both.svg"), str(hyperfine_path)])
         assert "Histogram for Command 1" in svg_hist_run.stdout
         assert (root / "both.svg").is_file()
         special_doc = time_document([("echo 'a' & <b> \"c\"", [1.0, 2.0])])
         special_path = root / "special.json"
         write_json(special_path, special_doc)
         special_svg = root / "special.svg"
-        run_checked(binary, ["--svg", str(special_svg), str(special_path)])
+        run(["--svg", str(special_svg), str(special_path)])
         special_raw = special_svg.read_text(encoding="utf-8")
         for escaped in ("&amp;", "&lt;", "&gt;", "&quot;", "&apos;"):
             assert escaped in special_raw, escaped
@@ -4116,7 +4068,7 @@ def main() -> int:
         equal_path = root / "hist-equal.json"
         write_json(equal_path, time_document([("equal", equal_values)]))
         equal_linear_svg = root / "hist-equal.svg"
-        run_checked(binary, ["--svg", str(equal_linear_svg), str(equal_path)])
+        run(["--svg", str(equal_linear_svg), str(equal_path)])
         check_svg(
             equal_linear_svg,
             "time_wall_clock",
@@ -4126,9 +4078,7 @@ def main() -> int:
             "histogram svg all-equal",
         )
         equal_log_svg = root / "hist-equal-log.svg"
-        run_checked(
-            binary, ["--log-count", "--svg", str(equal_log_svg), str(equal_path)]
-        )
+        run(["--log-count", "--svg", str(equal_log_svg), str(equal_path)])
         check_log_svg(
             equal_log_svg,
             "time_wall_clock",
@@ -4182,9 +4132,7 @@ def main() -> int:
         dense_path = root / "hist-dense.json"
         write_json(dense_path, time_document([("dense", dense_values)]))
         dense_svg = root / "hist-dense.svg"
-        run_checked(
-            binary, ["--bins", "100", "--svg", str(dense_svg), str(dense_path)]
-        )
+        run(["--bins", "100", "--svg", str(dense_svg), str(dense_path)])
         dense_text = check_svg(
             dense_svg,
             "time_wall_clock",
@@ -4202,7 +4150,7 @@ def main() -> int:
         huge_path = root / "hist-huge.json"
         write_json(huge_path, time_document([("huge", huge_values)]))
         huge_svg = root / "hist-huge.svg"
-        run_checked(binary, ["--svg", str(huge_svg), str(huge_path)])
+        run(["--svg", str(huge_svg), str(huge_path)])
         huge_text = check_svg(
             huge_svg,
             "time_wall_clock",
@@ -4223,9 +4171,7 @@ def main() -> int:
             ),
         )
         huge_memory_svg = root / "hist-huge-memory.svg"
-        run_checked(
-            binary, ["--svg", str(huge_memory_svg), str(huge_memory_path)]
-        )
+        run(["--svg", str(huge_memory_svg), str(huge_memory_path)])
         huge_memory_text = check_svg(
             huge_memory_svg,
             "memory_peak_resident",
@@ -4240,7 +4186,7 @@ def main() -> int:
         wide_path = root / "hist-wide.json"
         write_json(wide_path, time_document([("wide", wide_values)]))
         wide_svg = root / "hist-wide.svg"
-        run_checked(binary, ["--svg", str(wide_svg), str(wide_path)])
+        run(["--svg", str(wide_svg), str(wide_path)])
         wide_text = wide_svg.read_text(encoding="utf-8")
         check_svg_geometry(wide_text, "histogram svg wide ticks")
         wide_root, wide_ns = parse_svg(wide_text, "histogram svg wide ticks")
@@ -4262,9 +4208,7 @@ def main() -> int:
             single_wide_path, time_document([("single-wide", single_wide_values)])
         )
         single_wide_svg = root / "hist-single-wide.svg"
-        run_checked(
-            binary, ["--svg", str(single_wide_svg), str(single_wide_path)]
-        )
+        run(["--svg", str(single_wide_svg), str(single_wide_path)])
         single_wide_text = single_wide_svg.read_text(encoding="utf-8")
         check_svg_geometry(single_wide_text, "histogram svg single-wide ticks")
         single_wide_root, single_wide_ns = parse_svg(
@@ -4322,10 +4266,7 @@ def main() -> int:
         )
         assert "<polyline" not in no_average_svg_text
         special_progression_svg = root / "special-progression.svg"
-        run_checked(
-            binary,
-            ["--progression", "--svg", str(special_progression_svg), str(special_path)],
-        )
+        run(["--progression", "--svg", str(special_progression_svg), str(special_path)])
         special_progression_text = check_progression_svg(
             special_progression_svg,
             "time_wall_clock",
@@ -4360,7 +4301,7 @@ def main() -> int:
         assert whisker_svg_repeat_run.stdout == whisker_svg_run.stdout
 
         shared_svg_path = root / "shared-whisker.svg"
-        run_checked( binary, ["--whisker", "--svg", str(shared_svg_path), str(shared_path)] )
+        run(["--whisker", "--svg", str(shared_svg_path), str(shared_path)])
         shared_svg_text = check_whisker_svg(
             shared_svg_path,
             "time_wall_clock",
@@ -4394,57 +4335,34 @@ def main() -> int:
         print("ok: self-contained deterministic SVG whisker and shared scale")
 
         custom_whisker_cases = (
-            (
-                "tight-iqr",
-                "time_wall_clock",
-                "second",
-                {
-                    "tight-a": [0.0, 10.0, 10.1, 10.2, 10.3, 100.0],
-                    "tight-b": [0.0, 20.0, 20.1, 20.2, 20.3, 100.0],
-                },
-            ),
-            (
-                "all-equal",
-                "time_wall_clock",
-                "second",
-                {"equal-a": [5.0, 5.0], "equal-b": [5.0]},
-            ),
-            (
-                "huge-1e100",
-                "time_wall_clock",
-                "second",
-                {"huge-1e100": [1e100, 2e100, 6e100, 10e100]},
-            ),
-            (
-                "huge-1e300",
-                "time_wall_clock",
-                "second",
-                {"huge-1e300": [1e300, 2e300, 6e300, 10e300]},
-            ),
-            (
-                "close-fliers",
-                "time_wall_clock",
-                "second",
-                {"close": [0.0, 1.0, 50.0, 50.0, 50.0, 50.0, 50.0, 99.0, 100.0]},
-            ),
+            ("tight-iqr", {
+                "tight-a": [0.0, 10.0, 10.1, 10.2, 10.3, 100.0],
+                "tight-b": [0.0, 20.0, 20.1, 20.2, 20.3, 100.0],
+            }),
+            ("all-equal", {"equal-a": [5.0, 5.0], "equal-b": [5.0]}),
+            ("huge-1e100", {"huge-1e100": [1e100, 2e100, 6e100, 10e100]}),
+            ("huge-1e300", {"huge-1e300": [1e300, 2e300, 6e300, 10e300]}),
+            ("close-fliers",
+             {"close": [0.0, 1.0, 50.0, 50.0, 50.0, 50.0, 50.0, 99.0, 100.0]}),
         )
-        for name, metric, unit, fixture_values in custom_whisker_cases:
+        for name, fixture_values in custom_whisker_cases:
             fixture_path = root / (name + ".json")
             write_json(
                 fixture_path,
                 make_document(
                     [
-                        time_result(command, samples, metric=metric, unit=unit)
+                        time_result(command, samples, metric="time_wall_clock", unit="second")
                         for command, samples in fixture_values.items()
                     ],
-                    metric=metric,
+                    metric="time_wall_clock",
                 ),
                 indent=2,
             )
             fixture_svg = root / (name + ".svg")
-            run_checked(binary, ["--whisker", "--svg", str(fixture_svg), str(fixture_path)])
+            run(["--whisker", "--svg", str(fixture_svg), str(fixture_path)])
             fixture_text = check_whisker_svg(
-                fixture_svg, metric, list(fixture_values), fixture_values, name + " whisker svg"
+                fixture_svg, "time_wall_clock", list(fixture_values), fixture_values,
+                name + " whisker svg",
             )
             fixture_repeat = root / (name + "-repeat.svg")
             assert_same_file_bytes(
@@ -4460,30 +4378,13 @@ def main() -> int:
         print("ok: whisker SVG tight IQR, zero span, huge magnitude, and flier spread fixtures")
 
         reference_whisker_cases = (
-            (
-                "reference-time-whisker",
-                "time_wall_clock",
-                "Wall-clock time [s]",
-                "second",
-                [1.0, 2.0, 3.0, 4.0, 5.0],
-                [1.0, 2.0, 3.0, 4.0, 5.0],
-            ),
-            (
-                "reference-memory-whisker",
-                "memory_peak_resident",
-                "Peak resident memory [MiB]",
-                "byte",
-                [1048576.0 * index for index in range(1, 6)],
-                [1.0, 2.0, 3.0, 4.0, 5.0],
-            ),
-            (
-                "reference-counter-whisker",
-                "cpu_cycles",
-                "CPU cycles",
-                None,
-                [10.0, 20.0, 30.0, 40.0, 50.0],
-                [10.0, 20.0, 30.0, 40.0, 50.0],
-            ),
+            ("reference-time-whisker", "time_wall_clock", "Wall-clock time [s]",
+             "second", [1.0, 2.0, 3.0, 4.0, 5.0], [1.0, 2.0, 3.0, 4.0, 5.0]),
+            ("reference-memory-whisker", "memory_peak_resident",
+             "Peak resident memory [MiB]", "byte",
+             [1048576.0 * index for index in range(1, 6)], [1.0, 2.0, 3.0, 4.0, 5.0]),
+            ("reference-counter-whisker", "cpu_cycles", "CPU cycles", None,
+             [10.0, 20.0, 30.0, 40.0, 50.0], [10.0, 20.0, 30.0, 40.0, 50.0]),
         )
         for name, raw_metric, metric_label, unit, raw_values, displayed in reference_whisker_cases:
             reference_path = root / (name + ".json")
@@ -4527,11 +4428,11 @@ def main() -> int:
         control_path = root / "control.json"
         write_json(control_path, control_doc)
         control_hist_svg = root / "control-histogram.svg"
-        run_checked(binary, ["--svg", str(control_hist_svg), str(control_path)])
+        run(["--svg", str(control_hist_svg), str(control_path)])
         control_prog_svg = root / "control-progression.svg"
-        run_checked( binary, ["--progression", "--svg", str(control_prog_svg), str(control_path)] )
+        run(["--progression", "--svg", str(control_prog_svg), str(control_path)])
         control_whisk_svg = root / "control-whisker.svg"
-        run_checked( binary, ["--whisker", "--svg", str(control_whisk_svg), str(control_path)] )
+        run(["--whisker", "--svg", str(control_whisk_svg), str(control_path)])
         for control_svg, control_label in (
             (control_hist_svg, "control histogram svg"),
             (control_prog_svg, "control progression svg"),
@@ -4552,166 +4453,78 @@ def main() -> int:
         check_usage_cases(
             binary,
             (
-                (["--bins", "0", str(hyperfine_path)], "bins zero"),
-                (["--bins", "101", str(hyperfine_path)], "bins over 100"),
-                (["--bins=0", str(hyperfine_path)], "bins equals zero"),
-                (["--bins=abc", str(hyperfine_path)], "bins non integer"),
-                (["--bins=", str(hyperfine_path)], "bins empty"),
-                (["--bins", "2", str(hyperfine_path)], "bins without chart"),
-                (['--histogram', '--bins', '2', '--bins', '3', str(hyperfine_path)], 'bins duplicate'),
-                (['--histogram', '--histogram', str(hyperfine_path)], 'histogram duplicate'),
-                (["--histogram", "--bins", str(hyperfine_path)], "bins missing value"),
-                (["--svg", str(root / "none.svg")], "svg zero files"),
-                (['--svg', str(root / 'multi.svg'), str(hyperfine_path), str(hyperfart_path)], 'svg multiple files'),
+                (["--bins", "0", hyperfine_arg], "bins zero"),
+                (["--bins", "101", hyperfine_arg], "bins over 100"),
+                (["--bins=0", hyperfine_arg], "bins equals zero"),
+                (["--bins=abc", hyperfine_arg], "bins non integer"),
+                (["--bins=", hyperfine_arg], "bins empty"),
+                (["--bins", "2", hyperfine_arg], "bins without chart"),
+                (["--histogram", "--bins", "2", "--bins", "3", hyperfine_arg], "bins duplicate"),
+                (["--histogram", "--histogram", hyperfine_arg], "histogram duplicate"),
+                (["--histogram", "--bins", hyperfine_arg], "bins missing value"),
+                (["--svg", root_arg("none.svg")], "svg zero files"),
+                (["--svg", root_arg("multi.svg"), hyperfine_arg, hyperfart_arg],
+                 "svg multiple files"),
                 (["--svg"], "svg missing value"),
-                (["--svg=", str(hyperfine_path)], "svg empty value"),
-                (['--svg', str(root / 'dup.svg'), '--svg', str(root / 'dup2.svg'), str(hyperfine_path)], 'svg duplicate'),
-                (['--progression', '--progression', str(hyperfine_path)], 'progression duplicate'),
-                (["--whisker", "--whisker", str(hyperfine_path)], "whisker duplicate"),
-                (['--bins', '--whisker', str(hyperfine_path)], 'bins with whisker only'),
-                (['--whisker', '--bins', '3', str(hyperfine_path)], 'bins with whisker only reversed'),
-                (['--whisker', '--svg', str(root / 'whisker-zero.svg')], 'whisker svg zero files'),
-                (
-                    [
-                        "--whisker",
-                        "--svg",
-                        str(root / "whisker-multi.svg"),
-                        str(hyperfine_path),
-                        str(hyperfart_path),
-                    ],
-                    "whisker svg multiple files",
-                ),
-                (
-                    [
-                        "--whisker",
-                        "--svg",
-                        str(root / "whisker-bins.svg"),
-                        "--bins",
-                        "3",
-                        str(hyperfine_path),
-                    ],
-                    "bins with whisker svg",
-                ),
-                (
-                    [
-                        "--histogram",
-                        "--whisker",
-                        "--svg",
-                        str(root / "hist-whisk.svg"),
-                        str(hyperfine_path),
-                    ],
-                    "histogram whisker svg combination",
-                ),
-                (
-                    [
-                        "--progression",
-                        "--whisker",
-                        "--svg",
-                        str(root / "prog-whisk.svg"),
-                        str(hyperfine_path),
-                    ],
-                    "progression whisker svg combination",
-                ),
-                (
-                    [
-                        "--histogram",
-                        "--progression",
-                        "--whisker",
-                        "--svg",
-                        str(root / "all-selectors.svg"),
-                        str(hyperfine_path),
-                    ],
-                    "all three selectors svg combination",
-                ),
-                (['--whisker', '--moving-average-width', '3', str(hyperfine_path)], 'width without progression with whisker'),
-                (
-                    ["--whisker", "--no-moving-average", str(hyperfine_path)],
-                    "no-moving-average without progression with whisker",
-                ),
-                (["--whisker", "--svg", "-", str(hyperfine_path)], "whisker svg dash"),
-                (['--whisker', '--svg=-', str(hyperfine_path)], 'whisker svg equals dash'),
-                (['--progression', '--moving-average-width', '0', str(hyperfine_path)], 'width zero'),
-                (['--progression', '--moving-average-width', '10001', str(hyperfine_path)], 'width over 10000'),
-                (['--progression', '--moving-average-width=0', str(hyperfine_path)], 'width equals zero'),
-                (['--progression', '--moving-average-width=abc', str(hyperfine_path)], 'width non integer'),
-                (['--progression', '--moving-average-width=', str(hyperfine_path)], 'width empty'),
+                (["--svg=", hyperfine_arg], "svg empty value"),
+                (["--svg", root_arg("dup.svg"), "--svg", root_arg("dup2.svg"), hyperfine_arg],
+                 "svg duplicate"),
+                (["--progression", "--progression", hyperfine_arg], "progression duplicate"),
+                (["--whisker", "--whisker", hyperfine_arg], "whisker duplicate"),
+                (["--bins", "--whisker", hyperfine_arg], "bins with whisker only"),
+                (["--whisker", "--bins", "3", hyperfine_arg], "bins with whisker only reversed"),
+                (["--whisker", "--svg", root_arg("whisker-zero.svg")],
+                 "whisker svg zero files"),
+                (["--whisker", "--svg", root_arg("whisker-multi.svg"), hyperfine_arg,
+                  hyperfart_arg], "whisker svg multiple files"),
+                (["--whisker", "--svg", root_arg("whisker-bins.svg"), "--bins", "3",
+                  hyperfine_arg], "bins with whisker svg"),
+                (["--histogram", "--whisker", "--svg", root_arg("hist-whisk.svg"),
+                  hyperfine_arg], "histogram whisker svg combination"),
+                (["--progression", "--whisker", "--svg", root_arg("prog-whisk.svg"),
+                  hyperfine_arg], "progression whisker svg combination"),
+                (["--histogram", "--progression", "--whisker", "--svg",
+                  root_arg("all-selectors.svg"), hyperfine_arg],
+                 "all three selectors svg combination"),
+                (["--whisker", "--moving-average-width", "3", hyperfine_arg],
+                 "width without progression with whisker"),
+                (["--whisker", "--no-moving-average", hyperfine_arg],
+                 "no-moving-average without progression with whisker"),
+                (["--whisker", "--svg", "-", hyperfine_arg], "whisker svg dash"),
+                (["--whisker", "--svg=-", hyperfine_arg], "whisker svg equals dash"),
+                (["--progression", "--moving-average-width", "0", hyperfine_arg],
+                 "width zero"),
+                (["--progression", "--moving-average-width", "10001", hyperfine_arg],
+                 "width over 10000"),
+                (["--progression", "--moving-average-width=0", hyperfine_arg],
+                 "width equals zero"),
+                (["--progression", "--moving-average-width=abc", hyperfine_arg],
+                 "width non integer"),
+                (["--progression", "--moving-average-width=", hyperfine_arg], "width empty"),
                 (["--progression", "--moving-average-width"], "width missing value"),
-                (['--moving-average-width', '3', str(hyperfine_path)], 'width without progression'),
-                (
-                    [
-                        "--progression",
-                        "--moving-average-width",
-                        "3",
-                        "--moving-average-width",
-                        "4",
-                        str(hyperfine_path),
-                    ],
-                    "width duplicate",
-                ),
-                (
-                    [
-                        "--progression",
-                        "--moving-average-width=3",
-                        "--moving-average-width=4",
-                        str(hyperfine_path),
-                    ],
-                    "width equals duplicate",
-                ),
-                (['--no-moving-average', str(hyperfine_path)], 'no-moving-average without progression'),
-                (
-                    [
-                        "--progression",
-                        "--no-moving-average",
-                        "--no-moving-average",
-                        str(hyperfine_path),
-                    ],
-                    "no-moving-average duplicate",
-                ),
-                (
-                    [
-                        "--progression",
-                        "--no-moving-average",
-                        "--moving-average-width",
-                        "0",
-                        str(hyperfine_path),
-                    ],
-                    "no-moving-average still validates width",
-                ),
-                (
-                    [
-                        "--histogram",
-                        "--progression",
-                        "--svg",
-                        str(root / "both-charts.svg"),
-                        str(hyperfine_path),
-                    ],
-                    "histogram progression svg combination",
-                ),
-                (['--progression', '--bins', '3', str(hyperfine_path)], 'bins with progression only'),
-                (
-                    [
-                        "--progression",
-                        "--svg",
-                        str(root / "prog-bins.svg"),
-                        "--bins",
-                        "3",
-                        str(hyperfine_path),
-                    ],
-                    "bins with progression svg",
-                ),
-                (
-                    [
-                        "--progression",
-                        "--svg",
-                        str(root / "prog-multi.svg"),
-                        str(hyperfine_path),
-                        str(hyperfart_path),
-                    ],
-                    "progression svg multiple files",
-                ),
-                (['--progression', '--svg', str(root / 'prog-zero.svg')], 'progression svg zero files'),
-                (["--svg", "-", str(hyperfine_path)], "svg dash"),
-                (["--svg=-", str(hyperfine_path)], "svg equals dash"),
+                (["--moving-average-width", "3", hyperfine_arg], "width without progression"),
+                (["--progression", "--moving-average-width", "3",
+                  "--moving-average-width", "4", hyperfine_arg], "width duplicate"),
+                (["--progression", "--moving-average-width=3",
+                  "--moving-average-width=4", hyperfine_arg], "width equals duplicate"),
+                (["--no-moving-average", hyperfine_arg],
+                 "no-moving-average without progression"),
+                (["--progression", "--no-moving-average", "--no-moving-average",
+                  hyperfine_arg], "no-moving-average duplicate"),
+                (["--progression", "--no-moving-average", "--moving-average-width", "0",
+                  hyperfine_arg], "no-moving-average still validates width"),
+                (["--histogram", "--progression", "--svg", root_arg("both-charts.svg"),
+                  hyperfine_arg], "histogram progression svg combination"),
+                (["--progression", "--bins", "3", hyperfine_arg],
+                 "bins with progression only"),
+                (["--progression", "--svg", root_arg("prog-bins.svg"), "--bins", "3",
+                  hyperfine_arg], "bins with progression svg"),
+                (["--progression", "--svg", root_arg("prog-multi.svg"), hyperfine_arg,
+                  hyperfart_arg], "progression svg multiple files"),
+                (["--progression", "--svg", root_arg("prog-zero.svg")],
+                 "progression svg zero files"),
+                (["--svg", "-", hyperfine_arg], "svg dash"),
+                (["--svg=-", hyperfine_arg], "svg equals dash"),
             ),
             cwd=root,
             shape="label",
@@ -4848,7 +4661,7 @@ def main() -> int:
             ( "adv-trailing-second.json", adversarial_export() + b" {}", "trailing data after JSON value", ),
             ("adv-whitespace.json", b" \t\r\n", "unexpected end of input"),
         )
-        for name, data, expected in malformed_cases:
+        def expect_adv_runtime_error(name, data, expected):
             path = root / name
             path.write_bytes(data)
             target = root / (name + ".svg")
@@ -4862,10 +4675,13 @@ def main() -> int:
                 target=target,
             )
 
+        for name, data, expected in malformed_cases:
+            expect_adv_runtime_error(name, data, expected)
+
         for kind in ("array", "object", "mixed"):
             accepted_depth = root / f"adv-depth64-{kind}.json"
             accepted_depth.write_bytes(adversarial_export(extra=nested_json(63, kind)))
-            accepted_run = run_ok(binary, [str(accepted_depth)], cwd=root, label=kind)
+            accepted_run = root_run([str(accepted_depth)], ok=True, label=kind)
             assert "File: " in accepted_run.stdout, (kind, accepted_run.stdout)
             rejected_depth = root / f"adv-depth65-{kind}.json"
             rejected_depth.write_bytes(adversarial_export(extra=nested_json(64, kind)))
@@ -4920,67 +4736,43 @@ def main() -> int:
         assert b"\xff" in summary_data
 
         exit_one_cases = (
-            (
-                "adv-schema-fraction.json",
-                adversarial_export(schema_token=b"2.000000000000001"),
-                "unsupported schema_version",
-            ),
-            ( "adv-schema-zero.json", adversarial_export(schema_token=b"0"), "unsupported schema_version", ),
-            ( "adv-schema-negative.json", adversarial_export(schema_token=b"-2"), "unsupported schema_version", ),
-            (
-                "adv-schema-bool.json",
-                adversarial_export(schema_token=b"true"),
-                "field 'schema_version' must be a number",
-            ),
-            (
-                "adv-schema-null.json",
-                adversarial_export(schema_token=b"null"),
-                "field 'schema_version' must be a number",
-            ),
-            (
-                "adv-numeric-overflow.json",
-                adversarial_export(value=b"1.7976931348623159e308"),
-                "non-finite number",
-            ),
-            ( "adv-numeric-fraction.json", adversarial_export(value=b"1.e2"), "invalid number fraction", ),
-            ( "adv-numeric-short.json", adversarial_export(value=b"1e+"), "invalid number exponent", ),
-            (
-                "adv-null-version.json",
-                adversarial_export(metadata=b'{"hyperfart_version": null}'),
-                "metadata field 'hyperfart_version' must be a string",
-            ),
-            (
-                "adv-null-metric.json",
-                adversarial_export(primary_metric=b"null"),
-                "field 'primary_metric' must be a string",
-            ),
-            (
-                "adv-null-command.json",
-                adversarial_export(command=b"null"),
-                "result 1 field 'command' must be a string",
-            ),
-            ( "adv-null-results.json", adversarial_export(results=b"null"), "field 'results' must be an array", ),
-            (
-                "adv-null-measurements.json",
-                adversarial_export(measurements=b"null"),
-                "result 1 field 'measurements' must be an array",
-            ),
-            ( "adv-empty-results.json", adversarial_export(results=b"[]"), "must contain at least one result", ),
-            ( "adv-empty-measurements.json", adversarial_export(measurements=b"[]"), "has no measurements", ),
+            ("adv-schema-fraction.json",
+             adversarial_export(schema_token=b"2.000000000000001"),
+             "unsupported schema_version"),
+            ("adv-schema-zero.json", adversarial_export(schema_token=b"0"),
+             "unsupported schema_version"),
+            ("adv-schema-negative.json", adversarial_export(schema_token=b"-2"),
+             "unsupported schema_version"),
+            ("adv-schema-bool.json", adversarial_export(schema_token=b"true"),
+             "field 'schema_version' must be a number"),
+            ("adv-schema-null.json", adversarial_export(schema_token=b"null"),
+             "field 'schema_version' must be a number"),
+            ("adv-numeric-overflow.json",
+             adversarial_export(value=b"1.7976931348623159e308"),
+             "non-finite number"),
+            ("adv-numeric-fraction.json", adversarial_export(value=b"1.e2"),
+             "invalid number fraction"),
+            ("adv-numeric-short.json", adversarial_export(value=b"1e+"),
+             "invalid number exponent"),
+            ("adv-null-version.json",
+             adversarial_export(metadata=b'{"hyperfart_version": null}'),
+             "metadata field 'hyperfart_version' must be a string"),
+            ("adv-null-metric.json", adversarial_export(primary_metric=b"null"),
+             "field 'primary_metric' must be a string"),
+            ("adv-null-command.json", adversarial_export(command=b"null"),
+             "result 1 field 'command' must be a string"),
+            ("adv-null-results.json", adversarial_export(results=b"null"),
+             "field 'results' must be an array"),
+            ("adv-null-measurements.json",
+             adversarial_export(measurements=b"null"),
+             "result 1 field 'measurements' must be an array"),
+            ("adv-empty-results.json", adversarial_export(results=b"[]"),
+             "must contain at least one result"),
+            ("adv-empty-measurements.json", adversarial_export(measurements=b"[]"),
+             "has no measurements"),
         )
         for name, data, expected in exit_one_cases:
-            path = root / name
-            path.write_bytes(data)
-            target = root / (name + ".svg")
-            expect_runtime_error(
-                binary,
-                ["--svg", str(target), str(path)],
-                name,
-                cwd=root,
-                stderr_prefix="Error:",
-                stderr_contains=expected,
-                target=target,
-            )
+            expect_adv_runtime_error(name, data, expected)
 
         input_dir = root / "adv-input-dir"
         input_dir.mkdir()
@@ -5106,7 +4898,7 @@ def main() -> int:
             "    c1.json  2.0000000000000000E+001 |####################....................\n"
             "    c2.json  4.0000000000000000E+001 |########################################\n"
         )
-        comparison_run = run_ok(binary, ["--comparison", "c1.json", "c2.json"], cwd=root)
+        comparison_run = root_run(["--comparison", "c1.json", "c2.json"], ok=True)
         file_part, comp_text, comp_section = split_comparison_output(comparison_run.stdout)
         assert comp_text == expected_comparison, comp_text
         check_comparison_section(
@@ -5123,7 +4915,7 @@ def main() -> int:
         assert file_sections[1]["file"] == "c2.json"
         assert_same_stdout(binary, ["--comparison", "c1.json", "c2.json"], comparison_run, cwd=root)
 
-        one_file_comparison = run_checked(binary, ["--comparison", "c1.json"], cwd=root)
+        one_file_comparison = root_run(["--comparison", "c1.json"])
         _, _, one_section = split_comparison_output(one_file_comparison.stdout)
         check_comparison_section(
             one_section,
@@ -5193,9 +4985,7 @@ def main() -> int:
         assert first_panel_rects[0][1] != "206"
 
         one_svg = root / "comparison-one.svg"
-        one_svg_run = run_checked(
-            binary, ["--comparison", "--svg", str(one_svg), "c1.json"], cwd=root
-        )
+        one_svg_run = root_run(["--comparison", "--svg", str(one_svg), "c1.json"])
         assert len(parse_output(split_comparison_output(one_svg_run.stdout)[0])) == 1
         check_comparison_svg_file(
             one_svg,
@@ -5211,11 +5001,7 @@ def main() -> int:
         write_json(root / "neg1.json", neg_doc)
         write_json(root / "zero1.json", zero_doc)
         signed_svg = root / "signed.svg"
-        run_checked(
-            binary,
-            ["--comparison", "--svg", str(signed_svg), "neg1.json", "zero1.json"],
-            cwd=root,
-        )
+        root_run(["--comparison", "--svg", str(signed_svg), "neg1.json", "zero1.json"])
         signed_text = check_comparison_svg_file(
             signed_svg,
             "time_wall_clock",
@@ -5232,11 +5018,7 @@ def main() -> int:
             ("156", "0"),
         ], [rect.attrib for rect in signed_bars]
         all_zero_svg = root / "all-zero.svg"
-        run_checked(
-            binary,
-            ["--comparison", "--svg", str(all_zero_svg), "zero1.json", "zero1.json"],
-            cwd=root,
-        )
+        root_run(["--comparison", "--svg", str(all_zero_svg), "zero1.json", "zero1.json"])
         all_zero_text = check_comparison_svg_file(
             all_zero_svg,
             "time_wall_clock",
@@ -5269,11 +5051,7 @@ def main() -> int:
         special_name = "esc&file.json"
         write_json(root / special_name, special_comp_doc)
         special_comp_svg = root / "special-comparison.svg"
-        run_checked(
-            binary,
-            ["--comparison", "--svg", str(special_comp_svg), special_name],
-            cwd=root,
-        )
+        root_run(["--comparison", "--svg", str(special_comp_svg), special_name])
         special_data = special_comp_svg.read_bytes()
         special_root = assert_xml_without_control_bytes(special_data, "special comparison svg")
         special_raw = special_data.decode("utf-8")
@@ -5375,59 +5153,19 @@ def main() -> int:
         option_failures = (
             (["--comparison", "--comparison", "c1.json"], "comparison duplicate", None),
             (["--comparison"], "comparison zero files", None),
-            (
-                ["--comparison", "--svg", str(root / "comparison-zero.svg")],
-                "comparison svg zero files",
-                root / "comparison-zero.svg",
-            ),
-            (
-                [
-                    "--comparison",
-                    "--histogram",
-                    "--svg",
-                    str(root / "sel1.svg"),
-                    "c1.json",
-                ],
-                "comparison histogram svg",
-                root / "sel1.svg",
-            ),
-            (
-                [
-                    "--comparison",
-                    "--progression",
-                    "--svg",
-                    str(root / "sel2.svg"),
-                    "c1.json",
-                ],
-                "comparison progression svg",
-                root / "sel2.svg",
-            ),
-            (
-                [
-                    "--comparison",
-                    "--whisker",
-                    "--svg",
-                    str(root / "sel3.svg"),
-                    "c1.json",
-                ],
-                "comparison whisker svg",
-                root / "sel3.svg",
-            ),
+            (["--comparison", "--svg", root_arg("comparison-zero.svg")],
+             "comparison svg zero files", root / "comparison-zero.svg"),
+            (["--comparison", "--histogram", "--svg", root_arg("sel1.svg"), "c1.json"],
+             "comparison histogram svg", root / "sel1.svg"),
+            (["--comparison", "--progression", "--svg", root_arg("sel2.svg"), "c1.json"],
+             "comparison progression svg", root / "sel2.svg"),
+            (["--comparison", "--whisker", "--svg", root_arg("sel3.svg"), "c1.json"],
+             "comparison whisker svg", root / "sel3.svg"),
             (["--comparison", "--bins", "3", "c1.json"], "comparison bins", None),
-            (
-                [
-                    "--comparison",
-                    "--svg",
-                    str(root / "comp-bins.svg"),
-                    "--bins",
-                    "3",
-                    "c1.json",
-                ],
-                "comparison svg bins",
-                root / "comp-bins.svg",
-            ),
+            (["--comparison", "--svg", root_arg("comp-bins.svg"), "--bins", "3", "c1.json"],
+             "comparison svg bins", root / "comp-bins.svg"),
             (["--comparison", "--svg", "-", "c1.json"], "comparison svg dash", None),
-            ( ["--comparison", "--svg=-", "c1.json"], "comparison svg equals dash", None, ),
+            (["--comparison", "--svg=-", "c1.json"], "comparison svg equals dash", None),
         )
         check_usage_cases(
             binary,
@@ -5481,7 +5219,7 @@ def main() -> int:
             {"path": "pb.json", "points": param_b_points},
         ]
 
-        param_one_run = run_ok(binary, ["--parametrized", "pa.json"], cwd=root)
+        param_one_run = root_run(["--parametrized", "pa.json"], ok=True)
         one_file_part, one_param_text = split_parametrized_output(param_one_run.stdout)
         one_sections = parse_sections(one_file_part, 1)
         assert one_param_text == expected_parametrized_text(
@@ -5489,7 +5227,7 @@ def main() -> int:
         )
         assert "      plot [--*--" in one_param_text
 
-        param_two_run = run_ok(binary, ["--parametrized", "pa.json", "pb.json"], cwd=root)
+        param_two_run = root_run(["--parametrized", "pa.json", "pb.json"], ok=True)
         two_file_part, two_param_text = split_parametrized_output(param_two_run.stdout)
         two_sections = parse_sections(two_file_part, 2)
         assert two_sections[0]["file"] == "pa.json", two_sections[0]
@@ -5532,11 +5270,7 @@ def main() -> int:
         )
         write_json(root / "grammar.json", grammar_doc)
         grammar_svg = root / "grammar.svg"
-        run_checked(
-            binary,
-            ["--parametrized", "--svg", str(grammar_svg), "grammar.json"],
-            cwd=root,
-        )
+        root_run(["--parametrized", "--svg", str(grammar_svg), "grammar.json"])
         grammar_text = check_parametrized_svg_file(
             grammar_svg,
             "p",
@@ -5563,7 +5297,7 @@ def main() -> int:
             ]
         )
         write_json(root / "dup.json", dup_doc)
-        dup_run = run_checked(binary, ["--parametrized", "dup.json"], cwd=root)
+        dup_run = root_run(["--parametrized", "dup.json"])
         _, dup_param_text = split_parametrized_output(dup_run.stdout)
         assert dup_param_text == expected_parametrized_text(
             "p",
@@ -5576,7 +5310,7 @@ def main() -> int:
             ],
         )
         dup_svg = root / "dup.svg"
-        run_checked( binary, ["--parametrized", "--svg", str(dup_svg), "dup.json"], cwd=root )
+        root_run(["--parametrized", "--svg", str(dup_svg), "dup.json"])
         dup_svg_text = check_parametrized_svg_file(
             dup_svg,
             "p",
@@ -5597,7 +5331,7 @@ def main() -> int:
 
         one_sample_doc = make_param_document([make_param_result("only", [7.0], "p", "5")])
         write_json(root / "one-sample.json", one_sample_doc)
-        one_sample_run = run_checked(binary, ["--parametrized", "one-sample.json"], cwd=root)
+        one_sample_run = root_run(["--parametrized", "one-sample.json"])
         _, one_sample_param = split_parametrized_output(one_sample_run.stdout)
         assert one_sample_param == expected_parametrized_text(
             "p",
@@ -5606,11 +5340,7 @@ def main() -> int:
         )
         assert "      plot [*...............................]" in one_sample_param
         one_sample_svg = root / "one-sample.svg"
-        run_checked(
-            binary,
-            ["--parametrized", "--svg", str(one_sample_svg), "one-sample.json"],
-            cwd=root,
-        )
+        root_run(["--parametrized", "--svg", str(one_sample_svg), "one-sample.json"])
         one_sample_text = check_parametrized_svg_file(
             one_sample_svg,
             "p",
@@ -5815,7 +5545,7 @@ def main() -> int:
         multi_param_doc = make_param_document([make_param_result("multi", [1.0, 2.0], "p", "1")])
         multi_param_doc["results"][0]["parameters"]["q"] = {"value": "2"}
         write_json(root / "multi-param.json", multi_param_doc)
-        multi_param_run = run_ok(binary, ["multi-param.json"], cwd=root)
+        multi_param_run = root_run(["multi-param.json"], ok=True)
         assert "Parametrized" not in multi_param_run.stdout
         multi_param_sections = parse_sections(multi_param_run.stdout, 1)
         check_section(
@@ -5862,88 +5592,26 @@ def main() -> int:
         assert "param-mem.json" in explicit_param_metric_run.stdout
 
         raw_param_ok = {"time_wall_clock": {"value": 1.0}}
+
+        def raw_param_doc(parameters):
+            return make_param_document(
+                [{"command": "a", "parameters": parameters, "measurements": [raw_param_ok]}]
+            )
+
         error_docs = {
             "err-missing.json": make_param_document(
                 [{"command": "a", "measurements": [raw_param_ok]}]
             ),
-            "err-array.json": make_param_document(
-                [{"command": "a", "parameters": [], "measurements": [raw_param_ok]}]
-            ),
-            "err-zero.json": make_param_document(
-                [{"command": "a", "parameters": {}, "measurements": [raw_param_ok]}]
-            ),
-            "err-multi.json": make_param_document(
-                [
-                    {
-                        "command": "a",
-                        "parameters": {"p": {"value": "1"}, "q": {"value": "2"}},
-                        "measurements": [raw_param_ok],
-                    }
-                ]
-            ),
-            "err-missing-value.json": make_param_document(
-                [
-                    {
-                        "command": "a",
-                        "parameters": {"p": {}},
-                        "measurements": [raw_param_ok],
-                    }
-                ]
-            ),
-            "err-bad-value-object.json": make_param_document(
-                [
-                    {
-                        "command": "a",
-                        "parameters": {"p": 2},
-                        "measurements": [raw_param_ok],
-                    }
-                ]
-            ),
-            "err-nonnumeric.json": make_param_document(
-                [
-                    {
-                        "command": "a",
-                        "parameters": {"p": {"value": "fast"}},
-                        "measurements": [raw_param_ok],
-                    }
-                ]
-            ),
-            "err-whitespace.json": make_param_document(
-                [
-                    {
-                        "command": "a",
-                        "parameters": {"p": {"value": " 1"}},
-                        "measurements": [raw_param_ok],
-                    }
-                ]
-            ),
-            "err-nan.json": make_param_document(
-                [
-                    {
-                        "command": "a",
-                        "parameters": {"p": {"value": "NaN"}},
-                        "measurements": [raw_param_ok],
-                    }
-                ]
-            ),
-            "err-inf.json": make_param_document(
-                [
-                    {
-                        "command": "a",
-                        "parameters": {"p": {"value": "Inf"}},
-                        "measurements": [raw_param_ok],
-                    }
-                ]
-            ),
-            "err-overflow.json": make_param_document(
-                [
-                    {
-                        "command": "a",
-                        "parameters": {"p": {"value": "1e999"}},
-                        "measurements": [raw_param_ok],
-                    }
-                ]
-            ),
+            "err-array.json": raw_param_doc([]),
+            "err-zero.json": raw_param_doc({}),
+            "err-multi.json": raw_param_doc({"p": {"value": "1"}, "q": {"value": "2"}}),
+            "err-missing-value.json": raw_param_doc({"p": {}}),
+            "err-bad-value-object.json": raw_param_doc({"p": 2}),
+            "err-nonnumeric.json": raw_param_doc({"p": {"value": "fast"}}),
+            "err-whitespace.json": raw_param_doc({"p": {"value": " 1"}}),
+            "err-nan.json": raw_param_doc({"p": {"value": "NaN"}}),
+            "err-inf.json": raw_param_doc({"p": {"value": "Inf"}}),
+            "err-overflow.json": raw_param_doc({"p": {"value": "1e999"}}),
             "err-mismatch-within.json": make_param_document(
                 [
                     make_param_result("a", [9.0, 10.0, 11.0], "p", "1"),
@@ -5970,45 +5638,34 @@ def main() -> int:
         for name, document in error_docs.items():
             write_json(root / name, document)
         error_param_cases = [
-            (
-                "err-missing.json",
-                "missing-parameters",
-                ["err-missing.json"],
-                "missing required field 'parameters'",
-            ),
-            ( "err-array.json", "non-object-parameters", ["err-array.json"], "must be an object", ),
-            ( "err-zero.json", "zero-parameters", ["err-zero.json"], "exactly one parameter", ),
-            ( "err-multi.json", "multiple-parameters", ["err-multi.json"], "exactly one parameter", ),
-            ( "err-missing-value.json", "missing-value", ["err-missing-value.json"], "missing field 'value'", ),
-            (
-                "err-bad-value-object.json",
-                "bad-value-object",
-                ["err-bad-value-object.json"],
-                "must be an object",
-            ),
-            ( "err-nonnumeric.json", "nonnumeric-string", ["err-nonnumeric.json"], "finite decimal number", ),
-            ( "err-whitespace.json", "whitespace-string", ["err-whitespace.json"], "finite decimal number", ),
-            ("err-nan.json", "nan-string", ["err-nan.json"], "finite decimal number"),
-            ("err-inf.json", "inf-string", ["err-inf.json"], "finite decimal number"),
-            ( "err-overflow.json", "overflow-string", ["err-overflow.json"], "finite decimal number", ),
-            (
-                "err-mismatch-within.json",
-                "parameter-name-mismatch-result",
-                ["err-mismatch-within.json"],
-                "parameter name",
-            ),
-            (
-                "err-mismatch-file.json",
-                "parameter-name-mismatch-file",
-                ["pa.json", "err-mismatch-file.json"],
-                "parameter name",
-            ),
-            (
-                "err-metric.json",
-                "parametrized-metric-mismatch",
-                ["pa.json", "err-metric.json"],
-                "different metrics",
-            ),
+            ("err-missing.json", "missing-parameters", ["err-missing.json"],
+             "missing required field 'parameters'"),
+            ("err-array.json", "non-object-parameters", ["err-array.json"],
+             "must be an object"),
+            ("err-zero.json", "zero-parameters", ["err-zero.json"],
+             "exactly one parameter"),
+            ("err-multi.json", "multiple-parameters", ["err-multi.json"],
+             "exactly one parameter"),
+            ("err-missing-value.json", "missing-value", ["err-missing-value.json"],
+             "missing field 'value'"),
+            ("err-bad-value-object.json", "bad-value-object",
+             ["err-bad-value-object.json"], "must be an object"),
+            ("err-nonnumeric.json", "nonnumeric-string", ["err-nonnumeric.json"],
+             "finite decimal number"),
+            ("err-whitespace.json", "whitespace-string",
+             ["err-whitespace.json"], "finite decimal number"),
+            ("err-nan.json", "nan-string", ["err-nan.json"],
+             "finite decimal number"),
+            ("err-inf.json", "inf-string", ["err-inf.json"],
+             "finite decimal number"),
+            ("err-overflow.json", "overflow-string", ["err-overflow.json"],
+             "finite decimal number"),
+            ("err-mismatch-within.json", "parameter-name-mismatch-result",
+             ["err-mismatch-within.json"], "parameter name"),
+            ("err-mismatch-file.json", "parameter-name-mismatch-file",
+             ["pa.json", "err-mismatch-file.json"], "parameter name"),
+            ("err-metric.json", "parametrized-metric-mismatch",
+             ["pa.json", "err-metric.json"], "different metrics"),
         ]
         for index, (_, label, args, expected) in enumerate(error_param_cases):
             failed = run_plot(binary, ["--parametrized", *args], cwd=root)
@@ -6025,71 +5682,29 @@ def main() -> int:
             assert not target.exists(), (label, target)
 
         param_option_failures = (
-            ( ["--parametrized", "--parametrized", "pa.json"], "parametrized duplicate", None, ),
+            (["--parametrized", "--parametrized", "pa.json"], "parametrized duplicate", None),
             (["--parametrized"], "parametrized zero files", None),
-            (['--parametrized', '--svg', str(root / 'param-zero.svg')], 'parametrized svg zero files', root / 'param-zero.svg'),
-            (
-                [
-                    "--parametrized",
-                    "--histogram",
-                    "--svg",
-                    str(root / "param-hist.svg"),
-                    "pa.json",
-                ],
-                "parametrized histogram svg",
-                root / "param-hist.svg",
-            ),
-            (
-                [
-                    "--parametrized",
-                    "--progression",
-                    "--svg",
-                    str(root / "param-prog.svg"),
-                    "pa.json",
-                ],
-                "parametrized progression svg",
-                root / "param-prog.svg",
-            ),
-            (
-                [
-                    "--parametrized",
-                    "--whisker",
-                    "--svg",
-                    str(root / "param-whisk.svg"),
-                    "pa.json",
-                ],
-                "parametrized whisker svg",
-                root / "param-whisk.svg",
-            ),
-            (
-                [
-                    "--parametrized",
-                    "--comparison",
-                    "--svg",
-                    str(root / "param-comp.svg"),
-                    "pa.json",
-                    "pa.json",
-                ],
-                "parametrized comparison svg",
-                root / "param-comp.svg",
-            ),
+            (["--parametrized", "--svg", root_arg("param-zero.svg")],
+             "parametrized svg zero files", root / "param-zero.svg"),
+            (["--parametrized", "--histogram", "--svg", root_arg("param-hist.svg"), "pa.json"],
+             "parametrized histogram svg", root / "param-hist.svg"),
+            (["--parametrized", "--progression", "--svg", root_arg("param-prog.svg"),
+              "pa.json"], "parametrized progression svg", root / "param-prog.svg"),
+            (["--parametrized", "--whisker", "--svg", root_arg("param-whisk.svg"), "pa.json"],
+             "parametrized whisker svg", root / "param-whisk.svg"),
+            (["--parametrized", "--comparison", "--svg", root_arg("param-comp.svg"),
+              "pa.json", "pa.json"], "parametrized comparison svg",
+             root / "param-comp.svg"),
             (["--parametrized", "--bins", "3", "pa.json"], "parametrized bins", None),
-            (
-                [
-                    "--parametrized",
-                    "--svg",
-                    str(root / "param-bins.svg"),
-                    "--bins",
-                    "3",
-                    "pa.json",
-                ],
-                "parametrized svg bins",
-                root / "param-bins.svg",
-            ),
-            ( ["--parametrized", "--svg", "-", "pa.json"], "parametrized svg dash", None, ),
-            ( ["--parametrized", "--svg=-", "pa.json"], "parametrized svg equals dash", None, ),
-            (['--parametrized', '--moving-average-width', '3', 'pa.json'], 'parametrized width requires progression', None),
-            (['--parametrized', '--no-moving-average', 'pa.json'], 'parametrized no-moving-average requires progression', None),
+            (["--parametrized", "--svg", root_arg("param-bins.svg"), "--bins", "3", "pa.json"],
+             "parametrized svg bins", root / "param-bins.svg"),
+            (["--parametrized", "--svg", "-", "pa.json"], "parametrized svg dash", None),
+            (["--parametrized", "--svg=-", "pa.json"],
+             "parametrized svg equals dash", None),
+            (["--parametrized", "--moving-average-width", "3", "pa.json"],
+             "parametrized width requires progression", None),
+            (["--parametrized", "--no-moving-average", "pa.json"],
+             "parametrized no-moving-average requires progression", None),
         )
         check_usage_cases(
             binary,
@@ -6103,46 +5718,21 @@ def main() -> int:
         print("ok: parametrized validation and option errors exit as documented")
 
         html_chart_cases = (
-            (
-                "histogram",
-                ["--html"],
-                ["--svg"],
-                [str(hyperfine_path)],
-                "hyperfart-plot histogram: time_wall_clock",
-                "html histogram",
-            ),
-            (
-                "progression",
-                ["--progression", "--html"],
-                ["--progression", "--svg"],
-                [str(hyperfine_path)],
-                "hyperfart-plot progression: time_wall_clock",
-                "html progression",
-            ),
-            (
-                "whisker",
-                ["--whisker", "--html"],
-                ["--whisker", "--svg"],
-                [str(whisker_path)],
-                "hyperfart-plot whisker: time_wall_clock",
-                "html whisker",
-            ),
-            (
-                "comparison",
-                ["--comparison", "--html"],
-                ["--comparison", "--svg"],
-                ["c1.json", "c2.json"],
-                "hyperfart-plot comparison: time_wall_clock",
-                "html comparison",
-            ),
-            (
-                "parametrized",
-                ["--parametrized", "--html"],
-                ["--parametrized", "--svg"],
-                ["pa.json", "pb.json"],
-                "hyperfart-plot parametrized: p vs time_wall_clock",
-                "html parametrized",
-            ),
+            ("histogram", ["--html"], ["--svg"], [hyperfine_arg],
+             "hyperfart-plot histogram: time_wall_clock", "html histogram"),
+            ("progression", ["--progression", "--html"],
+             ["--progression", "--svg"], [hyperfine_arg],
+             "hyperfart-plot progression: time_wall_clock", "html progression"),
+            ("whisker", ["--whisker", "--html"], ["--whisker", "--svg"],
+             [whisker_arg], "hyperfart-plot whisker: time_wall_clock",
+             "html whisker"),
+            ("comparison", ["--comparison", "--html"],
+             ["--comparison", "--svg"], ["c1.json", "c2.json"],
+             "hyperfart-plot comparison: time_wall_clock", "html comparison"),
+            ("parametrized", ["--parametrized", "--html"],
+             ["--parametrized", "--svg"], ["pa.json", "pb.json"],
+             "hyperfart-plot parametrized: p vs time_wall_clock",
+             "html parametrized"),
         )
         for (
             name,
@@ -6154,7 +5744,7 @@ def main() -> int:
         ) in html_chart_cases:
             svg_path = root / ("html-%s.svg" % name)
             html_path = root / ("html-%s.html" % name)
-            svg_run = run_ok(binary, [*svg_prefix, str(svg_path), *inputs], cwd=root, label=label)
+            svg_run = root_run([*svg_prefix, str(svg_path), *inputs], ok=True, label=label)
             html_run = assert_same_stdout(binary, [*html_prefix, str(html_path), *inputs], svg_run, cwd=root, label=label, runner=run_ok)
             assert html_path.is_file(), label
             check_html_file(html_path, svg_path, expected_title, label)
@@ -6197,9 +5787,7 @@ def main() -> int:
 
         special_html_svg = root / "special-metric.svg"
         special_html_path = root / "special-metric.html"
-        special_svg_run = run_checked(
-            binary, ["--svg", str(special_html_svg), special_param_file], cwd=root
-        )
+        special_svg_run = root_run(["--svg", str(special_html_svg), special_param_file])
         assert_same_stdout(binary, ["--html", str(special_html_path), special_param_file], special_svg_run, cwd=root)
         check_html_file(
             special_html_path,
@@ -6210,151 +5798,44 @@ def main() -> int:
         print("ok: self-contained deterministic HTML charts")
 
         html_error_cases = (
-            (
-                [
-                    "--html",
-                    str(root / "dup1.html"),
-                    "--html",
-                    str(root / "dup2.html"),
-                    str(hyperfine_path),
-                ],
-                "html duplicate",
-                root / "dup1.html",
-            ),
+            (["--html", root_arg("dup1.html"), "--html", root_arg("dup2.html"),
+              hyperfine_arg], "html duplicate", root / "dup1.html"),
             (["--html"], "html missing value", None),
-            (["--html=", str(hyperfine_path)], "html empty value", None),
-            (["--html", "-", str(hyperfine_path)], "html dash", None),
-            (["--html=-", str(hyperfine_path)], "html equals dash", None),
-            (
-                [
-                    "--svg",
-                    str(root / "both-svg.svg"),
-                    "--html",
-                    str(root / "both.html"),
-                    str(hyperfine_path),
-                ],
-                "html svg combined",
-                root / "both.html",
-            ),
-            (
-                [
-                    "--html",
-                    str(root / "sel1.html"),
-                    "--histogram",
-                    "--progression",
-                    str(hyperfine_path),
-                ],
-                "html histogram progression conflict",
-                root / "sel1.html",
-            ),
-            (
-                [
-                    "--html",
-                    str(root / "sel2.html"),
-                    "--progression",
-                    "--whisker",
-                    str(hyperfine_path),
-                ],
-                "html progression whisker conflict",
-                root / "sel2.html",
-            ),
-            (
-                [
-                    "--bins",
-                    "3",
-                    "--progression",
-                    "--html",
-                    str(root / "bins-prog.html"),
-                    str(hyperfine_path),
-                ],
-                "html progression bins",
-                root / "bins-prog.html",
-            ),
-            (
-                [
-                    "--bins",
-                    "3",
-                    "--whisker",
-                    "--html",
-                    str(root / "bins-whisk.html"),
-                    str(whisker_path),
-                ],
-                "html whisker bins",
-                root / "bins-whisk.html",
-            ),
-            (
-                [
-                    "--bins",
-                    "3",
-                    "--comparison",
-                    "--html",
-                    str(root / "bins-comp.html"),
-                    "c1.json",
-                    "c2.json",
-                ],
-                "html comparison bins",
-                root / "bins-comp.html",
-            ),
-            (
-                [
-                    "--bins",
-                    "3",
-                    "--parametrized",
-                    "--html",
-                    str(root / "bins-param.html"),
-                    "pa.json",
-                    "pb.json",
-                ],
-                "html parametrized bins",
-                root / "bins-param.html",
-            ),
-            ( ["--html", str(root / "zero-hist.html")], "html histogram zero files", root / "zero-hist.html", ),
-            (
-                ["--histogram", "--html", str(root / "zero-hist2.html")],
-                "html explicit histogram zero files",
-                root / "zero-hist2.html",
-            ),
-            (
-                [
-                    "--histogram",
-                    "--html",
-                    str(root / "multi-hist.html"),
-                    str(hyperfine_path),
-                    str(hyperfart_path),
-                ],
-                "html histogram multiple files",
-                root / "multi-hist.html",
-            ),
-            (['--progression', '--html', str(root / 'zero-prog.html')], 'html progression zero files', root / 'zero-prog.html'),
-            (
-                [
-                    "--progression",
-                    "--html",
-                    str(root / "multi-prog.html"),
-                    str(hyperfine_path),
-                    str(hyperfart_path),
-                ],
-                "html progression multiple files",
-                root / "multi-prog.html",
-            ),
-            (['--whisker', '--html', str(root / 'zero-whisk.html')], 'html whisker zero files', root / 'zero-whisk.html'),
-            (
-                [
-                    "--whisker",
-                    "--html",
-                    str(root / "multi-whisk.html"),
-                    str(hyperfine_path),
-                    str(hyperfart_path),
-                ],
-                "html whisker multiple files",
-                root / "multi-whisk.html",
-            ),
-            (['--comparison', '--html', str(root / 'zero-comp.html')], 'html comparison zero files', root / 'zero-comp.html'),
-            (
-                ["--parametrized", "--html", str(root / "zero-param.html")],
-                "html parametrized zero files",
-                root / "zero-param.html",
-            ),
+            (["--html=", hyperfine_arg], "html empty value", None),
+            (["--html", "-", hyperfine_arg], "html dash", None),
+            (["--html=-", hyperfine_arg], "html equals dash", None),
+            (["--svg", root_arg("both-svg.svg"), "--html", root_arg("both.html"),
+              hyperfine_arg], "html svg combined", root / "both.html"),
+            (["--html", root_arg("sel1.html"), "--histogram", "--progression",
+              hyperfine_arg], "html histogram progression conflict", root / "sel1.html"),
+            (["--html", root_arg("sel2.html"), "--progression", "--whisker",
+              hyperfine_arg], "html progression whisker conflict", root / "sel2.html"),
+            (["--bins", "3", "--progression", "--html", root_arg("bins-prog.html"),
+              hyperfine_arg], "html progression bins", root / "bins-prog.html"),
+            (["--bins", "3", "--whisker", "--html", root_arg("bins-whisk.html"),
+              str(whisker_path)], "html whisker bins", root / "bins-whisk.html"),
+            (["--bins", "3", "--comparison", "--html", root_arg("bins-comp.html"),
+              "c1.json", "c2.json"], "html comparison bins", root / "bins-comp.html"),
+            (["--bins", "3", "--parametrized", "--html", root_arg("bins-param.html"),
+              "pa.json", "pb.json"], "html parametrized bins", root / "bins-param.html"),
+            (["--html", root_arg("zero-hist.html")], "html histogram zero files",
+             root / "zero-hist.html"),
+            (["--histogram", "--html", root_arg("zero-hist2.html")],
+             "html explicit histogram zero files", root / "zero-hist2.html"),
+            (["--histogram", "--html", root_arg("multi-hist.html"), hyperfine_arg,
+              hyperfart_arg], "html histogram multiple files", root / "multi-hist.html"),
+            (["--progression", "--html", root_arg("zero-prog.html")],
+             "html progression zero files", root / "zero-prog.html"),
+            (["--progression", "--html", root_arg("multi-prog.html"), hyperfine_arg,
+              hyperfart_arg], "html progression multiple files", root / "multi-prog.html"),
+            (["--whisker", "--html", root_arg("zero-whisk.html")],
+             "html whisker zero files", root / "zero-whisk.html"),
+            (["--whisker", "--html", root_arg("multi-whisk.html"), hyperfine_arg,
+              hyperfart_arg], "html whisker multiple files", root / "multi-whisk.html"),
+            (["--comparison", "--html", root_arg("zero-comp.html")],
+             "html comparison zero files", root / "zero-comp.html"),
+            (["--parametrized", "--html", root_arg("zero-param.html")],
+             "html parametrized zero files", root / "zero-param.html"),
         )
         check_usage_cases(
             binary,
@@ -6434,7 +5915,7 @@ def main() -> int:
         assert_same_stdout(binary, ["--histogram", "--progression", "--whisker", "named.json"], named_charts_run, cwd=root)
 
         named_hist_svg = root / "named-hist.svg"
-        run_checked( binary, ["--svg", str(named_hist_svg), "named.json"], cwd=root )
+        root_run(["--svg", str(named_hist_svg), "named.json"])
         check_svg(
             named_hist_svg,
             "time_wall_clock",
@@ -6448,7 +5929,7 @@ def main() -> int:
         assert_same_file_bytes(binary, ["--svg", str(named_hist_svg_repeat), "named.json"], named_hist_svg_repeat, named_hist_svg, cwd=root)
 
         named_hist_html = root / "named-hist.html"
-        run_checked( binary, ["--html", str(named_hist_html), "named.json"], cwd=root )
+        root_run(["--html", str(named_hist_html), "named.json"])
         check_html_file(
             named_hist_html,
             named_hist_svg,
@@ -6459,11 +5940,7 @@ def main() -> int:
         assert_same_file_bytes(binary, ["--html", str(named_hist_html_repeat), "named.json"], named_hist_html_repeat, named_hist_html, cwd=root)
 
         named_prog_svg = root / "named-prog.svg"
-        run_checked(
-            binary,
-            ["--progression", "--svg", str(named_prog_svg), "named.json"],
-            cwd=root,
-        )
+        root_run(["--progression", "--svg", str(named_prog_svg), "named.json"])
         check_progression_svg(
             named_prog_svg,
             "time_wall_clock",
@@ -6475,7 +5952,7 @@ def main() -> int:
         )
 
         named_whisk_svg = root / "named-whisk.svg"
-        run_checked( binary, ["--whisker", "--svg", str(named_whisk_svg), "named.json"], cwd=root )
+        root_run(["--whisker", "--svg", str(named_whisk_svg), "named.json"])
         check_whisker_svg(
             named_whisk_svg,
             "time_wall_clock",
@@ -6485,9 +5962,7 @@ def main() -> int:
             display_commands=named_display,
         )
 
-        named_comp_run = run_ok(
-            binary, ["--comparison", "named.json", "named-other.json"], cwd=root
-        )
+        named_comp_run = root_run(["--comparison", "named.json", "named-other.json"], ok=True)
         _, _, named_comp_section = split_comparison_output(named_comp_run.stdout)
         check_comparison_section(
             named_comp_section,
@@ -6521,7 +5996,7 @@ def main() -> int:
             ]
         )
         write_json(root / "named-param.json", named_param_doc)
-        named_param_run = run_checked(binary, ["--parametrized", "named-param.json"], cwd=root)
+        named_param_run = root_run(["--parametrized", "named-param.json"])
         named_param_file_part, named_param_text = split_parametrized_output(named_param_run.stdout)
         named_param_sections = parse_sections(named_param_file_part, 1)
         assert len(named_param_sections[0]["commands"]) == 1
@@ -6538,11 +6013,7 @@ def main() -> int:
             ],
         )
         named_param_svg = root / "named-param.svg"
-        run_checked(
-            binary,
-            ["--parametrized", "--svg", str(named_param_svg), "named-param.json"],
-            cwd=root,
-        )
+        root_run(["--parametrized", "--svg", str(named_param_svg), "named-param.json"])
         check_parametrized_svg_file(
             named_param_svg,
             "p",
@@ -6588,16 +6059,12 @@ def main() -> int:
             return normalized
 
         def check_label_pair(options, labels, file="named.json"):
-            plain = run_checked(binary, labels_args(*options, file=file), cwd=root)
-            labeled = run_checked(
-                binary, labels_args(*options, "--labels", labels, file=file), cwd=root
-            )
+            plain = root_run(labels_args(*options, file=file))
+            labeled = root_run(labels_args(*options, "--labels", labels, file=file))
             assert replace_label_headers(labeled.stdout, labels.split(",")) == plain.stdout
             return plain, labeled
 
-        labels_hist_run = run_ok(
-            binary, labels_args("--histogram", "--labels", "A,B"), cwd=root
-        )
+        labels_hist_run = root_run(labels_args("--histogram", "--labels", "A,B"), ok=True)
         assert "  Histogram for Command 1: A (bins=10, samples=2):\n" in labels_hist_run.stdout
         assert "  Histogram for Command 2: B (bins=10, samples=2):\n" in labels_hist_run.stdout
         assert "1: alpha task" in labels_hist_run.stdout
@@ -6612,9 +6079,7 @@ def main() -> int:
             binary, labels_args("--histogram", "--labels", "A,B"), labels_hist_run, cwd=root
         )
 
-        labels_whisk_run = run_ok(
-            binary, labels_args("--whisker", "--labels", "A,B"), cwd=root
-        )
+        labels_whisk_run = root_run(labels_args("--whisker", "--labels", "A,B"), ok=True)
         assert "  Whisker for Command 1: A (samples=2):\n" in labels_whisk_run.stdout
         assert "  Whisker for Command 2: B (samples=2):\n" in labels_whisk_run.stdout
         assert "1: alpha task" in labels_whisk_run.stdout
@@ -6623,14 +6088,10 @@ def main() -> int:
         assert labels_whisk_sections[0]["commands"][0]["whisker"]["label"] == "A"
         assert labels_whisk_sections[0]["commands"][1]["whisker"]["label"] == "B"
 
-        labels_space_run = run_checked(
-            binary, labels_args("--histogram", "--labels", "A, B"), cwd=root
-        )
+        labels_space_run = root_run(labels_args("--histogram", "--labels", "A, B"))
         assert "  Histogram for Command 1: A (bins=10, samples=2):\n" in (labels_space_run.stdout)
         assert "  Histogram for Command 2:  B (bins=10, samples=2):\n" in (labels_space_run.stdout)
-        labels_distinct_space_run = run_checked(
-            binary, labels_args("--histogram", "--labels", "A, A"), cwd=root
-        )
+        labels_distinct_space_run = root_run(labels_args("--histogram", "--labels", "A, A"))
         assert "  Histogram for Command 1: A (bins=10, samples=2):\n" in (
             labels_distinct_space_run.stdout
         )
@@ -6638,117 +6099,56 @@ def main() -> int:
             labels_distinct_space_run.stdout
         )
 
-        labels_hist_svg = root / "labels-hist.svg"
-        run_checked(
-            binary, labels_args("--labels", "A,B", "--svg", str(labels_hist_svg)), cwd=root
-        )
-        check_svg(
-            labels_hist_svg,
-            "time_wall_clock",
-            named_commands,
-            named_values,
-            10,
-            "labels histogram svg",
-            display_commands=["A", "B"],
-        )
-        labels_hist_svg_bytes = labels_hist_svg.read_bytes()
-        run_checked(
-            binary, labels_args("--labels=A,B", "--svg", str(labels_hist_svg)), cwd=root
-        )
-        assert labels_hist_svg.read_bytes() == labels_hist_svg_bytes
-        labels_hist_html = root / "labels-hist.html"
-        run_checked(
-            binary, labels_args("--labels", "A,B", "--html", str(labels_hist_html)), cwd=root
-        )
-        check_html_file(
-            labels_hist_html,
-            labels_hist_svg,
-            "hyperfart-plot histogram: time_wall_clock",
-            "labels histogram html",
-        )
-        labels_hist_html_bytes = labels_hist_html.read_bytes()
-        run_checked(
-            binary, labels_args("--labels=A,B", "--html", str(labels_hist_html)), cwd=root
-        )
-        assert labels_hist_html.read_bytes() == labels_hist_html_bytes
+        def check_labels_pair(chart_opts, stem, check_fn, title, label):
+            svg_path = root / ("labels-%s.svg" % stem)
+            root_run(labels_args(*chart_opts, "--labels", "A,B", "--svg", str(svg_path)))
+            check_fn(svg_path)
+            svg_bytes = svg_path.read_bytes()
+            root_run(labels_args(*chart_opts, "--labels=A,B", "--svg", str(svg_path)))
+            assert svg_path.read_bytes() == svg_bytes
+            html_path = root / ("labels-%s.html" % stem)
+            root_run(labels_args(*chart_opts, "--labels", "A,B", "--html", str(html_path)))
+            check_html_file(html_path, svg_path, title, label)
+            html_bytes = html_path.read_bytes()
+            root_run(labels_args(*chart_opts, "--labels=A,B", "--html", str(html_path)))
+            assert html_path.read_bytes() == html_bytes
 
+        def check_labels_hist(path):
+            check_svg(path, "time_wall_clock", named_commands, named_values, 10,
+                      "labels histogram svg", display_commands=["A", "B"])
+
+        def check_labels_whisk(path):
+            check_whisker_svg(path, "time_wall_clock", named_commands, named_values,
+                              "labels whisker svg", display_commands=["A", "B"])
+
+        check_labels_pair(["--histogram"], "hist", check_labels_hist,
+                          "hyperfart-plot histogram: time_wall_clock",
+                          "labels histogram html")
         labels_special_svg = root / "labels-special-hist.svg"
-        run_checked(
-            binary,
-            labels_args("--labels", "A & <B>,C", "--svg", str(labels_special_svg)),
-            cwd=root,
-        )
+        root_run(labels_args("--labels", "A & <B>,C", "--svg", str(labels_special_svg)))
         labels_special_text = labels_special_svg.read_text(encoding="utf-8")
         assert "Command 1: A &amp; &lt;B&gt;</text>" in labels_special_text
         assert "A & <B>" not in labels_special_text
         labels_special_html = root / "labels-special-hist.html"
-        run_checked(
-            binary,
-            labels_args("--labels", "A & <B>,C", "--html", str(labels_special_html)),
-            cwd=root,
-        )
+        root_run(labels_args("--labels", "A & <B>,C", "--html", str(labels_special_html)))
         check_html_file(
             labels_special_html,
             labels_special_svg,
             "hyperfart-plot histogram: time_wall_clock",
             "labels special histogram html",
         )
-        labels_special_terminal = run_checked(
-            binary, labels_args("--histogram", "--labels", "A & <B>,C"), cwd=root
-        )
+        labels_special_terminal = root_run(labels_args("--histogram", "--labels", "A & <B>,C"))
         assert (
             "  Histogram for Command 1: A & <B> (bins=10, samples=2):\n"
             in labels_special_terminal.stdout
         )
 
-        labels_whisk_svg = root / "labels-whisk.svg"
-        run_checked(
-            binary,
-            labels_args("--whisker", "--labels=A,B", "--svg", str(labels_whisk_svg)),
-            cwd=root,
-        )
-        check_whisker_svg(
-            labels_whisk_svg,
-            "time_wall_clock",
-            named_commands,
-            named_values,
-            "labels whisker svg",
-            display_commands=["A", "B"],
-        )
-        labels_whisk_svg_bytes = labels_whisk_svg.read_bytes()
-        run_checked(
-            binary,
-            labels_args("--whisker", "--labels", "A,B", "--svg", str(labels_whisk_svg)),
-            cwd=root,
-        )
-        assert labels_whisk_svg.read_bytes() == labels_whisk_svg_bytes
-        labels_whisk_html = root / "labels-whisk.html"
-        run_checked(
-            binary,
-            labels_args("--whisker", "--labels", "A,B", "--html", str(labels_whisk_html)),
-            cwd=root,
-        )
-        check_html_file(
-            labels_whisk_html,
-            labels_whisk_svg,
-            "hyperfart-plot whisker: time_wall_clock",
-            "labels whisker html",
-        )
-        labels_whisk_html_bytes = labels_whisk_html.read_bytes()
-        run_checked(
-            binary,
-            labels_args("--whisker", "--labels=A,B", "--html", str(labels_whisk_html)),
-            cwd=root,
-        )
-        assert labels_whisk_html.read_bytes() == labels_whisk_html_bytes
+        check_labels_pair(["--whisker"], "whisk", check_labels_whisk,
+                          "hyperfart-plot whisker: time_wall_clock",
+                          "labels whisker html")
         labels_whisk_special_svg = root / "labels-special-whisk.svg"
-        run_checked(
-            binary,
-            labels_args(
-                "--whisker", "--labels", "A & <B>,C", "--svg", str(labels_whisk_special_svg)
-            ),
-            cwd=root,
-        )
+        root_run(labels_args("--whisker", "--labels", "A & <B>,C", "--svg",
+                             str(labels_whisk_special_svg)))
         assert "Command 1: A &amp; &lt;B&gt;</text>" in labels_whisk_special_svg.read_text(
             encoding="utf-8"
         )
@@ -6764,14 +6164,10 @@ def main() -> int:
             ]
         )
         write_json(root / "labels-sort.json", labels_sort_doc)
-        labels_sort_terminal = run_checked(
-            binary,
-            labels_args(
-                "--whisker", "--sort-by", "median", "--labels", "SLOW,FAST",
-                file="labels-sort.json",
-            ),
-            cwd=root,
-        )
+        labels_sort_terminal = root_run(labels_args(
+            "--whisker", "--sort-by", "median", "--labels", "SLOW,FAST",
+            file="labels-sort.json",
+        ))
         assert "  Whisker for Command 2: FAST (samples=3):\n" in labels_sort_terminal.stdout
         assert "  Whisker for Command 1: SLOW (samples=3):\n" in labels_sort_terminal.stdout
         assert labels_sort_terminal.stdout.index(
@@ -6780,20 +6176,10 @@ def main() -> int:
         assert "1: slow name" in labels_sort_terminal.stdout
         assert "2: fast-raw" in labels_sort_terminal.stdout
         labels_sort_svg = root / "labels-sort-whisker.svg"
-        run_checked(
-            binary,
-            labels_args(
-                "--whisker",
-                "--sort-by",
-                "median",
-                "--labels",
-                "SLOW,FAST",
-                "--svg",
-                str(labels_sort_svg),
-                file="labels-sort.json",
-            ),
-            cwd=root,
-        )
+        root_run(labels_args(
+            "--whisker", "--sort-by", "median", "--labels", "SLOW,FAST",
+            "--svg", str(labels_sort_svg), file="labels-sort.json",
+        ))
         check_whisker_svg(
             labels_sort_svg,
             "time_wall_clock",
@@ -6803,20 +6189,10 @@ def main() -> int:
             display_commands=["FAST", "SLOW"],
         )
         labels_sort_html = root / "labels-sort-whisker.html"
-        run_checked(
-            binary,
-            labels_args(
-                "--whisker",
-                "--sort-by",
-                "median",
-                "--labels",
-                "SLOW,FAST",
-                "--html",
-                str(labels_sort_html),
-                file="labels-sort.json",
-            ),
-            cwd=root,
-        )
+        root_run(labels_args(
+            "--whisker", "--sort-by", "median", "--labels", "SLOW,FAST",
+            "--html", str(labels_sort_html), file="labels-sort.json",
+        ))
         check_html_file(
             labels_sort_html,
             labels_sort_svg,
@@ -6924,16 +6300,12 @@ def main() -> int:
         check_label_pair(("--histogram", "--parametrized"), "P", file="labels-param.json")
         check_label_pair(("--whisker", "--parametrized"), "P", file="labels-param.json")
 
-        labels_default_hist = run_checked(binary, ["--histogram", "named.json"], cwd=root)
+        labels_default_hist = root_run(["--histogram", "named.json"])
         assert "  Histogram for Command 1 (bins=10, samples=2):\n" in labels_default_hist.stdout
         assert "  Histogram for Command 2 (bins=10, samples=2):\n" in labels_default_hist.stdout
         assert "1: alpha task" in labels_default_hist.stdout
         labels_default_whisk_svg = root / "labels-default-whisker.svg"
-        run_checked(
-            binary,
-            labels_args("--whisker", "--svg", str(labels_default_whisk_svg)),
-            cwd=root,
-        )
+        root_run(labels_args("--whisker", "--svg", str(labels_default_whisk_svg)))
         check_whisker_svg(
             labels_default_whisk_svg,
             "time_wall_clock",
@@ -7000,7 +6372,7 @@ def main() -> int:
         write_json(root / "bn-third.json", bn_third_doc)
 
         bn_names = ("--benchmark-names", "baseline,candidate")
-        bn_term = run_ok(binary, bn_args(*bn_names), cwd=root)
+        bn_term = root_run(bn_args(*bn_names), ok=True)
         bn_file_part, bn_comp_text, bn_section = split_comparison_output(bn_term.stdout)
         check_comparison_section(
             bn_section,
@@ -7066,9 +6438,7 @@ def main() -> int:
         )
 
         bn_svg = root / "bn-comparison.svg"
-        bn_svg_run = run_ok(
-            binary, bn_args("--svg", str(bn_svg), *bn_names), cwd=root
-        )
+        bn_svg_run = root_run(bn_args("--svg", str(bn_svg), *bn_names), ok=True)
         bn_svg_text = check_comparison_svg_file(
             bn_svg,
             "time_wall_clock",
@@ -7085,17 +6455,11 @@ def main() -> int:
         bn_svg_repeat_run = assert_same_file_bytes(binary, bn_args("--svg", str(bn_svg_repeat), *bn_names), bn_svg_repeat, bn_svg, cwd=root)
         assert bn_svg_repeat_run.stdout == bn_svg_run.stdout
         bn_svg_eq = root / "bn-comparison-eq.svg"
-        run_checked(
-            binary,
-            bn_args("--svg", str(bn_svg_eq), "--benchmark-names=baseline,candidate"),
-            cwd=root,
-        )
+        root_run(bn_args("--svg", str(bn_svg_eq), "--benchmark-names=baseline,candidate"))
         assert bn_svg_eq.read_bytes() == bn_svg.read_bytes()
 
         bn_html = root / "bn-comparison.html"
-        bn_html_run = run_ok(
-            binary, bn_args("--html", str(bn_html), *bn_names), cwd=root
-        )
+        bn_html_run = root_run(bn_args("--html", str(bn_html), *bn_names), ok=True)
         bn_html_inline = check_html_file(
             bn_html,
             bn_svg,
@@ -7107,19 +6471,13 @@ def main() -> int:
         assert "named.json" not in bn_html_inline
         assert bn_html_run.stdout == bn_svg_run.stdout
 
-        bn_space = run_checked(
-            binary, bn_args("--benchmark-names", "baseline, candidate"), cwd=root
-        )
+        bn_space = root_run(bn_args("--benchmark-names", "baseline, candidate"))
         _, bn_space_comp, bn_space_section = split_comparison_output(bn_space.stdout)
         assert bn_space_section["commands"][0]["rows"][0]["path"] == ("baseline")
         assert bn_space_section["commands"][0]["rows"][1]["path"] == (" candidate")
         assert "     candidate  3.0000000000000000E+000 |" in bn_space_comp
         bn_space_svg = root / "bn-comparison-space.svg"
-        run_checked(
-            binary,
-            bn_args("--svg", str(bn_space_svg), "--benchmark-names", "baseline, candidate"),
-            cwd=root,
-        )
+        root_run(bn_args("--svg", str(bn_space_svg), "--benchmark-names", "baseline, candidate"))
         bn_space_svg_text = check_comparison_svg_file(
             bn_space_svg,
             "time_wall_clock",
@@ -7133,21 +6491,17 @@ def main() -> int:
         bn_special = "a & <b> \"c\" 'd'\u0001"
         bn_special_escaped = "a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;\ufffd"
         bn_special_args = ("--benchmark-names", bn_special + ",second")
-        bn_special_term = run_checked(binary, bn_args(*bn_special_args), cwd=root)
+        bn_special_term = root_run(bn_args(*bn_special_args))
         assert "\n    " + bn_special + "  2.0000000000000000E+000 |" in bn_special_term.stdout
         bn_special_svg = root / "bn-special.svg"
-        run_checked(
-            binary, bn_args("--svg", str(bn_special_svg), *bn_special_args), cwd=root
-        )
+        root_run(bn_args("--svg", str(bn_special_svg), *bn_special_args))
         bn_special_data = bn_special_svg.read_bytes()
         assert_xml_without_control_bytes(bn_special_data, "bn special svg")
         bn_special_raw = bn_special_data.decode("utf-8")
         assert "1: " + bn_special_escaped in bn_special_raw
         assert "2: second" in bn_special_raw
         bn_special_html = root / "bn-special.html"
-        run_checked(
-            binary, bn_args("--html", str(bn_special_html), *bn_special_args), cwd=root
-        )
+        root_run(bn_args("--html", str(bn_special_html), *bn_special_args))
         bn_special_inline = check_html_file(
             bn_special_html,
             bn_special_svg,
@@ -7161,11 +6515,7 @@ def main() -> int:
             "paths with whitespace preservation and XML escaping"
         )
 
-        bn_one = run_checked(
-            binary,
-            bn_args("--benchmark-names", "only", files=("named.json",)),
-            cwd=root,
-        )
+        bn_one = root_run(bn_args("--benchmark-names", "only", files=("named.json",)))
         _, bn_one_comp, bn_one_section = split_comparison_output(bn_one.stdout)
         check_comparison_section(
             bn_one_section,
@@ -7198,9 +6548,7 @@ def main() -> int:
         assert "files=2 metric=time_wall_clock" in bn_title_text
         assert "named.json" not in bn_title_text
 
-        bn_ind_plain = run_checked(
-            binary, ["--histogram", "--progression", "--comparison", "named.json"], cwd=root
-        )
+        bn_ind_plain = root_run(["--histogram", "--progression", "--comparison", "named.json"])
         bn_ind_labeled = run_checked(
             binary,
             bn_args(
@@ -7328,7 +6676,7 @@ def main() -> int:
         def t_args(*options, files=("pa.json", "pb.json")):
             return ["--parametrized", *options, *files]
 
-        t_default_term = run_checked(binary, t_args(), cwd=root)
+        t_default_term = root_run(t_args())
         t_default_term_bytes = t_default_term.stdout.encode("utf-8")
         t_default_term_normalized = TERMINAL_FLOAT_RE.sub(b"<FLOAT>", t_default_term_bytes)
         check_pinned_bytes(t_default_term_normalized, 2159, "75011d2a6b3ae21ecfe5b7869f0214759ff985c9c2a06d431171366e10e2d4d0", "t_default_term_normalized")
@@ -7340,7 +6688,7 @@ def main() -> int:
         check_pinned_bytes(t_default_html.read_bytes(), 3952, "02cfa60bc12e31cd6dc57ffb8abc2be02a9b0635e585c87a26068380d1741920", "t_default_html")
 
         t_titles = ("--titles", "baseline,candidate")
-        t_term = run_ok(binary, t_args(*t_titles), cwd=root)
+        t_term = root_run(t_args(*t_titles), ok=True)
         t_file_part, t_param_text = split_parametrized_output(t_term.stdout)
         t_titled_files = [
             {"path": "baseline", "points": param_a_points},
@@ -7364,9 +6712,7 @@ def main() -> int:
             binary, t_args("--titles=baseline,candidate"), t_term, cwd=root
         )
 
-        t_space = run_checked(
-            binary, t_args("--titles", "baseline, candidate"), cwd=root
-        )
+        t_space = root_run(t_args("--titles", "baseline, candidate"))
         _, t_space_param = split_parametrized_output(t_space.stdout)
         assert t_space_param == expected_parametrized_text(
             "p",
@@ -7378,9 +6724,7 @@ def main() -> int:
         )
         assert "  File:  candidate\n" in t_space_param
 
-        t_one = run_checked(
-            binary, t_args("--titles", "only", files=("pa.json",)), cwd=root
-        )
+        t_one = root_run(t_args("--titles", "only", files=("pa.json",)))
         t_one_file_part, t_one_param = split_parametrized_output(t_one.stdout)
         assert t_one_param == expected_parametrized_text(
             "p", "time_wall_clock", [{"path": "only", "points": param_a_points}]
@@ -7423,16 +6767,10 @@ def main() -> int:
         assert "File: pa.json" not in t_svg_text
         assert "File: pb.json" not in t_svg_text
         t_svg_repeat = root / "titles-repeat.svg"
-        run_checked(
-            binary, t_args("--svg", str(t_svg_repeat), *t_titles), cwd=root
-        )
+        root_run(t_args("--svg", str(t_svg_repeat), *t_titles))
         assert t_svg_repeat.read_bytes() == t_svg.read_bytes()
         t_svg_eq = root / "titles-eq.svg"
-        run_checked(
-            binary,
-            t_args("--svg", str(t_svg_eq), "--titles=baseline,candidate"),
-            cwd=root,
-        )
+        root_run(t_args("--svg", str(t_svg_eq), "--titles=baseline,candidate"))
         assert t_svg_eq.read_bytes() == t_svg.read_bytes()
 
         t_html = root / "titles.html"
@@ -7446,9 +6784,7 @@ def main() -> int:
         assert "File: baseline" in t_html_inline
         assert "File: candidate" in t_html_inline
         t_html_repeat = root / "titles-repeat.html"
-        run_checked(
-            binary, t_args("--html", str(t_html_repeat), *t_titles), cwd=root
-        )
+        root_run(t_args("--html", str(t_html_repeat), *t_titles))
         assert t_html_repeat.read_bytes() == t_html.read_bytes()
 
         t_named_files = [
@@ -7473,11 +6809,7 @@ def main() -> int:
         )
         t_named_files_arg = ("pt-named-a.json", "pt-named-b.json")
         t_named_svg = root / "titles-named.svg"
-        run_checked(
-            binary,
-            t_args("--svg", str(t_named_svg), *t_named_args, files=t_named_files_arg),
-            cwd=root,
-        )
+        root_run(t_args("--svg", str(t_named_svg), *t_named_args, files=t_named_files_arg))
         t_named_svg_text = check_parametrized_svg_file(
             t_named_svg,
             "p",
@@ -7490,11 +6822,7 @@ def main() -> int:
         assert "raw-a-one" not in t_named_svg_text
         assert "File: pt-named-a.json" not in t_named_svg_text
         t_named_html = root / "titles-named.html"
-        run_checked(
-            binary,
-            t_args("--html", str(t_named_html), *t_named_args, files=t_named_files_arg),
-            cwd=root,
-        )
+        root_run(t_args("--html", str(t_named_html), *t_named_args, files=t_named_files_arg))
         t_named_inline = check_html_file(
             t_named_html,
             t_named_svg,
@@ -7507,23 +6835,19 @@ def main() -> int:
         t_special = "a & <b> \"c\" 'd'\u0001"
         t_special_escaped = "a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;\ufffd"
         t_special_args = ("--titles", t_special + ",second")
-        t_special_term = run_checked(binary, t_args(*t_special_args), cwd=root)
+        t_special_term = root_run(t_args(*t_special_args))
         assert "  File: " + t_special + "\n" in t_special_term.stdout
         assert "  File: second\n" in t_special_term.stdout
         assert "\u0001" in t_special_term.stdout
         t_special_svg = root / "titles-special.svg"
-        run_checked(
-            binary, t_args("--svg", str(t_special_svg), *t_special_args), cwd=root
-        )
+        root_run(t_args("--svg", str(t_special_svg), *t_special_args))
         t_special_data = t_special_svg.read_bytes()
         assert_xml_without_control_bytes(t_special_data, "titles special svg")
         t_special_raw = t_special_data.decode("utf-8")
         assert "File: " + t_special_escaped in t_special_raw
         assert "File: second" in t_special_raw
         t_special_html = root / "titles-special.html"
-        run_checked(
-            binary, t_args("--html", str(t_special_html), *t_special_args), cwd=root
-        )
+        root_run(t_args("--html", str(t_special_html), *t_special_args))
         t_special_inline = check_html_file(
             t_special_html,
             t_special_svg,
@@ -7534,15 +6858,9 @@ def main() -> int:
         assert "\u0001" not in t_special_inline
 
         t_logx_base = root / "titles-logx-base.svg"
-        run_checked(
-            binary, t_args("--log-x", "--svg", str(t_logx_base)), cwd=root
-        )
+        root_run(t_args("--log-x", "--svg", str(t_logx_base)))
         t_logx = root / "titles-logx.svg"
-        run_checked(
-            binary,
-            t_args("--log-x", "--svg", str(t_logx), *t_titles),
-            cwd=root,
-        )
+        root_run(t_args("--log-x", "--svg", str(t_logx), *t_titles))
         t_logx_base_text = t_logx_base.read_text(encoding="utf-8")
         t_logx_text = t_logx.read_text(encoding="utf-8")
         assert (
@@ -7564,13 +6882,9 @@ def main() -> int:
         for flag in ("--log-y", "--log-time"):
             flag_name = flag[2:]
             t_logy_base = root / ("titles-%s-base.svg" % flag_name)
-            run_checked(binary, t_args(flag, "--svg", str(t_logy_base)), cwd=root)
+            root_run(t_args(flag, "--svg", str(t_logy_base)))
             t_logy = root / ("titles-%s.svg" % flag_name)
-            run_checked(
-                binary,
-                t_args(flag, "--svg", str(t_logy), *t_titles),
-                cwd=root,
-            )
+            root_run(t_args(flag, "--svg", str(t_logy), *t_titles))
             t_logy_base_text = t_logy_base.read_text(encoding="utf-8")
             t_logy_text = t_logy.read_text(encoding="utf-8")
             assert (
@@ -7587,8 +6901,8 @@ def main() -> int:
                 "titles %s parametrized svg" % flag,
                 log_y=True,
             )
-            t_logy_term_base = run_checked(binary, t_args(flag), cwd=root)
-            t_logy_term = run_checked(binary, t_args(flag, *t_titles), cwd=root)
+            t_logy_term_base = root_run(t_args(flag))
+            t_logy_term = root_run(t_args(flag, *t_titles))
             _, t_logy_param_base = split_parametrized_output(t_logy_term_base.stdout)
             _, t_logy_param = split_parametrized_output(t_logy_term.stdout)
             assert (
@@ -7666,10 +6980,8 @@ def main() -> int:
         assert "  Histogram for Command 1: A " in t_comb_titled.stdout
         assert "  Histogram for Command 2: B " in t_comb_titled.stdout
         assert "  Progression for Command 1:\n" in t_comb_titled.stdout
-        t_prog_base = run_checked(binary, t_args("--progression"), cwd=root)
-        t_prog_titled = run_checked(
-            binary, t_args("--progression", *t_titles), cwd=root
-        )
+        t_prog_base = root_run(t_args("--progression"))
+        t_prog_titled = root_run(t_args("--progression", *t_titles))
         assert (
             t_prog_titled.stdout.replace("  File: baseline\n", "  File: pa.json\n").replace(
                 "  File: candidate\n", "  File: pb.json\n"
@@ -7682,22 +6994,11 @@ def main() -> int:
         )
 
         t_title_failures = (
-            (['--parametrized', '--titles', 'a', '--title', 'x', 'pa.json'], 'titles with title terminal', None),
-            (
-                [
-                    "--parametrized",
-                    "--titles",
-                    "baseline,candidate",
-                    "--title",
-                    "x",
-                    "--svg",
-                    str(root / "titles-bad-title.svg"),
-                    "pa.json",
-                    "pb.json",
-                ],
-                "titles with title svg",
-                root / "titles-bad-title.svg",
-            ),
+            (["--parametrized", "--titles", "a", "--title", "x", "pa.json"],
+             "titles with title terminal", None),
+            (["--parametrized", "--titles", "baseline,candidate", "--title", "x",
+              "--svg", root_arg("titles-bad-title.svg"), "pa.json", "pb.json"],
+             "titles with title svg", root / "titles-bad-title.svg"),
         )
         check_usage_cases(
             binary,
@@ -7787,7 +7088,7 @@ def main() -> int:
             ]
         )
         write_json(root / "display-edge.json", edge_doc)
-        edge_run = run_checked(binary, ["display-edge.json"], cwd=root)
+        edge_run = root_run(["display-edge.json"])
         edge_sections = parse_output(edge_run.stdout)
         check_section(
             edge_sections[0],
@@ -7801,7 +7102,7 @@ def main() -> int:
         )
         assert [command["command"] for command in edge_sections[0]["commands"]] == edge_display
         edge_svg = root / "display-edge.svg"
-        run_checked(binary, ["--svg", str(edge_svg), "display-edge.json"], cwd=root)
+        root_run(["--svg", str(edge_svg), "display-edge.json"])
         check_svg(
             edge_svg,
             "time_wall_clock",
@@ -7818,7 +7119,7 @@ def main() -> int:
         escape_doc = make_document([time_result("raw-escape", [1.0, 2.0], name=escape_name)])
         write_json(root / "escape-name.json", escape_doc)
         escape_svg = root / "escape-name.svg"
-        run_checked( binary, ["--svg", str(escape_svg), "escape-name.json"], cwd=root )
+        root_run(["--svg", str(escape_svg), "escape-name.json"])
         escape_data = escape_svg.read_bytes()
         escape_root = assert_xml_without_control_bytes(escape_data, "escaped name svg")
         escape_text = escape_data.decode("utf-8")
@@ -7829,7 +7130,7 @@ def main() -> int:
         )
         assert "Command 1: esc & <x> \"q\" 's'\ufffd" in escape_joined, escape_joined
         escape_html = root / "escape-name.html"
-        run_checked( binary, ["--html", str(escape_html), "escape-name.json"], cwd=root )
+        root_run(["--html", str(escape_html), "escape-name.json"])
         escape_inline = check_html_file(
             escape_html,
             escape_svg,
@@ -7842,19 +7143,15 @@ def main() -> int:
 
         default_doc = time_document([("echo one", (1.0, 3.0)), ("echo two", (2.0, 4.0))])
         write_json(root / "default-invariance.json", default_doc)
-        default_inv_terminal = run_checked(binary, ["default-invariance.json"], cwd=root)
+        default_inv_terminal = root_run(["default-invariance.json"])
         default_inv_terminal_bytes = default_inv_terminal.stdout.encode("utf-8")
         check_pinned_bytes(default_inv_terminal_bytes, 856, "acce78ac60e2149e2ee04ac7265d3411a1db025b0327eba45f9831babd42c18c", "default_inv_terminal_bytes")
         default_inv_svg = root / "default-invariance.svg"
-        run_checked( binary, ["--svg", str(default_inv_svg), "default-invariance.json"], cwd=root )
+        root_run(["--svg", str(default_inv_svg), "default-invariance.json"])
         default_inv_svg_bytes = default_inv_svg.read_bytes()
         check_pinned_bytes(default_inv_svg_bytes, 3603, "82e57e80d76c3d710638be921063c6d866934ed881c1e044c3d4edbb7841b1a0", "default_inv_svg_bytes")
         default_inv_html = root / "default-invariance.html"
-        run_checked(
-            binary,
-            ["--html", str(default_inv_html), "default-invariance.json"],
-            cwd=root,
-        )
+        root_run(["--html", str(default_inv_html), "default-invariance.json"])
         default_inv_html_bytes = default_inv_html.read_bytes()
         check_pinned_bytes(default_inv_html_bytes, 3715, "b0b7dae18832bc49d36c4a372b7b2c16345133ca2431aadd600dae25de962311", "default_inv_html_bytes")
         print("ok: unnamed terminal, SVG, and HTML bytes match pre-change output")
@@ -7874,18 +7171,32 @@ def main() -> int:
             "echo beta": [2.0, 4.0],
             "echo single": [0.5],
         }
-        time_unit_default = run_ok(binary, ["time-unnamed.json"], cwd=root)
+        time_unit_default = root_run(["time-unnamed.json"], ok=True)
         time_unit_default_bytes = time_unit_default.stdout.encode("utf-8")
         check_pinned_bytes(time_unit_default_bytes, 1360, "b013a7418e87927603e536dca7570a40b9c6a7063605427673be49b793c6a799", "time_unit_default_bytes")
         time_unit_default_svg = root / "tu-default.svg"
-        run_checked( binary, ["--svg", "tu-default.svg", "time-unnamed.json"], cwd=root )
+        root_run(["--svg", "tu-default.svg", "time-unnamed.json"])
         time_unit_default_svg_bytes = time_unit_default_svg.read_bytes()
         check_pinned_bytes(time_unit_default_svg_bytes, 4316, "77602c407e190a6e1c5e20c716ceb2494c7ae84bff200d53191aa73ceea73455", "time_unit_default_svg_bytes")
         time_unit_default_html = root / "tu-default.html"
-        run_checked( binary, ["--html", "tu-default.html", "time-unnamed.json"], cwd=root )
+        root_run(["--html", "tu-default.html", "time-unnamed.json"])
         time_unit_default_html_bytes = time_unit_default_html.read_bytes()
         check_pinned_bytes(time_unit_default_html_bytes, 4428, "d44ac0e143f8f7a4bed64830f873f847dd4caee020461bb45df214410f2faddd", "time_unit_default_html_bytes")
         time_unit_default_sections = parse_output(time_unit_default.stdout)
+
+        def check_time_unit_parity(command, default_command, label, check_ci95=False):
+            for field in ("Count", "Outliers"):
+                assert command["fields"][field] == default_command["fields"][field], (label, field)
+            for field in WELCH_FIELD_ORDER:
+                if field in default_command["fields"]:
+                    assert command["fields"][field] == default_command["fields"][field], (
+                        label,
+                        field,
+                    )
+            if check_ci95:
+                assert (command["fields"]["Ci95Lower"] == "N/A") == (
+                    default_command["fields"]["Ci95Lower"] == "N/A"
+                ), (label, "Ci95Lower N/A")
 
         for option_args, milliseconds, label in (
             (["--time-unit", "second"], False, "time-unit second separate"),
@@ -7893,7 +7204,7 @@ def main() -> int:
             (["--time-unit", "millisecond"], True, "time-unit millisecond separate"),
             (["--time-unit=millisecond"], True, "time-unit millisecond equals"),
         ):
-            converted = run_ok(binary, [*option_args, "time-unnamed.json"], cwd=root, label=label)
+            converted = root_run([*option_args, "time-unnamed.json"], ok=True, label=label)
             suffix = " ms" if milliseconds else " s"
             scale = 1000.0 if milliseconds else 1.0
             sections_conv = parse_sections(converted.stdout, 1)
@@ -7911,20 +7222,7 @@ def main() -> int:
                     "%s command %d" % (label, index + 1),
                 )
                 default_command = time_unit_default_sections[0]["commands"][index]
-                for field in ("Count", "Outliers"):
-                    assert command["fields"][field] == (default_command["fields"][field]), (
-                        label,
-                        field,
-                    )
-                for field in WELCH_FIELD_ORDER:
-                    if field in default_command["fields"]:
-                        assert command["fields"][field] == (default_command["fields"][field]), (
-                            label,
-                            field,
-                        )
-                assert (command["fields"]["Ci95Lower"] == "N/A") == (
-                    default_command["fields"]["Ci95Lower"] == "N/A"
-                ), (label, "Ci95Lower N/A")
+                check_time_unit_parity(command, default_command, label, check_ci95=True)
             first_fields = sections_conv[0]["commands"][0]["fields"]
             for field, base_value in (
                 ("Mean", 2.0),
@@ -7945,7 +7243,7 @@ def main() -> int:
             assert_same_stdout(binary, [*option_args, "time-unnamed.json"], converted, cwd=root, label=label)
         print("ok: --time-unit converts time_* summary fields and is deterministic")
 
-        pct_default_run = run_checked(binary, ["--percentiles", "time-unnamed.json"], cwd=root)
+        pct_default_run = root_run(["--percentiles", "time-unnamed.json"])
         for option_args, milliseconds, label in (
             (["--time-unit", "second", "--percentiles"], False, "second percentiles"),
             (['--time-unit=millisecond', '--percentiles'], True, 'millisecond percentiles'),
@@ -7961,17 +7259,7 @@ def main() -> int:
                     percentiles=True,
                 )
                 default_command = parse_output(pct_default_run.stdout)[0]["commands"][index]
-                for field in ("Count", "Outliers"):
-                    assert command["fields"][field] == (default_command["fields"][field]), (
-                        label,
-                        field,
-                    )
-                for field in WELCH_FIELD_ORDER:
-                    if field in default_command["fields"]:
-                        assert command["fields"][field] == (default_command["fields"][field]), (
-                            label,
-                            field,
-                        )
+                check_time_unit_parity(command, default_command, label)
             assert strip_time_summary_lines(pct_run.stdout) == strip_time_summary_lines(
                 pct_default_run.stdout
             ), label
@@ -8003,30 +7291,16 @@ def main() -> int:
         )
         write_json(root / "time-unit-instructions.json", instructions_doc)
         non_time_cases = (
-            ( ["--time-unit", "second", "time-unnamed.json", "hyperfart.json"], "multi-file one non-time", None, ),
-            (
-                [
-                    "--time-unit=millisecond",
-                    "--metric",
-                    "memory_peak_resident",
-                    "hyperfine.json",
-                ],
-                "explicit non-time metric",
-                None,
-            ),
-            ( ["--time-unit", "second", "time-unit-instructions.json"], "instructions metric", None, ),
-            (['--time-unit', 'second', '--svg', 'tu-non-time.svg', 'hyperfart.json'], 'non-time svg', root / 'tu-non-time.svg'),
-            (
-                [
-                    "--time-unit",
-                    "second",
-                    "--html",
-                    "tu-non-time.html",
-                    "hyperfart.json",
-                ],
-                "non-time html",
-                root / "tu-non-time.html",
-            ),
+            (["--time-unit", "second", "time-unnamed.json", "hyperfart.json"],
+             "multi-file one non-time", None),
+            (["--time-unit=millisecond", "--metric", "memory_peak_resident",
+              "hyperfine.json"], "explicit non-time metric", None),
+            (["--time-unit", "second", "time-unit-instructions.json"],
+             "instructions metric", None),
+            (["--time-unit", "second", "--svg", "tu-non-time.svg", "hyperfart.json"],
+             "non-time svg", root / "tu-non-time.svg"),
+            (["--time-unit", "second", "--html", "tu-non-time.html", "hyperfart.json"],
+             "non-time html", root / "tu-non-time.html"),
         )
         check_usage_cases(
             binary,
@@ -8055,9 +7329,7 @@ def main() -> int:
 
         time_unit_b_doc = time_document([("echo gamma", (0.2, 0.6))], metric="time_cpu")
         write_json(root / "time-unit-b.json", time_unit_b_doc)
-        multi_unit_default = run_checked(
-            binary, ["time-unnamed.json", "time-unit-b.json"], cwd=root
-        )
+        multi_unit_default = root_run(["time-unnamed.json", "time-unit-b.json"])
         multi_unit, multi_unit_sections = run_sections(binary, ["--time-unit", "millisecond", "time-unnamed.json", "time-unit-b.json"], 2, cwd=root)
         assert multi_unit_sections[0]["file"] == "time-unnamed.json"
         assert multi_unit_sections[1]["file"] == "time-unit-b.json"
@@ -8133,9 +7405,7 @@ def main() -> int:
             ]
         )
         write_json(root / "time-unit-param.json", param_unit_doc)
-        param_default_run = run_checked(
-            binary, ["--parametrized", "time-unit-param.json"], cwd=root
-        )
+        param_default_run = root_run(["--parametrized", "time-unit-param.json"])
         param_unit_run = run_checked(
             binary,
             ["--time-unit", "millisecond", "--parametrized", "time-unit-param.json"],
@@ -8190,6 +7460,7 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as min_temp_dir:
         min_root = Path(min_temp_dir)
+        min_root_run = make_runner(binary, min_root)
         min_commands = ["min-a", "min-b", "min-c"]
         min_values = {
             "min-a": [-2.0, 0.0, 1.0, 2.0, 3.0, 4.0],
@@ -8408,25 +7679,17 @@ def main() -> int:
         assert ">8 s</text>" in min_html_text
         print("ok: terminal, SVG, and HTML histogram output applies lower bound deterministically")
 
-        min_default_terminal = run_ok(binary, ["--histogram", "min-invariance.json"], cwd=min_root)
+        min_default_terminal = min_root_run(["--histogram", "min-invariance.json"], ok=True)
         min_default_terminal_bytes = min_default_terminal.stdout.encode("utf-8")
         check_pinned_bytes(min_default_terminal_bytes, 2863, "695a18829da6797536d90a8068574899dc89c5bebe23d87c15b3722d8b73ed22", "min_default_terminal_bytes")
 
         min_default_svg_path = min_root / "min-default.svg"
-        run_checked(
-            binary,
-            ["--svg", min_default_svg_path.name, "min-invariance.json"],
-            cwd=min_root,
-        )
+        min_root_run(["--svg", min_default_svg_path.name, "min-invariance.json"])
         min_default_svg_bytes = min_default_svg_path.read_bytes()
         check_pinned_bytes(min_default_svg_bytes, 4961, "2e59c2f9a00ebd9b9e38ebbcaa6c1ea529bc4c1c91ce1a8dcc93c7243a02da63", "min_default_svg_bytes")
 
         min_default_html_path = min_root / "min-default.html"
-        run_checked(
-            binary,
-            ["--html", min_default_html_path.name, "min-invariance.json"],
-            cwd=min_root,
-        )
+        min_root_run(["--html", min_default_html_path.name, "min-invariance.json"])
         min_default_html_bytes = min_default_html_path.read_bytes()
         check_pinned_bytes(min_default_html_bytes, 5073, "b114847a01bd675e3cb40893529bb54919d66b198602264ef7f1b8c00a151a52", "min_default_html_bytes")
         print("ok: default histogram terminal, SVG, and HTML bytes match pre-change output")
@@ -8483,6 +7746,7 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as max_temp_dir:
         max_root = Path(max_temp_dir)
+        max_root_run = make_runner(binary, max_root)
         max_commands = ["max-a", "max-b", "max-c", "max-d"]
         max_values = {
             "max-a": [-2.0, 0.0, 1.0, 2.0, 3.0, 4.0],
@@ -8639,9 +7903,7 @@ def main() -> int:
         assert max_e_rows[-1]["range"] == ("[3.500000E+000, 6.000000E+000]")
         print("ok: --max combines with --bins and multiple files using each command data minimum")
 
-        max_progression_default = run_checked(
-            binary, ["--histogram", "--progression", "invariance.json"], cwd=max_root
-        )
+        max_progression_default = max_root_run(["--histogram", "--progression", "invariance.json"])
         max_progression_run = run_checked(
             binary,
             ["--histogram", "--progression", "--max", "6", "invariance.json"],
@@ -8676,9 +7938,7 @@ def main() -> int:
         _, max_comp_text, _ = split_comparison_output(max_comp_run.stdout)
         assert max_comp_text == max_comp_default_text
 
-        max_param_default = run_checked(
-            binary, ["--histogram", "--parametrized", "max-param.json"], cwd=max_root
-        )
+        max_param_default = max_root_run(["--histogram", "--parametrized", "max-param.json"])
         max_param_run = run_checked(
             binary,
             ["--histogram", "--parametrized", "--max", "5", "max-param.json"],
@@ -8783,25 +8043,17 @@ def main() -> int:
             "combined bounds deterministically"
         )
 
-        max_default_terminal = run_ok(binary, ["--histogram", "invariance.json"], cwd=max_root)
+        max_default_terminal = max_root_run(["--histogram", "invariance.json"], ok=True)
         max_default_terminal_bytes = max_default_terminal.stdout.encode("utf-8")
         check_pinned_bytes(max_default_terminal_bytes, 3988, "f11103236576371b2f05c0f9d56a482a0ce08392915c535efd167a5f1de5638b", "max_default_terminal_bytes")
 
         max_default_svg_path = max_root / "max-default.svg"
-        run_checked(
-            binary,
-            ["--svg", max_default_svg_path.name, "invariance.json"],
-            cwd=max_root,
-        )
+        max_root_run(["--svg", max_default_svg_path.name, "invariance.json"])
         max_default_svg_bytes = max_default_svg_path.read_bytes()
         check_pinned_bytes(max_default_svg_bytes, 6803, "a83436a62f739e53a6e9c0a3c77cbc5dca662625f1c6a3ebb2ca8677cb9b38bd", "max_default_svg_bytes")
 
         max_default_html_path = max_root / "max-default.html"
-        run_checked(
-            binary,
-            ["--html", max_default_html_path.name, "invariance.json"],
-            cwd=max_root,
-        )
+        max_root_run(["--html", max_default_html_path.name, "invariance.json"])
         max_default_html_bytes = max_default_html_path.read_bytes()
         check_pinned_bytes(max_default_html_bytes, 6915, "6d9bff1605a28ec6cd01ea7c502869bbe20ab8bcd0f0a184a88bc8711058773f", "max_default_html_bytes")
 
@@ -9062,95 +8314,35 @@ def main() -> int:
         )
 
         title_error_cases = [
-            (
-                ["--svg", "title-invalid-missing.svg", "hyperfine.json", "--title"],
-                "missing --title value",
-                title_root / "title-invalid-missing.svg",
-            ),
-            (
-                ["--svg", "title-invalid-empty.svg", "--title", "", "hyperfine.json"],
-                "empty separate --title value",
-                title_root / "title-invalid-empty.svg",
-            ),
-            (
-                ["--svg", "title-invalid-empty-eq.svg", "--title=", "hyperfine.json"],
-                "empty equals --title value",
-                title_root / "title-invalid-empty-eq.svg",
-            ),
-            (
-                [
-                    "--svg",
-                    "title-invalid-dup.svg",
-                    "--title",
-                    "a",
-                    "--title",
-                    "b",
-                    "hyperfine.json",
-                ],
-                "duplicate separate --title",
-                title_root / "title-invalid-dup.svg",
-            ),
-            (
-                [
-                    "--svg",
-                    "title-invalid-dup-eq.svg",
-                    "--title=a",
-                    "--title=b",
-                    "hyperfine.json",
-                ],
-                "duplicate equals --title",
-                title_root / "title-invalid-dup-eq.svg",
-            ),
-            (
-                [
-                    "--svg",
-                    "title-invalid-dup-mixed.svg",
-                    "--title",
-                    "a",
-                    "--title=b",
-                    "hyperfine.json",
-                ],
-                "duplicate mixed --title",
-                title_root / "title-invalid-dup-mixed.svg",
-            ),
-            (
-                [
-                    "--svg",
-                    "title-invalid-dup-mixed2.svg",
-                    "--title=a",
-                    "--title",
-                    "b",
-                    "hyperfine.json",
-                ],
-                "duplicate mixed --title equals first",
-                title_root / "title-invalid-dup-mixed2.svg",
-            ),
+            (["--svg", "title-invalid-missing.svg", "hyperfine.json", "--title"],
+             "missing --title value", title_root / "title-invalid-missing.svg"),
+            (["--svg", "title-invalid-empty.svg", "--title", "", "hyperfine.json"],
+             "empty separate --title value", title_root / "title-invalid-empty.svg"),
+            (["--svg", "title-invalid-empty-eq.svg", "--title=", "hyperfine.json"],
+             "empty equals --title value", title_root / "title-invalid-empty-eq.svg"),
+            (["--svg", "title-invalid-dup.svg", "--title", "a", "--title", "b",
+              "hyperfine.json"], "duplicate separate --title",
+             title_root / "title-invalid-dup.svg"),
+            (["--svg", "title-invalid-dup-eq.svg", "--title=a", "--title=b",
+              "hyperfine.json"], "duplicate equals --title",
+             title_root / "title-invalid-dup-eq.svg"),
+            (["--svg", "title-invalid-dup-mixed.svg", "--title", "a", "--title=b",
+              "hyperfine.json"], "duplicate mixed --title",
+             title_root / "title-invalid-dup-mixed.svg"),
+            (["--svg", "title-invalid-dup-mixed2.svg", "--title=a", "--title", "b",
+              "hyperfine.json"], "duplicate mixed --title equals first",
+             title_root / "title-invalid-dup-mixed2.svg"),
             (["--title", "x", "hyperfine.json"], "--title without svg or html", None),
-            ( ["--histogram", "--title=x", "hyperfine.json"], "--title equals without svg or html", None, ),
-            (
-                [
-                    "--parametrized",
-                    "--svg",
-                    "title-invalid-param.svg",
-                    "--title",
-                    "x",
-                    "pa.json",
-                ],
-                "--title with parametrized svg",
-                title_root / "title-invalid-param.svg",
-            ),
-            (
-                [
-                    "--parametrized",
-                    "--html",
-                    "title-invalid-param.html",
-                    "--title=x",
-                    "pa.json",
-                ],
-                "--title with parametrized html",
-                title_root / "title-invalid-param.html",
-            ),
-            ( ["--parametrized", "--title", "x", "pa.json"], "--title with parametrized terminal", None, ),
+            (["--histogram", "--title=x", "hyperfine.json"],
+             "--title equals without svg or html", None),
+            (["--parametrized", "--svg", "title-invalid-param.svg", "--title", "x",
+              "pa.json"], "--title with parametrized svg",
+             title_root / "title-invalid-param.svg"),
+            (["--parametrized", "--html", "title-invalid-param.html", "--title=x",
+              "pa.json"], "--title with parametrized html",
+             title_root / "title-invalid-param.html"),
+            (["--parametrized", "--title", "x", "pa.json"],
+             "--title with parametrized terminal", None),
         ]
         check_usage_cases(
             binary,
@@ -9168,6 +8360,7 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as log_temp_dir:
         log_root = Path(log_temp_dir)
+        log_root_run = make_runner(binary, log_root)
         log_values = {
             "log-a": [0.0] * 15 + [1.0] * 3 + [2.0],
             "log-b": [0.0] * 7 + [1.0] * 3 + [2.0],
@@ -9302,9 +8495,7 @@ def main() -> int:
             upper=20.0,
         )
 
-        equal_run = run_checked(
-            binary, ["--histogram", "--log-count", "log_equal.json"], cwd=log_root
-        )
+        equal_run = log_root_run(["--histogram", "--log-count", "log_equal.json"])
         equal_sections = parse_output(equal_run.stdout)
         equal_command = equal_sections[0]["commands"][0]
         assert equal_command["histogram"]["bins"] == 1
@@ -9415,11 +8606,7 @@ def main() -> int:
         )
 
         equal_svg_path = log_root / "log-equal.svg"
-        run_checked(
-            binary,
-            ["--svg", str(equal_svg_path), "--log-count", "log_equal.json"],
-            cwd=log_root,
-        )
+        log_root_run(["--svg", str(equal_svg_path), "--log-count", "log_equal.json"])
         check_log_svg(
             equal_svg_path,
             "time_wall_clock",
@@ -9512,87 +8699,35 @@ def main() -> int:
         )
         check_html_file(title_log_html, title_log_svg, "a &amp; b &lt; c", "log html with title")
 
+        log_requires = "error: option '--log-count' requires"
         log_error_cases = [
-            (
-                ["--histogram", "--log-count", "--log-count", "log_a.json"],
-                "duplicate --log-count",
-                "error: option '--log-count' specified more than once",
-                [],
-            ),
-            (['--log-count=1', 'log_a.json'], '--log-count equals', "error: unknown option '--log-count=1'", []),
-            (['--log-count', 'log_a.json'], '--log-count without histogram', "error: option '--log-count' requires", []),
-            (
-                ["--progression", "--log-count", "log_a.json"],
-                "--log-count with progression",
-                "error: option '--log-count' requires",
-                [],
-            ),
-            (
-                ["--whisker", "--log-count", "log_a.json"],
-                "--log-count with whisker",
-                "error: option '--log-count' requires",
-                [],
-            ),
-            (
-                ["--comparison", "--log-count", "log_a.json", "log_b.json"],
-                "--log-count with comparison",
-                "error: option '--log-count' requires",
-                [],
-            ),
-            (
-                ["--parametrized", "--log-count", "log_a.json"],
-                "--log-count with parametrized",
-                "error: option '--log-count' requires",
-                [],
-            ),
-            (
-                [
-                    "--progression",
-                    "--svg",
-                    "log-invalid-prog.svg",
-                    "--log-count",
-                    "log_a.json",
-                ],
-                "--log-count with progression svg",
-                "error: option '--log-count' requires",
-                [log_root / "log-invalid-prog.svg"],
-            ),
-            (
-                [
-                    "--progression",
-                    "--html",
-                    "log-invalid-prog.html",
-                    "--log-count",
-                    "log_a.json",
-                ],
-                "--log-count with progression html",
-                "error: option '--log-count' requires",
-                [log_root / "log-invalid-prog.html"],
-            ),
-            (
-                [
-                    "--parametrized",
-                    "--svg",
-                    "log-invalid-param.svg",
-                    "--log-count",
-                    "log_a.json",
-                ],
-                "--log-count with parametrized svg",
-                "error: option '--log-count' requires",
-                [log_root / "log-invalid-param.svg"],
-            ),
-            (
-                [
-                    "--parametrized",
-                    "--html",
-                    "log-invalid-param.html",
-                    "--log-count",
-                    "log_a.json",
-                ],
-                "--log-count with parametrized html",
-                "error: option '--log-count' requires",
-                [log_root / "log-invalid-param.html"],
-            ),
+            (["--histogram", "--log-count", "--log-count", "log_a.json"],
+             "duplicate --log-count",
+             "error: option '--log-count' specified more than once", []),
+            (["--log-count=1", "log_a.json"], "--log-count equals",
+             "error: unknown option '--log-count=1'", []),
+            (["--log-count", "log_a.json"], "--log-count without histogram",
+             log_requires, []),
+            (["--progression", "--log-count", "log_a.json"],
+             "--log-count with progression", log_requires, []),
+            (["--whisker", "--log-count", "log_a.json"],
+             "--log-count with whisker", log_requires, []),
+            (["--comparison", "--log-count", "log_a.json", "log_b.json"],
+             "--log-count with comparison", log_requires, []),
+            (["--parametrized", "--log-count", "log_a.json"],
+             "--log-count with parametrized", log_requires, []),
+            (["--progression", "--svg", "log-invalid-prog.svg", "--log-count",
+              "log_a.json"], "--log-count with progression svg", log_requires,
+             [log_root / "log-invalid-prog.svg"]),
+            (["--progression", "--html", "log-invalid-prog.html", "--log-count",
+              "log_a.json"], "--log-count with progression html", log_requires,
+             [log_root / "log-invalid-prog.html"]),
+            (["--parametrized", "--svg", "log-invalid-param.svg", "--log-count",
+              "log_a.json"], "--log-count with parametrized svg", log_requires,
+             [log_root / "log-invalid-param.svg"]),
+            (["--parametrized", "--html", "log-invalid-param.html", "--log-count",
+              "log_a.json"], "--log-count with parametrized html", log_requires,
+             [log_root / "log-invalid-param.html"]),
         ]
         check_usage_cases(
             binary,
@@ -9611,6 +8746,7 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as log_x_temp_dir:
         lx_root = Path(log_x_temp_dir)
+        lx_root_run = make_runner(binary, lx_root)
         lx_a_points = [("la-one", 1.0, 10.0, 1.0), ("la-ten", 10.0, 20.0, 2.0)]
         lx_b_points = [("lb-ten", 10.0, 30.0, 3.0), ("lb-hundred", 100.0, 40.0, 4.0)]
         lx_a_doc = make_param_document(
@@ -9642,12 +8778,12 @@ def main() -> int:
         def lx_args(*options, files=("lx_a.json", "lx_b.json")):
             return ["--parametrized", *options, *files]
 
-        lx_terminal_default = run_ok(binary, lx_args(), cwd=lx_root)
+        lx_terminal_default = lx_root_run(lx_args(), ok=True)
         lx_terminal = assert_same_stdout(binary, lx_args("--log-x"), lx_terminal_default, cwd=lx_root, runner=run_ok)
         assert_same_stdout(binary, lx_args("--log-x"), lx_terminal, cwd=lx_root)
 
         lx_linear_svg = lx_root / "lx-linear.svg"
-        run_checked( binary, lx_args("--svg", str(lx_linear_svg)), cwd=lx_root )
+        lx_root_run(lx_args("--svg", str(lx_linear_svg)))
         lx_linear_text = check_parametrized_svg_file(
             lx_linear_svg, "p", "time_wall_clock", lx_files, "log-x linear svg"
         )
@@ -9715,11 +8851,7 @@ def main() -> int:
         )
 
         lx_single_svg = lx_root / "lx-single-log.svg"
-        run_checked(
-            binary,
-            lx_args("--log-x", "--svg", str(lx_single_svg), files=("lx_single.json",)),
-            cwd=lx_root,
-        )
+        lx_root_run(lx_args("--log-x", "--svg", str(lx_single_svg), files=("lx_single.json",)))
         lx_single_text = check_parametrized_svg_file(
             lx_single_svg,
             "p",
@@ -9756,27 +8888,17 @@ def main() -> int:
 
         write_json(lx_root / "pa.json", param_a_doc, indent=2)
         write_json(lx_root / "pb.json", param_b_doc, indent=2)
-        lx_default_terminal = run_checked(
-            binary, ["--parametrized", "pa.json", "pb.json"], cwd=lx_root
-        )
+        lx_default_terminal = lx_root_run(["--parametrized", "pa.json", "pb.json"])
         lx_default_terminal_bytes = TERMINAL_FLOAT_RE.sub(
             b"<FLOAT>", lx_default_terminal.stdout.encode("utf-8")
         )
         check_pinned_bytes(lx_default_terminal_bytes, 2159, "75011d2a6b3ae21ecfe5b7869f0214759ff985c9c2a06d431171366e10e2d4d0", "lx_default_terminal_bytes")
         lx_default_svg = lx_root / "lx-default.svg"
-        run_checked(
-            binary,
-            ["--parametrized", "--svg", str(lx_default_svg), "pa.json", "pb.json"],
-            cwd=lx_root,
-        )
+        lx_root_run(["--parametrized", "--svg", str(lx_default_svg), "pa.json", "pb.json"])
         lx_default_svg_bytes = lx_default_svg.read_bytes()
         check_pinned_bytes(lx_default_svg_bytes, 3832, "ea6e28052bf2b8efcd578dae6db5db68775ac1cc608408b80819ca24523044b0", "lx_default_svg_bytes")
         lx_default_html = lx_root / "lx-default.html"
-        run_checked(
-            binary,
-            ["--parametrized", "--html", str(lx_default_html), "pa.json", "pb.json"],
-            cwd=lx_root,
-        )
+        lx_root_run(["--parametrized", "--html", str(lx_default_html), "pa.json", "pb.json"])
         lx_default_html_bytes = lx_default_html.read_bytes()
         check_pinned_bytes(lx_default_html_bytes, 3952, "02cfa60bc12e31cd6dc57ffb8abc2be02a9b0635e585c87a26068380d1741920", "lx_default_html_bytes")
 
@@ -9833,6 +8955,7 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as log_y_temp_dir:
         ly_root = Path(log_y_temp_dir)
+        ly_root_run = make_runner(binary, ly_root)
         ly_a_points = [("lya-one", 1.0, 1.0, 0.5), ("lya-ten", 10.0, 10.0, 5.0)]
         ly_b_points = [ ("lyb-ten", 10.0, 10.0, 5.0), ("lyb-hundred", 100.0, 100.0, 50.0), ]
         ly_a_doc = make_param_document( [ make_param_result("lya-one", [0.5, 1.0, 1.5], "p", 1), make_param_result("lya-ten", [5.0, 10.0, 15.0], "p", 10), ] )
@@ -9844,14 +8967,14 @@ def main() -> int:
         def ly_args(*options, files=("ly_a.json", "ly_b.json")):
             return ["--parametrized", *options, *files]
 
-        ly_default_terminal = run_ok(binary, ly_args(), cwd=ly_root)
+        ly_default_terminal = ly_root_run(ly_args(), ok=True)
         ly_default_text = expected_parametrized_text("p", "time_wall_clock", ly_files)
         assert ly_default_terminal.stdout.endswith(ly_default_text), ly_default_terminal.stdout
         ly_default_svg_path = ly_root / "ly-default.svg"
-        run_checked( binary, ly_args("--svg", str(ly_default_svg_path)), cwd=ly_root )
+        ly_root_run(ly_args("--svg", str(ly_default_svg_path)))
         ly_default_svg_text = check_parametrized_svg_file( ly_default_svg_path, "p", "time_wall_clock", ly_files, "log-y default svg" )
 
-        ly_terminal = run_ok(binary, ly_args("--log-y"), cwd=ly_root)
+        ly_terminal = ly_root_run(ly_args("--log-y"), ok=True)
         assert ly_terminal.stdout != ly_default_terminal.stdout
         assert ly_terminal.stdout.endswith( expected_parametrized_text("p", "time_wall_clock", ly_files, log_y=True) ), ly_terminal.stdout
         assert "plot [---*--..........................]" in (ly_terminal.stdout)
@@ -9927,7 +9050,7 @@ def main() -> int:
         assert_same_file_bytes( binary, ly_args("--log-y", "--html", str(ly_html_repeat)), ly_html_repeat, ly_html, cwd=ly_root, )
 
         ly_log_x_svg = ly_root / "ly-log-x.svg"
-        run_checked( binary, ly_args("--log-x", "--svg", str(ly_log_x_svg)), cwd=ly_root )
+        ly_root_run(ly_args("--log-x", "--svg", str(ly_log_x_svg)))
         ly_log_x_text = check_parametrized_svg_file( ly_log_x_svg, "p", "time_wall_clock", ly_files, "log-x alone on log-y fixture", log_x=True, )
         assert ly_log_x_text != ly_default_svg_text
         assert ly_log_x_text != ly_svg_text
@@ -9947,11 +9070,11 @@ def main() -> int:
         assert [ (circle.attrib["cx"], circle.attrib["cy"]) for circle in ly_combined_groups[0].findall(ly_ns + "circle") ] == [("72", "238"), ("416", "198")]
         assert [ (circle.attrib["cx"], circle.attrib["cy"]) for circle in ly_combined_groups[1].findall(ly_ns + "circle") ] == [("416", "438"), ("760", "398")]
         ly_combined_html = ly_root / "ly-log-xy.html"
-        run_checked( binary, ly_args("--log-x", "--log-y", "--html", str(ly_combined_html)), cwd=ly_root, )
+        ly_root_run(ly_args("--log-x", "--log-y", "--html", str(ly_combined_html)))
         check_html_file(ly_combined_html, ly_combined_svg, ly_title, "log-x log-y html")
         ly_nonpositive_doc = make_param_document( [ make_param_result("zero-y", [0.0], "p", 1), make_param_result("neg-y", [-5.0], "p", 2), ] )
         write_json(ly_root / "ly_nonpositive_linear.json", ly_nonpositive_doc)
-        run_checked( binary, ly_args(files=("ly_nonpositive_linear.json",)), cwd=ly_root )
+        ly_root_run(ly_args(files=("ly_nonpositive_linear.json",)))
         ly_nonpositive_svg = ly_root / "ly-nonpositive-linear.svg"
         run_checked( binary, ly_args("--svg", str(ly_nonpositive_svg), files=("ly_nonpositive_linear.json",)), cwd=ly_root, )
         ly_nonpositive_text = check_parametrized_svg_file( ly_nonpositive_svg, "p", "time_wall_clock", [ { "path": "ly_nonpositive_linear.json", "points": [("zero-y", 1.0, 0.0, 0.0), ("neg-y", 2.0, -5.0, 0.0)], } ], "linear non-positive y svg", )
@@ -10100,10 +9223,7 @@ def main() -> int:
             )
         ref_time_plain_svg = ref_root / "reference-time-plain.svg"
         ref_time_ms_svg = ref_root / "reference-time-ms.svg"
-        run_checked(
-            binary,
-            ref_args("--metric", "time_wall_clock", "--svg", str(ref_time_plain_svg)),
-        )
+        run(ref_args("--metric", "time_wall_clock", "--svg", str(ref_time_plain_svg)))
         ref_time_ms_svg_run = assert_same_file_bytes(
             binary,
             ref_args(
@@ -10125,9 +9245,7 @@ def main() -> int:
             ref_time_ms_svg_text
         )
 
-        ref_raw_memory = run_checked(
-            binary, ["--metric", "memory_peak_resident", str(ref_all_path)]
-        )
+        ref_raw_memory = run(["--metric", "memory_peak_resident", str(ref_all_path)])
         ref_raw_sections = parse_output(ref_raw_memory.stdout)
         check_section(
             ref_raw_sections[0],
@@ -10174,7 +9292,7 @@ def main() -> int:
             "reference memory summary",
             check_welch=False,
         )
-        ref_mem_default = run_ok(binary, [str(ref_mem_path)])
+        ref_mem_default = run([str(ref_mem_path)], ok=True)
         ref_mem_default_sections = parse_output(ref_mem_default.stdout)
         assert ref_mem_default_sections[0]["metric"] == "memory_peak_resident"
         for field_key in WELCH_FIELD_ORDER:
@@ -10187,9 +9305,7 @@ def main() -> int:
             binary, ref_args(files=(ref_mem_path,)), ref_mem_summary
         )
 
-        ref_hist_run = run_checked(
-            binary, ref_mem_args("--histogram", "--bins", "4", "--min", "2", "--max", "6")
-        )
+        ref_hist_run = run(ref_mem_args("--histogram", "--bins", "4", "--min", "2", "--max", "6"))
         ref_hist_sections = parse_output(ref_hist_run.stdout)
         assert ref_hist_sections[0]["metric"] == ("Peak resident memory [MiB]")
         check_histogram_commands(
@@ -10204,7 +9320,7 @@ def main() -> int:
             ref_hist_sections[0]["commands"][0]["histogram"]["rows"][-1]["range"]
             == "[5.000000E+000, 6.000000E+000]"
         )
-        run_checked(binary, ref_mem_args("--histogram", "--max", "6"))
+        run(ref_mem_args("--histogram", "--max", "6"))
         expect_usage_error(
             binary,
             ["--histogram", "--max", "6", str(ref_mem_path)],
@@ -10224,9 +9340,7 @@ def main() -> int:
             ref_whisk_sections[0]["commands"], ref_mem_commands, ref_mem_mib,
             "reference memory whisker",
         )
-        ref_whisk_sorted = run_checked(
-            binary, ref_mem_args("--whisker", "--sort-by", "median")
-        )
+        ref_whisk_sorted = run(ref_mem_args("--whisker", "--sort-by", "median"))
         ref_whisk_sorted_sections = parse_output(ref_whisk_sorted.stdout)
         check_whisker(
             ref_whisk_sorted_sections[0]["commands"][0],
@@ -10248,9 +9362,7 @@ def main() -> int:
             "reference memory log histogram",
         )
 
-        ref_labels_run = run_checked(
-            binary, ref_mem_args("--histogram", "--labels", "A,B")
-        )
+        ref_labels_run = run(ref_mem_args("--histogram", "--labels", "A,B"))
         ref_labels_sections = parse_output(ref_labels_run.stdout)
         assert ref_labels_sections[0]["commands"][0]["histogram"]["label"] == "A"
         assert ref_labels_sections[0]["commands"][1]["histogram"]["label"] == "B"
@@ -10262,11 +9374,11 @@ def main() -> int:
 
         ref_title_svg = ref_root / "reference-title.svg"
         ref_title_html = ref_root / "reference-title.html"
-        run_checked(binary, ref_title_args("--svg", ref_title_svg))
+        run(ref_title_args("--svg", ref_title_svg))
         ref_title_svg_text = ref_title_svg.read_text(encoding="utf-8")
         assert "<title>custom &lt;title&gt;</title>" in ref_title_svg_text
         assert "Metric: Peak resident memory [MiB]" in ref_title_svg_text
-        run_checked(binary, ref_title_args("--html", ref_title_html))
+        run(ref_title_args("--html", ref_title_html))
         check_html_file(
             ref_title_html,
             ref_title_svg,
@@ -10309,7 +9421,7 @@ def main() -> int:
                 "--comparison", "--benchmark-names", "A,B", *options, files=ref_comp_paths
             )
 
-        ref_comp_run = run_checked(binary, ref_comp_args())
+        ref_comp_run = run(ref_comp_args())
         _, _, ref_comp_section = split_comparison_output(ref_comp_run.stdout)
         check_comparison_section(
             ref_comp_section,
@@ -10320,7 +9432,7 @@ def main() -> int:
             "reference memory comparison",
         )
         ref_comp_svg = ref_root / "reference-comparison.svg"
-        run_checked(binary, ref_comp_args("--svg", str(ref_comp_svg)))
+        run(ref_comp_args("--svg", str(ref_comp_svg)))
         check_comparison_svg_file(
             ref_comp_svg,
             "Peak resident memory [MiB]",
@@ -10330,7 +9442,7 @@ def main() -> int:
             "reference memory comparison svg",
         )
         ref_comp_html = ref_root / "reference-comparison.html"
-        run_checked(binary, ref_comp_args("--html", str(ref_comp_html)))
+        run(ref_comp_args("--html", str(ref_comp_html)))
         check_html_file(
             ref_comp_html,
             ref_comp_svg,
@@ -10379,15 +9491,13 @@ def main() -> int:
                 "--parametrized", "--titles", "A,B", *options, files=ref_param_paths
             )
 
-        ref_param_run = run_checked(binary, ref_param_args("--log-x", "--log-y"))
+        ref_param_run = run(ref_param_args("--log-x", "--log-y"))
         _, ref_param_text = split_parametrized_output(ref_param_run.stdout)
         assert ref_param_text == expected_parametrized_text(
             "p", "Peak resident memory [MiB]", ref_param_files_info, log_y=True
         )
         ref_param_svg = ref_root / "reference-parametrized.svg"
-        run_checked(
-            binary, ref_param_args("--log-x", "--log-y", "--svg", str(ref_param_svg))
-        )
+        run(ref_param_args("--log-x", "--log-y", "--svg", str(ref_param_svg)))
         check_parametrized_svg_file(
             ref_param_svg,
             "p",
@@ -10398,9 +9508,7 @@ def main() -> int:
             log_y=True,
         )
         ref_param_html = ref_root / "reference-parametrized.html"
-        run_checked(
-            binary, ref_param_args("--log-x", "--log-y", "--html", str(ref_param_html))
-        )
+        run(ref_param_args("--log-x", "--log-y", "--html", str(ref_param_html)))
         check_html_file(
             ref_param_html,
             ref_param_svg,
@@ -10458,7 +9566,7 @@ def main() -> int:
         ref_unknown_with_time_path = ref_root / "reference-unknown-time.json"
         write_json(ref_unknown_with_time_path, ref_unknown_with_time_doc)
 
-        ref_raw_custom = run_checked(binary, [str(ref_unknown_path)])
+        ref_raw_custom = run([str(ref_unknown_path)])
         ref_raw_custom_sections = parse_output(ref_raw_custom.stdout)
         check_section(
             ref_raw_custom_sections[0],
@@ -10470,7 +9578,7 @@ def main() -> int:
             "default custom metric unchanged",
         )
         ref_raw_custom_svg = ref_root / "reference-unknown.svg"
-        run_checked( binary, ["--svg", str(ref_raw_custom_svg), str(ref_unknown_path)] )
+        run(["--svg", str(ref_raw_custom_svg), str(ref_unknown_path)])
         check_svg(
             ref_raw_custom_svg,
             ref_unknown_metric,
@@ -10694,10 +9802,7 @@ def main() -> int:
         raw_file, doc_file = load_summary_json(summary_file)
         raw_equals, doc_equals = load_summary_json(summary_equals)
         assert raw_file == raw_equals
-        run_checked(
-            binary,
-            summary_args("--summary-json=" + str(summary_repeat), summary_hyperfine_path),
-        )
+        run(summary_args("--summary-json=" + str(summary_repeat), summary_hyperfine_path))
         raw_repeat, _ = load_summary_json(summary_repeat)
         assert raw_file == raw_repeat
         assert list(doc_file.keys()) == SUMMARY_TOP_KEYS
@@ -10843,7 +9948,7 @@ def main() -> int:
             "--comparison", "--benchmark-names", "baseline,candidate",
             summary_hyperfine_path, summary_compare_path,
         )
-        base_comparison = run_checked(binary, comp_args)
+        base_comparison = run(comp_args)
         assert_same_stdout(binary, [*comp_args[:3], "--summary-json", str(comparison_summary), *comp_args[3:]], base_comparison)
         _, doc_comparison = load_summary_json(comparison_summary)
         assert list(doc_comparison.keys()) == SUMMARY_TOP_KEYS + ["comparison"]
@@ -10916,7 +10021,7 @@ def main() -> int:
         param_args = summary_args(
             "--parametrized", "--titles", "alpha,beta", param_path_1, param_path_2
         )
-        base_param = run_checked(binary, param_args)
+        base_param = run(param_args)
         assert_same_stdout(binary, [*param_args[:3], "--summary-json", str(param_summary), *param_args[3:]], base_param)
         _, doc_param = load_summary_json(param_summary)
         assert list(doc_param.keys()) == SUMMARY_TOP_KEYS + ["parametrized"]
@@ -11018,18 +10123,14 @@ def main() -> int:
             chart_base = summary_root / ("base.%s" % suffix)
             chart_with = summary_root / ("with.%s" % suffix)
             chart_summary = summary_root / ("chart-%s.json" % suffix)
-            base_chart_run = run_checked(
-                binary, summary_args(chart_kind, chart_base, summary_hyperfine_path)
-            )
+            base_chart_run = run(summary_args(chart_kind, chart_base, summary_hyperfine_path))
             with_chart_run = run_summary_file(chart_summary, chart_kind, chart_with)
             assert with_chart_run.stdout == base_chart_run.stdout
             assert chart_with.read_bytes() == chart_base.read_bytes()
             load_summary_json(chart_summary)
 
         sort_summary = summary_root / "sort-median.json"
-        base_sort = run_checked(
-            binary, summary_args("--whisker", "--sort-by", "median", summary_hyperfine_path)
-        )
+        base_sort = run(summary_args("--whisker", "--sort-by", "median", summary_hyperfine_path))
         _, doc_sort = run_summary_checked(
             sort_summary, base_sort, "--whisker", "--sort-by", "median"
         )
@@ -11056,24 +10157,12 @@ def main() -> int:
         adversarial_a = summary_root / "adversarial-a.json"
         adversarial_b = summary_root / "adversarial-b.json"
         duplicate_cases = (
-            [
-                "--summary-json",
-                str(adversarial_a),
-                "--summary-json",
-                str(adversarial_b),
-                str(summary_hyperfine_path),
-            ],
-            [
-                "--summary-json=" + str(adversarial_a),
-                "--summary-json=" + str(adversarial_b),
-                str(summary_hyperfine_path),
-            ],
-            [
-                "--summary-json",
-                str(adversarial_a),
-                "--summary-json=" + str(adversarial_b),
-                str(summary_hyperfine_path),
-            ],
+            ["--summary-json", str(adversarial_a), "--summary-json", str(adversarial_b),
+             str(summary_hyperfine_path)],
+            ["--summary-json=" + str(adversarial_a),
+             "--summary-json=" + str(adversarial_b), str(summary_hyperfine_path)],
+            ["--summary-json", str(adversarial_a),
+             "--summary-json=" + str(adversarial_b), str(summary_hyperfine_path)],
         )
         for args in duplicate_cases:
             adversarial_a.unlink(missing_ok=True)
@@ -11121,58 +10210,23 @@ def main() -> int:
             },
         )
         runtime_failure_cases = (
-            (
-                "missing input",
-                [
-                    "--summary-json",
-                    str(adversarial_a),
-                    str(summary_root / "missing.json"),
-                ],
-                "Error:",
-            ),
-            ( "malformed json", ["--summary-json", str(adversarial_a), str(malformed_summary_path)], "Error:", ),
-            ( "schema error", ["--summary-json", str(adversarial_a), str(schema_summary_path)], "Error:", ),
-            (
-                "invalid metric",
-                [
-                    "--metric",
-                    "no_such_metric",
-                    "--summary-json",
-                    str(adversarial_a),
-                    str(summary_hyperfine_path),
-                ],
-                "Error:",
-            ),
-            (
-                "comparison mismatch",
-                [
-                    "--comparison",
-                    "--summary-json",
-                    str(adversarial_a),
-                    str(summary_hyperfine_path),
-                    str(summary_hyperfart_path),
-                ],
-                "Error:",
-            ),
-            (
-                "parametrized error",
-                [
-                    "--parametrized",
-                    "--summary-json",
-                    str(adversarial_a),
-                    str(summary_hyperfart_path),
-                ],
-                "Error:",
-            ),
-            (
-                "unwritable output",
-                [
-                    "--summary-json",
-                    str(summary_root / "missing-dir" / "summary.json"),
-                    str(summary_hyperfine_path),
-                ],
-                "Error:",
-            ),
+            ("missing input", ["--summary-json", str(adversarial_a),
+                               str(summary_root / "missing.json")], "Error:"),
+            ("malformed json", ["--summary-json", str(adversarial_a),
+                                str(malformed_summary_path)], "Error:"),
+            ("schema error", ["--summary-json", str(adversarial_a),
+                              str(schema_summary_path)], "Error:"),
+            ("invalid metric", ["--metric", "no_such_metric", "--summary-json",
+                                str(adversarial_a), str(summary_hyperfine_path)], "Error:"),
+            ("comparison mismatch", ["--comparison", "--summary-json",
+                                     str(adversarial_a), str(summary_hyperfine_path),
+                                     str(summary_hyperfart_path)], "Error:"),
+            ("parametrized error", ["--parametrized", "--summary-json",
+                                    str(adversarial_a), str(summary_hyperfart_path)],
+             "Error:"),
+            ("unwritable output", ["--summary-json",
+                                   str(summary_root / "missing-dir" / "summary.json"),
+                                   str(summary_hyperfine_path)], "Error:"),
         )
         for label, args, prefix in runtime_failure_cases:
             adversarial_a.unlink(missing_ok=True)
@@ -11667,13 +10721,14 @@ def main() -> int:
 
         with tempfile.TemporaryDirectory() as f33c_temp_dir:
             f33c_root = Path(f33c_temp_dir)
+            f33c_root_run = make_runner(binary, f33c_root)
             abs_a = f33c_root / "param-abs-a.json"
             abs_b = f33c_root / "param-abs-b.json"
             write_json(abs_a, make_param_document([make_param_result("abs-one", [9.0, 10.0, 11.0], "p", "1")]), indent=2)
             write_json(abs_b, make_param_document([make_param_result("abs-two", [18.0, 20.0, 22.0], "p", "2")]), indent=2)
             abs_points_a = [("abs-one", 1.0, 10.0, 1.0)]
             abs_points_b = [("abs-two", 2.0, 20.0, 2.0)]
-            abs_term = run_checked(binary, ["--parametrized", str(abs_a), str(abs_b)], cwd=f33c_root)
+            abs_term = f33c_root_run(["--parametrized", str(abs_a), str(abs_b)])
             assert ("  File: " + str(abs_a) + "\n") in abs_term.stdout
             abs_svg = f33c_root / "abs-param.svg"
             abs_summary = f33c_root / "abs-param-summary.json"
@@ -11695,7 +10750,7 @@ def main() -> int:
             comp_b = f33c_root / "comp-abs-b.json"
             write_json(comp_a, time_document([("echo one", (1.0, 2.0, 3.0)), ("echo two", (10.0, 20.0, 30.0))]))
             write_json(comp_b, time_document([("echo one", (2.0, 4.0, 6.0)), ("echo two", (20.0, 40.0, 60.0))]))
-            abs_comp_term = run_checked(binary, ["--comparison", str(comp_a), str(comp_b)], cwd=f33c_root)
+            abs_comp_term = f33c_root_run(["--comparison", str(comp_a), str(comp_b)])
             assert ("    " + str(comp_a) + "  ") in abs_comp_term.stdout
             abs_comp_svg = f33c_root / "abs-comp.svg"
             abs_comp_summary = f33c_root / "abs-comp-summary.json"
@@ -11731,7 +10786,7 @@ def main() -> int:
                     write_json(path, time_document(commands))
                     files.append(path.name)
                 case_svg = f33c_root / (case_label + ".svg")
-                run_checked(binary, ["--comparison", "--svg", str(case_svg), *files], cwd=f33c_root)
+                f33c_root_run(["--comparison", "--svg", str(case_svg), *files])
                 check_comparison_svg_file(case_svg, "time_wall_clock", ["signed"], files, expected_means, "comparison " + case_label)
             crowd_paths = []
             crowd_means = []
@@ -11741,7 +10796,7 @@ def main() -> int:
                 crowd_paths.append(name)
                 crowd_means.append(1001.0 + index)
             crowd_svg = f33c_root / "crowd-comparison.svg"
-            run_checked(binary, ["--comparison", "--svg", str(crowd_svg), *crowd_paths], cwd=f33c_root)
+            f33c_root_run(["--comparison", "--svg", str(crowd_svg), *crowd_paths])
             crowd_text = check_comparison_svg_file(crowd_svg, "time_wall_clock", ["crowd-cmd"], crowd_paths, [crowd_means], "crowding comparison svg")
             assert crowd_text.count('font-size="9"') < len(crowd_paths)
             assert ">0 s</text>" in crowd_text
@@ -11752,7 +10807,7 @@ def main() -> int:
             for variant, log_x, log_y in (("linear", False, False), ("logx", True, False), ("logy", False, True), ("logxy", True, True)):
                 variant_svg = f33c_root / ("long-" + variant + ".svg")
                 args = ["--parametrized", "--svg", str(variant_svg)] + (["--log-x"] if log_x else []) + (["--log-y"] if log_y else []) + [long_name]
-                run_checked(binary, args, cwd=f33c_root)
+                f33c_root_run(args)
                 text = check_parametrized_svg_file(variant_svg, "p", "time_wall_clock", long_files, "long basename " + variant, log_x=log_x, log_y=log_y)
                 assert str(f33c_root) not in text
             long_title = "Long title " + "y" * 40
@@ -11762,13 +10817,13 @@ def main() -> int:
             huge_y_path = f33c_root / "huge-y.json"
             write_json(huge_y_path, make_param_document([make_param_result("huge-y", [1.0e100], "p", 1.0)]))
             huge_y_svg = f33c_root / "huge-y.svg"
-            run_checked(binary, ["--parametrized", "--svg", str(huge_y_svg), str(huge_y_path)], cwd=f33c_root)
+            f33c_root_run(["--parametrized", "--svg", str(huge_y_svg), str(huge_y_path)])
             huge_y_text = check_parametrized_svg_file(huge_y_svg, "p", "time_wall_clock", [{"path": "huge-y.json", "points": [("huge-y", 1.0, 1.0e100, 0.0)]}], "huge y parametrized")
             assert 'text-anchor="end"' not in huge_y_text
             huge_x_path = f33c_root / "huge-x.json"
             write_json(huge_x_path, make_param_document([make_param_result("huge-x", [1.0, 2.0, 3.0], "p", 1.0e300)]))
             huge_x_svg = f33c_root / "huge-x.svg"
-            run_checked(binary, ["--parametrized", "--svg", str(huge_x_svg), str(huge_x_path)], cwd=f33c_root)
+            f33c_root_run(["--parametrized", "--svg", str(huge_x_svg), str(huge_x_path)])
             huge_x_text = check_parametrized_svg_file(huge_x_svg, "p", "time_wall_clock", [{"path": "huge-x.json", "points": [("huge-x", 1.0e300, 2.0, 1.0)]}], "huge x parametrized")
             assert 'y="266"' not in huge_x_text
             prog_many = [0.13 + index * 0.137 for index in range(25)]
@@ -11785,6 +10840,8 @@ def main() -> int:
             print("ok: F33c SVG presentation fixtures: basenames, axes, units, log ticks, crowding, and fallback")
 
         f33d_root = ref_root / "f33d"
+
+        f33d_root_run = make_runner(binary, f33d_root)
         f33d_root.mkdir()
         long_unit_token = "u" * 20
         long_metric = "weird[" + long_unit_token + "]"
@@ -11795,7 +10852,7 @@ def main() -> int:
         )
         f33d_unicode_path = f33d_root / "unicode.json"
         write_json(f33d_unicode_path, f33d_unicode_doc)
-        f33d_unicode_run = run_ok(binary, [str(f33d_unicode_path)], cwd=f33d_root)
+        f33d_unicode_run = f33d_root_run([str(f33d_unicode_path)], ok=True)
         f33d_unicode_sections = parse_output(f33d_unicode_run.stdout)
         assert [command["command"] for command in f33d_unicode_sections[0]["commands"]] == f33d_names
         for line in f33d_unicode_run.stdout.splitlines():
@@ -11806,7 +10863,7 @@ def main() -> int:
         for metric, values, mean_text in (("latency_us", [1.0e-5, 2.0e-5], "1.5E-05"), ("cpu_cycles", [1.0e6, 2.0e6], "1.5E+06")):
             f33d_num_path = f33d_root / (metric + ".json")
             write_json(f33d_num_path, make_document([time_result("c", values, metric=metric, unit=None)], metric=metric))
-            f33d_num_sections = parse_output(run_ok(binary, [str(f33d_num_path)], cwd=f33d_root).stdout)
+            f33d_num_sections = parse_output(f33d_root_run([str(f33d_num_path)], ok=True).stdout)
             f33d_num_fields = f33d_num_sections[0]["commands"][0]["fields"]
             assert f33d_num_fields["Mean"] == mean_text, f33d_num_fields
             assert f33d_num_fields["Count"] == "2" and f33d_num_fields["Min"].endswith(("E-05", "E+06"))
@@ -11826,16 +10883,16 @@ def main() -> int:
             assert f33d_ref_sections[0]["commands"][0]["fields"]["Mean"] == expected_mean
         f33d_summary_plain = f33d_root / "summary-plain.json"
         f33d_summary_pct = f33d_root / "summary-pct.json"
-        run_ok(binary, ["--summary-json", str(f33d_summary_plain), str(f33d_time_path)])
+        run(["--summary-json", str(f33d_summary_plain), str(f33d_time_path)], ok=True)
         run_ok(binary, ["--percentiles", "--time-unit", "millisecond", "--summary-json", str(f33d_summary_pct), str(f33d_time_path)])
         assert f33d_summary_plain.read_bytes() == f33d_summary_pct.read_bytes()
         f33d_svg_plain = f33d_root / "hist-plain.svg"
         f33d_svg_pct = f33d_root / "hist-pct.svg"
         f33d_html_plain = f33d_root / "hist-plain.html"
         f33d_html_pct = f33d_root / "hist-pct.html"
-        run_ok(binary, ["--histogram", "--svg", str(f33d_svg_plain), str(f33d_time_path)])
+        run(["--histogram", "--svg", str(f33d_svg_plain), str(f33d_time_path)], ok=True)
         run_ok(binary, ["--percentiles", "--time-unit", "millisecond", "--histogram", "--svg", str(f33d_svg_pct), str(f33d_time_path)])
-        run_ok(binary, ["--histogram", "--html", str(f33d_html_plain), str(f33d_time_path)])
+        run(["--histogram", "--html", str(f33d_html_plain), str(f33d_time_path)], ok=True)
         run_ok(binary, ["--percentiles", "--time-unit", "millisecond", "--histogram", "--html", str(f33d_html_pct), str(f33d_time_path)])
         assert f33d_svg_plain.read_bytes() == f33d_svg_pct.read_bytes()
         assert f33d_html_plain.read_bytes() == f33d_html_pct.read_bytes()
