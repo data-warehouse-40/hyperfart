@@ -6531,7 +6531,7 @@ concurrency, the Linux `gfortran python3 valgrind` install, `uname -a`, and
 `sw_vers` branch were removed. `README.md` and `docs/usage.md` state Linux with
 glibc as the supported platform and the retained macOS code as deferred and
 unverified. F3 is Deferred with the restore condition above; F4, F5, F7, and
-F10 are closed.
+F10 remain open.
 
 Recorded evidence: PR #42 push run `50938743131` attempt 2 (attempt 1 had
 `test (macos-26)` cancelled) for merge commit
