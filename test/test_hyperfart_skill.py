@@ -133,19 +133,15 @@ def require_exact_keys(value, keys, context):
 
 def require_field(entry, field, expected, context):
     actual = entry[field]
-    require(
-        actual == expected,
-        "%s.%s: expected %r, got %r" % (context, field, expected, actual),
-    )
+    message = "%s.%s: expected %r, got %r" % (context, field, expected, actual)
+    require(actual == expected, message)
     return actual
 
 
 def require_int_field(entry, field, expected, context):
     value = entry[field]
-    require(
-        is_int(value) and value == expected,
-        "%s.%s: expected %d, got %r" % (context, field, expected, value),
-    )
+    message = "%s.%s: expected %d, got %r" % (context, field, expected, value)
+    require(is_int(value) and value == expected, message)
     return value
 
 
@@ -197,8 +193,7 @@ def extract_marked_block(text, marker, expected_fence, label):
     matches = [index for index, line in enumerate(lines) if line.strip() == marker]
     require(
         len(matches) == 1,
-        "%s: expected exactly one %s marker, found %d"
-        % (label, marker, len(matches)),
+        "%s: expected exactly one %s marker, found %d" % (label, marker, len(matches)),
     )
     start = matches[0] + 1
     require(
@@ -211,10 +206,7 @@ def extract_marked_block(text, marker, expected_fence, label):
     while end < len(lines) and lines[end].strip() != "```":
         body.append(lines[end])
         end += 1
-    require(
-        end < len(lines),
-        "%s: unclosed fenced block after %s" % (label, marker),
-    )
+    require(end < len(lines), "%s: unclosed fenced block after %s" % (label, marker))
     return "\n".join(body)
 
 
@@ -225,9 +217,7 @@ def validate_contract_block(block, label):
     except ValueError as error:
         raise DriftError("%s: invalid JSON: %s" % (context, error))
     require_exact_keys(contract, CONTRACT_KEYS, context)
-    require_int_field(
-        contract, "export_schema_version", EXPECTED_EXPORT_SCHEMA_VERSION, context
-    )
+    require_int_field(contract, "export_schema_version", EXPECTED_EXPORT_SCHEMA_VERSION, context)
     require_field(contract, "plot_summary_schema", EXPECTED_PLOT_SUMMARY_SCHEMA, context)
     byte_pins = require_exact_keys(
         contract["byte_pins"], BYTE_PINS_KEYS, context + ".byte_pins"
@@ -391,44 +381,30 @@ def run_commands(commands, tmpdir, label):
         )
         require(
             stderr_is_documented_warnings(result.stderr),
-            "%s command %d wrote unexpected stderr: %r"
-            % (label, index, result.stderr),
+            "%s command %d wrote unexpected stderr: %r" % (label, index, result.stderr),
         )
 
 
 def validate_measurement(measurement, context):
-    require_keys(
-        measurement,
-        MEASUREMENT_REQUIRED_KEYS,
-        MEASUREMENT_KEYS,
-        context,
-    )
-    for key in TIME_METRICS:
+    require_keys(measurement, MEASUREMENT_REQUIRED_KEYS, MEASUREMENT_KEYS, context)
+    value_metrics = [(key, "second") for key in TIME_METRICS]
+    value_metrics.append(("memory_peak_resident", "byte"))
+    for key, unit in value_metrics:
         value_context = "%s.%s" % (context, key)
         entry = require_exact_keys(measurement[key], VALUE_UNIT_KEYS, value_context)
         value = require_finite(entry["value"], value_context + ".value")
         require(value >= 0, "%s.value: expected non-negative" % value_context)
-        require_field(entry, "unit", "second", value_context)
-    memory_context = context + ".memory_peak_resident"
-    memory = require_exact_keys(
-        measurement["memory_peak_resident"], VALUE_UNIT_KEYS, memory_context
-    )
-    memory_value = require_finite(memory["value"], memory_context + ".value")
-    require(memory_value >= 0, "%s.value: expected non-negative" % memory_context)
-    require_field(memory, "unit", "byte", memory_context)
+        require_field(entry, "unit", unit, value_context)
     for key in COUNTER_METRICS:
         if key not in measurement:
             continue
         counter_context = "%s.%s" % (context, key)
-        counter = require_exact_keys(
-            measurement[key], COUNTER_VALUE_KEYS, counter_context
-        )
+        counter = require_exact_keys(measurement[key], COUNTER_VALUE_KEYS, counter_context)
         require_int(counter["value"], counter_context + ".value", minimum=0)
     require_int(measurement["exit_code"], context + ".exit_code", minimum=0)
     require(
         measurement["exit_code"] == 0,
-        "%s.exit_code: expected 0 for 'true', got %d"
-        % (context, measurement["exit_code"]),
+        "%s.exit_code: expected 0 for 'true', got %d" % (context, measurement["exit_code"]),
     )
 
 
@@ -436,10 +412,7 @@ def validate_summary(summary, context):
     require_dict(summary, context)
     extra = sorted(set(summary) - SUMMARY_KEYS)
     require(not extra, "%s: unexpected key(s) %s" % (context, extra))
-    require(
-        "time_wall_clock" in summary,
-        "%s: missing key 'time_wall_clock'" % context,
-    )
+    require("time_wall_clock" in summary, "%s: missing key 'time_wall_clock'" % context)
     for key, entry in summary.items():
         entry_context = "%s.%s" % (context, key)
         if key in COUNTER_METRICS:
@@ -466,9 +439,7 @@ def validate_summary(summary, context):
 def validate_export_document(document, label):
     context = label
     require_exact_keys(document, EXPORT_DOCUMENT_KEYS, context)
-    require_int_field(
-        document, "schema_version", EXPECTED_EXPORT_SCHEMA_VERSION, context
-    )
+    require_int_field(document, "schema_version", EXPECTED_EXPORT_SCHEMA_VERSION, context)
     metadata = require_exact_keys(
         document["metadata"], EXPORT_METADATA_KEYS, context + ".metadata"
     )
@@ -478,15 +449,12 @@ def validate_export_document(document, label):
         metadata["platform"], EXPORT_PLATFORM_KEYS, context + ".metadata.platform"
     )
     require_string(platform["os"], context + ".metadata.platform.os")
-    require_string(
-        platform["architecture"], context + ".metadata.platform.architecture"
-    )
+    require_string(platform["architecture"], context + ".metadata.platform.architecture")
     require_field(document, "primary_metric", "time_wall_clock", context)
     results = document["results"]
     require(
         isinstance(results, list) and len(results) == 1,
-        "%s.results: expected array of length 1, got %r"
-        % (context, type(results).__name__),
+        "%s.results: expected array of length 1, got %r" % (context, type(results).__name__),
     )
     result_context = context + ".results[0]"
     result = require_dict(results[0], result_context)
@@ -498,18 +466,12 @@ def validate_export_document(document, label):
         parameters = require_dict(result["parameters"], result_context + ".parameters")
         for name, value in parameters.items():
             parameter_context = "%s.parameters.%s" % (result_context, name)
-            parameter = require_exact_keys(
-                value, COUNTER_VALUE_KEYS, parameter_context
-            )
+            parameter = require_exact_keys(value, COUNTER_VALUE_KEYS, parameter_context)
             require_string(parameter["value"], parameter_context + ".value", nonempty=False)
     if "environment" in result:
-        environment = require_dict(
-            result["environment"], result_context + ".environment"
-        )
+        environment = require_dict(result["environment"], result_context + ".environment")
         for name, value in environment.items():
-            require_string(
-                value, "%s.environment.%s" % (result_context, name), nonempty=False
-            )
+            require_string(value, "%s.environment.%s" % (result_context, name), nonempty=False)
     measurements = result["measurements"]
     require(
         isinstance(measurements, list) and len(measurements) == 5,
@@ -528,9 +490,7 @@ def validate_plot_file(file_entry, expected_path, label):
     context = "%s.files[%s]" % (label, expected_path)
     require_exact_keys(file_entry, PLOT_FILE_KEYS, context)
     require_field(file_entry, "path", expected_path, context)
-    require_int_field(
-        file_entry, "schema_version", EXPECTED_EXPORT_SCHEMA_VERSION, context
-    )
+    require_int_field(file_entry, "schema_version", EXPECTED_EXPORT_SCHEMA_VERSION, context)
     require_field(file_entry, "version_provider", "hyperfart", context)
     require_field(file_entry, "version", "0.1.0", context)
     require_field(file_entry, "metric", "time_wall_clock", context)
@@ -553,18 +513,14 @@ def validate_plot_file(file_entry, expected_path, label):
         command["count"] == 5,
         "%s.count: expected 5, got %d" % (command_context, command["count"]),
     )
-    for field in ("mean", "stddev", "median", "min", "max"):
+    for field in ("mean", "stddev", "median", "min", "max", "ci95_lower", "ci95_upper"):
         require_finite(command[field], "%s.%s" % (command_context, field))
-    require_finite(command["ci95_lower"], command_context + ".ci95_lower")
-    require_finite(command["ci95_upper"], command_context + ".ci95_upper")
     require_int(command["outliers"], command_context + ".outliers", minimum=0)
     percentiles = require_exact_keys(
         command["percentiles"], PLOT_PERCENTILE_KEYS, command_context + ".percentiles"
     )
     for field in PLOT_PERCENTILE_KEYS:
-        require_finite(
-            percentiles[field], "%s.percentiles.%s" % (command_context, field)
-        )
+        require_finite(percentiles[field], "%s.percentiles.%s" % (command_context, field))
     require(
         command["welch"] is None,
         "%s.welch: expected null for command 1, got %r"
