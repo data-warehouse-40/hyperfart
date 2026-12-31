@@ -3764,7 +3764,50 @@ def main() -> int:
         )
         assert 'text-anchor="start">1000000000000 B</text>' in huge_memory_text
         assert 'text-anchor="end">1000000000001 B</text>' in huge_memory_text
-        print("ok: histogram SVG tick, count, dense, and huge-label geometry")
+        wide_values = [1e100, 2e100]
+        wide_path = root / "hist-wide.json"
+        write_json(wide_path, time_document([("wide", wide_values)]))
+        wide_svg = root / "hist-wide.svg"
+        run_checked(binary, ["--svg", str(wide_svg), str(wide_path)])
+        wide_text = wide_svg.read_text(encoding="utf-8")
+        check_svg_geometry(wide_text, "histogram svg wide ticks")
+        wide_root, wide_ns = parse_svg(wide_text, "histogram svg wide ticks")
+        wide_x_ticks = [
+            element
+            for element in wide_root.iter(wide_ns + "text")
+            if element.attrib.get("font-size") == "10"
+            and element.attrib.get("y") == "236"
+        ]
+        assert len(wide_x_ticks) == 1, wide_text
+        assert wide_x_ticks[0].attrib["x"] == "40"
+        assert wide_x_ticks[0].attrib["text-anchor"] == "start"
+        assert wide_x_ticks[0].text == expected_tick_label(1e100, "time_wall_clock")
+        wide_texts = [element.text or "" for element in wide_root.iter(wide_ns + "text")]
+        assert expected_tick_label(2e100, "time_wall_clock") not in wide_texts
+        single_wide_values = [1e300, 2e300]
+        single_wide_path = root / "hist-single-wide.json"
+        write_json(
+            single_wide_path, time_document([("single-wide", single_wide_values)])
+        )
+        single_wide_svg = root / "hist-single-wide.svg"
+        run_checked(
+            binary, ["--svg", str(single_wide_svg), str(single_wide_path)]
+        )
+        single_wide_text = single_wide_svg.read_text(encoding="utf-8")
+        check_svg_geometry(single_wide_text, "histogram svg single-wide ticks")
+        single_wide_root, single_wide_ns = parse_svg(
+            single_wide_text, "histogram svg single-wide ticks"
+        )
+        single_wide_ticks = [
+            element
+            for element in single_wide_root.iter(single_wide_ns + "text")
+            if element.attrib.get("font-size") == "10"
+            and element.attrib.get("y") == "236"
+        ]
+        assert single_wide_ticks == [], single_wide_text
+        print(
+            "ok: histogram SVG tick, count, dense, huge, and wide-label geometry"
+        )
 
         progression_svg_path = root / "progression.svg"
         _, progression_svg_terminal = run_sections(binary, ["--progression", "--svg", str(progression_svg_path), str(hyperfine_path)], 1, ok=True)

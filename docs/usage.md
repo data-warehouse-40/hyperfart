@@ -1485,17 +1485,23 @@ X-axis boundary ticks come from the bin boundaries from `lows(1)` through
 boundaries use a deterministic uniform stride, and at most five tick labels are
 drawn. The stride is large enough that estimated label boxes at spacing
 `bin_width * stride` do not overlap, using a conservative character-width
-estimate of `0.6 * font-size` per character plus padding. Interior tick labels
-are centered; when a centered label would cross the left canvas edge it uses
-`text-anchor="start"` at its tick x, and when a centered label would cross the
-right canvas edge it uses `text-anchor="end"` at its tick x, so endpoint labels
-stay inside the 800px viewBox. Interior ticks whose estimated boxes would
-overlap a kept tick are omitted while the first and last boundary labels are
-kept. Duplicate formatted ticks are omitted while the endpoints are kept, and
-an all-equal or one-bin all-equal histogram emits one tick for its value. With
-`--min`/`--t-min` or `--max`/`--t-max`, the histogram uses the same
-effective-range bins, excluded samples, and counts as terminal histograms, and
-the first and last boundary ticks show the effective range endpoints.
+estimate of `0.6 * font-size` per character plus padding. Each tick label uses
+`text-anchor="middle"` when its centered estimated box lies within the 800px
+viewBox; otherwise it uses `text-anchor="start"` at its tick x when that box
+fits the viewBox, otherwise `text-anchor="end"` at its tick x when that box
+fits the viewBox. A label whose estimated box fits none of those anchors is
+omitted, so labels wider than the plot or viewBox are dropped deterministically
+rather than clipped. Interior ticks whose estimated boxes overlap a kept label
+are omitted. When the first and last boundary labels fit individually but
+their anchored boxes overlap after interior pruning, the first
+(lower-boundary) label is kept and the last is omitted; otherwise fitting first
+and last boundary labels are kept. Duplicate formatted ticks are omitted while
+fitting endpoints are kept, and an all-equal or one-bin all-equal histogram
+emits one tick for its value when that label fits the viewBox and no x tick
+when it does not. With `--min`/`--t-min` or `--max`/`--t-max`, the histogram
+uses the same effective-range bins, excluded samples, and counts as terminal
+histograms, and fitting first and last boundary ticks show the effective range
+endpoints.
 
 Tick values use fixed decimal notation with up to four fractional digits,
 trimming trailing zeros and a trailing decimal point, with integers printed

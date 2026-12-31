@@ -413,12 +413,22 @@ contains
     integer :: width, left2, right2
 
     width = histogram_svg_text_width(chars, font_size)
+    anchor = -1
     left2 = 2 * x - width
     right2 = 2 * x + width
-    anchor = 1
-    if (left2 < 0) then
+    if (left2 >= 0 .and. right2 <= 2 * svg_width) then
+       anchor = 1
+       return
+    end if
+    left2 = 2 * x
+    right2 = 2 * (x + width)
+    if (left2 >= 0 .and. right2 <= 2 * svg_width) then
        anchor = 0
-    else if (right2 > 2 * svg_width) then
+       return
+    end if
+    left2 = 2 * (x - width)
+    right2 = 2 * x
+    if (left2 >= 0 .and. right2 <= 2 * svg_width) then
        anchor = 2
     end if
   end function histogram_svg_anchor
@@ -464,21 +474,30 @@ contains
     integer :: boundary_count, j, max_len, max_width, required_spacing
     integer :: stride_fit, stride_cap, stride, bw, n, k
     integer :: keep_count, p, idx, label_chars, tick_x, anchor
-    integer :: l2, r2, t5, b5, pl2, pr2, pt5, pb5
-    integer :: prev_idx, prev_chars, prev_x, prev_anchor
-    integer, allocatable :: cand(:), sel(:)
+    integer :: l2, r2, t5, b5
+    integer :: first_x, first_anchor, first_l2, first_r2
+    integer :: last_x, last_anchor, last_l2, last_r2
+    integer :: sel(histogram_svg_max_ticks)
+    integer :: sel_l2(histogram_svg_max_ticks)
+    integer :: sel_r2(histogram_svg_max_ticks)
+    integer, allocatable :: cand(:)
     character(len=histogram_svg_label_len) :: all_labels(hist%bin_count + 1)
-    logical :: duplicate, collides
+    logical :: keep_first, keep_last, duplicate, collides
     real(real64) :: value
 
     tick_count = 0
     if (hist%bin_count < 1) return
     if (hist%all_equal .or. (hist%bin_count == 1 .and. &
          .not. (hist%highs(1) > hist%lows(1)))) then
-       indices(1) = 0
        labels(1) = histogram_svg_tick_label(hist%lows(1), unit)
-       xs(1) = plot_left
-       tick_count = 1
+       label_chars = len_trim(labels(1))
+       anchor = histogram_svg_anchor(label_chars, plot_left, &
+            histogram_svg_tick_font)
+       if (anchor >= 0) then
+          indices(1) = 0
+          xs(1) = plot_left
+          tick_count = 1
+       end if
        return
     end if
     boundary_count = hist%bin_count + 1
@@ -500,7 +519,6 @@ contains
     stride_cap = max(1, (hist%bin_count + 3) / 4)
     stride = max(stride_fit, stride_cap)
     allocate(cand(hist%bin_count + 2))
-    allocate(sel(hist%bin_count + 2))
     n = 0
     j = 0
     do while (j < hist%bin_count)
@@ -510,58 +528,79 @@ contains
     end do
     n = n + 1
     cand(n) = hist%bin_count
-    keep_count = 1
-    sel(1) = cand(1)
+
+    first_x = plot_left
+    label_chars = len_trim(all_labels(1))
+    first_anchor = histogram_svg_anchor(label_chars, first_x, &
+         histogram_svg_tick_font)
+    keep_first = first_anchor >= 0
+    if (keep_first) then
+       call histogram_svg_text_box(label_chars, first_x, 0, &
+            histogram_svg_tick_font, first_anchor, first_l2, first_r2, &
+            t5, b5)
+    end if
+    last_x = plot_left + hist%bin_count * bw
+    label_chars = len_trim(all_labels(boundary_count))
+    last_anchor = histogram_svg_anchor(label_chars, last_x, &
+         histogram_svg_tick_font)
+    keep_last = last_anchor >= 0
+    if (keep_last) then
+       call histogram_svg_text_box(label_chars, last_x, 0, &
+            histogram_svg_tick_font, last_anchor, last_l2, last_r2, t5, b5)
+    end if
+    if (keep_first .and. keep_last) then
+       if (first_l2 < last_r2 .and. first_r2 > last_l2) keep_last = .false.
+    end if
+
+    keep_count = 0
+    if (keep_first) then
+       keep_count = 1
+       sel(1) = 0
+       sel_l2(1) = first_l2
+       sel_r2(1) = first_r2
+    end if
     do p = 2, n - 1
        idx = cand(p)
        label_chars = len_trim(all_labels(idx + 1))
        tick_x = plot_left + idx * bw
        anchor = histogram_svg_anchor(label_chars, tick_x, &
             histogram_svg_tick_font)
+       if (anchor < 0) cycle
        call histogram_svg_text_box(label_chars, tick_x, 0, &
             histogram_svg_tick_font, anchor, l2, r2, t5, b5)
-       duplicate = all_labels(idx + 1) == &
-            all_labels(sel(keep_count) + 1) .or. &
-            all_labels(idx + 1) == all_labels(cand(n) + 1)
+       duplicate = .false.
+       do k = 1, keep_count
+          if (all_labels(idx + 1) == all_labels(sel(k) + 1)) then
+             duplicate = .true.
+          end if
+       end do
+       if (.not. duplicate .and. keep_last) then
+          if (all_labels(idx + 1) == all_labels(boundary_count)) then
+             duplicate = .true.
+          end if
+       end if
        collides = .false.
        if (.not. duplicate) then
-          prev_idx = sel(keep_count)
-          prev_chars = len_trim(all_labels(prev_idx + 1))
-          prev_x = plot_left + prev_idx * bw
-          prev_anchor = histogram_svg_anchor(prev_chars, prev_x, &
-               histogram_svg_tick_font)
-          call histogram_svg_text_box(prev_chars, prev_x, 0, &
-               histogram_svg_tick_font, prev_anchor, pl2, pr2, pt5, pb5)
-          if (l2 < pr2 .and. r2 > pl2) collides = .true.
+          do k = 1, keep_count
+             if (l2 < sel_r2(k) .and. r2 > sel_l2(k)) then
+                collides = .true.
+             end if
+          end do
+          if (.not. collides .and. keep_last) then
+             if (l2 < last_r2 .and. r2 > last_l2) collides = .true.
+          end if
        end if
        if (.not. duplicate .and. .not. collides) then
           keep_count = keep_count + 1
           sel(keep_count) = idx
+          sel_l2(keep_count) = l2
+          sel_r2(keep_count) = r2
        end if
     end do
-    idx = cand(n)
-    label_chars = len_trim(all_labels(idx + 1))
-    tick_x = plot_left + idx * bw
-    anchor = histogram_svg_anchor(label_chars, tick_x, &
-         histogram_svg_tick_font)
-    call histogram_svg_text_box(label_chars, tick_x, 0, &
-         histogram_svg_tick_font, anchor, l2, r2, t5, b5)
-    do while (keep_count > 1)
-       prev_idx = sel(keep_count)
-       prev_chars = len_trim(all_labels(prev_idx + 1))
-       prev_x = plot_left + prev_idx * bw
-       prev_anchor = histogram_svg_anchor(prev_chars, prev_x, &
-            histogram_svg_tick_font)
-       call histogram_svg_text_box(prev_chars, prev_x, 0, &
-            histogram_svg_tick_font, prev_anchor, pl2, pr2, pt5, pb5)
-       if (l2 < pr2 .and. r2 > pl2) then
-          keep_count = keep_count - 1
-       else
-          exit
-       end if
-    end do
-    keep_count = keep_count + 1
-    sel(keep_count) = cand(n)
+    if (keep_last) then
+       keep_count = keep_count + 1
+       sel(keep_count) = hist%bin_count
+    end if
     tick_count = keep_count
     do k = 1, keep_count
        indices(k) = sel(k)
@@ -569,7 +608,6 @@ contains
        xs(k) = plot_left + sel(k) * bw
     end do
     deallocate(cand)
-    deallocate(sel)
   end subroutine histogram_svg_select_x_ticks
 
   subroutine append_svg_panel(svg, command_index, metric, item, log_count)
