@@ -11868,7 +11868,12 @@ def main() -> int:
             current_default = run_plot(binary, [str(summary_hyperfine_path)])
             assert legacy_default.returncode == 0, legacy_default.stderr
             assert current_default.returncode == 0, current_default.stderr
-            assert legacy_default.stdout != current_default.stdout
+            assert "Command 1: " + hyperfine_display[0] in legacy_default.stdout
+            assert "  Mean: " in legacy_default.stdout
+            assert "Command 1: " + hyperfine_display[0] not in current_default.stdout
+            assert any(TABLE_HEADER_RE.match(line) for line in current_default.stdout.splitlines())
+            assert "1: " + hyperfine_display[0] in current_default.stdout
+            assert "  Mean: " not in current_default.stdout
             assert legacy_default.stderr == current_default.stderr == ""
             legacy_single_summary = multi_root / "legacy-single.json"
             current_single_summary = multi_root / "current-single.json"
@@ -11888,12 +11893,17 @@ def main() -> int:
             )
             assert legacy_explicit.returncode == 0, legacy_explicit.stderr
             assert current_explicit.returncode == 0, current_explicit.stderr
-            assert legacy_explicit.stdout == current_explicit.stdout
+            assert "Command 1: " + hyperfine_display[0] in legacy_explicit.stdout
+            assert "  Mean: " in legacy_explicit.stdout
+            assert "Command 1: " + hyperfine_display[0] not in current_explicit.stdout
+            assert any(TABLE_HEADER_RE.match(line) for line in current_explicit.stdout.splitlines())
+            assert "1: " + hyperfine_display[0] in current_explicit.stdout
+            assert "  Mean: " not in current_explicit.stdout
             assert legacy_explicit.stderr == current_explicit.stderr == ""
             assert legacy_single_summary.read_bytes() == current_single_summary.read_bytes()
             print(
                 "ok: fail-on-old-state legacy binary rejects repeated --metric "
-                "while new binary succeeds and single-metric bytes match"
+                "while new binary succeeds and single-metric summary JSON bytes match"
             )
         else:
             print(

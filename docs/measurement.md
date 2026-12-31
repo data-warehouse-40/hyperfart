@@ -21430,16 +21430,22 @@ refute these claims; none was observed locally.
   `doc/hyperfart-plot.1` needed no change because they do not show the old
   terminal summary format and option/help descriptions remain accurate.
 - Test budget and compaction: `test/test_hyperfart_plot.py` before this work
-  was 11,635 lines with 104 stdout `ok:` markers; after this work it is 11,909
-  lines (31 lines below the 11,940 F28 trigger) with 105 stdout `ok:` markers
-  (the 104 existing markers preserved, zero existing marker lines missing, and
-  one new F33d marker) and 1,018 `assert` occurrences versus 977 before. No
-  existing marker string, case, or assertion was removed. Bounded compaction
-  was limited to the new helpers: `table_display_width` 27->15 lines,
-  `format_human_number` 22->17, `parse_human_cell` 35->24,
-  `render_filtered_table` 16->11, and one redundant ASCII assertion in
-  `split_table_row` was dropped (table headers/separators are regex-validated
-  ASCII and command cells may carry raw UTF-8).
+  was 11,635 lines with 104 stdout `ok:` markers; after review fixes it is
+  11,919 lines (21 lines below the 11,940 F28 trigger) with 105 stdout `ok:`
+  markers (103 existing markers unchanged, one optional legacy-binary marker
+  updated from terminal `single-metric bytes match` to
+  `single-metric summary JSON bytes match`, and one new F33d marker) and 1,028
+  `assert` occurrences versus 977 before. Existing marker strings, cases, and
+  assertions are preserved except in the optional legacy-binary branch, where
+  the previous default and explicit-metric terminal stdout equality checks were
+  replaced with checks of the legacy `Command 1: `/`  Mean:` line format and
+  the new table-header/`1: <command>` format, with summary JSON byte equality
+  asserted for the explicit-metric pair. Bounded compaction was limited to the
+  new helpers: `table_display_width` 27->15 lines, `format_human_number`
+  22->17, `parse_human_cell` 35->24, `render_filtered_table` 16->11, and one
+  redundant ASCII assertion in `split_table_row` was dropped (table
+  headers/separators are regex-validated ASCII and command cells may carry raw
+  UTF-8).
 - Gates: `git diff --check` exited 0; `python3 test/verify_documentation.py
   ./bin/hyperfart` exited 0 in 0.091 s with 8 files, 213 links, 183 anchors, 27
   help/30 documented/3 exception options, 332 probes (236 match, 94 diverge, 2
@@ -21450,15 +21456,14 @@ refute these claims; none was observed locally.
   ./bin/hyperfart-mcp` exited 0 in 0.025 s with 3 binaries, 30 product source
   files, and the unchanged six libraries; `HYPERFART_SKILL_PATH=skills/hyperfart/SKILL.md
   python3 test/test_hyperfart_skill.py` exited 0 with `passed: hyperfart skill
-  drift check`; `make test` exited 0 in 63.329 s on the final-tree rerun after the clean build with zero
+  drift check`; `make test` exited 0 in 63.329 s on the final-tree rerun after the clean build and 62.442 s on the review-fix rerun with zero
   lines matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and 5,401 `ok:`, 20
   `passed:`, and 1 `skip:` (fish completion only) markers, including plot,
   MCP protocol, install, leak audit, locale independence, and skill drift
   checks. `python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in
-  0.827 s with 105 `ok:` markers. CI duration was not observed locally; the
-  local change adds table formatting work to the plot CLI suite, expected to be
-  neutral to about +2 s against recent `test (ubuntu-latest)` runs and far
-  below the 1,440 s threshold and 30-minute timeout.
+  0.810 s with 105 `ok:` markers on the review-fix rerun. Observed CI on PR #161
+  at commit `aba9dc2` passed `test (ubuntu-latest)` in 2m20s and 2m54s; the
+  change stays far below the 1,440 s threshold and 30-minute timeout.
 - Deferral and limits: F33 remains Open with F33e inspector regeneration and
   README demo images pending. `STATE.md`, archived records, frozen bench
   artifacts, and the inspector directory were not modified; no generated images

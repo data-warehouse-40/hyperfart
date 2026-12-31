@@ -1272,17 +1272,17 @@ order with one blank line between consecutive sections. For each command in file
 order, the terminal summary is an aligned ASCII table with three columns:
 
 ```text
-Command          Field      Value
----------------  ---------  ----------------------
-1: sleep 0.05    Count      30
-                 Mean       0.05074 s
-                 StdDev     0.001176 s
-                 Median     0.05049 s
-                 Min        0.05045 s
-                 Max        0.05693 s
-                 Ci95Lower  0.0503 s
-                 Ci95Upper  0.0512 s
-                 Outliers   3
+Command        Field      Value
+-------------  ---------  ----------
+1: sleep 0.05  Count      30
+               Mean       0.05074 s
+               StdDev     0.001176 s
+               Median     0.05049 s
+               Min        0.05045 s
+               Max        0.05693 s
+               Ci95Lower  0.0503 s
+               Ci95Upper  0.05118 s
+               Outliers   3
 ```
 
 Each command has its own table with the `Command` header, a separator row of
