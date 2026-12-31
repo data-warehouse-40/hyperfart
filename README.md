@@ -60,24 +60,31 @@ comparison, parametrized, percentile, and exit-status details.
 another prefix, such as `make install PREFIX=/opt/hyperfart`, and set `DESTDIR`
 to stage the installation into a target root, such as
 `make install DESTDIR=/tmp/stage PREFIX=/usr/local`. The target builds the
-binary when needed and installs:
+binaries when needed and installs:
 
 - `$(PREFIX)/bin/hyperfart`, mode 0755
 - `$(PREFIX)/bin/hyperfart-plot`, mode 0755
+- `$(PREFIX)/bin/hyperfart-mcp`, mode 0755
 - `$(PREFIX)/share/man/man1/hyperfart.1`, mode 0644
 - `$(PREFIX)/share/man/man1/hyperfart-plot.1`, mode 0644
+- `$(PREFIX)/share/man/man1/hyperfart-mcp.1`, mode 0644
 - `$(PREFIX)/share/bash-completion/completions/hyperfart`, mode 0644
 - `$(PREFIX)/share/bash-completion/completions/hyperfart-plot`, mode 0644
+- `$(PREFIX)/share/bash-completion/completions/hyperfart-mcp`, mode 0644
 - `$(PREFIX)/share/zsh/site-functions/_hyperfart`, mode 0644
 - `$(PREFIX)/share/zsh/site-functions/_hyperfart-plot`, mode 0644
+- `$(PREFIX)/share/zsh/site-functions/_hyperfart-mcp`, mode 0644
 - `$(PREFIX)/share/fish/vendor_completions.d/hyperfart.fish`, mode 0644
 - `$(PREFIX)/share/fish/vendor_completions.d/hyperfart-plot.fish`, mode 0644
+- `$(PREFIX)/share/fish/vendor_completions.d/hyperfart-mcp.fish`, mode 0644
 
-The [man page](doc/hyperfart.1) and [hyperfart-plot man page](doc/hyperfart-plot.1)
-are installed with the prefix; view them with `man hyperfart` and
-`man hyperfart-plot` after installation, or with `man -l doc/hyperfart.1` and
-`man -l doc/hyperfart-plot.1` from the source tree. Bash, zsh, and fish
-completions for both binaries are installed in the prefix completion
+The [man page](doc/hyperfart.1), [hyperfart-plot man page](doc/hyperfart-plot.1),
+and [hyperfart-mcp man page](doc/hyperfart-mcp.1) are installed with the prefix;
+view them with `man hyperfart`, `man hyperfart-plot`, and `man hyperfart-mcp`
+after installation, or with `man -l doc/hyperfart.1`,
+`man -l doc/hyperfart-plot.1`, and `man -l doc/hyperfart-mcp.1` from the source
+tree. Bash, zsh, and fish completions for all three binaries are installed in
+the prefix completion
 directories. Install commands write only under the staged or target root, and
 staging under `DESTDIR` does not require root. See [usage](docs/usage.md) for
 detailed binary and install behavior.
@@ -146,6 +153,7 @@ Reference pages and licenses:
 
 - [hyperfart man page](doc/hyperfart.1)
 - [hyperfart-plot man page](doc/hyperfart-plot.1)
+- [hyperfart-mcp man page](doc/hyperfart-mcp.1)
 - [MIT License](LICENSE-MIT)
 - [Apache License 2.0](LICENSE-APACHE)
 

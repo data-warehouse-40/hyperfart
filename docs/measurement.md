@@ -1723,19 +1723,19 @@ test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
 
 | File | Lines | Classification |
 | --- | ---: | --- |
-| `bench/bench_common.py` | 3,462 | bench harness common |
-| `bench/scoreboard-linux-x86_64.py` | 3,356 | bench harness |
-| `bench/accuracy-linux-x86_64.py` | 4,163 | bench harness |
-| `bench/baseline-linux-x86_64.py` | 971 | bench baseline measurement driver (reusable; live reproduction path) |
-| `bench/build-variants-linux-x86_64.py` | 1,250 | bench one-shot provenance script |
-| `bench/adopted-build-linux-x86_64.py` | 610 | bench one-shot provenance script |
-| `bench/shell-cpu-separation-linux-x86_64.py` | 1,572 | bench one-shot provenance script |
-| `bench/tool-overhead-linux-x86_64.py` | 672 | bench one-shot provenance script |
-| `bench/orgmode-wall-linux-x86_64.py` | 1,098 | bench one-shot provenance script |
-| `bench/sleep002-wall-linux-x86_64.py` | 1,816 | bench one-shot provenance script |
+| `bench/bench_common.py` | 3,495 | bench harness common |
+| `bench/scoreboard-linux-x86_64.py` | 3,369 | bench harness |
+| `bench/accuracy-linux-x86_64.py` | 4,176 | bench harness |
+| `bench/baseline-linux-x86_64.py` | 984 | bench baseline measurement driver (reusable; live reproduction path) |
+| `bench/build-variants-linux-x86_64.py` | 1,262 | bench one-shot provenance script |
+| `bench/adopted-build-linux-x86_64.py` | 621 | bench one-shot provenance script |
+| `bench/shell-cpu-separation-linux-x86_64.py` | 1,585 | bench one-shot provenance script |
+| `bench/tool-overhead-linux-x86_64.py` | 685 | bench one-shot provenance script |
+| `bench/orgmode-wall-linux-x86_64.py` | 1,107 | bench one-shot provenance script |
+| `bench/sleep002-wall-linux-x86_64.py` | 1,824 | bench one-shot provenance script |
 | `test/test_hyperfart_plot.py` | 11,968 | test suite (plot CLI) |
-| `test/differential_hyperfine.py` | 2,888 | differential harness / gate |
-| `test/verify_documentation.py` | 1,219 | documentation verifier / gate |
+| `test/differential_hyperfine.py` | 2,886 | differential harness / gate |
+| `test/verify_documentation.py` | 1,426 | documentation verifier / gate |
 | `test/test_hyperfart_mcp.py` | 2,453 | test suite (MCP protocol) |
 | `test/test_hyperfart_skill.py` | 853 | skill drift check |
 | `test/test_export_roundtrip.py` | 635 | test suite |
@@ -1751,20 +1751,20 @@ test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
 
 Footprint totals (measured with the commands above):
 
-- Bench Python: 10 files, 18,970 lines; harness and common 3 files 10,981 lines,
-  baseline measurement driver 1 file 971 lines, and one-shot provenance scripts
-  6 files 7,018 lines.
-- Test Python: 15 files, 22,166 lines; gates, harness, and helper 7 files 5,579
+- Bench Python: 10 files, 19,108 lines; harness and common 3 files 11,040 lines,
+  baseline measurement driver 1 file 984 lines, and one-shot provenance scripts
+  6 files 7,084 lines.
+- Test Python: 15 files, 22,371 lines; gates, harness, and helper 7 files 5,784
   lines, and test suites 8 files 16,587 lines.
-- Total dev-side Python: 25 files, 41,136 lines.
+- Total dev-side Python: 25 files, 41,479 lines.
 - Fortran: 25 `src/*.f90` files, 20,257 lines; dev-side Python to Fortran line
-  ratio 41,136 / 20,257 = 2.03x.
+  ratio 41,479 / 20,257 = 2.05x.
 - C, header, and include product sources: 5 files (`src/spawn_actions.c` 502
   lines, `src/mcp_bench_posix.c` 783 lines, and 3 `.inc` files), 1,455 lines
   total; 30 product source files across Fortran, C, and includes.
-- Goal snapshot difference: dev-side Python 36,374 to 41,136 lines (+4,762), of
+- Goal snapshot difference: dev-side Python 36,374 to 41,479 lines (+5,105), of
   which `test/test_hyperfart_plot.py` 14,723 to 11,968 (-2,755), bench 15,802
-  to 18,970 (+3,168), `test/test_hyperfart_mcp.py` 0 to 2,453 (+2,453), and
+  to 19,108 (+3,306), `test/test_hyperfart_mcp.py` 0 to 2,453 (+2,453), and
   `test/test_hyperfart_skill.py` 0 to 853 (+853);
   Fortran 16,191 to 20,257 (+4,066).
 - Runtime dependency gate: `passed: runtime dependency gate (3 binaries, 30
@@ -1793,7 +1793,7 @@ the allowlisted local `bench_common` module.
   normalization across 332 probes as the parity-floor gate.
 - `test/test_probe_definitions.py` (190 lines) parses the harness AST to assert
   probe definitions and stable sleep workloads.
-- `test/verify_documentation.py` (1,219 lines) parses Markdown links and anchors
+- `test/verify_documentation.py` (1,426 lines) parses Markdown links and anchors
   and cross-checks CLI `--help`, man pages, completions, option lists,
   divergence classification, and archive notices.
 - The bench harness and common code (10,981 lines) and the orchestration test
@@ -19465,3 +19465,85 @@ exited 0 with all ten `ok:` lines; `git diff --check` exited 0. Expected
 required CI time change is about +1.65 to +1.68 s from the five added Valgrind
 MCP cases; required `ci.yml` and its 30-minute `ubuntu-latest` timeout are
 unchanged, and the job remains far below the 1,440 s 80% threshold.
+
+## Charter 7 record: hyperfart-mcp man page, completions, and install gates
+
+This increment ran on branch `charter-7-mcp-packaging` from `main` at
+`948731031866feaf13c56f98bfcacd1f1cb8858e` with a clean worktree before changes.
+Baseline `STATE.md` was 817 bytes sha256
+`045c3a7a99709a976fc0f659ff8250c2c3f0671c55f2ffeb965b82c499c876e5` and was
+unchanged. Changed paths: new `doc/hyperfart-mcp.1`, new
+`doc/completions/hyperfart-mcp.bash`, new `doc/completions/hyperfart-mcp.zsh`,
+new `doc/completions/hyperfart-mcp.fish`; `Makefile` (install lines only,
+adding the MCP man page and three completions; existing `bin/hyperfart-mcp`
+line unchanged; no uninstall target added); `test/test_install.sh`;
+`test/verify_documentation.py`; `docs/mcp.md`; `README.md`;
+`docs/measurement.md`; and `docs/hyperfine-parity-plan.md`. No `STATE.md`,
+`.github/**`, `src/**`, `bin/**`, `bench/**`, other `test/**`, existing
+man or completion files, `docs/usage.md`, `docs/output.md`, `docs/FINDINGS.md`,
+`docs/compatibility.md`, archived record, or archive marker changed.
+
+Install set: `make install` now installs 15 files: 3 binaries at mode 0755
+(`hyperfart`, `hyperfart-plot`, `hyperfart-mcp`), 3 man pages at mode 0644
+(`hyperfart.1`, `hyperfart-plot.1`, `hyperfart-mcp.1`), and 9 completions at
+mode 0644 (bash, zsh, fish for each binary). `sh test/test_install.sh
+./bin/hyperfart` exited 0 in 0.071 s with 45 `ok:` lines, including mode and
+source-byte checks for all 15 installed files, installed `--version` and
+`--help` checks for all three binaries, repeat-install idempotence for binaries
+and documentation, bash and zsh syntax checks for all three completion sets, the
+explicit `skip: fish completion syntax (fish not installed)` marker, and
+`passed: install target checks`.
+
+Man page and completions: `doc/hyperfart-mcp.1` has `.TH HYPERFART-MCP 1`, all
+eight required sections, only `--help` and `--version` in OPTIONS, and the
+protocol, tool, resource, error, exit-status, environment, and example content
+from `docs/mcp.md` and `bin/hyperfart-mcp --help`. `man --warnings -l
+doc/hyperfart-mcp.1 >/dev/null`, `groff -mandoc -Tutf8 -ww -z
+doc/hyperfart-mcp.1`, `bash -n doc/completions/hyperfart-mcp.bash`, and `zsh -n
+doc/completions/hyperfart-mcp.zsh` each exited 0 with empty stderr; fish syntax
+execution was skipped because fish is not installed. The bash, zsh, and fish
+completions expose only `--help` and `--version`, and the zsh and fish
+descriptions match (`Print this help and exit 0` and `Print hyperfart-mcp 0.1.0
+and exit 0`).
+
+Documentation gate: `python3 test/verify_documentation.py ./bin/hyperfart`
+exited 0 in 0.091 s with all ten pre-existing `ok:` lines preserved and two new
+MCP lines:
+- `ok: mcp option list matches --help: 2 help options, 2 documented options`
+- `ok: mcp man page and completions match --help: 2 long options, 0 short
+  options, 8 man sections, 3 completions`
+and updated counts `ok: synopsis matches --help and man SYNOPSIS: 3 binaries, 3
+man pages` and `ok: completion descriptions match help defaults and requirements:
+3 binaries, 6 completions`, plus `ok: markdown links and anchors: 8 files, 223
+links, 188 anchors` and all existing hyperfart, plot, differential, and archive
+lines. `python3 test/test_python_imports.py` exited 0 in 0.197 s with `passed:
+python standard-library import gate (25 files, 281 imports: 272 stdlib, 9
+local)`. `git diff --check` exited 0 in 0.007 s.
+
+Live footprint update: `docs/measurement.md` `Dev-side Python footprint and
+boundary` now records measured `wc -l` values: `test/verify_documentation.py`
+1,426 lines (+207), `test/differential_hyperfine.py` 2,886 lines (-2), bench
+Python 10 files 19,108 lines, test Python 15 files 22,371 lines, total dev-side
+Python 25 files 41,479 lines, and dev-side Python to Fortran ratio 41,479 /
+20,257 = 2.05x. The bench and differential rows were refreshed because the live
+table on baseline `main` was stale against the current `git ls-files 'test/*.py'
+'bench/*.py' | xargs wc -l` output; no archived footprint table changed.
+
+Gates: `make clean && make build && make test` exited 0 in 85.962 s with zero
+lines matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and markers 5,164 `ok:`,
+19 `passed:`, and 2 `skip:`, including `passed: leak audit (11 hyperfart cases,
+18 hyperfart-plot cases, 5 hyperfart-mcp cases)`, `passed: install target
+checks`, the runtime and import gates, and the documentation summaries above.
+Falsifiers: a changed installed-file count or mode, a missing option in the man
+page or a completion, a man/groff/bash/zsh warning or error, a nonzero gate
+exit, weakened hyperfart or plot checks, a changed `STATE.md` or product-source
+hash, or a changed archived record or marker would refute these claims; no such
+mismatch was observed.
+
+Expected required CI time change is approximately 0 to +1 s. The required
+`ubuntu-latest` job keeps `make clean && make build && make test`; this change
+adds four small installed files, four install-test entries, man/completion
+static checks, and one extra `--help` subprocess in `verify_documentation.py`,
+with no product build change. The current required job run `52887432889`
+measured 167 s (historical recorded range 106–131 s), far below the 30-minute
+timeout and its 1,440 s 80% threshold.

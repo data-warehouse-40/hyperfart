@@ -48,8 +48,13 @@ object, the pure plot modules `src/plot_json.f90`, `src/plot_stats.f90`,
 `src/statistics.f90`, and `src/outliers.f90`, and the new `mcp_bench.o` and
 `mcp_bench_posix.o` objects. It does not link `src/plot_render.f90` or
 `src/hyperfart_plot.f90`, and the C helper adds no shared-library dependency.
-`make install` installs `$(PREFIX)/bin/hyperfart-mcp` with mode 0755. This
-increment adds no man page or shell completions.
+`make install` installs `$(PREFIX)/bin/hyperfart-mcp` with mode 0755,
+`$(PREFIX)/share/man/man1/hyperfart-mcp.1` with mode 0644,
+`$(PREFIX)/share/bash-completion/completions/hyperfart-mcp` with mode 0644,
+`$(PREFIX)/share/zsh/site-functions/_hyperfart-mcp` with mode 0644, and
+`$(PREFIX)/share/fish/vendor_completions.d/hyperfart-mcp.fish` with mode 0644.
+The man page and the three completions document only `--help` and `--version`,
+matching this command-line surface.
 
 - `--version` prints `hyperfart-mcp 0.1.0` and exits 0.
 - `--help` prints usage, including the server description that names metric
@@ -594,8 +599,8 @@ The MCP work is split into three sequential increments:
    time, host-load capture, safety guards, tests, and documented limits
    (implemented in this increment).
 
-Man page, shell completions, and `subscriptions/listen` support remain later
-work and are deferred beyond this increment. `test/leak_audit.sh` runs five
+`subscriptions/listen` support remains later work and is deferred beyond this
+increment. `test/leak_audit.sh` runs five
 Valgrind Memcheck `hyperfart-mcp` cases through the normal argv path: two
 protocol lines (`server/discover` and `tools/list`), `tools/call list_metrics`,
 `tools/call summarize` on the schema-2 `summary.json` fixture, `tools/call
