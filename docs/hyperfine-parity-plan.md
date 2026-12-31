@@ -18817,7 +18817,7 @@ archive markers were not edited.
 ### Audit inventory and reference counts
 
 The inventory used `git ls-files 'bench/*.py'`, per-file `wc -l`, and
-`git grep -n <script>` at baseline commit `a44ac6fb53ff57be29998643cfaf5f938c783eea`
+`git grep -n 'bench/<script>'` at baseline commit `a44ac6fb53ff57be29998643cfaf5f938c783eea`
 over `README.md`, `test/`, `bench/*.md`, and `docs/`. Document reference counts
 split `docs/measurement.md` at the archived-records begin marker (live lines
 1-1909) and `docs/hyperfine-parity-plan.md` at its archive markers (live lines
@@ -18869,7 +18869,7 @@ bench file changed.
 | `bench/orgmode-wall-linux-x86_64.py` | Python stdlib; `file`; candidate and reference `--version`; `locale`; `uname -srmo`; `git -C` source checkout lookup; `/proc` readers; pinned candidate and reference binaries | Yes with `--reference` set to the existing deps binary matching expected size, sha256, and version; candidate 398,416 bytes sha256 `395e9f09...` matches; source checkout unavailability is recorded as non-fatal and expected checks pass; without the override the absent default path makes `require_reference_binary` exit 2 | Retain in place as the F24 reproduction path; F24 is closed but no path-preserving archive mechanism exists in this repository, so the trigger is updated to require such a mechanism plus no record needing direct execution |
 | `bench/sleep002-wall-linux-x86_64.py` | Python stdlib; `gcc` compiling `bench/accuracy_helpers.c` into a temporary directory; `file`; candidate and reference `--version`; `locale`; `uname -srmo`; `git -C` source checkout lookup; `/proc/cpuinfo`, `/proc/meminfo`, `/proc/loadavg`, `/proc/sys/kernel/perf_event_paranoid`, `/proc/self/status`, and `/sys/kernel/mm/transparent_hugepage/{enabled,defrag}`; pinned candidate and reference binaries | Yes with `--reference` set to the existing deps binary matching expected size, sha256, and version; candidate 398,416 bytes sha256 `395e9f09...` matches; gcc and readable `/proc` and `/sys` inputs exist; source checkout unavailability is recorded as non-fatal and expected checks pass; without the override the absent default path makes `require_reference_binary` exit 2 | Retain in place as F25 experiment provenance; F25 is closed by accepting the direct 0.002 s first-sample outlier as a measured limit, but the path-preserving archive mechanism condition is still unmet, so the script stays in place with the same trigger |
 
-Reference counts are matching-line counts from `git grep -n <script>`; `other docs live` counts live `docs/FINDINGS.md` rows and scope notes. The nine CLI scripts default to `reference/hyperfine-2.0.0/target/release/hyperfine`; eight accept `--reference` and `bench/build-variants-linux-x86_64.py` has no `--reference` option and uses `supports_override=False`. `require_reference_binary` fails explicitly with exit status 2 when the reference is absent.
+Reference counts are matching-line counts from `git grep -n 'bench/<script>'`; basename-only mentions without the `bench/` prefix are excluded. `other docs live` counts live `docs/FINDINGS.md` rows and scope notes. The nine CLI scripts default to `reference/hyperfine-2.0.0/target/release/hyperfine`; eight accept `--reference` and `bench/build-variants-linux-x86_64.py` has no `--reference` option and uses `supports_override=False`. `require_reference_binary` fails explicitly with exit status 2 when the reference is absent.
 
 ### Duplication inventory
 
