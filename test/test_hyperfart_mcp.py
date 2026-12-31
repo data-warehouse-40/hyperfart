@@ -342,6 +342,9 @@ BENCHMARK_SCHEMA_TEXT = '''{
         "runs": {"type": "integer", "minimum": 1, "maximum": 1000},
         "warmup": {"type": "integer", "minimum": 0, "maximum": 1000},
         "timeoutSeconds": {"type": "integer", "minimum": 1, "maximum": 60},
+        "shell": {"type": "string", "minLength": 1, "maxLength": 2048},
+        "env": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "metrics": {"type": "string", "minLength": 1, "maxLength": 1024},
         "elapsedSeconds": {"type": "number", "minimum": 0},
         "prepare": {"type": "string", "minLength": 1, "maxLength": 2048},
         "setup": {"type": "string", "minLength": 1, "maxLength": 2048},
@@ -1855,6 +1858,9 @@ def expected_benchmark_input_schema():
             "runs": {"type": "integer", "minimum": 1, "maximum": 1000},
             "warmup": {"type": "integer", "minimum": 0, "maximum": 1000},
             "timeoutSeconds": {"type": "integer", "minimum": 1, "maximum": 60},
+            "shell": {"type": "string", "minLength": 1, "maxLength": 2048},
+            "env": {"type": "string", "minLength": 1, "maxLength": 4096},
+            "metrics": {"type": "string", "minLength": 1, "maxLength": 1024},
             "prepare": {"type": "string", "minLength": 1, "maxLength": 2048},
             "setup": {"type": "string", "minLength": 1, "maxLength": 2048},
             "conclude": {"type": "string", "minLength": 1, "maxLength": 2048},
@@ -1870,6 +1876,10 @@ def assert_benchmark_result(
     warmup,
     timeout_seconds,
     lifecycle=None,
+    shell=None,
+    env=None,
+    metrics=None,
+    primary_metric="time_wall_clock",
     label="",
 ):
     assert result["resultType"] == "complete", (label, result)
@@ -1897,6 +1907,13 @@ def assert_benchmark_result(
         for name in ("prepare", "setup", "conclude", "cleanup")
         if lifecycle is not None and name in lifecycle
     ]
+    passthrough = {}
+    if shell is not None:
+        passthrough["shell"] = shell
+    if env is not None:
+        passthrough["env"] = env
+    if metrics is not None:
+        passthrough["metrics"] = metrics
     expected_keys = {
         "command",
         "runs",
@@ -1904,10 +1921,12 @@ def assert_benchmark_result(
         "timeoutSeconds",
         "elapsedSeconds",
         "hostLoad",
-    } | set(optional)
+    } | set(optional) | set(passthrough)
     assert set(metadata) == expected_keys, (label, metadata)
     for name in optional:
         assert metadata[name] == lifecycle[name], (label, name, metadata)
+    for name, value in passthrough.items():
+        assert metadata[name] == value, (label, name, metadata)
     host_load = metadata["hostLoad"]
     assert set(host_load) == {"source", "before", "after"}, (label, host_load)
     if sys.platform.startswith("linux") and Path("/proc/loadavg").exists():
@@ -1959,7 +1978,7 @@ def assert_benchmark_result(
     errors = validate_schema(artifact, EXPORT_SCHEMA)
     assert not errors, (label, errors)
     assert artifact["schema_version"] == 2, (label, artifact)
-    assert artifact["primary_metric"] == "time_wall_clock", (label, artifact)
+    assert artifact["primary_metric"] == primary_metric, (label, artifact)
     assert len(artifact["results"]) == 1, (label, artifact)
     assert len(artifact["results"][0]["measurements"]) == runs, (label, artifact)
     return resource
@@ -1998,6 +2017,9 @@ def check_benchmark_listing(server):
         "time_wall_clock",
         "summarize",
         "compare",
+        "shell",
+        "env",
+        "metrics",
     ):
         assert token in description, (token, description)
     print(
@@ -2127,6 +2149,116 @@ def check_benchmark_lifecycle_and_failures(server, tmpdir):
     )
 
 
+def check_benchmark_passthrough_options(server, tmpdir):
+    response = call_tool(
+        server,
+        "benchmark",
+        {"command": "true && true", "runs": 1, "shell": "default"},
+        request_id="benchmark-shell-option",
+    )
+    assert_benchmark_result(
+        response["result"],
+        "true && true",
+        1,
+        0,
+        30,
+        shell="default",
+        label="benchmark shell option",
+    )
+    response = call_tool(
+        server,
+        "benchmark",
+        {"command": "true && true", "runs": 1},
+        request_id="benchmark-no-shell-option",
+    )
+    assert_tool_error(
+        response["result"],
+        "benchmark_failed",
+        ["contains unquoted shell syntax", "&&"],
+        "benchmark no shell option",
+    )
+    env_command = "test \"$HF_MCP_TEST\" = 7"
+    response = call_tool(
+        server,
+        "benchmark",
+        {
+            "command": env_command,
+            "runs": 1,
+            "shell": "default",
+            "env": "HF_MCP_TEST=7",
+        },
+        request_id="benchmark-env-option",
+    )
+    assert_benchmark_result(
+        response["result"],
+        env_command,
+        1,
+        0,
+        30,
+        shell="default",
+        env="HF_MCP_TEST=7",
+        label="benchmark env option",
+    )
+    for label, arguments in (
+        (
+            "benchmark env wrong value",
+            {
+                "command": env_command,
+                "runs": 1,
+                "shell": "default",
+                "env": "HF_MCP_TEST=8",
+            },
+        ),
+        (
+            "benchmark env omitted",
+            {"command": env_command, "runs": 1, "shell": "default"},
+        ),
+    ):
+        response = call_tool(
+            server,
+            "benchmark",
+            arguments,
+            request_id=label.replace(" ", "-"),
+        )
+        assert_tool_error(
+            response["result"],
+            "benchmark_failed",
+            ["hyperfart exited with status 1", env_command],
+            label,
+        )
+    response = call_tool(
+        server,
+        "benchmark",
+        {"command": "true", "runs": 1, "metrics": "time_cpu"},
+        request_id="benchmark-metrics-option",
+    )
+    assert_benchmark_result(
+        response["result"],
+        "true",
+        1,
+        0,
+        30,
+        metrics="time_cpu",
+        primary_metric="time_cpu",
+        label="benchmark metrics option",
+    )
+    response = call_tool(
+        server,
+        "benchmark",
+        {"command": "true", "runs": 1, "metrics": "bogus"},
+        request_id="benchmark-bogus-metrics",
+    )
+    assert_tool_error(
+        response["result"],
+        "benchmark_failed",
+        ["Unknown metric", "bogus"],
+        "benchmark bogus metrics",
+    )
+    print(
+        "ok: benchmark shell, env, and metrics pass through to hyperfart with metadata echoes and primary metric selection"
+    )
+
+
 def check_benchmark_argument_validation(server):
     def expect(arguments, substrings, request_id):
         response = call_tool(server, "benchmark", arguments, request_id=request_id)
@@ -2177,12 +2309,19 @@ def check_benchmark_argument_validation(server):
                 [name],
                 f"err-benchmark-{name}-{index}",
             )
-    for key in ("unexpected", "metrics", "shell"):
+    for key in ("unexpected", "parameters", "style"):
         expect(
             {"command": "true", "runs": 1, key: 1},
             [key],
             f"err-benchmark-unknown-{key}",
         )
+    for name, max_len in (("shell", 2048), ("env", 4096), ("metrics", 1024)):
+        for index, value in enumerate((1, "", "a\u0000b", "a" * (max_len + 1))):
+            expect(
+                {"command": "true", "runs": 1, name: value},
+                [name],
+                f"err-benchmark-{name}-{index}",
+            )
     line = request_line(
         "tools/call",
         {
@@ -2435,6 +2574,7 @@ def main(argv):
             check_benchmark_listing(bench_server)
             check_benchmark_success(bench_server, tmpdir)
             check_benchmark_lifecycle_and_failures(bench_server, tmpdir)
+            check_benchmark_passthrough_options(bench_server, tmpdir)
             check_benchmark_argument_validation(bench_server)
             check_benchmark_timeout(bench_server, tmpdir)
             stdout_rest, stderr, returncode = bench_server.close()

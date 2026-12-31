@@ -6,7 +6,8 @@ and benchmark runs through the sibling `bin/hyperfart`. The binary is written in
 Fortran with one C POSIX helper and links only the existing libc, GNU Fortran
 runtime, and loader dependencies. It does not use Python at runtime. The
 `benchmark` tool spawns the sibling binary directly as an argv array without a
-shell; lifecycle options passed to hyperfart are run through `sh` by
+shell of its own; optional `shell`, `env`, and `metrics` strings pass through to
+hyperfart, and lifecycle options passed to hyperfart are run through `sh` by
 hyperfart's CLI.
 
 ## Reference basis and scope
@@ -292,11 +293,16 @@ above.
 ### benchmark
 
 `benchmark` has `title` `"Benchmark command"`. Its description states that it
-runs one command without a shell through the sibling `bin/hyperfart` in direct
-mode, with explicit runs and warmup, a host benchmark mutex, a bounded wall
-timeout, host-load capture, and a schema-2 export artifact; lifecycle options
-are passed to hyperfart, whose CLI runs them through `sh`; commands with
-unquoted shell syntax are rejected by hyperfart's direct-mode guard. Its
+runs one command through the sibling `bin/hyperfart` in direct mode by default,
+with explicit runs and warmup, a host benchmark mutex, a bounded wall timeout,
+host-load capture, and a schema-2 export artifact; optional `shell`, `env`, and
+`metrics` strings pass through verbatim as hyperfart `--shell`, `--env`, and
+`--metrics` options; shell selects a hyperfart shell mode, env supplies
+space-separated shell-style-quoted `NAME=VALUE` overrides without shell
+expansion, and metrics selects the metric preset or list and sets the export
+primary metric; lifecycle options are passed to hyperfart, whose CLI runs them
+through `sh`; commands with unquoted shell syntax are rejected by hyperfart's
+direct-mode guard when no shell is selected. Its
 annotations are `title: "Benchmark command"`, `readOnlyHint: false`,
 `destructiveHint: true`, `idempotentHint: false`, and `openWorldHint: true`.
 The conservative hints reflect that an arbitrary user command can modify the
@@ -315,6 +321,9 @@ Its `inputSchema` is:
     "runs": {"type": "integer", "minimum": 1, "maximum": 1000},
     "warmup": {"type": "integer", "minimum": 0, "maximum": 1000},
     "timeoutSeconds": {"type": "integer", "minimum": 1, "maximum": 60},
+    "shell": {"type": "string", "minLength": 1, "maxLength": 2048},
+    "env": {"type": "string", "minLength": 1, "maxLength": 4096},
+    "metrics": {"type": "string", "minLength": 1, "maxLength": 1024},
     "prepare": {"type": "string", "minLength": 1, "maxLength": 2048},
     "setup": {"type": "string", "minLength": 1, "maxLength": 2048},
     "conclude": {"type": "string", "minLength": 1, "maxLength": 2048},
@@ -329,12 +338,32 @@ selection is not exposed. Integer fields require integer JSON number tokens:
 fractional and exponent forms, booleans, strings, and out-of-range values are
 rejected. All strings reject NUL, empty values, and values over their byte
 length limits measured as decoded UTF-8 bytes. Unknown keys return
-`invalid_arguments`. Options not exposed in this increment are `metrics`,
-`style`, `shell`, `env`, `output`, `show-output`, `ignore-failure`,
-`command-name`, parameters, multiple commands, `debug-mode`,
-`min-benchmarking-time`, and extra exporters. The exported JSON includes all
-collected metrics and uses `time_wall_clock` as primary metric; use `summarize`
-or `compare` with `metric` to analyze another metric.
+`invalid_arguments`.
+
+Optional pass-through strings map 1:1 to hyperfart options:
+
+- `shell` (1 to 2,048 bytes, no NUL): passed as `--shell=<value>`; accepts
+  hyperfart's documented shell value (name, path, full command line,
+  `default`, or `none`). When omitted, no `--shell` option is passed and
+  hyperfart's direct mode applies.
+- `env` (1 to 4,096 bytes, no NUL): passed as `--env=<value>`; the value uses
+  hyperfart's documented space-separated, shell-style-quoted assignment syntax
+  with no shell expansion. An object map and the empty string are rejected;
+  omit the key for no overrides.
+- `metrics` (1 to 1,024 bytes, no NUL): passed as `--metrics=<value>`; accepts
+  hyperfart's preset (`default`, `time`, `all`) or a comma-separated metric
+  list with optional `:unit`. The server validates only type, non-empty, NUL,
+  and byte length; invalid metric names or units are rejected by hyperfart and
+  returned as `benchmark_failed` with the stderr excerpt. In the JSON export
+  the selected first metric becomes `primary_metric`, measurements remain in
+  base units, and all collected metrics are included.
+
+Options not exposed in this increment are `parameters`, `style`, `output`,
+`show-output`, `ignore-failure`, `command-name`, multiple commands,
+`debug-mode`, `min-benchmarking-time`, and extra exporters. The exported JSON
+includes all collected metrics and uses `time_wall_clock` as primary metric
+unless `metrics` selects another; use `summarize` or `compare` with `metric` to
+analyze another metric.
 
 #### Direct-mode invocation
 
@@ -343,6 +372,7 @@ with no shell:
 
 ```text
 <hyperfart> --style none --export-json - --runs <R> --warmup <W>
+  [--shell=<H>] [--env=<E>] [--metrics=<M>]
   [--prepare=<P>] [--setup=<S>] [--conclude=<C>] [--cleanup=<K>]
   -- <command>
 ```
@@ -350,19 +380,23 @@ with no shell:
 `<hyperfart>` is resolved from the running `hyperfart-mcp` path: when `argv[0]`
 contains `/`, the server uses the same directory with basename `hyperfart`;
 when `argv[0]` has no `/`, it spawns `hyperfart` through `PATH` with
-`posix_spawnp`. No user-supplied executable path or environment override is
-accepted. Lifecycle values use the `--prepare=<value>` equals form so values
-starting with `-` remain values; the command follows `--` as one argv element.
-The server passes no `-S` or `--shell`, relies on hyperfart's default direct
-mode, and does not call `sh -c`, `system`, `popen`, or string concatenation to
-build a shell command. Lifecycle options are passed verbatim to hyperfart,
-whose CLI runs them through `sh`; unquoted shell syntax in the main command is
-rejected by hyperfart's direct-mode guard. A command after `--` that starts
-with `-` is command text rather than an option.
+`posix_spawnp`. The server passes `--shell=<H>`, `--env=<E>`, and `--metrics=<M>` only when
+supplied; when `shell` is omitted it passes no `-S` or `--shell` option, so
+hyperfart's default direct mode applies. The optional pass-through values and
+lifecycle values use the equals form so values starting with `-` remain values;
+the command follows `--` as one argv element. The server does not call `sh -c`,
+`system`, `popen`, or string concatenation to build a shell command; hyperfart
+itself interprets `--shell`, `--env`, and `--metrics`. Lifecycle options are
+passed verbatim to hyperfart, whose CLI runs them through `sh`; unquoted shell
+syntax in the main command is rejected by hyperfart's direct-mode guard when no
+shell is selected. A command after `--` that starts with `-` is command text
+rather than an option.
 
 Hyperfart's stdin is `/dev/null`; stdout and stderr are captured through pipes
 rather than inherited from MCP stdout or stderr, keeping protocol stdout clean.
-Working directory and environment are inherited from the MCP process. Hyperfart
+Working directory and base environment are inherited from the MCP process;
+`env` assignments are applied by hyperfart to the benchmarked child process.
+Hyperfart
 `--export-json -` writes one leading blank line, the schema-2 export document,
 and one extra trailing newline. The server strips that transport wrapper,
 parses the document with `mcp_json`, and requires a JSON object with numeric
@@ -399,7 +433,11 @@ On success the result has `isError: false`, `resultType: "complete"`, and
 }
 ```
 
-Optional lifecycle keys appear only when their argument was supplied.
+Optional lifecycle keys appear only when their argument was supplied. Optional
+`shell`, `env`, and `metrics` keys also appear only when supplied and echo the
+argument strings verbatim. Metadata keys are emitted in the fixed order
+`command`, `runs`, `warmup`, `timeoutSeconds`, `[shell]`, `[env]`, `[metrics]`,
+`[prepare]`, `[setup]`, `[conclude]`, `[cleanup]`, `elapsedSeconds`, `hostLoad`.
 `elapsedSeconds` is the monotonic wall duration of the hyperfart spawn through
 reap, finite and non-negative. `hostLoad.source` is `"/proc/loadavg"` when at
 least one sample parsed, otherwise `null`; `before` and `after` are either the
@@ -496,8 +534,10 @@ and one text content block with compact JSON of that error object. Codes are
 missing `command` or `runs` errors; `benchmark_busy` when the host benchmark
 lock is held; `benchmark_timeout` when wall timeout is reached and the process
 group is cleaned up; and `benchmark_failed` for missing executable,
-spawn/wait/pipe/lock-open failure, output cap exceeded, hyperfart nonzero or
-signal exit, or missing or invalid schema-2 export output. Protocol-level
+spawn/wait/pipe/lock-open failure, output cap exceeded, hyperfart rejection of
+invalid `shell`, `env`, or `metrics` values, hyperfart's direct-mode
+shell-syntax guard when no `shell` is selected, hyperfart nonzero or signal
+exit, or missing or invalid schema-2 export output. Protocol-level
 `-32602` remains for missing or non-string tool name, unknown tool name, and a
 present non-object `arguments` value; missing `arguments` or argument validation
 errors return `invalid_arguments`.
@@ -528,7 +568,7 @@ The documents follow the field rules in `docs/output.md` and `docs/usage.md`;
 this page does not restate those rules. All documents are deterministic and
 ASCII, and `resources/read` returns the exact text whose byte length appears as
 `size` in `resources/list`. The measured sizes are 5,387 bytes for the export
-schema, 4,502 bytes for the plot summary schema, and 7,742 bytes for the
+schema, 4,502 bytes for the plot summary schema, and 7,958 bytes for the
 benchmark result schema; `test/test_hyperfart_mcp.py` asserts each size equals
 the returned text byte length.
 
@@ -583,6 +623,31 @@ return `-32601`. This server sends a JSON-RPC error with `id: null` for a
 notification (a message without an `id`), which is local policy for this
 increment.
 
+`subscriptions/listen` is a recorded non-goal for `hyperfart-mcp` on the
+stateless `2026-07-28` surface. Sources checked: the local
+`@earendil-works/pi-mcp` 1.12.0 client exposes `listen()` as an opt-in request
+(`src/client.ts:617-634`, `README.md` line 65); the local
+`@earendil-works/pi-coding-agent` 1.12.0 runtime calls
+`watchToolChanges(client)` only when
+`client.protocolVersion === STATELESS_PROTOCOL_VERSION` and
+`client.serverCapabilities?.tools?.listChanged`
+(`packages/coding-agent/src/extensions/mcp/runtime.ts:437-439`), and
+`watchToolChanges` calls `client.listen({toolsListChanged: true})`;
+`hyperfart-mcp` `server/discover` returns `capabilities`
+`{"tools":{},"resources":{}}` without `tools.listChanged`,
+`prompts.listChanged`, `resources.listChanged`, or `resources.subscribe`, and
+the server retains no state between requests and sends no notifications. The
+official `2026-07-28` specification document and conformance suite are not
+present locally (see the Reference basis and scope section).
+The server keeps returning `-32601` for `subscriptions/listen` and implements
+no speculative streams, acknowledgements, or subscription state. Review
+trigger: a current client opens `subscriptions/listen` to `hyperfart-mcp`
+without a server-advertised `tools.listChanged`, `prompts.listChanged`,
+`resources.listChanged`, or `resources.subscribe`; or `hyperfart-mcp` begins
+advertising such a capability or sending notifications; or an obtainable
+official `2026-07-28` specification or conformance suite requires the method
+from every server. On any trigger, reopen F31 and implement bounded support.
+
 ## Increment split and deferred work
 
 The MCP work is split into three sequential increments:
@@ -599,22 +664,25 @@ The MCP work is split into three sequential increments:
    time, host-load capture, safety guards, tests, and documented limits
    (implemented in this increment).
 
-`subscriptions/listen` support remains later work and is deferred beyond this
-increment. `test/leak_audit.sh` runs five
+`subscriptions/listen` is a closed non-goal for `hyperfart-mcp`; see the
+Unsupported methods section for the decision, sources checked,
+retained `-32601` behavior, and review trigger recorded as F31 in
+`docs/FINDINGS.md`. `test/leak_audit.sh` runs five
 Valgrind Memcheck `hyperfart-mcp` cases through the normal argv path: two
 protocol lines (`server/discover` and `tools/list`), `tools/call list_metrics`,
 `tools/call summarize` on the schema-2 `summary.json` fixture, `tools/call
 compare` on the schema-2 `summary.json` and `summary2.json` fixtures, and
-`tools/call benchmark` with `command: "true"`, `runs: 1`, `warmup: 0`, and
-`timeoutSeconds: 5` under `TMPDIR` set to the temporary work directory. Each
+`tools/call benchmark` with `command: "true"`, `runs: 1`, `warmup: 0`,
+`timeoutSeconds: 5`, `shell: "none"`, `env: "HF_MCP_LEAK_AUDIT=1"`, and
+`metrics: "time"` under `TMPDIR` set to the temporary work directory. Each
 case uses the `2026-07-28` protocol version and `leak-audit` client metadata
 from the stdio framing section and checks exit 0, zero lost bytes in zero
 blocks, matching open and inherited descriptor counts, zero memcheck errors,
 and expected stdout response markers. `make test` invokes `sh
 test/leak_audit.sh ./bin/hyperfart ./bin/hyperfart-plot ./bin/hyperfart-mcp`;
 the suite runs 34 cases (11 `hyperfart`, 18 `hyperfart-plot`, 5
-`hyperfart-mcp`) and measured 10.47 s on the Linux x86_64 host with Valgrind
-3.28.1 against 8.82 s for the 29-case two-argument baseline. Benchmark options
-not exposed in this increment (`metrics`, `style`, `shell`, `env`, `output`,
-`show-output`, `ignore-failure`, `command-name`, parameters, multiple commands,
+`hyperfart-mcp`) and measured 10.42 s and 10.44 s in two runs on the Linux
+x86_64 host with Valgrind 3.28.1 against a 10.42 s pre-change baseline with the
+same 34 cases. Benchmark options not exposed in this increment (`parameters`, `style`,
+`output`, `show-output`, `ignore-failure`, `command-name`, multiple commands,
 `debug-mode`, `min-benchmarking-time`, and extra exporters) remain deferred.
