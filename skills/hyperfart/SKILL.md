@@ -359,13 +359,13 @@ file in the same change.
     },
     "hyperfart-plot": {
       "version": "hyperfart-plot 0.1.0",
-      "size": 307064,
-      "sha256": "1b53cf16a1dc17c0fa97d9284fa7c6cad9f076dd45e668f16be39b7a52ad1ca8"
+      "size": 319352,
+      "sha256": "b01252e18197857b536abedee3b3ca7d5de0a38c22dcde28ef5ba86d8d54ae49"
     },
     "hyperfart-mcp": {
       "version": "hyperfart-mcp 0.1.0",
-      "size": 287128,
-      "sha256": "fecf71bcae4e0963fbc20872121408215aa73e65524b3ff0f58b713316d2f35c"
+      "size": 291224,
+      "sha256": "af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163"
     }
   }
 }
