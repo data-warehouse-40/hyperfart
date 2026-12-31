@@ -6524,9 +6524,9 @@ lines from 17,109 lines (-5,169, -30.2%), meeting the at most 12,000-line
 target with all 99 `ok:` markers, 394 list-first case tuples, 57 case tables,
 the 423-node list-first AST multiset, and all 49 assigned table shapes
 preserved, before/after stdout byte-identical, `make test` green, and dev
-Python standard-library-only and runtime Python-free, with backlog items 20
-(one-shot bench scripts) and 21 (orchestration test scripts) holding deferred
-evaluations. `STATE.md` is not
+Python standard-library-only and runtime Python-free, with backlog item 20
+(one-shot bench scripts) evaluated and closed by F29 and backlog item 21
+(orchestration test scripts) still holding a deferred evaluation. `STATE.md` is not
 edited by this documentation update, and F10 tracks this gap.
 
 Historical final-tree baseline: `bench/baseline-final-tree-linux-x86_64.json`
@@ -16963,3 +16963,79 @@ accepted unexpected stderr, any new `ok:` or `passed:` marker on the skip path,
 any changed `STATE.md` or canonical artifact, any modified `bench/**` file, any
 missing existing or drift marker, or any broken documentation check refutes
 these claims; none was observed.
+
+## Phase 6 backlog item 9 record: one-shot bench audit and scoreboard/accuracy port evaluation
+
+This evaluation ran on branch `phase-6-backlog-item-9-bench-audit` from `main`
+at `f57e1cced7d69468e923713c92c288315967275a`. Changed files:
+`docs/FINDINGS.md`, `docs/measurement.md`, and `docs/hyperfine-parity-plan.md`.
+No product source, test, bench script, C helper, shell script, bench artifact,
+binary, `Makefile`, workflow, `README.md`, or `STATE.md` changed; no bench file
+moved, renamed, or deleted. The decision is recorded as F29 (`Closed`) in
+`docs/FINDINGS.md` and the full audit tables are in the Phase 6 backlog item 9
+record in `docs/measurement.md`.
+
+The seven audited scripts total 7,989 lines and 0 references in `README.md`,
+`test/`, and `bench/*.md`; `docs/` reference lines are below. The default
+`/tmp/hf-ref-impl/target/release/hyperfine` path is absent; two deps copies
+exist at `/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e` and
+`/tmp/hf-ref-audit/target/release/deps/hyperfine-489996c7328fcd0e`, each
+1,390,536 bytes sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`. The
+reference source checkout is unavailable because `/tmp/hf-ref-impl/.git` has no
+HEAD or config and `git -C /tmp/hf-ref-impl rev-parse HEAD` exits 128. No
+audited script was run in this increment.
+
+| Script | Lines | Status | Main artifact | Docs reference lines (live/archived) | Recommendation |
+| --- | ---: | --- | --- | --- | --- |
+| `bench/baseline-linux-x86_64.py` | 971 | Reusable baseline measurement driver with live reproduction path | `baseline-linux-x86_64.json` and current-tree baseline artifacts | 31 (8 live, 23 archived) | Retain in place |
+| `bench/build-variants-linux-x86_64.py` | 1,250 | One-shot historical build-flag and stripping provenance | `build-variants-linux-x86_64.json` | 11 (2 live, 9 archived) | Retain in place |
+| `bench/adopted-build-linux-x86_64.py` | 610 | One-shot historical adopted-build provenance | `adopted-build-linux-x86_64.json` | 11 (2 live, 9 archived) | Retain in place |
+| `bench/shell-cpu-separation-linux-x86_64.py` | 1,572 | One-shot historical shell CPU separation provenance | `shell-cpu-separation-linux-x86_64.json` | 21 (2 live, 19 archived) | Retain in place |
+| `bench/tool-overhead-linux-x86_64.py` | 672 | One-shot historical tool RSS and CPU provenance | `tool-overhead-linux-x86_64.json` | 22 (2 live, 20 archived) | Retain in place |
+| `bench/orgmode-wall-linux-x86_64.py` | 1,098 | One-shot F24 closed paired wall experiment | `orgmode-wall-f24-linux-x86_64.json` | 8 (2 live, 6 archived) | Retain in place |
+| `bench/sleep002-wall-linux-x86_64.py` | 1,816 | One-shot F25 open direct 0.002 s experiment | `sleep002-f25-linux-x86_64.json` | 8 (2 live, 6 archived) | Retain in place |
+
+Reference live and archived totals include the `docs/FINDINGS.md` rows because
+that file is a live document; the 8 matching lines for orgmode-wall and
+sleep002-wall have 9 occurrences each. Retain reasons: the baseline script is
+the documented reproduction path for the current-tree baseline, is loaded by
+build-variants and adopted-build, and has no historical candidate pin; the
+other six have historical or closed/open finding provenance, no live consumer
+other than the F25 reproduction path, and exact paths cited by archived
+records. Revisit any retain decision only after a path-preserving archive
+mechanism exists and no open finding or record needs direct execution. Host
+tools measured available are perf 7.3.11, valgrind 3.28.1, GNU Time 1.10, file
+5.48, GNU strip 2.47.0, gfortran and gcc 15.2.1, and CPython 3.14.11.
+
+Reconciliation with historical R5: R5 called `baseline-linux-x86_64.py` an
+active driver and listed four historical one-shots before Phase 1 increments 22
+and 23 added `orgmode-wall` and `sleep002-wall`. The audit keeps baseline as
+the reusable baseline measurement driver with a live reproduction path, not a
+one-shot provenance script; it has no `make test` or CI consumer. The live
+table in `docs/measurement.md` now records baseline driver 1 file 971 lines and
+one-shot provenance scripts 6 files 7,018 lines. Archived R5 and increment
+records are unchanged.
+
+Port evaluation summary: the scoreboard, accuracy, and common scripts are 3
+files, 10,981 lines, 140 top-level functions, and 1 class, with 21 standard
+library modules plus local `bench_common`. They require process spawn, wait4
+rusage, process-group kill, timeouts, temporary directories, JSON encoding and
+decoding with ordered keys, locale and environment control, `/proc` and `/sys`
+reads, `gcc` helper compilation, `file`, `perf`, `valgrind`, `/usr/bin/time`,
+`locale`, `uname`, and `git`. Deterministic fields such as schema and kind,
+key order, workload and case definitions, provenance keys and checks,
+structural validation outcomes, error strings, and exit behavior can be
+compared for evidence parity; timestamps, durations, host load, memory and
+frequency values, paths, repository state, and measured timing, CPU, RSS,
+perf, and valgrind values vary per run, so whole-artifact byte equality is not
+a valid parity criterion. The scripts are manual development tools with no
+`make test` or CI use and no product requirement; a port would add dev-side
+Fortran/C code, build rules, and boundary and runtime-dependency decisions
+while product and runtime stay Python-free and dev Python stays
+standard-library-only. No port speed or benefit was measured. Decision: reject
+the Fortran/C port for now, close backlog item 20 through F29, keep backlog
+item 21 separate and deferred, and revisit only with a recorded product
+requirement to remove Python from these development scripts, a maintained
+Fortran/C bench owner, or a measured boundary need, followed by a bounded
+deterministic-field parity experiment before any port work.

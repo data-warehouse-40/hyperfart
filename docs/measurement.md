@@ -1652,7 +1652,7 @@ test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
 | `bench/bench_common.py` | 3,462 | bench harness common |
 | `bench/scoreboard-linux-x86_64.py` | 3,356 | bench harness |
 | `bench/accuracy-linux-x86_64.py` | 4,163 | bench harness |
-| `bench/baseline-linux-x86_64.py` | 971 | bench one-shot provenance script |
+| `bench/baseline-linux-x86_64.py` | 971 | bench baseline measurement driver (reusable; live reproduction path) |
 | `bench/build-variants-linux-x86_64.py` | 1,250 | bench one-shot provenance script |
 | `bench/adopted-build-linux-x86_64.py` | 610 | bench one-shot provenance script |
 | `bench/shell-cpu-separation-linux-x86_64.py` | 1,572 | bench one-shot provenance script |
@@ -1677,8 +1677,9 @@ test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
 
 Footprint totals (measured with the commands above):
 
-- Bench Python: 10 files, 18,970 lines; harness and common 3 files 10,981 lines, and
-  one-shot provenance scripts 7 files 7,989 lines.
+- Bench Python: 10 files, 18,970 lines; harness and common 3 files 10,981 lines,
+  baseline measurement driver 1 file 971 lines, and one-shot provenance scripts
+  6 files 7,018 lines.
 - Test Python: 15 files, 22,166 lines; gates, harness, and helper 7 files 5,579
   lines, and test suites 8 files 16,587 lines.
 - Total dev-side Python: 25 files, 41,136 lines.
@@ -1723,8 +1724,12 @@ the allowlisted local `bench_common` module.
   divergence classification, and archive notices.
 - The bench harness and common code (10,981 lines) and the orchestration test
   scripts stay Python standard library with reasons recorded in their existing
-  gates; backlog item 20 (one-shot bench scripts) and backlog item 21
-  (orchestration test scripts) hold the deferred reduction or port evaluations.
+  gates. Backlog item 20 is evaluated and closed by finding F29: the seven bench
+  measurement and provenance scripts stay in place, and a Fortran/C port of the
+  scoreboard/accuracy harness and shared `bench_common.py` is rejected for now
+  with measured scope, dependency, effort, parity, and boundary reasons in the
+  Phase 6 backlog item 9 records below and in `docs/FINDINGS.md`; backlog item 21
+  (orchestration test scripts) remains separate and deferred.
 
 ### Target and deferral
 
@@ -18385,3 +18390,173 @@ accepted unexpected stderr, any new `ok:` or `passed:` marker on the skip path,
 any changed `STATE.md` or canonical artifact, any modified `bench/**` file, any
 missing existing or drift marker, or any broken documentation check refutes
 these claims; none was observed.
+
+## Phase 6 backlog item 9 record: one-shot bench audit and scoreboard/accuracy port evaluation
+
+This evaluation ran on branch `phase-6-backlog-item-9-bench-audit` from `main`
+at `f57e1cced7d69468e923713c92c288315967275a`. Changed files:
+`docs/FINDINGS.md`, `docs/measurement.md`, and `docs/hyperfine-parity-plan.md`.
+No product source, test, bench script, C helper, shell script, bench artifact,
+binary, `Makefile`, workflow, `README.md`, or `STATE.md` changed; no bench file
+moved, renamed, or deleted. The decision is recorded as F29 (`Closed`) in
+`docs/FINDINGS.md`.
+
+### Audit scope and measurements
+
+Read-only inventory commands were `git ls-files 'bench/*.py'` (10 files,
+18,970 lines), per-file `wc -l`, `git grep -n <script>` over `README.md`,
+`docs/`, `test/`, and `bench/*.md`, an AST scan of the three bench
+suite/common files, and host tool discovery. The seven audited scripts total
+7,989 lines. No audited script was run in this increment.
+
+Host tool discovery on this host: `/usr/bin/perf` 7.3.11,
+`/usr/bin/valgrind` 3.28.1, GNU Time 1.10 at `/usr/bin/time`, `file` 5.48,
+GNU strip 2.47.0, GNU Fortran and gcc 15.2.1, and CPython 3.14.11. The default
+reference path `/tmp/hf-ref-impl/target/release/hyperfine` is absent. Two
+existing copies at `/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e`
+and `/tmp/hf-ref-audit/target/release/deps/hyperfine-489996c7328fcd0e` are each
+1,390,536 bytes with sha256
+`81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`. The
+`/tmp/hf-ref-impl/.git` directory has only an `index` file, `git -C
+/tmp/hf-ref-impl rev-parse HEAD` fails with exit 128, and `/tmp/hf-ref-audit`
+has no `.git` directory; the reference source checkout is unavailable.
+
+Reference counts are `git grep -n` matching lines at base commit `f57e1cc`:
+all seven scripts have 0 references in `README.md`, 0 in `test/`, and 0 in
+`bench/*.md`. The `docs/` totals are below; the orgmode and sleep002 counts are
+8 matching lines each with 9 occurrences.
+
+| Script | Lines | Status | Artifacts produced | References README/docs/test/bench md | Recommendation |
+| --- | ---: | --- | --- | --- | --- |
+| `bench/baseline-linux-x86_64.py` | 971 | Baseline measurement driver; reusable live reproduction path, no `make test` or CI consumer | `baseline-linux-x86_64.json`; used for `baseline-current-tree-linux-x86_64.json`, `baseline-final-tree-linux-x86_64.json`, `baseline-phase-2-current-tree-linux-x86_64.json`, and `verification-baseline-linux-x86_64.json` | 0 / 31 / 0 / 0 | Retain in place |
+| `bench/build-variants-linux-x86_64.py` | 1,250 | One-shot historical build-flag and stripping provenance | `build-variants-linux-x86_64.json`; runs baseline and differential passes into temporary paths | 0 / 11 / 0 / 0 | Retain in place |
+| `bench/adopted-build-linux-x86_64.py` | 610 | One-shot historical adopted-build provenance | `adopted-build-linux-x86_64.json` | 0 / 11 / 0 / 0 | Retain in place |
+| `bench/shell-cpu-separation-linux-x86_64.py` | 1,572 | One-shot historical shell CPU separation provenance | `shell-cpu-separation-linux-x86_64.json` | 0 / 21 / 0 / 0 | Retain in place |
+| `bench/tool-overhead-linux-x86_64.py` | 672 | One-shot historical tool RSS and CPU provenance | `tool-overhead-linux-x86_64.json` | 0 / 22 / 0 / 0 | Retain in place |
+| `bench/orgmode-wall-linux-x86_64.py` | 1,098 | One-shot F24 closed paired wall experiment | `orgmode-wall-f24-linux-x86_64.json` | 0 / 8 / 0 / 0 | Retain in place |
+| `bench/sleep002-wall-linux-x86_64.py` | 1,816 | One-shot F25 open direct 0.002 s experiment | `sleep002-f25-linux-x86_64.json`; compiles `bench/accuracy_helpers.c` into a temporary directory | 0 / 8 / 0 / 0 | Retain in place |
+
+Reference breakdown by live and archived document regions: baseline has
+`docs/FINDINGS.md` 1 live, `docs/measurement.md` 7 live and 8 archived, and
+`docs/hyperfine-parity-plan.md` 0 live and 15 archived; build-variants has 1
+live in `docs/FINDINGS.md`, 1 live and 4 archived in `docs/measurement.md`, and
+0 live and 5 archived in `docs/hyperfine-parity-plan.md`; adopted-build has 1
+live, 1 live and 5 archived, and 0 live and 4 archived respectively;
+shell-cpu-separation has 1 live, 1 live and 11 archived, and 0 live and 8
+archived; tool-overhead has 1 live, 1 live and 11 archived, and 0 live and 9
+archived; orgmode-wall has 2 live in `docs/FINDINGS.md`, 1 live and 3 archived
+in `docs/measurement.md`, and 0 live and 3 archived in
+`docs/hyperfine-parity-plan.md`; sleep002-wall has 2 live, 1 live and 3
+archived, and 0 live and 3 archived. Historical records in `docs/measurement.md`
+and `docs/hyperfine-parity-plan.md` cite exact script paths, commands, and
+artifact hashes; the live footprint table and the F19, F24, and F25 rows in
+`docs/FINDINGS.md` also name the paths.
+
+| Script | Required external instruments or tools (host availability) | Reproducible as written without the reference binary and source checkout | Retain reason and revisit trigger |
+| --- | --- | --- | --- |
+| `bench/baseline-linux-x86_64.py` | Python stdlib; `file`, `strip`, and gfortran, gcc, make, strip, and file version commands; `uname -srmo`; `/proc/cpuinfo`, `/proc/meminfo`, `/proc/loadavg`, `/proc/sys/kernel/perf_event_paranoid`, and `/proc/self/status` readers; pinned reference binary | Default reference path is absent; with `--reference` set to the existing deps binary matching the expected size, sha256, and version, the script does not require the reference source checkout because the pin check is recorded and non-fatal | Retain in place: reusable baseline measurement driver, documented reproduction command in Current-tree baseline refresh, module dependency of build-variants and adopted-build, 31 documentation references. Revisit if a replacement baseline driver lands. |
+| `bench/build-variants-linux-x86_64.py` | Python stdlib; `make`, gfortran and gcc, `strip`, `file`, `git` repository checks, `test/differential_hyperfine.py`, `uname -srmo`, and `/proc` readers; pinned reference binary | No: reference path is hardcoded to the absent `/tmp/hf-ref-impl/target/release/hyperfine` with no override, and repository-state checks require Makefile sha256 `3fb8df05c66a24a66a4fe69251d91942a8f88a185fbb8076fdc835287c42c2db` and protected paths unchanged from baseline `ad96a398f15ace823e789280c4e20b4bbb0078d2`; current Makefile sha256 is `3264db1349c95483be403f0496e0fde65f6449cfa5fabbfc55f24e4b5efb5bdb` | Retain in place as historical provenance: records cite the path and artifact hashes, and no live consumer exists. Revisit after a path-preserving archive mechanism exists and no record needs direct execution. |
+| `bench/adopted-build-linux-x86_64.py` | Python stdlib; `make`, gfortran and gcc, `file`, gfortran, gcc, make, strip, and file version commands, `git` repository provenance, `uname -srmo`, and `/proc` readers; pinned reference binary and reference source checkout pin check | No: default reference path is absent, and `verify_reference` requires `git -C` source checkout HEAD to equal pin `c5161524980522320c7d3425e714cc0965a869a5`; `/tmp/hf-ref-impl` `rev-parse` fails and `/tmp/hf-ref-audit` has no `.git` | Retain in place as historical provenance for the O2 and Os build comparison; no live consumer. Revisit after a path-preserving archive mechanism exists and no record needs direct execution. |
+| `bench/shell-cpu-separation-linux-x86_64.py` | Python stdlib; `perf stat -j --no-inherit -e task-clock:u,cycles:u,instructions:u`; `locale`, `file`, gfortran, gcc, make, strip, and file version commands; `/proc` readers; pinned reference binary | No: default reference path is absent, the reference source commit check requires a checkout pin, and default candidate identity pins historical 390,088 bytes sha256 `aba5c16f011be749ece02b67e94c6e3bf61636d46684d383cb7294523b6f1ff8` versus current 398,416 bytes sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` | Retain in place as historical perf separation provenance; no live consumer. Revisit after a path-preserving archive mechanism exists and no record needs direct execution. |
+| `bench/tool-overhead-linux-x86_64.py` | Python stdlib; `/usr/bin/time -v`; wait4 RSS and CPU; `file`, gfortran, gcc, make, strip, and file version commands, `uname -srmo`, and `/proc` readers; pinned reference binary | No: default reference path is absent, and reference provenance requires `source_commit_matches_pin` true, which fails because the source checkout is unavailable | Retain in place as historical tool-RSS and CPU provenance; no live consumer. Revisit after a path-preserving archive mechanism exists and no record needs direct execution. |
+| `bench/orgmode-wall-linux-x86_64.py` | Python stdlib; `file`; candidate and reference `--version`; `locale`; `uname -srmo`; `git -C` source checkout lookup; `/proc` readers; pinned reference binary | Default reference path is the existing deps binary, which matches expected size, sha256, and version; candidate 398,416 bytes sha256 `395e9f09...` matches; source checkout unavailability is recorded and non-fatal | Retain in place: reproduction path for the F24 closed paired experiment and cited path in the F24 row and Phase 1 increment 22 records. Revisit after F24 archive path-preservation decision. |
+| `bench/sleep002-wall-linux-x86_64.py` | Python stdlib; gcc compiles `bench/accuracy_helpers.c`; `file`; candidate and reference `--version`; `locale`; `uname -srmo`; `git -C` source checkout lookup; `/proc/cpuinfo`, `/proc/meminfo`, `/proc/loadavg`, `/proc/sys/kernel/perf_event_paranoid`, `/proc/self/status`, and `/sys/kernel/mm/transparent_hugepage/{enabled,defrag}`; pinned reference binary | Default reference path is the existing deps binary matching expected size, sha256, and version; candidate 398,416 bytes sha256 `395e9f09...` matches; gcc and readable `/proc` and `/sys` inputs exist; source checkout unavailability is recorded and non-fatal | Retain in place: F25 remains open and this script is the bounded experiment reproduction path. Revisit after F25 closure and a path-preserving archive mechanism. |
+
+Reconciliation with historical R5: the live table classified all seven
+scripts as one-shot provenance scripts, while the R5 record in
+`docs/hyperfine-parity-plan.md` called `baseline-linux-x86_64.py` an active
+driver and listed four historical one-shots (`adopted-build`,
+`build-variants`, `shell-cpu-separation`, `tool-overhead`) before Phase 1
+increments 22 and 23 added `orgmode-wall` and `sleep002-wall`. The audit keeps
+`baseline-linux-x86_64.py` as the reusable baseline measurement driver with a
+live reproduction path, not a one-shot provenance script: it has no hardcoded
+historical candidate identity, it is the documented reproduction command for
+the current-tree baseline artifact, and build-variants and adopted-build load
+it as a module; it has no `make test` or CI consumer. The live table and
+footprint totals now record baseline driver 1 file 971 lines and one-shot
+provenance scripts 6 files 7,018 lines. Archived R5 and increment records are
+unchanged.
+
+### Scoreboard and accuracy port evaluation
+
+Measured scope by `wc -l` and AST scan:
+
+| File | Lines | Top-level functions | Top-level classes | Modules imported |
+| --- | ---: | ---: | ---: | --- |
+| `bench/bench_common.py` | 3,462 | 87 | 1 (`ExperimentError`) | 19 stdlib modules |
+| `bench/scoreboard-linux-x86_64.py` | 3,356 | 28 | 0 | 16 stdlib modules plus local `bench_common` |
+| `bench/accuracy-linux-x86_64.py` | 4,163 | 25 | 0 | 15 stdlib modules plus local `bench_common` |
+| Combined | 10,981 | 140 | 1 | 21 stdlib modules plus local `bench_common` |
+
+The combined stdlib module set is `__future__`, `argparse`, `collections`,
+`datetime`, `functools`, `hashlib`, `importlib`, `json`, `os`, `pathlib`,
+`platform`, `re`, `shlex`, `shutil`, `signal`, `statistics`, `subprocess`, `sys`,
+`tempfile`, `threading`, and `time`. `python3 test/test_python_imports.py`
+reports the same standard-library-only boundary with `bench_common` as the
+only allowlisted local module.
+
+Required external instruments and tools: `os.posix_spawn`, `os.wait4` rusage,
+`os.killpg`, `setsid=True` process groups, per-invocation and global timeouts,
+`signal` handling, `threading` deadlines, `tempfile` directories, environment
+and locale control, pipes and `/dev/null` redirection, and JSON encode/decode
+with ordered keys. External commands are `gcc` compiling `bench/ref_timer.c`
+and `bench/accuracy_helpers.c`, `file`, `perf stat -j --no-inherit -e
+task-clock:u,cycles:u,instructions:u`, `valgrind --tool=lackey
+--trace-syscalls=yes --trace-children=no`, `/usr/bin/time -o <report> -v`, `locale`,
+`uname -srmo`, `git`, and version commands for gfortran, gcc, make, file,
+valgrind, perf, and GNU time. File inputs are `/proc/cpuinfo`,
+`/proc/meminfo`, `/proc/loadavg`, `/proc/sys/kernel/perf_event_paranoid`,
+`/proc/self/status`, and `/sys/kernel/mm/transparent_hugepage/{enabled,defrag}`.
+
+Deterministic fields and invariants include `schema: 1`, `kind`,
+artifact key order, provenance key sets (`candidate`, `reference`, `checks`,
+`all_checks_passed`), the twelve scoreboard workload definitions and their
+args templates, the accuracy cases (direct sleep 0.002, 0.01, 0.05, and 0.25 s,
+shell sleep 0.05 s, CPU-burn, allocation baselines and 8 MiB and 32 MiB sizes),
+parameter and sampling policy keys, locale policy keys, instrument-limit
+entries, structural validation check names, failure and abort fields, and the
+`failures`, `aborted`, `abort_reason`, `temporary_directory_removed`, and
+`exit_status` outcomes. Volatile fields include timestamps, durations,
+temporary and output paths, script argv strings, host load averages, CPU
+frequency, memory readings, resolved tool paths, repository HEAD, branch, and
+worktree status, scoreboard artifact sha256 in `host_baseline_status`, and all
+measured timing, CPU, RSS, page-fault, descriptor, perf, valgrind, calibration,
+and statistics values. Whole-artifact byte equality is not a valid evidence
+parity criterion because those volatile fields vary per run.
+
+Evidence parity for any future port would require deterministic-field
+equality on fixed inputs: schema and kind, key order, workload and case
+definitions, provenance keys and check outcomes, structural validation
+outcomes, error strings for controlled invalid inputs, CLI options and parsed
+namespaces, and exit status and failure behavior. Volatile fields would be
+normalized or excluded, with tolerances only if a later experiment predeclares
+them. A parity experiment would use the same host, toolchain, locale policy,
+candidate binary 398,416 bytes sha256 `395e9f09...`, and pinned reference
+binary 1,390,536 bytes sha256 `81e263a2...`, fixed workload and case sets,
+same-host sequential or interleaved runs with host load capture, and no write
+to canonical `bench/*.json` artifacts.
+
+Effort and risk: a port of 10,981 lines and 140 functions plus one class would
+need Fortran or C implementations or wrappers for JSON encoding and decoding
+with ordered keys, process spawn and wait4 rusage, process-group timeout and
+kill, temporary directories, environment and locale control, `/proc` and
+`/sys` parsing, external tool orchestration, statistics, and the artifact
+validation rules. It would add dev-side Fortran or C sources, new build rules
+and version commands, and boundary, import-gate, and runtime-dependency
+decisions; product source and runtime must stay Python-free and dev Python
+currently stays standard-library-only. The scripts are manual development
+tools with no `make test` or CI invocation and no product requirement. No port
+speed or benefit was measured in this increment; the expected gain is not
+established and the parity and maintenance risk is large relative to the
+inventory.
+
+Decision: reject the Fortran/C port for now and record F29 as `Closed` with a
+revisit trigger. Revisit only with a recorded product requirement to remove
+Python from these development scripts, a maintained Fortran/C bench owner, or
+a measured boundary need; at that point run a bounded deterministic-field
+parity experiment before any port work. Backlog item 20 is closed by this
+evaluation, backlog item 21 (orchestration test scripts) remains separate and
+deferred, and no bench script or artifact changed. Falsifier for the decision:
+a later recorded requirement or bounded parity experiment showing that a
+Fortran/C port gives deterministic-field parity at acceptable effort and risk;
+that record would reopen F29.
