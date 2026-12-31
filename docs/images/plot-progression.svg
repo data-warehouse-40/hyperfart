@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="550" viewBox="0 0 800 550">
+<title>Wall time progression: sleep 0.05 / sleep 0.10</title>
+<rect x="0" y="0" width="800" height="550" fill="#ffffff"/>
+<g>
+<text x="40" y="74" font-size="14" fill="#000000">Command 1: sleep 0.05</text>
+<text x="40" y="94" font-size="12" fill="#333333">Metric: time_wall_clock</text>
+<text x="40" y="116" font-size="10" fill="#333333">samples=10 moving_average_width=2</text>
+<line x1="66" y1="250" x2="760" y2="250" stroke="#333333" stroke-width="1"/>
+<line x1="66" y1="150" x2="66" y2="250" stroke="#333333" stroke-width="1"/>
+<text x="60" y="253" font-size="10" fill="#000000" text-anchor="end">0.0509 s</text>
+<text x="60" y="228" font-size="10" fill="#000000" text-anchor="end">0.052 s</text>
+<text x="60" y="203" font-size="10" fill="#000000" text-anchor="end">0.053 s</text>
+<text x="60" y="178" font-size="10" fill="#000000" text-anchor="end">0.0541 s</text>
+<text x="60" y="153" font-size="10" fill="#000000" text-anchor="end">0.0551 s</text>
+<text x="66" y="266" font-size="10" fill="#000000" text-anchor="middle">1</text>
+<text x="297" y="266" font-size="10" fill="#000000" text-anchor="middle">4</text>
+<text x="528" y="266" font-size="10" fill="#000000" text-anchor="middle">7</text>
+<text x="760" y="266" font-size="10" fill="#000000" text-anchor="middle">10</text>
+<circle cx="66" cy="150" r="3" fill="#4c72b0"/>
+<circle cx="143" cy="240" r="3" fill="#4c72b0"/>
+<circle cx="220" cy="247" r="3" fill="#4c72b0"/>
+<circle cx="297" cy="250" r="3" fill="#4c72b0"/>
+<circle cx="374" cy="249" r="3" fill="#4c72b0"/>
+<circle cx="451" cy="241" r="3" fill="#4c72b0"/>
+<circle cx="528" cy="243" r="3" fill="#4c72b0"/>
+<circle cx="605" cy="249" r="3" fill="#4c72b0"/>
+<circle cx="682" cy="241" r="3" fill="#4c72b0"/>
+<circle cx="760" cy="241" r="3" fill="#4c72b0"/>
+<polyline fill="none" stroke="#dd8452" stroke-width="2" points="66,150 143,195 220,244 297,249 374,250 451,245 528,242 605,246 682,245 760,241"/>
+</g>
+<g>
+<text x="40" y="314" font-size="14" fill="#000000">Command 2: sleep 0.10</text>
+<text x="40" y="334" font-size="12" fill="#333333">Metric: time_wall_clock</text>
+<text x="40" y="356" font-size="10" fill="#333333">samples=10 moving_average_width=2</text>
+<line x1="66" y1="490" x2="760" y2="490" stroke="#333333" stroke-width="1"/>
+<line x1="66" y1="390" x2="66" y2="490" stroke="#333333" stroke-width="1"/>
+<text x="60" y="493" font-size="10" fill="#000000" text-anchor="end">0.101 s</text>
+<text x="60" y="468" font-size="10" fill="#000000" text-anchor="end">0.1011 s</text>
+<text x="60" y="443" font-size="10" fill="#000000" text-anchor="end">0.1012 s</text>
+<text x="60" y="418" font-size="10" fill="#000000" text-anchor="end">0.1013 s</text>
+<text x="60" y="393" font-size="10" fill="#000000" text-anchor="end">0.1014 s</text>
+<text x="66" y="506" font-size="10" fill="#000000" text-anchor="middle">1</text>
+<text x="297" y="506" font-size="10" fill="#000000" text-anchor="middle">4</text>
+<text x="528" y="506" font-size="10" fill="#000000" text-anchor="middle">7</text>
+<text x="760" y="506" font-size="10" fill="#000000" text-anchor="middle">10</text>
+<circle cx="66" cy="390" r="3" fill="#4c72b0"/>
+<circle cx="143" cy="425" r="3" fill="#4c72b0"/>
+<circle cx="220" cy="490" r="3" fill="#4c72b0"/>
+<circle cx="297" cy="484" r="3" fill="#4c72b0"/>
+<circle cx="374" cy="485" r="3" fill="#4c72b0"/>
+<circle cx="451" cy="485" r="3" fill="#4c72b0"/>
+<circle cx="528" cy="425" r="3" fill="#4c72b0"/>
+<circle cx="605" cy="414" r="3" fill="#4c72b0"/>
+<circle cx="682" cy="422" r="3" fill="#4c72b0"/>
+<circle cx="760" cy="480" r="3" fill="#4c72b0"/>
+<polyline fill="none" stroke="#dd8452" stroke-width="2" points="66,390 143,408 220,458 297,487 374,485 451,485 528,455 605,420 682,418 760,451"/>
+</g>
+</svg>

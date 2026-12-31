@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="550" viewBox="0 0 800 550">
+<title>Wall time whisker: sleep 0.05 / sleep 0.10</title>
+<rect x="0" y="0" width="800" height="550" fill="#ffffff"/>
+<g>
+<text x="40" y="74" font-size="14" fill="#000000">Command 1: sleep 50ms</text>
+<text x="40" y="94" font-size="12" fill="#333333">Metric: time_wall_clock</text>
+<text x="40" y="116" font-size="10" fill="#333333">samples=10 fliers=1</text>
+<line x1="66" y1="250" x2="760" y2="250" stroke="#333333" stroke-width="1"/>
+<line x1="66" y1="150" x2="66" y2="250" stroke="#333333" stroke-width="1"/>
+<text x="60" y="253" font-size="10" fill="#000000" text-anchor="end">0.0509 s</text>
+<text x="60" y="228" font-size="10" fill="#000000" text-anchor="end">0.0636 s</text>
+<text x="60" y="203" font-size="10" fill="#000000" text-anchor="end">0.0762 s</text>
+<text x="60" y="178" font-size="10" fill="#000000" text-anchor="end">0.0888 s</text>
+<text x="60" y="153" font-size="10" fill="#000000" text-anchor="end">0.1014 s</text>
+<rect x="320" y="244" width="160" height="6" fill="#4c72b0" stroke="#333333" stroke-width="1"/>
+<line x1="400" y1="250" x2="400" y2="250" stroke="#333333" stroke-width="1"/>
+<line x1="400" y1="250" x2="400" y2="250" stroke="#333333" stroke-width="1"/>
+<line x1="300" y1="250" x2="500" y2="250" stroke="#333333" stroke-width="2"/>
+<line x1="300" y1="250" x2="500" y2="250" stroke="#333333" stroke-width="2"/>
+<line x1="320" y1="250" x2="480" y2="250" stroke="#000000" stroke-width="2"/>
+<circle cx="400" cy="242" r="3" fill="#dd8452"/>
+</g>
+<g>
+<text x="40" y="314" font-size="14" fill="#000000">Command 2: sleep 100ms</text>
+<text x="40" y="334" font-size="12" fill="#333333">Metric: time_wall_clock</text>
+<text x="40" y="356" font-size="10" fill="#333333">samples=10 fliers=0</text>
+<line x1="66" y1="490" x2="760" y2="490" stroke="#333333" stroke-width="1"/>
+<line x1="66" y1="390" x2="66" y2="490" stroke="#333333" stroke-width="1"/>
+<text x="60" y="493" font-size="10" fill="#000000" text-anchor="end">0.0509 s</text>
+<text x="60" y="468" font-size="10" fill="#000000" text-anchor="end">0.0636 s</text>
+<text x="60" y="443" font-size="10" fill="#000000" text-anchor="end">0.0762 s</text>
+<text x="60" y="418" font-size="10" fill="#000000" text-anchor="end">0.0888 s</text>
+<text x="60" y="393" font-size="10" fill="#000000" text-anchor="end">0.1014 s</text>
+<rect x="320" y="390" width="160" height="6" fill="#4c72b0" stroke="#333333" stroke-width="1"/>
+<line x1="400" y1="391" x2="400" y2="391" stroke="#333333" stroke-width="1"/>
+<line x1="400" y1="391" x2="400" y2="390" stroke="#333333" stroke-width="1"/>
+<line x1="300" y1="391" x2="500" y2="391" stroke="#333333" stroke-width="2"/>
+<line x1="300" y1="390" x2="500" y2="390" stroke="#333333" stroke-width="2"/>
+<line x1="320" y1="391" x2="480" y2="391" stroke="#000000" stroke-width="2"/>
+</g>
+</svg>

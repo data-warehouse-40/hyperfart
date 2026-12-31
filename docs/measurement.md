@@ -21647,3 +21647,243 @@ refute these claims; none was observed locally.
   non-whisker SVG/HTML/terminal/`--summary-json` byte or `bin/hyperfart` or
   `bin/hyperfart-mcp` byte changes, or if a live pin mismatches the built
   binaries, the claims are refuted; none was observed.
+
+## F33e record: inspector regeneration, README demo images, and F33 closure
+
+- Baseline and scope: branch `phase-f33e-inspector-readme-demos` from `main`
+  at `bf7c45bc9326d99e908514b539712657a502afaa` with a clean tree before work;
+  `bin/hyperfart` was 398,416 bytes sha256
+  `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+  `bin/hyperfart-plot` was 335,832 bytes sha256
+  `770c013d95e6e31009e2a377be0742f557c94f219584a1c2d74412affb7173c5`, and
+  `bin/hyperfart-mcp` was 291,224 bytes sha256
+  `af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`; the
+  shipped set was 1,025,472 bytes, 73.75% of the 1,390,536-byte reference;
+  `README.md` was 146 lines; `docs/images/` and `docs/examples/` did not exist;
+  `test/test_hyperfart_plot.py` was 11,928 lines with 105 stdout `ok:` markers
+  and 1,031 `assert` occurrences. Changed files: `README.md`, new
+  `docs/examples/plot-demo.json`, new `docs/images/plot-histogram.svg`,
+  `docs/images/plot-whisker.svg`, `docs/images/plot-progression.svg`,
+  `docs/FINDINGS.md`, `docs/measurement.md` (appended record only), and
+  `docs/hyperfine-parity-plan.md` (live current-state sentence only). No
+  source, test, Makefile, workflow, man page, completion, skill, `STATE.md`,
+  bench artifact, or archived/history record was changed. `docs/compatibility.md`
+  and `docs/usage.md` already describe the F33f box outline and x 300..500 caps
+  and were not edited.
+- Canonical inspector limitation and mirror: `findmnt -T /home` shows
+  `/dev/nvme0n1p3` mounted `ro` and only
+  `/home/hakim/Projects/ai/vibe/hyperfart` bind-mounted `rw`, so the canonical
+  `/home/hakim/Projects/ai/vibe/hyperfart-plot-inspect` directory is read-only
+  and was not modified. The stale pre-F33f mirror `/tmp/hyperfart-plot-inspect`
+  was removed and recreated from scratch. Canonical inputs were copied
+  unchanged to `/tmp/hyperfart-plot-inspect/canonical-inputs/` and recorded
+  before regeneration: `basic-a.json` 89,681 bytes sha256
+  `e6e380dc819f3df6da79307418588c03e75c85e567cc7547aaa6fe18afbdf049`,
+  `basic-b.json` 89,598 bytes sha256
+  `ffb254bc844e459627a3962dfdf01e3066467a719f1cd031032af761108c2132`,
+  `param.json` 83,326 bytes sha256
+  `16dcdbccda740d1a17ea5954221d80111ba92554af8050d64d609f1c2a24abd1`;
+  canonical `generate.sh` was copied to `generate.sh.canonical` (3,419 bytes
+  sha256 `7e7ee125b5e1c7bfa84210450f2b15ce9a4880076cd1a3d8b81f5f2ebc554d7a`).
+  The updated mirror `generate.sh` (8,842 bytes sha256
+  `e65e889240542704d4630d26f2451cf6b7d59da07a8539057efbd1ad64e231fb`) was
+  run from `/tmp/hyperfart-plot-inspect` with `./generate.sh` (exit 0, 23.543 s);
+  it removed all root-level generated `.json`, `.svg`, `.html`, `.txt`, and
+  `.png` outputs while preserving `canonical-inputs/`, regenerated the three
+  schema-2 exports with the current binaries, regenerated the summary,
+  percentile, terminal, SVG, and HTML outputs, rasterized every SVG to a
+  matching PNG with Inkscape 1.4.4 (dcaf3e7d9e, 2026-05-05) via
+  `inkscape --export-type=png --export-filename=...`, and rewrote `index.html`
+  from the regenerated terminal texts and chart links. Inkscape emitted the
+  environment warning `dconf-CRITICAL ... unable to create file
+  '/run/user/1000/dconf/user': Read-only file system. dconf will not work
+  properly` under the session mount; rasterization is manual evidence and not a
+  CI step. The regenerated root exports are fresh inspection samples whose
+  timings vary by run (`basic-a.json` 89,452 bytes sha256
+  `70998700862bdffba7be37308ecca0e24f570c675537bad71cbb0f145c850b6f`,
+  `basic-b.json` 89,833 bytes sha256
+  `59ebde2a3f9fb028e6760ca09ca65d37f5752878019f046e9bed6c5035a61f0f`,
+  `param.json` 83,157 bytes sha256
+  `c392d78c24bbbae41e4ce4b17da11b961ece7fd5ba9296ee11a2ec925ab95f1c`),
+  not measurement claims.
+- Mirror output inventory: terminal outputs `summary.txt` 1,504 bytes,
+  `percentiles.txt` 2,045, `summary-ms.txt` 1,479,
+  `summary-reference-metrics.txt` 1,508, `summary.json` 2,865, `histogram.txt`
+  3,622, `progression.txt` 8,902, `whisker.txt` 2,356, `comparison.txt` 3,788,
+  `parametrized.txt` 2,680. Histogram outputs `histogram.svg` 6,965 sha256
+  `f5cb0171d4d5019cb12d2f33e8712a00962ca0928f010a2ca49065179a3c37bf`,
+  `histogram.html` 7,081, `histogram.png` 27,159, `histogram-log.svg` 6,940
+  sha256 `e9b48f9781c43031e81a435028bacf7b93ba594fd3c5505367bad5dd04a5da4b`,
+  `histogram-log.html` 7,030, `histogram-log.png` 27,135. Progression outputs
+  `progression.svg` 9,305 sha256
+  `4ffd520ebe4b07a8698377807d576244504c77b159e6ed908e14716504da6118`,
+  `progression.html` 9,397, `progression.png` 54,361, `progression-no-ma.svg`
+  8,412 sha256
+  `5bc52ea7b7a7976bd340bfa2f6995ebdfaed4cf5fb6955f7536b66806afa1819`,
+  `progression-no-ma.html` 8,517, `progression-no-ma.png` 43,951. Whisker
+  outputs `whisker.svg` 4,211 sha256
+  `65c175f320d3898d33e1181859f8b9545c1749ae31ce5640706d24fa1a6a852a`,
+  `whisker.html` 4,299, `whisker.png` 35,753. Comparison outputs
+  `comparison.svg` 4,054 sha256
+  `5af7deeac11a11d8959a5e4ab5ff54edf51a61aaa6851da37995a42636067653`,
+  `comparison.html` 4,145, `comparison.png` 40,407. Parametrized outputs
+  `parametrized.svg` 2,639 sha256
+  `26c16336dd67071aa1b5e52c64324dbc84cb947261371e3ec1a6cc48fc1c8701`,
+  `parametrized.html` 2,763, `parametrized.png` 13,691, `parametrized-logx.svg`
+  2,643 sha256
+  `f679a0f2c5653be05c983ff08c851e4e78a6581147d86f5e0970177a4843b7a2`,
+  `parametrized-logx.html` 2,767, `parametrized-logx.png` 14,136,
+  `parametrized-logy.svg` 2,639 sha256
+  `8300debf18c702868c6d5c0f1b5ca7cc25ef103b29b8a5d796d6999b1d28280f`,
+  `parametrized-logy.html` 2,763, `parametrized-logy.png` 13,740,
+  `parametrized-logxy.svg` 2,643 sha256
+  `eb8e3a270b29c9cbdc1ce7492311650bf1f4f1d134202e441082a59873e94bd0`,
+  `parametrized-logxy.html` 2,767, `parametrized-logxy.png` 14,183. `index.html`
+  is 37,138 bytes sha256
+  `5790f3f1229f1d1db03628163e35c77e909aac9365510d7643fd6d94d5f27a02`; its 49
+  local href/src references (39 unique) all resolve to existing files; it
+  contains none of the old `Command 1: sleep 0.05` line-dump summary headers,
+  `  Mean:` line summaries, old scientific comparison bar labels, or `x1="360"`
+  and `x1="440"` cap coordinates; each generated HTML embeds its matching SVG
+  body (without the XML declaration) exactly once.
+- Per-chart inspection: terminal summary and percentile outputs use aligned
+  `Command`/`Field`/`Value` columns with 4-significant-digit human values and
+  `s` units; `summary-ms.txt` shows `51.2 ms`, `summary-reference-metrics.txt`
+  shows `Metric: Wall-clock time [s]`, and `summary.json` keeps schema
+  `hyperfart-plot-summary/v1` with three commands of 30 samples and Welch/Cohen
+  fields on commands 2 and 3. Histogram SVG panels are 800x730 with selective
+  fixed-decimal x ticks carrying `s` (panel 1 `0.0506 s` through `0.0544 s`),
+  y count ticks (`0`, `8`, `16` in panel 1), bar-top counts only on non-zero
+  bars (`10`, `16`, `3`, `1` in panel 1), and no per-bin range or `count=` text;
+  `histogram-log.svg` changes bar heights and positions (panel 1 count-10 bar
+  height 84 versus 62) while labels and ticks stay unchanged. Progression SVG
+  panels are 800x790 with x ticks `1`, `9`, `17`, `25`, `30`, five fixed-decimal
+  unit y ticks, counts-only `samples=30 moving_average_width=6` metadata, and 30
+  circles plus one orange moving-average polyline per panel; the no-moving-average
+  SVG replaces metadata with `moving_average_width=none` and emits 30 circles
+  with no polyline. Comparison SVG panels are 800x760 with a 5-tick unit y axis
+  `0 s`..`0.1012 s`, two bars per panel, fixed-decimal bar labels such as
+  `1: 0.0512 s` and `2: 0.0511 s`, counts-only `files=2 metric=time_wall_clock`
+  metadata, and `1: run A`/`2: run B` names. Parametrized SVG is 800x310 with
+  `File: param.json` basename, `Parameter: delay Metric: time_wall_clock`,
+  `points=4`, five unit y ticks, five x ticks `0.02`..`0.2`, and four error-bar
+  points with no per-point text; log-x changes x ticks to `0.02`, `0.0356`,
+  `0.0632`, `0.1125`, `0.2` and point x positions, log-y changes y ticks and
+  point y positions, and log-xy combines both. All ten raster PNGs are
+  800x310..800x790, non-blank, and were viewed for legibility.
+- F33f whisker verification: `whisker.svg` is 800x790 with three panels and
+  shared span `0.0506 s`..`0.1015 s`; panel 1 is labelled
+  `Command 1: sleep 50ms`, `Metric: time_wall_clock`, `samples=30 fliers=1`.
+  In each populated panel the child order is axes lines, box
+  `<rect x="320" y="244"/"466"/"630" width="160" height="6" fill="#4c72b0"
+  stroke="#333333" stroke-width="1"/>`, two x=400 whisker `<line>` elements with
+  `stroke="#333333" stroke-width="1"`, two cap `<line>` elements spanning x 300
+  to 500 with `stroke="#333333" stroke-width="2"` (panel 1 at y 250 and 249),
+  the black median `<line x1="320" ... x2="480" ... stroke="#000000"
+  stroke-width="2"/>`, then the flier `<circle cx="400" cy="243" r="3"
+  fill="#dd8452"/>` in panel 1. The cap stubs extend x 300..319 and x 480..499
+  beyond box x 320..480, true y coordinates and the 6px box floor are
+  preserved, and panel 3 carries the 1px whisker line from y 631 to 630. In
+  `whisker.png`, pixel inspection found `#333333` cap pixels at x 300..499 y
+  248..250 (panel 1), 468..470 (panel 2), and 629..631 (panel 3), including
+  stub pixels at x=310 and x=490; black median pixels at x 320..479 y 249..250
+  (panel 1), 469..470 (panel 2), and 630..631 (panel 3); blue box fill at
+  x 321..478 y 245..247 (panel 1), 467 (panel 2), and 632..634 (panel 3);
+  dark-gray box outline at the box top edge; and the orange flier at x 397..402
+  y 241..244 in panel 1. Under this tight shared global span the true whisker y
+  separation rounds to 0-1px, so vertical stems are not separately visible in
+  this set; a separate normal-span fixture generated with `./bin/hyperfart
+  --style none --runs 30 --warmup 2 --export-json <tmp>/normal.json 'sleep 0.05'`
+  and `./bin/hyperfart-plot --whisker --sort-by median --title "F33e
+  normal-span whisker" --svg <tmp>/normal.svg <tmp>/normal.json`, rendered with
+  Inkscape 1.4.4, emitted `<rect x="320" y="238" width="160" height="7"
+  fill="#4c72b0" stroke="#333333" stroke-width="1"/>`, lower whisker `<line
+  x1="400" y1="245" x2="400" y2="250">`, upper whisker `<line x1="400"
+  y1="238" x2="400" y2="236">`, caps x 300..500 at y 250 and 236, median y 243,
+  and flier cy 150; the PNG showed the lower stem at x=400 y 245..248
+  (antialiased `(153,153,153)` at y 246..248) and the upper stem at y 237
+  `(102,102,102)`. SVG geometry checks are XML and character-width estimates
+  while PNG raster inspection is manual and renderer/font-dependent.
+- README demo evidence: the fixture command `./bin/hyperfart --style none --runs
+  10 --warmup 1 --export-json docs/examples/plot-demo.json 'sleep 0.05' 'sleep
+  0.10'` exited 0 (stderr printed the first-run slow warning; values were not
+  hand-edited) and wrote `docs/examples/plot-demo.json`, 23,192 bytes sha256
+  `a31c6e2ce819c7f4fa51cafd18e788f99ea049979bbe013184eadcb2b59e81d8`, under
+  the 32 KiB cap with 10 runs per command and schema version 2; timings depend
+  on the host. The three committed images were generated from that fixture with
+  the exact README commands:
+  `./bin/hyperfart-plot --histogram --bins 5 --title "Wall time histogram: sleep 0.05 / sleep 0.10" --svg docs/images/plot-histogram.svg docs/examples/plot-demo.json`
+  -> `docs/images/plot-histogram.svg` 3,107 bytes sha256
+  `e60567eb6b91ac4d033edf088fc22755258fb18fcbd20330b305637d789341c8`;
+  `./bin/hyperfart-plot --whisker --sort-by median --labels "sleep 50ms,sleep 100ms" --title "Wall time whisker: sleep 0.05 / sleep 0.10" --svg docs/images/plot-whisker.svg docs/examples/plot-demo.json`
+  -> `docs/images/plot-whisker.svg` 2,926 bytes sha256
+  `91fd986fc17b202ec8c75ae657f3cc88ecf3995ada39eb0608e154feb4a5cc13`;
+  `./bin/hyperfart-plot --progression --title "Wall time progression: sleep 0.05 / sleep 0.10" --svg docs/images/plot-progression.svg docs/examples/plot-demo.json`
+  -> `docs/images/plot-progression.svg` 3,859 bytes sha256
+  `61b3603535ce25d4b6e35c2cb7d63ed881747c0e5fa8e00ca6f0be3e31645c2b`.
+  Re-running each exact command to a temporary path produced `cmp` exit 0 and
+  identical sha256 for all three files. `README.md` grew from 146 to 170 lines
+  and gained one `## Charts` heading, one intro paragraph, three Markdown image
+  links each followed by its exact command, and the fixture link; the Measured
+  record paragraph is unchanged. `verify_documentation.py` link checking covers
+  the new README image and fixture paths; no new test was added because the
+  existing Markdown link check covers those targets and the static demo images
+  are recorded here with exact commands and hashes, while
+  `test/test_hyperfart_plot.py` stays at 11,928 lines and 105 stdout `ok:`
+  markers (12 lines under the 11,940 F28 trigger).
+- Gates: `make clean && make build` exited 0 in 7.826 s with zero `Warning:`, `Error:`, or `:line:col:`
+  lines and unchanged binaries (`bin/hyperfart` 398,416 bytes sha256
+  `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+  `bin/hyperfart-plot` 335,832 bytes sha256
+  `770c013d95e6e31009e2a377be0742f557c94f219584a1c2d74412affb7173c5`, and
+  `bin/hyperfart-mcp` 291,224 bytes sha256
+  `af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`; shipped
+  set 1,025,472 bytes, 73.75% of the 1,390,536-byte reference); `make test` exited 0 in 80.243 s with zero `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:`
+  lines and 5,409 `ok:`, 20 `passed:`, and 1 `skip:` markers;
+  `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.096 s with 8 files, 217 links, 183 anchors (baseline
+  213 links, 183 anchors; the four added links are the three README images and
+  the fixture link), 27 help/30 documented/3 exception options, 30 plot long
+  options, and 332 probes (236 match, 94 diverge, 2 unavailable, 0
+  nondeterministic);
+  `python3 test/test_python_imports.py` exited 0 in 0.213 s with 25 files and 282 imports (273 stdlib, 9
+  local); `python3
+  test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
+  ./bin/hyperfart-mcp` exited 0 in 0.026 s with 3 binaries, 30 product source files,
+  and the unchanged six libraries; `HYPERFART_SKILL_PATH=skills/hyperfart/SKILL.md
+  python3 test/test_hyperfart_skill.py` exited 0 in 0.043 s with `passed: hyperfart skill drift
+  check`; `git diff --check` exited 0;
+  `git status --porcelain` listed only `README.md`, `docs/FINDINGS.md`,
+  `docs/hyperfine-parity-plan.md`, `docs/measurement.md`,
+  `docs/examples/plot-demo.json`, and the three `docs/images/*.svg` files. No CI run was observed at the time of
+  this record.
+- Consistency sweep: F31 and F32 triggers were checked against the current
+  tree: `docs/mcp.md` still documents `subscriptions/listen` as returning
+  `-32601` with no advertised list-changed or subscribe capability, and the
+  benchmark option non-goals and review triggers are unchanged; the MCP, plot,
+  and hyperfart option lists, man pages, and completions checked by
+  `test/verify_documentation.py` match the current help output, and
+  `skills/hyperfart/SKILL.md` passes the drift check; no factual inconsistency
+  was found in MCP/agent docs, `docs/compatibility.md`, or `docs/usage.md`.
+  F31 and F32 remain recorded non-goals with review triggers.
+- Deferrals and limits: F33 is Closed. The PR #157 branch
+  `phase-4-increment-2-live-docs-refresh`, the leftover merged branch
+  `phase-3-option-error-table-compaction`, and the Python reduction work remain
+  pending and were not modified. The canonical
+  `/home/hakim/Projects/ai/vibe/hyperfart-plot-inspect` directory is read-only
+  under the session mount and was not modified; the refreshed inspection set
+  exists only in `/tmp/hyperfart-plot-inspect`, and the committed README SVGs
+  are the durable reproducible artifacts from the committed fixture. No mirror
+  output, PNG, HTML, or build artifact was committed. Limits: fixture timings
+  depend on the host; SVG geometry checks use XML and a character-width model;
+  rasterization uses Inkscape 1.4.4 with an environment dconf warning and
+  renderer/font-dependent text; the static README images are not runtime-tested;
+  under a tight shared global span true whisker stems can collapse to 0-1px while
+  wide caps, box outline, and median-over-cap layering remain visible.
+  Falsifier: if any chart type or terminal output fails an F33 acceptance
+  criterion, if the F33f whisker visibility, true coordinates, or 6px box floor
+  fail in SVG XML or raster inspection, if any committed SVG does not reproduce
+  byte-for-byte from its labelled command on the committed fixture, if a README
+  image or fixture link is missing, if a binary size or hash changes, if
+  `test/test_hyperfart_plot.py` adds lines and crosses the 11,940 trigger, or if
+  a live documentation pin mismatches the built binaries, the claims are
+  refuted; none was observed.
