@@ -503,8 +503,8 @@ def check_plot_locale_independence(envs, root):
         baseline = outputs["c"]
         if mode == "summary":
             check(
-                "plot summary contains Command 1: sleep 0.1",
-                b"Command 1: sleep 0.1" in baseline,
+                "plot summary contains Command table row 1: sleep 0.1",
+                b"1: sleep 0.1" in baseline and b"Command" in baseline and b"Field" in baseline and b"Value" in baseline,
             )
         check(
             "plot %s has no comma-decimal output" % mode,

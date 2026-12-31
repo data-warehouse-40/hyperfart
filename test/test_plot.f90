@@ -2,6 +2,7 @@ program test_plot
   use, intrinsic :: iso_fortran_env, only: real64, int64, output_unit, error_unit
   use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan, &
                                           ieee_positive_inf
+  use display_width_mod, only: unicode_display_width
   use plot_json_mod, only: plot_document_t, parse_export_json, &
                            read_text_file, result_display_name, json_max_depth
   use plot_stats_mod, only: summary_stats_t, welch_result_t, compute_summary, &
@@ -48,7 +49,11 @@ program test_plot
                              json_command_record, json_file_record, &
                              json_comparison_member, &
                              json_parametrized_member, &
-                             json_summary_document
+                             json_summary_document, &
+                             summary_table_row_t, render_summary_table, &
+                             render_command_summary_table, &
+                             format_human_number, summary_unit_suffix, &
+                             format_summary_real_cell
   implicit none
 
   integer :: failures
@@ -90,6 +95,7 @@ program test_plot
   call test_parametrized_log_y()
   call test_reference_metric_table()
   call test_summary_json_helpers()
+  call test_summary_tables()
   call test_svg_labels_and_axes()
 
   if (failures > 0) then
@@ -5402,6 +5408,258 @@ contains
          param_text, .true., .true.), &
          'summary json full document deterministic')
   end subroutine test_summary_json_helpers
+
+  subroutine test_summary_tables()
+    type(summary_stats_t) :: stats
+    type(welch_result_t) :: welch
+    type(summary_table_row_t), allocatable :: rows(:)
+    character(len=:), allocatable :: text, expected, command_cell, sep
+    character(len=:), allocatable :: cjk_cell, combining_cell, zwj_cell
+    character(len=:), allocatable :: long_cell, long_value, long_unit
+    character(len=1), parameter :: nl = achar(10)
+    logical :: valid
+
+    call check_text(format_human_number(0.0_real64), '0', &
+         'human formatter zero')
+    call check_text(format_human_number(-0.0_real64), '0', &
+         'human formatter negative zero')
+    call check_text(format_human_number(0.05074_real64), '0.05074', &
+         'human formatter fixed five decimals')
+    call check_text(format_human_number(0.001176_real64), '0.001176', &
+         'human formatter fixed six decimals')
+    call check_text(format_human_number(0.001_real64), '0.001', &
+         'human formatter fixed threshold lower')
+    call check_text(format_human_number(-0.05074_real64), '-0.05074', &
+         'human formatter fixed negative')
+    call check_text(format_human_number(30.0_real64), '30', &
+         'human formatter trims trailing zeros and point')
+    call check_text(format_human_number(0.000999_real64), '9.99E-04', &
+         'human formatter scientific below threshold')
+    call check_text(format_human_number(9.272e-29_real64), '9.272E-29', &
+         'human formatter scientific small')
+    call check_text(format_human_number(1.049e6_real64), '1.049E+06', &
+         'human formatter scientific large')
+    call check_text(format_human_number(1.0e6_real64), '1E+06', &
+         'human formatter scientific trims mantissa zeros')
+    call check_text(format_human_number(10000.0_real64), '1E+04', &
+         'human formatter scientific threshold upper')
+    call check_text(format_human_number(-1.049e6_real64), '-1.049E+06', &
+         'human formatter scientific negative')
+    call check_text(format_human_number(1234.4_real64), '1234', &
+         'human formatter fixed four significant digits')
+    call check_text(format_human_number(0.1_real64), '0.1', &
+         'human formatter fixed trailing zero trim')
+
+    call check_text(summary_unit_suffix('time_wall_clock', 'time_wall_clock', &
+         .false., .false., .false., .false.), ' s', 'unit time default s')
+    call check_text(summary_unit_suffix('time_wall_clock', 'time_wall_clock', &
+         .false., .true., .false., .false.), ' s', 'unit time second s')
+    call check_text(summary_unit_suffix('time_wall_clock', 'time_wall_clock', &
+         .false., .true., .true., .false.), ' ms', 'unit time millisecond ms')
+    call check_text(summary_unit_suffix('memory_peak_resident', &
+         'memory_peak_resident', .false., .false., .false., .false.), ' B', &
+         'unit raw memory bytes')
+    call check_text(summary_unit_suffix('memory_peak_resident', &
+         'Peak resident memory [MiB]', .true., .false., .false., .false.), &
+         ' MiB', 'unit reference memory MiB')
+    call check_text(summary_unit_suffix('cpu_cycles', 'CPU cycles', .true., &
+         .false., .false., .false.), '', 'unit counter dimensionless')
+    call check_text(summary_unit_suffix('custom', 'custom [µs]', .false., &
+         .false., .false., .false.), ' µs', 'unit bracketed token verbatim')
+    call check_text(summary_unit_suffix('time_wall_clock', &
+         'Wall-clock time [s]', .true., .true., .true., .true.), '', &
+         'unit dimensionless suppresses time suffix')
+
+    call check_text(format_summary_real_cell(0.05074_real64, .true., &
+         'time_wall_clock', 'time_wall_clock', .false., .false., .false., &
+         .false.), '0.05074 s', 'cell time default seconds')
+    call check_text(format_summary_real_cell(0.05074_real64, .true., &
+         'time_wall_clock', 'time_wall_clock', .false., .true., .true., &
+         .false.), '50.74 ms', 'cell time millisecond scaling')
+    call check_text(format_summary_real_cell(0.05074_real64, .false., &
+         'time_wall_clock', 'time_wall_clock', .false., .true., .true., &
+         .false.), 'N/A', 'cell invalid value N/A without suffix')
+    call check_text(format_summary_real_cell(2.0_real64, .true., &
+         'memory_peak_resident', 'Peak resident memory [MiB]', .true., &
+         .false., .false., .false.), '2 MiB', 'cell reference memory MiB')
+    call check_text(format_summary_real_cell(2.0_real64, .true., &
+         'cpu_cycles', 'CPU cycles', .true., .false., .false., .false.), &
+         '2', 'cell counter no suffix')
+    call check_text(format_summary_real_cell(12.5_real64, .true., 'custom', &
+         'custom [µs]', .false., .false., .false., .false.), '12.5 µs', &
+         'cell bracketed unit token')
+    call check_text(format_summary_real_cell(2.0_real64, .true., &
+         'time_wall_clock', 'Wall-clock time [ms]', .true., .true., .true., &
+         .true.), '2', 'cell dimensionless no scale or suffix')
+
+    allocate(rows(2))
+    rows(1)%field = 'Count'
+    rows(1)%value = '30'
+    rows(2)%field = 'Mean'
+    rows(2)%value = '0.05074 s'
+    command_cell = '1: sleep 0.05'
+    text = render_summary_table(command_cell, rows, unicode_display_width)
+    expected = 'Command        Field  Value' // nl // &
+         '-------------  -----  ---------' // nl // &
+         '1: sleep 0.05  Count  30' // nl // &
+         '               Mean   0.05074 s'
+    call check_text(text, expected, 'summary table exact columns and rows')
+    call check_text(render_summary_table(command_cell, rows, &
+         unicode_display_width), text, 'summary table deterministic repeat')
+    call check_true(index(text, ' ' // nl) == 0, &
+         'summary table has no trailing spaces')
+    sep = '-------------  -----  ---------'
+    call check_true(index(text, nl // sep // nl) > 0, &
+         'summary table ascii separator widths')
+
+    stats = summary_stats_t()
+    stats%count = 30
+    stats%mean = 0.05074_real64
+    stats%stddev = 0.001176_real64
+    stats%median = 0.05049_real64
+    stats%minimum = 0.05045_real64
+    stats%maximum = 0.05693_real64
+    stats%ci_lower = 0.0503_real64
+    stats%ci_upper = 0.05118_real64
+    stats%ci_valid = .true.
+    stats%outliers = 3
+    welch = welch_result_t()
+    welch%valid = .true.
+    welch%t = 45.49_real64
+    welch%df = 29.33_real64
+    welch%p = 9.272e-29_real64
+    text = render_command_summary_table(command_cell, stats, welch, &
+         11.75_real64, .true., 'time_wall_clock', 'time_wall_clock', &
+         .false., .false., .false., .false., .false., &
+         [0.05074_real64], unicode_display_width)
+    call check_true(index(text, nl // command_cell // '  Count      30') > 0, &
+         'command table command cell on first row')
+    call check_true(index(text, nl // '               Mean       0.05074 s') > 0, &
+         'command table continuation blank command cell')
+    call check_true(index(text, nl // &
+         '               Outliers   3') > 0, 'command table outliers integer')
+    call check_true(index(text, 'P_05') == 0, 'command table no percentiles default')
+    call check_true(index(text, 'WelchT') == 0, &
+         'first command table no welch rows')
+    call check_true(index(text, 'CohensD') == 0, &
+         'first command table no cohens rows')
+
+    text = render_command_summary_table(command_cell, stats, welch, &
+         11.75_real64, .true., 'time_wall_clock', 'time_wall_clock', &
+         .false., .false., .false., .true., .true., &
+         [1.0_real64, 2.0_real64, 3.0_real64, 4.0_real64, 5.0_real64], &
+         unicode_display_width)
+    call check_true(index(text, 'P_05') > 0 .and. index(text, 'P_25') > 0 &
+         .and. index(text, 'P_75') > 0 .and. index(text, 'P_95') > 0 .and. &
+         index(text, 'IQR') > 0, 'command table emits percentile rows')
+    call check_true(index(text, '1.2 s') > 0 .and. index(text, '4.8 s') > 0, &
+         'command table percentile values')
+    call check_true(index(text, 'WelchT') > 0 .and. index(text, 'WelchDf') > 0 &
+         .and. index(text, 'WelchP') > 0 .and. index(text, 'CohensD') > 0, &
+         'later command table emits welch and cohens rows')
+    call check_true(index(text, '9.272E-29') > 0, &
+         'command table scientific welch p')
+    call check_true(index(text, 'P_05') > index(text, 'Outliers') .and. &
+         index(text, 'WelchT') > index(text, 'IQR') .and. &
+         index(text, 'CohensD') > index(text, 'WelchT'), &
+         'command table field order percentiles before welch')
+    call check_true(index(text, '|') == 0 .and. &
+         index(text, achar(9)) == 0, &
+         'command table ascii structure no decoration')
+
+    stats%ci_valid = .false.
+    welch%valid = .false.
+    valid = .false.
+    text = render_command_summary_table(command_cell, stats, welch, &
+         0.0_real64, valid, 'time_wall_clock', 'time_wall_clock', &
+         .false., .true., .true., .false., .true., &
+         [1.0_real64], unicode_display_width)
+    call check_true(index(text, 'N/A s') == 0 .and. index(text, 'N/A ms') == 0, &
+         'command table N/A rows no unit suffix')
+    call check_true(index(text, 'Ci95Lower  N/A') > 0 .and. &
+         index(text, 'Ci95Upper  N/A') > 0, 'command table missing ci rows N/A')
+    call check_true(index(text, 'WelchT     N/A') > 0 .and. &
+         index(text, 'WelchDf    N/A') > 0 .and. &
+         index(text, 'WelchP     N/A') > 0 .and. &
+         index(text, 'CohensD    N/A') > 0, &
+         'command table missing welch and cohens rows N/A')
+
+    cjk_cell = '1: ' // char(228) // char(184) // char(173) // &
+         char(230) // char(150) // char(135) // &
+         char(229) // char(144) // char(141)
+    call check_int(unicode_display_width(cjk_cell), 9, &
+         'utf8 cjk fixture display width')
+    call check_text(render_summary_table(cjk_cell, rows, &
+         unicode_display_width), render_summary_table(cjk_cell, rows, &
+         unicode_display_width), 'utf8 cjk table deterministic')
+    text = render_summary_table(cjk_cell, rows, unicode_display_width)
+    call check_true(index(text, nl // repeat('-', 9) // '  -----  ---------' // &
+         nl) > 0, 'utf8 cjk table separator uses display width')
+    call check_true(index(text, nl // cjk_cell // '  Count  30') > 0, &
+         'utf8 cjk table raw bytes and padding')
+
+    combining_cell = '1: e' // char(204) // char(129) // 'x'
+    call check_int(unicode_display_width(combining_cell), 5, &
+         'combining fixture display width')
+    text = render_summary_table(combining_cell, rows, unicode_display_width)
+    call check_true(index(text, nl // combining_cell // '    Count  30') > 0, &
+         'combining sequence table padding uses display width')
+    call check_true(index(text, nl // repeat('-', 7) // '  -----  ---------' // &
+         nl) > 0, 'combining table separator uses display width')
+
+    zwj_cell = '1: ' // char(240) // char(159) // char(145) // &
+         char(168) // char(226) // char(128) // char(141) // &
+         char(240) // char(159) // char(146) // char(187)
+    call check_int(unicode_display_width(zwj_cell), 5, &
+         'zwj fixture display width')
+    text = render_summary_table(zwj_cell, rows, unicode_display_width)
+    call check_true(index(text, nl // zwj_cell // '    Count  30') > 0, &
+         'zwj sequence table padding uses display width')
+    call check_true(index(text, nl // repeat('-', 7) // '  -----  ---------' // &
+         nl) > 0, 'zwj table separator uses display width')
+
+    long_cell = '1: ' // repeat('x', 40)
+    long_value = '12.5 ' // repeat('u', 20)
+    rows(2)%value = long_value
+    text = render_summary_table(long_cell, rows, unicode_display_width)
+    call check_true(index(text, long_cell) > 0, &
+         'long command cell not truncated')
+    call check_true(index(text, long_value) > 0, &
+         'long value cell not truncated')
+    call check_true(index(text, nl // repeat('-', 43) // '  -----  ' // &
+         repeat('-', 25) // nl) > 0, &
+         'long command and value expand columns')
+    call check_int(len(text) - len(replace_all(text, nl, '')) + 1, 4, &
+         'long table rows not wrapped')
+
+    long_unit = summary_unit_suffix('custom', 'custom [' // &
+         repeat('u', 20) // ']', .false., .false., .false., .false.)
+    call check_text(long_unit, ' ' // repeat('u', 20), &
+         'long bracketed unit token verbatim')
+  end subroutine test_summary_tables
+
+  pure function replace_all(text, old, new) result(result_text)
+    character(len=*), intent(in) :: text, old, new
+    character(len=:), allocatable :: result_text
+    integer :: i, pos, old_len
+
+    old_len = len(old)
+    result_text = ''
+    if (old_len == 0) then
+       result_text = text
+       return
+    end if
+    i = 1
+    do while (i <= len(text))
+       pos = index(text(i:), old)
+       if (pos == 0) then
+          result_text = result_text // text(i:)
+          exit
+       end if
+       result_text = result_text // text(i:i + pos - 2) // new
+       i = i + pos - 1 + old_len
+    end do
+  end function replace_all
 
   subroutine check_close(actual, expected, tolerance, label)
     real(real64), intent(in) :: actual, expected, tolerance

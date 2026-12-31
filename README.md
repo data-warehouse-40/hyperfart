@@ -131,7 +131,7 @@ Under the recorded conditions, `bin/hyperfart` is 398,416 bytes, 28.65% of the
 1,390,536-byte reference binary, and the canonical 12-workload scoreboard
 records lower parent user-space instruction counts and lower wall time than
 hyperfine 2.0.0 in that run; repeated runs and limits are recorded in the
-docs. The shipped set of three binaries is 984,416 bytes, 70.79% of the
+docs. The shipped set of three binaries is 1,025,472 bytes, 73.75% of the
 reference binary. Full tables, artifact hashes, variance, and instrument
 limits are in
 [Measurement](docs/measurement.md#current-tree-measurement-record) and

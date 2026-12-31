@@ -359,8 +359,8 @@ file in the same change.
     },
     "hyperfart-plot": {
       "version": "hyperfart-plot 0.1.0",
-      "size": 319352,
-      "sha256": "b01252e18197857b536abedee3b3ca7d5de0a38c22dcde28ef5ba86d8d54ae49"
+      "size": 335832,
+      "sha256": "f5e7b8a9222bb4cc4ecdf3c46b9f4d3ca9641821d013326aeb4389de8a1be124"
     },
     "hyperfart-mcp": {
       "version": "hyperfart-mcp 0.1.0",
