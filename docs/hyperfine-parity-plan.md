@@ -725,8 +725,8 @@ counter inclusion, explicit counter shell rejection, and counter units
   filter that returns `SECCOMP_RET_ERRNO` with `EACCES` for `perf_event_open`
   (x86_64 audit arch `0xc000003e`, syscall 298; aarch64 audit arch
   `0xc00000b7`, syscall 241): `metrics_permission_denied` and
-  `metrics_permission_denied_all_csv` both match in the current 333-probe
-  report (236 match, 94 diverge, 3 unavailable, 0 nondeterministic), F4 is
+  `metrics_permission_denied_all_csv` both match in the current 332-probe
+  report (236 match, 94 diverge, 2 unavailable, 0 nondeterministic), F4 is
   closed. The filter denies at the syscall boundary, `perf_event_paranoid`
   remained 2, no restricted account was used, and kernel-side capability,
   cgroup, and paranoid checks are not exercised; unsupported architectures

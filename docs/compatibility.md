@@ -65,7 +65,7 @@ they are accepted as a single-run macOS timing-variance limit under the attempt
 nondeterministic probes outside report/effects/progress or nondeterministic
 results changing the divergence class. The required CI matrix remains
 `os: [ubuntu-latest]` only. The ten progress probes use a dedicated progress stream normalization rule, including
-per-frame width inference for the mid-run resize probe; the other 323 probes
+per-frame width inference for the mid-run resize probe; the other 322 probes
 retain the existing per-field normalization.
 
 `test/differential_hyperfine.py` normalizes timings, memory values, timestamps,
