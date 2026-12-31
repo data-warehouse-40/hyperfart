@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="290" viewBox="0 0 800 290">
+<title>hyperfart-plot parametrized: delay vs time_wall_clock</title>
+<rect x="0" y="0" width="800" height="290" fill="#ffffff"/>
+<g>
+<text x="40" y="74" font-size="14" fill="#000000">File: /tmp/hyperfart-param-demo.json</text>
+<text x="40" y="94" font-size="12" fill="#000000">Parameter: delay Metric: time_wall_clock</text>
+<text x="40" y="110" font-size="10" fill="#000000">points=5 x_min=2.000000E-002 x_max=1.000000E-001 y_min=1.812148E-002 y_max=1.008406E-001</text>
+<line x1="40" y1="220" x2="760" y2="220" stroke="#333333" stroke-width="1"/>
+<line x1="40" y1="220" x2="40" y2="213" stroke="#333333" stroke-width="1"/>
+<line x1="40" y1="220" x2="45" y2="220" stroke="#333333" stroke-width="1"/>
+<line x1="40" y1="213" x2="45" y2="213" stroke="#333333" stroke-width="1"/>
+<circle cx="40" cy="217" r="3" fill="#4c72b0"/>
+<text x="40" y="128" font-size="10" fill="#000000">parameter=2.000000E-002 mean=2.128152E-002 stddev=3.160035E-003 command=sleep 0.02</text>
+<line x1="220" y1="193" x2="220" y2="193" stroke="#333333" stroke-width="1"/>
+<line x1="215" y1="193" x2="225" y2="193" stroke="#333333" stroke-width="1"/>
+<line x1="215" y1="193" x2="225" y2="193" stroke="#333333" stroke-width="1"/>
+<circle cx="220" cy="193" r="3" fill="#4c72b0"/>
+<text x="40" y="140" font-size="10" fill="#000000">parameter=4.000000E-002 mean=4.084545E-002 stddev=2.555772E-004 command=sleep 0.04</text>
+<line x1="399" y1="169" x2="399" y2="168" stroke="#333333" stroke-width="1"/>
+<line x1="394" y1="169" x2="404" y2="169" stroke="#333333" stroke-width="1"/>
+<line x1="394" y1="168" x2="404" y2="168" stroke="#333333" stroke-width="1"/>
+<circle cx="399" cy="169" r="3" fill="#4c72b0"/>
+<text x="40" y="152" font-size="10" fill="#000000">parameter=6.000000E-002 mean=6.111740E-002 stddev=1.838297E-004 command=sleep 0.06</text>
+<line x1="580" y1="145" x2="580" y2="144" stroke="#333333" stroke-width="1"/>
+<line x1="575" y1="145" x2="585" y2="145" stroke="#333333" stroke-width="1"/>
+<line x1="575" y1="144" x2="585" y2="144" stroke="#333333" stroke-width="1"/>
+<circle cx="580" cy="145" r="3" fill="#4c72b0"/>
+<text x="40" y="164" font-size="10" fill="#000000">parameter=8.000000E-002 mean=8.081470E-002 stddev=2.079931E-004 command=sleep 0.08</text>
+<line x1="760" y1="121" x2="760" y2="120" stroke="#333333" stroke-width="1"/>
+<line x1="755" y1="121" x2="760" y2="121" stroke="#333333" stroke-width="1"/>
+<line x1="755" y1="120" x2="760" y2="120" stroke="#333333" stroke-width="1"/>
+<circle cx="760" cy="121" r="3" fill="#4c72b0"/>
+<text x="40" y="176" font-size="10" fill="#000000">parameter=1.000000E-001 mean=1.007005E-001 stddev=1.400931E-004 command=sleep 0.10</text>
+</g>
+</svg>
