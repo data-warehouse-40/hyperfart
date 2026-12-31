@@ -3,10 +3,12 @@ set -u
 
 BIN=${1:-./bin/hyperfart}
 PLOT_BIN=${2:-./bin/hyperfart-plot}
+MCP_BIN=${3:-./bin/hyperfart-mcp}
 failures=0
 total_cases=0
 hyperfart_cases=0
 plot_cases=0
+mcp_cases=0
 
 if ! command -v valgrind >/dev/null 2>&1; then
     printf 'skip: leak audit (valgrind not found)\n'
@@ -46,6 +48,10 @@ if ! check_binary hyperfart "$BIN"; then
 fi
 if ! check_binary hyperfart-plot "$PLOT_BIN"; then
     printf 'FAILED: leak audit cannot run hyperfart-plot\n' >&2
+    exit 1
+fi
+if ! check_binary hyperfart-mcp "$MCP_BIN"; then
+    printf 'FAILED: leak audit cannot run hyperfart-mcp\n' >&2
     exit 1
 fi
 
@@ -237,26 +243,11 @@ write_fixture "$work/unsupported.json" <<'JSON'
 }
 JSON
 
-# run_case <group> <binary> <label> <expected_exit_code> [args...]
-run_case() {
-    group=$1
-    bin_path=$2
-    label=$3
-    expected=$4
-    shift 4
-    total_cases=$((total_cases + 1))
-    if [ "$group" = "hyperfart" ]; then
-        hyperfart_cases=$((hyperfart_cases + 1))
-    else
-        plot_cases=$((plot_cases + 1))
-    fi
-    log="$work/$label.valgrind.log"
-    out="$work/$label.stdout"
-    err="$work/$label.stderr"
-    valgrind --tool=memcheck --leak-check=full --show-leak-kinds=all \
-        --track-fds=yes --error-exitcode=99 --log-file="$log" \
-        "$bin_path" "$@" >"$out" 2>"$err"
-    rc=$?
+check_valgrind_result() {
+    label=$1
+    expected=$2
+    rc=$3
+    log=$4
 
     case_ok=1
     if [ "$rc" -ne "$expected" ]; then
@@ -308,9 +299,74 @@ run_case() {
 
     if [ "$case_ok" -eq 0 ]; then
         tail -30 "$log" >&2
+        return 1
+    fi
+    return 0
+}
+
+# run_case <group> <binary> <label> <expected_exit_code> [args...]
+run_case() {
+    group=$1
+    bin_path=$2
+    label=$3
+    expected=$4
+    shift 4
+    total_cases=$((total_cases + 1))
+    if [ "$group" = "hyperfart" ]; then
+        hyperfart_cases=$((hyperfart_cases + 1))
     else
+        plot_cases=$((plot_cases + 1))
+    fi
+    log="$work/$label.valgrind.log"
+    out="$work/$label.stdout"
+    err="$work/$label.stderr"
+    valgrind --tool=memcheck --leak-check=full --show-leak-kinds=all \
+        --track-fds=yes --error-exitcode=99 --log-file="$log" \
+        "$bin_path" "$@" >"$out" 2>"$err"
+    rc=$?
+
+    if check_valgrind_result "$label" "$expected" "$rc" "$log"; then
         printf 'ok: leak audit %s (leaks 0, fds %s/%s)\n' "$label" "$open_fds" "$inherited_fds"
     fi
+}
+
+# run_mcp_case <label> <expected_exit_code> <request_file> <stdout_marker>...
+run_mcp_case() {
+    label=$1
+    expected=$2
+    input=$3
+    shift 3
+    total_cases=$((total_cases + 1))
+    mcp_cases=$((mcp_cases + 1))
+    log="$work/$label.valgrind.log"
+    out="$work/$label.stdout"
+    err="$work/$label.stderr"
+    TMPDIR="$work" valgrind --tool=memcheck --leak-check=full --show-leak-kinds=all \
+        --track-fds=yes --error-exitcode=99 --log-file="$log" \
+        "$MCP_BIN" <"$input" >"$out" 2>"$err"
+    rc=$?
+
+    if ! check_valgrind_result "$label" "$expected" "$rc" "$log"; then
+        return
+    fi
+    marker_ok=1
+    line_count=$(grep -c . "$out")
+    complete_count=$(grep -c '"resultType":"complete"' "$out")
+    if [ "$line_count" -eq 0 ] || [ "$complete_count" -ne "$line_count" ]; then
+        fail "$label: missing complete resultType on every response line"
+        marker_ok=0
+    fi
+    for marker in "$@"; do
+        if ! grep -Fq "$marker" "$out"; then
+            fail "$label: missing stdout marker: $marker"
+            marker_ok=0
+        fi
+    done
+    if [ "$marker_ok" -eq 0 ]; then
+        tail -30 "$out" >&2
+        return
+    fi
+    printf 'ok: leak audit %s (leaks 0, fds %s/%s)\n' "$label" "$open_fds" "$inherited_fds"
 }
 
 run_case hyperfart "$BIN" version 0 --version
@@ -349,10 +405,33 @@ run_case plot "$PLOT_BIN" plot-missing-file 1 "$work/does-not-exist.json"
 run_case plot "$PLOT_BIN" plot-malformed-json 1 "$work/malformed.json"
 run_case plot "$PLOT_BIN" plot-unsupported-schema 1 "$work/unsupported.json"
 
+write_fixture "$work/mcp-protocol.jsonl" <<'JSON'
+{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"leak-audit","version":"1.0.0"},"io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"leak-audit","version":"1.0.0"},"io.modelcontextprotocol/clientCapabilities":{}}}}
+JSON
+write_fixture "$work/mcp-list.jsonl" <<'JSON'
+{"jsonrpc":"2.0","id":"list","method":"tools/call","params":{"name":"list_metrics","_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"leak-audit","version":"1.0.0"},"io.modelcontextprotocol/clientCapabilities":{}}}}
+JSON
+write_fixture "$work/mcp-summarize.jsonl" <<JSON
+{"jsonrpc":"2.0","id":"summarize","method":"tools/call","params":{"name":"summarize","arguments":{"files":["$work/summary.json"]},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"leak-audit","version":"1.0.0"},"io.modelcontextprotocol/clientCapabilities":{}}}}
+JSON
+write_fixture "$work/mcp-compare.jsonl" <<JSON
+{"jsonrpc":"2.0","id":"compare","method":"tools/call","params":{"name":"compare","arguments":{"files":["$work/summary.json","$work/summary2.json"]},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"leak-audit","version":"1.0.0"},"io.modelcontextprotocol/clientCapabilities":{}}}}
+JSON
+write_fixture "$work/mcp-benchmark.jsonl" <<'JSON'
+{"jsonrpc":"2.0","id":"bench","method":"tools/call","params":{"name":"benchmark","arguments":{"command":"true","runs":1,"warmup":0,"timeoutSeconds":5},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"leak-audit","version":"1.0.0"},"io.modelcontextprotocol/clientCapabilities":{}}}}
+JSON
+
+run_mcp_case mcp-protocol 0 "$work/mcp-protocol.jsonl" '"id":1,' '"id":2,'
+run_mcp_case mcp-list 0 "$work/mcp-list.jsonl" '"name":"time_wall_clock"'
+run_mcp_case mcp-summarize 0 "$work/mcp-summarize.jsonl" 'hyperfart-plot-summary/v1' '"isError":false'
+run_mcp_case mcp-compare 0 "$work/mcp-compare.jsonl" 'comparison' 'hyperfart-plot-summary/v1' '"isError":false'
+run_mcp_case mcp-benchmark 0 "$work/mcp-benchmark.jsonl" 'hyperfart://result/benchmark/v1' '"schema_version":2'
+
 if [ "$failures" -gt 0 ]; then
-    printf 'FAILED: %d leak audit assertion(s) over %d case(s) (%d hyperfart cases, %d hyperfart-plot cases)\n' \
-        "$failures" "$total_cases" "$hyperfart_cases" "$plot_cases" >&2
+    printf 'FAILED: %d leak audit assertion(s) over %d case(s) (%d hyperfart cases, %d hyperfart-plot cases, %d hyperfart-mcp cases)\n' \
+        "$failures" "$total_cases" "$hyperfart_cases" "$plot_cases" "$mcp_cases" >&2
     exit 1
 fi
-printf 'passed: leak audit (%d hyperfart cases, %d hyperfart-plot cases)\n' \
-    "$hyperfart_cases" "$plot_cases"
+printf 'passed: leak audit (%d hyperfart cases, %d hyperfart-plot cases, %d hyperfart-mcp cases)\n' \
+    "$hyperfart_cases" "$plot_cases" "$mcp_cases"
