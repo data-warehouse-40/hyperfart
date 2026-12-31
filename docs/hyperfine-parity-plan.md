@@ -19700,3 +19700,117 @@ failure or marker-total change, any binary or artifact hash change, any remote
 ref change, or any live footprint count disagreeing with direct measurement
 across `docs/FINDINGS.md`, `docs/measurement.md`, and the tree would refute
 this record.
+
+## Phase 3 increment 3 record: plot test consolidation continuation
+
+Baseline: branch `phase-3-python-reduction-plot-2` from `main` at
+`8ba97d844c75c028a6268e898cf0a54c73a33456` (post-PR-#165 ledger commit
+`ff21f21c5d1947540b9f3a8bb3380555a1c18f4f`; main CI green; clean tree). Local
+cleanup of the merged `phase-3-python-reduction-plot` branch (PR #165) completed
+before this increment: `gh pr view 165 --json state,headRefName,headRefOid`
+returned `MERGED`, `phase-3-python-reduction-plot`,
+`ea8ebc6311c5f0515a2cad5b68580d24cee21f0e`; `git branch -d
+phase-3-python-reduction-plot` exited 0 (warning that the branch was merged to
+`refs/remotes/origin/phase-3-python-reduction-plot` but not HEAD); remote refs
+hash `git for-each-ref refs/remotes/ | sha256sum` stayed
+`a0c17c291ce1bcdc8861271f8d96cb61296a1b9956aff2be8db39b620cce8953` before and
+after; local branches are `main` and `phase-3-python-reduction-plot-2`. Changed
+files: `test/test_hyperfart_plot.py`, `docs/measurement.md` (live footprint
+values, live Target paragraph, and appended record), `docs/FINDINGS.md` (F30
+live current-tree test Python total), and `docs/hyperfine-parity-plan.md`
+(matching appended record). No other test, bench, product source, binary,
+Makefile, workflow, README, skill, or `STATE.md` file changed.
+
+Before/after counts (`wc -l`, top-level `def` lines, AST function definitions,
+`assert ` occurrences, AST `Assert` nodes, stdout `ok:` markers):
+
+- `test/test_hyperfart_plot.py`: 10,985 -> 10,378 lines (-607, -5.53%). Top-level
+  `def` lines 121 -> 136 and AST function definitions 160 -> 177 (15 new
+  top-level helpers plus two nested assertion helpers; `check_histogram_commands`
+  gained `check_totals`). Raw `assert ` occurrences 1,026 -> 1,003 (-23); AST
+  `Assert` nodes 1,026 -> 1,003 (-23). The targeted script prints the same 105
+  stdout `ok:` lines plus `passed: hyperfart-plot cli tests`.
+- Check accounting: main lost 30 inline assertion nodes and helpers add 7, net
+  -23. Min, max, and combined bound form loops moved 22 row/sample/total/output
+  assertions into `check_bound_forms` row-check tuples and
+  `check_histogram_commands` `check_totals`; min and max progression invariance
+  loops moved 4 assertions into `check_progression_invariance`; max SVG, HTML,
+  and combined byte-repeat assertions moved 4 checks into
+  `check_bound_chart_file`. All min/max inside, below, outside, and multi-file
+  loops keep the same argument tuples, labels, bounds, and row expectations; 33
+  distinct 64-hex literals and all pinned sizes and labels are unchanged.
+- Consolidation accounting: `make_assertions` binds `binary`/`cwd` for 61
+  assertion call sites; `check_bound_chart_file` replaces repeated min/max
+  SVG/HTML write, repeat, and byte checks; `check_bound_forms`,
+  `check_histogram_commands(check_totals=...)`, and
+  `check_progression_invariance` consolidate the min/max bound harness loops;
+  `check_hyperfine_section` binds `"hyperfine 2.0.0"` for 14 section checks;
+  `param_results_document` and `time_results_document` replace 31 literal-list
+  fixture blocks preserving order, keywords, and values; chart wrappers
+  `check_chart_html`, `check_time_svg`, `check_time_log_svg`,
+  `check_time_whisker_svg`, `check_time_progression_svg`,
+  `check_time_comparison_svg`, `check_time_comparison_section`, and
+  `check_time_parametrized_svg` bind repeated `"time_wall_clock"`, `"p"`, and
+  standard HTML title constants for 56 call sites; shared `log_opts` and
+  `plain_opts` lists replace repeated log-count option blocks. All validation
+  case tables, error strings, ordering, thresholds, fixture values, and pinned
+  output bytes remain in place. No added line exceeds 100 characters, no added
+  line contains `( `, no added line has inline ` )`, and line-length counts are
+  no worse than baseline (406 -> 392 lines >100 characters; 287 -> 287 lines
+  >120 characters).
+
+Targeted byte parity: `python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot`
+exited 0 in 0.73 s at both captures; stdout sha256
+`a5fe346261cec065f8a2d533225a7ba980b0cdaeb18e7e7bfc865dcdb46ce1d0`, stderr
+sha256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`; `cmp`
+exit 0 for stdout and stderr; 105 `ok:` lines plus `passed: hyperfart-plot cli
+tests`.
+
+Gates: `make clean && make build` exit 0 in 7.86 s with zero warning/error
+lines and unchanged binaries; `make test` exit 0 in 82.40 s with zero
+`Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` lines and 5,409 `ok:`, 20 `passed:`, 1
+`skip:`; `verify_documentation.py ./bin/hyperfart` exit 0 with 8 files, 217
+links, 183 anchors, 332 probes, and 2 docs/13 bench records;
+`test_python_imports.py` exit 0 with 25 files and 282 imports (273 stdlib, 9
+local); `test_runtime_dependencies.py` exit 0 with 3 binaries, 30 product source
+files, six libraries; `HYPERFART_SKILL_PATH=skills/hyperfart/SKILL.md python3
+test/test_hyperfart_skill.py` exit 0; `git diff --check` exit 0.
+
+Live documentation updates: `docs/measurement.md` footprint table plot row
+10,985 -> 10,378; gates, harness, and helper 5,624 unchanged; test suites
+15,929 -> 15,322; Test Python 21,553 -> 20,946; total dev-side Python 40,434 ->
+39,827; Fortran ratio 1.83x -> 1.81x; goal snapshot +4,060 -> +3,453 with plot
+14,723 to 10,985 (-3,738) -> 14,723 to 10,378 (-4,345); orchestration-only 12
+Python files 17,051 -> 16,444 lines with 3 shell scripts 5,946 lines unchanged;
+Target paragraph 10,985 lines (-6,124, -35.8%) -> 10,378 lines (-6,731, -39.3%)
+with 105 `ok:` markers and F28 closure bullets unchanged; import gate remains
+25 files, 282 imports. `docs/FINDINGS.md` F30 live current-tree test Python total
+21,553 -> 20,946; all 33 `| F<n> |` rows, F33 closure, F33a-F33e notes,
+historical F28 row, and history unchanged. This document diff is a file-end
+append only; archive markers remain at lines 1923, 6323, and 6770, and
+`docs/measurement.md` archive-begin remains at line 1926.
+
+Unchanged binaries and artifacts: `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` 335,832 bytes sha256
+`770c013d95e6e31009e2a377be0742f557c94f219584a1c2d74412affb7173c5`;
+`bin/hyperfart-mcp` 291,224 bytes sha256
+`af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`;
+shipped set 1,025,472 bytes, 73.75% of 1,390,536 bytes; canonical bench artifacts
+unchanged (`bench/differential-linux-x86_64.json` sha256 `b2bfba4d...`,
+`bench/differential-macos-arm64.json` sha256 `2715e303...`,
+`bench/scoreboard-linux-x86_64.json` sha256 `bfb0e620...`,
+`bench/accuracy-linux-x86_64.json` sha256 `d49858f8...`).
+
+Deferrals: the bench-script audit remains a separate read/record increment with
+no `bench/**` edits here; any further Python reduction is a separate bounded
+increment. Limits: this increment reduces Python test source size through shared
+helpers, table-driven cases, bound argument lists, and shared constants only;
+it adds no product coverage, changes no runtime behavior, and byte parity is
+measured by the targeted script stdout/stderr/exit status plus full `make test`
+marker totals and gate results. Falsifier: any changed `ok:` marker or
+stdout/stderr byte from the captured baseline, any dropped or weakened assertion,
+pin, hash, size, threshold, or case, any gate failure or marker-total change,
+any binary or artifact hash change, any remote ref change, or any live footprint
+count disagreeing with direct measurement across `docs/FINDINGS.md`,
+`docs/measurement.md`, and the tree would refute this record.
