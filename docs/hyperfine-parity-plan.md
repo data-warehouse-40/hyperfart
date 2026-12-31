@@ -18537,3 +18537,150 @@ shipped-set total, a warning/error/FAIL line or changed `make test` marker
 count, a changed documentation link or anchor count, a changed `STATE.md`,
 archived record, or archive marker, or any change outside the allowed paths
 would refute these claims; none was observed locally.
+
+## Charter 13 record: consolidation of `test/test_hyperfart_skill.py`
+
+Baseline commit `65a653bde197588ea9d7e6e3da247f4b51efdd4c` had a clean worktree
+and `STATE.md` 1,429 bytes sha256
+`e54c07f7cf73b747b928bd40934e18c1c430472d6cfdd70c391ac712dbe15128`; `STATE.md`
+was unchanged after the change. Changed paths: `test/test_hyperfart_skill.py`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No `STATE.md`,
+`docs/FINDINGS.md`, `README.md`, `docs/mcp.md`, `docs/usage.md`, `Makefile`,
+other `test/**`, `bench/**`, `src/**`, `bin/**`, `.github/**`,
+`skills/hyperfart/SKILL.md`, other docs or completions, archived record, or
+archive marker changed. `skills/hyperfart/SKILL.md` remained 382 lines sha256
+`0344f255efc6b1da9f63595d788ab4753909138af80ad653c8d4a8ba66e59d56`;
+`test/test_hyperfart_mcp.py` remained 3,179 lines and
+`test/test_hyperfart_plot.py` remained 11,968 lines.
+
+Refactor: three message-preserving helpers were added after `require_keys`:
+`require_exact_keys(value, keys, context)` calls `require_keys` with the same
+required and allowed set, `require_field(entry, field, expected, context)`
+formats `%s.%s: expected %r, got %r`, and `require_int_field(entry, field,
+expected, context)` keeps the `is_int` check and `%s.%s: expected %d, got %r`
+format. Module-level key-set constants replace duplicated inline `frozenset`
+literals for contract, byte-pin, binary-pin, measurement value/unit, counter,
+summary, export document/metadata/platform, and plot file/command/percentile/
+summary/comparison keys. The helpers were applied to repeated validation blocks
+in `validate_contract_block`, `validate_measurement`, `validate_summary`,
+`validate_export_document`, `validate_plot_file`, and `validate_plot_summary`
+with call order, check order, messages, and logic unchanged. No import was
+added; the module stays standard-library-only. `BINARY_NAMES`, `EXPECTED_*`
+values, markers, `SKIP_MARKER`, contract schema expectations, toolchain
+detection, `byte_pins` scoping, binary version/size/sha256 checks, command
+execution and validation, `stderr_is_documented_warnings`, CLI parsing, and
+`main` control flow were untouched.
+
+Line reduction: `test/test_hyperfart_skill.py` went from 923 to 737 lines
+(-186 lines, -20.15%), meeting the at-most-820-line target; the change contains
+142 insertions and 328 deletions in that file.
+
+Coverage-preservation evidence:
+
+- Function inventory: an AST check of the baseline and final modules found 26
+  required top-level names present in both (`DriftError` and the 25 required
+  functions), 0 removed names, and 3 added helpers (`require_exact_keys`,
+  `require_field`, `require_int_field`); top-level functions went from 25 to 28
+  and classes stayed at 1.
+- Validator and message equivalence: a one-off harness loaded the baseline
+  module (`git show 65a653bd:test/test_hyperfart_skill.py`) and the final module
+  and ran 749 cases: 735 validator cases (`validate_contract_block` 98,
+  `validate_measurement` 133, `validate_summary` 177,
+  `validate_export_document` 85, `validate_plot_file` 148,
+  `validate_plot_summary` 94) and 14 `stderr_is_documented_warnings` cases.
+  The matrix covered valid inputs, missing and extra keys, wrong types, wrong
+  values, wrong lengths, malformed sha256, bad scope, wrong schema/tool/version,
+  null and non-null optional fields, non-finite numbers, and invalid stderr
+  blocks. Return values and exact `DriftError` messages matched element for
+  element for all 749 cases; mismatches were 0 and the normalized JSON diff was
+  empty.
+- Drift scenarios: 16 scenarios were captured before and after and compared
+  byte-for-byte (stdout, stderr, exit status): matching local toolchain
+  (exit 0, three `ok:` lines plus `passed: hyperfart skill drift check`), fake
+  Ubuntu `gfortran` wrapper on `PATH` (exit 0, exact scoped `ok:` naming
+  recorded and detected toolchains, two schema `ok:` lines, `passed:`),
+  `FC=/nonexistent/gfortran` (exit 0, scoped message with `detected
+  'unavailable'`), plain no-path run (exit 0, skip marker only), missing path
+  (exit 1, `FAIL: skill path is missing or not a file: ...`), `--skill` with
+  missing value and unexpected argument (exit 1, existing `FAIL:` lines), zeroed
+  `hyperfart` sha256 under real toolchain (exit 1, exact sha256 mismatch
+  `FAIL:` and no `passed:`) and under fake toolchain (exit 0, scoped `ok:`,
+  `passed:`), `hyperfart 9.9.9` version change under real and fake toolchains
+  (exit 1, exact version mismatch `FAIL:`), changed `byte_pins.scope` and
+  missing `byte_pins` and malformed sha256 and changed drift command (exit 1,
+  exact existing schema/commands `FAIL:` lines), `HYPERFART_SKILL_PATH` temp
+  valid copy (exit 0, normal output), and `make -n test` override line. All 16
+  scenario records were identical and the normalized scenario diff was empty;
+  temporary copies and the toolchain wrapper were removed.
+- Assertions and call counts: no check or branch was removed or weakened; all
+  message templates and failure paths remain, and the 749-case matrix exercised
+  valid and error paths across each validator. A runtime trace of
+  `run_drift_check` on the matching scenario recorded identical call counts
+  before and after: `extract_marked_block` 2, `validate_contract_block` 1,
+  `detect_toolchain` 1, `check_binary_pin` 3, `validate_commands_block` 1,
+  `run_commands` 1, `load_json` 4, `validate_export_document` 2,
+  `validate_measurement` 10, `validate_summary` 2, `validate_plot_summary` 2,
+  and `validate_plot_file` 3, with the same 8 subprocess calls (`gfortran
+  --version`, three binary `--version` calls, and the four drift commands) and
+  identical stdout. AST call inventory: baseline used 65 `require`, 19
+  `require_dict`, 20 `require_keys`, 8 `require_finite`, 7 `require_int`, and 11
+  `require_string` calls; the final module uses 44 `require`, 6 `require_dict`,
+  3 `require_keys`, 18 `require_exact_keys`, 20 `require_field`, 3
+  `require_int_field`, 8 `require_finite`, 7 `require_int`, and 11
+  `require_string` calls; the helpers contain the same underlying checks.
+- Imports and unchanged files: no import changed; `python3
+  test/test_python_imports.py` passed with 25 files and 281 imports (272
+  stdlib, 9 local). `skills/hyperfart/SKILL.md`, `test/test_hyperfart_mcp.py`,
+  `test/test_hyperfart_plot.py`, `Makefile`, binaries, and product sources are
+  unchanged.
+
+Live footprint on the final tree: `test/test_hyperfart_skill.py` is 737 lines;
+test Python is 15 files and 22,981 lines; gates, harness, and helper are 7 files
+and 5,668 lines; test suites are 8 files and 17,313 lines; total dev-side Python
+is 25 files and 42,089 lines; Fortran is 25 files and 20,813 lines with ratio
+42,089 / 20,813 = 2.02x; C, header, and include product sources are 5 files and
+1,583 lines; goal snapshot difference is dev-side Python 36,374 to 42,089
+(+5,715), with `test/test_hyperfart_skill.py` 0 to 737 (+737);
+orchestration-only scripts are 12 Python files 18,479 lines plus 3 shell
+scripts 5,946 lines. Binaries remained 398,416 bytes (`bin/hyperfart`), 298,872
+bytes (`bin/hyperfart-plot`), and 287,128 bytes (`bin/hyperfart-mcp`), totaling
+984,416 bytes. Runtime dependency gate passed with 3 binaries, 30 product
+source files, and the same six libraries.
+
+Gates and durations on the code and live-footprint tree: `make clean && make
+build && make test` exited 0 in 85.93 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and markers 5,172 `ok:`, 20 `passed:`,
+and 1 `skip:` (fish completion only), including the 34-case leak-audit pass
+line, install target checks, MCP protocol marker, and skill drift marker.
+`python3 test/test_hyperfart_skill.py --skill skills/hyperfart/SKILL.md` exited
+0 in 0.045 s with three `ok:` lines and `passed: hyperfart skill drift check`;
+plain `python3 test/test_hyperfart_skill.py` exited 0 in 0.022 s with the exact
+skip marker; `--skill /nonexistent/path/SKILL.md` exited 1 in 0.022 s with
+`FAIL: skill path is missing or not a file: /nonexistent/path/SKILL.md`;
+`FC=/nonexistent/gfortran` exited 0 in 0.035 s with the scoped `detected
+'unavailable'` message; fake Ubuntu toolchain exited 0 in 0.036 s with the
+scoped detected-toolchain message; `HYPERFART_SKILL_PATH` temp valid copy exited
+0 in 0.046 s; `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in
+0.091 s with 12 `ok:` lines, 8 files, 223 links, and 188 anchors; `python3
+test/test_python_imports.py` exited 0 in 0.198 s with 25 files and 281 imports
+(272 stdlib, 9 local); `sh test/leak_audit.sh ./bin/hyperfart
+./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 10.484 s with 34 cases,
+34 `ok:` lines, and `leaks 0, fds 3/3`; `sh test/test_install.sh ./bin/hyperfart`
+exited 0 in 0.070 s with 45 `ok:` lines; `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
+./bin/hyperfart-mcp` exited 0 in 0.027 s; `git diff --check` exited 0.
+
+Expected required CI time change is neutral to -1 s from fewer parsed Python
+lines with identical test executions, far below the 30-minute timeout and the
+1,440 s 80% threshold. Current required PR CI baselines: PR #150 run
+`52897829636` completed in 159 s (`test (ubuntu-latest)` 151 s,
+`03:59:36Z`-`04:02:07Z`); PR #147 runs 135 s pull and 150 s push; prior run
+`52887432889` 167 s; historical range 106-167 s. Falsifiers: a changed direct
+test stdout, stderr, exit status, or marker count, a changed validator return
+value, `DriftError` message, or matrix case outcome, a changed drift scenario
+output or exit code, a changed validator or command call count, a new
+dependency import, a stale live footprint number, a changed binary or
+shipped-set total, a warning/error/FAIL line or changed `make test` marker
+count, a changed documentation link or anchor count, a changed `STATE.md`,
+archived record, or archive marker, or any change outside the allowed paths
+would refute these claims; none was observed locally.
