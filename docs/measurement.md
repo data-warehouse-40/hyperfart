@@ -235,7 +235,7 @@ path `reference/hyperfine-2.0.0/target/release/hyperfine` remains absent.
 The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`),
 `bin/hyperfart-plot` (335,832 bytes, sha256
-`f5e7b8a9222bb4cc4ecdf3c46b9f4d3ca9641821d013326aeb4389de8a1be124`), and
+`770c013d95e6e31009e2a377be0742f557c94f219584a1c2d74412affb7173c5`), and
 `bin/hyperfart-mcp` (291,224 bytes, sha256
 `af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`), totaling
 1,025,472 bytes, 73.75% of the 1,390,536-byte reference binary size; the plot
@@ -250,13 +250,15 @@ selection extension, the plot-only `-fno-asynchronous-unwind-tables` size
 reduction, the F26 plot `-Oz` optimization flag, the F27 C stdio output write
 and close failure fix, the F33a histogram SVG presentation change, the F33b
 whisker SVG presentation change, the F33c progression, comparison, and
-parametrized SVG presentation change, and the F33d terminal summary and
-percentile ASCII table change, which also links the existing
-`display_width.o` into `bin/hyperfart-plot`; the shared `src/plot_stats.f90`
-object change in F33c changed `bin/hyperfart-mcp` bytes to 291,224 bytes
-(20.94% of the reference) with unchanged MCP protocol and CLI behavior, and
-F33d leaves `bin/hyperfart-mcp` unchanged; `bin/hyperfart` remains 28.65% of
-the reference (-71.35%). This supersedes the earlier 611,176-byte and
+parametrized SVG presentation change, the F33d terminal summary and percentile
+ASCII table change, which also links the existing `display_width.o` into
+`bin/hyperfart-plot`, and the F33f whisker SVG box/whisker/cap layering and
+visibility change, which leaves the plot binary size unchanged at 335,832
+bytes (0-byte delta from F33d) with the new sha256 above; the shared
+`src/plot_stats.f90` object change in F33c changed `bin/hyperfart-mcp` bytes to
+291,224 bytes (20.94% of the reference) with unchanged MCP protocol and CLI
+behavior, and F33d and F33f leave `bin/hyperfart-mcp` unchanged; `bin/hyperfart`
+remains 28.65% of the reference (-71.35%). This supersedes the earlier 611,176-byte and
 697,288-byte shipped-set measurements in historical increment records and the
 Phase 2 claims record; those records remain historical for their recorded
 commits.
@@ -21479,3 +21481,169 @@ refute these claims; none was observed locally.
   `--summary-json`, SVG/HTML, terminal chart section, `bin/hyperfart`, or
   `bin/hyperfart-mcp` byte or behavior would refute the claims; none was
   observed.
+
+## F33f record: whisker SVG layering and visibility
+
+- Baseline and reproducer: branch `phase-f33f-whisker-visibility` from `main`
+  at `f2ce74479c909d3ffc5780aa60a448e1e8cdb620` with a clean tree before work;
+  `bin/hyperfart` was 398,416 bytes sha256
+  `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+  `bin/hyperfart-plot` was 335,832 bytes sha256
+  `f5e7b8a9222bb4cc4ecdf3c46b9f4d3ca9641821d013326aeb4389de8a1be124`, and
+  `bin/hyperfart-mcp` was 291,224 bytes sha256
+  `af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`; the
+  reproducer input `/tmp/hyperfart-plot-inspect-canonical-inputs/basic-a.json`
+  was 89,681 bytes sha256
+  `e6e380dc819f3df6da79307418588c03e75c85e567cc7547aaa6fe18afbdf049`.
+  The reproducer command
+  `./bin/hyperfart-plot --whisker --sort-by median --labels "sleep 50ms,sleep 60ms,sleep 100ms" --title "Wall time whisker" --svg /tmp/whisker-f33f-before.svg /tmp/hyperfart-plot-inspect-canonical-inputs/basic-a.json`
+  exited 0. Under the shared global span `0.05045078`..`0.1008525`, Command 1
+  mapped `q1`, `q3`, `median`, `whisker_low`, `whisker_high`, and `min` to
+  `y=250`; the 6px box floor emitted `<rect x="320" y="244" width="160" height="6" fill="#4c72b0"/>`,
+  both whiskers were zero-length at `x=400, y=250`, both caps were
+  `<line x1="360" y1="250" x2="440" y2="250" stroke="#333333" stroke-width="1"/>`,
+  and the median was
+  `<line x1="320" y1="250" x2="480" y2="250" stroke="#000000" stroke-width="2"/>`.
+  Commands 2 and 3 similarly collapsed to `y=471`/`470` and `y=631` with box
+  rects at `y=467` and `y=630`. The old element order emitted whiskers and caps,
+  then the box rect fill, then the median, then fliers, so the box fill covered
+  whiskers and caps inside the box and the median covered the coincident cap
+  segment.
+- Root cause: the tight shared global span collapses true whisker and cap y
+  coordinates onto the box edge, and the old draw order painted the box fill
+  over the whisker/cap lines and the black median over the coincident cap.
+  No vertical stem length exists at true coordinates, so the fix changes layer
+  order, box outline, and cap span rather than falsifying coordinates or
+  enlarging the box floor.
+- Rendering design: only `append_svg_whisker_panel` in `src/plot_render.f90`
+  changed, with local cap constants `cap_left = 300` and `cap_right = 500`.
+  A populated panel now emits, in order: the box `<rect x="320" y="<box_y>" width="160" height="<box_height>" fill="#4c72b0" stroke="#333333" stroke-width="1"/>`
+  first, then the lower and upper x=400 whisker `<line>` elements unchanged at
+  `stroke="#333333" stroke-width="1"`, then the lower and upper cap `<line>`
+  elements at true `y_low` and `y_high` spanning x 300 to 500 with
+  `stroke="#333333" stroke-width="2"`, then the median `<line>` at true
+  `y_med` from x 320 to 480 with `stroke="#000000" stroke-width="2"`, then
+  flier `<circle>` elements unchanged at radius 3 with `cx` offsets
+  `0,+10,-10`. True coordinates, the 6px minimum box height, midpoint
+  centering, plot-area clamp, axes, ticks, text, panel geometry, palette, and
+  element counts stay unchanged: seven `<line>` elements and one box `<rect>`
+  per populated panel, two `<line>` elements per empty panel, and one circle
+  per flier. The palette remains `#ffffff` background, `#4c72b0` box fill,
+  `#333333` axes/whisker/cap/box-outline strokes, `#000000` text/median, and
+  `#dd8452` fliers.
+- Reproducer after the change: the same command wrote
+  `/tmp/whisker-f33f-after.svg`; Command 2 now contains
+  `<rect x="320" y="467" width="160" height="6" fill="#4c72b0" stroke="#333333" stroke-width="1"/>`,
+  the two whiskers at `x=400`, caps at
+  `<line x1="300" y1="471" x2="500" y2="471" stroke="#333333" stroke-width="2"/>`
+  and `<line x1="300" y1="470" x2="500" y2="470" stroke="#333333" stroke-width="2"/>`,
+  the median `<line x1="320" y1="471" x2="480" y2="471" stroke="#000000" stroke-width="2"/>`,
+  then the three flier circles; Command 1 and Command 3 have the same ordering
+  and attributes at their true y coordinates.
+- Raster evidence and limits: `inkscape --version` reports Inkscape 1.4.4
+  (dcaf3e7d9e, 2026-05-05). `inkscape --export-type=png --export-filename=/tmp/whisker-f33f-before.png /tmp/whisker-f33f-before.svg`
+  exited 0 (36,373-byte 800x790 PNG) and
+  `inkscape --export-type=png --export-filename=/tmp/whisker-f33f-after.png /tmp/whisker-f33f-after.svg`
+  exited 0 (36,528-byte 800x790 PNG). In the before PNG, pixel inspection of
+  panel 1 (x 250..550, y 120..270) found blue box fill at x 320..479/y 244..248,
+  black median at x 320..479/y 249..250, and orange fliers at x 388..411/y
+  236..251, with no visible dark-gray cap stubs. In the after PNG, panel 1
+  showed blue box fill at x 321..478/y 245..248, black median at x 320..479/y
+  249..250, dark-gray `#333333` cap pixels at x 300..499/y 249..250 including
+  stubs outside the box at x 300..319 and x 480..499, and orange fliers at
+  x 388..411/y 236..251. A normal-span check rendered
+  `/tmp/f33f-after-run/shared.svg` with the same command to
+  `/tmp/shared-f33f-after.png` (20,873 bytes, exit 0): panel 2 showed the blue
+  box at x 321..478/y 452..469, black median at x 320..479/y 460..461,
+  dark-gray cap stubs at x 300..499/y 450..481, and the lower whisker stem at
+  x=400 between y=471 and y=481 (antialiased `(153,153,153)` at y=475). Inkscape
+  emitted the environment warning `dconf-CRITICAL ... unable to create file
+  '/run/user/1000/dconf/user': Read-only file system. dconf will not work
+  properly`; raster inspection measures rendered pixels only and cannot verify
+  semantic XML layering, and the rasterizer is not a CI or `make test` step.
+- Test evidence: `test/test_plot.f90` updates the expected box `<rect>`
+  strings to include `stroke="#333333" stroke-width="1"`, adds exact cap
+  assertions for x 300..500 `stroke="#333333" stroke-width="2"` on the shared,
+  tight-IQR, bottom-clamped, and all-equal fixtures, and asserts panel element
+  order box rect before whiskers before caps before median before fliers.
+  `test/test_hyperfart_plot.py` updates `check_whisker_svg` expected box and cap
+  attributes, adds a panel group child-order assertion (box rect before
+  whisker/cap lines before median before circles), and adds a cap-visibility
+  assertion that both caps span x 300..500 beyond box x 320..480 while the box
+  has stroke `#333333` width 1; the tight-IQR, shared, all-equal, and custom
+  fixtures run this check. The default whisker pins update to 9,813 bytes
+  sha256 `1ee961b58f22a6ebdcceab94ea36944c130de4aa8b3196d0d1c5a63556f302c4`
+  for SVG and 9,923 bytes sha256
+  `540aa1bfceb2c1be33ae0517aca8d2966a7e2f51239fb82c9981be6b865cc818` for
+  HTML while the default whisker terminal pin stays 5,243 bytes sha256
+  `6795cad419a0ae0d9a110a23e0af91cdf149c72b282b331f51b1939dc0c931b4`.
+  `test/test_hyperfart_plot.py` is 11,928 lines (12 lines under the 11,940
+  F28 trigger) with 105 stdout `ok:` markers and 1,031 `assert` occurrences
+  versus 1,028 before.
+- Binary evidence: `make clean && make build` exited 0 in 7.796 s with zero
+  `Warning:` or `Error:` lines. `bin/hyperfart-plot` is 335,832 bytes (unchanged
+  size, 0-byte delta from F33d) with new sha256
+  `770c013d95e6e31009e2a377be0742f557c94f219584a1c2d74412affb7173c5`;
+  `bin/hyperfart` remains 398,416 bytes sha256
+  `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+  `bin/hyperfart-mcp` remains 291,224 bytes sha256
+  `af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`. The
+  shipped set is 1,025,472 bytes, 73.75% of the 1,390,536-byte reference; the
+  plot binary is 24.15% of the reference, 118,976 bytes above the 216,856-byte
+  Phase 2 increment 3 baseline, 102,592 bytes above the 233,240-byte Phase 2
+  increment 11 baseline, and 86,144 bytes above the 249,688-byte Phase 2
+  increment 14 binary. Live pins updated to the new sha256 are
+  `docs/measurement.md`, `docs/compatibility.md`, `docs/FINDINGS.md`,
+  `skills/hyperfart/SKILL.md`, `test/test_hyperfart_plot.py`, and the default
+  chart tuple in `test/test_hyperfart_plot.py`; `docs/usage.md`,
+  `docs/hyperfine-parity-plan.md`, `docs/FINDINGS.md`, and
+  `docs/measurement.md` carry the rendering and status wording.
+- Invariance and determinism evidence: pre-change captures in
+  `/tmp/f33f-baseline` and post-change captures in `/tmp/f33f-after-run`
+  compared byte-for-byte showed identical `default.txt`, `percentiles.txt`,
+  `time_unit.txt`, `reference.txt`, `multi_metric.txt`, `summary.json`,
+  `summary_stdout.txt`, `hist.svg`, `hist.html`, `hist_term.txt`,
+  `hist_html_term.txt`, `prog.svg`, `prog.html`, `prog_term.txt`,
+  `prog_html_term.txt`, `cmp.svg`, `cmp.html`, `cmp_term.txt`,
+  `cmp_html_term.txt`, `param.svg`, `param.html`, `param_term.txt`,
+  `param_html_term.txt`, `whisker_term.txt`, `whisker_html_term.txt`,
+  `shared_term.txt`, `tight_term.txt`, and `equal_term.txt`; whisker SVG and
+  HTML files changed as expected, and each whisker HTML contains the new SVG
+  body (without the XML declaration) exactly once. Repeat runs were
+  byte-identical for default whisker SVG, HTML, and terminal output,
+  `--labels` with `--sort-by median` and `--title` SVG and terminal runs,
+  shared-scale, tight-IQR, and all-equal fixtures. A zero-measurement JSON
+  result is rejected by the CLI (`Error: ... result 1 has no measurements`)
+  before chart writing, and the unchanged empty-panel branch (`sample_count =
+  0`) emits only the two axis lines; no CLI empty-panel byte fixture exists.
+- Gates: `git diff --check` exited 0; `./bin/test_plot` exited 0 in 0.007 s
+  with 2,125 `ok:` markers and 0 `FAIL`; `python3
+  test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in 0.816 s with
+  105 `ok:` markers; `make test` exited 0 in 74.964 s with zero
+  `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` lines and 5,409 `ok:`, 20 `passed:`,
+  and 1 `skip:` markers; `python3 test/verify_documentation.py ./bin/hyperfart`
+  exited 0 in 0.097 s with 8 files, 213 links, 183 anchors, 27 help/30
+  documented/3 exception options, and 332 probes (236 match, 94 diverge, 2
+  unavailable, 0 nondeterministic); `python3 test/test_python_imports.py`
+  exited 0 in 0.212 s with 25 files and 282 imports (273 stdlib, 9 local);
+  `python3 test/test_runtime_dependencies.py ./bin/hyperfart
+  ./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 0.026 s with 3
+  binaries, 30 product source files, and the unchanged six libraries;
+  `HYPERFART_SKILL_PATH=skills/hyperfart/SKILL.md python3
+  test/test_hyperfart_skill.py` exited 0 in 0.041 s with `passed: hyperfart
+  skill drift check`; `git status --porcelain` after edits lists only the
+  allowed files. No CI run was observed at the time of this record.
+- Deferral and limits: F33 remains Open with F33e inspector regeneration and
+  README demo images pending; the F33e branch `phase-f33e-inspector-readme-demos`,
+  the canonical read-only inspector directory, the F33e mirror
+  `/tmp/hyperfart-plot-inspect`, `STATE.md`, archived records, frozen bench
+  artifacts, and PR #157/housekeeping branches were not modified. No generated
+  SVG, PNG, inspector file, or build artifact was committed. Where the shared
+  global span collapses true whisker and cap coordinates to one pixel, no
+  vertical stem length is rendered; the wide cap stubs outside the box, box
+  outline, and median-over-cap layering make the elements distinguishable.
+  Falsifier: if raster or structural inspection shows caps or nonzero whisker
+  stems occluded, if true y coordinates or the 6px box floor change, if any
+  non-whisker SVG/HTML/terminal/`--summary-json` byte or `bin/hyperfart` or
+  `bin/hyperfart-mcp` byte changes, or if a live pin mismatches the built
+  binaries, the claims are refuted; none was observed.

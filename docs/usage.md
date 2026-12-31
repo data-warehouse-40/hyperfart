@@ -1910,16 +1910,26 @@ they are distinct and fit; interior candidates follow in ascending value
 order. A label wider than the gutter is omitted rather than clipped.
 
 The box is centered at x 400 with width 160 (x 320 to 480), and end caps span
-x 360 to 440. Whisker endpoints, caps, median, ticks, and flier y coordinates
-use the true mapped values for Q1, Q3, lower whisker, upper whisker, median,
-and fliers. The box rectangle starts at `min(y(Q1), y(Q3))` with height
-`abs(y(Q1) - y(Q3))`; when that height is less than 6px, the rectangle uses a
-6px minimum display height centered on the true midpoint
+x 300 to 500 with `stroke="#333333" stroke-width="2"`, extending 20px beyond
+each box side so cap ends remain visible even when a cap coincides with a box
+edge or the median. Whisker endpoints, caps, median, ticks, and flier y
+coordinates use the true mapped values for Q1, Q3, lower whisker, upper
+whisker, median, and fliers. The box rectangle starts at `min(y(Q1), y(Q3))`
+with height `abs(y(Q1) - y(Q3))`; when that height is less than 6px, the
+rectangle uses a 6px minimum display height centered on the true midpoint
 `(y(Q1) + y(Q3)) / 2` and is clamped to the plot area `[baseline - 100,
 baseline - box_height]`. This 6px floor is a display floor only and does not
 change whisker statistics or the true median, whisker, cap, tick, or flier
-coordinates. The median `<line>` stays at the true `y(median)` from x 320 to
-480 with `stroke="#000000" stroke-width="2"`. Each flier `<circle>` has radius
+coordinates. A populated panel emits its elements in this order: box `<rect>`
+with `fill="#4c72b0" stroke="#333333" stroke-width="1"`, lower and upper
+whisker `<line>` elements at x 400 with `stroke="#333333" stroke-width="1"`,
+lower and upper cap `<line>` elements at the true `y(lower whisker)` and
+`y(upper whisker)`, median `<line>` at the true `y(median)` from x 320 to 480
+with `stroke="#000000" stroke-width="2"`, and flier `<circle>` elements.
+Drawing the box before the whiskers keeps nonzero true whisker stems visible
+over the box fill, and drawing the median after the caps keeps the black median
+over the cap center while the wider dark-gray cap stubs remain visible outside
+the box. Each flier `<circle>` has radius
 3 at `cy = y(flier)` with a deterministic horizontal spread
 `cx = 400 + offset`, cycling offsets `0`, `+10`, `-10` by ascending flier index
 (`i = 1` uses 400, `i = 2` uses 410, `i = 3` uses 390, repeating), and stays
@@ -1927,8 +1937,8 @@ within the box x range 320 to 480. Because the offset pattern repeats every
 three fliers, more than three fliers at the same y coordinate can overlap.
 
 Palette and stroke values are fixed constants (`#ffffff` background, `#4c72b0`
-box fill, `#dd8452` flier fill, `#333333` axes and whisker lines, `#000000`
-command text and median line). The document contains no `<script>`, external
+box fill, `#dd8452` flier fill, `#333333` axes, box outline, whisker lines, and
+caps, `#000000` command text and median line). The document contains no `<script>`, external
 links, external images, CSS imports, embedded or referenced fonts,
 runtime-generated IDs, timestamps, or random values, and ends with a newline.
 Identical input and options produce byte-identical SVG bytes. With `--labels`,
