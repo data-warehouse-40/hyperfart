@@ -251,17 +251,22 @@ schemas, exit-code shapes, and verified agent-facing examples are collected in
   than once` diagnostics. A missing value or repeated `--metrics` exits 2.
 
   Hardware counters are collected only for recorded direct-mode benchmark runs
-  on the supported platform: Linux x86_64/AArch64. The retained macOS platform
-  code is deferred and is not verified against a macOS reference. They are
-  not collected for warmup runs, lifecycle commands, shell calibration, or
-  shell-mode benchmarks. Before any guard, export, or calibration action,
-  explicit counter selections are rejected with exit 1 when unavailable:
+  on Linux x86_64/AArch64, the supported platform. macOS support code is
+  retained, macOS is unsupported and not built in required CI, and macOS
+  behavior is measured by the committed attempt 2 report
+  `bench/differential-macos-arm64.json` (333 probes: 228 match, 92 diverge, 7
+  unavailable, 6 nondeterministic; the 5 Linux-only probes are unavailable on
+  macOS, the cache and branch counters are unavailable on macOS, and the 6
+  nondeterministic probes are accepted as a single-run timing-variance limit
+  under the attempt 2 host conditions). Counters are not collected for warmup
+  runs, lifecycle commands, shell calibration, or shell-mode benchmarks. Before
+  any guard, export, or calibration action, explicit counter selections are
+  rejected with exit 1 when unavailable:
   `Metric '<name>' is unavailable when a shell is enabled` with a shell,
   `Metric '<name>' is unavailable on this platform` on an unsupported platform,
   and `Metric '<name>' is unavailable on macOS` for the three cache and branch
-  counters on macOS. The macOS `cpu_cycles` and `instructions` path is derived
-  from the reference source and is not measured against a macOS reference
-  binary.
+  counters on macOS. The macOS `cpu_cycles` and `instructions` probes match in
+  that report; the retained macOS code is not built in required CI.
 
   `--metrics all` filters by platform and execution mode and sets the
   skip-unavailable behavior: direct Linux selects all ten metrics, shell mode
@@ -281,8 +286,9 @@ schemas, exit-code shapes, and verified agent-facing examples are collected in
   across all results, from primary selection in the AsciiDoc, Markdown, and
   org-mode exports (wall clock remains the primary metric), and from JSON
   measurements and summary entries where the reference omits it.
-  Permission-denied collection is not measured; it requires changing
-  `perf_event_paranoid` or using a restricted account.
+  Permission-denied collection is probed on Linux under a seccomp BPF filter
+  that returns EACCES for `perf_event_open`; kernel-side capability, cgroup,
+  and paranoid checks are not exercised.
 - `-P VAR MIN MAX`, `--parameter-scan VAR MIN MAX`: scan the inclusive range,
   replacing `{VAR}` in command and lifecycle text. Parameter options take
   separate values; attached or equals forms produce the reference clap

@@ -596,8 +596,10 @@ true`), `metrics_counter_instructions`,
   guard, export creation, and calibration: unsupported platforms report
   `Metric '<name>' is unavailable on this platform`, and macOS rejects the
   cache and branch counters with `Metric '<name>' is unavailable on macOS`.
-  These platform diagnostics are source-derived and tested synthetically in
-  `test_metrics.f90` and `test_cli.f90`. If collection returns no value for an
+  The unsupported-platform diagnostic and macOS cache and branch rejection
+  rules are tested synthetically in `test_metrics.f90` and `test_cli.f90`; the
+  macOS cache rejection is recorded as `match` in the committed macOS attempt 2
+  report (`metrics_cache_references_darwin_unavailable`). If collection returns no value for an
   explicit metric, the first recorded run fails with `Metric '<name>' is
   unavailable for '<command line>'. Check platform support and
   hardware-counter permissions.`; `test_metrics.f90` covers this pure seam.

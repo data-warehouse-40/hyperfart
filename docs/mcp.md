@@ -21,7 +21,8 @@ reference is the `@earendil-works/pi-mcp` package:
 - installed version `1.12.0` source and documentation at
   `/home/hakim/.pi/agent/install/releases/1.12.0/node_modules/@earendil-works/pi-mcp`
 
-The files used for the protocol, summary, and benchmark increments are
+The reference files used for the stateless protocol, summary, and benchmark
+surfaces are
 `src/protocol/types.ts`, `src/protocol/stateless.ts`, `src/protocol/jsonrpc.ts`,
 `src/protocol/content.ts`, `src/client.ts` (`validateDiscoverResult`,
 `validateListPage`, `validateReadResourceResult`, `validateCallToolResult`),
@@ -30,9 +31,9 @@ The files used for the protocol, summary, and benchmark increments are
 `packages/coding-agent/test/mcp-conformance/README.md`.
 
 The official MCP `2026-07-28` specification document and the conformance suite
-`@modelcontextprotocol/conformance@0.2.0-alpha.11` are not present locally. This
-increment covers the stateless `2026-07-28` surface exercised by the cited local
-reference tests. It makes no claim of full official conformance.
+`@modelcontextprotocol/conformance@0.2.0-alpha.11` are not present locally. The
+implemented surface covers the stateless `2026-07-28` surface exercised by the
+cited local reference tests. It makes no claim of full official conformance.
 
 The server speaks revision `2026-07-28` only. It has no `initialize` handshake,
 no session, no `notifications/initialized`, and no `ping`; clients use
@@ -94,7 +95,7 @@ The standard error codes are `-32700` parse error, `-32600` invalid request,
 The stateless reserved codes are `-32020` header mismatch (HTTP only, unused
 over stdio), `-32021` missing required client capability, and `-32022`
 unsupported protocol version. This server does not require a client capability
-in this increment and does not emit `-32021`.
+and does not emit `-32021`.
 
 Every supported request carries `params._meta` with
 `"io.modelcontextprotocol/protocolVersion": "2026-07-28"`,
@@ -273,7 +274,7 @@ Its success result has the same shape as `summarize`, with artifact URI
 `hyperfart://result/compare/v1?...` and a `comparison` block matching
 `hyperfart-plot --summary-json --comparison FILE...` semantics: `metric`,
 `metric_label`, `commands`, and `files[{path,label,means}]`; file labels are the
-input paths because `--benchmark-names` is not supported in this increment.
+input paths because `--benchmark-names` is not supported by this tool.
 
 All inputs must select the same metric and have the same command count and
 display names in order; otherwise the tool returns `isError: true` with code
@@ -443,7 +444,7 @@ example, `env: "OMP_NUM_THREADS={threads}"` with
 with `environment` `{"OMP_NUM_THREADS":"1"}` and
 `{"OMP_NUM_THREADS":"2"}`.
 
-Options not exposed in this increment are `style`, `output`, `show-output`,
+Options not exposed are `style`, `output`, `show-output`,
 multiple commands, `debug-mode`, `min-benchmarking-time`, and extra exporters.
 No benchmark options remain deferred; the listed options are documented
 non-goals below with reasons and a review trigger. The
@@ -659,7 +660,7 @@ and a different `TMPDIR` or uid uses a different lock.
 #### Wall timeout and process cleanup
 
 `timeoutSeconds` bounds the single hyperfart invocation from immediately before
-spawn through reap. This increment spawns at most one hyperfart process per tool
+spawn through reap. The server spawns at most one hyperfart process per tool
 call, so the per-invocation and total wall timeout are the same value (default
 30 seconds, maximum 60 seconds). Hyperfart runs in its own process group whose
 id equals the child pid, set with `posix_spawn` attributes
@@ -720,7 +721,7 @@ errors return `invalid_arguments`.
 no `nextCursor`. It returns exactly three static schema resources; each entry
 records `uri`, `name`, `title`, `description`, `mimeType: "application/json"`,
 and the exact byte `size` of the returned document. `resources/templates/list`
-returns `{"resourceTemplates": [], "resultType": "complete"}` in this increment.
+returns `{"resourceTemplates": [], "resultType": "complete"}`.
 
 The three static resources are, in fixed order:
 
@@ -791,7 +792,7 @@ stateless server and client scenarios in `test/client.test.ts`.
 `ping`, `prompts/*`, `subscriptions/listen`, notifications, and unknown methods
 return `-32601`. This server sends a JSON-RPC error with `id: null` for a
 notification (a message without an `id`), which is local policy for this
-increment.
+server.
 
 `subscriptions/listen` is a recorded non-goal for `hyperfart-mcp` on the
 stateless `2026-07-28` surface. Sources checked: the local
@@ -818,26 +819,29 @@ advertising such a capability or sending notifications; or an obtainable
 official `2026-07-28` specification or conformance suite requires the method
 from every server. On any trigger, reopen F31 and implement bounded support.
 
-## Increment split and deferred work
+## Implementation status and non-goals
 
-The MCP work is split into three sequential increments:
+The server implements the full stateless `2026-07-28` surface:
 
-1. Protocol core and read-only discovery (implemented): `bin/hyperfart-mcp`,
-   build and install integration, runtime dependency gate coverage, stdio
-   framing, `server/discover`, `tools/list`, `tools/call list_metrics`, static
-   schema resources, annotation hints, tests, and documentation.
-2. `summarize` and `compare` tools (implemented): pure
-   `src/plot_json.f90` and `src/plot_stats.f90` reuse through
-   `src/mcp_plot_tools.f90`, typed output schemas, result artifact URIs and
-   `resources/read` recomputation, tests, and documentation.
-3. `benchmark` tool spawning `bin/hyperfart`, host benchmark mutex, bounded wall
-   time, host-load capture, safety guards, tests, and documented limits
-   (implemented in this increment).
+1. Protocol core and read-only discovery: `bin/hyperfart-mcp`, build and
+   install integration, runtime dependency gate coverage, stdio framing,
+   `server/discover`, `tools/list`, `tools/call list_metrics`, static schema
+   resources, annotation hints, tests, and documentation.
+2. `summarize` and `compare` tools: pure `src/plot_json.f90` and
+   `src/plot_stats.f90` reuse through `src/mcp_plot_tools.f90`, typed output
+   schemas, result artifact URIs and `resources/read` recomputation, tests,
+   and documentation.
+3. `benchmark` tool: spawning `bin/hyperfart`, host benchmark mutex, bounded
+   wall time, host-load capture, safety guards, tests, and documented limits.
 
-`subscriptions/listen` is a closed non-goal for `hyperfart-mcp`; see the
-Unsupported methods section for the decision, sources checked,
-retained `-32601` behavior, and review trigger recorded as F31 in
-`docs/FINDINGS.md`. `test/leak_audit.sh` runs five
+All four tools are implemented: `list_metrics`, `summarize`, `compare`, and
+`benchmark`. All benchmark options `shell`, `env`, `metrics`, `parameters`,
+`ignoreFailure`, and `commandName` are implemented, with no benchmark options
+deferred. `subscriptions/listen` is a recorded non-goal for `hyperfart-mcp`
+retained as `-32601`; see the Unsupported methods section for the decision,
+sources checked, and review trigger recorded as F31 in `docs/FINDINGS.md`.
+The remaining benchmark options are documented non-goals with reasons and a
+review trigger recorded as F32 in `docs/FINDINGS.md`. `test/leak_audit.sh` runs five
 Valgrind Memcheck `hyperfart-mcp` cases through the normal argv path: two
 protocol lines (`server/discover` and `tools/list`), `tools/call list_metrics`,
 `tools/call summarize` on the schema-2 `summary.json` fixture, `tools/call
@@ -846,23 +850,22 @@ compare` on the schema-2 `summary.json` and `summary2.json` fixtures, and
 `timeoutSeconds: 5`, `shell: "none"`, `env: "HF_MCP_LEAK_AUDIT={n}"`,
 `metrics: "time"`, `parameters: [{"name":"n","values":["1"]}]`,
 `ignoreFailure: "all-non-zero"`, and `commandName: "leak-audit"` under
-`TMPDIR` set to the temporary work directory. Each
-case uses the `2026-07-28` protocol version and `leak-audit` client metadata
-from the stdio framing section and checks exit 0, zero lost bytes in zero
-blocks, matching open and inherited descriptor counts, zero memcheck errors,
-and expected stdout response markers. `make test` invokes `sh
-test/leak_audit.sh ./bin/hyperfart ./bin/hyperfart-plot ./bin/hyperfart-mcp`;
-the suite runs 34 cases (11 `hyperfart`, 18 `hyperfart-plot`, 5
-`hyperfart-mcp`) and measured 10.53 s on the final tree in one run on the Linux
-x86_64 host with Valgrind 3.28.1 against the 10.42 s-10.44 s Charter 8 baseline
-with the same 34 cases. `parameters` is implemented in Charter 9 with list and
-range validation, list escaping, `-L`/`-P`/`-D` argv construction, metadata
-echo, multi-result export tests, and documentation. `ignore-failure` and
-`command-name` are implemented in Charter 10 with `--ignore-failure=<MODE>` and
-`--command-name=<NAME>` argv pass-through, validation, metadata echo,
-accepted-failure exit-code tests, placeholder substitution tests, and
-documentation. No benchmark options remain deferred; the remaining benchmark
-options (`style`, `output`, `show-output`, multiple commands, `debug-mode`,
-`min-benchmarking-time`, and extra exporters) are documented non-goals in the
-benchmark section, recorded as F32 in `docs/FINDINGS.md`, with reasons and
-review trigger.
+`TMPDIR` set to the temporary work directory. Each case uses the `2026-07-28`
+protocol version and `leak-audit` client metadata from the stdio framing
+section and checks exit 0, zero lost bytes in zero blocks, matching open and
+inherited descriptor counts, zero memcheck errors, and expected stdout response
+markers. `make test` invokes `sh test/leak_audit.sh ./bin/hyperfart
+./bin/hyperfart-plot ./bin/hyperfart-mcp`; the suite runs 34 cases (11
+`hyperfart`, 18 `hyperfart-plot`, 5 `hyperfart-mcp`) and measured 10.53 s on the
+current tree in one run on the Linux x86_64 host with Valgrind 3.28.1.
+`parameters` supports list and range validation, list escaping, `-L`/`-P`/`-D`
+argv construction, metadata echo, and multi-result export tests.
+`ignoreFailure` and `commandName` pass `--ignore-failure=<MODE>` and
+`--command-name=<NAME>` through with validation, metadata echo,
+accepted-failure exit-code tests, and placeholder substitution tests. All four
+tools are implemented and no benchmark options remain deferred; the remaining
+benchmark options (`style`, `output`, `show-output`, multiple commands,
+`debug-mode`, `min-benchmarking-time`, and extra exporters) are documented
+non-goals in the benchmark section, recorded as F32 in `docs/FINDINGS.md`,
+with reasons and review trigger. `subscriptions/listen` remains retained as
+`-32601` and is recorded as F31 in `docs/FINDINGS.md`.

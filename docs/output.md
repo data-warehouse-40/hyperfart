@@ -240,9 +240,13 @@ Linux runs collect the five time and memory metrics plus the five hardware
 counters when hardware permissions allow; shell runs collect the five time and
 memory metrics; debug-mode mock runs report the five time and memory metrics
 with zero CPU, user, system, and peak resident memory values and no counters;
-the retained macOS direct path is deferred and source-derived, reports
-`cpu_cycles` and `instructions` when the system returns nonzero values, and is
-not built in CI or verified against a macOS reference. Each result contains:
+the retained macOS direct path reports `cpu_cycles` and `instructions` when
+the system returns nonzero values, is measured by the committed attempt 2
+report `bench/differential-macos-arm64.json` (333 probes: 228 match, 92
+diverge, 7 unavailable, 6 nondeterministic; 5 Linux-only probes and the cache
+and branch counters are unavailable on macOS, and the 6 nondeterministic probes
+are accepted as a single-run timing-variance limit), and is retained,
+unsupported, and not built in required CI. Each result contains:
 
 - `command`, the substituted command line; `name` follows only when the base
   display name differs from the command line. The base name is the substituted

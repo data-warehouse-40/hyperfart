@@ -8,11 +8,15 @@ Live sections are `Target and baseline` through `CI verification and refresh pol
 
 The compatibility target for the supported platform is Linux with glibc and
 hyperfine 2.0.0 at commit `c5161524980522320c7d3425e714cc0965a869a5`, except
-for differences explicitly agreed upon. macOS is deferred: the macOS support
-code is retained in the tree and macOS is not verified against the reference.
-This plan records the completed reference audit run on the Linux host on
-2026-12-20. The audit covers Linux x86_64 only. macOS and Windows behavior was
-not run against a built reference.
+for differences explicitly agreed upon. macOS support code is retained in the
+tree; macOS is unsupported and not built in required CI, and macOS behavior is
+measured by the committed attempt 2 report `bench/differential-macos-arm64.json`
+(333 probes: 228 match, 92 diverge, 7 unavailable, 6 nondeterministic; 5
+Linux-only probes unavailable, cache and branch counters unavailable, and 6
+nondeterministic probes accepted as a single-run timing-variance limit). F3 is
+closed by the recorded decision path. Windows behavior remains unprobed. This
+plan records the completed reference audit run on the Linux host on 2026-12-20.
+The audit covers Linux x86_64 only.
 
 Hyperfine is the compatibility reference and an excellent tool. The audit
 measures hyperfine's behavior to define the compatibility target and makes no
@@ -430,9 +434,12 @@ statement is limited to the probe condition recorded in the report.
   metadata identity exception (`hyperfart_version` `0.1.0` versus
   `hyperfine_version` `2.0.0`): `metrics_preset_default_json`,
   `metrics_preset_time_json`, `metrics_counter_json_shape`, and
-  `metrics_json_environment`. macOS counter availability remains source-derived;
-  permission-denied collection is probed under seccomp EACCES on
-  `perf_event_open` (`metrics_permission_denied` and
+  `metrics_json_environment`. macOS counter availability is measured by the
+  committed attempt 2 report: `metrics_counter_cpu_cycles` and
+  `metrics_counter_instructions` match, while `metrics_counter_cache_references`,
+  `metrics_counter_cache_misses`, and `metrics_counter_branch_misses` are
+  unavailable on macOS; permission-denied collection is probed under seccomp
+  EACCES on `perf_event_open` (`metrics_permission_denied` and
   `metrics_permission_denied_all_csv` both match; F4 closed).
 - Exports: CSV headers, rows, parameter order, quoting, overwrite/truncation,
   and selected units (`export_csv_basic`, `export_csv_parameters_order`,
@@ -734,10 +741,14 @@ counter inclusion, explicit counter shell rejection, and counter units
   skip-unavailable omission are also covered by pure tests in
   `test_metrics.f90` and export tests in `test_export.f90`; the CLI skips
   collection assertions cleanly when the environment denies counter access.
-- macOS counter support is source-derived: pre-run rules select `cpu_cycles`
-  and `instructions` in direct mode and reject cache and branch counters; the C
-  path compiles and is covered by synthetic macOS mapping tests in
-  `test_spawn_actions.c`, but no macOS reference binary was run.
+- macOS counter behavior is measured by the committed attempt 2 report
+  `bench/differential-macos-arm64.json`: `metrics_counter_cpu_cycles` and
+  `metrics_counter_instructions` match, while `metrics_counter_cache_references`,
+  `metrics_counter_cache_misses`, and `metrics_counter_branch_misses` are
+  unavailable on macOS and `metrics_cache_references_darwin_unavailable` matches.
+  Pre-run rules select `cpu_cycles` and `instructions` in direct mode and reject
+  cache and branch counters; the C path also has synthetic macOS mapping tests in
+  `test_spawn_actions.c`. macOS is not built in required CI.
 
 ### Exports
 
@@ -1092,7 +1103,7 @@ described in `docs/usage.md` are accepted.
    the ten-metric model, hardware-counter names, labels, units, parsing, and
    automatic units; pre-run availability validation and `--metrics all` shell
    and platform filtering with skip-unavailable behavior; Linux
-   `perf_event_open` group collection and source-derived macOS
+   `perf_event_open` group collection and macOS
    `waitid`/`proc_pid_rusage` collection; per-run raw integer counter and
    presence storage; counter console blocks, CSV columns, Markdown primary
    output, and JSON integer measurements/summary fields without counter units;
@@ -1276,8 +1287,12 @@ Decisions settled in increment 4:
    `perf_event_open` (`metrics_permission_denied` and
    `metrics_permission_denied_all_csv` match; F4 closed), and the probe denies
    at the syscall boundary without exercising kernel-side capability, cgroup,
-   or paranoid checks; macOS collection is source-derived and macOS CI
-   compile/test-covered, not measured against a macOS reference. Increment 3b implemented the export
+   or paranoid checks; macOS collection is measured by the committed attempt 2
+   report (333 probes: 228 match, 92 diverge, 7 unavailable, 6 nondeterministic;
+   `metrics_counter_cpu_cycles` and `metrics_counter_instructions` match, cache
+   and branch counters unavailable, and the 6 nondeterministic probes accepted
+   as a single-run timing-variance limit), and macOS is not built in required
+   CI. Increment 3b implemented the export
    schema, alphabetical summary ordering, numeric notation, export labels, and
    intermediate rewriting. Increment 5 implemented the report table layout,
    labels, `--style`, compact layout, retained lines, and warning policy.
@@ -1422,11 +1437,13 @@ Decisions settled in increment 3b:
    with `hyperfart` identity; `--style` was implemented in increment 5 and is
    listed between `--ignore-failure` and `--export-asciidoc`.
 8. **Instrument and platform limits.** The differential run covers Linux
-   x86_64 with `perf_event_paranoid = 2`; macOS reference behavior remains
-   unprobed and is not claimed as measured parity; permission-denied counter
-   collection is probed under seccomp EACCES on `perf_event_open`
-   (`metrics_permission_denied` and `metrics_permission_denied_all_csv` match;
-   F4 closed). No new equivalence exception is declared.
+   x86_64 with `perf_event_paranoid = 2`; macOS reference behavior is measured
+   by the committed attempt 2 report with the recorded limits and 6
+   nondeterministic probes accepted as a single-run timing-variance limit;
+   permission-denied counter collection is probed under seccomp EACCES on
+   `perf_event_open` (`metrics_permission_denied` and
+   `metrics_permission_denied_all_csv` match; F4 closed). No new equivalence
+   exception is declared.
 
 Decisions settled in increment 5:
 
@@ -1473,9 +1490,10 @@ Decisions settled in increment 5:
    `test_statistics.f90` asserts initial-outlier and identical-sample Cohen's d
    cases.
 5. **Remaining limits.** The differential run covers Linux x86_64 with
-   `perf_event_paranoid = 2`. macOS and Windows reference behavior remain
-   unprobed; permission-denied counter collection is probed under seccomp
-   EACCES on `perf_event_open` (`metrics_permission_denied` and
+   `perf_event_paranoid = 2`. Windows reference behavior remains unprobed;
+   macOS reference behavior is measured by the committed attempt 2 report with
+   the recorded limits; permission-denied counter collection is probed under
+   seccomp EACCES on `perf_event_open` (`metrics_permission_denied` and
    `metrics_permission_denied_all_csv` match; F4 closed). As of increment 5,
    the hidden debug `sleep -0.0`/`sleep 5e-324` notation boundary and the
    pre-existing large debug exponent Fortran runtime error remain tracked
@@ -6306,6 +6324,20 @@ and baseline.
 
 ## Current findings and pending ledger entries
 
+Current state: all F1-F32 findings are closed and no open findings remain.
+F31 (`subscriptions/listen`) and F32 (MCP benchmark options) are recorded
+non-goals with review triggers, and F25 is closed by the recorded decision
+accepting the measured limit. The post-F24/F25 bench audit refreshed F29 and
+F30 for the current tree: 10 bench Python scripts audited, 18,881 bench Python
+lines (harness and common 11,250, baseline driver 984, one-shot provenance
+scripts 6,647), six duplicate helpers consolidated into `bench/bench_common.py`,
+retain dispositions and port-rejection and archive-mechanism triggers recorded
+in the appended bench audit record, and backlog items 20 and 21 closed. The
+stable reference path `reference/hyperfine-2.0.0/target/release/hyperfine`
+remains absent until the documented rebuild procedure is run; attempts 1 and 2
+of 3 are used and attempt 3 remains unused; required CI is `os: [ubuntu-latest]`
+only.
+
 The current findings register is [docs/FINDINGS.md](FINDINGS.md). F3 (macOS
 reference parity) is closed by the recorded architect decision path. Attempt 2
 of 3 ran on 2026-12-31 as run `52883255996` on `main` at
@@ -6368,8 +6400,8 @@ test marker, before/after reproducer, binary hash, and gate evidence in the F27
 row and the Phase 1 increment 21 records; F23 (refreshed scoreboard `export_csv` wall sign flip
 and candidate outlier) is closed with the recorded repeat-4 evidence and
 2026-12-30 architect decision, and F28 (dev-side Python reduction target for
-`test/test_hyperfart_plot.py`, with backlog items 20 and 21 deferred
-evaluations) is closed with the at most 12,000-line target met at 11,940 lines at
+`test/test_hyperfart_plot.py`, with backlog items 20 and 21 closed by F29
+and F30) is closed with the at most 12,000-line target met at 11,940 lines at
 closure and 11,968 lines at the current tree after the F27 regression cases; F21 (`hyperfart-plot` advanced-statistics percentiles
 follow-up) is closed by the phase 4 increment 2 `--percentiles` implementation
 with the evidence in `docs/FINDINGS.md` and the phase 4 increment 2 records;
@@ -6670,17 +6702,14 @@ is an acceptance of a measured limit, not a product fix; F15, F16, and F17
 accepted limits are unchanged; no syscall-count, RSS, or parent-instruction
 claim is made.
 
-`STATE.md` observed at baseline commit `0e260336491cbb802e16f98426d6b5ece80d7702` is 1,531 bytes, sha256
-`9470c53ff2faf98f08c98a82574f8b02af89167ba85e926aed21d7f7407530c0`, with the
-merged PR #139 table row (merge commit
-`6a8ae1b1f9c1dff02b7342c7a724989a7bbd20b4`, reviewed commit
-`a3b0442b0b724e73b9bc9277430d8ca457ca03e4`, review message 2134), `Decisions: None`, and `Open findings: None`. The pending ledger entries are the
-settled decisions and
-explicit compatibility exceptions recorded in this plan, the closed finding F3
-with its closure criterion, falsifier, and review trigger, the closed findings F10 and F25, and the
-closed findings F1, F2, F4, F5, F6, F7, F8, F9, F11, F12, F13, F14, F15, F16,
-F17, F18, F19, F20, F21, F22, F23, F24, F26, F27, F28, F29, and F30 with their
-recorded evidence. F24 is closed by the recorded architect decision on the Phase 1
+`STATE.md` observed read-only at baseline commit
+`695291883e60c1f9056ad7585f19a594d7cf59e0` is 1,735 bytes, sha256
+`72b00543c805b89cfd1a3df02dedf7638139ade75479974ebe4c5c2bbc6280ae`, with
+`Decisions: None` and `Open findings: None`; its Decisions and Open findings
+sections remain orchestrator-owned (F10). The live record holds the settled
+decisions and explicit compatibility exceptions recorded in this plan, all
+F1-F32 findings closed with recorded evidence, F31 and F32 as recorded
+non-goals with review triggers, and no open findings. F24 is closed by the recorded architect decision on the Phase 1
 increment 22 paired wall experiment `bench/orgmode-wall-f24-linux-x86_64.json`
 (283,829 bytes, sha256
 `af9c396796b7e4eb1f9bec7f7e4facc5afc0f7f5897b64356b13a7d7cb37171b`, pooled
@@ -18925,3 +18954,187 @@ The Fortran ratio changes from 41,498 / 20,813 = 1.99x to 41,271 / 20,813 = 1.98
 - CI expectation: bench scripts are not invoked by `make test` or CI; the expected required-CI duration change is about 0 s (noise +/-5 s). The current required `test (ubuntu-latest)` baseline is 146 s with push 163 s and historical range 106-167 s, below the 30-minute timeout and the 1,440 s 80% threshold.
 
 Falsifiers: any AST mismatch in a moved function, any `--help` byte difference, any import identity mismatch or changed import-gate count, any changed test marker count, documentation gate count, binary or artifact hash, or any change outside the six changed files would refute these claims; none was observed locally. Revisit trigger for the retained scripts and the F29 port decision is a path-preserving archive mechanism with no record needing direct execution, or a recorded product requirement to remove Python from these dev scripts, a maintained Fortran/C bench owner, or a measured boundary need, followed by a bounded deterministic-field parity experiment before any port work.
+
+## Phase 4 increment 1 record: documentation and agent-doc consistency sweep
+
+Baseline commit: `695291883e60c1f9056ad7585f19a594d7cf59e0`. Changed paths:
+`README.md`, `docs/mcp.md`, `docs/usage.md`, `docs/output.md`,
+`docs/compatibility.md`, `docs/FINDINGS.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. `STATE.md` was observed read-only at 1,735
+bytes with sha256
+`72b00543c805b89cfd1a3df02dedf7638139ade75479974ebe4c5c2bbc6280ae`
+(`Decisions: None`, `Open findings: None`) and is unchanged. `README.md`
+changed from 254 to 241 lines. No product source, test, man page, completion,
+`Makefile`, workflow, skill, bench script, artifact, or binary was changed; no
+file was deleted or renamed.
+
+### Discrepancies fixed
+
+- `README.md`: quick start "both binaries" -> "all three binaries"; build/gate
+  description added `bin/hyperfart-mcp`, 30 product source files, and six
+  libraries; MCP summary added in quick start and reading order item 6 replaced
+  "deferred increments" with four tools, three static schema resources,
+  non-goals, and review triggers; findings item 5 replaced tracked deferrals and
+  the `STATE.md` ledger gap with compatibility exceptions, closed findings, and
+  the orchestrator-owned boundary; added `skills/hyperfart/SKILL.md` in the
+  agent/automation context; reference path marked absent with the rebuild
+  pointer to `docs/hyperfine-parity-plan.md#target-and-baseline`; shipped set
+  697,288 bytes / 50.15% for two binaries -> 984,416 bytes / 70.79% for three
+  binaries against the reference binary alone, with `bin/hyperfart` 398,416
+  bytes sha256 `395e9f09...`, `bin/hyperfart-plot` 298,872 bytes sha256
+  `436257fb...`, and `bin/hyperfart-mcp` 287,128 bytes sha256 `fecf71bc...`;
+  findings status sentence -> F1-F32 closed, no open findings, F31 and F32
+  recorded non-goals with review triggers, F25 closed by the recorded
+  measured-limit decision; F25 experiment keeps `keep_open` and states the
+  closure decision. Removed the duplicate final scope-caveat paragraph, which
+  removed two links (`current-tree measurement record` and `Compatibility`)
+  while keeping both elsewhere; three links were added (MCP quick start, parity
+  plan rebuild pointer, hyperfart skill), net links 223 -> 224 and anchors
+  188 -> 188.
+- `docs/mcp.md`: removed `in this increment` narration at eight sites and
+  `Charter 8`/`Charter 9`/`Charter 10` and baseline wording from the leak-audit
+  paragraph; renamed `Increment split and deferred work` to
+  `Implementation status and non-goals` and replaced the three-increment split
+  with current status; states all four tools (`list_metrics`, `summarize`,
+  `compare`, `benchmark`) and all benchmark options (`shell`, `env`, `metrics`,
+  `parameters`, `ignoreFailure`, `commandName`) implemented, no benchmark
+  options deferred, listed options documented non-goals recorded as F32, and
+  `subscriptions/listen` retained as `-32601` non-goal recorded as F31; kept
+  timeout 1-60 s, 4 MiB capture, host mutex, stateless `2026-07-28`, schema
+  sizes 5,387 / 4,502 / 8,826, and leak-audit 5 cases / 34 total.
+- `docs/usage.md`: macOS deferred and not verified wording and
+  source-derived/unmeasured CPU counter statement -> retained, unsupported, not
+  built in required CI, and measured by committed attempt 2 report
+  `bench/differential-macos-arm64.json` (333 probes: 228 match, 92 diverge, 7
+  unavailable, 6 nondeterministic; 5 Linux-only probes and cache/branch
+  counters unavailable; 6 nondeterministic accepted as single-run
+  timing-variance limit); permission-denied collection "not measured" -> Linux
+  seccomp BPF probe with kernel-side capability, cgroup, and paranoid checks
+  not exercised. Kept Linux supported-platform contract and option/exit-status
+  text.
+- `docs/output.md`: retained macOS direct path "deferred and source-derived ...
+  not verified against a macOS reference" -> measured attempt 2 status and
+  limits above, retained, unsupported, not built in required CI; JSON schema-2
+  contract, metric availability, and exports unchanged.
+- `docs/compatibility.md`: platform diagnostics source-derived wording ->
+  unsupported-platform and macOS cache/branch rejection rules tested
+  synthetically, with macOS cache rejection recorded `match`
+  (`metrics_cache_references_darwin_unavailable`) in attempt 2 report; verified
+  Linux 332-probe summary (962,992 bytes, `b2bfba4d...`, 236/94/2/0), macOS
+  333-probe summary (910,442 bytes, `2715e303...`, 228/92/7/6, 92 divergences
+  under five classes, 6 nondeterministic accepted limit), F3 closure,
+  Ubuntu-only required CI, exception markers, and classification references;
+  divergence tables unchanged.
+- `docs/FINDINGS.md`: live intro -> all F1-F32 closed, no open findings,
+  compatibility exceptions and closed findings with recorded evidence,
+  `STATE.md` Decisions and Open findings orchestrator-owned (F10); added live
+  scope-note summary with post-F24/F25 bench audit refresh (10 bench Python
+  scripts, 18,881 lines, harness/common 11,250, baseline driver 984, one-shot
+  6,647, six duplicate helpers consolidated into `bench/bench_common.py`,
+  retain/port dispositions and triggers, backlog items 20 and 21 closed) and
+  current `STATE.md` observation; stale F29/F30 base-only scope wording and the
+  omission of F31/F32 from the closure sentence updated. All 32 `| F<n> |` rows
+  are byte-unchanged.
+- `docs/measurement.md`: live current-tree F23 wording "tracked as open finding
+  F23" -> "tracked as F23" and closed by the recorded decision; live
+  footprint/leak audit/reference-path/binary-set values verified unchanged (34
+  leak cases 11/18/5, 10.53 s measured on Linux x86_64 with Valgrind 3.28.1;
+  dev Python 25 files 41,271 lines, bench 10 files 18,881, test 15 files
+  22,390, Fortran 25 files 20,813, ratio 1.98x); live "Charter 15 record"
+  reference -> appended post-F24/F25 bench audit record. `### GitHub language
+  statistics` now explicitly labels the API figures as a dated 2026-12-31
+  snapshot at commit `39694a9fe7f508f6e649f6ab3c86e5a2b19548b8` and
+  distinguishes the refreshed current tracked inventory table (`README.md` 254
+  lines/13,644 bytes, `docs/` 7 files 45,207 lines, `doc/` 12 files, `test/` 31
+  paths, `bench/` 94 paths, `src/` 30 files 22,396 lines, `Makefile` 1 file 356
+  lines, `.github/` 2 files).
+- `docs/hyperfine-parity-plan.md`: `Target and baseline` macOS deferred/not
+  verified and macOS/Windows not run against reference -> macOS attempt 2
+  measured report, F3 closed, macOS unsupported and outside required CI,
+  Windows unprobed, Linux audit baseline preserved; live `Audit method and
+  results`, `Not probed and instrument limits`, and settled-decision sections
+  replaced source-derived/unprobed macOS wording with measured attempt 2 status
+  and limits; `Current findings and pending ledger entries` current-state
+  summary added (F1-F32 closed, no open findings, F31/F32 non-goals with review
+  triggers, F29/F30 bench audit refresh with 10 scripts and 18,881 lines and
+  duplicate-helper consolidation, backlog items 20/21 closed, reference stable
+  path absent, attempts 1 and 2 of 3 used with attempt 3 unused, required CI
+  `ubuntu-latest` only) and stale backlog deferral/STATE.md summary refreshed;
+  existing closure evidence and archive markers unchanged.
+
+### Evidence
+
+- `git rev-parse HEAD` and `git rev-parse origin/main`:
+  `695291883e60c1f9056ad7585f19a594d7cf59e0`; baseline `git status --porcelain`
+  empty. Final `git status --porcelain` shows only the eight allowed modified
+  paths; no deletions or renames.
+- `wc -c STATE.md` -> `1735`; `sha256sum STATE.md` ->
+  `72b00543c805b89cfd1a3df02dedf7638139ade75479974ebe4c5c2bbc6280ae`;
+  `STATE.md` absent from `git diff --name-only`.
+- `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.09 s with
+  12 `ok:` lines: 8 files, 224 links, 188 anchors; 27 help/30 documented/3
+  exception options; 27 long/17 short options; plot 30 long/1 short; MCP 2/2;
+  3 binaries/3 man pages; 3 binaries/6 completions; 332 probes (236 match, 94
+  diverge, 2 unavailable, 0 nondeterministic); 94 diverging probes/5 exception
+  classes; 2 docs/13 bench records. Link/anchor change: net +1 link (three
+  added, two removed as duplicate README links) and 0 anchors.
+- `make clean && make build` exited 0 in 7.50 s with zero
+  `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` lines; `make test` exited 0 in 78.94 s
+  with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and markers
+  5,172 `ok:`, 20 `passed:`, 1 `skip:` (fish completion only), including the
+  34-case leak audit (11 `hyperfart`, 18 `hyperfart-plot`, 5 `hyperfart-mcp`),
+  install checks, 100 plot `ok:` markers plus passed, 27 MCP `ok:` markers plus
+  passed, and 3 skill drift `ok:` markers plus passed.
+- `python3 test/test_python_imports.py` exited 0 in 0.20 s with
+  `25 files, 281 imports: 272 stdlib, 9 local`;
+  `python3 test/test_runtime_dependencies.py ./bin/hyperfart
+  ./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 0.03 s with 3 binaries,
+  30 product source files, and six libraries; `git diff --check` exited 0.
+- Footprint recomputation: `git ls-files 'bench/*.py' | xargs wc -l` total
+  18,881 over 10 files; `git ls-files 'test/*.py' | xargs wc -l` total 22,390
+  over 15 files; `find src -name '*.f90' -print0 | xargs -0 wc -l` total 20,813
+  over 25 files; `find src \( -name '*.c' -o -name '*.h' -o -name '*.inc' \)
+  -print0 | xargs -0 wc -l` total 1,583 over 5 files; 30 product source files;
+  ratio 41,271 / 20,813 = 1.98x. `skills/hyperfart/SKILL.md` is 382 lines, sha256
+  `0344f255efc6b1da9f63595d788ab4753909138af80ad653c8d4a8ba66e59d56`.
+- Archive/frozen inspection: `git diff -U0 docs/measurement.md
+  docs/hyperfine-parity-plan.md docs/FINDINGS.md` shows hunks only in live
+  sections and the appended records; no archive marker line and no `| F<n> |`
+  row line changed; markers `Archived historical records begin`, `End of
+  archived historical records`, and `Archived historical records resume` remain
+  unique and unchanged (2 docs, 13 bench records).
+- Unchanged binaries and artifacts after `make clean && make build`:
+  `bin/hyperfart` 398,416 bytes sha256
+  `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+  `bin/hyperfart-plot` 298,872 bytes sha256
+  `436257fb11066b48d7fc4d5560f4673b7e905f6a6970f9bb0993af6c3486a2c6`;
+  `bin/hyperfart-mcp` 287,128 bytes sha256
+  `fecf71bcae4e0963fbc20872121408215aa73e65524b3ff0f58b713316d2f35c`;
+  shipped set 984,416 bytes = 70.79% of the 1,390,536-byte reference;
+  `bench/differential-linux-x86_64.json` sha256
+  `b2bfba4d2b4ebbeecd75789b753129217ca8409b1ebdc2ee7c8772f7fc36b25c`;
+  `bench/differential-macos-arm64.json` sha256
+  `2715e3037fc4ad3255ad02165c98223ff8da0a6838e2e02589d3dbd165867b33`;
+  `bench/scoreboard-linux-x86_64.json` sha256
+  `bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`;
+  `bench/accuracy-linux-x86_64.json` sha256
+  `d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac`;
+  `bench/baseline-phase-2-current-tree-linux-x86_64.json` sha256
+  `80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`;
+  `bench/sleep002-f25-linux-x86_64.json` sha256
+  `b0adb8540ee1dd2afcef3b1fafc5e17e745f70f235f1c0ca8a3b35ee060fc33b`;
+  `bench/orgmode-wall-f24-linux-x86_64.json` sha256
+  `af9c396796b7e4eb1f9bec7f7e4facc5afc0f7f5897b64356b13a7d7cb37171b`.
+- CI expectation: documentation-only change, bench and test scripts unchanged;
+  expected required `test (ubuntu-latest)` duration change about 0 s (noise
+  +/-5 s) against the recorded ~146 s baseline, below the 30-minute timeout and
+  the 1,440 s 80% threshold.
+- Carried observation: the frozen `F32` register row still names the former
+  `docs/mcp.md` heading `Increment split and deferred work` in its pointer text
+  and retains its historical decision-reference wording; the row is
+  byte-unchanged as required.
+- Falsifiers: any changed binary or artifact hash, changed test marker or
+  docs-gate option/probe/class/archive count, changed `STATE.md`, changed
+  archive marker or `| F<n> |` row, link target or anchor failure, or change
+  outside the eight allowed paths would refute these claims; none was observed
+  locally.
