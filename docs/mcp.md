@@ -389,11 +389,12 @@ Optional pass-through strings map 1:1 to hyperfart options:
   optional `step` (non-empty string at most 64 bytes and no NUL) only alongside
   `min` and `max`. `values` cannot combine with `min`, `max`, or `step`; an
   array cannot mix list and range parameters, and at most one range parameter
-  is allowed. Unknown keys inside an item return `invalid_arguments`. Bounds,
-  steps, and list values pass verbatim; hyperfart validates numeric syntax,
-  positive step, empty range, malformed numbers, the 100,000-value range cap,
-  and duplicate or unused placeholder behavior, returning `benchmark_failed`
-  with its stderr excerpt on rejection.
+  is allowed. Unknown keys inside an item return `invalid_arguments`. Duplicate
+  parameter names return `invalid_arguments` from MCP before spawn. Unused
+  parameters are accepted and recorded in export `parameters`. Bounds, steps,
+  and list values pass verbatim; hyperfart validates numeric syntax, positive
+  step, empty range, malformed numbers, and the 100,000-value range cap,
+  returning `benchmark_failed` with its stderr excerpt on rejection.
 
 List parameters pass as separate `-L`, `<name>`, `<values>` tokens in input
 order, with each value encoded by replacing `\` with `\\` and `,` with `\,`
@@ -656,8 +657,8 @@ when the host benchmark lock is held; `benchmark_timeout` when wall timeout is
 reached and the process group is cleaned up; and `benchmark_failed` for missing
 executable, spawn/wait/pipe/lock-open failure, output cap exceeded, hyperfart
 rejection of invalid `shell`, `env`, or `metrics` values, malformed parameter
-range bounds, non-positive steps, empty or oversized ranges, or duplicate or
-unused placeholders, hyperfart's direct-mode shell-syntax guard when no `shell`
+range bounds, non-positive steps, or empty or oversized ranges, hyperfart's
+direct-mode shell-syntax guard when no `shell`
 is selected, hyperfart nonzero or signal exit, or missing or invalid schema-2
 export output. Hyperfart parameter rejections return `benchmark_failed` with
 the stderr excerpt, not `invalid_arguments`. Protocol-level

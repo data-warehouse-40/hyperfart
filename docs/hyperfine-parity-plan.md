@@ -18039,9 +18039,11 @@ wrong item types, unknown item keys, missing or duplicate names, structural
 conflicts, values combined with range fields, range fields missing partners,
 and range/list mixing with `invalid_arguments` messages naming the field and
 index. Bounds, steps, and values pass verbatim; hyperfart validates numeric
-syntax, step positivity, empty range, range size, and placeholder use and its
-rejections return `benchmark_failed` with the stderr excerpt. List values are
-joined with `,` after replacing `\` with `\\` and `,` with `\,`. Metadata
+syntax, step positivity, empty range, and range size; its rejections return
+`benchmark_failed` with the stderr excerpt. Duplicate names return
+`invalid_arguments` from MCP before spawn, and unused parameters are accepted
+and recorded in export `parameters`. List values are joined with `,` after
+replacing `\` with `\\` and `,` with `\,`. Metadata
 echoes supplied parameters in input order in canonical form after `[metrics]`
 and before `[prepare]`. `src/mcp_bench_posix.c` receives bounded slots for four
 list parameters and the range fields, appends `-L`, `-P`, and `-D` as separate

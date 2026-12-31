@@ -79,8 +79,10 @@ range parameter is allowed. Each list parameter is passed as \fB\-L\fR
 \fIname\fR \fIvalues\fR with backslash and comma escaping, and a range
 parameter is passed as \fB\-P\fR \fIname\fR \fImin\fR \fImax\fR with optional
 \fB\-D\fR \fIstep\fR. Hyperfart validates numeric syntax, step positivity, empty
-ranges, range size, and placeholder use; its rejections return
-\fBbenchmark_failed\fR with the stderr excerpt. With \fBparameters\fR, the schema\-2
+ranges, and range size; its rejections return \fBbenchmark_failed\fR with the
+stderr excerpt. Duplicate parameter names return \fBinvalid_arguments\fR from
+MCP before spawn, and unused parameters are accepted and recorded in export
+\fBparameters\fR. With \fBparameters\fR, the schema\-2
 export \fBresults\fR array has one entry per parameter combination, each with
 a \fBparameters\fR object mapping names to \fB{"value":"<string>"}\fR and the
 substituted command text. \fBenv\fR is passed verbatim; hyperfart substitutes
