@@ -1,0 +1,245 @@
+# Dispatch-only F3 macOS evidence attempt. This workflow is not a required
+# check: it has no push or pull_request trigger and does not modify ci.yml.
+# It builds the candidate and the pinned hyperfine 2.0.0 reference on
+# macos-26, runs test/differential_hyperfine.py, and uploads the results.
+# F3 is not closed by this workflow alone: probe
+# platform_macos_reference_unprobed remains hardcoded unavailable in the
+# unmodified harness.
+name: f3-macos-reference
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  f3-macos-reference:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+
+      # gfortran is installed from the Homebrew `gcc` formula when it is not
+      # already present. The macos-26 image package version is not pinned
+      # before dispatch, so the exact version is recorded by the run in
+      # f3-results/tool-versions.txt. python3 is the runner-provided Python 3.
+      - name: Set up toolchain and record versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p f3-results
+
+          if ! command -v gfortran >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install gcc
+          fi
+          brew_bin="$(brew --prefix)/bin"
+          echo "$brew_bin" >> "$GITHUB_PATH"
+          export PATH="$brew_bin:$PATH"
+
+          if [ -d "$HOME/.cargo/bin" ]; then
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+
+          if ! command -v rustup >/dev/null 2>&1; then
+            echo "::error::rustup is required to install Rust 1.99.1 and was not found on PATH" >&2
+            exit 1
+          fi
+          rustup toolchain install 1.99.1 --profile minimal
+
+          {
+            echo "== sw_vers =="
+            sw_vers
+            echo "== uname -a =="
+            uname -a
+            echo "== uname -m =="
+            uname -m
+            echo "== cpu brand =="
+            sysctl -n machdep.cpu.brand_string
+            echo "== python3 =="
+            python3 --version
+            echo "== git =="
+            git --version
+            echo "== make =="
+            make --version
+            echo "== brew list --versions gcc =="
+            brew list --versions gcc || echo "gcc formula not installed"
+            echo "== gfortran =="
+            gfortran --version
+            echo "== rustc =="
+            rustc +1.99.1 --version
+            echo "== cargo =="
+            cargo +1.99.1 --version
+          } > f3-results/tool-versions.txt
+
+          cat f3-results/tool-versions.txt
+
+      - name: Build and test candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            make clean
+            make build
+            make test
+          } 2>&1 | tee f3-results/candidate-gate.log
+
+      - name: Build and verify pinned reference
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://github.com/sharkdp/hyperfine.git reference/hyperfine-2.0.0
+          git -C reference/hyperfine-2.0.0 fetch origin c5161524980522320c7d3425e714cc0965a869a5
+          git -C reference/hyperfine-2.0.0 checkout c5161524980522320c7d3425e714cc0965a869a5
+          cargo +1.99.1 build --release --locked --manifest-path reference/hyperfine-2.0.0/Cargo.toml
+
+          ref_bin="reference/hyperfine-2.0.0/target/release/hyperfine"
+          log="f3-results/reference-verification.txt"
+          echo "== reference verification ==" > "$log"
+          fail=0
+          check() {
+            name="$1"
+            expected="$2"
+            actual="$3"
+            if [ "$actual" = "$expected" ]; then
+              echo "ok: $name: $actual" | tee -a "$log"
+            else
+              echo "FAIL: $name: expected '$expected', got '$actual'" | tee -a "$log"
+              fail=1
+            fi
+          }
+
+          size="$(wc -c < "$ref_bin" | tr -d ' ')"
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha="$(sha256sum "$ref_bin" | awk '{print $1}')"
+          else
+            sha="$(shasum -a 256 "$ref_bin" | awk '{print $1}')"
+          fi
+          version="$("$ref_bin" --version 2>&1 || true)"
+          pin="$(git -C reference/hyperfine-2.0.0 rev-parse HEAD)"
+          status="$(git -C reference/hyperfine-2.0.0 status --porcelain)"
+
+          check size 1390536 "$size"
+          check sha256 81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf "$sha"
+          check version "hyperfine 2.0.0" "$version"
+          check pin c5161524980522320c7d3425e714cc0965a869a5 "$pin"
+          check worktree-clean "" "$status"
+
+          if [ "$fail" -ne 0 ]; then
+            echo "::error::pinned reference verification failed" >&2
+            exit 1
+          fi
+
+      - name: Run differential harness
+        shell: bash
+        run: |
+          set -uo pipefail
+          status=0
+          PYTHONDONTWRITEBYTECODE=1 python3 test/differential_hyperfine.py \
+            --reference reference/hyperfine-2.0.0/target/release/hyperfine \
+            --candidate ./bin/hyperfart \
+            --report f3-results/differential-macos.json \
+            --reference-commit c5161524980522320c7d3425e714cc0965a869a5 \
+            --reference-build-command "cargo +1.99.1 build --release --locked" \
+            --reference-toolchain "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)" \
+            2>&1 | tee f3-results/differential.log || status=$?
+          echo "differential harness exit status: $status" | tee -a f3-results/differential.log
+          if [ "$status" -ne 0 ]; then
+            exit "$status"
+          fi
+          test -f f3-results/differential-macos.json
+          python3 -m json.tool f3-results/differential-macos.json > /dev/null
+          echo "ok: f3-results/differential-macos.json is valid JSON" | tee -a f3-results/differential.log
+
+      - name: Summarize results
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+
+          report = json.loads(
+              pathlib.Path("f3-results/differential-macos.json").read_text(encoding="utf-8")
+          )
+          summary = report.get("summary") or {}
+          by_status = summary.get("by_status") or {}
+          wanted = [
+              "platform_macos_reference_unprobed",
+              "metrics_cache_references_darwin_unavailable",
+          ]
+          probes = {probe.get("id"): probe for probe in report.get("probes", [])}
+          selected = {probe_id: probes.get(probe_id) for probe_id in wanted}
+          status_doc = {
+              "summary": {
+                  "total_probes": summary.get("total_probes"),
+                  "by_status": by_status,
+              },
+              "probes": selected,
+              "host": report.get("host"),
+              "reference": report.get("reference"),
+              "candidate": report.get("candidate"),
+          }
+          pathlib.Path("f3-results/probe-status.json").write_text(
+              json.dumps(status_doc, indent=2, sort_keys=True) + "\n",
+              encoding="utf-8",
+          )
+
+          tool_versions = pathlib.Path("f3-results/tool-versions.txt").read_text(
+              encoding="utf-8"
+          ).strip()
+          reference_verification = pathlib.Path(
+              "f3-results/reference-verification.txt"
+          ).read_text(encoding="utf-8").strip()
+
+          lines = [
+              "# f3-macos-reference",
+              "",
+              "- Run ID: %s" % os.environ.get("GITHUB_RUN_ID", ""),
+              "- Commit: %s" % os.environ.get("GITHUB_SHA", ""),
+              "- Runner: %s / %s"
+              % (os.environ.get("RUNNER_OS", ""), os.environ.get("RUNNER_ARCH", "")),
+              "- Differential summary: %s probes; by status %s"
+              % (summary.get("total_probes"), json.dumps(by_status, sort_keys=True)),
+              "",
+              "## Tool versions",
+              "",
+              "```",
+              tool_versions,
+              "```",
+              "",
+              "## Reference verification",
+              "",
+              "```",
+              reference_verification,
+              "```",
+              "",
+              "## Named probes",
+              "",
+          ]
+          for probe_id in wanted:
+              entry = probes.get(probe_id) or {}
+              status = entry.get("status", "missing")
+              reason = entry.get("unavailable_reason") or entry.get("reason") or ""
+              suffix = "; reason: %s" % reason if reason else ""
+              lines.append("- %s: %s%s" % (probe_id, status, suffix))
+          lines.extend(
+              [
+                  "",
+                  "Note: platform_macos_reference_unprobed is hardcoded unavailable in the unmodified harness; this run does not resolve it. metrics_cache_references_darwin_unavailable is active on darwin and its status above is measured by this run.",
+                  "",
+              ]
+          )
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as handle:
+              handle.write("\n".join(lines))
+          PY
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: f3-macos-results
+          path: f3-results/
