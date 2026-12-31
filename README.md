@@ -68,6 +68,30 @@ Summarize and plot an export with no external runtime tools:
 ./bin/hyperfart-plot --percentiles --summary-json summary.json results.json
 ```
 
+## Charts
+
+These SVG charts are generated from the committed
+[plot-demo.json](docs/examples/plot-demo.json) export with the commands shown;
+timings depend on the host.
+
+![Wall time histogram](docs/images/plot-histogram.svg)
+
+```sh
+./bin/hyperfart-plot --histogram --bins 5 --title "Wall time histogram: sleep 0.05 / sleep 0.10" --svg docs/images/plot-histogram.svg docs/examples/plot-demo.json
+```
+
+![Wall time whisker](docs/images/plot-whisker.svg)
+
+```sh
+./bin/hyperfart-plot --whisker --sort-by median --labels "sleep 50ms,sleep 100ms" --title "Wall time whisker: sleep 0.05 / sleep 0.10" --svg docs/images/plot-whisker.svg docs/examples/plot-demo.json
+```
+
+![Wall time progression](docs/images/plot-progression.svg)
+
+```sh
+./bin/hyperfart-plot --progression --title "Wall time progression: sleep 0.05 / sleep 0.10" --svg docs/images/plot-progression.svg docs/examples/plot-demo.json
+```
+
 For agents, `bin/hyperfart-mcp` exposes `list_metrics`, `summarize`,
 `compare`, and `benchmark`; see the [MCP server](docs/mcp.md) and the
 [hyperfart skill](skills/hyperfart/SKILL.md).
