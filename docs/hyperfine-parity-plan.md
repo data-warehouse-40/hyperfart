@@ -1642,8 +1642,12 @@ Process rule: after every merge, the architect verifies with `gh run view` and
 push CI run, both green on `ubuntu-latest`. A merge is not complete until both
 runs pass. Each green run must log:
 
-- `passed: leak audit (11 hyperfart cases, 16 hyperfart-plot cases)` with no
-  `skip: leak audit` line.
+- `passed: leak audit (11 hyperfart cases, 18 hyperfart-plot cases, 5
+  hyperfart-mcp cases)` with no `skip: leak audit` line. The leak audit runs 34
+  cases from the three-argument invocation `sh test/leak_audit.sh
+  ./bin/hyperfart ./bin/hyperfart-plot ./bin/hyperfart-mcp` and measured 10.47 s
+  on the Linux x86_64 host with Valgrind 3.28.1 against 8.82 s for the 29-case
+  two-argument baseline.
 - `ok: pty progress rendering, phases, widths, and visibility`.
 - `ok: differential report consistency` for the active report (332 probes, 236
   match, 94 diverge, 2 unavailable, 0 nondeterministic at this writing; PR #37
@@ -17765,3 +17769,34 @@ local); `make clean && make build && make test` exit 0 in 84 s with 0
 `passed:`, 2 `skip:`; `verify_documentation.py` exit 0 with all ten `ok:` lines
 including 332 probes (236 match, 94 diverge, 2 unavailable, 0 nondeterministic)
 and 94 diverging probes, 5 exception classes; `git diff --check` exit 0.
+
+## Charter 6 record: MCP leak-audit cases
+
+This increment ran on branch `charter-6-mcp-leak-audit` from `main` at
+`f6eb9c239462037c330c02a71417029da535377b` with a clean worktree before changes.
+Baseline `STATE.md` was 715 bytes sha256
+`d7d5b15cf80fb85c2e33085ea4f181d608c2cecbdf1b43244db0153d89ef1089` and was
+read only. It updates the live `CI verification and refresh policy` green-log
+marker to `passed: leak audit (11 hyperfart cases, 18 hyperfart-plot cases, 5
+hyperfart-mcp cases)` and records the 34-case three-argument invocation and
+measured 10.47 s leak-audit duration against 8.82 s for the 29-case baseline,
+matching `docs/mcp.md` and `docs/measurement.md`. `test/leak_audit.sh` adds five
+Valgrind Memcheck `hyperfart-mcp` cases (`mcp-protocol`, `mcp-list`,
+`mcp-summarize`, `mcp-compare`, `mcp-benchmark`) with stdout markers, checks
+`MCP_BIN` as the third argument, and preserves all existing leak, descriptor,
+exit-code, and memcheck assertions; `Makefile` passes
+`./$(BIN_DIR)/hyperfart-mcp` on the leak-audit line only. The benchmark case
+uses `command` `"true"`, `runs` 1, `warmup` 0, `timeoutSeconds` 5, and
+`TMPDIR=$work`. No `STATE.md`, `ci.yml`, `src/**`, `bin/**`, other `test/**`,
+`bench/**`, archived record, or archive marker changed.
+
+Measured before/after: baseline 29 cases exited 0 in 8.82 s; after the change 34
+cases exited 0 in 10.47 s before rebuild and 10.50 s after
+`make clean && make build`, with all 34 cases reporting `leaks 0, fds 3/3` and
+the pass line above. `make clean && make build && make test` exited 0 in 85.75 s
+with zero `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` lines and markers 5,152 `ok:`,
+19 `passed:`, and 2 `skip:`; `python3 test/verify_documentation.py
+./bin/hyperfart` exited 0 with all ten `ok:` lines; `git diff --check` exited 0.
+Expected required CI time change is about +1.65 to +1.68 s from the five added
+Valgrind MCP cases; required `ci.yml` and its 30-minute `ubuntu-latest` timeout
+are unchanged and the job remains far below the 1,440 s 80% threshold.

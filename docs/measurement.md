@@ -1641,27 +1641,47 @@ process. `src/main.f90` now passes `opts%style` or `''` directly to
 `resolve_output_style` and deallocates `shell_operator` after each command
 check.
 
-`test/leak_audit.sh` runs 11 `hyperfart` cases and 18 `hyperfart-plot` cases (29
-cases total) when `command -v valgrind` succeeds and is invoked from `make test`
-with `sh test/leak_audit.sh ./bin/hyperfart ./bin/hyperfart-plot`. The script
-checks 0 bytes in 0 blocks for definitely lost, indirectly lost, and possibly
-lost, no new descriptor, the expected exit code, and `ERROR SUMMARY: 0 errors`.
-It exits nonzero rather than skipping when a supplied binary is missing,
-unreadable, or not executable, or when a temporary fixture cannot be created.
-The `hyperfart-plot` cases cover `--version`, `--help`, a basic schema-2 summary,
-`--summary-json` output to a file, repeated `--metric time_wall_clock --metric
-memory_peak_resident` with `--percentiles` and `--summary-json` on a two-metric
-fixture, `--histogram`, `--progression`, `--whisker --sort-by median`,
-`--percentiles`, `--comparison` across two files with matching command lists,
-`--parametrized`, `--svg`, `--html`, an invalid option, an invalid option
-value, a missing file, malformed JSON, and an unsupported schema version. CI
+`test/leak_audit.sh` runs 34 cases (11 `hyperfart` cases, 18 `hyperfart-plot`
+cases, and 5 `hyperfart-mcp` cases) when `command -v valgrind` succeeds.
+`make test` invokes it with `sh test/leak_audit.sh ./bin/hyperfart
+./bin/hyperfart-plot ./bin/hyperfart-mcp`. The script checks 0 bytes in 0 blocks
+for definitely lost, indirectly lost, and possibly lost, no new descriptor,
+the expected exit code, and `ERROR SUMMARY: 0 errors`. It exits nonzero rather
+than skipping when a supplied binary is missing, unreadable, or not executable,
+or when a temporary fixture cannot be created. The `hyperfart-plot` cases cover
+`--version`, `--help`, a basic schema-2 summary, `--summary-json` output to a
+file, repeated `--metric time_wall_clock --metric memory_peak_resident` with
+`--percentiles` and `--summary-json` on a two-metric fixture, `--histogram`,
+`--progression`, `--whisker --sort-by median`, `--percentiles`, `--comparison`
+across two files with matching command lists, `--parametrized`, `--svg`,
+`--html`, an invalid option, an invalid option value, a missing file, malformed
+JSON, and an unsupported schema version. The `hyperfart-mcp` cases send
+LF-terminated JSON-RPC requests with
+`io.modelcontextprotocol/protocolVersion` `2026-07-28`,
+`io.modelcontextprotocol/clientInfo`
+`{"name":"leak-audit","version":"1.0.0"}`, and empty
+`io.modelcontextprotocol/clientCapabilities`: `mcp-protocol` sends
+`server/discover` id 1 and `tools/list` id 2; `mcp-list` calls `list_metrics`;
+`mcp-summarize` calls `summarize` on the schema-2 `$work/summary.json` fixture;
+`mcp-compare` calls `compare` on `$work/summary.json` and
+`$work/summary2.json`; `mcp-benchmark` calls `benchmark` with `command`
+`"true"`, `runs` 1, `warmup` 0, and `timeoutSeconds` 5 under `TMPDIR=$work`.
+All five expect exit 0 and check stdout for response markers: response ids 1
+and 2 with `resultType: "complete"`, the `list_metrics` `time_wall_clock`
+metric, `hyperfart-plot-summary/v1` and `"isError":false` for summarize and
+compare (plus `comparison` for compare), and
+`hyperfart://result/benchmark/v1` plus `"schema_version":2` for benchmark. CI
 runs the Linux `ubuntu-latest` job, where `.github/workflows/ci.yml` installs
-`gfortran python3 valgrind`, so `make test` runs the 29-case gate and logs
-`passed: leak audit (11 hyperfart cases, 18 hyperfart-plot cases)` with no
-`skip: leak audit` line. The `skip: leak audit (valgrind not installed)` path in
-`Makefile` and `skip: leak audit (valgrind not found)` path in
-`test/leak_audit.sh` remain for environments without valgrind and still run the
-platform-neutral tests.
+`gfortran python3 valgrind`, so `make test` runs the 34-case gate and logs
+`passed: leak audit (11 hyperfart cases, 18 hyperfart-plot cases, 5
+hyperfart-mcp cases)` with no `skip: leak audit` line. The `skip: leak audit
+(valgrind not installed)` path in `Makefile` and `skip: leak audit (valgrind
+not found)` path in `test/leak_audit.sh` remain for environments without
+valgrind and still run the platform-neutral tests. Measured on the Linux
+x86_64 host with Valgrind 3.28.1: `sh test/leak_audit.sh ./bin/hyperfart
+./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 10.47 s with all 34 cases
+logging `ok: leak audit <case> (leaks 0, fds 3/3)`, against 8.82 s for the
+29-case two-argument baseline on the same host.
 
 Measured plot red baseline: against the pre-increment `bin/hyperfart-plot`
 (253,784 bytes, sha256
@@ -19393,3 +19413,55 @@ is 0 s: `ci.yml` and the required `ubuntu-latest` job are unchanged, the harness
 change removes one probe definition, `make test` does not run the differential
 suite, and `verify_documentation.py` reads the refreshed report in the same
 time.
+
+## Charter 6 record: MCP leak-audit cases
+
+This increment ran on branch `charter-6-mcp-leak-audit` from `main` at
+`f6eb9c239462037c330c02a71417029da535377b` with a clean worktree before changes.
+Baseline `STATE.md` was 715 bytes sha256
+`d7d5b15cf80fb85c2e33085ea4f181d608c2cecbdf1b43244db0153d89ef1089` and was
+read only. Changed paths: `test/leak_audit.sh` (added `MCP_BIN` third argument
+with missing/unreadable/non-executable failure path, shared Valgrind assertion
+check, `mcp_cases` counter, `run_mcp_case` with per-response `resultType:
+"complete"` and stdout marker checks, and five MCP request fixtures and cases),
+`Makefile` (leak-audit invocation line passes `./$(BIN_DIR)/hyperfart-mcp`),
+`docs/mcp.md`, `docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No
+`STATE.md`, `ci.yml`, `src/**`, `bin/**`, other `test/**`, `bench/**`, archived
+record, or archive marker changed.
+
+The 29-case baseline `sh test/leak_audit.sh ./bin/hyperfart
+./bin/hyperfart-plot` exited 0 in 8.82 s on the Linux x86_64 host with Valgrind
+3.28.1 and logged `passed: leak audit (11 hyperfart cases, 18 hyperfart-plot
+cases)`. The five added cases are `mcp-protocol` (`server/discover` id 1 and
+`tools/list` id 2, stdout ids 1 and 2 with `resultType: "complete"`),
+`mcp-list` (`tools/call list_metrics`, stdout `"name":"time_wall_clock"` and
+`resultType: "complete"`), `mcp-summarize` (`tools/call summarize` on schema-2
+`$work/summary.json`, stdout `hyperfart-plot-summary/v1` and
+`"isError":false`), `mcp-compare` (`tools/call compare` on schema-2
+`$work/summary.json` and `$work/summary2.json`, stdout `comparison`,
+`hyperfart-plot-summary/v1`, and `"isError":false`), and `mcp-benchmark`
+(`tools/call benchmark` with `command` `"true"`, `runs` 1, `warmup` 0,
+`timeoutSeconds` 5, `TMPDIR=$work`; stdout
+`hyperfart://result/benchmark/v1` and `"schema_version":2`). Every request uses
+the `2026-07-28` protocol version with `leak-audit` client info and empty
+client capabilities from `docs/mcp.md`. All five cases exit 0 with 0 bytes in 0
+blocks leaked, `fds 3/3`, and `ERROR SUMMARY: 0 errors from 0 contexts`.
+
+Measured green after the change: `sh test/leak_audit.sh ./bin/hyperfart
+./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 10.47 s before the
+rebuild and 10.50 s after `make clean && make build`, with 34 `ok: leak audit`
+lines and `passed: leak audit (11 hyperfart cases, 18 hyperfart-plot cases, 5
+hyperfart-mcp cases)`; the five-case addition increased leak-audit wall time by
+1.65-1.68 s. The benchmark case stayed below its 5 s bound (total MCP addition
+below 10 s). Falsifier: a changed exit code, lost bytes or blocks, newly opened
+descriptor, nonzero memcheck error summary, or missing stdout response marker
+in any of the 34 cases.
+
+Gates on the final tree: `make clean && make build && make test` exited 0 in
+85.75 s with zero lines matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and
+markers 5,152 `ok:`, 19 `passed:`, and 2 `skip:`, including the updated 34-case
+leak-audit pass line; `python3 test/verify_documentation.py ./bin/hyperfart`
+exited 0 with all ten `ok:` lines; `git diff --check` exited 0. Expected
+required CI time change is about +1.65 to +1.68 s from the five added Valgrind
+MCP cases; required `ci.yml` and its 30-minute `ubuntu-latest` timeout are
+unchanged, and the job remains far below the 1,440 s 80% threshold.

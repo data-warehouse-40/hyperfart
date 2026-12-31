@@ -594,9 +594,22 @@ The MCP work is split into three sequential increments:
    time, host-load capture, safety guards, tests, and documented limits
    (implemented in this increment).
 
-Man page, shell completions, leak-audit cases, and `subscriptions/listen`
-support remain later work and are deferred beyond this increment. Benchmark
-options not exposed in this increment (`metrics`, `style`, `shell`, `env`,
-`output`, `show-output`, `ignore-failure`, `command-name`, parameters, multiple
-commands, `debug-mode`, `min-benchmarking-time`, and extra exporters) remain
-deferred.
+Man page, shell completions, and `subscriptions/listen` support remain later
+work and are deferred beyond this increment. `test/leak_audit.sh` runs five
+Valgrind Memcheck `hyperfart-mcp` cases through the normal argv path: two
+protocol lines (`server/discover` and `tools/list`), `tools/call list_metrics`,
+`tools/call summarize` on the schema-2 `summary.json` fixture, `tools/call
+compare` on the schema-2 `summary.json` and `summary2.json` fixtures, and
+`tools/call benchmark` with `command: "true"`, `runs: 1`, `warmup: 0`, and
+`timeoutSeconds: 5` under `TMPDIR` set to the temporary work directory. Each
+case uses the `2026-07-28` protocol version and `leak-audit` client metadata
+from the stdio framing section and checks exit 0, zero lost bytes in zero
+blocks, matching open and inherited descriptor counts, zero memcheck errors,
+and expected stdout response markers. `make test` invokes `sh
+test/leak_audit.sh ./bin/hyperfart ./bin/hyperfart-plot ./bin/hyperfart-mcp`;
+the suite runs 34 cases (11 `hyperfart`, 18 `hyperfart-plot`, 5
+`hyperfart-mcp`) and measured 10.47 s on the Linux x86_64 host with Valgrind
+3.28.1 against 8.82 s for the 29-case two-argument baseline. Benchmark options
+not exposed in this increment (`metrics`, `style`, `shell`, `env`, `output`,
+`show-output`, `ignore-failure`, `command-name`, parameters, multiple commands,
+`debug-mode`, `min-benchmarking-time`, and extra exporters) remain deferred.
