@@ -1370,20 +1370,72 @@ contains
     call check_true(index(svg, 'time &amp; &lt;metric&gt;') > 0, &
                     'svg escaped metric')
     call check_int(count_substring(svg, '<g>'), 2, 'svg two command panels')
-    call check_int(count_substring(svg, '<line '), 2, 'svg two axis lines')
+    call check_int(count_substring(svg, '<line '), 4, &
+                   'svg axis plus baseline per panel')
     call check_int(count_substring(svg, 'fill="#4c72b0"'), 3, &
                    'svg bar count equals bin count')
-    call check_int(count_substring(svg, 'count='), 3, 'svg bin labels')
+    call check_true(index(svg, 'count=') == 0, 'svg no count equals text')
+    call check_true(index(svg, '[') == 0, 'svg no bracketed range labels')
+    call check_int(count_substring(svg, 'text-anchor="end"'), 6, &
+                   'svg y count tick labels')
+    call check_true(index(svg, &
+         '<text x="34" y="173" font-size="10" fill="#000000" ' // &
+         'text-anchor="end">1</text>') > 0, &
+         'svg y midpoint count tick mapped position')
+    call check_true(index(svg, &
+         '<text x="34" y="123" font-size="10" fill="#000000" ' // &
+         'text-anchor="end">2</text>') > 0, &
+         'svg y max count tick mapped position')
+    call check_int(count_substring(svg, &
+         'font-size="10" fill="#000000" text-anchor="middle"'), 4, &
+         'svg x tick labels including all-equal single tick')
+    call check_true(index(svg, &
+         '<text x="40" y="236" font-size="10" fill="#000000" ' // &
+         'text-anchor="middle">0</text>') > 0, &
+         'svg x first boundary tick')
+    call check_true(index(svg, &
+         '<text x="400" y="236" font-size="10" fill="#000000" ' // &
+         'text-anchor="middle">1.5</text>') > 0, &
+         'svg x interior boundary tick')
+    call check_true(index(svg, &
+         '<text x="760" y="236" font-size="10" fill="#000000" ' // &
+         'text-anchor="middle">3</text>') > 0, &
+         'svg x last boundary tick')
+    call check_int(count_substring(svg, '>5</text>'), 1, &
+                   'svg all-equal one tick deduplicated')
+    call check_int(count_substring(svg, &
+         'font-size="9" fill="#000000" text-anchor="middle"'), 3, &
+         'svg bar-top count labels')
+    call check_true(index(svg, &
+         '<text x="219" y="117" font-size="9" fill="#000000" ' // &
+         'text-anchor="middle">2</text>') > 0, &
+         'svg first bar count label')
+    call check_true(index(svg, &
+         '<text x="399" y="337" font-size="9" fill="#000000" ' // &
+         'text-anchor="middle">3</text>') > 0, &
+         'svg all-equal bar count label')
     call check_true(index(svg, '<script') == 0, 'svg no script')
     call check_true(index(svg, 'xlink') == 0, 'svg no xlink')
     call check_true(index(svg, '<image') == 0, 'svg no image')
     call check_true(index(svg, '@import') == 0, 'svg no css import')
     call check_true(index(svg, 'url(') == 0, 'svg no css url')
     call check_true(index(svg, 'font-family') == 0, 'svg no font reference')
+    call check_true(index(svg, '<foreignObject') == 0, &
+                    'svg no foreignObject')
     call check_true(svg(len(svg):len(svg)) == achar(10), &
                     'svg ends with newline')
     call check_text(render_svg_histogram('time & <metric>', items), svg, &
                     'svg deterministic')
+    svg = render_svg_histogram('time_wall_clock', items(1:1))
+    call check_true(index(svg, '0 s</text>') > 0, &
+                    'svg time first tick unit suffix')
+    call check_true(index(svg, '1.5 s</text>') > 0, &
+                    'svg time interior tick unit suffix')
+    call check_true(index(svg, '3 s</text>') > 0, &
+                    'svg time last tick unit suffix')
+    svg = render_svg_histogram('memory_peak_resident', items(1:1))
+    call check_true(index(svg, '0 B</text>') > 0, &
+                    'svg raw memory byte unit suffix')
 
     total = 0
     do i = 1, size(items(1)%hist%counts)
@@ -2986,8 +3038,30 @@ contains
     call check_true(index(log_svg, &
          '<rect x="580" y="220" width="178" height="0" ' // &
          'fill="#4c72b0"/>') > 0, 'log svg bin 4 height 0')
+    call check_true(index(svg, &
+         '<text x="34" y="177" font-size="10" fill="#000000" ' // &
+         'text-anchor="end">7</text>') > 0, &
+         'linear svg y midpoint tick position')
     call check_true(index(log_svg, &
-         'count=15') > 0, 'log svg count label unchanged')
+         '<text x="34" y="148" font-size="10" fill="#000000" ' // &
+         'text-anchor="end">7</text>') > 0, &
+         'log svg y midpoint tick position differs')
+    call check_int(count_substring(log_svg, &
+         'font-size="10" fill="#000000" text-anchor="middle"'), 5, &
+         'log svg x tick labels match linear')
+    call check_int(count_substring(svg, &
+         'font-size="10" fill="#000000" text-anchor="middle"'), 5, &
+         'linear svg x tick labels')
+    call check_int(count_substring(log_svg, &
+         'font-size="9" fill="#000000" text-anchor="middle"'), 3, &
+         'log svg bar count label count matches linear')
+    call check_int(count_substring(svg, &
+         'font-size="9" fill="#000000" text-anchor="middle"'), 3, &
+         'linear svg bar count label count')
+    call check_true(index(log_svg, &
+         '<text x="129" y="117" font-size="9" fill="#000000" ' // &
+         'text-anchor="middle">15</text>') > 0, &
+         'log svg bar count label exact integer')
     call check_true(index(svg, &
          '<rect x="400" y="214" width="178" height="6" ' // &
          'fill="#4c72b0"/>') > 0, 'default svg bar remains linear')
@@ -3007,6 +3081,11 @@ contains
     log_svg = render_svg_histogram('metric', items, log_count=.true.)
     call check_true(index(log_svg, 'height="100" fill="#4c72b0"') > 0, &
                     'log all-equal svg full height')
+    call check_int(count_substring(log_svg, &
+         'font-size="10" fill="#000000" text-anchor="middle"'), 1, &
+         'log all-equal svg single x tick')
+    call check_true(index(log_svg, '>3</text>') > 0, &
+                    'log all-equal svg tick equals value')
 
     call compute_histogram([1.0_real64, 2.0_real64], 2, zero_hist, &
                            10.0_real64, 20.0_real64)
@@ -3022,6 +3101,13 @@ contains
     log_svg = render_svg_histogram('metric', items, log_count=.true.)
     call check_int(count_substring(log_svg, 'height="0" fill="#4c72b0"'), &
                    2, 'log zero range svg two zero-height bars')
+    call check_int(count_substring(log_svg, 'text-anchor="end"'), 1, &
+                   'log zero range svg only one y tick')
+    call check_true(index(log_svg, &
+         'font-size="10" fill="#000000" text-anchor="end">0</text>') > 0, &
+         'log zero range svg y tick is zero')
+    call check_int(count_substring(log_svg, 'font-size="9"'), 0, &
+                   'log zero range svg no bar count labels')
   end subroutine test_histogram_log_count
 
   subroutine test_parametrized_json()
@@ -4482,6 +4568,10 @@ contains
     call check_true(index(svg, &
          'Metric: Peak resident memory [MiB]') > 0, &
          'reference histogram svg metric label')
+    call check_true(index(svg, '0 MiB</text>') > 0, &
+                    'reference histogram svg first tick MiB suffix')
+    call check_true(index(svg, '2 MiB</text>') > 0, &
+                    'reference histogram svg last tick MiB suffix')
     svg = render_svg_histogram('metric&<m>', hitems)
     call check_true(index(svg, 'Metric: metric&amp;&lt;m&gt;') > 0, &
                     'default histogram svg raw metric escaped')
