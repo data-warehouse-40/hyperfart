@@ -1436,8 +1436,8 @@ contains
     integer, parameter :: center_x = 400
     integer, parameter :: box_left = 320
     integer, parameter :: box_width = 160
-    integer, parameter :: cap_left = 360
-    integer, parameter :: cap_right = 440
+    integer, parameter :: cap_left = 300
+    integer, parameter :: cap_right = 500
     integer :: top, baseline, plot_left, plot_right
     integer :: i, y_q1, y_q3, y_med, y_low, y_high, y_flier, flier_offset
     integer :: box_y, box_height
@@ -1564,6 +1564,10 @@ contains
        if (box_y > baseline - box_height) then
           box_y = baseline - box_height
        end if
+       svg = svg // '<rect x="' // int_to_text(box_left) // '" y="' // &
+             int_to_text(box_y) // '" width="' // int_to_text(box_width) // &
+             '" height="' // int_to_text(box_height) // &
+             '" fill="#4c72b0" stroke="#333333" stroke-width="1"/>' // nl
        svg = svg // '<line x1="' // int_to_text(center_x) // '" y1="' // &
              int_to_text(y_q1) // '" x2="' // int_to_text(center_x) // &
              '" y2="' // int_to_text(y_low) // &
@@ -1575,15 +1579,11 @@ contains
        svg = svg // '<line x1="' // int_to_text(cap_left) // '" y1="' // &
              int_to_text(y_low) // '" x2="' // int_to_text(cap_right) // &
              '" y2="' // int_to_text(y_low) // &
-             '" stroke="#333333" stroke-width="1"/>' // nl
+             '" stroke="#333333" stroke-width="2"/>' // nl
        svg = svg // '<line x1="' // int_to_text(cap_left) // '" y1="' // &
              int_to_text(y_high) // '" x2="' // int_to_text(cap_right) // &
              '" y2="' // int_to_text(y_high) // &
-             '" stroke="#333333" stroke-width="1"/>' // nl
-       svg = svg // '<rect x="' // int_to_text(box_left) // '" y="' // &
-             int_to_text(box_y) // '" width="' // int_to_text(box_width) // &
-             '" height="' // int_to_text(box_height) // &
-             '" fill="#4c72b0"/>' // nl
+             '" stroke="#333333" stroke-width="2"/>' // nl
        svg = svg // '<line x1="' // int_to_text(box_left) // '" y1="' // &
              int_to_text(y_med) // '" x2="' // &
              int_to_text(box_left + box_width) // '" y2="' // &

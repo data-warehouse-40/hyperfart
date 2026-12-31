@@ -2381,13 +2381,15 @@ contains
     call check_int(count_substring(svg, '>100</text>'), 2, &
                    'whisker svg shared upper endpoint ticks')
     call check_true(index(svg, &
-         '<rect x="320" y="244" width="160" height="6" fill="#4c72b0"/>') > 0, &
+         '<rect x="320" y="244" width="160" height="6" ' // &
+         'fill="#4c72b0" stroke="#333333" stroke-width="1"/>') > 0, &
          'whisker svg shared scale panel 1 minimum box')
     call check_true(index(svg, &
          '<line x1="320" y1="248" x2="480" y2="248" stroke="#000000" stroke-width="2"/>') > 0, &
          'whisker svg panel 1 median at true y')
     call check_true(index(svg, &
-         '<rect x="320" y="451" width="160" height="20" fill="#4c72b0"/>') > 0, &
+         '<rect x="320" y="451" width="160" height="20" ' // &
+         'fill="#4c72b0" stroke="#333333" stroke-width="1"/>') > 0, &
          'whisker svg shared scale panel 2 box')
     call check_true(index(svg, &
          '<line x1="320" y1="461" x2="480" y2="461" stroke="#000000" stroke-width="2"/>') > 0, &
@@ -2395,6 +2397,31 @@ contains
     call check_true(index(svg, &
          '<circle cx="400" cy="390" r="3" fill="#dd8452"/>') > 0, &
          'whisker svg panel 2 flier coordinate')
+    call check_true(index(svg, &
+         '<line x1="300" y1="250" x2="500" y2="250" ' // &
+         'stroke="#333333" stroke-width="2"/>') > 0, &
+         'whisker svg panel 1 lower cap span and width')
+    call check_true(index(svg, &
+         '<line x1="300" y1="246" x2="500" y2="246" ' // &
+         'stroke="#333333" stroke-width="2"/>') > 0, &
+         'whisker svg panel 1 upper cap span and width')
+    call check_true(index(svg, &
+         '<line x1="300" y1="481" x2="500" y2="481" ' // &
+         'stroke="#333333" stroke-width="2"/>') > 0, &
+         'whisker svg panel 2 lower cap span and width')
+    call check_true(index(svg, &
+         '<line x1="300" y1="451" x2="500" y2="451" ' // &
+         'stroke="#333333" stroke-width="2"/>') > 0, &
+         'whisker svg panel 2 upper cap span and width')
+    call check_true(index(svg, '<rect x="320" y="244"') < &
+         index(svg, '<line x1="400" y1="249" x2="400" y2="250"') .and. &
+         index(svg, '<line x1="400" y1="249" x2="400" y2="250"') < &
+         index(svg, '<line x1="300" y1="250" x2="500" y2="250"') .and. &
+         index(svg, '<line x1="300" y1="246" x2="500" y2="246"') < &
+         index(svg, '<line x1="320" y1="248" x2="480" y2="248"') .and. &
+         index(svg, '<line x1="320" y1="248" x2="480" y2="248"') < &
+         index(svg, '<circle cx="400" cy="390" r="3" fill="#dd8452"/>'), &
+         'whisker svg box then whiskers then caps then median then fliers')
     call check_true(index(svg, '<script') == 0, 'whisker svg no script')
     call check_true(index(svg, 'xlink') == 0, 'whisker svg no xlink')
     call check_true(index(svg, '<image') == 0, 'whisker svg no image')
@@ -2421,11 +2448,16 @@ contains
          '<line x1="40" y1="150" x2="40" y2="250" stroke="#333333" stroke-width="1"/>') > 0, &
          'whisker svg all-equal value axis')
     call check_true(index(svg, &
-         '<rect x="320" y="197" width="160" height="6" fill="#4c72b0"/>') > 0, &
+         '<rect x="320" y="197" width="160" height="6" ' // &
+         'fill="#4c72b0" stroke="#333333" stroke-width="1"/>') > 0, &
          'whisker svg all-equal minimum box centered on midpoint')
     call check_true(index(svg, &
          '<line x1="320" y1="200" x2="480" y2="200" stroke="#000000" stroke-width="2"/>') > 0, &
          'whisker svg all-equal midpoint median')
+    call check_true(index(svg, &
+         '<line x1="300" y1="200" x2="500" y2="200" ' // &
+         'stroke="#333333" stroke-width="2"/>') > 0, &
+         'whisker svg all-equal cap spans beyond box')
     call check_int(count_substring(svg, '<circle '), 0, &
                    'whisker svg all-equal no fliers')
     call check_int(count_substring(svg, '<line '), 7, &
@@ -2487,7 +2519,8 @@ contains
     call check_true(index(svg, 'width="800" height="310" viewBox="0 0 800 310"') > 0, &
                     'whisker svg tight dimensions')
     call check_true(index(svg, &
-         '<rect x="320" y="197" width="160" height="6" fill="#4c72b0"/>') > 0, &
+         '<rect x="320" y="197" width="160" height="6" ' // &
+         'fill="#4c72b0" stroke="#333333" stroke-width="1"/>') > 0, &
          'whisker svg tight IQR minimum box height')
     call check_true(index(svg, &
          '<line x1="320" y1="200" x2="480" y2="200" stroke="#000000" stroke-width="2"/>') > 0, &
@@ -2501,6 +2534,10 @@ contains
     call check_true(index(svg, &
          '<text x="40" y="116" font-size="10" fill="#333333">samples=5 fliers=2</text>') > 0, &
          'whisker svg tight metadata counts')
+    call check_true(index(svg, &
+         '<line x1="300" y1="200" x2="500" y2="200" ' // &
+         'stroke="#333333" stroke-width="2"/>') > 0, &
+         'whisker svg tight IQR cap spans beyond box')
     call check_true(index(svg, 'flier_values=') == 0, &
                     'whisker svg tight no flier values')
 
@@ -2509,11 +2546,16 @@ contains
                           100.0_real64], items(1)%whisk)
     svg = render_svg_whisker('time_wall_clock', items(1:1))
     call check_true(index(svg, &
-         '<rect x="320" y="244" width="160" height="6" fill="#4c72b0"/>') > 0, &
+         '<rect x="320" y="244" width="160" height="6" ' // &
+         'fill="#4c72b0" stroke="#333333" stroke-width="1"/>') > 0, &
          'whisker svg bottom-clamped minimum box')
     call check_true(index(svg, &
          '<line x1="320" y1="250" x2="480" y2="250" stroke="#000000" stroke-width="2"/>') > 0, &
          'whisker svg bottom-clamped median true y')
+    call check_true(index(svg, &
+         '<line x1="300" y1="250" x2="500" y2="250" ' // &
+         'stroke="#333333" stroke-width="2"/>') > 0, &
+         'whisker svg bottom-clamped cap spans beyond box')
 
     items(1)%command = 'spread'
     call compute_whisker([0.0_real64, 1.0_real64, 50.0_real64, &

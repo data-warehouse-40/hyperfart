@@ -98,10 +98,10 @@ DEFAULT_WHISKER_TERMINAL_NORMALIZED_SHA256 = (
 DEFAULT_WHISKER_TERMINAL_SIZE = 5243
 DEFAULT_WHISKER_TERMINAL_NORMALIZED_SIZE = 5243
 TERMINAL_FLOAT_RE = re.compile(rb"-?\d\.\d{16}E[+-]\d{3}")
-DEFAULT_WHISKER_SVG_SHA256 = "8a506746e680cb86255b834ea29c89e0218b3ac9cb38e66f1628eca31dcb4110"
-DEFAULT_WHISKER_SVG_SIZE = 9575
-DEFAULT_WHISKER_HTML_SHA256 = "fbd2ebd4c2d08fd363b9eeec7671c1114d56211478d7c7b04b07ac1faaa27dc6"
-DEFAULT_WHISKER_HTML_SIZE = 9685
+DEFAULT_WHISKER_SVG_SHA256 = "1ee961b58f22a6ebdcceab94ea36944c130de4aa8b3196d0d1c5a63556f302c4"
+DEFAULT_WHISKER_SVG_SIZE = 9813
+DEFAULT_WHISKER_HTML_SHA256 = "540aa1bfceb2c1be33ae0517aca8d2966a7e2f51239fb82c9981be6b865cc818"
+DEFAULT_WHISKER_HTML_SIZE = 9923
 SVG_FORBIDDEN = (
     "<script",
     "xlink",
@@ -1704,20 +1704,20 @@ def check_whisker_svg(
                         "stroke-width": "1",
                     },
                     {
-                        "x1": "360",
+                        "x1": "300",
                         "y1": str(y_low),
-                        "x2": "440",
+                        "x2": "500",
                         "y2": str(y_low),
                         "stroke": "#333333",
-                        "stroke-width": "1",
+                        "stroke-width": "2",
                     },
                     {
-                        "x1": "360",
+                        "x1": "300",
                         "y1": str(y_high),
-                        "x2": "440",
+                        "x2": "500",
                         "y2": str(y_high),
                         "stroke": "#333333",
-                        "stroke-width": "1",
+                        "stroke-width": "2",
                     },
                     {
                         "x1": "320",
@@ -1735,7 +1735,7 @@ def check_whisker_svg(
                     "y": str(box_y),
                     "width": "160",
                     "height": str(box_height),
-                    "fill": "#4c72b0",
+                    "fill": "#4c72b0", "stroke": "#333333", "stroke-width": "1",
                 }
             ]
             for flier_index, flier in enumerate(fliers):
@@ -1756,6 +1756,15 @@ def check_whisker_svg(
             dict(element.attrib) for element in groups[index].findall(namespace + "circle")
         ]
         assert actual_circles == expected_circles, (label, index, actual_circles, expected_circles)
+        order = [child.tag.split("}")[-1] for child in groups[index] if child.tag != namespace + "text"]
+        want_order = ["line", "line"] + (["rect"] + ["line"] * 5 + ["circle"] * len(expected_circles) if expected is not None else [])
+        assert order == want_order, (label, index, order, want_order)
+        if expected is not None:
+            box = actual_rects[0]
+            assert box["stroke"] == "#333333" and box["stroke-width"] == "1", (label, box)
+            left, right = int(box["x"]), int(box["x"]) + int(box["width"])
+            caps = actual_lines[4:6]
+            assert all(cap["stroke"] == "#333333" and cap["stroke-width"] == "2" and cap["x1"] == "300" and cap["x2"] == "500" and int(cap["x1"]) < left and int(cap["x2"]) > right for cap in caps), (label, caps)
     check_svg_geometry(text, label)
     return text
 
@@ -8893,7 +8902,7 @@ def main() -> int:
         title_special_escaped = "a &amp; b &lt; c &gt; d &quot; e &apos; f\ufffd"
         title_special_parsed = title_special.replace("\u0001", "\ufffd")
         title_plain = "baseline vs candidate"
-        default_chart_cases = ( ( "histogram", [], ["--histogram"], ["hyperfine.json"], "<title>hyperfart-plot histogram: time_wall_clock</title>", 3265, "843caf6fdf4e87f4dbb3af11fad0daa6054d160178dd2d5f7e447f1463008c22", 5095, "b5abf2550ef8109b4323b11f1940e42753135d2c9b60105bd7fea0cff5f8acfd", 5207, "3237119da6f3468497f975cdbf08e9307556e51c0057c66148a65acb048018a3", ), ( "progression", ["--progression"], ["--progression"], ["progression.json"], "<title>hyperfart-plot progression: time_wall_clock</title>", 5304, "4a976e39998707976ce564abd2b19540f4a6df181a4a0504799288e3f8f8a5eb", 7598, "2c99ab3257a5da6ebdf0f60be614961e4f48a59bd3312fd69537cd265839c0b5", 7712, "2b0221e457a0ae8e2ef2eb3e694551a23a3593574ba5f04d9670cafd7f297533", ), ( "whisker", ["--whisker"], ["--whisker"], ["whisker.json"], "<title>hyperfart-plot whisker: time_wall_clock</title>", 5243, "6795cad419a0ae0d9a110a23e0af91cdf149c72b282b331f51b1939dc0c931b4", 9575, "8a506746e680cb86255b834ea29c89e0218b3ac9cb38e66f1628eca31dcb4110", 9685, "fbd2ebd4c2d08fd363b9eeec7671c1114d56211478d7c7b04b07ac1faaa27dc6", ), ( "comparison", ["--comparison"], ["--comparison"], ["c1.json", "c2.json"], "<title>hyperfart-plot comparison: time_wall_clock</title>", 2018, "a82d45e7302bd35d0ea3436ab4ba57922bd4fbded8f9cc53ee564fe141b32de5", 2752, "a3013e4e5dea51eaf0dda25a8c6f4b0fdc156efffd253330036efd1cdbc33aac", 2865, "a81848724fa7ecf805e6c37fd8a6366c8541ad1965638524f8954cee5286c091", ), ( "parametrized", ["--parametrized"], ["--parametrized"], ["pa.json", "pb.json"], "<title>hyperfart-plot parametrized: p vs time_wall_clock</title>", 2159, "75011d2a6b3ae21ecfe5b7869f0214759ff985c9c2a06d431171366e10e2d4d0", 3832, "ea6e28052bf2b8efcd578dae6db5db68775ac1cc608408b80819ca24523044b0", 3952, "02cfa60bc12e31cd6dc57ffb8abc2be02a9b0635e585c87a26068380d1741920", ), )
+        default_chart_cases = ( ( "histogram", [], ["--histogram"], ["hyperfine.json"], "<title>hyperfart-plot histogram: time_wall_clock</title>", 3265, "843caf6fdf4e87f4dbb3af11fad0daa6054d160178dd2d5f7e447f1463008c22", 5095, "b5abf2550ef8109b4323b11f1940e42753135d2c9b60105bd7fea0cff5f8acfd", 5207, "3237119da6f3468497f975cdbf08e9307556e51c0057c66148a65acb048018a3", ), ( "progression", ["--progression"], ["--progression"], ["progression.json"], "<title>hyperfart-plot progression: time_wall_clock</title>", 5304, "4a976e39998707976ce564abd2b19540f4a6df181a4a0504799288e3f8f8a5eb", 7598, "2c99ab3257a5da6ebdf0f60be614961e4f48a59bd3312fd69537cd265839c0b5", 7712, "2b0221e457a0ae8e2ef2eb3e694551a23a3593574ba5f04d9670cafd7f297533", ), ( "whisker", ["--whisker"], ["--whisker"], ["whisker.json"], "<title>hyperfart-plot whisker: time_wall_clock</title>", 5243, "6795cad419a0ae0d9a110a23e0af91cdf149c72b282b331f51b1939dc0c931b4", 9813, "1ee961b58f22a6ebdcceab94ea36944c130de4aa8b3196d0d1c5a63556f302c4", 9923, "540aa1bfceb2c1be33ae0517aca8d2966a7e2f51239fb82c9981be6b865cc818", ), ( "comparison", ["--comparison"], ["--comparison"], ["c1.json", "c2.json"], "<title>hyperfart-plot comparison: time_wall_clock</title>", 2018, "a82d45e7302bd35d0ea3436ab4ba57922bd4fbded8f9cc53ee564fe141b32de5", 2752, "a3013e4e5dea51eaf0dda25a8c6f4b0fdc156efffd253330036efd1cdbc33aac", 2865, "a81848724fa7ecf805e6c37fd8a6366c8541ad1965638524f8954cee5286c091", ), ( "parametrized", ["--parametrized"], ["--parametrized"], ["pa.json", "pb.json"], "<title>hyperfart-plot parametrized: p vs time_wall_clock</title>", 2159, "75011d2a6b3ae21ecfe5b7869f0214759ff985c9c2a06d431171366e10e2d4d0", 3832, "ea6e28052bf2b8efcd578dae6db5db68775ac1cc608408b80819ca24523044b0", 3952, "02cfa60bc12e31cd6dc57ffb8abc2be02a9b0635e585c87a26068380d1741920", ), )
         default_outputs = {}
         for (
             chart_name,
