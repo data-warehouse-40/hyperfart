@@ -22732,3 +22732,218 @@ Unchanged binaries, artifacts, and footprint: `bin/hyperfart` 398,416 bytes sha2
 Gates on the final tree: `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.09 s; `HYPERFART_SKILL_PATH=skills/hyperfart/SKILL.md python3 -B test/test_hyperfart_skill.py` exited 0 in 0.04 s with 3 `ok:` markers and `passed:`; `python3 test/test_hyperfart_mcp.py ./bin/hyperfart-mcp` exited 0 in 1.30 s with 27 `ok:` markers and `passed:`; `python3 -B test/test_python_imports.py` exited 0 in 0.26 s with 25 files and 282 imports (273 stdlib, 9 local); `python3 test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 0.03 s with 3 binaries and 30 product source files; `python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot` also exited 0 with 105 `ok:` markers and `passed:` in 0.77 s; `git diff --check` exited 0; `git status --porcelain` was empty after commit and push; no untracked files or caches remained. CI expectation: the change is docs-only; required `test (ubuntu-latest)` runs the full suite and the verifier cost change is about 0.1 s (about 0 s suite duration change); both required checks must be green on the PR head, and no merge-readiness claim is made without green CI.
 
 Limits and falsifiers: this sweep combines static document checks, targeted binary output runs against temporary fixtures, and pre/post hash and line-count captures; it is not a performance re-measurement or chart raster-quality inspection, and it does not rerun the benchmark drivers. The stale parity-plan current-tree line-count phrase was corrected under the scope amendment with net line delta 0. A stale live claim remaining in an allowed file, a missed inconsistency requiring source or test edits, a failed gate, any changed binary, bench, artifact, image, or fixture hash, any moved archive marker or changed register row or historical record, any unexpected untracked file or cache, or a reproduction mismatch against the commands recorded here would refute this record.
+
+## Phase 4 measurement-breadth record
+
+- Baseline and scope: `main` at `abace116c31a6143e0f5834f699678bc638bea3e`, matching `origin/main`, with a clean worktree; branch `phase-4-measurement-breadth` was created from that commit. Changed files: `docs/measurement.md` (this appended record only) and `docs/hyperfine-parity-plan.md` (the matching appended record only). `docs/FINDINGS.md` was not edited because no finding or status changed; F1-F33 remain closed. No live section, archive marker, historical record, `bench/**`, `test/**`, `src/**`, `Makefile`, `.github/**`, `README.md`, `skills/**`, `doc/**`, `docs/examples/**`, `docs/images/**`, canonical artifact, `STATE.md`, or binary was changed. Temporary driver, outputs, and logs lived under `/tmp/phase4-measure`.
+
+- Branch cleanup: `gh pr view 168 --json state,headRefName,headRefOid,mergeCommit,mergedAt` returned state `MERGED`, headRefName `phase-5-consistency-sweep`, headRefOid `3204f01893521e54ae21a6e00c613fb626900d70`, mergeCommit `612c9d91e59766a881e41c7c82f8771878d7f060`, and mergedAt `2026-12-31T15:41:16Z`. Pre-delete `git branch -vv` showed `main` at `abace11` tracking `origin/main` and `phase-5-consistency-sweep` at `3204f01` tracking `origin/phase-5-consistency-sweep`. Pre-delete `git for-each-ref refs/remotes/ | sha256sum` was `1888d1137de9dfc56d2ad34c7b55f70b0c0892622ea7c91e7c7351c5236aa80f`. `git branch -D phase-5-consistency-sweep` exited 0 with `Deleted branch phase-5-consistency-sweep (was 3204f01).` Post-delete `git branch -vv` showed only `main` before the measurement branch was created; the post-delete remote-ref hash remained `1888d1137de9dfc56d2ad34c7b55f70b0c0892622ea7c91e7c7351c5236aa80f`. No remote branch was deleted or modified, and no force push or history rewrite was performed.
+
+- Defined question and scope: for each of seven `bin/hyperfart-plot` modes on the committed `docs/examples/plot-demo.json` fixture, what are external wall time, external user CPU, sys CPU, user+sys CPU, and peak RSS, with sample count, dispersion, host/load conditions, instruments, and instrument limits? The profile is candidate-only and external: it makes no paired hyperfine timing comparison, no superiority claim, and adds no timing assertion to tests or gates.
+
+- Fixture and exact commands: `docs/examples/plot-demo.json` is 23,192 bytes sha256 `a31c6e2ce819c7f4fa51cafd18e788f99ea049979bbe013184eadcb2b59e81d8`; committed images are `docs/images/plot-histogram.svg` 3,107 bytes sha256 `e60567eb6b91ac4d033edf088fc22755258fb18fcbd20330b305637d789341c8`, `docs/images/plot-whisker.svg` 2,926 bytes sha256 `91fd986fc17b202ec8c75ae657f3cc88ecf3995ada39eb0608e154feb4a5cc13`, and `docs/images/plot-progression.svg` 3,859 bytes sha256 `61b3603535ce25d4b6e35c2cb7d63ed881747c0e5fa8e00ca6f0be3e31645c2b`. The seven mode arguments are the exact README `## Charts` command lines with `<tmp>` replacing `docs/images/` where applicable:
+  1. `./bin/hyperfart-plot docs/examples/plot-demo.json`
+  2. `./bin/hyperfart-plot --percentiles docs/examples/plot-demo.json`
+  3. `./bin/hyperfart-plot --reference-metrics docs/examples/plot-demo.json`
+  4. `./bin/hyperfart-plot --time-unit millisecond docs/examples/plot-demo.json`
+  5. `./bin/hyperfart-plot --histogram --bins 5 --title "Wall time histogram: sleep 0.05 / sleep 0.10" --svg <tmp>/plot-histogram.svg docs/examples/plot-demo.json`
+  6. `./bin/hyperfart-plot --whisker --sort-by median --labels "sleep 50ms,sleep 100ms" --title "Wall time whisker: sleep 0.05 / sleep 0.10" --svg <tmp>/plot-whisker.svg docs/examples/plot-demo.json`
+  7. `./bin/hyperfart-plot --progression --title "Wall time progression: sleep 0.05 / sleep 0.10" --svg <tmp>/plot-progression.svg docs/examples/plot-demo.json`
+
+- Host, load, environment: `uname -srmo` printed `Linux 7.3.8-378.current x86_64 GNU/Linux`; `nproc` returned 32; `/proc/cpuinfo` model name is `AMD Ryzen 9 9950X3D 16-Core Processor`; `/proc/meminfo` `MemTotal` is 195,455,324 kB; preflight `date -u` was 2026-12-31T15:45:40Z and the driver pass ran at 2026-12-31T15:46:56Z. `/proc/loadavg` before and after each mode pass is recorded below; the 1-minute, 5-minute, and 15-minute averages held `0.95 1.32 1.79` through the pass, with the runnable/total and last-PID fields changing as shown. Locale for the run was `LANG=en_DK.utf8`, `LC_NUMERIC=da_DK.utf8`, `LC_TIME=da_DK.utf8`, with `LC_ALL` and `TZ` unset; `PYTHONDONTWRITEBYTECODE=1` was set for the driver process.
+
+- Instruments and limits: `/usr/bin/time --version` printed `time (GNU Time) 1.10`; `/usr/bin/time -v true` printed User 0.00 s, System 0.00 s, Elapsed 0:00.00, Maximum resident set size 1416 kB (an earlier baseline probe reported 1608 kB). `/usr/bin/perf` is present and the optional probe exited 0; `/usr/bin/valgrind` is `valgrind-3.28.1` and Lackey exited 0; `strace` is absent; `taskset` is present. The primary waits use `os.posix_spawn` plus `os.wait4`. Wall time brackets `posix_spawn` through `wait4` return with `time.monotonic_ns`, so wall time includes process spawn, exec, runtime, and wait-return overhead. `ru_utime` and `ru_stime` are seconds from `wait4` rusage; user+sys is their sum. On this host, for sub-millisecond process lifetimes, `ru_utime` and `ru_stime` commonly report the whole CPU time in one field and `0.000000` in the other (for example `(0.000604, 0)` or `(0, 0.000624)`), so the separate user and sys distributions are bimodal while user+sys is stable at about 0.0006-0.00075 s; the separate user and sys rows are reported as measured and carry that host resolution limit. `ru_maxrss` from `wait4` is in kB (Linux `getrusage`) and records the child lifetime high-water mark including the pre-exec address space inherited from the Python launcher; the driver's retained sample list raised that floor from 12,092.5 kB to 12,532.8 kB across passes, so this column is launcher-floor-bound and is not the target binary's peak RSS. A separate `/usr/bin/time` cross-check measures the child through the small GNU Time launcher and reports target peak RSS 3,628-3,790 kB mean by mode. GNU Time adds its own measurement process and reports wall and CPU only to 0.01 s, so it cannot replace the `wait4` distribution and is not mixed into the `wait4` columns.
+
+- Measurement protocol and driver: each mode ran 20 discarded warmup invocations followed by 50 measured fresh-process invocations (n=50). stdin, stdout, and stderr of every child were opened to `/dev/null` with `POSIX_SPAWN_OPEN`; SVG modes wrote a fresh path `/tmp/phase4-measure/out2/run-<mode>-<NNN>.svg`, and the driver read back each measured SVG, compared it byte-for-byte with the committed image, and unlinked it. Every measured invocation exited 0; any nonzero or invalid status raised `SystemExit`. The driver was `/tmp/phase4-measure/measure.py`, run as `PYTHONDONTWRITEBYTECODE=1 python3 /tmp/phase4-measure/measure.py /tmp/phase4-measure/out2` from the repository root, with this source:
+
+```python
+import json, os, statistics, sys, time
+
+REPO = "/home/hakim/Projects/ai/vibe/hyperfart"
+TMP = sys.argv[1]
+BIN = "./bin/hyperfart-plot"
+FIX = "docs/examples/plot-demo.json"
+WARMUPS = 20
+N = 50
+DEVNULL = "/dev/null"
+
+MODES = [
+    ("default", ["docs/examples/plot-demo.json"], None),
+    ("percentiles", ["--percentiles", FIX], None),
+    ("reference-metrics", ["--reference-metrics", FIX], None),
+    ("time-unit-millisecond", ["--time-unit", "millisecond", FIX], None),
+    ("histogram-svg", ["--histogram", "--bins", "5", "--title",
+        "Wall time histogram: sleep 0.05 / sleep 0.10", "--svg", None, FIX],
+        os.path.join(REPO, "docs/images/plot-histogram.svg")),
+    ("whisker-svg", ["--whisker", "--sort-by", "median", "--labels",
+        "sleep 50ms,sleep 100ms", "--title",
+        "Wall time whisker: sleep 0.05 / sleep 0.10", "--svg", None, FIX],
+        os.path.join(REPO, "docs/images/plot-whisker.svg")),
+    ("progression-svg", ["--progression", "--title",
+        "Wall time progression: sleep 0.05 / sleep 0.10", "--svg", None, FIX],
+        os.path.join(REPO, "docs/images/plot-progression.svg")),
+]
+
+def loadavg():
+    with open("/proc/loadavg") as f:
+        return f.read().strip()
+
+def run_once(argv, tmp_out):
+    args = [BIN] + [tmp_out if a is None else a for a in argv]
+    fa = [(os.POSIX_SPAWN_OPEN, 0, DEVNULL, os.O_RDONLY, 0),
+          (os.POSIX_SPAWN_OPEN, 1, DEVNULL, os.O_WRONLY, 0),
+          (os.POSIX_SPAWN_OPEN, 2, DEVNULL, os.O_WRONLY, 0)]
+    t0 = time.monotonic_ns()
+    pid = os.posix_spawn(BIN, [BIN] + args[1:], os.environ, file_actions=fa)
+    _, status, ru = os.wait4(pid, 0)
+    t1 = time.monotonic_ns()
+    if not (os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0):
+        raise SystemExit(f"nonzero/invalid exit status: {status} argv={args}")
+    return {
+        "wall": (t1 - t0) / 1e9,
+        "user": ru.ru_utime,
+        "sys": ru.ru_stime,
+        "rss_kb": ru.ru_maxrss,
+    }
+
+def stats(values):
+    return {
+        "n": len(values),
+        "mean": statistics.fmean(values),
+        "median": statistics.median(values),
+        "min": min(values),
+        "max": max(values),
+        "stddev": statistics.stdev(values),
+        "variance": statistics.variance(values),
+    }
+
+os.chdir(REPO)
+results = {"driver": "os.posix_spawn + os.wait4", "n": N, "warmups": WARMUPS,
+           "start_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+           "locale": {k: os.environ.get(k) for k in
+                      ["LANG","LC_ALL","LC_NUMERIC","LC_TIME","TZ"]},
+           "modes": {}}
+for name, argv, committed in MODES:
+    la_before = loadavg()
+    svg_matches = 0
+    svg_total = 0
+    if committed is not None:
+        with open(committed, "rb") as f:
+            committed_bytes = f.read()
+    for i in range(WARMUPS):
+        out = os.path.join(TMP, f"warm-{name}-{i:03d}.svg") if committed else None
+        run_once(argv, out)
+        if committed:
+            os.unlink(out)
+    samples = []
+    for i in range(N):
+        out = os.path.join(TMP, f"run-{name}-{i:03d}.svg") if committed else None
+        s = run_once(argv, out)
+        s["user_sys"] = s["user"] + s["sys"]
+        samples.append(s)
+        if committed:
+            svg_total += 1
+            with open(out, "rb") as f:
+                if f.read() == committed_bytes:
+                    svg_matches += 1
+            os.unlink(out)
+    la_after = loadavg()
+    entry = {
+        "argv": argv,
+        "loadavg_before": la_before,
+        "loadavg_after": la_after,
+        "svg_verified": svg_total,
+        "svg_matches": svg_matches if committed else None,
+        "metrics": {},
+        "raw": samples,
+    }
+    for key in ["wall", "user", "sys", "user_sys", "rss_kb"]:
+        entry["metrics"][key] = stats([s[key] for s in samples])
+    results["modes"][name] = entry
+    print(f"done {name}: wall_mean={entry['metrics']['wall']['mean']:.6f}s "
+          f"user_mean={entry['metrics']['user']['mean']:.6f}s "
+          f"sys_mean={entry['metrics']['sys']['mean']:.6f}s "
+          f"rss_mean={entry['metrics']['rss_kb']['mean']:.1f}kB "
+          f"svg={entry['svg_matches']}/{entry['svg_verified']}", flush=True)
+
+results["end_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+out = os.path.join(TMP, "result.json")
+with open(out, "w") as f:
+    json.dump(results, f, indent=1)
+print("wrote", out)
+```
+
+- Output verification: the driver compared all 50 measured outputs in each SVG mode byte-for-byte with the committed image: histogram-svg 50/50, whisker-svg 50/50, progression-svg 50/50. A separate run of the three exact README commands with `<tmp>` = `/tmp/phase4-measure/readme-check` exited 0 for each mode, `cmp` against the committed files exited 0 for all three, and the output sha256 values were `e60567eb6b91ac4d033edf088fc22755258fb18fcbd20330b305637d789341c8`, `91fd986fc17b202ec8c75ae657f3cc88ecf3995ada39eb0608e154feb4a5cc13`, and `61b3603535ce25d4b6e35c2cb7d63ed881747c0e5fa8e00ca6f0be3e31645c2b`; no write went to `docs/images/`.
+
+- Per-mode measurements (wait4 driver, n=50, 20 warmups, fresh process per invocation): times are in ms and RSS is in kB; variance is in ms^2 for time rows and kB^2 for RSS rows. Statistics are mean, median, minimum, maximum, sample standard deviation (n-1), and sample variance (n-1).
+
+| Mode | Metric | Mean | Median | Min | Max | Stddev | Variance |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| default | wall (ms) | 0.658126 | 0.651132 | 0.635237 | 0.833356 | 0.029211 | 0.000853305 |
+| default | user CPU (ms) | 0.503200 | 0.592000 | 0.000000 | 0.771000 | 0.223384 | 0.049900367 |
+| default | sys CPU (ms) | 0.094500 | 0.000000 | 0.000000 | 0.604000 | 0.218760 | 0.047855888 |
+| default | user+sys CPU (ms) | 0.597700 | 0.593500 | 0.574000 | 0.771000 | 0.026656 | 0.000710541 |
+| default | wait4 peak RSS (kB) | 12092.5 | 12200.0 | 11944.0 | 12200.0 | 127.6338 | 16290.3771 |
+| percentiles | wall (ms) | 0.674740 | 0.659237 | 0.647917 | 0.893795 | 0.046384 | 0.002151500 |
+| percentiles | user CPU (ms) | 0.467080 | 0.598000 | 0.000000 | 0.789000 | 0.267707 | 0.071667218 |
+| percentiles | sys CPU (ms) | 0.146660 | 0.000000 | 0.000000 | 0.678000 | 0.263876 | 0.069630433 |
+| percentiles | user+sys CPU (ms) | 0.613740 | 0.600000 | 0.592000 | 0.789000 | 0.038701 | 0.001497747 |
+| percentiles | wait4 peak RSS (kB) | 12200.0 | 12200.0 | 12200.0 | 12200.0 | 0.0000 | 0.0000 |
+| reference-metrics | wall (ms) | 0.649206 | 0.644257 | 0.633107 | 0.698036 | 0.015293 | 0.000233887 |
+| reference-metrics | user CPU (ms) | 0.470660 | 0.585500 | 0.000000 | 0.640000 | 0.237880 | 0.056586678 |
+| reference-metrics | sys CPU (ms) | 0.118440 | 0.000000 | 0.000000 | 0.629000 | 0.239357 | 0.057291558 |
+| reference-metrics | user+sys CPU (ms) | 0.589100 | 0.587000 | 0.579000 | 0.640000 | 0.010630 | 0.000112990 |
+| reference-metrics | wait4 peak RSS (kB) | 12307.5 | 12200.0 | 12200.0 | 12456.0 | 127.6338 | 16290.3771 |
+| time-unit-millisecond | wall (ms) | 0.671466 | 0.650022 | 0.635117 | 0.890465 | 0.058459 | 0.003417456 |
+| time-unit-millisecond | user CPU (ms) | 0.471920 | 0.591000 | 0.000000 | 0.812000 | 0.256922 | 0.066009055 |
+| time-unit-millisecond | sys CPU (ms) | 0.137700 | 0.000000 | 0.000000 | 0.768000 | 0.263677 | 0.069525520 |
+| time-unit-millisecond | user+sys CPU (ms) | 0.609620 | 0.592000 | 0.571000 | 0.812000 | 0.053995 | 0.002915424 |
+| time-unit-millisecond | wait4 peak RSS (kB) | 12456.0 | 12456.0 | 12456.0 | 12456.0 | 0.0000 | 0.0000 |
+| histogram-svg | wall (ms) | 0.778289 | 0.758617 | 0.742246 | 1.076694 | 0.064821 | 0.004201730 |
+| histogram-svg | user CPU (ms) | 0.604340 | 0.700000 | 0.000000 | 1.005000 | 0.272971 | 0.074513209 |
+| histogram-svg | sys CPU (ms) | 0.111440 | 0.000000 | 0.000000 | 0.711000 | 0.257947 | 0.066536496 |
+| histogram-svg | user+sys CPU (ms) | 0.715780 | 0.700000 | 0.688000 | 1.005000 | 0.060046 | 0.003605522 |
+| histogram-svg | wait4 peak RSS (kB) | 12456.0 | 12456.0 | 12456.0 | 12456.0 | 0.0000 | 0.0000 |
+| whisker-svg | wall (ms) | 0.761733 | 0.743667 | 0.728966 | 1.035995 | 0.055155 | 0.003042083 |
+| whisker-svg | user CPU (ms) | 0.497280 | 0.683000 | 0.000000 | 0.831000 | 0.314021 | 0.098609185 |
+| whisker-svg | sys CPU (ms) | 0.202700 | 0.000000 | 0.000000 | 0.960000 | 0.331223 | 0.109708867 |
+| whisker-svg | user+sys CPU (ms) | 0.699980 | 0.685500 | 0.675000 | 0.960000 | 0.051054 | 0.002606510 |
+| whisker-svg | wait4 peak RSS (kB) | 12456.0 | 12456.0 | 12456.0 | 12456.0 | 0.0000 | 0.0000 |
+| progression-svg | wall (ms) | 0.811833 | 0.791421 | 0.769466 | 1.196644 | 0.073597 | 0.005416468 |
+| progression-svg | user CPU (ms) | 0.594900 | 0.727000 | 0.000000 | 0.969000 | 0.305067 | 0.093066051 |
+| progression-svg | sys CPU (ms) | 0.156700 | 0.000000 | 0.000000 | 0.749000 | 0.299216 | 0.089530255 |
+| progression-svg | user+sys CPU (ms) | 0.751600 | 0.733000 | 0.712000 | 1.115000 | 0.070853 | 0.005020163 |
+| progression-svg | wait4 peak RSS (kB) | 12532.8 | 12456.0 | 12456.0 | 12712.0 | 118.5050 | 14043.4286 |
+
+- Load before and after each mode pass: default `0.95 1.32 1.79 2/2131 971` -> `0.95 1.32 1.79 2/2124 1041`; percentiles `0.95 1.32 1.79 3/2124 1041` -> `0.95 1.32 1.79 2/2124 1111`; reference-metrics `0.95 1.32 1.79 3/2124 1111` -> `0.95 1.32 1.79 2/2124 1181`; time-unit-millisecond `0.95 1.32 1.79 3/2124 1181` -> `0.95 1.32 1.79 3/2107 1251`; histogram-svg `0.95 1.32 1.79 3/2107 1251` -> `0.95 1.32 1.79 2/2107 1321`; whisker-svg `0.95 1.32 1.79 3/2107 1321` -> `0.95 1.32 1.79 2/2107 1391`; progression-svg `0.95 1.32 1.79 2/2107 1391` -> `0.95 1.32 1.79 2/2107 1461`.
+
+- GNU Time cross-check (separate pass, n=10 per mode): run as `/usr/bin/time -f %M ./bin/hyperfart-plot <mode argv>` with stdout to `/dev/null` and stderr parsed for the integer kB value. These values are target peak RSS through the GNU Time launcher and are not mixed with the wait4 column.
+
+| Mode | n | Mean (kB) | Median (kB) | Min (kB) | Max (kB) | Stddev (kB) | Variance (kB^2) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| default | 10 | 3676.8 | 3614.0 | 3580 | 3872 | 122.20 | 14932.62 |
+| percentiles | 10 | 3646.8 | 3610.0 | 3516 | 3864 | 117.33 | 13767.29 |
+| reference-metrics | 10 | 3642.4 | 3606.0 | 3324 | 3872 | 168.51 | 28395.38 |
+| time-unit-millisecond | 10 | 3628.0 | 3610.0 | 3580 | 3840 | 76.45 | 5845.33 |
+| histogram-svg | 10 | 3775.2 | 3822.0 | 3596 | 3924 | 130.61 | 17058.84 |
+| whisker-svg | 10 | 3790.4 | 3852.0 | 3324 | 3932 | 186.97 | 34958.93 |
+| progression-svg | 10 | 3750.0 | 3868.0 | 3340 | 3924 | 232.53 | 54070.22 |
+
+- Optional perf and valgrind observations: `perf stat -j --no-inherit -e task-clock:u,cycles:u,instructions:u ./bin/hyperfart-plot docs/examples/plot-demo.json` exited 0 twice in the session: probe 1 reported task-clock 0.790560 msec, cycles 2,188,811, instructions 4,480,948; probe 2 reported task-clock 0.917299 msec, cycles 2,302,061, instructions 4,480,955. These are single-process counter probes outside the timing distributions and gate nothing. `valgrind --tool=lackey --trace-syscalls=yes --trace-children=no ./bin/hyperfart-plot docs/examples/plot-demo.json` exited 0 with 96 syscall call records across 17 syscall names (25 mmap, 10 newfstat, 10 rt_sigaction, 7 close, 7 mprotect, 7 openat, 6 read, 6 write, 5 newfstatat, 4 brk, 2 getrandom, 2 rt_sigprocmask, 1 each access, munmap, prlimit64, set_robust_list, set_tid_address) and 4,711,390 guest instructions; the 7 openat paths were `/etc/ld.so.cache`, the Valgrind preload, `libgfortran.so.5`, `libm.so.6`, `libgcc_s.so.1`, `libc.so.6`, and `docs/examples/plot-demo.json`. The same probe on the histogram SVG mode exited 0 with 102 syscall call records across the same 17 names and 5,997,873 guest instructions, adding one openat for `/tmp/lackey-hist.svg`; its output matched the committed histogram SVG with `cmp` exit 0. Lackey runs are instrumented and are not used in timing distributions; `strace` is unavailable on this host.
+
+- Size record: direct `stat -c %s` and `sha256sum` at the baseline commit gave the following against the 1,390,536-byte reference binary (`81e263a2...`):
+
+| Binary | Bytes | sha256 | % of reference | Delta vs original (bytes) | Delta vs original (percentage points) |
+| --- | ---: | --- | ---: | ---: | ---: |
+| `bin/hyperfart` | 398,416 | `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` | 28.65% | +0 | +0.00 |
+| `bin/hyperfart-plot` | 335,832 | `770c013d95e6e31009e2a377be0742f557c94f219584a1c2d74412affb7173c5` | 24.15% | +36,960 | +2.66 |
+| `bin/hyperfart-mcp` | 291,224 | `af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163` | 20.94% | +4,096 | +0.29 |
+| Total | 1,025,472 | - | 73.75% | +41,056 | +2.95 |
+
+  Shipped total is 1,025,472 bytes, 73.75% of the reference. Versus the original 984,416-byte set (70.79% of reference; original sizes `bin/hyperfart` 398,416, `bin/hyperfart-plot` 298,872, `bin/hyperfart-mcp` 287,128), the byte deltas are 0, +36,960, and +4,096, +41,056 bytes total, and +2.95 percentage points (2.9525 unrounded; per-binary +0.00, +2.66, +0.29). Versus the F33c milestone 1,008,992 bytes (72.56%), the total delta is +16,480 bytes (+1.19 percentage points), all in `bin/hyperfart-plot`, whose F33c size was 319,352 bytes with sha256 `b01252e18197857b536abedee3b3ca7d5de0a38c22dcde28ef5ba86d8d54ae49`; `bin/hyperfart-mcp` already had the current 291,224-byte binary at F33c. Versus the F33d and F33f milestones, both recorded at 1,025,472 bytes and 73.75%, the size delta is 0 bytes for the set and for every binary; the F33f plot change altered only the sha256 from F33d `f5e7b8a9222bb4cc4ecdf3c46b9f4d3ca9641821d013326aeb4389de8a1be124` to current `770c013d95e6e31009e2a377be0742f557c94f219584a1c2d74412affb7173c5` at the same 335,832 bytes, while `bin/hyperfart` and `bin/hyperfart-mcp` hashes were unchanged across F33d and F33f. The live `Current-tree measurement record` shipped-set paragraph in `docs/measurement.md` matches direct measurement (398,416 / 335,832 / 291,224 bytes, hashes above, 1,025,472 bytes, 73.75%, per-binary 28.65% / 24.15% / 20.94%), so no live correction was applied.
+
+- Unchanged hashes and footprint: `bin/hyperfart` 398,416 bytes sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`; `bin/hyperfart-plot` 335,832 bytes sha256 `770c013d95e6e31009e2a377be0742f557c94f219584a1c2d74412affb7173c5`; `bin/hyperfart-mcp` 291,224 bytes sha256 `af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`; shipped set 1,025,472 bytes, 73.75% of 1,390,536. Ten `bench/*.py` files total 18,881 lines with unchanged sha256 values (`accuracy-linux-x86_64.py` `b8536021...`, `adopted-build-linux-x86_64.py` `a30eb87f...`, `baseline-linux-x86_64.py` `16c5329f...`, `bench_common.py` `88770582...`, `build-variants-linux-x86_64.py` `6f73e702...`, `orgmode-wall-linux-x86_64.py` `ea2d248a...`, `scoreboard-linux-x86_64.py` `7d90e4ba...`, `shell-cpu-separation-linux-x86_64.py` `9c489b82...`, `sleep002-wall-linux-x86_64.py` `d8bd56f3...`, `tool-overhead-linux-x86_64.py` `53be5930...`). Fixture and image hashes are unchanged from the values above. Canonical `bench/*.json` artifacts are unchanged from the preflight capture: 32 files, scoreboard `bfb0e620...` 2,962,565 bytes, accuracy `d49858f8...` 856,927 bytes, current-tree baseline `80be6206...` 173,644 bytes, scoreboard repeats 4-6 `823ac135...`, `b6b1cb20...`, `f9e3bf81...`, and accuracy repeats 4-5 `1c14937f...`, `d4429d5b...` among them. Footprint: bench Python 10 files 18,881 lines; Test Python 15 files 20,946 lines (gates/harness/helper 7 files 5,624, suites 8 files 15,322); total dev Python 25 files 39,827 lines; Fortran 25 files 22,035 lines; ratio 39,827 / 22,035 = 1.81x; import gate 25 files and 282 imports (273 stdlib, 9 local); 30 product source files.
+
+- Gates on the final tree: `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.10 s with 8 files, 219 links, 185 anchors, 27 help/30 documented/3 exception options, 30 plot long options, 332 probes (236 match, 94 diverge, 2 unavailable, 0 nondeterministic), 94 diverging probes across 5 exception classes, and 2 docs/13 bench records; `HYPERFART_SKILL_PATH=skills/hyperfart/SKILL.md python3 -B test/test_hyperfart_skill.py` exited 0 in 0.05 s with 3 `ok:` markers and `passed: hyperfart skill drift check`; `python3 -B test/test_python_imports.py` exited 0 in 0.24 s with 25 files and 282 imports (273 stdlib, 9 local); `python3 test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 0.03 s with 3 binaries, 30 product source files, and the unchanged six libraries; `git diff --check` exited 0; `git diff --name-status origin/main...HEAD` lists only `docs/measurement.md` and `docs/hyperfine-parity-plan.md`. Archive markers remain at `docs/measurement.md` line 1926 and `docs/hyperfine-parity-plan.md` lines 1923, 6323, and 6770; `| F<n> |` rows remain 33; historical records are unchanged. CI expectation: the change is docs-only; required `test (ubuntu-latest)` runs the full suite and the verifier cost change is about 0.1 s (about 0 s suite duration change); both required checks must be green on the PR head, and no merge-readiness claim is made without green CI.
+
+- Limits and falsifiers: this is a short-run, process-level external profile of the current candidate on one fixed fixture, with wall time dominated by spawn, exec, and wait overhead and with sub-millisecond CPU totals; it is not a paired hyperfine timing comparison and makes no superiority or causal claim. Separate user and sys CPU fields are resolved at host granularity and are bimodal for these sub-millisecond lifetimes, so user+sys is the reliable CPU total. The wait4 peak RSS column is the Python launcher's inherited high-water mark, and the GNU Time cross-check gives the target peak RSS separately. Falsifier: any missing sample count, any measured nonzero exit, any SVG output not byte-identical to the committed image under the exact README command, any changed binary, bench, fixture, image, or canonical artifact hash, any size arithmetic mismatch against the recorded milestones or live shipped-set paragraph, any moved archive marker or changed historical record or `| F<n> |` row, any unexpected untracked file or cache, or any failed acceptance gate would refute this record.
