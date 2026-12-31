@@ -48,24 +48,49 @@ bytes) and \fBruns\fR (an integer from 1 through 1,000). It accepts optional
 \fBwarmup\fR (an integer from 0 through 1,000), \fBtimeoutSeconds\fR (an
 integer from 1 through 60, default 30), the optional pass\-through strings
 \fBshell\fR (at most 2,048 bytes), \fBenv\fR (at most 4,096 bytes), and
-\fBmetrics\fR (at most 1,024 bytes), each non\-empty, and the optional
-lifecycle strings \fBprepare\fR, \fBsetup\fR, \fBconclude\fR, and
-\fBcleanup\fR (each non\-empty and at most 2,048 bytes). Integer fields require
-integer JSON number tokens. The tool spawns the sibling \fBhyperfart\fR binary
-directly as an argv array with no shell of its own, using direct mode by
-default with explicit runs and warmup. The optional \fBshell\fR, \fBenv\fR,
-and \fBmetrics\fR values are passed to \fBhyperfart\fR as
-\fB\-\-shell=\fR, \fB\-\-env=\fR, and \fB\-\-metrics=\fR arguments, and
-lifecycle options are passed to \fBhyperfart\fR, whose CLI runs them through
+\fBmetrics\fR (at most 1,024 bytes), each non\-empty, optional \fBparameters\fR,
+and the optional lifecycle strings \fBprepare\fR, \fBsetup\fR, \fBconclude\fR,
+and \fBcleanup\fR (each non\-empty and at most 2,048 bytes). Integer fields
+require integer JSON number tokens. The tool spawns the sibling
+\fBhyperfart\fR binary directly as an argv array with no shell of its own,
+using direct mode by default with explicit runs and warmup. The optional
+\fBshell\fR, \fBenv\fR, and \fBmetrics\fR values are passed to
+\fBhyperfart\fR as \fB\-\-shell=\fR, \fB\-\-env=\fR, and
+\fB\-\-metrics=\fR arguments, and lifecycle options are passed to
+\fBhyperfart\fR, whose CLI runs them through
 .BR sh (1).
-The supplied pass\-through strings are echoed in result metadata, and the
-export document is emitted with schema version 2 and all collected metrics;
-\fBtime_wall_clock\fR is the primary metric unless \fBmetrics\fR selects
-another. The invocation uses a host benchmark
-mutex under \fBTMPDIR\fR or \fB/tmp\fR, bounds the single hyperfart invocation
-by \fBtimeoutSeconds\fR, retains at most 4 MiB (4,194,304 bytes) of stdout and
-64 KiB (65,536 bytes) of stderr, and reports host load before and after the
-run.
+The supplied pass\-through strings and validated \fBparameters\fR definitions
+are echoed in result metadata, and the export document is emitted with schema
+version 2 and all collected metrics; \fBtime_wall_clock\fR is the primary
+metric unless \fBmetrics\fR selects another. The invocation uses a host
+benchmark mutex under \fBTMPDIR\fR or \fB/tmp\fR, bounds the single hyperfart
+invocation by \fBtimeoutSeconds\fR, retains at most 4 MiB (4,194,304 bytes) of
+stdout and 64 KiB (65,536 bytes) of stderr, and reports host load before and
+after the run.
+.PP
+\fBparameters\fR is an array of 1 through 4 objects with unique non\-empty
+\fBname\fR strings of at most 64 bytes. Each object has either \fBvalues\fR (an
+array of 1 through 100 non\-empty strings of at most 256 bytes) or both
+\fBmin\fR and \fBmax\fR (non\-empty strings of at most 64 bytes), with optional
+\fBstep\fR (a non\-empty string of at most 64 bytes) only alongside \fBmin\fR
+and \fBmax\fR. \fBvalues\fR cannot combine with \fBmin\fR, \fBmax\fR, or
+\fBstep\fR; the array cannot mix list and range parameters, and at most one
+range parameter is allowed. Each list parameter is passed as \fB\-L\fR
+\fIname\fR \fIvalues\fR with backslash and comma escaping, and a range
+parameter is passed as \fB\-P\fR \fIname\fR \fImin\fR \fImax\fR with optional
+\fB\-D\fR \fIstep\fR. Hyperfart validates numeric syntax, step positivity, empty
+ranges, and range size; its rejections return \fBbenchmark_failed\fR with the
+stderr excerpt. Duplicate parameter names return \fBinvalid_arguments\fR from
+MCP before spawn, and unused parameters are accepted and recorded in export
+\fBparameters\fR. With \fBparameters\fR, the schema\-2
+export \fBresults\fR array has one entry per parameter combination, each with
+a \fBparameters\fR object mapping names to \fB{"value":"<string>"}\fR and the
+substituted command text. \fBenv\fR is passed verbatim; hyperfart substitutes
+\fB{name}\fR placeholders in \fBenv\fR values, command text, explicit command
+names, and lifecycle text per combination and emits the substituted
+\fBenvironment\fR object in each export result where applicable. One hyperfart
+process runs all combinations internally, so \fBtimeoutSeconds\fR bounds the
+whole invocation.
 .PP
 The server exposes three static schema resources and stateless result artifact
 URIs. The static schema resources are
