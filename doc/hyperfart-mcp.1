@@ -47,18 +47,33 @@ preserved verbatim.
 bytes) and \fBruns\fR (an integer from 1 through 1,000). It accepts optional
 \fBwarmup\fR (an integer from 0 through 1,000), \fBtimeoutSeconds\fR (an
 integer from 1 through 60, default 30), the optional pass\-through strings
-\fBshell\fR (at most 2,048 bytes), \fBenv\fR (at most 4,096 bytes), and
-\fBmetrics\fR (at most 1,024 bytes), each non\-empty, optional \fBparameters\fR,
-and the optional lifecycle strings \fBprepare\fR, \fBsetup\fR, \fBconclude\fR,
-and \fBcleanup\fR (each non\-empty and at most 2,048 bytes). Integer fields
-require integer JSON number tokens. The tool spawns the sibling
+\fBshell\fR (at most 2,048 bytes), \fBenv\fR (at most 4,096 bytes),
+\fBmetrics\fR (at most 1,024 bytes), \fBignoreFailure\fR (at most 256 bytes),
+and \fBcommandName\fR (at most 1,024 bytes), each non\-empty and without NUL,
+optional \fBparameters\fR, and the optional lifecycle strings \fBprepare\fR,
+\fBsetup\fR, \fBconclude\fR, and \fBcleanup\fR (each non\-empty and at most
+2,048 bytes). Integer fields require integer JSON number tokens. The tool
+spawns the sibling
 \fBhyperfart\fR binary directly as an argv array with no shell of its own,
 using direct mode by default with explicit runs and warmup. The optional
-\fBshell\fR, \fBenv\fR, and \fBmetrics\fR values are passed to
-\fBhyperfart\fR as \fB\-\-shell=\fR, \fB\-\-env=\fR, and
-\fB\-\-metrics=\fR arguments, and lifecycle options are passed to
+\fBshell\fR, \fBenv\fR, \fBmetrics\fR, \fBignoreFailure\fR, and
+\fBcommandName\fR values are passed to
+\fBhyperfart\fR as \fB\-\-shell=\fR, \fB\-\-env=\fR,
+\fB\-\-metrics=\fR, \fB\-\-ignore\-failure=\fR, and
+\fB\-\-command\-name=\fR arguments, and lifecycle options are passed to
 \fBhyperfart\fR, whose CLI runs them through
 .BR sh (1).
+\fBignoreFailure\fR accepts \fBall\-non\-zero\fR or a comma\-separated
+decimal exit\-code list, with signals counted as 128 plus the signal number;
+MCP validates only type, non\-empty, NUL, and byte length, while hyperfart
+validates mode syntax and its rejections return \fBbenchmark_failed\fR with the
+stderr excerpt. With \fBignoreFailure\fR, accepted failures remain in export
+\fBmeasurements\fR with the actual \fBexit_code\fR (or 128 plus signal); the
+hyperfart stderr warning is not part of the successful tool result, and without
+\fBignoreFailure\fR a failing command remains \fBbenchmark_failed\fR.
+\fBcommandName\fR may contain \fB{name}\fR placeholders substituted by
+hyperfart per parameter combination and sets the base display name with no env
+prefix; export results emit \fBname\fR when it differs from \fBcommand\fR.
 The supplied pass\-through strings and validated \fBparameters\fR definitions
 are echoed in result metadata, and the export document is emitted with schema
 version 2 and all collected metrics; \fBtime_wall_clock\fR is the primary

@@ -20,6 +20,8 @@ module mcp_bench_mod
   integer, parameter :: max_shell_bytes = 2048
   integer, parameter :: max_env_bytes = 4096
   integer, parameter :: max_metrics_bytes = 1024
+  integer, parameter :: max_ignore_failure_bytes = 256
+  integer, parameter :: max_command_name_bytes = 1024
   integer, parameter :: default_timeout_seconds = 30
   integer(c_int), parameter :: mcp_bench_stdout_limit = 4194304_c_int
   integer(c_int), parameter :: mcp_bench_stderr_limit = 65536_c_int
@@ -84,7 +86,8 @@ module mcp_bench_mod
           list_name1, list_values1, list_name2, list_values2, &
           list_name3, list_values3, list_name4, list_values4, &
           has_range, range_name, range_min, range_max, has_range_step, &
-          range_step, has_prepare, prepare, &
+          range_step, has_ignore_failure, ignore_failure, &
+          has_command_name, command_name, has_prepare, prepare, &
           has_setup, setup, has_conclude, conclude, has_cleanup, cleanup, &
           command, timeout_seconds, stdout_ptr, stdout_len, stderr_ptr, &
           stderr_len, elapsed_seconds, child_exit_code, term_signal, err_no) &
@@ -108,6 +111,10 @@ module mcp_bench_mod
        type(c_ptr), value :: range_name, range_min, range_max
        integer(c_int), value :: has_range_step
        type(c_ptr), value :: range_step
+       integer(c_int), value :: has_ignore_failure
+       type(c_ptr), value :: ignore_failure
+       integer(c_int), value :: has_command_name
+       type(c_ptr), value :: command_name
        integer(c_int), value :: has_prepare
        type(c_ptr), value :: prepare
        integer(c_int), value :: has_setup
@@ -165,7 +172,12 @@ contains
          'defines up to four list parameters or one range parameter passed ' // &
          'to hyperfart as -L, -P, and -D options in the same single ' // &
          'invocation, yielding one export result per parameter combination ' // &
-         'and a metadata echo. Lifecycle options are ' // &
+         'and a metadata echo. Optional ignoreFailure and commandName ' // &
+         'strings pass through verbatim as hyperfart --ignore-failure and ' // &
+         '--command-name options; ignoreFailure accepts "all-non-zero" or a ' // &
+         'comma-separated decimal exit-code list, and commandName sets the ' // &
+         'base display name with optional {name} parameter placeholders. ' // &
+         'Lifecycle options are ' // &
          'passed to hyperfart, whose CLI runs them through sh; commands with ' // &
          'unquoted shell syntax are rejected by hyperfart''s direct-mode ' // &
          'guard when no shell is selected. The exported JSON includes all ' // &
@@ -192,6 +204,10 @@ contains
          '"min":{"type":"string","minLength":1,"maxLength":64},' // &
          '"max":{"type":"string","minLength":1,"maxLength":64},' // &
          '"step":{"type":"string","minLength":1,"maxLength":64}}}},' // &
+         '"ignoreFailure":{"type":"string","minLength":1,' // &
+         '"maxLength":256},' // &
+         '"commandName":{"type":"string","minLength":1,' // &
+         '"maxLength":1024},' // &
          '"prepare":{"type":"string","minLength":1,"maxLength":2048},' // &
          '"setup":{"type":"string","minLength":1,"maxLength":2048},' // &
          '"conclude":{"type":"string","minLength":1,"maxLength":2048},' // &
@@ -219,6 +235,7 @@ contains
     character(len=:), allocatable, intent(out) :: result_json
     character(len=:), allocatable :: command, prepare, setup, conclude, cleanup
     character(len=:), allocatable :: shell, env, metrics
+    character(len=:), allocatable :: ignore_failure, command_name
     character(len=:), allocatable :: message, exe, arg0, directory
     character(len=:), allocatable :: runs_text, warmup_text
     character(len=:), allocatable :: stdout_text, stderr_text, artifact
@@ -230,6 +247,8 @@ contains
     character(kind=c_char), allocatable, target :: prepare_buf(:), setup_buf(:)
     character(kind=c_char), allocatable, target :: shell_buf(:), env_buf(:)
     character(kind=c_char), allocatable, target :: metrics_buf(:)
+    character(kind=c_char), allocatable, target :: ignore_failure_buf(:)
+    character(kind=c_char), allocatable, target :: command_name_buf(:)
     character(kind=c_char), allocatable, target :: conclude_buf(:)
     character(kind=c_char), allocatable, target :: cleanup_buf(:)
     character(kind=c_char), allocatable, target :: command_buf(:)
@@ -263,6 +282,7 @@ contains
     integer :: runs, warmup, timeout_seconds
     integer :: status, slash, version_idx, arg0_len, parameter_count, i
     logical :: has_shell, has_env, has_metrics
+    logical :: has_ignore_failure, has_command_name
     logical :: has_prepare, has_setup, has_conclude, has_cleanup
     logical :: has_parameters
     logical :: ok, parse_ok
@@ -272,6 +292,8 @@ contains
     shell = ''
     env = ''
     metrics = ''
+    ignore_failure = ''
+    command_name = ''
     prepare = ''
     setup = ''
     conclude = ''
@@ -279,6 +301,8 @@ contains
     has_shell = .false.
     has_env = .false.
     has_metrics = .false.
+    has_ignore_failure = .false.
+    has_command_name = .false.
     has_prepare = .false.
     has_setup = .false.
     has_conclude = .false.
@@ -289,6 +313,7 @@ contains
     call validate_benchmark_arguments(doc, args_idx, command, runs, warmup, &
          timeout_seconds, shell, has_shell, env, has_env, metrics, &
          has_metrics, parameters, parameter_count, has_parameters, &
+         ignore_failure, has_ignore_failure, command_name, has_command_name, &
          prepare, has_prepare, setup, has_setup, conclude, &
          has_conclude, cleanup, has_cleanup, ok, message)
     if (.not. ok) then
@@ -342,6 +367,8 @@ contains
     call to_c_string(shell, shell_buf)
     call to_c_string(env, env_buf)
     call to_c_string(metrics, metrics_buf)
+    call to_c_string(ignore_failure, ignore_failure_buf)
+    call to_c_string(command_name, command_name_buf)
     call to_c_string(prepare, prepare_buf)
     call to_c_string(setup, setup_buf)
     call to_c_string(conclude, conclude_buf)
@@ -430,6 +457,10 @@ contains
          list_name4_ptr, list_values4_ptr, &
          has_range_flag, range_name_ptr, range_min_ptr, range_max_ptr, &
          has_range_step_flag, range_step_ptr, &
+         merge(1_c_int, 0_c_int, has_ignore_failure), &
+         c_loc(ignore_failure_buf(1)), &
+         merge(1_c_int, 0_c_int, has_command_name), &
+         c_loc(command_name_buf(1)), &
          merge(1_c_int, 0_c_int, has_prepare), c_loc(prepare_buf(1)), &
          merge(1_c_int, 0_c_int, has_setup), c_loc(setup_buf(1)), &
          merge(1_c_int, 0_c_int, has_conclude), c_loc(conclude_buf(1)), &
@@ -557,6 +588,13 @@ contains
        metadata = metadata // ',"parameters":' // &
             parameters_metadata_json(parameters, parameter_count)
     end if
+    if (has_ignore_failure) then
+       metadata = metadata // ',"ignoreFailure":' // &
+            json_quote(ignore_failure)
+    end if
+    if (has_command_name) then
+       metadata = metadata // ',"commandName":' // json_quote(command_name)
+    end if
     if (has_prepare) metadata = metadata // ',"prepare":' // json_quote(prepare)
     if (has_setup) metadata = metadata // ',"setup":' // json_quote(setup)
     if (has_conclude) metadata = metadata // ',"conclude":' // json_quote(conclude)
@@ -586,17 +624,20 @@ contains
   subroutine validate_benchmark_arguments(doc, args_idx, command, runs, &
        warmup, timeout_seconds, shell, has_shell, env, has_env, metrics, &
        has_metrics, parameters, parameter_count, has_parameters, &
+       ignore_failure, has_ignore_failure, command_name, has_command_name, &
        prepare, has_prepare, setup, has_setup, &
        conclude, has_conclude, cleanup, has_cleanup, ok, message)
     type(json_document), intent(in) :: doc
     integer, intent(in) :: args_idx
     character(len=:), allocatable, intent(out) :: command, shell, env, &
-         metrics, prepare, setup, conclude, cleanup
+         metrics, ignore_failure, command_name, prepare, setup, conclude, &
+         cleanup
     integer, intent(out) :: runs, warmup, timeout_seconds
     logical, intent(out) :: has_shell, has_env, has_metrics
     type(benchmark_parameter_t), intent(out) :: parameters(max_parameters)
     integer, intent(out) :: parameter_count
     logical, intent(out) :: has_parameters
+    logical, intent(out) :: has_ignore_failure, has_command_name
     logical, intent(out) :: has_prepare, has_setup, has_conclude, has_cleanup
     logical, intent(out) :: ok
     character(len=:), allocatable, intent(out) :: message
@@ -607,6 +648,8 @@ contains
     shell = ''
     env = ''
     metrics = ''
+    ignore_failure = ''
+    command_name = ''
     prepare = ''
     setup = ''
     conclude = ''
@@ -619,6 +662,8 @@ contains
     has_metrics = .false.
     parameter_count = 0
     has_parameters = .false.
+    has_ignore_failure = .false.
+    has_command_name = .false.
     has_prepare = .false.
     has_setup = .false.
     has_conclude = .false.
@@ -639,8 +684,8 @@ contains
        key = doc%nodes(child)%key
        select case (key)
        case ('command', 'runs', 'warmup', 'timeoutSeconds', 'shell', &
-            'env', 'metrics', 'parameters', 'prepare', 'setup', 'conclude', &
-            'cleanup')
+            'env', 'metrics', 'parameters', 'ignoreFailure', &
+            'commandName', 'prepare', 'setup', 'conclude', 'cleanup')
           continue
        case default
           message = "unknown argument '" // trim(key) // "'"
@@ -692,6 +737,13 @@ contains
     if (.not. ok) return
     call validate_parameters(doc, args_idx, parameters, parameter_count, &
          has_parameters, ok, message)
+    if (.not. ok) return
+    call validate_optional_string(doc, args_idx, 'ignoreFailure', &
+         max_ignore_failure_bytes, ignore_failure, has_ignore_failure, ok, &
+         message)
+    if (.not. ok) return
+    call validate_optional_string(doc, args_idx, 'commandName', &
+         max_command_name_bytes, command_name, has_command_name, ok, message)
     if (.not. ok) return
     call validate_optional_string(doc, args_idx, 'prepare', &
          max_lifecycle_bytes, prepare, has_prepare, ok, message)
@@ -1435,6 +1487,8 @@ contains
     call add_line(text, '        "env": {"type": "string", "minLength": 1, "maxLength": 4096},')
     call add_line(text, '        "metrics": {"type": "string", "minLength": 1, "maxLength": 1024},')
     call add_line(text, '        "parameters": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"$ref": "#/$defs/parameter"}},')
+    call add_line(text, '        "ignoreFailure": {"type": "string", "minLength": 1, "maxLength": 256},')
+    call add_line(text, '        "commandName": {"type": "string", "minLength": 1, "maxLength": 1024},')
     call add_line(text, '        "elapsedSeconds": {"type": "number", "minimum": 0},')
     call add_line(text, '        "prepare": {"type": "string", "minLength": 1, "maxLength": 2048},')
     call add_line(text, '        "setup": {"type": "string", "minLength": 1, "maxLength": 2048},')

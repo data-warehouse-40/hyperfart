@@ -6,9 +6,10 @@ and benchmark runs through the sibling `bin/hyperfart`. The binary is written in
 Fortran with one C POSIX helper and links only the existing libc, GNU Fortran
 runtime, and loader dependencies. It does not use Python at runtime. The
 `benchmark` tool spawns the sibling binary directly as an argv array without a
-shell of its own; optional `shell`, `env`, and `metrics` strings and
-`parameters` definitions pass through to hyperfart, and lifecycle options
-passed to hyperfart are run through `sh` by hyperfart's CLI.
+shell of its own; optional `shell`, `env`, and `metrics` strings,
+`parameters` definitions, and `ignoreFailure` and `commandName` strings pass
+through to hyperfart, and lifecycle options passed to hyperfart are run through
+`sh` by hyperfart's CLI.
 
 ## Reference basis and scope
 
@@ -302,7 +303,11 @@ space-separated shell-style-quoted `NAME=VALUE` overrides without shell
 expansion, and metrics selects the metric preset or list and sets the export
 primary metric; optional `parameters` definitions pass to hyperfart `-L`, `-P`,
 and `-D` options in the same invocation, yield one export result per parameter
-combination, and echo in result metadata; lifecycle options are passed to
+combination, and echo in result metadata; optional `ignoreFailure` and
+`commandName` strings pass through verbatim as hyperfart `--ignore-failure` and
+`--command-name` options, where `ignoreFailure` accepts `all-non-zero` or a
+comma-separated decimal exit-code list and `commandName` sets the base display
+name with optional `{name}` placeholders; lifecycle options are passed to
 hyperfart, whose CLI runs them through `sh`; commands with unquoted shell syntax
 are rejected by hyperfart's direct-mode guard when no shell is selected. Its
 annotations are `title: "Benchmark command"`, `readOnlyHint: false`,
@@ -348,6 +353,8 @@ Its `inputSchema` is:
         }
       }
     },
+    "ignoreFailure": {"type": "string", "minLength": 1, "maxLength": 256},
+    "commandName": {"type": "string", "minLength": 1, "maxLength": 1024},
     "prepare": {"type": "string", "minLength": 1, "maxLength": 2048},
     "setup": {"type": "string", "minLength": 1, "maxLength": 2048},
     "conclude": {"type": "string", "minLength": 1, "maxLength": 2048},
@@ -395,6 +402,26 @@ Optional pass-through strings map 1:1 to hyperfart options:
   and list values pass verbatim; hyperfart validates numeric syntax, positive
   step, empty range, malformed numbers, and the 100,000-value range cap,
   returning `benchmark_failed` with its stderr excerpt on rejection.
+- `ignoreFailure` (1 to 256 bytes, no NUL): passed as
+  `--ignore-failure=<value>`. Use `all-non-zero` to ignore all non-zero exits
+  and signals; otherwise the value is a comma-separated decimal list of exit
+  codes, where signals count as `128 + signal`. Omission means failures are not
+  ignored. MCP validates only type, non-empty, NUL, and byte length; hyperfart
+  validates mode syntax and rejects invalid modes as `benchmark_failed` with
+  the stderr excerpt. With `ignoreFailure`, accepted failures remain in export
+  `measurements` with the actual `exit_code` (or `128 + signal` for a signal);
+  hyperfart's stderr warning `Warning: Ignoring non-zero exit code.` is not part
+  of the successful tool result. Without `ignoreFailure`, a failing command
+  remains `benchmark_failed`.
+- `commandName` (1 to 1,024 bytes, no NUL): passed as
+  `--command-name=<value>`. The value may contain `{name}` placeholders that
+  hyperfart substitutes per parameter combination, and one name applies to
+  every expanded benchmark. Omission leaves commands unnamed; the empty string
+  is rejected by MCP (use omission for no explicit name). MCP validates only
+  type, non-empty, NUL, and byte length. With `commandName`, hyperfart's
+  explicit name is the base display name (substituted per combination, with no
+  env prefix) and export results emit `name` when it differs from `command`;
+  without it, existing env-prefix and command naming behavior is unchanged.
 
 List parameters pass as separate `-L`, `<name>`, `<values>` tokens in input
 order, with each value encoded by replacing `\` with `\\` and `,` with `\,`
@@ -417,10 +444,9 @@ with `environment` `{"OMP_NUM_THREADS":"1"}` and
 `{"OMP_NUM_THREADS":"2"}`.
 
 Options not exposed in this increment are `style`, `output`, `show-output`,
-`ignore-failure`, `command-name`, multiple commands, `debug-mode`,
-`min-benchmarking-time`, and extra exporters. `ignore-failure` and
-`command-name` remain deferred for a later bounded increment. The other listed
-options are documented non-goals below with reasons and a review trigger. The
+multiple commands, `debug-mode`, `min-benchmarking-time`, and extra exporters.
+No benchmark options remain deferred; the listed options are documented
+non-goals below with reasons and a review trigger. The
 exported JSON includes all collected metrics and uses `time_wall_clock` as
 primary metric unless `metrics` selects another; use `summarize` or `compare`
 with `metric` to analyze another metric.
@@ -472,6 +498,7 @@ with no shell:
   [--shell=<H>] [--env=<E>] [--metrics=<M>]
   [-L <name> <values>]...
   [-P <name> <min> <max>] [-D <step>]
+  [--ignore-failure=<MODE>] [--command-name=<NAME>]
   [--prepare=<P>] [--setup=<S>] [--conclude=<C>] [--cleanup=<K>]
   -- <command>
 ```
@@ -485,9 +512,10 @@ hyperfart's default direct mode applies. The optional pass-through values and
 lifecycle values use the equals form so values starting with `-` remain values;
 the command follows `--` as one argv element. Parameter options use separate
 argv tokens: each list parameter adds `-L`, `<name>`, `<escaped values>` in
-input order after `--metrics=<M>` and before lifecycle options, and a range
-parameter adds `-P`, `<name>`, `<min>`, `<max>` and, when supplied, `-D`,
-`<step>`. The server does not call `sh -c`,
+input order after `--metrics=<M>` and before the `--ignore-failure=<MODE>` and
+`--command-name=<NAME>` options, and a range parameter adds `-P`, `<name>`,
+`<min>`, `<max>` and, when supplied, `-D`, `<step>`; `--ignore-failure=<MODE>`
+and `--command-name=<NAME>` precede lifecycle options when supplied. The server does not call `sh -c`,
 `system`, `popen`, or string concatenation to build a shell command; hyperfart
 itself interprets `--shell`, `--env`, and `--metrics`. Lifecycle options are
 passed verbatim to hyperfart, whose CLI runs them through `sh`; unquoted shell
@@ -522,11 +550,13 @@ On success the result has `isError: false`, `resultType: "complete"`, and
     "warmup": 0,
     "timeoutSeconds": 30,
     "parameters": [{"name": "...", "values": ["..."]}],
-    "elapsedSeconds": 0.012345,
+    "ignoreFailure": "all-non-zero",
+    "commandName": "...",
     "prepare": "...",
     "setup": "...",
     "conclude": "...",
     "cleanup": "...",
+    "elapsedSeconds": 0.012345,
     "hostLoad": {
       "source": "/proc/loadavg",
       "before": {"load1": 0.12, "load5": 0.34, "load15": 0.56, "running": 1, "total": 1234, "lastPid": 5678},
@@ -542,10 +572,13 @@ Optional lifecycle keys appear only when their argument was supplied. Optional
 argument strings verbatim. Optional `parameters` echoes the validated parameter
 list in input order in canonical form: list items are
 `{"name":"...","values":[...]}` with unescaped original values, and range
-items are `{"name":"...","min":"...","max":"..."[,"step":"..."]}`. Metadata
+items are `{"name":"...","min":"...","max":"..."[,"step":"..."]}`. Optional
+`ignoreFailure` and `commandName` keys appear only when supplied and echo the
+argument strings verbatim. Metadata
 keys are emitted in the fixed order `command`, `runs`, `warmup`,
-`timeoutSeconds`, `[shell]`, `[env]`, `[metrics]`, `[parameters]`, `[prepare]`,
-`[setup]`, `[conclude]`, `[cleanup]`, `elapsedSeconds`, `hostLoad`.
+`timeoutSeconds`, `[shell]`, `[env]`, `[metrics]`, `[parameters]`,
+`[ignoreFailure]`, `[commandName]`, `[prepare]`, `[setup]`, `[conclude]`,
+`[cleanup]`, `elapsedSeconds`, `hostLoad`.
 `elapsedSeconds` is the monotonic wall duration of the hyperfart spawn through
 reap, finite and non-negative. `hostLoad.source` is `"/proc/loadavg"` when at
 least one sample parsed, otherwise `null`; `before` and `after` are either the
@@ -567,7 +600,15 @@ Hyperfart substitutes `{name}` placeholders in env values, command text,
 explicit command names, and lifecycle text per combination and emits the
 substituted `environment` object where applicable. The wrapper
 `structuredContent` stays `{metadata, export}`, and
-`structuredContent.export` stays the schema-2 export document.
+`structuredContent.export` stays the schema-2 export document. With
+`commandName`, hyperfart's explicit name is the base display name, substituted
+per parameter combination with no env prefix, and export results emit `name`
+when it differs from `command`; without it, existing env-prefix and command
+naming behavior is unchanged. With `ignoreFailure`, accepted failures remain in
+export `measurements` with the actual `exit_code` (or `128 + signal`), and
+hyperfart's stderr warning `Warning: Ignoring non-zero exit code.` is not part
+of the successful tool result; without `ignoreFailure`, a failing command
+remains `benchmark_failed`.
 
 `content` has two blocks in fixed order. The first is a text block whose `text`
 is the compact JSON form of `structuredContent.metadata`. The second is an
@@ -643,8 +684,9 @@ executable or error. On hyperfart exit code N other than 0 the message is
 `hyperfart exited with status N: <stderr excerpt>`; signal termination includes
 the signal number; exit 2 parse errors from hyperfart also use
 `benchmark_failed` with the stderr excerpt. A benchmark command that exits
-nonzero makes hyperfart exit 1 and follows the same `benchmark_failed` path;
-`--ignore-failure` is not exposed.
+nonzero makes hyperfart exit 1 and follows the same `benchmark_failed` path
+unless `ignoreFailure` accepts that exit code (or all non-zero exits); accepted
+failures return success with the actual `exit_code` in each measurement.
 
 Benchmark error results use the common tool error contract: `isError: true`,
 `resultType: "complete"`,
@@ -652,16 +694,20 @@ Benchmark error results use the common tool error contract: `isError: true`,
 and one text content block with compact JSON of that error object. Codes are
 `invalid_arguments` for input schema, type, range, length, NUL, unknown-key,
 missing `command` or `runs`, or `parameters` structural, type, empty, NUL,
-over-limit, duplicate, conflict, and range/list mixing errors; `benchmark_busy`
-when the host benchmark lock is held; `benchmark_timeout` when wall timeout is
-reached and the process group is cleaned up; and `benchmark_failed` for missing
-executable, spawn/wait/pipe/lock-open failure, output cap exceeded, hyperfart
-rejection of invalid `shell`, `env`, or `metrics` values, malformed parameter
-range bounds, non-positive steps, or empty or oversized ranges, hyperfart's
-direct-mode shell-syntax guard when no `shell`
-is selected, hyperfart nonzero or signal exit, or missing or invalid schema-2
-export output. Hyperfart parameter rejections return `benchmark_failed` with
-the stderr excerpt, not `invalid_arguments`. Protocol-level
+over-limit, duplicate, conflict, and range/list mixing errors, or
+`ignoreFailure` or `commandName` type, empty, NUL, or over-limit errors;
+`benchmark_busy` when the host benchmark lock is held; `benchmark_timeout` when
+wall timeout is reached and the process group is cleaned up; and
+`benchmark_failed` for missing executable, spawn/wait/pipe/lock-open failure,
+output cap exceeded, hyperfart rejection of invalid `shell`, `env`, `metrics`,
+or `ignoreFailure` values, malformed parameter range bounds, non-positive
+steps, or empty or oversized ranges, hyperfart's direct-mode shell-syntax guard
+when no `shell` is selected, hyperfart nonzero or signal exit, or missing or
+invalid schema-2 export output. Hyperfart validates `ignoreFailure` mode syntax
+and its rejections (`Error: Could not read numeric integer argument to
+'--ignore-failure': ...`) return `benchmark_failed` with the stderr excerpt,
+not `invalid_arguments`. Hyperfart parameter rejections return `benchmark_failed`
+with the stderr excerpt, not `invalid_arguments`. Protocol-level
 `-32602` remains for missing or non-string tool name, unknown tool name, and a
 present non-object `arguments` value; missing `arguments` or argument validation
 errors return `invalid_arguments`.
@@ -692,7 +738,7 @@ The documents follow the field rules in `docs/output.md` and `docs/usage.md`;
 this page does not restate those rules. All documents are deterministic and
 ASCII, and `resources/read` returns the exact text whose byte length appears as
 `size` in `resources/list`. The measured sizes are 5,387 bytes for the export
-schema, 4,502 bytes for the plot summary schema, and 8,669 bytes for the
+schema, 4,502 bytes for the plot summary schema, and 8,826 bytes for the
 benchmark result schema; `test/test_hyperfart_mcp.py` asserts each size equals
 the returned text byte length.
 
@@ -798,7 +844,8 @@ protocol lines (`server/discover` and `tools/list`), `tools/call list_metrics`,
 compare` on the schema-2 `summary.json` and `summary2.json` fixtures, and
 `tools/call benchmark` with `command: "true"`, `runs: 1`, `warmup: 0`,
 `timeoutSeconds: 5`, `shell: "none"`, `env: "HF_MCP_LEAK_AUDIT={n}"`,
-`metrics: "time"`, and `parameters: [{"name":"n","values":["1"]}]` under
+`metrics: "time"`, `parameters: [{"name":"n","values":["1"]}]`,
+`ignoreFailure: "all-non-zero"`, and `commandName: "leak-audit"` under
 `TMPDIR` set to the temporary work directory. Each
 case uses the `2026-07-28` protocol version and `leak-audit` client metadata
 from the stdio framing section and checks exit 0, zero lost bytes in zero
@@ -806,13 +853,16 @@ blocks, matching open and inherited descriptor counts, zero memcheck errors,
 and expected stdout response markers. `make test` invokes `sh
 test/leak_audit.sh ./bin/hyperfart ./bin/hyperfart-plot ./bin/hyperfart-mcp`;
 the suite runs 34 cases (11 `hyperfart`, 18 `hyperfart-plot`, 5
-`hyperfart-mcp`) and measured 10.46 s on the final tree in one run on the Linux
+`hyperfart-mcp`) and measured 10.53 s on the final tree in one run on the Linux
 x86_64 host with Valgrind 3.28.1 against the 10.42 s-10.44 s Charter 8 baseline
 with the same 34 cases. `parameters` is implemented in Charter 9 with list and
 range validation, list escaping, `-L`/`-P`/`-D` argv construction, metadata
 echo, multi-result export tests, and documentation. `ignore-failure` and
-`command-name` remain deferred for a later bounded increment. The remaining
-benchmark options (`style`, `output`, `show-output`, multiple commands,
-`debug-mode`, `min-benchmarking-time`, and extra exporters) are documented
-non-goals in the benchmark section, recorded as F32 in `docs/FINDINGS.md`, with
-reasons and review trigger.
+`command-name` are implemented in Charter 10 with `--ignore-failure=<MODE>` and
+`--command-name=<NAME>` argv pass-through, validation, metadata echo,
+accepted-failure exit-code tests, placeholder substitution tests, and
+documentation. No benchmark options remain deferred; the remaining benchmark
+options (`style`, `output`, `show-output`, multiple commands, `debug-mode`,
+`min-benchmarking-time`, and extra exporters) are documented non-goals in the
+benchmark section, recorded as F32 in `docs/FINDINGS.md`, with reasons and
+review trigger.
