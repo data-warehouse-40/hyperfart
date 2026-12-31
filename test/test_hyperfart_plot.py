@@ -93,10 +93,10 @@ DEFAULT_WHISKER_TERMINAL_NORMALIZED_SHA256 = (
 DEFAULT_WHISKER_TERMINAL_SIZE = 4863
 DEFAULT_WHISKER_TERMINAL_NORMALIZED_SIZE = 3779
 TERMINAL_FLOAT_RE = re.compile(rb"-?\d\.\d{16}E[+-]\d{3}")
-DEFAULT_WHISKER_SVG_SHA256 = "72529abf29955d41c0b9b6ca98b2cb516331f4da6e421624cd9d1f8382bd6c2e"
-DEFAULT_WHISKER_SVG_SIZE = 7491
-DEFAULT_WHISKER_HTML_SHA256 = "51a9af0bcb0ece7e33ab6118f3cb94969d1d263206caf8a4e7782246dc8a2ccb"
-DEFAULT_WHISKER_HTML_SIZE = 7601
+DEFAULT_WHISKER_SVG_SHA256 = "8a506746e680cb86255b834ea29c89e0218b3ac9cb38e66f1628eca31dcb4110"
+DEFAULT_WHISKER_SVG_SIZE = 9575
+DEFAULT_WHISKER_HTML_SHA256 = "fbd2ebd4c2d08fd363b9eeec7671c1114d56211478d7c7b04b07ac1faaa27dc6"
+DEFAULT_WHISKER_HTML_SIZE = 9685
 SVG_FORBIDDEN = (
     "<script",
     "xlink",
@@ -1379,6 +1379,65 @@ def check_progression_svg(
     return text
 
 
+def whisker_svg_y(value: float, minimum: float, span: float, baseline: int) -> int:
+    if not span > 0.0:
+        return baseline - 50
+    offset = math.floor((value - minimum) / span * 100.0)
+    return baseline - max(0, min(100, offset))
+
+
+def expected_whisker_svg_ticks(
+    metric: str,
+    commands: list[str],
+    values: dict[str, list[float]],
+    baseline: int,
+) -> tuple[int, list[tuple[str, int, int]], float, float]:
+    sample_values = [value for command in commands for value in values[command]]
+    has_values = bool(sample_values)
+    global_min = min(sample_values) if has_values else 0.0
+    global_max = max(sample_values) if has_values else 0.0
+    span = global_max - global_min
+    candidates: list[tuple[str, int]] = []
+    if has_values:
+        if span > 0.0:
+            for k in range(5):
+                value = global_min + (span * k) / 4.0
+                candidates.append(
+                    (
+                        expected_tick_label(value, metric),
+                        whisker_svg_y(value, global_min, span, baseline),
+                    )
+                )
+        else:
+            candidates.append(
+                (expected_tick_label(global_min, metric), baseline - 50)
+            )
+    max_len = max((len(label) for label, _ in candidates), default=0)
+    plot_left = min(300, max(40, 12 + 6 * max_len + 6))
+    kept: dict[int, tuple[str, int]] = {}
+    boxes: list[tuple[int, int, int, int]] = []
+    order = [0, 4, 1, 2, 3] if len(candidates) == 5 else list(range(len(candidates)))
+    for index in order:
+        label, y = candidates[index]
+        box = svg_text_box(label, 10, plot_left - 6, y + 3, "end")
+        if box[0] < 0 or box[1] > 2 * 800 or box[2] < 0:
+            continue
+        if any(label == existing[0] for existing in kept.values()):
+            continue
+        if any(
+            box[0] < other[1]
+            and box[1] > other[0]
+            and box[2] < other[3]
+            and box[3] > other[2]
+            for other in boxes
+        ):
+            continue
+        kept[index] = (label, y)
+        boxes.append(box)
+    ticks = [(kept[index][0], kept[index][1], plot_left - 6) for index in sorted(kept)]
+    return plot_left, ticks, global_min, span
+
+
 def check_whisker_svg(
     svg_path: Path,
     metric: str,
@@ -1387,18 +1446,9 @@ def check_whisker_svg(
     label: str,
     display_commands: list[str] | None = None,
 ) -> str:
-    def close_printed(actual: float, expected: float, what: str) -> None:
-        tolerance = max(1.0e-6, 1.0e-6 * abs(expected))
-        assert abs(actual - expected) <= tolerance, "%s %s: actual %.17g expected %.17g" % (
-            label,
-            what,
-            actual,
-            expected,
-        )
-
     text = read_svg_text(svg_path, label)
     root, namespace = parse_svg(text, label)
-    total_height = 50 + len(commands) * 220 + 20
+    total_height = 50 + len(commands) * 240 + 20
     assert root.attrib["width"] == "800", root.attrib
     assert root.attrib["height"] == str(total_height), root.attrib
     assert root.attrib["viewBox"] == "0 0 800 %d" % total_height, root.attrib
@@ -1406,47 +1456,187 @@ def check_whisker_svg(
     assert len(titles) == 1 and metric in (titles[0].text or ""), label
     groups = root.findall(namespace + "g")
     assert len(groups) == len(commands), (label, len(groups))
+    background = root.findall(namespace + "rect")
+    assert len(background) == 1 and background[0].attrib == {
+        "x": "0",
+        "y": "0",
+        "width": "800",
+        "height": str(total_height),
+        "fill": "#ffffff",
+    }, (label, background)
+    expected_box_count = sum(1 for command in commands if values[command])
+    expected_fliers = sum(
+        len(expected_whisker(values[command])["fliers"]) if values[command] else 0
+        for command in commands
+    )
     rects = root.findall(".//" + namespace + "rect")
-    assert len(rects) == len(commands) + 1, (label, len(rects))
-    expected_fliers = sum(len(expected_whisker(values[command])["fliers"]) for command in commands)
+    assert len(rects) == expected_box_count + 1, (label, len(rects), expected_box_count)
     circles = root.findall(".//" + namespace + "circle")
     assert len(circles) == expected_fliers, (label, len(circles), expected_fliers)
     lines = root.findall(".//" + namespace + "line")
-    assert len(lines) == 6 * len(commands), (label, len(lines))
+    expected_lines = sum(7 if values[command] else 2 for command in commands)
+    assert len(lines) == expected_lines, (label, len(lines), expected_lines)
+    joined = "\n".join(element.text or "" for element in root.iter(namespace + "text"))
+    for key in (
+        "min=",
+        "q1=",
+        "median=",
+        "q3=",
+        "max=",
+        "lower_whisker=",
+        "upper_whisker=",
+        "iqr=",
+        "flier_values=",
+    ):
+        assert key not in joined, (label, key)
+    for key in SVG_FORBIDDEN:
+        assert key not in text, (label, key)
     for index, command in enumerate(commands):
         display = display_commands[index] if display_commands is not None else command
-        expected = expected_whisker(values[command])
-        panel_text = "\n".join(
-            element.text or "" for element in groups[index].iter(namespace + "text")
+        top = 50 + index * 240
+        baseline = top + 200
+        plot_left, ticks, global_min, span = expected_whisker_svg_ticks(
+            metric, commands, values, baseline
         )
-        assert "Command %d: %s" % (index + 1, display) in panel_text, (label, display)
-        assert "Metric: %s" % metric in panel_text, (label, metric)
-        sample_match = re.search(r"samples=(\d+)", panel_text)
-        assert sample_match is not None, (label, panel_text)
-        assert int(sample_match.group(1)) == len(values[command]), label
-        for key in (
-            "min",
-            "q1",
-            "median",
-            "q3",
-            "max",
-            "lower_whisker",
-            "upper_whisker",
-            "iqr",
-        ):
-            match = re.search(r"(?:^|\s)%s=([^\s]+)" % re.escape(key), panel_text)
-            assert match is not None, (label, key, panel_text)
-            close_printed(float(match.group(1)), expected[key], key)
-        assert "fliers=%d" % len(expected["fliers"]) in panel_text, (label, panel_text)
-        if expected["fliers"]:
-            match = re.search(r"flier_values=([^\s]+)", panel_text)
-            assert match is not None, (label, panel_text)
-            actual_fliers = [float(token) for token in match.group(1).split(",")]
-            assert len(actual_fliers) == len(expected["fliers"]), label
-            for actual, expected_flier in zip(actual_fliers, expected["fliers"]):
-                close_printed(actual, expected_flier, "flier")
-        else:
-            assert "flier_values" not in panel_text, (label, panel_text)
+        sample_count = len(values[command])
+        expected = expected_whisker(values[command]) if sample_count else None
+        fliers = expected["fliers"] if expected else []
+        expected_texts = [
+            (
+                "Command %d: %s" % (index + 1, display),
+                {"x": "40", "y": str(top + 24), "font-size": "14", "fill": "#000000"},
+            ),
+            (
+                "Metric: %s" % metric,
+                {"x": "40", "y": str(top + 44), "font-size": "12", "fill": "#333333"},
+            ),
+            (
+                "samples=%d fliers=%d" % (sample_count, len(fliers)),
+                {"x": "40", "y": str(top + 66), "font-size": "10", "fill": "#333333"},
+            ),
+        ]
+        for tick_label, tick_y, tick_x in ticks:
+            expected_texts.append(
+                (
+                    tick_label,
+                    {
+                        "x": str(tick_x),
+                        "y": str(tick_y + 3),
+                        "font-size": "10",
+                        "fill": "#000000",
+                        "text-anchor": "end",
+                    },
+                )
+            )
+        actual_texts = [
+            (element.text or "", dict(element.attrib))
+            for element in groups[index].findall(namespace + "text")
+        ]
+        assert actual_texts == expected_texts, (label, index, actual_texts, expected_texts)
+        expected_lines = [
+            {
+                "x1": str(plot_left),
+                "y1": str(baseline),
+                "x2": "760",
+                "y2": str(baseline),
+                "stroke": "#333333",
+                "stroke-width": "1",
+            },
+            {
+                "x1": str(plot_left),
+                "y1": str(baseline - 100),
+                "x2": str(plot_left),
+                "y2": str(baseline),
+                "stroke": "#333333",
+                "stroke-width": "1",
+            },
+        ]
+        expected_rects: list[dict[str, str]] = []
+        expected_circles: list[dict[str, str]] = []
+        if expected is not None:
+            y_q1 = whisker_svg_y(expected["q1"], global_min, span, baseline)
+            y_q3 = whisker_svg_y(expected["q3"], global_min, span, baseline)
+            y_med = whisker_svg_y(expected["median"], global_min, span, baseline)
+            y_low = whisker_svg_y(expected["lower_whisker"], global_min, span, baseline)
+            y_high = whisker_svg_y(expected["upper_whisker"], global_min, span, baseline)
+            box_y = min(y_q1, y_q3)
+            box_height = abs(y_q1 - y_q3)
+            if box_height < 6:
+                box_height = 6
+                box_y = (y_q1 + y_q3) // 2 - 3
+            box_y = max(baseline - 100, min(box_y, baseline - box_height))
+            expected_lines.extend(
+                [
+                    {
+                        "x1": "400",
+                        "y1": str(y_q1),
+                        "x2": "400",
+                        "y2": str(y_low),
+                        "stroke": "#333333",
+                        "stroke-width": "1",
+                    },
+                    {
+                        "x1": "400",
+                        "y1": str(y_q3),
+                        "x2": "400",
+                        "y2": str(y_high),
+                        "stroke": "#333333",
+                        "stroke-width": "1",
+                    },
+                    {
+                        "x1": "360",
+                        "y1": str(y_low),
+                        "x2": "440",
+                        "y2": str(y_low),
+                        "stroke": "#333333",
+                        "stroke-width": "1",
+                    },
+                    {
+                        "x1": "360",
+                        "y1": str(y_high),
+                        "x2": "440",
+                        "y2": str(y_high),
+                        "stroke": "#333333",
+                        "stroke-width": "1",
+                    },
+                    {
+                        "x1": "320",
+                        "y1": str(y_med),
+                        "x2": "480",
+                        "y2": str(y_med),
+                        "stroke": "#000000",
+                        "stroke-width": "2",
+                    },
+                ]
+            )
+            expected_rects = [
+                {
+                    "x": "320",
+                    "y": str(box_y),
+                    "width": "160",
+                    "height": str(box_height),
+                    "fill": "#4c72b0",
+                }
+            ]
+            for flier_index, flier in enumerate(fliers):
+                offset = (0, 10, -10)[flier_index % 3]
+                expected_circles.append(
+                    {
+                        "cx": str(400 + offset),
+                        "cy": str(whisker_svg_y(flier, global_min, span, baseline)),
+                        "r": "3",
+                        "fill": "#dd8452",
+                    }
+                )
+        actual_lines = [dict(element.attrib) for element in groups[index].findall(namespace + "line")]
+        assert actual_lines == expected_lines, (label, index, actual_lines, expected_lines)
+        actual_rects = [dict(element.attrib) for element in groups[index].findall(namespace + "rect")]
+        assert actual_rects == expected_rects, (label, index, actual_rects, expected_rects)
+        actual_circles = [
+            dict(element.attrib) for element in groups[index].findall(namespace + "circle")
+        ]
+        assert actual_circles == expected_circles, (label, index, actual_circles, expected_circles)
+    check_svg_geometry(text, label)
     return text
 
 
@@ -3904,23 +4094,141 @@ def main() -> int:
             if rect.attrib.get("x") == "320"
         ]
         assert len(box_rects) == 2, len(box_rects)
-        assert box_rects[0].attrib["y"] == "217", box_rects[0].attrib
-        assert box_rects[0].attrib["height"] == "2", box_rects[0].attrib
-        assert box_rects[1].attrib["y"] == "401", box_rects[1].attrib
+        assert box_rects[0].attrib["y"] == "244", box_rects[0].attrib
+        assert box_rects[0].attrib["height"] == "6", box_rects[0].attrib
+        assert box_rects[1].attrib["y"] == "451", box_rects[1].attrib
         assert box_rects[1].attrib["height"] == "20", box_rects[1].attrib
-        assert box_rects[1].attrib["y"] != "407", box_rects[1].attrib
         median_lines = [
             line
             for line in shared_root.findall(".//" + namespace + "line")
             if line.attrib.get("stroke") == "#000000"
         ]
         assert len(median_lines) == 2, len(median_lines)
-        assert median_lines[0].attrib["y1"] == "218", median_lines[0].attrib
-        assert median_lines[1].attrib["y1"] == "411", median_lines[1].attrib
+        assert median_lines[0].attrib["y1"] == "248", median_lines[0].attrib
+        assert median_lines[1].attrib["y1"] == "461", median_lines[1].attrib
         flier_circles = shared_root.findall(".//" + namespace + "circle")
         assert len(flier_circles) == 1, len(flier_circles)
-        assert flier_circles[0].attrib["cy"] == "340", flier_circles[0].attrib
+        assert flier_circles[0].attrib["cy"] == "390", flier_circles[0].attrib
         print("ok: self-contained deterministic SVG whisker and shared scale")
+
+        custom_whisker_cases = (
+            (
+                "tight-iqr",
+                "time_wall_clock",
+                "second",
+                {
+                    "tight-a": [0.0, 10.0, 10.1, 10.2, 10.3, 100.0],
+                    "tight-b": [0.0, 20.0, 20.1, 20.2, 20.3, 100.0],
+                },
+            ),
+            (
+                "all-equal",
+                "time_wall_clock",
+                "second",
+                {"equal-a": [5.0, 5.0], "equal-b": [5.0]},
+            ),
+            ("huge-1e100", "time_wall_clock", "second", {"huge-1e100": [1e100, 2e100]}),
+            ("huge-1e300", "time_wall_clock", "second", {"huge-1e300": [1e300, 2e300]}),
+            (
+                "close-fliers",
+                "time_wall_clock",
+                "second",
+                {"close": [0.0, 1.0, 50.0, 50.0, 50.0, 50.0, 50.0, 99.0, 100.0]},
+            ),
+        )
+        for name, metric, unit, fixture_values in custom_whisker_cases:
+            fixture_path = root / (name + ".json")
+            write_json(
+                fixture_path,
+                make_document(
+                    [
+                        time_result(command, samples, metric=metric, unit=unit)
+                        for command, samples in fixture_values.items()
+                    ],
+                    metric=metric,
+                ),
+                indent=2,
+            )
+            fixture_svg = root / (name + ".svg")
+            run_checked(binary, ["--whisker", "--svg", str(fixture_svg), str(fixture_path)])
+            fixture_text = check_whisker_svg(
+                fixture_svg, metric, list(fixture_values), fixture_values, name + " whisker svg"
+            )
+            fixture_repeat = root / (name + "-repeat.svg")
+            assert_same_file_bytes(
+                binary,
+                ["--whisker", "--svg", str(fixture_repeat), str(fixture_path)],
+                fixture_repeat,
+                fixture_svg,
+            )
+            if name == "close-fliers":
+                close_root = ET.fromstring(fixture_text)
+                cx_values = [circle.attrib["cx"] for circle in close_root.iter(namespace + "circle")]
+                assert cx_values == ["400", "410", "390", "400"], cx_values
+        print("ok: whisker SVG tight IQR, zero span, huge magnitude, and flier spread fixtures")
+
+        reference_whisker_cases = (
+            (
+                "reference-time-whisker",
+                "time_wall_clock",
+                "Wall-clock time [s]",
+                "second",
+                [1.0, 2.0, 3.0, 4.0, 5.0],
+                [1.0, 2.0, 3.0, 4.0, 5.0],
+            ),
+            (
+                "reference-memory-whisker",
+                "memory_peak_resident",
+                "Peak resident memory [MiB]",
+                "byte",
+                [1048576.0 * index for index in range(1, 6)],
+                [1.0, 2.0, 3.0, 4.0, 5.0],
+            ),
+            (
+                "reference-counter-whisker",
+                "cpu_cycles",
+                "CPU cycles",
+                None,
+                [10.0, 20.0, 30.0, 40.0, 50.0],
+                [10.0, 20.0, 30.0, 40.0, 50.0],
+            ),
+        )
+        for name, raw_metric, metric_label, unit, raw_values, displayed in reference_whisker_cases:
+            reference_path = root / (name + ".json")
+            write_json(
+                reference_path,
+                make_document(
+                    [time_result("cmd", raw_values, metric=raw_metric, unit=unit)],
+                    metric=raw_metric,
+                ),
+                indent=2,
+            )
+            reference_svg = root / (name + ".svg")
+            run_checked(
+                binary,
+                ["--reference-metrics", "--whisker", "--svg", str(reference_svg), str(reference_path)],
+            )
+            check_whisker_svg(
+                reference_svg,
+                metric_label,
+                ["cmd"],
+                {"cmd": displayed},
+                name + " svg",
+            )
+            reference_repeat = root / (name + "-repeat.svg")
+            assert_same_file_bytes(
+                binary,
+                [
+                    "--reference-metrics",
+                    "--whisker",
+                    "--svg",
+                    str(reference_repeat),
+                    str(reference_path),
+                ],
+                reference_repeat,
+                reference_svg,
+            )
+        print("ok: --reference-metrics whisker SVG axes use time, MiB, and unitless counter labels")
 
         control_command = "ctl \u0001 & <x> \"q\" 's'\u001f"
         control_doc = time_document([(control_command, [1.0, 2.0])])
@@ -8337,10 +8645,10 @@ def main() -> int:
                 "<title>hyperfart-plot whisker: time_wall_clock</title>",
                 3779,
                 "966540c95bb524e5b18feba830d99899d2f598ae9f03c3015e3f80040ca576ac",
-                7491,
-                "72529abf29955d41c0b9b6ca98b2cb516331f4da6e421624cd9d1f8382bd6c2e",
-                7601,
-                "51a9af0bcb0ece7e33ab6118f3cb94969d1d263206caf8a4e7782246dc8a2ccb",
+                9575,
+                "8a506746e680cb86255b834ea29c89e0218b3ac9cb38e66f1628eca31dcb4110",
+                9685,
+                "fbd2ebd4c2d08fd363b9eeec7671c1114d56211478d7c7b04b07ac1faaa27dc6",
             ),
             (
                 "comparison",

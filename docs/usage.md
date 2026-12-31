@@ -983,20 +983,25 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   conversion still scales only terminal summary time fields by 1000 with the
   ` ms` suffix.
 
-  Value formatting for terminal summaries and progression, whisker, comparison,
-  and parametrized output stays the existing deterministic
-  17-significant-digit scientific notation; memory values are scaled exactly by
-  `1048576` before formatting, hardware counters have no unit suffix and are
-  unscaled, and time values keep existing seconds and `--time-unit` behavior.
-  Histogram SVG x-axis tick labels use fixed decimal values with the bracket
-  unit token appended, while terminal, progression, whisker, comparison, and
-  parametrized bytes and non-histogram SVG and HTML bytes do not change because
-  of the flag. HTML embeds the same SVG as `--svg`; repeat runs are
-  byte-identical. Without `--reference-metrics`, terminal and non-histogram
-  chart bytes, arbitrary metric names, raw metric labels, and base-unit values
-  (`memory_peak_resident` in bytes, counters as raw counts) are preserved;
-  histogram SVG tick labels derive `s` for raw `time_*` names and `B` for raw
-  `memory_peak_resident` and add no suffix otherwise. For example,
+  Terminal summary fields and progression, comparison, and parametrized output
+  keep the existing deterministic 17-significant-digit scientific notation;
+  memory values are scaled exactly by `1048576` before formatting, hardware
+  counters have no unit suffix and are unscaled, and time values keep existing
+  seconds and `--time-unit` behavior. Histogram SVG x-axis tick labels use
+  fixed decimal values with the bracket unit token appended. Whisker SVG
+  metadata prints counts only, and whisker SVG value-axis tick labels use fixed
+  decimal values with the metric unit token appended: the bracketed axis-label
+  token (`s` for time, `MiB` for memory under the flag), or `s` for raw
+  `time_*` and `B` for raw `memory_peak_resident` without the flag, with no
+  suffix for unscaled counters or other metrics. Apart from the documented
+  label, unit, and scaling changes, terminal, progression, comparison, and
+  parametrized output and non-histogram, non-whisker SVG and HTML output keep
+  their existing formats. HTML embeds the same SVG as `--svg`; repeat runs are
+  byte-identical. Without `--reference-metrics`, arbitrary metric names, raw
+  metric labels, and base-unit values (`memory_peak_resident` in bytes,
+  counters as raw counts) are preserved; histogram and whisker SVG tick labels
+  derive `s` for raw `time_*` names and `B` for raw `memory_peak_resident` and
+  add no suffix otherwise. For example,
   `hyperfart-plot --reference-metrics --metric memory_peak_resident results.json`
   prints `Metric: Peak resident memory [MiB]` and MiB-scaled values.
 - `--percentiles`: print five deterministic ASCII-only percentile fields
@@ -1652,10 +1657,16 @@ above the upper fence, listed in ascending order. All-equal samples give
 | `[7]` | `7` | `7` | `7` | `0` | `7` | `7` | `7` | `7` | none |
 | `[-5,-4,-3]` | `-4.5` | `-4` | `-3.5` | `1` | `-6` | `-2` | `-5` | `-3` | none |
 
-Terminal and SVG values use the same ASCII scientific notation as the rest of
-`hyperfart-plot`. Under `--reference-metrics`, whisker statistics, fliers, and
-SVG subtitle values use display-unit samples (MiB for memory), and SVG/HTML
-metric labels and default titles use the table axis label.
+Terminal whisker statistics and flier values use the same ASCII
+17-significant-digit scientific notation as the rest of `hyperfart-plot`.
+Whisker SVG metadata prints only `samples=<N> fliers=<K>` and omits statistic
+and flier-value text; its per-panel value-axis tick labels use fixed decimal
+notation with unit suffixes as described in SVG whisker output below. Under
+`--reference-metrics`, whisker statistics
+and fliers use display-unit samples (MiB for memory), and SVG/HTML metric
+labels and default titles use the table axis label; whisker SVG axis values are
+the same display-unit values and derive their unit suffix from that metric
+label.
 
 ### Terminal whisker output
 
@@ -1704,24 +1715,74 @@ host, terminal width, and time; repeated runs produce byte-identical output.
 rectangle, and one stacked `<g>` panel per command. Panels follow input result
 order by default and stable ascending type-7 median order with `--sort-by
 median`; each panel's command number is its 1-based panel position in output
-order. Each panel contains the
-command display name, the metric label, a subtitle with sample count, `min`, `q1`,
-`median`, `q3`, `max`, `lower_whisker`, `upper_whisker`, `iqr`, flier count, and
-`flier_values` when fliers exist, an axis baseline `<line>`, a box `<rect>`
-spanning Q1 to Q3, a median `<line>`, lower and upper whisker `<line>` elements,
-two end-cap `<line>` elements, and one `<circle>` per flier. Each panel
-contains six `<line>` elements.
+order. Each panel contains the XML-escaped command display name at x 40, y
+top + 24 in font size 14; the XML-escaped metric label at x 40, y top + 44 in
+font size 12; one metadata line `samples=<N> fliers=<K>` at x 40, y top + 66 in
+font size 10 with fill `#333333`; a baseline `<line>`, a vertical value-axis
+`<line>`, fixed-decimal value tick `<text>` labels, a box `<rect>` spanning Q1
+to Q3 with a 6px minimum display height, a median `<line>` at the true median
+y, lower and upper whisker `<line>` elements, two end-cap `<line>` elements,
+and one `<circle>` per flier in ascending flier order. Whisker statistics,
+`min`, `q1`, `median`, `q3`, `max`, `lower_whisker`, `upper_whisker`, `iqr`,
+and `flier_values` text are not emitted in whisker SVG; those exact values
+remain in terminal whisker output and `--summary-json`. A panel with
+`sample_count > 0` contains seven `<line>` elements; a panel with
+`sample_count = 0` contains two `<line>` elements (baseline and value axis).
+The document has one background `<rect>`, one box `<rect>` per populated
+panel, and one `<circle>` per flier.
 
 All panels share one vertical value scale computed from the global minimum and
-global maximum of all sample values across the input file. Panel height is 220
-units with the first panel top at 50, plot left at 40, plot right at 760, plot
-height 100, and baseline at top + 170. The box is centered at x 400 with width
-160 (x 320 to 480), and end caps span x 360 to 440. For global minimum `gmin`,
-global maximum `gmax`, and `span = gmax - gmin`, a value `v` maps to
-`offset = clamp(floor((v - gmin) / span * 100), 0, 100)` and
-`y = baseline - offset` when `span > 0`; when `span <= 0`, every marker uses the
-vertical midpoint `y = baseline - 50`. The box rectangle spans from `y(Q3)` to
-`y(Q1)` with height `y(Q1) - y(Q3)`. Flier circles have radius 3 at x 400.
+global maximum of all sample values across the input file's commands with
+samples. Panel height is 240 units with the first panel top at 50, the total
+height is `50 + max(1, command_count) * 240 + 20`, plot right is 760, plot
+height is 100, and baseline is top + 200 (plot top is top + 100). For global
+minimum `gmin`, global maximum `gmax`, and `span = gmax - gmin`, a value `v`
+maps to `offset = clamp(floor((v - gmin) / span * 100), 0, 100)` and
+`y = baseline - offset` when `span > 0`; when `span <= 0`, every marker and
+tick uses the vertical midpoint `y = baseline - 50`.
+
+Each panel draws a vertical value axis at x `plot_left` from
+`baseline - 100` to `baseline` and a horizontal baseline from `plot_left` to
+760, both with stroke `#333333` and stroke width 1. When at least one command
+has samples and `span > 0`, the panel has five evenly spaced candidate ticks at
+`value_k = gmin + span * k / 4` for `k = 0..4`, each mapped through the shared
+scale. When at least one command has samples and `span <= 0`, the panel has one
+candidate tick for the shared value at midpoint `y = baseline - 50`. When no
+command has samples, no value ticks are emitted. Tick labels are right-aligned
+at x `plot_left - 6` with `text-anchor="end"`, font size 10, fill `#000000`,
+and y `tick_y + 3`. Label values use fixed decimal notation with up to four
+fractional digits and trailing zeros trimmed; units are not rescaled in the
+renderer. Raw `time_*` metrics append `s`, raw `memory_peak_resident` appends
+`B`, a bracketed unit token in the metric label such as `[s]` or `[MiB]` is
+used verbatim without brackets (so `--reference-metrics` labels supply `s` for
+time and `MiB` for memory), and other metrics such as counters have no suffix.
+
+The left gutter is reserved from the widest generated candidate tick label:
+`plot_left = min(300, max(40, 12 + 6 * max_label_len + 6))`, keeping the value
+axis at or left of x 300 and separate from the box at x 320. Candidate labels
+are checked against the same deterministic character-width estimate used by
+histogram SVG. Candidate labels whose estimated text box would start left of
+x 0 are omitted rather than clipped, duplicate formatted labels are dropped,
+and a label whose estimated box overlaps a previously kept tick label box is
+dropped. Lower and upper endpoint candidates are evaluated first and kept when
+they are distinct and fit; interior candidates follow in ascending value
+order. A label wider than the gutter is omitted rather than clipped.
+
+The box is centered at x 400 with width 160 (x 320 to 480), and end caps span
+x 360 to 440. Whisker endpoints, caps, median, ticks, and flier y coordinates
+use the true mapped values for Q1, Q3, lower whisker, upper whisker, median,
+and fliers. The box rectangle starts at `min(y(Q1), y(Q3))` with height
+`abs(y(Q1) - y(Q3))`; when that height is less than 6px, the rectangle uses a
+6px minimum display height centered on the true midpoint
+`(y(Q1) + y(Q3)) / 2` and is clamped to the plot area `[baseline - 100,
+baseline - box_height]`. This 6px floor is a display floor only and does not
+change whisker statistics or the true median, whisker, cap, tick, or flier
+coordinates. The median `<line>` stays at the true `y(median)` from x 320 to
+480 with `stroke="#000000" stroke-width="2"`. Each flier `<circle>` has radius
+3 at `cy = y(flier)` with a deterministic horizontal spread
+`cx = 400 + offset`, cycling offsets `0`, `+10`, `-10` by ascending flier index
+(`i = 1` uses 400, `i = 2` uses 410, `i = 3` uses 390, repeating), and stays
+within the box x range 320 to 480.
 
 Palette and stroke values are fixed constants (`#ffffff` background, `#4c72b0`
 box fill, `#dd8452` flier fill, `#333333` axes and whisker lines, `#000000`
@@ -1732,7 +1793,12 @@ Identical input and options produce byte-identical SVG bytes. With `--labels`,
 each panel's command label is the label for the command in that panel's output
 position, XML-escaped and control-byte filtered in `Command N: <label>`;
 under `--sort-by median` the label follows its command into sorted panel order,
-and box, whisker, flier, geometry, metric, and title text stay unchanged.
+and box, whisker, flier, geometry, metric, metadata, and title text stay
+unchanged. With `--title`, the SVG `<title>` is the XML-escaped title text and
+the remaining geometry and text stay unchanged. Under `--reference-metrics`,
+panel metric labels and default titles use the table axis label, tick values
+use the scaled display-unit samples, and tick units follow the metric label as
+described above.
 
 ### Comparison data validation
 

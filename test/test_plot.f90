@@ -76,6 +76,7 @@ program test_plot
   call test_median_order()
   call test_time_unit_helpers()
   call test_whisker_render()
+  call test_whisker_svg_layout()
   call test_labels_render()
   call test_label_list_parser()
   call test_comparison_render()
@@ -2276,7 +2277,7 @@ contains
                     'whisker svg xml declaration')
     call check_true(index(svg, '<svg xmlns="http://www.w3.org/2000/svg"') > 0, &
                     'whisker svg namespace')
-    call check_true(index(svg, 'width="800" height="510" viewBox="0 0 800 510"') > 0, &
+    call check_true(index(svg, 'width="800" height="550" viewBox="0 0 800 550"') > 0, &
                     'whisker svg dimensions')
     call check_true(index(svg, &
          '<title>hyperfart-plot whisker: time &amp; &lt;metric&gt;</title>') > 0, &
@@ -2288,28 +2289,64 @@ contains
                     'whisker svg escaped metric')
     call check_int(count_substring(svg, '<g>'), 2, &
                    'whisker svg two command panels')
-    call check_int(count_substring(svg, '<line '), 12, &
-                   'whisker svg six lines per panel')
+    call check_int(count_substring(svg, '<line '), 14, &
+                   'whisker svg seven lines per populated panel')
     call check_int(count_substring(svg, '<circle '), 1, &
                    'whisker svg flier circles')
     call check_int(count_substring(svg, '<rect '), 3, &
                    'whisker svg background and box rects')
     call check_true(index(svg, &
-         '<rect x="320" y="217" width="160" height="2" fill="#4c72b0"/>') > 0, &
-         'whisker svg shared scale panel 1 box')
+         '<text x="40" y="116" font-size="10" fill="#333333">samples=5 fliers=0</text>') > 0, &
+         'whisker svg panel 1 metadata')
     call check_true(index(svg, &
-         '<rect x="320" y="401" width="160" height="20" fill="#4c72b0"/>') > 0, &
+         '<text x="40" y="356" font-size="10" fill="#333333">samples=5 fliers=1</text>') > 0, &
+         'whisker svg panel 2 metadata')
+    call check_true(index(svg, 'min=') == 0, 'whisker svg no min metadata')
+    call check_true(index(svg, 'q1=') == 0, 'whisker svg no q1 metadata')
+    call check_true(index(svg, 'median=') == 0, 'whisker svg no median metadata')
+    call check_true(index(svg, 'q3=') == 0, 'whisker svg no q3 metadata')
+    call check_true(index(svg, 'max=') == 0, 'whisker svg no max metadata')
+    call check_true(index(svg, 'lower_whisker=') == 0, &
+                    'whisker svg no lower whisker metadata')
+    call check_true(index(svg, 'upper_whisker=') == 0, &
+                    'whisker svg no upper whisker metadata')
+    call check_true(index(svg, 'iqr=') == 0, 'whisker svg no iqr metadata')
+    call check_true(index(svg, 'flier_values=') == 0, &
+                    'whisker svg no flier values metadata')
+    call check_true(index(svg, &
+         '<line x1="48" y1="250" x2="760" y2="250" stroke="#333333" stroke-width="1"/>') > 0, &
+         'whisker svg panel 1 baseline')
+    call check_true(index(svg, &
+         '<line x1="48" y1="150" x2="48" y2="250" stroke="#333333" stroke-width="1"/>') > 0, &
+         'whisker svg panel 1 value axis')
+    call check_true(index(svg, &
+         '<text x="42" y="253" font-size="10" fill="#000000" text-anchor="end">1</text>') > 0, &
+         'whisker svg lower endpoint value tick')
+    call check_true(index(svg, &
+         '<text x="42" y="153" font-size="10" fill="#000000" text-anchor="end">100</text>') > 0, &
+         'whisker svg upper endpoint value tick')
+    call check_true(index(svg, &
+         '<text x="42" y="228" font-size="10" fill="#000000" text-anchor="end">25.75</text>') > 0, &
+         'whisker svg mapped value tick')
+    call check_int(count_substring(svg, '>1</text>'), 2, &
+                   'whisker svg shared lower endpoint ticks')
+    call check_int(count_substring(svg, '>100</text>'), 2, &
+                   'whisker svg shared upper endpoint ticks')
+    call check_true(index(svg, &
+         '<rect x="320" y="244" width="160" height="6" fill="#4c72b0"/>') > 0, &
+         'whisker svg shared scale panel 1 minimum box')
+    call check_true(index(svg, &
+         '<line x1="320" y1="248" x2="480" y2="248" stroke="#000000" stroke-width="2"/>') > 0, &
+         'whisker svg panel 1 median at true y')
+    call check_true(index(svg, &
+         '<rect x="320" y="451" width="160" height="20" fill="#4c72b0"/>') > 0, &
          'whisker svg shared scale panel 2 box')
     call check_true(index(svg, &
-         '<line x1="320" y1="411" x2="480" y2="411" stroke="#000000" stroke-width="2"/>') > 0, &
+         '<line x1="320" y1="461" x2="480" y2="461" stroke="#000000" stroke-width="2"/>') > 0, &
          'whisker svg panel 2 median')
     call check_true(index(svg, &
-         '<circle cx="400" cy="340" r="3" fill="#dd8452"/>') > 0, &
+         '<circle cx="400" cy="390" r="3" fill="#dd8452"/>') > 0, &
          'whisker svg panel 2 flier coordinate')
-    call check_true(index(svg, 'fliers=0') > 0, &
-                    'whisker svg absent flier count')
-    call check_true(index(svg, 'fliers=1') > 0, &
-                    'whisker svg present flier count')
     call check_true(index(svg, '<script') == 0, 'whisker svg no script')
     call check_true(index(svg, 'xlink') == 0, 'whisker svg no xlink')
     call check_true(index(svg, '<image') == 0, 'whisker svg no image')
@@ -2327,15 +2364,155 @@ contains
     items(1)%command = 'equal'
     call compute_whisker([5.0_real64, 5.0_real64], items(1)%whisk)
     svg = render_svg_whisker('m', items(1:1))
+    call check_true(index(svg, 'width="800" height="310" viewBox="0 0 800 310"') > 0, &
+                    'whisker svg all-equal dimensions')
     call check_true(index(svg, &
-         '<rect x="320" y="170" width="160" height="0" fill="#4c72b0"/>') > 0, &
-         'whisker svg all-equal midpoint box')
+         '<text x="34" y="203" font-size="10" fill="#000000" text-anchor="end">5</text>') > 0, &
+         'whisker svg all-equal single midpoint tick')
     call check_true(index(svg, &
-         '<line x1="320" y1="170" x2="480" y2="170" stroke="#000000" stroke-width="2"/>') > 0, &
+         '<line x1="40" y1="150" x2="40" y2="250" stroke="#333333" stroke-width="1"/>') > 0, &
+         'whisker svg all-equal value axis')
+    call check_true(index(svg, &
+         '<rect x="320" y="197" width="160" height="6" fill="#4c72b0"/>') > 0, &
+         'whisker svg all-equal minimum box centered on midpoint')
+    call check_true(index(svg, &
+         '<line x1="320" y1="200" x2="480" y2="200" stroke="#000000" stroke-width="2"/>') > 0, &
          'whisker svg all-equal midpoint median')
     call check_int(count_substring(svg, '<circle '), 0, &
                    'whisker svg all-equal no fliers')
+    call check_int(count_substring(svg, '<line '), 7, &
+                   'whisker svg all-equal line count')
+    call check_int(count_substring(svg, '<rect '), 2, &
+                   'whisker svg all-equal rect count')
   end subroutine test_whisker_render
+
+  subroutine test_whisker_svg_layout()
+    type(command_whisker_t) :: items(2)
+    character(len=:), allocatable :: svg
+    character(len=1), parameter :: nl = achar(10)
+
+    items(1)%command = 'a'
+    call compute_whisker([1.0_real64, 2.0_real64, 3.0_real64, 4.0_real64, &
+                          5.0_real64], items(1)%whisk)
+    items(2)%command = 'b'
+    call compute_whisker([10.0_real64, 20.0_real64, 30.0_real64, &
+                          40.0_real64, 100.0_real64], items(2)%whisk)
+
+    svg = render_svg_whisker('time_wall_clock', items)
+    call check_int(count_substring(svg, '>1 s</text>'), 2, &
+                   'whisker svg time unit lower tick')
+    call check_int(count_substring(svg, '>100 s</text>'), 2, &
+                   'whisker svg time unit upper tick')
+    call check_true(index(svg, &
+         '<text x="54" y="153" font-size="10" fill="#000000" text-anchor="end">100 s</text>') > 0, &
+         'whisker svg time tick mapped position')
+
+    svg = render_svg_whisker('memory_peak_resident', items)
+    call check_true(index(svg, '>100 B</text>') > 0, &
+                    'whisker svg raw memory unit B tick')
+
+    svg = render_svg_whisker('Peak resident memory [MiB]', items)
+    call check_true(index(svg, &
+         '<text x="66" y="153" font-size="10" fill="#000000" text-anchor="end">100 MiB</text>') > 0, &
+         'whisker svg bracketed MiB unit tick')
+    call check_true(index(svg, '>25.75 MiB</text>') > 0, &
+                    'whisker svg MiB interior tick')
+
+    svg = render_svg_whisker('Wall-clock time [s]', items)
+    call check_true(index(svg, '>100 s</text>') > 0, &
+                    'whisker svg bracketed reference time unit tick')
+
+    svg = render_svg_whisker('CPU cycles', items)
+    call check_int(count_substring(svg, '>100</text>'), 2, &
+                   'whisker svg counter metric no suffix')
+    call check_true(index(svg, '>100 s</text>') == 0, &
+                    'whisker svg counter metric no time suffix')
+
+    svg = render_svg_whisker('units [<&>]', items(1:1))
+    call check_true(index(svg, '1 &lt;&amp;&gt;</text>') > 0, &
+                    'whisker svg tick label XML escaping')
+
+    items(1)%command = 'tight'
+    call compute_whisker([0.0_real64, 50.0_real64, 50.0_real64, &
+                          50.0_real64, 100.0_real64], items(1)%whisk)
+    svg = render_svg_whisker('time_wall_clock', items(1:1))
+    call check_true(index(svg, 'width="800" height="310" viewBox="0 0 800 310"') > 0, &
+                    'whisker svg tight dimensions')
+    call check_true(index(svg, &
+         '<rect x="320" y="197" width="160" height="6" fill="#4c72b0"/>') > 0, &
+         'whisker svg tight IQR minimum box height')
+    call check_true(index(svg, &
+         '<line x1="320" y1="200" x2="480" y2="200" stroke="#000000" stroke-width="2"/>') > 0, &
+         'whisker svg tight IQR median true y')
+    call check_true(index(svg, &
+         '<circle cx="400" cy="250" r="3" fill="#dd8452"/>') > 0, &
+         'whisker svg tight first flier position')
+    call check_true(index(svg, &
+         '<circle cx="410" cy="150" r="3" fill="#dd8452"/>') > 0, &
+         'whisker svg tight second flier offset')
+    call check_true(index(svg, &
+         '<text x="40" y="116" font-size="10" fill="#333333">samples=5 fliers=2</text>') > 0, &
+         'whisker svg tight metadata counts')
+    call check_true(index(svg, 'flier_values=') == 0, &
+                    'whisker svg tight no flier values')
+
+    items(1)%command = 'bottom'
+    call compute_whisker([0.0_real64, 0.0_real64, 0.0_real64, 0.0_real64, &
+                          100.0_real64], items(1)%whisk)
+    svg = render_svg_whisker('time_wall_clock', items(1:1))
+    call check_true(index(svg, &
+         '<rect x="320" y="244" width="160" height="6" fill="#4c72b0"/>') > 0, &
+         'whisker svg bottom-clamped minimum box')
+    call check_true(index(svg, &
+         '<line x1="320" y1="250" x2="480" y2="250" stroke="#000000" stroke-width="2"/>') > 0, &
+         'whisker svg bottom-clamped median true y')
+
+    items(1)%command = 'spread'
+    call compute_whisker([0.0_real64, 1.0_real64, 50.0_real64, &
+                          50.0_real64, 50.0_real64, 50.0_real64, &
+                          50.0_real64, 99.0_real64, 100.0_real64], &
+                         items(1)%whisk)
+    call check_int(items(1)%whisk%flier_count, 4, &
+                   'whisker svg spread flier count')
+    svg = render_svg_whisker('time_wall_clock', items(1:1))
+    call check_true(index(svg, &
+         '<circle cx="400" cy="250" r="3" fill="#dd8452"/>') > 0, &
+         'whisker svg flier cx offset 1')
+    call check_true(index(svg, &
+         '<circle cx="410" cy="249" r="3" fill="#dd8452"/>') > 0, &
+         'whisker svg flier cx offset 2')
+    call check_true(index(svg, &
+         '<circle cx="390" cy="151" r="3" fill="#dd8452"/>') > 0, &
+         'whisker svg flier cx offset 3')
+    call check_true(index(svg, &
+         '<circle cx="400" cy="150" r="3" fill="#dd8452"/>') > 0, &
+         'whisker svg flier cx offset 4')
+    call check_true(index(svg, &
+         'samples=9 fliers=4</text>') > 0, &
+         'whisker svg spread metadata')
+
+    items(1)%command = 'huge'
+    call compute_whisker([1.0e100_real64, 2.0e100_real64], items(1)%whisk)
+    svg = render_svg_whisker('time_wall_clock', items(1:1))
+    call check_int(count_substring(svg, 'text-anchor="end"'), 0, &
+                   'whisker svg huge magnitude drops oversized ticks')
+    call check_true(index(svg, &
+         '<line x1="300" y1="250" x2="760" y2="250" stroke="#333333" stroke-width="1"/>') > 0, &
+         'whisker svg huge magnitude baseline gutter cap')
+    call check_true(index(svg, &
+         '<line x1="300" y1="150" x2="300" y2="250" stroke="#333333" stroke-width="1"/>') > 0, &
+         'whisker svg huge magnitude value axis at gutter cap')
+
+    items(1)%command = 'huge300'
+    call compute_whisker([1.0e300_real64, 2.0e300_real64], items(1)%whisk)
+    svg = render_svg_whisker('time_wall_clock', items(1:1))
+    call check_int(count_substring(svg, 'text-anchor="end"'), 0, &
+                   'whisker svg 1e300 drops oversized ticks')
+    call check_true(svg(len(svg):len(svg)) == nl, &
+                    'whisker svg layout ends with newline')
+    call check_text(render_svg_whisker('time_wall_clock', items(1:1)), svg, &
+                    'whisker svg layout deterministic')
+  end subroutine test_whisker_svg_layout
 
   subroutine test_labels_render()
     type(histogram_t) :: hist
