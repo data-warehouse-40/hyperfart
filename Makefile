@@ -203,9 +203,9 @@ $(PLOT_BUILD_DIR)/hyperfart_plot.o: src/hyperfart_plot.f90 $(PLOT_BUILD_DIR)/plo
 	@mkdir -p $(PLOT_BUILD_DIR) $(PLOT_MOD_DIR) $(MOD_DIR) $(BIN_DIR)
 	$(FC) $(PLOT_FFLAGS) -J $(PLOT_MOD_DIR) -I $(MOD_DIR) -I $(PLOT_MOD_DIR) -c $< -o $@
 
-$(BIN_DIR)/hyperfart-plot: $(PLOT_BUILD_DIR)/plot_json.o $(PLOT_BUILD_DIR)/plot_stats.o $(PLOT_BUILD_DIR)/plot_render.o $(PLOT_BUILD_DIR)/hyperfart_plot.o $(BUILD_DIR)/statistics.o $(BUILD_DIR)/outliers.o
+$(BIN_DIR)/hyperfart-plot: $(BUILD_DIR)/display_width.o $(PLOT_BUILD_DIR)/plot_json.o $(PLOT_BUILD_DIR)/plot_stats.o $(PLOT_BUILD_DIR)/plot_render.o $(PLOT_BUILD_DIR)/hyperfart_plot.o $(BUILD_DIR)/statistics.o $(BUILD_DIR)/outliers.o
 	@mkdir -p $(PLOT_BUILD_DIR) $(PLOT_MOD_DIR) $(MOD_DIR) $(BIN_DIR)
-	$(FC) $(FFLAGS) $(PLOT_BUILD_DIR)/plot_json.o $(PLOT_BUILD_DIR)/plot_stats.o $(PLOT_BUILD_DIR)/plot_render.o $(PLOT_BUILD_DIR)/hyperfart_plot.o $(BUILD_DIR)/statistics.o $(BUILD_DIR)/outliers.o $(PLATFORM_LDFLAGS) $(PRODUCTION_LDFLAGS) -o $@
+	$(FC) $(FFLAGS) $(PLOT_BUILD_DIR)/plot_json.o $(PLOT_BUILD_DIR)/plot_stats.o $(PLOT_BUILD_DIR)/plot_render.o $(PLOT_BUILD_DIR)/hyperfart_plot.o $(BUILD_DIR)/statistics.o $(BUILD_DIR)/outliers.o $(BUILD_DIR)/display_width.o $(PLATFORM_LDFLAGS) $(PRODUCTION_LDFLAGS) -o $@
 
 $(BUILD_DIR)/mcp_json.o: src/mcp_json.f90
 	@mkdir -p $(BUILD_DIR) $(MOD_DIR) $(BIN_DIR)
@@ -351,6 +351,6 @@ $(TEST_PLOT_BUILD_DIR)/plot_render.o: src/plot_render.f90 $(TEST_PLOT_BUILD_DIR)
 	@mkdir -p $(TEST_PLOT_BUILD_DIR) $(TEST_PLOT_MOD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
 	$(FC) $(TEST_FFLAGS) -J $(TEST_PLOT_MOD_DIR) -I $(TEST_MOD_DIR) -I $(TEST_PLOT_MOD_DIR) -c $< -o $@
 
-$(BIN_DIR)/test_plot: test/test_plot.f90 $(TEST_PLOT_BUILD_DIR)/plot_json.o $(TEST_PLOT_BUILD_DIR)/plot_stats.o $(TEST_PLOT_BUILD_DIR)/plot_render.o $(TEST_BUILD_DIR)/statistics.o $(TEST_BUILD_DIR)/outliers.o
+$(BIN_DIR)/test_plot: test/test_plot.f90 $(TEST_BUILD_DIR)/display_width.o $(TEST_PLOT_BUILD_DIR)/plot_json.o $(TEST_PLOT_BUILD_DIR)/plot_stats.o $(TEST_PLOT_BUILD_DIR)/plot_render.o $(TEST_BUILD_DIR)/statistics.o $(TEST_BUILD_DIR)/outliers.o
 	@mkdir -p $(TEST_PLOT_BUILD_DIR) $(TEST_PLOT_MOD_DIR) $(TEST_MOD_DIR) $(BIN_DIR)
-	$(FC) $(TEST_FFLAGS) -J $(TEST_PLOT_MOD_DIR) -I $(TEST_MOD_DIR) -I $(TEST_PLOT_MOD_DIR) $< $(TEST_PLOT_BUILD_DIR)/plot_json.o $(TEST_PLOT_BUILD_DIR)/plot_stats.o $(TEST_PLOT_BUILD_DIR)/plot_render.o $(TEST_BUILD_DIR)/statistics.o $(TEST_BUILD_DIR)/outliers.o -o $@
+	$(FC) $(TEST_FFLAGS) -J $(TEST_PLOT_MOD_DIR) -I $(TEST_MOD_DIR) -I $(TEST_PLOT_MOD_DIR) $< $(TEST_PLOT_BUILD_DIR)/plot_json.o $(TEST_PLOT_BUILD_DIR)/plot_stats.o $(TEST_PLOT_BUILD_DIR)/plot_render.o $(TEST_BUILD_DIR)/statistics.o $(TEST_BUILD_DIR)/outliers.o $(TEST_BUILD_DIR)/display_width.o -o $@

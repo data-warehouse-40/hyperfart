@@ -4,6 +4,7 @@ program hyperfart_plot
        c_associated, c_null_char
   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, &
        ieee_set_flag, ieee_overflow
+  use display_width_mod, only: unicode_display_width
   use plot_json_mod, only: plot_document_t, parse_export_json, read_text_file, &
                            result_display_name
   use plot_stats_mod, only: summary_stats_t, welch_result_t, compute_summary, &
@@ -40,7 +41,8 @@ program hyperfart_plot
                              json_command_record, json_file_record, &
                              json_comparison_member, &
                              json_parametrized_member, &
-                             json_summary_document
+                             json_summary_document, &
+                             render_command_summary_table
   implicit none
 
   interface
@@ -1747,60 +1749,31 @@ contains
     type(file_analysis_t), intent(in) :: analysis
     type(histogram_t) :: hist
     type(progression_t) :: prog
-    type(percentiles_t) :: percentiles
     type(whisker_t) :: whisk
     real(real64), allocatable :: medians(:)
     integer, allocatable :: order(:)
     integer :: idx
-    character(len=:), allocatable :: provider
+    character(len=:), allocatable :: provider, metric_label, command_cell
 
     provider = version_provider(analysis%doc%version_key)
+    metric_label = summary_metric_label(analysis%doc%metric)
     write(output_unit, '(A)') 'File: ' // analysis%path
     write(output_unit, '(A,I0)') 'Schema: ', analysis%doc%schema_version
     write(output_unit, '(A)') 'Version: ' // provider // ' ' // &
                               analysis%doc%version_value
-    write(output_unit, '(A)') 'Metric: ' // &
-                              summary_metric_label(analysis%doc%metric)
+    write(output_unit, '(A)') 'Metric: ' // metric_label
     do idx = 1, size(analysis%doc%results)
-       write(output_unit, '(A,I0,A)') 'Command ', idx, ': ' // &
+       command_cell = int_to_text(idx) // ': ' // &
             result_display_name(analysis%doc%results(idx))
-       write(output_unit, '(A,I0)') '  Count: ', analysis%commands(idx)%stats%count
-       call write_time_line('  Mean: ', analysis%commands(idx)%stats%mean)
-       call write_time_line('  StdDev: ', analysis%commands(idx)%stats%stddev)
-       call write_time_line('  Median: ', analysis%commands(idx)%stats%median)
-       call write_time_line('  Min: ', analysis%commands(idx)%stats%minimum)
-       call write_time_line('  Max: ', analysis%commands(idx)%stats%maximum)
-       call write_optional_time_line('  Ci95Lower: ', &
-            analysis%commands(idx)%stats%ci_lower, &
-            analysis%commands(idx)%stats%ci_valid)
-       call write_optional_time_line('  Ci95Upper: ', &
-            analysis%commands(idx)%stats%ci_upper, &
-            analysis%commands(idx)%stats%ci_valid)
-       write(output_unit, '(A,I0)') '  Outliers: ', &
-            analysis%commands(idx)%stats%outliers
-       if (percentiles_requested) then
-          call compute_percentiles(analysis%doc%results(idx)%values, &
-                                   percentiles)
-          call write_time_line('  P_05: ', percentiles%p05)
-          call write_time_line('  P_25: ', percentiles%p25)
-          call write_time_line('  P_75: ', percentiles%p75)
-          call write_time_line('  P_95: ', percentiles%p95)
-          call write_time_line('  IQR: ', percentiles%iqr)
-       end if
-       if (idx > 1) then
-          call write_optional_real_line('  WelchT: ', &
-               analysis%commands(idx)%welch%t, &
-               analysis%commands(idx)%welch%valid)
-          call write_optional_real_line('  WelchDf: ', &
-               analysis%commands(idx)%welch%df, &
-               analysis%commands(idx)%welch%valid)
-          call write_optional_real_line('  WelchP: ', &
-               analysis%commands(idx)%welch%p, &
-               analysis%commands(idx)%welch%valid)
-          call write_optional_real_line("  CohensD: ", &
-               analysis%commands(idx)%cohens_d_value, &
-               analysis%commands(idx)%cohens_d_valid)
-       end if
+       write(output_unit, '(A)') render_command_summary_table( &
+            command_cell, analysis%commands(idx)%stats, &
+            analysis%commands(idx)%welch, &
+            analysis%commands(idx)%cohens_d_value, &
+            analysis%commands(idx)%cohens_d_valid, &
+            analysis%doc%metric, metric_label, reference_metrics_requested, &
+            time_unit_set, time_unit_milliseconds, percentiles_requested, &
+            idx > 1, analysis%doc%results(idx)%values, &
+            unicode_display_width)
        if (histogram_requested) then
           if (min_value_set .and. max_value_set) then
              call compute_histogram(analysis%doc%results(idx)%values, &
@@ -1870,65 +1843,6 @@ contains
        end do
     end if
   end subroutine write_file_analysis
-
-  subroutine write_real_line(label, value)
-    character(len=*), intent(in) :: label
-    real(real64), intent(in) :: value
-
-    write(output_unit, '(A)') label // format_real(value)
-  end subroutine write_real_line
-
-  subroutine write_time_line(label, value)
-    character(len=*), intent(in) :: label
-    real(real64), intent(in) :: value
-    character(len=:), allocatable :: text, suffix
-
-    if (.not. time_unit_set) then
-       call write_real_line(label, value)
-       return
-    end if
-    if (time_unit_milliseconds) then
-       suffix = ' ms'
-    else
-       suffix = ' s'
-    end if
-    text = format_real(convert_time_value(value, time_unit_milliseconds)) // &
-         suffix
-    write(output_unit, '(A)') label // text
-  end subroutine write_time_line
-
-  subroutine write_optional_time_line(label, value, valid)
-    character(len=*), intent(in) :: label
-    real(real64), intent(in) :: value
-    logical, intent(in) :: valid
-
-    if (valid) then
-       call write_time_line(label, value)
-    else
-       write(output_unit, '(A)') label // 'N/A'
-    end if
-  end subroutine write_optional_time_line
-
-  subroutine write_optional_real_line(label, value, valid)
-    character(len=*), intent(in) :: label
-    real(real64), intent(in) :: value
-    logical, intent(in) :: valid
-
-    if (valid) then
-       call write_real_line(label, value)
-    else
-       write(output_unit, '(A)') label // 'N/A'
-    end if
-  end subroutine write_optional_real_line
-
-  pure function format_real(value) result(text)
-    real(real64), intent(in) :: value
-    character(len=:), allocatable :: text
-    character(len=32) :: buffer
-
-    write(buffer, '(ES24.16E3)') value
-    text = trim(adjustl(buffer))
-  end function format_real
 
   pure function int_to_text(value) result(text)
     integer, intent(in) :: value

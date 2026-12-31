@@ -4,6 +4,7 @@ module plot_render_mod
   use plot_stats_mod, only: whisker_t, comparison_data_t, &
                             comparison_label_t, summary_stats_t, &
                             percentiles_t, welch_result_t, &
+                            compute_percentiles, convert_time_value, &
                             comparison_bar_width, comparison_svg_y, &
                             parametrized_data_t, &
                             parametrized_terminal_column, &
@@ -27,7 +28,22 @@ module plot_render_mod
             json_escape, json_string, json_number, json_integer, &
             json_optional_number, json_command_record, json_file_record, &
             json_comparison_member, json_parametrized_member, &
-            json_summary_document
+            json_summary_document, summary_table_row_t, &
+            summary_width_function, render_summary_table, &
+            render_command_summary_table, format_human_number, &
+            summary_unit_suffix, format_summary_real_cell
+
+  abstract interface
+     pure function summary_width_function(text) result(width)
+       character(len=*), intent(in) :: text
+       integer :: width
+     end function summary_width_function
+  end interface
+
+  type :: summary_table_row_t
+    character(len=:), allocatable :: field
+    character(len=:), allocatable :: value
+  end type summary_table_row_t
 
   ! Bounded bin count accepted by the CLI and the renderer.
   integer, parameter :: histogram_bin_count_min = 1
@@ -2508,6 +2524,344 @@ contains
     end if
     text = text // nl // '}' // nl
   end function json_summary_document
+
+  pure function format_human_number(value) result(text)
+    real(real64), intent(in) :: value
+    character(len=:), allocatable :: text
+    character(len=64) :: buffer, fmt
+    real(real64) :: abs_value
+    integer :: decimals
+
+    if (.not. ieee_is_finite(value)) then
+       text = 'N/A'
+       return
+    end if
+    abs_value = abs(value)
+    if (.not. (abs_value > 0.0_real64)) then
+       text = '0'
+       return
+    end if
+    if (abs_value >= 1.0e-3_real64 .and. abs_value < 1.0e4_real64) then
+       decimals = max(0, 3 - floor(log10(abs_value)))
+       write(fmt, '(A,I0,A)') '(F0.', decimals, ')'
+       write(buffer, fmt) value
+       text = trim(adjustl(buffer))
+       text = normalize_fixed_number(text)
+    else
+       write(buffer, '(ES0.3E2)') value
+       text = trim(adjustl(buffer))
+       text = trim_scientific_number(text)
+    end if
+  end function format_human_number
+
+  pure function normalize_fixed_number(raw) result(text)
+    character(len=*), intent(in) :: raw
+    character(len=:), allocatable :: text
+    integer :: dot, last, i
+    logical :: nonzero
+
+    text = raw
+    if (len(text) > 0) then
+       if (text(1:1) == '.') then
+          text = '0' // text
+       else if (len(text) >= 2) then
+          if (text(1:2) == '-.') text = '-0' // text(2:)
+       end if
+    end if
+    dot = index(text, '.')
+    if (dot > 0) then
+       last = len(text)
+       do while (last > dot .and. text(last:last) == '0')
+          last = last - 1
+       end do
+       if (last == dot) last = last - 1
+       if (last >= 1) then
+          text = text(1:last)
+       else
+          text = '0'
+       end if
+    end if
+    if (len(text) > 0) then
+       if (text(1:1) == '-') then
+          nonzero = .false.
+          do i = 2, len(text)
+             if (text(i:i) /= '0' .and. text(i:i) /= '.') then
+                nonzero = .true.
+             end if
+          end do
+          if (.not. nonzero) text = '0'
+       end if
+    end if
+  end function normalize_fixed_number
+
+  pure function trim_scientific_number(raw) result(text)
+    character(len=*), intent(in) :: raw
+    character(len=:), allocatable :: text, mantissa, exponent_text
+    integer :: epos, dot, last
+
+    epos = index(raw, 'E')
+    if (epos <= 1) then
+       text = raw
+       return
+    end if
+    mantissa = raw(1:epos - 1)
+    exponent_text = raw(epos:)
+    dot = index(mantissa, '.')
+    if (dot > 0) then
+       last = len(mantissa)
+       do while (last > dot .and. mantissa(last:last) == '0')
+          last = last - 1
+       end do
+       if (last == dot) last = last - 1
+       if (last >= 1) then
+          mantissa = mantissa(1:last)
+       else
+          mantissa = '0'
+       end if
+    end if
+    text = mantissa // exponent_text
+  end function trim_scientific_number
+
+  pure function bracketed_unit_token(label) result(unit)
+    character(len=*), intent(in) :: label
+    character(len=:), allocatable :: unit
+    integer :: lb, rb
+
+    unit = ''
+    lb = index(label, '[')
+    if (lb > 0) then
+       rb = index(label(lb + 1:), ']')
+       if (rb > 1) unit = label(lb + 1:lb + rb - 1)
+    end if
+  end function bracketed_unit_token
+
+  pure function summary_unit_suffix(metric, metric_label, &
+       reference_metrics, time_unit_set, time_unit_milliseconds, &
+       dimensionless) result(suffix)
+    character(len=*), intent(in) :: metric, metric_label
+    logical, intent(in) :: reference_metrics, time_unit_set, &
+                           time_unit_milliseconds, dimensionless
+    character(len=:), allocatable :: suffix, unit
+
+    suffix = ''
+    if (dimensionless) return
+    if (is_time_metric(metric)) then
+       if (time_unit_set .and. time_unit_milliseconds) then
+          suffix = ' ms'
+       else
+          suffix = ' s'
+       end if
+       return
+    end if
+    if (metric == 'memory_peak_resident') then
+       if (reference_metrics) then
+          suffix = ' MiB'
+       else
+          suffix = ' B'
+       end if
+       return
+    end if
+    unit = bracketed_unit_token(metric_label)
+    if (len(unit) > 0) suffix = ' ' // unit
+  end function summary_unit_suffix
+
+  pure function format_summary_real_cell(value, valid, metric, metric_label, &
+       reference_metrics, time_unit_set, time_unit_milliseconds, &
+       dimensionless) result(text)
+    real(real64), intent(in) :: value
+    logical, intent(in) :: valid
+    character(len=*), intent(in) :: metric, metric_label
+    logical, intent(in) :: reference_metrics, time_unit_set, &
+                           time_unit_milliseconds, dimensionless
+    character(len=:), allocatable :: text
+    real(real64) :: adjusted
+
+    if (.not. valid) then
+       text = 'N/A'
+       return
+    end if
+    adjusted = value
+    if (.not. dimensionless .and. is_time_metric(metric) .and. &
+        time_unit_set .and. time_unit_milliseconds) then
+       adjusted = convert_time_value(value, .true.)
+    end if
+    if (.not. ieee_is_finite(adjusted)) then
+       text = 'N/A'
+       return
+    end if
+    text = format_human_number(adjusted) // &
+         summary_unit_suffix(metric, metric_label, reference_metrics, &
+                             time_unit_set, time_unit_milliseconds, &
+                             dimensionless)
+  end function format_summary_real_cell
+
+  pure function pad_right_display(text, width, width_fn) result(padded)
+    character(len=*), intent(in) :: text
+    integer, intent(in) :: width
+    procedure(summary_width_function) :: width_fn
+    character(len=:), allocatable :: padded
+    integer :: current
+
+    current = width_fn(text)
+    if (current >= width) then
+       padded = text
+    else
+       padded = text // repeat(' ', width - current)
+    end if
+  end function pad_right_display
+
+  pure function render_summary_table(command_cell, rows, width_fn) result(text)
+    character(len=*), intent(in) :: command_cell
+    type(summary_table_row_t), intent(in) :: rows(:)
+    procedure(summary_width_function) :: width_fn
+    character(len=:), allocatable :: text
+    character(len=1), parameter :: nl = achar(10)
+    character(len=:), allocatable :: line, command_text
+    integer :: command_width, field_width, value_width, i
+
+    command_width = max(width_fn('Command'), width_fn(command_cell))
+    field_width = width_fn('Field')
+    value_width = width_fn('Value')
+    do i = 1, size(rows)
+       field_width = max(field_width, width_fn(rows(i)%field))
+       value_width = max(value_width, width_fn(rows(i)%value))
+    end do
+
+    text = pad_right_display('Command', command_width, width_fn) // '  ' // &
+         pad_right_display('Field', field_width, width_fn) // '  ' // 'Value'
+    text = text // nl // repeat('-', command_width) // '  ' // &
+         repeat('-', field_width) // '  ' // repeat('-', value_width)
+    do i = 1, size(rows)
+       if (i == 1) then
+          command_text = command_cell
+       else
+          command_text = ''
+       end if
+       line = pad_right_display(command_text, command_width, width_fn) // &
+            '  ' // pad_right_display(rows(i)%field, field_width, width_fn) // &
+            '  ' // rows(i)%value
+       text = text // nl // line
+    end do
+  end function render_summary_table
+
+  pure subroutine set_summary_row(rows, index, field, value)
+    type(summary_table_row_t), intent(inout) :: rows(:)
+    integer, intent(in) :: index
+    character(len=*), intent(in) :: field, value
+
+    rows(index)%field = field
+    rows(index)%value = value
+  end subroutine set_summary_row
+
+  pure function render_command_summary_table(command_cell, stats, welch, &
+       cohens_d, cohens_valid, metric, metric_label, reference_metrics, &
+       time_unit_set, time_unit_milliseconds, include_percentiles, &
+       include_welch, values, width_fn) result(text)
+    character(len=*), intent(in) :: command_cell
+    type(summary_stats_t), intent(in) :: stats
+    type(welch_result_t), intent(in) :: welch
+    real(real64), intent(in) :: cohens_d, values(:)
+    logical, intent(in) :: cohens_valid, reference_metrics, time_unit_set, &
+                           time_unit_milliseconds, include_percentiles, &
+                           include_welch
+    character(len=*), intent(in) :: metric, metric_label
+    procedure(summary_width_function) :: width_fn
+    character(len=:), allocatable :: text
+    type(summary_table_row_t), allocatable :: rows(:)
+    type(percentiles_t) :: percentiles
+    integer :: row_count, r
+
+    row_count = 9
+    if (include_percentiles) row_count = row_count + 5
+    if (include_welch) row_count = row_count + 4
+    allocate(rows(row_count))
+    r = 1
+    call set_summary_row(rows, r, 'Count', int_to_text(stats%count))
+    r = r + 1
+    call set_summary_row(rows, r, 'Mean', format_summary_real_cell(stats%mean, &
+         .true., metric, metric_label, reference_metrics, time_unit_set, &
+         time_unit_milliseconds, .false.))
+    r = r + 1
+    call set_summary_row(rows, r, 'StdDev', &
+         format_summary_real_cell(stats%stddev, .true., metric, metric_label, &
+         reference_metrics, time_unit_set, time_unit_milliseconds, .false.))
+    r = r + 1
+    call set_summary_row(rows, r, 'Median', &
+         format_summary_real_cell(stats%median, .true., metric, metric_label, &
+         reference_metrics, time_unit_set, time_unit_milliseconds, .false.))
+    r = r + 1
+    call set_summary_row(rows, r, 'Min', &
+         format_summary_real_cell(stats%minimum, .true., metric, metric_label, &
+         reference_metrics, time_unit_set, time_unit_milliseconds, .false.))
+    r = r + 1
+    call set_summary_row(rows, r, 'Max', &
+         format_summary_real_cell(stats%maximum, .true., metric, metric_label, &
+         reference_metrics, time_unit_set, time_unit_milliseconds, .false.))
+    r = r + 1
+    call set_summary_row(rows, r, 'Ci95Lower', &
+         format_summary_real_cell(stats%ci_lower, stats%ci_valid, metric, &
+         metric_label, reference_metrics, time_unit_set, &
+         time_unit_milliseconds, .false.))
+    r = r + 1
+    call set_summary_row(rows, r, 'Ci95Upper', &
+         format_summary_real_cell(stats%ci_upper, stats%ci_valid, metric, &
+         metric_label, reference_metrics, time_unit_set, &
+         time_unit_milliseconds, .false.))
+    r = r + 1
+    call set_summary_row(rows, r, 'Outliers', int_to_text(stats%outliers))
+    r = r + 1
+    if (include_percentiles) then
+       call compute_percentiles(values, percentiles)
+       call set_summary_row(rows, r, 'P_05', &
+            format_summary_real_cell(percentiles%p05, .true., metric, &
+            metric_label, reference_metrics, time_unit_set, &
+            time_unit_milliseconds, .false.))
+       r = r + 1
+       call set_summary_row(rows, r, 'P_25', &
+            format_summary_real_cell(percentiles%p25, .true., metric, &
+            metric_label, reference_metrics, time_unit_set, &
+            time_unit_milliseconds, .false.))
+       r = r + 1
+       call set_summary_row(rows, r, 'P_75', &
+            format_summary_real_cell(percentiles%p75, .true., metric, &
+            metric_label, reference_metrics, time_unit_set, &
+            time_unit_milliseconds, .false.))
+       r = r + 1
+       call set_summary_row(rows, r, 'P_95', &
+            format_summary_real_cell(percentiles%p95, .true., metric, &
+            metric_label, reference_metrics, time_unit_set, &
+            time_unit_milliseconds, .false.))
+       r = r + 1
+       call set_summary_row(rows, r, 'IQR', &
+            format_summary_real_cell(percentiles%iqr, .true., metric, &
+            metric_label, reference_metrics, time_unit_set, &
+            time_unit_milliseconds, .false.))
+       r = r + 1
+    end if
+    if (include_welch) then
+       call set_summary_row(rows, r, 'WelchT', &
+            format_summary_real_cell(welch%t, welch%valid, metric, &
+            metric_label, reference_metrics, time_unit_set, &
+            time_unit_milliseconds, .true.))
+       r = r + 1
+       call set_summary_row(rows, r, 'WelchDf', &
+            format_summary_real_cell(welch%df, welch%valid, metric, &
+            metric_label, reference_metrics, time_unit_set, &
+            time_unit_milliseconds, .true.))
+       r = r + 1
+       call set_summary_row(rows, r, 'WelchP', &
+            format_summary_real_cell(welch%p, welch%valid, metric, &
+            metric_label, reference_metrics, time_unit_set, &
+            time_unit_milliseconds, .true.))
+       r = r + 1
+       call set_summary_row(rows, r, 'CohensD', &
+            format_summary_real_cell(cohens_d, cohens_valid, metric, &
+            metric_label, reference_metrics, time_unit_set, &
+            time_unit_milliseconds, .true.))
+       r = r + 1
+    end if
+    text = render_summary_table(command_cell, rows, width_fn)
+  end function render_command_summary_table
 
   pure function format_hist_number(value) result(text)
     real(real64), intent(in) :: value

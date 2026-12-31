@@ -11,13 +11,16 @@ import re
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BINARY = ROOT / "bin" / "hyperfart-plot"
 PLOT_ENV = {"PATH": "/nonexistent"}
-COMMAND_RE = re.compile(r"^Command (\d+): (.*)$")
+TABLE_HEADER_RE = re.compile(r"^Command( +)Field( +)Value$")
+TABLE_SEPARATOR_RE = re.compile(r"^(-+)  (-+)  (-+)$")
+TABLE_COMMAND_RE = re.compile(r"^(\d+):(?: (.*))?$")
 HIST_HEADER_RE = re.compile(r"^  Histogram for Command (\d+) \(bins=(\d+), samples=(\d+)\):$")
 HIST_LABELED_HEADER_RE = re.compile(
     r"^  Histogram for Command (\d+): (.*) \(bins=(\d+), samples=(\d+)\):$"
@@ -52,7 +55,9 @@ SUMMARY_FIELD_ORDER = (
     "Outliers",
 )
 WELCH_FIELD_ORDER = ("WelchT", "WelchDf", "WelchP", "CohensD")
-PERCENTILE_LINE_RE = re.compile(r"(?m)^  (?:P_05|P_25|P_75|P_95|IQR): [^\n]*\n")
+ALL_TABLE_FIELDS = SUMMARY_FIELD_ORDER + PERCENTILE_FIELDS + WELCH_FIELD_ORDER
+HUMAN_FIXED_RE = re.compile(r"^-?\d+(?:\.\d+)?$")
+HUMAN_SCI_RE = re.compile(r"^-?\d(?:\.\d+)?E[+-]\d{2,}$")
 T_CRITICAL_95_DF1 = 12.7062
 T_CRITICAL_95_TABLE = (
     12.7062,
@@ -88,10 +93,10 @@ T_CRITICAL_95_TABLE = (
 )
 OUTLIER_THRESHOLD = 1.4826 * 10.0
 DEFAULT_WHISKER_TERMINAL_NORMALIZED_SHA256 = (
-    "966540c95bb524e5b18feba830d99899d2f598ae9f03c3015e3f80040ca576ac"
+    "6795cad419a0ae0d9a110a23e0af91cdf149c72b282b331f51b1939dc0c931b4"
 )
-DEFAULT_WHISKER_TERMINAL_SIZE = 4863
-DEFAULT_WHISKER_TERMINAL_NORMALIZED_SIZE = 3779
+DEFAULT_WHISKER_TERMINAL_SIZE = 5243
+DEFAULT_WHISKER_TERMINAL_NORMALIZED_SIZE = 5243
 TERMINAL_FLOAT_RE = re.compile(rb"-?\d\.\d{16}E[+-]\d{3}")
 DEFAULT_WHISKER_SVG_SHA256 = "8a506746e680cb86255b834ea29c89e0218b3ac9cb38e66f1628eca31dcb4110"
 DEFAULT_WHISKER_SVG_SIZE = 9575
@@ -1755,11 +1760,55 @@ def check_whisker_svg(
     return text
 
 
+def table_display_width(text: str) -> int:
+    width, active, pending = 0, False, False
+    for char in text:
+        code = ord(char)
+        if code == 0x200D:
+            pending = active or pending
+            continue
+        if code < 32 or 0x7F <= code <= 0x9F or unicodedata.combining(char) or unicodedata.category(char) in ("Mn", "Me", "Cf"):
+            continue
+        wide = unicodedata.east_asian_width(char) in ("W", "F")
+        if wide and pending:
+            active, pending = True, False
+        else:
+            width, active, pending = width + (2 if wide else 1), wide, False
+    return width
+
+
+def split_table_row(line: str, table: dict) -> tuple[str, str, str]:
+    field_width = table["field_width"]
+    matches = []
+    for field in ALL_TABLE_FIELDS:
+        if len(field) > field_width:
+            continue
+        token = "  " + field + " " * (field_width - len(field)) + "  "
+        start = 0
+        while True:
+            index = line.find(token, start)
+            if index < 0:
+                break
+            matches.append((index, field, token))
+            start = index + 1
+    assert len(matches) == 1, (line, matches)
+    index, field, token = matches[0]
+    prefix = line[:index]
+    value = line[index + len(token) :]
+    assert value != "", line
+    assert line == line.rstrip(" "), line
+    assert table_display_width(prefix) == table["command_width"], (line, table)
+    return prefix, field, value
+
+
 def parse_output(text: str) -> list[dict]:
     sections: list[dict] = []
     current = None
     command = None
     chart = None
+    table = None
+    pending_header = None
+    last_field_index = -1
 
     def current_chart_line(chart_name: str) -> None:
         assert command is not None, line
@@ -1784,6 +1833,9 @@ def parse_output(text: str) -> list[dict]:
             sections.append(current)
             command = None
             chart = None
+            table = None
+            pending_header = None
+            last_field_index = -1
         elif line.startswith("Schema: "):
             assert current is not None
             current["schema"] = int(line[len("Schema: ") :])
@@ -1793,17 +1845,28 @@ def parse_output(text: str) -> list[dict]:
         elif line.startswith("Metric: "):
             assert current is not None
             current["metric"] = line[len("Metric: ") :]
-        elif line.startswith("Command "):
-            assert current is not None
-            match = COMMAND_RE.match(line)
-            assert match is not None, line
-            command = {
-                "index": int(match.group(1)),
-                "command": match.group(2),
-                "fields": {},
-            }
-            current["commands"].append(command)
+        elif TABLE_HEADER_RE.match(line):
+            assert current is not None, line
+            pending_header = TABLE_HEADER_RE.match(line)
+            table = None
+            command = None
             chart = None
+            last_field_index = -1
+        elif pending_header is not None:
+            match = TABLE_SEPARATOR_RE.match(line)
+            assert match is not None, line
+            command_width = len(match.group(1))
+            field_width = len(match.group(2))
+            value_width = len(match.group(3))
+            assert len(pending_header.group(1)) == command_width - 5, (line, pending_header.group(1))
+            assert len(pending_header.group(2)) == field_width - 3, (line, pending_header.group(2))
+            table = {
+                "command_width": command_width,
+                "field_width": field_width,
+                "value_width": value_width,
+                "expect_command": True,
+            }
+            pending_header = None
         elif line.startswith("  Histogram for Command "):
             assert command is not None, line
             chart = "histogram"
@@ -1930,13 +1993,35 @@ def parse_output(text: str) -> list[dict]:
                     "plot": match.group(4),
                 }
             )
-        elif line.startswith("  ") and ": " in line:
-            assert command is not None, line
-            key, value = line.strip().split(": ", 1)
-            assert key not in command["fields"], key
-            command["fields"][key] = value
         elif line == "":
             continue
+        elif table is not None:
+            prefix, field, value = split_table_row(line, table)
+            if table["expect_command"]:
+                assert prefix.strip() != "", line
+                command_text = prefix.rstrip(" ")
+                match = TABLE_COMMAND_RE.match(command_text)
+                assert match is not None, line
+                command = {
+                    "index": int(match.group(1)),
+                    "command": match.group(2) or "",
+                    "fields": {},
+                }
+                assert all(
+                    item["index"] != command["index"] for item in current["commands"]
+                ), line
+                current["commands"].append(command)
+                table["expect_command"] = False
+                last_field_index = -1
+            else:
+                assert prefix.strip() == "", line
+                assert command is not None, line
+            field_index = ALL_TABLE_FIELDS.index(field)
+            assert field_index > last_field_index, (field, line)
+            last_field_index = field_index
+            assert field not in command["fields"], (field, line)
+            command["fields"][field] = value
+            chart = None
         else:
             raise AssertionError("unexpected output line: %r" % line)
     return sections
@@ -1961,11 +2046,64 @@ def run_sections(
     return run, parse_sections(run.stdout, count)
 
 
-def parse_real(fields: dict, key: str) -> float:
+def format_human_number(value: float) -> str:
+    if not math.isfinite(value):
+        return "N/A"
+    if value == 0.0:
+        return "0"
+    abs_value = abs(value)
+    if 1.0e-3 <= abs_value < 1.0e4:
+        decimals = max(0, 3 - math.floor(math.log10(abs_value)))
+        text = f"{value:.{decimals}f}"
+        if "." in text:
+            text = text.rstrip("0").rstrip(".")
+        return "0" if text in ("-0", "+0") or (text.startswith("-0") and set(text[2:]) <= {"0", "."}) else text
+    mantissa, exponent = f"{value:.3E}".split("E")
+    if "." in mantissa:
+        mantissa = mantissa.rstrip("0").rstrip(".")
+    return mantissa + "E" + exponent
+
+
+def parse_human_cell(text: str, suffix: str, expected: float, label: str) -> float:
+    assert text != "N/A", (label, text)
+    assert text.endswith(suffix), (label, text, suffix)
+    number_text = text[: -len(suffix)] if suffix else text
+    scientific = bool(HUMAN_SCI_RE.fullmatch(number_text))
+    if not scientific:
+        assert HUMAN_FIXED_RE.fullmatch(number_text), (label, text)
+    assert not re.fullmatch(r"-0(?:\.0+)?", number_text), (label, text)
+    number = float(number_text)
+    assert math.isfinite(number), (label, text)
+    expected_abs = abs(expected)
+    if expected_abs == 0.0:
+        assert number == 0.0 and not scientific, (label, text, expected)
+    else:
+        if expected_abs < 1.0e-3 * (1.0 - 1.0e-9) or expected_abs >= 1.0e4 * (1.0 + 1.0e-9):
+            assert scientific, (label, text, expected)
+        elif 1.0e-3 * (1.0 + 1.0e-9) <= expected_abs < 1.0e4 * (1.0 - 1.0e-9):
+            assert not scientific, (label, text, expected)
+        assert abs(number - expected) <= 5.05e-4 * expected_abs, (label, text, expected, number)
+    return number
+
+
+def assert_human_close(
+    fields: dict, key: str, suffix: str, expected: float, label: str
+) -> None:
+    assert key in fields, (label, key)
+    parse_human_cell(fields[key], suffix, expected, "%s %s" % (label, key))
+
+
+def parse_real(fields: dict, key: str, suffix: str = "") -> float:
     assert key in fields, key
     value = fields[key]
     assert value != "N/A", key
-    number = float(value)
+    assert value.endswith(suffix), (key, value, suffix)
+    number_text = value[: -len(suffix)] if suffix else value
+    assert HUMAN_FIXED_RE.fullmatch(number_text) or HUMAN_SCI_RE.fullmatch(
+        number_text
+    ), (key, value)
+    assert not re.fullmatch(r"-0(?:\.0+)?", number_text), (key, value)
+    number = float(number_text)
     assert math.isfinite(number), (key, value)
     return number
 
@@ -2402,6 +2540,17 @@ def make_param_document(
     return make_document(results, metric, version_key, version_value)
 
 
+def summary_table_unit_suffix(metric: str) -> str:
+    if metric.startswith("time_"):
+        return " s"
+    if metric == "memory_peak_resident":
+        return " B"
+    match = re.search(r"\[([^\]]+)\]", metric)
+    if match is not None and match.group(1):
+        return " " + match.group(1)
+    return ""
+
+
 def check_section(
     section: dict,
     expected_file: str,
@@ -2419,6 +2568,7 @@ def check_section(
     assert section["metric"] == expected_metric, section["metric"]
     assert len(section["commands"]) == len(commands)
     reference = metric_values[commands[0]]
+    suffix = summary_table_unit_suffix(expected_metric)
     for index, command_text in enumerate(commands):
         command = section["commands"][index]
         assert command["index"] == index + 1
@@ -2428,36 +2578,27 @@ def check_section(
         values = metric_values[command_text]
         summary = expected_summary(values)
         assert parse_int(fields, "Count") == summary["count"], label
-        assert_close(
-            parse_real(fields, "Mean"),
-            summary["mean"],
-            "%s mean %d" % (label, index + 1),
+        prefix = "%s mean %d" % (label, index + 1)
+        assert_human_close(fields, "Mean", suffix, summary["mean"], prefix)
+        assert_human_close(
+            fields, "StdDev", suffix, summary["stddev"], "%s stddev %d" % (label, index + 1)
         )
-        assert_close(
-            parse_real(fields, "StdDev"),
-            summary["stddev"],
-            "%s stddev %d" % (label, index + 1),
+        assert_human_close(
+            fields, "Median", suffix, summary["median"], "%s median %d" % (label, index + 1)
         )
-        assert_close(
-            parse_real(fields, "Median"),
-            summary["median"],
-            "%s median %d" % (label, index + 1),
-        )
-        assert_close(parse_real(fields, "Min"), summary["min"], "%s min %d" % (label, index + 1))
-        assert_close(parse_real(fields, "Max"), summary["max"], "%s max %d" % (label, index + 1))
+        assert_human_close(fields, "Min", suffix, summary["min"], "%s min %d" % (label, index + 1))
+        assert_human_close(fields, "Max", suffix, summary["max"], "%s max %d" % (label, index + 1))
         assert parse_int(fields, "Outliers") == summary["outliers"], label
         if summary["ci_lower"] is None:
             assert fields["Ci95Lower"] == "N/A", fields
             assert fields["Ci95Upper"] == "N/A", fields
         else:
-            assert_close(
-                parse_real(fields, "Ci95Lower"),
-                summary["ci_lower"],
+            assert_human_close(
+                fields, "Ci95Lower", suffix, summary["ci_lower"],
                 "%s ci lower %d" % (label, index + 1),
             )
-            assert_close(
-                parse_real(fields, "Ci95Upper"),
-                summary["ci_upper"],
+            assert_human_close(
+                fields, "Ci95Upper", suffix, summary["ci_upper"],
                 "%s ci upper %d" % (label, index + 1),
             )
         if index == 0:
@@ -2473,27 +2614,23 @@ def check_section(
                 assert fields["WelchDf"] == "N/A", fields
                 assert fields["WelchP"] == "N/A", fields
             else:
-                assert_close(
-                    parse_real(fields, "WelchT"),
-                    welch["t"],
+                assert_human_close(
+                    fields, "WelchT", "", welch["t"],
                     "%s welch t %d" % (label, index + 1),
                 )
-                assert_close(
-                    parse_real(fields, "WelchDf"),
-                    welch["df"],
+                assert_human_close(
+                    fields, "WelchDf", "", welch["df"],
                     "%s welch df %d" % (label, index + 1),
                 )
-                assert_close(
-                    parse_real(fields, "WelchP"),
-                    welch["p"],
+                assert_human_close(
+                    fields, "WelchP", "", welch["p"],
                     "%s welch p %d" % (label, index + 1),
                 )
             if d_value is None:
                 assert fields["CohensD"] == "N/A", fields
             else:
-                assert_close(
-                    parse_real(fields, "CohensD"),
-                    d_value,
+                assert_human_close(
+                    fields, "CohensD", "", d_value,
                     "%s cohens d %d" % (label, index + 1),
                 )
 
@@ -2513,7 +2650,9 @@ def check_no_percentiles(sections: list[dict], label: str) -> None:
             )
 
 
-def check_percentiles(command: dict, values: list[float], label: str) -> None:
+def check_percentiles(
+    command: dict, values: list[float], label: str, suffix: str = " s"
+) -> None:
     fields = command["fields"]
     keys = list(fields.keys())
     summary_count = len(SUMMARY_FIELD_ORDER)
@@ -2526,7 +2665,7 @@ def check_percentiles(command: dict, values: list[float], label: str) -> None:
     )
     expected = expected_percentiles(values)
     for field in PERCENTILE_FIELDS:
-        assert_close(parse_real(fields, field), expected[field], "%s %s" % (label, field))
+        assert_human_close(fields, field, suffix, expected[field], "%s %s" % (label, field))
     extra = keys[percentile_end:]
     if command["index"] == 1:
         assert extra == [], (label, keys)
@@ -2592,39 +2731,116 @@ def check_whisker_commands(parsed_commands, command_texts, values, label) -> Non
         )
 
 
-def check_percentiles_commands(parsed_commands, command_texts, values, label) -> None:
+def check_percentiles_commands(
+    parsed_commands, command_texts, values, label, suffix: str = " s"
+) -> None:
     for index, command_text in enumerate(command_texts):
         check_percentiles(
             parsed_commands[index],
             values[command_text],
             "%s %d" % (label, index + 1),
+            suffix,
         )
 
 
+def command_cell_from_prefix(prefix: str) -> str:
+    match = TABLE_COMMAND_RE.match(prefix.rstrip(" "))
+    assert match is not None, prefix
+    return "%s: %s" % (match.group(1), match.group(2) or "")
+
+
+def render_filtered_table(command_cell: str, rows: list[tuple[str, str]]) -> list[str]:
+    if not rows:
+        return []
+    def pad(text: str, width: int) -> str:
+        return text + " " * (width - table_display_width(text))
+    cw = max(table_display_width("Command"), table_display_width(command_cell))
+    fw = max([table_display_width("Field")] + [table_display_width(f) for f, _ in rows])
+    vw = max([table_display_width("Value")] + [table_display_width(v) for _, v in rows])
+    rendered = [pad("Command", cw) + "  " + pad("Field", fw) + "  Value", "-" * cw + "  " + "-" * fw + "  " + "-" * vw]
+    for index, (field, value) in enumerate(rows):
+        rendered.append(pad(command_cell if index == 0 else "", cw) + "  " + pad(field, fw) + "  " + value)
+    return rendered
+
+
+def filter_table_rows(text: str, excluded: set[str]) -> str:
+    lines = text.splitlines()
+    result: list[str] = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        header = TABLE_HEADER_RE.match(line)
+        if header is not None and index + 1 < len(lines):
+            separator = TABLE_SEPARATOR_RE.match(lines[index + 1])
+            if separator is not None:
+                command_width = len(separator.group(1))
+                field_width = len(separator.group(2))
+                value_width = len(separator.group(3))
+                assert len(header.group(1)) == command_width - 5
+                assert len(header.group(2)) == field_width - 3
+                table = {
+                    "command_width": command_width,
+                    "field_width": field_width,
+                    "value_width": value_width,
+                }
+                command_cell = None
+                rows: list[tuple[str, str]] = []
+                cursor = index + 2
+                while cursor < len(lines):
+                    candidate = lines[cursor]
+                    if candidate == "" or TABLE_HEADER_RE.match(candidate):
+                        break
+                    if candidate.startswith(("File: ", "Schema: ", "Version: ", "Metric: ")):
+                        break
+                    try:
+                        prefix, field, value = split_table_row(candidate, table)
+                    except AssertionError:
+                        break
+                    if command_cell is None:
+                        command_cell = command_cell_from_prefix(prefix)
+                    else:
+                        assert prefix.strip() == ""
+                    if field not in excluded:
+                        rows.append((field, value))
+                    cursor += 1
+                assert command_cell is not None
+                result.extend(render_filtered_table(command_cell, rows))
+                index = cursor
+                continue
+        result.append(line)
+        index += 1
+    return "\n".join(result) + ("\n" if text.endswith("\n") else "")
+
+
 def without_percentile_lines(text: str) -> str:
-    return PERCENTILE_LINE_RE.sub("", text)
+    return filter_table_rows(text, set(PERCENTILE_FIELDS))
 
 
-TIME_SUMMARY_LINE_RE = re.compile(
-    r"(?m)^  (?:Mean|StdDev|Median|Min|Max|Ci95Lower|Ci95Upper|"
-    r"P_05|P_25|P_75|P_95|IQR): [^\n]*\n"
-)
-TIME_FIELD_NUMBER_RE = re.compile(r"-?[0-9]\.[0-9]{16}E[+-][0-9]{3}")
+TIME_SUMMARY_FIELDS = {
+    "Mean",
+    "StdDev",
+    "Median",
+    "Min",
+    "Max",
+    "Ci95Lower",
+    "Ci95Upper",
+    "P_05",
+    "P_25",
+    "P_75",
+    "P_95",
+    "IQR",
+}
 
 
 def strip_time_summary_lines(text: str) -> str:
-    return TIME_SUMMARY_LINE_RE.sub("", text)
+    return filter_table_rows(text, TIME_SUMMARY_FIELDS)
 
 
-def parse_time_field(fields: dict, key: str, suffix: str) -> float:
+def parse_time_field(
+    fields: dict, key: str, suffix: str, expected: float, label: str
+) -> float:
     assert key in fields, key
-    value = fields[key]
-    assert value.endswith(suffix), (key, value, suffix)
-    number_text = value[: -len(suffix)]
-    assert TIME_FIELD_NUMBER_RE.fullmatch(number_text), (key, value)
-    number = float(number_text)
-    assert math.isfinite(number), (key, value)
-    return number
+    return parse_human_cell(fields[key], suffix, expected, label)
 
 
 def check_time_unit_command(
@@ -2645,32 +2861,24 @@ def check_time_unit_command(
         ("Min", "min"),
         ("Max", "max"),
     ):
-        assert_close(
-            parse_time_field(fields, field, suffix),
-            summary[summary_key] * scale,
-            "%s %s" % (label, field),
+        parse_time_field(
+            fields, field, suffix, summary[summary_key] * scale, "%s %s" % (label, field)
         )
     if summary["ci_lower"] is None:
         assert fields["Ci95Lower"] == "N/A", (label, fields["Ci95Lower"])
         assert fields["Ci95Upper"] == "N/A", (label, fields["Ci95Upper"])
     else:
-        assert_close(
-            parse_time_field(fields, "Ci95Lower", suffix),
-            summary["ci_lower"] * scale,
-            "%s Ci95Lower" % label,
+        parse_time_field(
+            fields, "Ci95Lower", suffix, summary["ci_lower"] * scale, "%s Ci95Lower" % label
         )
-        assert_close(
-            parse_time_field(fields, "Ci95Upper", suffix),
-            summary["ci_upper"] * scale,
-            "%s Ci95Upper" % label,
+        parse_time_field(
+            fields, "Ci95Upper", suffix, summary["ci_upper"] * scale, "%s Ci95Upper" % label
         )
     if percentiles:
         expected = expected_percentiles(values)
         for field in PERCENTILE_FIELDS:
-            assert_close(
-                parse_time_field(fields, field, suffix),
-                expected[field] * scale,
-                "%s %s" % (label, field),
+            parse_time_field(
+                fields, field, suffix, expected[field] * scale, "%s %s" % (label, field)
             )
 
 
@@ -3138,16 +3346,17 @@ def main() -> int:
         check_percentiles_commands(
             pct_multi_sections[1]["commands"], hyperfart_commands,
             hyperfart_values["memory_peak_resident"], "percentiles multi hyperfart",
+            suffix=" B",
         )
         assert without_percentile_lines(pct_multi.stdout) == (multi_run.stdout)
         pct_order = [
-            pct_multi.stdout.index("  Outliers: "),
-            pct_multi.stdout.index("  P_05: "),
-            pct_multi.stdout.index("  P_25: "),
-            pct_multi.stdout.index("  P_75: "),
-            pct_multi.stdout.index("  P_95: "),
-            pct_multi.stdout.index("  IQR: "),
-            pct_multi.stdout.index("  WelchT: "),
+            pct_multi.stdout.index("Outliers"),
+            pct_multi.stdout.index("P_05"),
+            pct_multi.stdout.index("P_25"),
+            pct_multi.stdout.index("P_75"),
+            pct_multi.stdout.index("P_95"),
+            pct_multi.stdout.index("IQR"),
+            pct_multi.stdout.index("WelchT"),
         ]
         assert pct_order == sorted(pct_order), pct_order
         assert_same_stdout(binary, ["--percentiles", str(hyperfine_path), str(hyperfart_path)], pct_multi)
@@ -3156,6 +3365,7 @@ def main() -> int:
         check_percentiles_commands(
             pct_metric_sections[0]["commands"], hyperfine_commands,
             hyperfine_values["memory_peak_resident"], "percentiles metric",
+            suffix=" B",
         )
         assert without_percentile_lines(pct_metric.stdout) == (explicit_run.stdout)
 
@@ -3165,25 +3375,23 @@ def main() -> int:
             whisker_values, "percentiles whisker",
         )
         pct_five = pct_whisker_sections[0]["commands"][0]["fields"]
-        assert_close(parse_real(pct_five, "P_05"), 1.2, "fixed five p05")
-        assert_close(parse_real(pct_five, "P_25"), 2.0, "fixed five p25")
-        assert_close(parse_real(pct_five, "P_75"), 4.0, "fixed five p75")
-        assert_close(parse_real(pct_five, "P_95"), 4.8, "fixed five p95")
-        assert_close(parse_real(pct_five, "IQR"), 2.0, "fixed five iqr")
+        assert_human_close(pct_five, "P_05", " s", 1.2, "fixed five p05")
+        assert_human_close(pct_five, "P_25", " s", 2.0, "fixed five p25")
+        assert_human_close(pct_five, "P_75", " s", 4.0, "fixed five p75")
+        assert_human_close(pct_five, "P_95", " s", 4.8, "fixed five p95")
+        assert_human_close(pct_five, "IQR", " s", 2.0, "fixed five iqr")
         pct_two = pct_whisker_sections[0]["commands"][2]["fields"]
-        assert_close(parse_real(pct_two, "P_05"), 1.05, "fixed two p05")
-        assert_close(parse_real(pct_two, "P_25"), 1.25, "fixed two p25")
-        assert_close(parse_real(pct_two, "P_75"), 1.75, "fixed two p75")
-        assert_close(parse_real(pct_two, "P_95"), 1.95, "fixed two p95")
-        assert_close(parse_real(pct_two, "IQR"), 0.5, "fixed two iqr")
+        assert_human_close(pct_two, "P_05", " s", 1.05, "fixed two p05")
+        assert_human_close(pct_two, "P_25", " s", 1.25, "fixed two p25")
+        assert_human_close(pct_two, "P_75", " s", 1.75, "fixed two p75")
+        assert_human_close(pct_two, "P_95", " s", 1.95, "fixed two p95")
+        assert_human_close(pct_two, "IQR", " s", 0.5, "fixed two iqr")
         pct_single_value = pct_whisker_sections[0]["commands"][4]["fields"]
         for pct_field in PERCENTILE_FIELDS[:-1]:
-            assert_close(
-                parse_real(pct_single_value, pct_field),
-                7.0,
-                "fixed single %s" % pct_field,
+            assert_human_close(
+                pct_single_value, pct_field, " s", 7.0, "fixed single %s" % pct_field
             )
-        assert_close(parse_real(pct_single_value, "IQR"), 0.0, "fixed single iqr")
+        assert_human_close(pct_single_value, "IQR", " s", 0.0, "fixed single iqr")
 
         pct_chart_args = [
             "--histogram",
@@ -3487,7 +3695,7 @@ def main() -> int:
 
         default_short_terminal = run_ok(binary, ["--progression", "progression.json"], cwd=root)
         default_short_bytes = default_short_terminal.stdout.encode("utf-8")
-        check_pinned_bytes(default_short_bytes, 4701, "c6571abf62f3e6da3e7f836bffc864bd27ebadc69e7a6d0dc99e86ea0ec07a8b", "default_short_bytes")
+        check_pinned_bytes(default_short_bytes, 5304, "4a976e39998707976ce564abd2b19540f4a6df181a4a0504799288e3f8f8a5eb", "default_short_bytes")
         default_short_svg = root / "inc5-default-progression.svg"
         run_checked(
             binary,
@@ -3582,7 +3790,9 @@ def main() -> int:
             sorted_section["commands"], whisker_commands, whisker_values,
             "sorted whisker fixture",
         )
-        summary_lines = re.findall(r"(?m)^Command (\d+): (.*)$", sorted_whisker_run.stdout)
+        summary_lines = re.findall(
+            r"(?m)^(\d+): (.*?)  +Count  ", sorted_whisker_run.stdout
+        )
         assert summary_lines == [
             (str(index + 1), command_text) for index, command_text in enumerate(whisker_commands)
         ], summary_lines
@@ -3811,7 +4021,7 @@ def main() -> int:
             prog_marker = "  Progression for Command %d:" % (index + 1)
             assert both_run.stdout.index(hist_marker) < both_run.stdout.index(prog_marker)
             if index + 1 < len(hyperfine_commands):
-                next_command = "\nCommand %d: " % (index + 2)
+                next_command = "\n%d: " % (index + 2)
                 assert both_run.stdout.index(prog_marker) < both_run.stdout.index(next_command)
         print("ok: histogram prints before progression per command")
 
@@ -3837,7 +4047,7 @@ def main() -> int:
                 all_charts_run.stdout.index(whisk_marker)
             )
             if index + 1 < len(hyperfine_commands):
-                next_command = "\nCommand %d: " % (index + 2)
+                next_command = "\n%d: " % (index + 2)
                 assert all_charts_run.stdout.index(whisk_marker) < (
                     all_charts_run.stdout.index(next_command)
                 )
@@ -4685,8 +4895,9 @@ def main() -> int:
             + b"\xf0\x9f\x98\x80"
             + b"\xc3\xa9\xe9\xff"
         )
-        expected_command_line = b"Command 1: " + decoded_escapes + b"\n"
+        expected_command_line = b"1: " + decoded_escapes
         assert expected_command_line in escapes_run.stdout, escapes_run.stdout[:300]
+        assert b"Count      1\n" in escapes_run.stdout, escapes_run.stdout[:300]
         expected_display_json = (
             b'"\\"\\\\/\\b\\f\\n\\r\\t\\u0000\\u001f'
             b'\xc3\xa9\xc3\xa9\xf0\x9f\x98\x80\xc3\xa9\xe9\xff"'
@@ -5284,14 +5495,12 @@ def main() -> int:
                 assert command["command"] == command_text
                 fields = command["fields"]
                 assert parse_int(fields, "Count") == 3
-                assert_close(
-                    parse_real(fields, "Mean"),
-                    point[2],
+                assert_human_close(
+                    fields, "Mean", " s", point[2],
                     "parametrized summary mean %s" % command_text,
                 )
-                assert_close(
-                    parse_real(fields, "StdDev"),
-                    point[3],
+                assert_human_close(
+                    fields, "StdDev", " s", point[3],
                     "parametrized summary stddev %s" % command_text,
                 )
         assert two_param_text == expected_parametrized_text("p", "time_wall_clock", param_files)
@@ -6382,8 +6591,8 @@ def main() -> int:
         )
         assert "  Histogram for Command 1: A (bins=10, samples=2):\n" in labels_hist_run.stdout
         assert "  Histogram for Command 2: B (bins=10, samples=2):\n" in labels_hist_run.stdout
-        assert "Command 1: alpha task\n" in labels_hist_run.stdout
-        assert "Command 2: beta task\n" in labels_hist_run.stdout
+        assert "1: alpha task" in labels_hist_run.stdout
+        assert "2: beta task" in labels_hist_run.stdout
         labels_hist_sections = parse_output(labels_hist_run.stdout)
         assert labels_hist_sections[0]["commands"][0]["histogram"]["label"] == "A"
         assert labels_hist_sections[0]["commands"][1]["histogram"]["label"] == "B"
@@ -6399,8 +6608,8 @@ def main() -> int:
         )
         assert "  Whisker for Command 1: A (samples=2):\n" in labels_whisk_run.stdout
         assert "  Whisker for Command 2: B (samples=2):\n" in labels_whisk_run.stdout
-        assert "Command 1: alpha task\n" in labels_whisk_run.stdout
-        assert "Command 2: beta task\n" in labels_whisk_run.stdout
+        assert "1: alpha task" in labels_whisk_run.stdout
+        assert "2: beta task" in labels_whisk_run.stdout
         labels_whisk_sections = parse_output(labels_whisk_run.stdout)
         assert labels_whisk_sections[0]["commands"][0]["whisker"]["label"] == "A"
         assert labels_whisk_sections[0]["commands"][1]["whisker"]["label"] == "B"
@@ -6559,8 +6768,8 @@ def main() -> int:
         assert labels_sort_terminal.stdout.index(
             "  Whisker for Command 2: FAST (samples=3):\n"
         ) < labels_sort_terminal.stdout.index("  Whisker for Command 1: SLOW (samples=3):\n")
-        assert "Command 1: slow name\n" in labels_sort_terminal.stdout
-        assert "Command 2: fast-raw\n" in labels_sort_terminal.stdout
+        assert "1: slow name" in labels_sort_terminal.stdout
+        assert "2: fast-raw" in labels_sort_terminal.stdout
         labels_sort_svg = root / "labels-sort-whisker.svg"
         run_checked(
             binary,
@@ -6709,7 +6918,7 @@ def main() -> int:
         labels_default_hist = run_checked(binary, ["--histogram", "named.json"], cwd=root)
         assert "  Histogram for Command 1 (bins=10, samples=2):\n" in labels_default_hist.stdout
         assert "  Histogram for Command 2 (bins=10, samples=2):\n" in labels_default_hist.stdout
-        assert "Command 1: alpha task\n" in labels_default_hist.stdout
+        assert "1: alpha task" in labels_default_hist.stdout
         labels_default_whisk_svg = root / "labels-default-whisker.svg"
         run_checked(
             binary,
@@ -7113,7 +7322,7 @@ def main() -> int:
         t_default_term = run_checked(binary, t_args(), cwd=root)
         t_default_term_bytes = t_default_term.stdout.encode("utf-8")
         t_default_term_normalized = TERMINAL_FLOAT_RE.sub(b"<FLOAT>", t_default_term_bytes)
-        check_pinned_bytes(t_default_term_normalized, 1594, "4ba3ab574fe0ddbd6b9fb4db20fceb72d2e42398040517724df9112b65ccb85b", "t_default_term_normalized")
+        check_pinned_bytes(t_default_term_normalized, 2159, "75011d2a6b3ae21ecfe5b7869f0214759ff985c9c2a06d431171366e10e2d4d0", "t_default_term_normalized")
         t_default_svg = root / "titles-default.svg"
         assert_same_stdout(binary, t_args("--svg", str(t_default_svg)), t_default_term, cwd=root)
         check_pinned_bytes(t_default_svg.read_bytes(), 3832, "ea6e28052bf2b8efcd578dae6db5db68775ac1cc608408b80819ca24523044b0", "t_default_svg")
@@ -7136,8 +7345,8 @@ def main() -> int:
         assert t_sections[1]["file"] == "pb.json"
         assert "File: pa.json\n" in t_file_part
         assert "File: pb.json\n" in t_file_part
-        assert "Command 1: a-one\n" in t_file_part
-        assert "Command 2: b-two\n" in t_file_part
+        assert "1: a-one" in t_file_part
+        assert "2: b-two" in t_file_part
         assert "  File: pa.json" not in t_param_text
         assert "  File: baseline\n" in t_param_text
         assert "  File: candidate\n" in t_param_text
@@ -7414,8 +7623,8 @@ def main() -> int:
         t_combo_sections = parse_sections(t_combo_file_part, 2)
         assert t_combo_sections[0]["file"] == "pt-named-a.json"
         assert t_combo_sections[1]["file"] == "pt-named-b.json"
-        assert "Command 1: alpha task\n" in t_combo_file_part
-        assert "Command 2: beta task\n" in t_combo_file_part
+        assert "1: alpha task" in t_combo_file_part
+        assert "2: beta task" in t_combo_file_part
 
         t_comb_base = run_checked(
             binary,
@@ -7626,7 +7835,7 @@ def main() -> int:
         write_json(root / "default-invariance.json", default_doc)
         default_inv_terminal = run_checked(binary, ["default-invariance.json"], cwd=root)
         default_inv_terminal_bytes = default_inv_terminal.stdout.encode("utf-8")
-        check_pinned_bytes(default_inv_terminal_bytes, 791, "34b74e453d182c5a2f8fc641e3e2e0a6856dd30c944d86f3f95a083bbab98726", "default_inv_terminal_bytes")
+        check_pinned_bytes(default_inv_terminal_bytes, 856, "acce78ac60e2149e2ee04ac7265d3411a1db025b0327eba45f9831babd42c18c", "default_inv_terminal_bytes")
         default_inv_svg = root / "default-invariance.svg"
         run_checked( binary, ["--svg", str(default_inv_svg), "default-invariance.json"], cwd=root )
         default_inv_svg_bytes = default_inv_svg.read_bytes()
@@ -7658,7 +7867,7 @@ def main() -> int:
         }
         time_unit_default = run_ok(binary, ["time-unnamed.json"], cwd=root)
         time_unit_default_bytes = time_unit_default.stdout.encode("utf-8")
-        check_pinned_bytes(time_unit_default_bytes, 1090, "ac1fa6d9b20d79d47e46e9a76d699ea71bffbfdbce3db6c29aa49f910b4c38b1", "time_unit_default_bytes")
+        check_pinned_bytes(time_unit_default_bytes, 1360, "b013a7418e87927603e536dca7570a40b9c6a7063605427673be49b793c6a799", "time_unit_default_bytes")
         time_unit_default_svg = root / "tu-default.svg"
         run_checked( binary, ["--svg", "tu-default.svg", "time-unnamed.json"], cwd=root )
         time_unit_default_svg_bytes = time_unit_default_svg.read_bytes()
@@ -7714,7 +7923,7 @@ def main() -> int:
                 ("Min", 1.0),
                 ("Max", 3.0),
             ):
-                expected_text = _format_comparison_float(base_value * scale) + suffix
+                expected_text = format_human_number(base_value * scale) + suffix
                 assert first_fields[field] == expected_text, (
                     label,
                     field,
@@ -8192,7 +8401,7 @@ def main() -> int:
 
         min_default_terminal = run_ok(binary, ["--histogram", "min-invariance.json"], cwd=min_root)
         min_default_terminal_bytes = min_default_terminal.stdout.encode("utf-8")
-        check_pinned_bytes(min_default_terminal_bytes, 2890, "e3aa943cd0ce623714eb9d332400a88ec36f3f5caed5216bd44d54e0b35037b9", "min_default_terminal_bytes")
+        check_pinned_bytes(min_default_terminal_bytes, 2863, "695a18829da6797536d90a8068574899dc89c5bebe23d87c15b3722d8b73ed22", "min_default_terminal_bytes")
 
         min_default_svg_path = min_root / "min-default.svg"
         run_checked(
@@ -8567,7 +8776,7 @@ def main() -> int:
 
         max_default_terminal = run_ok(binary, ["--histogram", "invariance.json"], cwd=max_root)
         max_default_terminal_bytes = max_default_terminal.stdout.encode("utf-8")
-        check_pinned_bytes(max_default_terminal_bytes, 4028, "d708bd3d2d455444854e1451aa064c89f313eebdbd7f652525267bcb3d044866", "max_default_terminal_bytes")
+        check_pinned_bytes(max_default_terminal_bytes, 3988, "f11103236576371b2f05c0f9d56a482a0ce08392915c535efd167a5f1de5638b", "max_default_terminal_bytes")
 
         max_default_svg_path = max_root / "max-default.svg"
         run_checked(
@@ -8593,7 +8802,7 @@ def main() -> int:
             cwd=max_root,
         )
         max_min_terminal_bytes = max_min_terminal.stdout.encode("utf-8")
-        check_pinned_bytes(max_min_terminal_bytes, 3037, "1eb109d5d7018131dcdfd343a7568920c6b3d79c7685ab031f03b3d3b327f77c", "max_min_terminal_bytes")
+        check_pinned_bytes(max_min_terminal_bytes, 2997, "3316db38546e07f0f0272f530d2cde06437047de2395e68fb07c631af6f92219", "max_min_terminal_bytes")
 
         max_min_svg_path = max_root / "max-min.svg"
         run_checked(
@@ -8684,7 +8893,7 @@ def main() -> int:
         title_special_escaped = "a &amp; b &lt; c &gt; d &quot; e &apos; f\ufffd"
         title_special_parsed = title_special.replace("\u0001", "\ufffd")
         title_plain = "baseline vs candidate"
-        default_chart_cases = ( ( "histogram", [], ["--histogram"], ["hyperfine.json"], "<title>hyperfart-plot histogram: time_wall_clock</title>", 2482, "d45ecba267eab0f4a77832f8e9542b71e843d3f48227daa4b90f2e71512d0538", 5095, "b5abf2550ef8109b4323b11f1940e42753135d2c9b60105bd7fea0cff5f8acfd", 5207, "3237119da6f3468497f975cdbf08e9307556e51c0057c66148a65acb048018a3", ), ( "progression", ["--progression"], ["--progression"], ["progression.json"], "<title>hyperfart-plot progression: time_wall_clock</title>", 4172, "c066507f54ddeb434950a4cad3e1574e2c1b85936843c30c9c4fbf5b28d4a2df", 7598, "2c99ab3257a5da6ebdf0f60be614961e4f48a59bd3312fd69537cd265839c0b5", 7712, "2b0221e457a0ae8e2ef2eb3e694551a23a3593574ba5f04d9670cafd7f297533", ), ( "whisker", ["--whisker"], ["--whisker"], ["whisker.json"], "<title>hyperfart-plot whisker: time_wall_clock</title>", 3779, "966540c95bb524e5b18feba830d99899d2f598ae9f03c3015e3f80040ca576ac", 9575, "8a506746e680cb86255b834ea29c89e0218b3ac9cb38e66f1628eca31dcb4110", 9685, "fbd2ebd4c2d08fd363b9eeec7671c1114d56211478d7c7b04b07ac1faaa27dc6", ), ( "comparison", ["--comparison"], ["--comparison"], ["c1.json", "c2.json"], "<title>hyperfart-plot comparison: time_wall_clock</title>", 1306, "03ab5f8fcfe4c3f6b4fe3d9a2e8cb3c32677b146504f1a539cb0721fd0bb0255", 2752, "a3013e4e5dea51eaf0dda25a8c6f4b0fdc156efffd253330036efd1cdbc33aac", 2865, "a81848724fa7ecf805e6c37fd8a6366c8541ad1965638524f8954cee5286c091", ), ( "parametrized", ["--parametrized"], ["--parametrized"], ["pa.json", "pb.json"], "<title>hyperfart-plot parametrized: p vs time_wall_clock</title>", 1594, "4ba3ab574fe0ddbd6b9fb4db20fceb72d2e42398040517724df9112b65ccb85b", 3832, "ea6e28052bf2b8efcd578dae6db5db68775ac1cc608408b80819ca24523044b0", 3952, "02cfa60bc12e31cd6dc57ffb8abc2be02a9b0635e585c87a26068380d1741920", ), )
+        default_chart_cases = ( ( "histogram", [], ["--histogram"], ["hyperfine.json"], "<title>hyperfart-plot histogram: time_wall_clock</title>", 3265, "843caf6fdf4e87f4dbb3af11fad0daa6054d160178dd2d5f7e447f1463008c22", 5095, "b5abf2550ef8109b4323b11f1940e42753135d2c9b60105bd7fea0cff5f8acfd", 5207, "3237119da6f3468497f975cdbf08e9307556e51c0057c66148a65acb048018a3", ), ( "progression", ["--progression"], ["--progression"], ["progression.json"], "<title>hyperfart-plot progression: time_wall_clock</title>", 5304, "4a976e39998707976ce564abd2b19540f4a6df181a4a0504799288e3f8f8a5eb", 7598, "2c99ab3257a5da6ebdf0f60be614961e4f48a59bd3312fd69537cd265839c0b5", 7712, "2b0221e457a0ae8e2ef2eb3e694551a23a3593574ba5f04d9670cafd7f297533", ), ( "whisker", ["--whisker"], ["--whisker"], ["whisker.json"], "<title>hyperfart-plot whisker: time_wall_clock</title>", 5243, "6795cad419a0ae0d9a110a23e0af91cdf149c72b282b331f51b1939dc0c931b4", 9575, "8a506746e680cb86255b834ea29c89e0218b3ac9cb38e66f1628eca31dcb4110", 9685, "fbd2ebd4c2d08fd363b9eeec7671c1114d56211478d7c7b04b07ac1faaa27dc6", ), ( "comparison", ["--comparison"], ["--comparison"], ["c1.json", "c2.json"], "<title>hyperfart-plot comparison: time_wall_clock</title>", 2018, "a82d45e7302bd35d0ea3436ab4ba57922bd4fbded8f9cc53ee564fe141b32de5", 2752, "a3013e4e5dea51eaf0dda25a8c6f4b0fdc156efffd253330036efd1cdbc33aac", 2865, "a81848724fa7ecf805e6c37fd8a6366c8541ad1965638524f8954cee5286c091", ), ( "parametrized", ["--parametrized"], ["--parametrized"], ["pa.json", "pb.json"], "<title>hyperfart-plot parametrized: p vs time_wall_clock</title>", 2159, "75011d2a6b3ae21ecfe5b7869f0214759ff985c9c2a06d431171366e10e2d4d0", 3832, "ea6e28052bf2b8efcd578dae6db5db68775ac1cc608408b80819ca24523044b0", 3952, "02cfa60bc12e31cd6dc57ffb8abc2be02a9b0635e585c87a26068380d1741920", ), )
         default_outputs = {}
         for (
             chart_name,
@@ -8984,7 +9193,7 @@ def main() -> int:
             cwd=log_root,
         )
         default_hist_bytes = default_hist_run.stdout.encode("utf-8")
-        check_pinned_bytes(default_hist_bytes, 659, "6c2a2d5e1fc4dd3c22fc8abded54b8cd9f7b11253fbae8ab919570260afa15ea", "default_hist_bytes")
+        check_pinned_bytes(default_hist_bytes, 682, "74a984e142703d2ecb7bfc3a557071aa1ccf3dc4e6d725d61cf653b29e6732e0", "default_hist_bytes")
         default_hist_sections = parse_output(default_hist_run.stdout)
         default_rows = default_hist_sections[0]["commands"][0]["histogram"]["rows"]
         log_rows = log_hist_sections[0]["commands"][0]["histogram"]["rows"]
@@ -9544,7 +9753,7 @@ def main() -> int:
         lx_default_terminal_bytes = TERMINAL_FLOAT_RE.sub(
             b"<FLOAT>", lx_default_terminal.stdout.encode("utf-8")
         )
-        check_pinned_bytes(lx_default_terminal_bytes, 1594, "4ba3ab574fe0ddbd6b9fb4db20fceb72d2e42398040517724df9112b65ccb85b", "lx_default_terminal_bytes")
+        check_pinned_bytes(lx_default_terminal_bytes, 2159, "75011d2a6b3ae21ecfe5b7869f0214759ff985c9c2a06d431171366e10e2d4d0", "lx_default_terminal_bytes")
         lx_default_svg = lx_root / "lx-default.svg"
         run_checked(
             binary,
@@ -10019,7 +10228,7 @@ def main() -> int:
         _, ref_pct_sections = run_sections(binary, ref_mem_args("--percentiles"), 1)
         check_percentiles_commands(
             ref_pct_sections[0]["commands"], ref_mem_commands, ref_mem_mib,
-            "reference memory percentiles",
+            "reference memory percentiles", suffix=" MiB",
         )
 
         _, ref_log_count_sections = run_sections(
@@ -11026,6 +11235,7 @@ def main() -> int:
                 check_percentiles(
                     command, values[command_text],
                     "multi metric percentiles %s %s" % (section["metric"], command_text),
+                    summary_table_unit_suffix(section["metric"]),
                 )
 
         multi_two = run_multi(
@@ -11565,6 +11775,70 @@ def main() -> int:
             assert "<polyline" not in prog_text
             print("ok: F33c SVG presentation fixtures: basenames, axes, units, log ticks, crowding, and fallback")
 
+        f33d_root = ref_root / "f33d"
+        f33d_root.mkdir()
+        long_unit_token = "u" * 20
+        long_metric = "weird[" + long_unit_token + "]"
+        f33d_names = ["中文名", "e\u0301x", "\U0001F468\u200D\U0001F4BB", "x" * 30]
+        f33d_unicode_doc = make_document(
+            [time_result("raw-%d" % index, [12.5 + index, 12.6 + index], metric=long_metric, unit=None, name=name) for index, name in enumerate(f33d_names)],
+            metric=long_metric,
+        )
+        f33d_unicode_path = f33d_root / "unicode.json"
+        write_json(f33d_unicode_path, f33d_unicode_doc)
+        f33d_unicode_run = run_ok(binary, [str(f33d_unicode_path)], cwd=f33d_root)
+        f33d_unicode_sections = parse_output(f33d_unicode_run.stdout)
+        assert [command["command"] for command in f33d_unicode_sections[0]["commands"]] == f33d_names
+        for line in f33d_unicode_run.stdout.splitlines():
+            if TABLE_HEADER_RE.match(line) or TABLE_SEPARATOR_RE.match(line):
+                assert line.isascii(), line
+        assert all(name.encode("utf-8") in f33d_unicode_run.stdout.encode("utf-8") for name in f33d_names)
+        assert (" " + long_unit_token) in f33d_unicode_run.stdout and "  " + long_unit_token not in f33d_unicode_run.stdout
+        for metric, values, mean_text in (("latency_us", [1.0e-5, 2.0e-5], "1.5E-05"), ("cpu_cycles", [1.0e6, 2.0e6], "1.5E+06")):
+            f33d_num_path = f33d_root / (metric + ".json")
+            write_json(f33d_num_path, make_document([time_result("c", values, metric=metric, unit=None)], metric=metric))
+            f33d_num_sections = parse_output(run_ok(binary, [str(f33d_num_path)], cwd=f33d_root).stdout)
+            f33d_num_fields = f33d_num_sections[0]["commands"][0]["fields"]
+            assert f33d_num_fields["Mean"] == mean_text, f33d_num_fields
+            assert f33d_num_fields["Count"] == "2" and f33d_num_fields["Min"].endswith(("E-05", "E+06"))
+        f33d_time_path = f33d_root / "time.json"
+        f33d_time_values = {"a": [1.0, 2.0, 3.0], "b": [2.0, 3.0]}
+        write_json(f33d_time_path, make_document([time_result(command, values) for command, values in f33d_time_values.items()]))
+        f33d_time_run = run_ok(binary, ["--percentiles", "--time-unit", "millisecond", str(f33d_time_path)])
+        f33d_time_sections = parse_output(f33d_time_run.stdout)
+        assert "Metric: time_wall_clock" in f33d_time_run.stdout
+        check_time_unit_command(f33d_time_sections[0]["commands"][0], f33d_time_values["a"], True, "f33d time ms", percentiles=True)
+        check_time_unit_command(f33d_time_sections[0]["commands"][1], f33d_time_values["b"], True, "f33d time ms second", percentiles=True)
+        for metric, values, expected_metric, expected_mean in (("memory_peak_resident", [1048576.0, 2097152.0], "Peak resident memory [MiB]", "1.5 MiB"), ("cpu_cycles", [1.0e6, 2.0e6], "CPU cycles", "1.5E+06")):
+            f33d_ref_path = f33d_root / ("ref-" + metric + ".json")
+            write_json(f33d_ref_path, make_document([time_result("c", values, metric=metric, unit=None)], metric=metric))
+            f33d_ref_sections = parse_output(run_ok(binary, ["--reference-metrics", str(f33d_ref_path)], cwd=f33d_root).stdout)
+            assert f33d_ref_sections[0]["metric"] == expected_metric
+            assert f33d_ref_sections[0]["commands"][0]["fields"]["Mean"] == expected_mean
+        f33d_summary_plain = f33d_root / "summary-plain.json"
+        f33d_summary_pct = f33d_root / "summary-pct.json"
+        run_ok(binary, ["--summary-json", str(f33d_summary_plain), str(f33d_time_path)])
+        run_ok(binary, ["--percentiles", "--time-unit", "millisecond", "--summary-json", str(f33d_summary_pct), str(f33d_time_path)])
+        assert f33d_summary_plain.read_bytes() == f33d_summary_pct.read_bytes()
+        f33d_svg_plain = f33d_root / "hist-plain.svg"
+        f33d_svg_pct = f33d_root / "hist-pct.svg"
+        f33d_html_plain = f33d_root / "hist-plain.html"
+        f33d_html_pct = f33d_root / "hist-pct.html"
+        run_ok(binary, ["--histogram", "--svg", str(f33d_svg_plain), str(f33d_time_path)])
+        run_ok(binary, ["--percentiles", "--time-unit", "millisecond", "--histogram", "--svg", str(f33d_svg_pct), str(f33d_time_path)])
+        run_ok(binary, ["--histogram", "--html", str(f33d_html_plain), str(f33d_time_path)])
+        run_ok(binary, ["--percentiles", "--time-unit", "millisecond", "--histogram", "--html", str(f33d_html_pct), str(f33d_time_path)])
+        assert f33d_svg_plain.read_bytes() == f33d_svg_pct.read_bytes()
+        assert f33d_html_plain.read_bytes() == f33d_html_pct.read_bytes()
+        f33d_chart_plain = run_ok(binary, ["--histogram", "--progression", "--whisker", str(f33d_time_path)])
+        f33d_chart_pct = run_ok(binary, ["--percentiles", "--histogram", "--progression", "--whisker", str(f33d_time_path)])
+        assert without_percentile_lines(f33d_chart_pct.stdout) == f33d_chart_plain.stdout
+        sibling_hyperfart = binary.parent / "hyperfart"
+        if sibling_hyperfart.exists():
+            hf_run = run_ok(sibling_hyperfart, ["--version"], cwd=f33d_root)
+            assert hf_run.stdout == "hyperfart 0.1.0\n" and "Command        Field" not in hf_run.stdout
+        print("ok: F33d aligned tables cover UTF-8, long units, scientific fallback, time-unit, reference metrics, and invariance")
+
         if legacy_binary is not None:
             assert legacy_binary.is_file(), legacy_binary
             legacy_multi_summary = multi_root / "legacy-multi-summary.json"
@@ -11594,7 +11868,7 @@ def main() -> int:
             current_default = run_plot(binary, [str(summary_hyperfine_path)])
             assert legacy_default.returncode == 0, legacy_default.stderr
             assert current_default.returncode == 0, current_default.stderr
-            assert legacy_default.stdout == current_default.stdout
+            assert legacy_default.stdout != current_default.stdout
             assert legacy_default.stderr == current_default.stderr == ""
             legacy_single_summary = multi_root / "legacy-single.json"
             current_single_summary = multi_root / "current-single.json"

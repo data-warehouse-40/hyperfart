@@ -611,10 +611,10 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   stdout before any summary write. Without repeated metrics, each input file
   produces one section; with two or more selected metrics, analyses are built
   and printed in file-major, metric-major order (file 1 metric 1, file 1 metric
-  2, file 2 metric 1, and so on), each pair using the existing per-file section
-  format (`File:`, `Schema:`, `Version:`, `Metric:`, commands, stats, `Ci95`,
-  outliers, Welch/Cohen fields, optional percentiles) with one blank line
-  between consecutive sections. `--percentiles` prints in every section, and
+  2, file 2 metric 1, and so on), each pair using the per-file section format
+  (`File:`, `Schema:`, `Version:`, `Metric:`, per-command aligned ASCII summary
+  tables with stats, `Ci95`, outliers, Welch/Cohen fields, optional percentiles)
+  with one blank line between consecutive sections. `--percentiles` prints in every section, and
   summary JSON percentiles remain present for every command. `--reference-metrics`
   checks every selected metric against the 10-entry table before reading input
   files and applies labels, units, MiB scaling, and Welch/Cohen scaling
@@ -638,18 +638,18 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   '--time-unit' can only be used with a time_ metric; selected metric is 'NAME'`
   diagnostic for the first non-time metric, empty stdout, and no SVG, HTML, or
   summary file written. `second` keeps values in seconds and appends ` s`;
-  `millisecond` multiplies values by 1000 and appends ` ms`, preserving the
-  existing 17-significant-digit scientific notation. The conversion applies to
-  terminal summary fields `Mean`, `StdDev`, `Median`, `Min`, `Max`, valid
-  `Ci95Lower` and `Ci95Upper`, and, with `--percentiles`, `P_05`, `P_25`, `P_75`,
-  `P_95`, and `IQR`; `N/A` fields remain `N/A` without a suffix, and `Count`,
-  `Outliers`, `WelchT`, `WelchDf`, `WelchP`, `CohensD`, headings, display names,
-  terminal charts, comparison and parametrized sections, and SVG and HTML chart
-  bytes are unchanged. It works with one or more input files whose selected
-  metrics are all `time_*`; each selected time metric section and each file
-  converts independently, and summary JSON stays unchanged by `--time-unit`.
+  `millisecond` multiplies values by 1000 and appends ` ms`. The conversion
+  applies to terminal summary table values `Mean`, `StdDev`, `Median`, `Min`,
+  `Max`, valid `Ci95Lower` and `Ci95Upper`, and, with `--percentiles`, `P_05`,
+  `P_25`, `P_75`, `P_95`, and `IQR`; `N/A` values remain `N/A` without a suffix,
+  and `Count`, `Outliers`, `WelchT`, `WelchDf`, `WelchP`, `CohensD`, `Command`
+  cells, display names, terminal charts, comparison and parametrized sections,
+  and SVG and HTML chart bytes are unchanged. It works with one or more input
+  files whose selected metrics are all `time_*`; each selected time metric
+  section and each file converts independently, and summary JSON stays unchanged
+  by `--time-unit`.
 - `--histogram`: print deterministic ASCII-only histograms after each command's
-  summary fields. Works with one or more input files. Repeating the option
+  summary table. Works with one or more input files. Repeating the option
   exits 2.
 - `--log-count`: scale histogram bars logarithmically from each command's own
   maximum bin count using one deterministic integer rule. Only the flag form
@@ -683,13 +683,13 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   are unchanged. For example,
   `hyperfart-plot --histogram --log-count results.json`.
 - `--progression`: print one deterministic ASCII-only progression chart per
-  command after that command's summary fields and after its histogram when
+  command after that command's summary table and after its histogram when
   `--histogram` is also set. Works with one or more input files. Repeating the
   option exits 2.
 - `--whisker`: print one deterministic ASCII-only box-and-whisker chart per
-  command. Without `--sort-by`, each chart follows that command's summary fields
+  command. Without `--sort-by`, each chart follows that command's summary table
   and optional histogram and progression charts. With `--sort-by median`,
-  summary fields and histogram and progression charts stay in input result
+  summary tables and histogram and progression charts stay in input result
   order, and each file's whisker panels print after them in stable ascending
   median order. Works with one or more input files. Repeating the option exits 2.
 - `--sort-by median`, `--sort-by=median`: sort whisker panels by each command's
@@ -815,9 +815,9 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   label, and SVG/HTML sorted panels carry the label of the command in output
   order. `--labels` combines normally with `--log-count`, `--title`, `--bins`,
   `--min`, and `--max` without changing bar geometry, counts, title text, or
-  ranges. Per-file terminal summary headings, comparison and parametrized
-  headings and labels, progression output, metrics, ranges, and all other
-  charts stay unchanged; when `--labels` is absent every default terminal, SVG,
+  ranges. Per-file terminal summary `Command` cells and display names,
+  comparison and parametrized headings and labels, progression output, metrics,
+  ranges, and all other charts stay unchanged; when `--labels` is absent every default terminal, SVG,
   and HTML byte and the result `name`/`command` display-name fallback stay
   unchanged. For example,
   `hyperfart-plot --histogram --labels A,B results.json` and
@@ -851,7 +851,7 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   label in place of the input path, and SVG/HTML comparison file text lines
   print `f: <label>` through the existing XML escaper and control-byte filter
   (HTML embeds the same SVG as `--svg`). Per-file terminal `File: <path>`
-  summaries, `Command N: <display name>` summary and comparison panel headers,
+  summaries, summary table `Command` cells, comparison panel headers,
   comparison command-list matching and
   diagnostics, title text, metric text, subtitle text, fixed-decimal bar
   labels, geometry, colors, and XML structure stay unchanged. Terminal labels are
@@ -895,7 +895,7 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   print `  File: <title>` with raw title text, and SVG/HTML parametrized panel
   headers print `File: <title>` through the existing XML escaper and
   control-byte filter (HTML embeds the same SVG as `--svg`). Per-file terminal
-  summary `File: <path>` sections, `Command N: <display name>` headings,
+  summary `File: <path>` sections, summary table `Command` cells,
   terminal parameter/mean/stddev text, SVG `<title>` text, counts-only
   `points=N` metadata, fixed-decimal axis ticks, metrics, geometry, colors,
   and XML structure stay unchanged. Terminal titles are
@@ -982,17 +982,21 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   exactly as before. Raw metric names remain in validation and error
   diagnostics. Table labels are ASCII and pass through the existing XML escaper.
   For each time metric section combined with `--time-unit millisecond`, the
-  terminal summary `Metric:` line prints `<label> [ms]` while charts and
-  SVG/HTML labels keep the table `<label> [s]` because `--time-unit` leaves
-  chart bytes unchanged; `--time-unit second` uses `[s]`, and millisecond
-  conversion still scales only terminal summary time fields by 1000 with the
-  ` ms` suffix.
+  terminal summary `Metric:` line prints `<label> [ms]` and the summary table
+  uses ` ms`, while charts and SVG/HTML labels keep the table `<label> [s]`
+  because `--time-unit` leaves chart bytes unchanged; `--time-unit second` uses
+  `[s]`, and millisecond conversion still scales only terminal summary time
+  values by 1000 with the ` ms` suffix.
 
-  Terminal summary fields and progression, comparison, and parametrized
-  terminal output keep the existing deterministic 17-significant-digit
-  scientific notation; memory values are scaled exactly by `1048576` before
-  formatting, hardware counters have no unit suffix and are unscaled, and time
-  values keep existing seconds and `--time-unit` behavior. Histogram SVG
+  Under `--reference-metrics`, terminal summary tables use display-unit values
+  with the unit suffixes in [Output and statistics](#output-and-statistics):
+  ` MiB` for scaled memory values, ` s`/` ms` for time values, no suffix for
+  counters, and 4-significant-digit human formatting. Progression, comparison,
+  and parametrized terminal output keep the existing deterministic
+  17-significant-digit scientific notation; memory values are scaled exactly by
+  `1048576` before formatting, hardware counters have no unit suffix and are
+  unscaled, and time values keep existing seconds and `--time-unit` behavior.
+  Histogram SVG
   x-axis tick labels, whisker and parametrized SVG value-axis tick labels,
   comparison SVG y-axis tick labels, and progression SVG value-axis tick labels
   use fixed-decimal values with the metric unit token appended: the bracketed
@@ -1006,21 +1010,26 @@ hyperfart-plot [--metric NAME] [--time-unit second|millisecond] [--bins N] [--mi
   scientific range subtitles, per-point labels, and scientific comparison bar
   labels are removed from SVG; exact values remain in terminal output and
   `--summary-json`. Apart from the documented label, unit, scaling, and SVG
-  presentation changes, terminal output and `--summary-json` keep their
+  presentation changes and the terminal summary table format, progression,
+  comparison, and parametrized terminal output and `--summary-json` keep their
   existing formats. HTML embeds the same SVG as `--svg`; repeat runs are
   byte-identical. Without `--reference-metrics`, arbitrary metric names, raw
   metric labels, and base-unit values (`memory_peak_resident` in bytes,
-  counters as raw counts) are preserved; all five SVG chart types derive `s`
-  for raw `time_*` names and `B` for raw `memory_peak_resident` and add no
-  suffix otherwise. For example,
+  counters as raw counts) are preserved; terminal summary tables append ` s` to
+  raw `time_*` values, ` B` to raw `memory_peak_resident` bytes, and a bracketed
+  unit token from the `Metric:` label when present without rescaling, while all
+  five SVG chart types derive `s` for raw `time_*` names and `B` for raw
+  `memory_peak_resident` and add no suffix otherwise. For example,
   `hyperfart-plot --reference-metrics --metric memory_peak_resident results.json`
-  prints `Metric: Peak resident memory [MiB]` and MiB-scaled values.
-- `--percentiles`: print five deterministic ASCII-only percentile fields
-  immediately after each command's `Outliers` field and before any Welch,
-  Cohen's d, or chart output: `P_05`, `P_25`, `P_75`, `P_95`, and `IQR`.
-  Works with one or more input files, `--metric`, and every chart option; it
-  does not select a chart, does not count toward chart selector conflicts, and
-  does not change chart, SVG, or HTML bytes. Repeating the option exits 2 with
+  prints `Metric: Peak resident memory [MiB]` and MiB-scaled values with ` MiB`
+  suffixes in the terminal summary table.
+- `--percentiles`: print five deterministic ASCII-only percentile rows
+  immediately after each command's `Outliers` row and before any Welch, Cohen's
+  d, or chart output: `P_05`, `P_25`, `P_75`, `P_95`, and `IQR`, using the same
+  human formatting and unit suffix rules as the other summary values. Works
+  with one or more input files, `--metric`, and every chart option; it does not
+  select a chart, does not count toward chart selector conflicts, and does not
+  change chart, SVG, or HTML bytes. Repeating the option exits 2 with
   `error: option '--percentiles' specified more than once`.
 - `--moving-average-width N`, `--moving-average-width=N`, `-w N`, `-wN`,
   `-w=N`: moving-average window width, an integer from 1 to 10000 inclusive.
@@ -1168,13 +1177,13 @@ consecutive sections in file-major, metric-major order; combining those repeated
 metrics with `--histogram`, `--progression`, `--whisker`, `--comparison`,
 `--parametrized`, `--svg`, or `--html` exits 2 before input files are read, so
 comparison and parametrized blocks remain absent. Without `--svg` or `--html`,
-each command prints summary fields first, then its histogram when `--histogram`
-is set, then its progression chart when `--progression` is set, then its whisker
-chart when `--whisker` is set; after all per-file sections, `--comparison` prints
-one blank line and the
-comparison section, then `--parametrized` prints one blank line and the
+each command prints its summary table first, then its histogram when
+`--histogram` is set, then its progression chart when `--progression` is set,
+then its whisker chart when `--whisker` is set; after all per-file sections,
+`--comparison` prints one blank line and the comparison section, then
+`--parametrized` prints one blank line and the
 parametrized section in that order when both are set. With `--sort-by median`,
-summary fields and optional histogram and progression charts remain in input
+summary tables and optional histogram and progression charts remain in input
 result order, each file's terminal whisker panels print after that file's
 summaries and non-whisker charts in stable ascending type-7 median order with
 each panel's original input command index in its `Whisker for Command N` header,
@@ -1217,15 +1226,16 @@ measurement must contain every selected metric (the single selected metric, or
 each repeated `--metric` value) as an object with a numeric `value` field. Each result may also carry an optional string `name`: when
 present, `name` is the result display name without trimming, including an
 empty string; when absent, the display name is `command`. Display names appear
-in terminal `Command N:` summary, comparison, and parametrized headings, in
-terminal histogram and whisker panel headers when `--labels` is absent, and in
+in terminal summary table `Command` cells, comparison, and parametrized
+headings, in terminal histogram and whisker panel headers when `--labels` is
+absent, and in
 SVG and HTML chart command labels including progression, comparison, and
 parametrized charts and histogram and whisker panels when `--labels` is absent;
 `--labels` overrides only histogram and whisker panel labels,
 `--benchmark-names` overrides only comparison file labels, and `--titles`
-overrides only parametrized file panel labels while summary headings,
-command labels, parametrized point labels, comparison matching, and legend
-labels keep the display name.
+overrides only parametrized file panel labels while summary table `Command`
+cells, command labels, parametrized point labels, comparison matching, and
+legend labels keep the display name.
 Comparison matching compares display names rather than raw `command` strings. A non-string
 `name` exits 1 with an `Error:` diagnostic naming result field `'name'`, empty
 stdout, and no SVG or HTML file.
@@ -1258,24 +1268,88 @@ available memory.
 
 Each file-metric section begins with `File:`, `Schema:`, `Version:`, and
 `Metric:`. With repeated `--metric`, sections appear in file-major, metric-major
-order with one blank line between consecutive sections; a single metric keeps
-the existing single-section bytes. Fields follow for each command in file order:
-`Command N:`, `Count`, `Mean`, `StdDev`, `Median`, `Min`, `Max`, `Ci95Lower`,
-`Ci95Upper`, and `Outliers`.
-Under `--reference-metrics`, the `Metric:` line prints the table axis label
-and every numeric metric field is computed from display-unit values (`MiB`
-for `memory_peak_resident`, seconds for `time_*`, unscaled counts for hardware
-counters) in the same 17-significant-digit scientific notation; without the
-flag the raw metric name and base-unit values remain unchanged.
-The `Command N:` heading prints the result display name: its optional string
-`name` when present, otherwise `command`. Histogram and whisker terminal panel
-headers and SVG/HTML panel labels use that display name unless `--labels`
-supplies labels for those two chart types.
-Commands after the first also print `WelchT`, `WelchDf`, `WelchP`, and
-`CohensD` against the first command in the same file. Real values use
-scientific notation with 17 significant digits; exact labels and ordering are
-deterministic. No timestamps, random values, or host-dependent metadata are
-printed.
+order with one blank line between consecutive sections. For each command in file
+order, the terminal summary is an aligned ASCII table with three columns:
+
+```text
+Command          Field      Value
+---------------  ---------  ----------------------
+1: sleep 0.05    Count      30
+                 Mean       0.05074 s
+                 StdDev     0.001176 s
+                 Median     0.05049 s
+                 Min        0.05045 s
+                 Max        0.05693 s
+                 Ci95Lower  0.0503 s
+                 Ci95Upper  0.0512 s
+                 Outliers   3
+```
+
+Each command has its own table with the `Command` header, a separator row of
+ASCII `-` repeated to each column width, and two ASCII spaces between columns.
+The header and separator are left-aligned, no trailing spaces follow `Value`,
+and table structure, separators, headers, numbers, and generated unit tokens use
+ASCII only without Unicode box drawing or other decoration. The first row's
+`Command` cell is `N: <display name>` using the 1-based input result index and
+the result display name (`name` when present, otherwise `command`); continuation
+rows leave `Command` blank. Column widths are deterministic from
+`unicode_display_width` over the header and emitted cells: `Command` fits
+`Command` and the `N: <display name>` cell, `Field` fits `Field` and every
+emitted field label (9 columns for the fixed fields with `Ci95Lower`/
+`Ci95Upper`), and `Value` fits `Value` and every value including units. Long
+command labels, long values, and long unit tokens expand their column instead of
+truncating or wrapping, so table lines can exceed 80 columns and very long names
+or values can exceed a terminal width. Command labels preserve raw display-name
+bytes, including UTF-8 wide characters, combining sequences, and ZWJ sequences,
+and padding uses display width rather than byte length.
+
+Rows appear in fixed order: `Count`, `Mean`, `StdDev`, `Median`, `Min`, `Max`,
+`Ci95Lower`, `Ci95Upper`, `Outliers`, then with `--percentiles` `P_05`, `P_25`,
+`P_75`, `P_95`, `IQR`, then for commands after the first `WelchT`, `WelchDf`,
+`WelchP`, `CohensD`. The first command has no Welch or Cohen rows. `Count` and
+`Outliers` print decimal integers without a unit. Invalid optional values print
+`N/A` without a unit suffix.
+
+Real values use 4 significant digits. For `1e-3 <= abs(value) < 1e4`, fixed
+decimal notation uses `max(0, 3 - floor(log10(abs(value))))` fractional digits,
+then trims trailing zeros and a trailing decimal point, normalizes negative zero
+to `0`, and prints zero as `0`. For `0 < abs(value) < 1e-3` or
+`abs(value) >= 1e4`, compact scientific notation uses 4 significant digits,
+ASCII `E`, an explicit exponent sign, at least two exponent digits (for example
+`9.272E-29` and `1.049E+06`), and trims trailing mantissa zeros and a trailing
+decimal point. `N/A` stays exact. Unit suffixes append one space before the
+unit:
+
+- Time metrics (`time_*`): default and `--time-unit second` use seconds with
+  suffix ` s`; `--time-unit millisecond` multiplies the time summary values by
+  1000 and uses suffix ` ms`. Seconds are not auto-scaled to milliseconds
+  without the option. `--time-unit` validation and scaling apply only to the
+  time summary fields `Mean`, `StdDev`, `Median`, `Min`, `Max`, valid
+  `Ci95Lower`/`Ci95Upper`, and percentile rows; `Count`, `Outliers`, Welch/Cohen
+  fields, charts, SVG/HTML, and summary JSON keep existing behavior.
+- Memory (`memory_peak_resident`): `--reference-metrics` values are already
+  scaled to MiB and use suffix ` MiB`; without reference metrics values are raw
+  bytes and use suffix ` B`. The formatter does not rescale values.
+- Hardware counters and unknown metrics: no suffix unless the `Metric:` label
+  contains a bracketed unit token `[unit]`, which is used verbatim without
+  brackets (for example `µs` or `MiB`); values are not rescaled beyond existing
+  `--reference-metrics` behavior.
+- Dimensionless Welch/Cohen fields, `Count`, `Outliers`, and `N/A` never get a
+  unit suffix.
+
+Under `--reference-metrics`, the `Metric:` line prints the table axis label and
+every numeric metric field is computed from display-unit values (`MiB` for
+`memory_peak_resident`, seconds for `time_*`, unscaled counts for hardware
+counters). Time metric labels use `<label> [ms]` with millisecond conversion and
+`<label> [s]` otherwise, matching the summary table unit, while charts and
+SVG/HTML labels keep the table `<label> [s]`. Without the flag the raw metric
+name and base-unit values remain unchanged.
+
+The `Command` cell prints the result display name: its optional string `name`
+when present, otherwise `command`. Histogram and whisker terminal panel headers
+and SVG/HTML panel labels use that display name unless `--labels` supplies
+labels for those two chart types; `--labels` does not change the summary table's
+`Command` cell.
 
 `Mean`, `Median`, `StdDev`, `Min`, `Max`, `Ci95Lower`, `Ci95Upper`, `Outliers`,
 and `CohensD` follow the formulas and 95% t interval table in
@@ -1289,37 +1363,40 @@ a regularized incomplete beta continued fraction bounded at 400 iterations.
 Positive Welch t and Cohen's d mean the later command has a larger selected
 metric value than the first command.
 
-With `--percentiles`, each command in every section also prints `P_05`, `P_25`,
-`P_75`, `P_95`, and `IQR` immediately after `Outliers` and before the Welch and
-Cohen's d fields for commands after the first, and before any chart blocks. Quantiles
-use Hyndman-Fan type 7 linear interpolation on the sorted samples with
+With `--percentiles`, each command's table also prints `P_05`, `P_25`, `P_75`,
+`P_95`, and `IQR` rows immediately after `Outliers` and before the Welch and
+Cohen's d rows for commands after the first and before any chart blocks.
+Quantiles use Hyndman-Fan type 7 linear interpolation on the sorted samples with
 `h = 1 + (n - 1) * p`, `k = floor(h)`, and linear interpolation between
 `sorted(k)` and `sorted(k + 1)`, or `sorted(n)` when `k >= n`; `IQR = P_75`
-minus `P_25`. Without `--time-unit`, values use the same 17-significant-digit
-scientific notation and base units as the other summary fields, or display
-units under `--reference-metrics` (including MiB for `memory_peak_resident`). For
-`[1, 2, 3, 4, 5]`, the quantile values are `1.2`, `2`, `4`, `4.8`, and `2`; for
-`[1, 2]` they are `1.05`, `1.25`, `1.75`, `1.95`, and `0.5`; for `[5]` all four
-quantiles are `5` and `IQR` is `0`. Without `--percentiles`, no percentile
-field is printed.
+minus `P_25`. Values use the same human-readable formatting and unit rules as
+the other summary values (base or reference display units, time-unit ` s`/` ms`
+conversion, or `N/A` without a suffix). For `[1, 2, 3, 4, 5]`, the quantile
+values are `1.2`, `2`, `4`, `4.8`, and `2`; for `[1, 2]` they are `1.05`,
+`1.25`, `1.75`, `1.95`, and `0.5`; for `[5]` all four quantiles are `5` and
+`IQR` is `0`. Without `--percentiles`, no percentile row is printed.
 
 With `--time-unit second` or `--time-unit millisecond`, each per-file terminal
-summary time field for a selected `time_*` metric appends ` s` or ` ms`
+summary table time value for a selected `time_*` metric appends ` s` or ` ms`
 respectively, and millisecond values are multiplied by 1000 before formatting.
 With repeated time metrics, the conversion applies independently to each metric
-section and requires every selected metric to start with `time_`.
-Under `--reference-metrics`, the summary `Metric:` line uses `<label> [ms]` for
-millisecond conversion on a time metric and `<label> [s]` otherwise, while SVG
-and HTML metric labels and titles keep the table `<label> [s]`.
-The conversion covers `Mean`, `StdDev`, `Median`, `Min`, `Max`, valid
-`Ci95Lower` and `Ci95Upper`, and the optional `P_05`, `P_25`, `P_75`, `P_95`, and
-`IQR` fields; `N/A` optional fields remain `N/A` without a suffix. `Count`,
-`Outliers`, `WelchT`, `WelchDf`, `WelchP`, `CohensD`, headings, display names,
+section and requires every selected metric to start with `time_*`. The
+conversion covers `Mean`, `StdDev`, `Median`, `Min`, `Max`, valid `Ci95Lower`
+and `Ci95Upper`, and the optional `P_05`, `P_25`, `P_75`, `P_95`, and `IQR`
+rows; `N/A` optional values remain `N/A` without a suffix. `Count`, `Outliers`,
+`WelchT`, `WelchDf`, `WelchP`, `CohensD`, `Command` cells, display names,
 terminal histograms, progression charts, whisker charts, comparison sections,
-parametrized sections, and SVG and HTML chart bytes remain identical to the
-same invocation without `--time-unit`. The existing
-17-significant-digit scientific notation is preserved; the reference 3-decimal
-and range-line formatting remains a divergence.
+parametrized sections, and SVG and HTML chart bytes remain identical to the same
+invocation without `--time-unit`. Summary JSON values, labels, and bytes also
+remain unchanged by `--time-unit`. The 4-significant-digit human formatting
+replaces the earlier 17-significant-digit scientific summary notation; the
+reference 3-decimal and range-line formatting remains a divergence.
+
+Terminal chart blocks follow their command's summary table in the existing order
+and keep their exact bytes: histogram before progression before whisker for each
+command, then the comparison or parametrized section after all per-file
+sections. `--summary-json`, SVG, and HTML bytes are unchanged by the terminal
+summary table change and keep their existing formats.
 
 ### Summary JSON output
 
@@ -1384,7 +1461,9 @@ those chart options, and a single metric keeps byte-identical summary JSON.
 - `--time-unit` remains terminal formatting only and leaves summary JSON
   numbers, `metric_label`, and bytes unchanged. `--percentiles` leaves summary
   JSON unchanged; the `percentiles` object is always present and uses the same
-  type-7 linear interpolation values as the terminal `--percentiles` fields.
+  type-7 linear interpolation values as the terminal `--percentiles` rows. The
+  terminal summary table format does not alter summary JSON keys, values, or
+  bytes.
   `--log-x`, `--log-y`, `--log-time`, and `--title` keep their existing
   validation and terminal or chart mappings without changing summary JSON
   numeric values or labels. No timestamps, random data, host metadata,
@@ -1453,7 +1532,7 @@ behavior.
 
 ### Terminal histogram output
 
-`--histogram` prints, after each command's summary fields:
+`--histogram` prints, after each command's summary table:
 
 ```text
   Histogram for Command 1 (bins=2, samples=3):
@@ -1475,7 +1554,7 @@ of locale, host, terminal width, and time. Repeating the same invocation
 produces byte-identical output. With `--labels`, the panel header becomes
 `  Histogram for Command N: <label> (bins=..., samples=...):` with the raw label
 text before the metadata parenthesis; bin lines, counts, bars, and line counts
-are unchanged, and the per-file terminal summary `Command N:` headings keep
+are unchanged, and the per-file terminal summary table `Command` cells keep
 the result display name. Under `--reference-metrics`, terminal bin range labels
 and counts use display-unit samples, while all header, label, and bar formatting
 stays unchanged.
@@ -1588,7 +1667,7 @@ widths are 1, 1, 1, 1, and 2.
 
 ### Terminal progression output
 
-`--progression` prints, after each command's summary fields, a chart with this
+`--progression` prints, after each command's summary table, a chart with this
 exact layout for `[1,2,3,4,5]` and width 3:
 
 ```text
@@ -1714,8 +1793,10 @@ above the upper fence, listed in ascending order. All-equal samples give
 | `[7]` | `7` | `7` | `7` | `0` | `7` | `7` | `7` | `7` | none |
 | `[-5,-4,-3]` | `-4.5` | `-4` | `-3.5` | `1` | `-6` | `-2` | `-5` | `-3` | none |
 
-Terminal whisker statistics and flier values use the same ASCII
-17-significant-digit scientific notation as the rest of `hyperfart-plot`.
+Terminal whisker statistics and flier values keep the ASCII
+17-significant-digit scientific notation of the terminal chart blocks; terminal
+summary tables use the human-readable format in
+[Output and statistics](#output-and-statistics).
 Whisker SVG metadata prints only `samples=<N> fliers=<K>` and omits statistic
 and flier-value text; its per-panel value-axis tick labels use fixed decimal
 notation with unit suffixes as described in SVG whisker output below. Under
@@ -1727,7 +1808,7 @@ label.
 
 ### Terminal whisker output
 
-Without `--sort-by`, `--whisker` prints after each command's summary fields and
+Without `--sort-by`, `--whisker` prints after each command's summary table and
 optional histogram and progression charts. With `--sort-by median`, each file
 prints summaries and non-whisker charts in input result order, then its whisker
 sections in stable ascending type-7 median order; each header retains the
@@ -2299,17 +2380,17 @@ Default-mode decisions:
   10-entry table. Use `--reference-metrics` for the fixed 10-entry reference
   labels, `s`/`MiB` units, `1024**2` memory scaling, unscaled counters, and
   restriction of selected metric names to the table.
-- Numeric summaries use 17-significant-digit scientific notation instead of
-  the reference 3-decimal and range-line format: `Mean`, `StdDev`, `Median`,
-  `Min`, `Max`, `Ci95Lower`, and `Ci95Upper` print as separate fields; with
-  `--percentiles`, separate `P_05`, `P_25`, `P_75`, `P_95`, and `IQR` fields
-  print instead of `P_05 .. P_95` and `P_25 .. P_75` range lines, and without
-  `--percentiles` no percentile fields print; for commands after the first,
-  `WelchT`, `WelchDf`, `WelchP`, and `CohensD` print as separate fields.
-  `--time-unit second|millisecond` changes only terminal time-summary unit
-  conversion (` s` or ` ms` suffix, with millisecond values multiplied by
-  1000); it does not change numeric notation or chart bytes. Both defaults
-  stay unchanged.
+- Numeric summaries use aligned ASCII tables with 4-significant-digit
+  human-readable values and unit suffixes instead of the reference 3-decimal
+  range-line output: each command's table prints `Count`, `Mean`, `StdDev`,
+  `Median`, `Min`, `Max`, `Ci95Lower`, `Ci95Upper`, and `Outliers` rows; with
+  `--percentiles`, separate `P_05`, `P_25`, `P_75`, `P_95`, and `IQR` rows print
+  instead of `P_05 .. P_95` and `P_25 .. P_75` range lines, and without
+  `--percentiles` no percentile rows print; for commands after the first,
+  `WelchT`, `WelchDf`, `WelchP`, and `CohensD` rows print. `--time-unit
+  second|millisecond` changes only terminal time-summary unit conversion (` s`
+  or ` ms` suffix, with millisecond values multiplied by 1000); it does not
+  change chart bytes or summary JSON. Both defaults stay unchanged.
 
 Accepted non-goal divergences:
 
@@ -2505,8 +2586,8 @@ parametrized file titles are implemented, the `--reference-metrics` opt-in
 reference metric labels, units, `1024**2` MiB scaling, unscaled counters, and
 metric-name restriction are implemented, and the `--title` chart title is
 implemented for SVG and HTML output;
-3-decimal/range-line reference formatting and 17-significant-digit scientific
-notation remain documented divergences. The compatibility matrix above is the
+3-decimal/range-line reference formatting and terminal summary table
+4-significant-digit human formatting remain documented divergences. The compatibility matrix above is the
 durable reference for each implemented option and accepted divergence. The
 historical hyperfart-plot divergence review is in
 [Measurement](measurement.md#phase-2-increment-1-record-hyperfart-plot-divergence-ranking).

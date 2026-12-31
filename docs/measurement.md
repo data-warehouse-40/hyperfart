@@ -234,14 +234,14 @@ path `reference/hyperfine-2.0.0/target/release/hyperfine` remains absent.
 
 The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`),
-`bin/hyperfart-plot` (319,352 bytes, sha256
-`b01252e18197857b536abedee3b3ca7d5de0a38c22dcde28ef5ba86d8d54ae49`), and
+`bin/hyperfart-plot` (335,832 bytes, sha256
+`f5e7b8a9222bb4cc4ecdf3c46b9f4d3ca9641821d013326aeb4389de8a1be124`), and
 `bin/hyperfart-mcp` (291,224 bytes, sha256
 `af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`), totaling
-1,008,992 bytes, 72.56% of the 1,390,536-byte reference binary size; the plot
-binary is 319,352 bytes (22.97% of the reference), 102,496 bytes above the
-216,856-byte Phase 2 increment 3 baseline, 86,112 bytes above the 233,240-byte
-Phase 2 increment 11 baseline, and 69,664 bytes above the 249,688-byte Phase 2
+1,025,472 bytes, 73.75% of the 1,390,536-byte reference binary size; the plot
+binary is 335,832 bytes (24.15% of the reference), 118,976 bytes above the
+216,856-byte Phase 2 increment 3 baseline, 102,592 bytes above the 233,240-byte
+Phase 2 increment 11 baseline, and 86,144 bytes above the 249,688-byte Phase 2
 increment 14 binary, with an updated sha256 from the Phase 2 increment 15
 `--reference-metrics` reference metric table, labels, and MiB scaling change,
 the later `hyperfart-plot` leak-audit teardown change, the `--summary-json`
@@ -249,14 +249,17 @@ machine-readable summary JSON extension, the repeated `--metric` multi-metric
 selection extension, the plot-only `-fno-asynchronous-unwind-tables` size
 reduction, the F26 plot `-Oz` optimization flag, the F27 C stdio output write
 and close failure fix, the F33a histogram SVG presentation change, the F33b
-whisker SVG presentation change, and the F33c progression, comparison, and
-parametrized SVG presentation change; the shared `src/plot_stats.f90` object
-change in F33c also changed `bin/hyperfart-mcp` bytes to 291,224 bytes
+whisker SVG presentation change, the F33c progression, comparison, and
+parametrized SVG presentation change, and the F33d terminal summary and
+percentile ASCII table change, which also links the existing
+`display_width.o` into `bin/hyperfart-plot`; the shared `src/plot_stats.f90`
+object change in F33c changed `bin/hyperfart-mcp` bytes to 291,224 bytes
 (20.94% of the reference) with unchanged MCP protocol and CLI behavior, and
-`bin/hyperfart` remains 28.65% of the reference (-71.35%). This supersedes the earlier
-611,176-byte and 697,288-byte shipped-set measurements in historical increment
-records and the Phase 2 claims record; those records remain historical for
-their recorded commits.
+F33d leaves `bin/hyperfart-mcp` unchanged; `bin/hyperfart` remains 28.65% of
+the reference (-71.35%). This supersedes the earlier 611,176-byte and
+697,288-byte shipped-set measurements in historical increment records and the
+Phase 2 claims record; those records remain historical for their recorded
+commits.
 
 The historical artifacts `bench/baseline-final-tree-linux-x86_64.json` (commit
 `c4c9f03c94e1cebdd3489ee4344f97a069034d50`, candidate 390,192 bytes sha256
@@ -21305,3 +21308,169 @@ refute these claims; none was observed locally.
   unexpected clipped or omitted label on a normal fixture, or a changed
   terminal/summary/histogram/whisker byte or MCP protocol behavior would refute
   these claims; none was observed.
+
+## F33d record: terminal summary and percentile tables
+
+- Scope and baseline: branch `phase-f33d-terminal-summary-tables` from `main`
+  at `202ab47019ca8e6014dd000bc89ff6f491f756a3`. Source/test changed files:
+  `src/plot_render.f90` (terminal table helpers and renderer only),
+  `src/hyperfart_plot.f90` (`write_file_analysis` table call and removal of the
+  obsolete line helpers), `Makefile` (existing `display_width.o` linked into
+  `hyperfart-plot` and `test_plot` only), `test/test_plot.f90`, and
+  `test/test_hyperfart_plot.py`. Documentation and pin updates:
+  `docs/usage.md`, `docs/compatibility.md`, `docs/FINDINGS.md`,
+  `docs/measurement.md`, `docs/hyperfine-parity-plan.md`,
+  `skills/hyperfart/SKILL.md` (`hyperfart-plot` size/sha256 only), and
+  `README.md` (measured-record shipped-set sentence). A minimal assertion update
+  in `test/test_locale_independence.py` was required because the locale gate
+  checked the old `Command 1: sleep 0.1` terminal heading; the gate now checks
+  the `1: sleep 0.1` table row and `Command`/`Field`/`Value` header tokens. No
+  change to `src/plot_stats.f90`, MCP source, `src/main.f90`, report/export
+  code, CLI parsing, validation, `--summary-json`, SVG/HTML renderers, terminal
+  chart renderers, workflows, canonical bench artifacts, `STATE.md`, archived
+  records, or `/home/hakim/Projects/ai/vibe/hyperfart-plot-inspect`.
+- Table and unit design: each command's terminal summary and optional
+  percentile block is one aligned ASCII table with `Command`, `Field`, and
+  `Value` columns, a header row, an ASCII `-` separator row matching each
+  column width, two ASCII spaces between columns, and no trailing spaces after
+  the final column. The first row's `Command` cell is `N: <display name>` with
+  the 1-based result index and result display name (`name` or `command`);
+  continuation rows leave it blank. Row order is `Count`, `Mean`, `StdDev`,
+  `Median`, `Min`, `Max`, `Ci95Lower`, `Ci95Upper`, `Outliers`, then
+  `P_05`/`P_25`/`P_75`/`P_95`/`IQR` with `--percentiles`, then
+  `WelchT`/`WelchDf`/`WelchP`/`CohensD` for commands after the first. Column
+  widths are computed with `unicode_display_width` over the header and every
+  cell in that command's table; long labels, values, and unit tokens expand the
+  column and are never clipped or wrapped. Raw display-name bytes are preserved,
+  including UTF-8 wide, combining, and ZWJ sequences. `Count` and `Outliers`
+  print decimal integers with no unit; real values use 4 significant digits in
+  fixed decimal notation for `1e-3 <= abs(value) < 1e4` (decimal places
+  `max(0, 3 - floor(log10(abs(value))))`, trailing zeros and decimal point
+  trimmed, negative zero normalized to `0`, zero printed `0`) and compact
+  scientific notation with ASCII `E`, exponent sign, and at least two exponent
+  digits otherwise (mantissa trailing zeros trimmed, for example `9.272E-29`
+  and `1.049E+06`). `N/A` remains exact and unitless. Units are ` s` for raw
+  time metrics, ` s`/` ms` with `--time-unit second`/`millisecond` (millisecond
+  scaling by 1000 on time summary and percentile rows only), ` B` for raw
+  `memory_peak_resident` bytes, ` MiB` for reference-metric memory values, a
+  bracketed `[unit]` token verbatim for other metrics carrying one, and no
+  suffix for counters, dimensionless Welch/Cohen fields, `Count`, `Outliers`,
+  or `N/A`. Under `--reference-metrics`, the `Metric:` `[s]`/`[ms]` label
+  matches the table unit. The new helpers in `src/plot_render.f90` are
+  `format_human_number`, `summary_unit_suffix`, `format_summary_real_cell`,
+  `render_summary_table`, and `render_command_summary_table` plus the
+  `summary_table_row_t` row type; `render_summary_json` and all SVG/HTML and
+  terminal chart renderers are untouched.
+- Makefile link diff: `$(BIN_DIR)/hyperfart-plot` now has
+  `$(BUILD_DIR)/display_width.o` as its first prerequisite and adds
+  `$(BUILD_DIR)/display_width.o` to the link object list;
+  `$(BIN_DIR)/test_plot` adds `$(TEST_BUILD_DIR)/display_width.o` after
+  `test/test_plot.f90` as a prerequisite and to the link object list. No
+  compiler flags, other dependencies, or other targets changed.
+- Binary evidence after `make clean && make build` (GNU Fortran (Solus)
+  15.2.1 20260604, elapsed 7.780 s, exit 0, zero `Warning:`/`Error:` lines):
+  `bin/hyperfart` is 398,416 bytes sha256
+  `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`
+  (unchanged); `bin/hyperfart-plot` is 335,832 bytes sha256
+  `f5e7b8a9222bb4cc4ecdf3c46b9f4d3ca9641821d013326aeb4389de8a1be124`;
+  `bin/hyperfart-mcp` is 291,224 bytes sha256
+  `af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`
+  (unchanged). The shipped set is 1,025,472 bytes, 73.75% of the
+  1,390,536-byte reference (`bin/hyperfart` 28.65%, `bin/hyperfart-plot`
+  24.15%, `bin/hyperfart-mcp` 20.94%); the plot binary is 118,976 bytes above
+  the 216,856-byte Phase 2 increment 3 baseline, 102,592 bytes above the
+  233,240-byte Phase 2 increment 11 baseline, and 86,144 bytes above the
+  249,688-byte Phase 2 increment 14 binary, a 16,480-byte increase over the
+  F33c plot binary.
+- Terminal table and unit evidence: `./bin/hyperfart-plot` on inspector
+  `basic-a.json` emits `Command`/`Field`/`Value` tables whose first command rows
+  include `1: sleep 0.05` with `Count 30`, `Mean 0.05074 s`, `StdDev 0.001176 s`,
+  `Median 0.05049 s`, `Min 0.05045 s`, `Max 0.05693 s`, `Ci95Lower 0.0503 s`,
+  `Ci95Upper 0.05118 s`, and `Outliers 3`; later commands add `WelchT`/`WelchDf`/
+  `WelchP`/`CohensD` rows with dimensionless values such as `WelchP 9.272E-29`.
+  `--time-unit millisecond` emits values such as `50.74 ms` and `1176 ms`
+  scaled by 1000 with ` ms` suffixes while `Count`, `Outliers`, and Welch/Cohen
+  values keep their prior text; `--percentiles --time-unit millisecond` adds
+  `P_05` through `IQR` rows with ` ms`; `--reference-metrics` prints
+  `Metric: Peak resident memory [MiB]` with ` MiB` suffixes for scaled memory
+  values and no suffix for `CPU cycles`. The F33d UTF-8/long-unit fixture in
+  `test/test_hyperfart_plot.py` verified raw `中文名`, combining `e\u0301x`, ZWJ
+  `\U0001F468\u200D\U0001F4BB`, and 30-character command cells, a 20-character
+  bracketed unit token, and display-width padding. A separate `utf-8` fixture
+  with command names `中文名`, `e\u0301x`, ZWJ `👨‍💻`, and 30 `x` characters
+  produced headers/separators with display widths 9, 7, 7, and 33 respectively,
+  preserving raw bytes and without byte-length misalignment. Huge and tiny
+  fixtures emitted `1.5E-05`/`7.071E-06` and `1.5E+06`/`7.071E+05` with exact
+  `N/A` CI/Welch/Cohen rows where invalid.
+- Invariance and determinism evidence: pre/post captures in `/tmp/f33d-base`
+  and `/tmp/f33d-post` compared with Python byte reads (`cmp` equivalent)
+  showed equal bytes for `summary.json` (2,889 bytes), `summary-multi.json`
+  (5,662 bytes), all five SVG files, all five HTML files, and all terminal
+  chart blocks in histogram/progression/whisker outputs (three blocks per
+  command output), comparison terminal and parametrized terminal sections, and
+  all corresponding SVG/HTML command outputs. `bin/hyperfart` remained
+  byte-identical at 398,416 bytes sha256 `395e9f09...` and the normalized
+  console-report structure of a `--runs 3 --warmup 1 true` run matched the
+  pre-change capture; timing values vary by run. Repeat runs were byte-identical
+  for default, `--percentiles`, `--time-unit millisecond`, `--reference-metrics`,
+  `--reference-metrics --time-unit millisecond`, and multi-command fixtures.
+  `python3 test/test_locale_independence.py ./bin/hyperfart
+  ./bin/hyperfart-plot` exited 0 in the full test gate.
+- Test and documentation evidence: `test/test_plot.f90` adds formatting, unit,
+  scaling, and table-rendering tests including UTF-8/combining/ZWJ display
+  widths, long labels/values/units, N/A rows, percentile and Welch order, and
+  deterministic repeat; existing statistics/chart tests stay unchanged.
+  `test/test_hyperfart_plot.py` updates the table parser and assertions,
+  validates header/separator structure, fixed column starts, field order, ASCII
+  table structure, units, human value formatting, and invariance, and adds the
+  F33d fixture marker. `docs/usage.md`, `docs/compatibility.md`,
+  `docs/FINDINGS.md`, `docs/hyperfine-parity-plan.md`,
+  `skills/hyperfart/SKILL.md`, and `README.md` carry the table format, unit
+  rules, new plot binary pin, and shipped-set arithmetic; `docs/output.md` and
+  `doc/hyperfart-plot.1` needed no change because they do not show the old
+  terminal summary format and option/help descriptions remain accurate.
+- Test budget and compaction: `test/test_hyperfart_plot.py` before this work
+  was 11,635 lines with 104 stdout `ok:` markers; after this work it is 11,909
+  lines (31 lines below the 11,940 F28 trigger) with 105 stdout `ok:` markers
+  (the 104 existing markers preserved, zero existing marker lines missing, and
+  one new F33d marker) and 1,018 `assert` occurrences versus 977 before. No
+  existing marker string, case, or assertion was removed. Bounded compaction
+  was limited to the new helpers: `table_display_width` 27->15 lines,
+  `format_human_number` 22->17, `parse_human_cell` 35->24,
+  `render_filtered_table` 16->11, and one redundant ASCII assertion in
+  `split_table_row` was dropped (table headers/separators are regex-validated
+  ASCII and command cells may carry raw UTF-8).
+- Gates: `git diff --check` exited 0; `python3 test/verify_documentation.py
+  ./bin/hyperfart` exited 0 in 0.091 s with 8 files, 213 links, 183 anchors, 27
+  help/30 documented/3 exception options, 332 probes (236 match, 94 diverge, 2
+  unavailable, 0 nondeterministic), 94 diverging probes/5 exception classes,
+  and 2 docs/13 bench records; `python3 test/test_python_imports.py` exited 0 in
+  0.209 s with 25 files and 282 imports (273 stdlib, 9 local);
+  `python3 test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
+  ./bin/hyperfart-mcp` exited 0 in 0.025 s with 3 binaries, 30 product source
+  files, and the unchanged six libraries; `HYPERFART_SKILL_PATH=skills/hyperfart/SKILL.md
+  python3 test/test_hyperfart_skill.py` exited 0 with `passed: hyperfart skill
+  drift check`; `make test` exited 0 in 63.329 s on the final-tree rerun after the clean build with zero
+  lines matching `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and 5,401 `ok:`, 20
+  `passed:`, and 1 `skip:` (fish completion only) markers, including plot,
+  MCP protocol, install, leak audit, locale independence, and skill drift
+  checks. `python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in
+  0.827 s with 105 `ok:` markers. CI duration was not observed locally; the
+  local change adds table formatting work to the plot CLI suite, expected to be
+  neutral to about +2 s against recent `test (ubuntu-latest)` runs and far
+  below the 1,440 s threshold and 30-minute timeout.
+- Deferral and limits: F33 remains Open with F33e inspector regeneration and
+  README demo images pending. `STATE.md`, archived records, frozen bench
+  artifacts, and the inspector directory were not modified; no generated images
+  were committed; `bin/hyperfart` and `bin/hyperfart-mcp` bytes are unchanged.
+  Table lines expand rather than wrap, so very long command names, values, or
+  unit tokens can exceed common terminal widths (documented in `docs/usage.md`
+  and `docs/compatibility.md`). Falsifier: any row whose `Command`, `Field`, or
+  `Value` starts at the wrong column, any separator width not matching display
+  width, padding computed from byte length rather than
+  `unicode_display_width`, a clipped or misaligned long/UTF-8 command label or
+  long value/unit, a missing or reordered field/optional row, a wrong unit,
+  scale, or time-unit conversion, non-ASCII table decoration, or any changed
+  `--summary-json`, SVG/HTML, terminal chart section, `bin/hyperfart`, or
+  `bin/hyperfart-mcp` byte or behavior would refute the claims; none was
+  observed.
