@@ -19571,3 +19571,132 @@ assertion or `require` condition, any gate failure or marker-total change, any
 binary or artifact hash change, or any live footprint count disagreeing with
 direct measurement across `docs/FINDINGS.md`, `docs/measurement.md`, and the
 tree would refute this record.
+
+## Phase 3 increment 2 record: plot test consolidation
+
+Baseline: branch `phase-3-python-reduction-plot` from `main` at
+`612c796c051072c0abf45da51f3dfc09bf2c39b7` (post-PR-#164 ledger commit
+`1e03fc3eeed31465ac07da5136bd72ab90a5ba26`; main CI green; clean tree).
+Local cleanup of the merged `phase-3-python-reduction-tests` branch (PR #164)
+was completed before this increment and was not repeated. Changed files:
+`test/test_hyperfart_plot.py`, `docs/measurement.md` (live footprint values and
+this appended record), `docs/FINDINGS.md` (F30 live current-tree test Python
+count), and `docs/hyperfine-parity-plan.md` (matching appended record). No other
+test, bench, product source, binary, Makefile, workflow, README, skill, or
+`STATE.md` file changed.
+
+Before/after counts (`wc -l`, `grep -c '^def '`, `grep -c '^ok:'`,
+`grep -o 'assert ' | wc -l`, AST `Assert` nodes):
+
+- `test/test_hyperfart_plot.py`: 11,928 -> 10,985 lines (-943, -7.91%). The
+  original at-most-10,428-line target (at least 1,500 lines) is not met by
+  readable consolidation; the readable result is surfaced with a proposed
+  amended target of at most 11,000 lines (at least 900 lines) for the architect
+  to decide. `def` lines 119 -> 121 (module helpers `make_runner` and
+  `assert_printed_close`; nested helpers `raw_param_doc`,
+  `expect_adv_runtime_error`, `check_labels_pair`, and
+  `check_time_unit_parity` are inside `main()` and are not counted by `^def `);
+  105 stdout `ok:` markers plus `passed: hyperfart-plot cli tests` unchanged.
+  Raw `assert ` occurrences 1,031 -> 1,026 (-5); AST `Assert` nodes 1,031 ->
+  1,026 (-5). The five fewer assert sites are shared-helper deduplication, not
+  removed checks: two `close_printed` closures (two assert nodes) became one
+  `assert_printed_close` helper called with the same tolerance and diagnostic
+  at every prior call site; five time-unit field-parity asserts across two
+  loops became three asserts inside `check_time_unit_parity` invoked by both
+  loops; and four labels SVG/HTML byte-repeat asserts across histogram and
+  whisker blocks became two asserts inside `check_labels_pair` invoked for both
+  chart pairs.
+- Consolidation accounting: `make_runner` binds `binary`, optional `cwd`, and
+  the `run_ok`/`run_checked` choice; 181 `run_checked`/`run_ok` call sites use
+  the bound `run` or `*_run` helpers with the same argument lists, labels,
+  `ok` flags, and working directories. `raw_param_doc` replaces 11 repeated
+  raw-parameter error document blocks while preserving JSON key order,
+  parameter values, the missing-`parameters` case, document order, and all 14
+  error document cases. `check_labels_pair` replaces repeated labels histogram
+  and whisker SVG/HTML generation, equals-form byte-repeat checks, and HTML
+  checks. `assert_printed_close` and `check_time_unit_parity` replace the
+  duplicated closures and field-parity loops described above.
+  `expect_adv_runtime_error` replaces the duplicated malformed and exit-one
+  adversarial error blocks. Shared path/argument variables (`root_arg`,
+  `hyperfine_arg`, `hyperfart_arg`, `whisker_arg`) and table-driven case tuples
+  replace repeated path and argument construction in the large usage, HTML,
+  title, log-count, sort, comparison, parametrized, adversarial, summary,
+  non-time, and whisker fixture tables; every case, argument tuple, label,
+  error substring, document value, threshold, pinned size, and pinned hash
+  remains in the original order. No unchanged multi-line statement was joined:
+  no added line exceeds 100 characters, no added line contains `( `, and the
+  remaining diff contains no inline ` )` compaction. AST constant diff contains
+  only deduplicated repeated literals moved into helpers or shared locals and
+  new helper labels/booleans; no pinned hash or size string changed.
+
+Targeted byte parity (baseline capture from `612c796` before editing; after
+capture at the refactored tree):
+
+- `python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot`: baseline and after
+  exits 0, 0.82 s, 105 stdout `ok:` lines plus `passed: hyperfart-plot cli
+  tests`; stdout sha256 both
+  `a5fe346261cec065f8a2d533225a7ba980b0cdaeb18e7e7bfc865dcdb46ce1d0`;
+  stderr sha256 both
+  `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`;
+  `cmp` exit 0 for stdout and stderr.
+
+Gates at the refactored tree:
+
+- `make clean && make build`: exit 0 in 7.797 s; zero `Warning:`/`Error:` or
+  `file:line:col:` lines; binaries unchanged at baseline sizes and hashes.
+- `make test`: exit 0 in 79.00 s; zero `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:`
+  lines; 5,409 `ok:`, 20 `passed:`, and 1 `skip:` markers unchanged.
+- `python3 test/verify_documentation.py ./bin/hyperfart`: exit 0 in 0.09 s;
+  8 files, 217 links, 183 anchors, 12 `ok:` lines, 332 probes (236 match, 94
+  diverge, 2 unavailable, 0 nondeterministic), and 2 docs/13 bench records.
+- `python3 test/test_python_imports.py`: exit 0 in 0.21 s; 25 files, 282
+  imports (273 stdlib, 9 local).
+- `python3 test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
+  ./bin/hyperfart-mcp`: exit 0 in 0.02 s; 3 binaries, 30 product source files,
+  six libraries, runtime Python-free.
+- `HYPERFART_SKILL_PATH=skills/hyperfart/SKILL.md python3 test/test_hyperfart_skill.py`:
+  exit 0 in 0.04 s; 3 `ok:` lines plus `passed: hyperfart skill drift check`.
+- `git diff --check`: exit 0; tree clean at the PR commit; diff contains only
+  the four allowed paths.
+
+Live documentation updates: `docs/measurement.md` `## Dev-side Python footprint
+and boundary` table row `test/test_hyperfart_plot.py` 11,928 -> 10,985; gates,
+harness, and helper 5,624 unchanged; test suites 16,872 -> 15,929; Test Python
+22,496 -> 21,553; total dev-side Python 41,377 -> 40,434; Fortran ratio
+41,377 / 22,035 = 1.88x -> 40,434 / 22,035 = 1.83x; goal snapshot difference
++5,003 -> +4,060 with plot 14,723 to 11,928 (-2,795) -> 14,723 to 10,985
+(-3,738); current-tree orchestration-only 12 Python files 17,994 -> 17,051
+lines with 3 shell scripts 5,946 lines unchanged; live `### Target and
+deferral` paragraph 11,928 lines (-5,181, -30.3%) -> 10,985 lines (-6,124,
+-35.8%) with 105 `ok:` markers. `docs/FINDINGS.md` F30 live current-tree test
+Python total 22,496 -> 21,553 lines; all 33 `| F<n> |` rows, F33 closure,
+F33a-F33e notes, historical F28 row, and history are unchanged. The
+`docs/hyperfine-parity-plan.md` diff is a file-end append only; archive markers
+remain at lines 1923, 6323, and 6770, and `docs/measurement.md` archive-begin
+remains at line 1926.
+
+Unchanged binaries and artifacts: `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`;
+`bin/hyperfart-plot` 335,832 bytes sha256
+`770c013d95e6e31009e2a377be0742f557c94f219584a1c2d74412affb7173c5`;
+`bin/hyperfart-mcp` 291,224 bytes sha256
+`af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`;
+shipped set 1,025,472 bytes, 73.75% of 1,390,536 bytes; canonical bench artifacts
+unchanged (`bench/differential-linux-x86_64.json` sha256 `b2bfba4d...`,
+`bench/differential-macos-arm64.json` sha256 `2715e303...`,
+`bench/scoreboard-linux-x86_64.json` sha256 `bfb0e620...`,
+`bench/accuracy-linux-x86_64.json` sha256 `d49858f8...`).
+
+Deferrals: the original 1,500-line reduction target is unmet by readable
+consolidation and is surfaced for an amended target decision; the bench-script
+audit remains a separate read/record increment with no `bench/**` edits here.
+Limits: this increment reduces Python test source size through shared helpers
+and table-driven cases only; it adds no product coverage, changes no runtime
+behavior, and byte parity is measured by the targeted script stdout/stderr/exit
+status plus full `make test` marker totals and gate results. Falsifier: any
+changed `ok:` marker or stdout/stderr byte from the captured baseline, any
+dropped or weakened assertion, pin, hash, size, threshold, or case, any gate
+failure or marker-total change, any binary or artifact hash change, any remote
+ref change, or any live footprint count disagreeing with direct measurement
+across `docs/FINDINGS.md`, `docs/measurement.md`, and the tree would refute
+this record.
