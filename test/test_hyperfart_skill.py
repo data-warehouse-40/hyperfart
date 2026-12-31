@@ -33,22 +33,42 @@ SKIP_MARKER = (
 )
 TIME_METRICS = ("time_wall_clock", "time_cpu", "time_user", "time_system")
 COUNTER_METRICS = (
-    "cpu_cycles",
-    "instructions",
-    "cache_references",
-    "cache_misses",
-    "branch_misses",
+    "cpu_cycles", "instructions", "cache_references", "cache_misses", "branch_misses",
 )
 BASE_MEASUREMENT_KEYS = TIME_METRICS + ("memory_peak_resident", "exit_code")
-MEASUREMENT_KEYS = frozenset(
-    BASE_MEASUREMENT_KEYS + COUNTER_METRICS
-)
+MEASUREMENT_KEYS = frozenset(BASE_MEASUREMENT_KEYS + COUNTER_METRICS)
+MEASUREMENT_REQUIRED_KEYS = frozenset(BASE_MEASUREMENT_KEYS)
 RESULT_KEYS = frozenset(
     ("command", "name", "measurements", "parameters", "environment", "summary")
 )
 RESULT_REQUIRED_KEYS = frozenset(("command", "measurements", "summary"))
-SUMMARY_KEYS = frozenset(
-    TIME_METRICS + ("memory_peak_resident",) + COUNTER_METRICS
+SUMMARY_KEYS = frozenset(TIME_METRICS + ("memory_peak_resident",) + COUNTER_METRICS)
+SUMMARY_COUNTER_KEYS = frozenset(("count", "mean", "stddev", "median", "min", "max"))
+SUMMARY_TIME_KEYS = frozenset(
+    ("unit", "count", "mean", "stddev", "median", "min", "max")
+)
+CONTRACT_KEYS = frozenset(
+    ("export_schema_version", "plot_summary_schema", "byte_pins", "binaries")
+)
+BYTE_PINS_KEYS = frozenset(("toolchain", "scope"))
+BINARY_PIN_KEYS = frozenset(("version", "size", "sha256"))
+VALUE_UNIT_KEYS = frozenset(("value", "unit"))
+COUNTER_VALUE_KEYS = frozenset(("value",))
+EXPORT_DOCUMENT_KEYS = frozenset(
+    ("schema_version", "metadata", "primary_metric", "results")
+)
+EXPORT_METADATA_KEYS = frozenset(("hyperfart_version", "start_time", "platform"))
+EXPORT_PLATFORM_KEYS = frozenset(("os", "architecture"))
+PLOT_FILE_KEYS = frozenset(
+    (
+        "path",
+        "schema_version",
+        "version_provider",
+        "version",
+        "metric",
+        "metric_label",
+        "commands",
+    )
 )
 PLOT_COMMAND_KEYS = frozenset(
     (
@@ -68,6 +88,11 @@ PLOT_COMMAND_KEYS = frozenset(
         "cohens_d",
     )
 )
+PLOT_PERCENTILE_KEYS = frozenset(("p05", "p25", "p75", "p95", "iqr"))
+PLOT_SUMMARY_KEYS = frozenset(("schema", "tool", "tool_version", "files"))
+PLOT_SUMMARY_COMPARISON_KEYS = PLOT_SUMMARY_KEYS | frozenset(("comparison",))
+PLOT_COMPARISON_KEYS = frozenset(("metric", "metric_label", "commands", "files"))
+PLOT_COMPARISON_FILE_KEYS = frozenset(("path", "label", "means"))
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 
 
@@ -99,6 +124,29 @@ def require_keys(value, required, allowed, context):
     extra = sorted(set(value) - allowed)
     require(not missing, "%s: missing key(s) %s" % (context, missing))
     require(not extra, "%s: unexpected key(s) %s" % (context, extra))
+
+
+def require_exact_keys(value, keys, context):
+    require_keys(value, keys, keys, context)
+    return value
+
+
+def require_field(entry, field, expected, context):
+    actual = entry[field]
+    require(
+        actual == expected,
+        "%s.%s: expected %r, got %r" % (context, field, expected, actual),
+    )
+    return actual
+
+
+def require_int_field(entry, field, expected, context):
+    value = entry[field]
+    require(
+        is_int(value) and value == expected,
+        "%s.%s: expected %d, got %r" % (context, field, expected, value),
+    )
+    return value
 
 
 def require_int(value, context, minimum=None):
@@ -176,58 +224,16 @@ def validate_contract_block(block, label):
         contract = json.loads(block)
     except ValueError as error:
         raise DriftError("%s: invalid JSON: %s" % (context, error))
-    require_keys(
-        contract,
-        frozenset(
-            (
-                "export_schema_version",
-                "plot_summary_schema",
-                "byte_pins",
-                "binaries",
-            )
-        ),
-        frozenset(
-            (
-                "export_schema_version",
-                "plot_summary_schema",
-                "byte_pins",
-                "binaries",
-            )
-        ),
-        context,
+    require_exact_keys(contract, CONTRACT_KEYS, context)
+    require_int_field(
+        contract, "export_schema_version", EXPECTED_EXPORT_SCHEMA_VERSION, context
     )
-    require(
-        is_int(contract["export_schema_version"])
-        and contract["export_schema_version"] == EXPECTED_EXPORT_SCHEMA_VERSION,
-        "%s.export_schema_version: expected %d, got %r"
-        % (
-            context,
-            EXPECTED_EXPORT_SCHEMA_VERSION,
-            contract["export_schema_version"],
-        ),
-    )
-    require(
-        contract["plot_summary_schema"] == EXPECTED_PLOT_SUMMARY_SCHEMA,
-        "%s.plot_summary_schema: expected %r, got %r"
-        % (
-            context,
-            EXPECTED_PLOT_SUMMARY_SCHEMA,
-            contract["plot_summary_schema"],
-        ),
-    )
-    byte_pins = require_dict(contract["byte_pins"], context + ".byte_pins")
-    require_keys(
-        byte_pins,
-        frozenset(("toolchain", "scope")),
-        frozenset(("toolchain", "scope")),
-        context + ".byte_pins",
+    require_field(contract, "plot_summary_schema", EXPECTED_PLOT_SUMMARY_SCHEMA, context)
+    byte_pins = require_exact_keys(
+        contract["byte_pins"], BYTE_PINS_KEYS, context + ".byte_pins"
     )
     require_string(byte_pins["toolchain"], context + ".byte_pins.toolchain")
-    require(
-        byte_pins["scope"] == EXPECTED_BYTE_PIN_SCOPE,
-        "%s.byte_pins.scope: expected %r, got %r"
-        % (context, EXPECTED_BYTE_PIN_SCOPE, byte_pins["scope"]),
-    )
+    require_field(byte_pins, "scope", EXPECTED_BYTE_PIN_SCOPE, context + ".byte_pins")
     binaries = require_dict(contract["binaries"], context + ".binaries")
     require(
         set(binaries) == set(BINARY_NAMES),
@@ -236,13 +242,7 @@ def validate_contract_block(block, label):
     )
     for name in BINARY_NAMES:
         entry_context = "%s.binaries.%s" % (context, name)
-        entry = require_dict(binaries[name], entry_context)
-        require_keys(
-            entry,
-            frozenset(("version", "size", "sha256")),
-            frozenset(("version", "size", "sha256")),
-            entry_context,
-        )
+        entry = require_exact_keys(binaries[name], BINARY_PIN_KEYS, entry_context)
         require_string(entry["version"], entry_context + ".version")
         require_int(entry["size"], entry_context + ".size", minimum=1)
         require_string(entry["sha256"], entry_context + ".sha256")
@@ -397,55 +397,31 @@ def run_commands(commands, tmpdir, label):
 
 
 def validate_measurement(measurement, context):
-    allowed = MEASUREMENT_KEYS
     require_keys(
         measurement,
-        frozenset(BASE_MEASUREMENT_KEYS),
-        allowed,
+        MEASUREMENT_REQUIRED_KEYS,
+        MEASUREMENT_KEYS,
         context,
     )
     for key in TIME_METRICS:
         value_context = "%s.%s" % (context, key)
-        entry = require_dict(measurement[key], value_context)
-        require_keys(
-            entry,
-            frozenset(("value", "unit")),
-            frozenset(("value", "unit")),
-            value_context,
-        )
+        entry = require_exact_keys(measurement[key], VALUE_UNIT_KEYS, value_context)
         value = require_finite(entry["value"], value_context + ".value")
         require(value >= 0, "%s.value: expected non-negative" % value_context)
-        require(
-            entry["unit"] == "second",
-            "%s.unit: expected 'second', got %r" % (value_context, entry["unit"]),
-        )
+        require_field(entry, "unit", "second", value_context)
     memory_context = context + ".memory_peak_resident"
-    memory = require_dict(measurement["memory_peak_resident"], memory_context)
-    require_keys(
-        memory,
-        frozenset(("value", "unit")),
-        frozenset(("value", "unit")),
-        memory_context,
+    memory = require_exact_keys(
+        measurement["memory_peak_resident"], VALUE_UNIT_KEYS, memory_context
     )
     memory_value = require_finite(memory["value"], memory_context + ".value")
-    require(
-        memory_value >= 0,
-        "%s.value: expected non-negative" % memory_context,
-    )
-    require(
-        memory["unit"] == "byte",
-        "%s.unit: expected 'byte', got %r" % (memory_context, memory["unit"]),
-    )
+    require(memory_value >= 0, "%s.value: expected non-negative" % memory_context)
+    require_field(memory, "unit", "byte", memory_context)
     for key in COUNTER_METRICS:
         if key not in measurement:
             continue
         counter_context = "%s.%s" % (context, key)
-        counter = require_dict(measurement[key], counter_context)
-        require_keys(
-            counter,
-            frozenset(("value",)),
-            frozenset(("value",)),
-            counter_context,
+        counter = require_exact_keys(
+            measurement[key], COUNTER_VALUE_KEYS, counter_context
         )
         require_int(counter["value"], counter_context + ".value", minimum=0)
     require_int(measurement["exit_code"], context + ".exit_code", minimum=0)
@@ -466,253 +442,128 @@ def validate_summary(summary, context):
     )
     for key, entry in summary.items():
         entry_context = "%s.%s" % (context, key)
-        entry_dict = require_dict(entry, entry_context)
         if key in COUNTER_METRICS:
-            keys = frozenset(("count", "mean", "stddev", "median", "min", "max"))
-            require_keys(entry_dict, keys, keys, entry_context)
+            require_exact_keys(entry, SUMMARY_COUNTER_KEYS, entry_context)
             expected_unit = None
         else:
-            keys = frozenset(
-                ("unit", "count", "mean", "stddev", "median", "min", "max")
-            )
-            require_keys(entry_dict, keys, keys, entry_context)
+            require_exact_keys(entry, SUMMARY_TIME_KEYS, entry_context)
             expected_unit = "byte" if key == "memory_peak_resident" else "second"
         if expected_unit is not None:
-            require(
-                entry_dict["unit"] == expected_unit,
-                "%s.unit: expected %r, got %r"
-                % (entry_context, expected_unit, entry_dict["unit"]),
-            )
-        require_int(entry_dict["count"], entry_context + ".count", minimum=1)
+            require_field(entry, "unit", expected_unit, entry_context)
+        require_int(entry["count"], entry_context + ".count", minimum=1)
         require(
-            entry_dict["count"] == 5,
-            "%s.count: expected 5, got %d"
-            % (entry_context, entry_dict["count"]),
+            entry["count"] == 5,
+            "%s.count: expected 5, got %d" % (entry_context, entry["count"]),
         )
         require(
-            entry_dict["stddev"] is not None,
+            entry["stddev"] is not None,
             "%s.stddev: expected non-null for 5 recorded runs" % entry_context,
         )
         for field in ("mean", "stddev", "median", "min", "max"):
-            require_finite(
-                entry_dict[field],
-                "%s.%s" % (entry_context, field),
-            )
+            require_finite(entry[field], "%s.%s" % (entry_context, field))
 
 
 def validate_export_document(document, label):
     context = label
-    require_keys(
-        document,
-        frozenset(("schema_version", "metadata", "primary_metric", "results")),
-        frozenset(("schema_version", "metadata", "primary_metric", "results")),
-        context,
+    require_exact_keys(document, EXPORT_DOCUMENT_KEYS, context)
+    require_int_field(
+        document, "schema_version", EXPECTED_EXPORT_SCHEMA_VERSION, context
     )
-    require(
-        is_int(document["schema_version"])
-        and document["schema_version"] == EXPECTED_EXPORT_SCHEMA_VERSION,
-        "%s.schema_version: expected %d, got %r"
-        % (context, EXPECTED_EXPORT_SCHEMA_VERSION, document["schema_version"]),
+    metadata = require_exact_keys(
+        document["metadata"], EXPORT_METADATA_KEYS, context + ".metadata"
     )
-    metadata = require_dict(document["metadata"], context + ".metadata")
-    require_keys(
-        metadata,
-        frozenset(("hyperfart_version", "start_time", "platform")),
-        frozenset(("hyperfart_version", "start_time", "platform")),
-        context + ".metadata",
-    )
-    require(
-        metadata["hyperfart_version"] == "0.1.0",
-        "%s.metadata.hyperfart_version: expected '0.1.0', got %r"
-        % (context, metadata["hyperfart_version"]),
-    )
+    require_field(metadata, "hyperfart_version", "0.1.0", context + ".metadata")
     require_string(metadata["start_time"], context + ".metadata.start_time")
-    platform = require_dict(
-        metadata["platform"], context + ".metadata.platform"
-    )
-    require_keys(
-        platform,
-        frozenset(("os", "architecture")),
-        frozenset(("os", "architecture")),
-        context + ".metadata.platform",
+    platform = require_exact_keys(
+        metadata["platform"], EXPORT_PLATFORM_KEYS, context + ".metadata.platform"
     )
     require_string(platform["os"], context + ".metadata.platform.os")
     require_string(
         platform["architecture"], context + ".metadata.platform.architecture"
     )
-    require(
-        document["primary_metric"] == "time_wall_clock",
-        "%s.primary_metric: expected 'time_wall_clock', got %r"
-        % (context, document["primary_metric"]),
-    )
+    require_field(document, "primary_metric", "time_wall_clock", context)
     results = document["results"]
     require(
         isinstance(results, list) and len(results) == 1,
         "%s.results: expected array of length 1, got %r"
         % (context, type(results).__name__),
     )
-    result = require_dict(results[0], context + ".results[0]")
-    require_keys(
-        result,
-        RESULT_REQUIRED_KEYS,
-        RESULT_KEYS,
-        context + ".results[0]",
-    )
-    require(
-        result["command"] == "true",
-        "%s.results[0].command: expected 'true', got %r"
-        % (context, result["command"]),
-    )
+    result_context = context + ".results[0]"
+    result = require_dict(results[0], result_context)
+    require_keys(result, RESULT_REQUIRED_KEYS, RESULT_KEYS, result_context)
+    require_field(result, "command", "true", result_context)
     if "name" in result:
-        require_string(result["name"], context + ".results[0].name", nonempty=False)
+        require_string(result["name"], result_context + ".name", nonempty=False)
     if "parameters" in result:
-        parameters = require_dict(
-            result["parameters"], context + ".results[0].parameters"
-        )
+        parameters = require_dict(result["parameters"], result_context + ".parameters")
         for name, value in parameters.items():
-            parameter_context = "%s.results[0].parameters.%s" % (context, name)
-            parameter = require_dict(value, parameter_context)
-            require_keys(
-                parameter,
-                frozenset(("value",)),
-                frozenset(("value",)),
-                parameter_context,
+            parameter_context = "%s.parameters.%s" % (result_context, name)
+            parameter = require_exact_keys(
+                value, COUNTER_VALUE_KEYS, parameter_context
             )
             require_string(parameter["value"], parameter_context + ".value", nonempty=False)
     if "environment" in result:
         environment = require_dict(
-            result["environment"], context + ".results[0].environment"
+            result["environment"], result_context + ".environment"
         )
         for name, value in environment.items():
             require_string(
-                value,
-                "%s.results[0].environment.%s" % (context, name),
-                nonempty=False,
+                value, "%s.environment.%s" % (result_context, name), nonempty=False
             )
     measurements = result["measurements"]
     require(
         isinstance(measurements, list) and len(measurements) == 5,
-        "%s.results[0].measurements: expected array of length 5, got %r"
-        % (context, len(measurements) if isinstance(measurements, list) else type(measurements).__name__),
+        "%s.measurements: expected array of length 5, got %r"
+        % (
+            result_context,
+            len(measurements) if isinstance(measurements, list) else type(measurements).__name__,
+        ),
     )
     for index, measurement in enumerate(measurements):
-        validate_measurement(
-            measurement, "%s.results[0].measurements[%d]" % (context, index)
-        )
-    validate_summary(result["summary"], context + ".results[0].summary")
+        validate_measurement(measurement, "%s.measurements[%d]" % (result_context, index))
+    validate_summary(result["summary"], result_context + ".summary")
 
 
 def validate_plot_file(file_entry, expected_path, label):
     context = "%s.files[%s]" % (label, expected_path)
-    require_keys(
-        file_entry,
-        frozenset(
-            (
-                "path",
-                "schema_version",
-                "version_provider",
-                "version",
-                "metric",
-                "metric_label",
-                "commands",
-            )
-        ),
-        frozenset(
-            (
-                "path",
-                "schema_version",
-                "version_provider",
-                "version",
-                "metric",
-                "metric_label",
-                "commands",
-            )
-        ),
-        context,
+    require_exact_keys(file_entry, PLOT_FILE_KEYS, context)
+    require_field(file_entry, "path", expected_path, context)
+    require_int_field(
+        file_entry, "schema_version", EXPECTED_EXPORT_SCHEMA_VERSION, context
     )
-    require(
-        file_entry["path"] == expected_path,
-        "%s.path: expected %r, got %r"
-        % (context, expected_path, file_entry["path"]),
-    )
-    require(
-        is_int(file_entry["schema_version"])
-        and file_entry["schema_version"] == EXPECTED_EXPORT_SCHEMA_VERSION,
-        "%s.schema_version: expected %d, got %r"
-        % (
-            context,
-            EXPECTED_EXPORT_SCHEMA_VERSION,
-            file_entry["schema_version"],
-        ),
-    )
-    require(
-        file_entry["version_provider"] == "hyperfart",
-        "%s.version_provider: expected 'hyperfart', got %r"
-        % (context, file_entry["version_provider"]),
-    )
-    require(
-        file_entry["version"] == "0.1.0",
-        "%s.version: expected '0.1.0', got %r"
-        % (context, file_entry["version"]),
-    )
-    require(
-        file_entry["metric"] == "time_wall_clock",
-        "%s.metric: expected 'time_wall_clock', got %r"
-        % (context, file_entry["metric"]),
-    )
-    require_string(
-        file_entry["metric_label"], context + ".metric_label"
-    )
+    require_field(file_entry, "version_provider", "hyperfart", context)
+    require_field(file_entry, "version", "0.1.0", context)
+    require_field(file_entry, "metric", "time_wall_clock", context)
+    require_string(file_entry["metric_label"], context + ".metric_label")
     commands = file_entry["commands"]
     require(
         isinstance(commands, list) and len(commands) == 1,
         "%s.commands: expected array of length 1" % context,
     )
-    command = require_dict(commands[0], context + ".commands[0]")
-    require_keys(
-        command,
-        PLOT_COMMAND_KEYS,
-        PLOT_COMMAND_KEYS,
-        context + ".commands[0]",
-    )
     command_context = context + ".commands[0]"
+    command = require_exact_keys(commands[0], PLOT_COMMAND_KEYS, command_context)
     require_int(command["index"], command_context + ".index")
     require(
         command["index"] == 1,
         "%s.index: expected 1, got %d" % (command_context, command["index"]),
     )
-    require(
-        command["display_name"] == "true",
-        "%s.display_name: expected 'true', got %r"
-        % (command_context, command["display_name"]),
-    )
+    require_field(command, "display_name", "true", command_context)
     require_int(command["count"], command_context + ".count", minimum=1)
     require(
         command["count"] == 5,
-        "%s.count: expected 5, got %d"
-        % (command_context, command["count"]),
+        "%s.count: expected 5, got %d" % (command_context, command["count"]),
     )
     for field in ("mean", "stddev", "median", "min", "max"):
-        require_finite(
-            command[field], "%s.%s" % (command_context, field)
-        )
+        require_finite(command[field], "%s.%s" % (command_context, field))
     require_finite(command["ci95_lower"], command_context + ".ci95_lower")
     require_finite(command["ci95_upper"], command_context + ".ci95_upper")
     require_int(command["outliers"], command_context + ".outliers", minimum=0)
-    percentiles = require_dict(
-        command["percentiles"], command_context + ".percentiles"
+    percentiles = require_exact_keys(
+        command["percentiles"], PLOT_PERCENTILE_KEYS, command_context + ".percentiles"
     )
-    percentile_keys = frozenset(("p05", "p25", "p75", "p95", "iqr"))
-    require_keys(
-        percentiles,
-        percentile_keys,
-        percentile_keys,
-        command_context + ".percentiles",
-    )
-    for field in percentile_keys:
+    for field in PLOT_PERCENTILE_KEYS:
         require_finite(
-            percentiles[field],
-            "%s.percentiles.%s" % (command_context, field),
+            percentiles[field], "%s.percentiles.%s" % (command_context, field)
         )
     require(
         command["welch"] is None,
@@ -728,25 +579,11 @@ def validate_plot_file(file_entry, expected_path, label):
 
 def validate_plot_summary(document, label, expected_paths, expect_comparison):
     context = label
-    top_keys = frozenset(("schema", "tool", "tool_version", "files"))
-    if expect_comparison:
-        top_keys = top_keys | frozenset(("comparison",))
-    require_keys(document, top_keys, top_keys, context)
-    require(
-        document["schema"] == EXPECTED_PLOT_SUMMARY_SCHEMA,
-        "%s.schema: expected %r, got %r"
-        % (context, EXPECTED_PLOT_SUMMARY_SCHEMA, document["schema"]),
-    )
-    require(
-        document["tool"] == "hyperfart-plot",
-        "%s.tool: expected 'hyperfart-plot', got %r"
-        % (context, document["tool"]),
-    )
-    require(
-        document["tool_version"] == "0.1.0",
-        "%s.tool_version: expected '0.1.0', got %r"
-        % (context, document["tool_version"]),
-    )
+    top_keys = PLOT_SUMMARY_COMPARISON_KEYS if expect_comparison else PLOT_SUMMARY_KEYS
+    require_exact_keys(document, top_keys, context)
+    require_field(document, "schema", EXPECTED_PLOT_SUMMARY_SCHEMA, context)
+    require_field(document, "tool", "hyperfart-plot", context)
+    require_field(document, "tool_version", "0.1.0", context)
     files = document["files"]
     require(
         isinstance(files, list) and len(files) == len(expected_paths),
@@ -761,27 +598,12 @@ def validate_plot_summary(document, label, expected_paths, expect_comparison):
         validate_plot_file(file_entry, expected_path, label)
     if not expect_comparison:
         return
-    comparison = require_dict(document["comparison"], context + ".comparison")
-    comparison_keys = frozenset(("metric", "metric_label", "commands", "files"))
-    require_keys(
-        comparison,
-        comparison_keys,
-        comparison_keys,
-        context + ".comparison",
+    comparison = require_exact_keys(
+        document["comparison"], PLOT_COMPARISON_KEYS, context + ".comparison"
     )
-    require(
-        comparison["metric"] == "time_wall_clock",
-        "%s.comparison.metric: expected 'time_wall_clock', got %r"
-        % (context, comparison["metric"]),
-    )
-    require_string(
-        comparison["metric_label"], context + ".comparison.metric_label"
-    )
-    require(
-        comparison["commands"] == ["true"],
-        "%s.comparison.commands: expected ['true'], got %r"
-        % (context, comparison["commands"]),
-    )
+    require_field(comparison, "metric", "time_wall_clock", context + ".comparison")
+    require_string(comparison["metric_label"], context + ".comparison.metric_label")
+    require_field(comparison, "commands", ["true"], context + ".comparison")
     comparison_files = comparison["files"]
     require(
         isinstance(comparison_files, list)
@@ -789,23 +611,15 @@ def validate_plot_summary(document, label, expected_paths, expect_comparison):
         "%s.comparison.files: expected array of length %d"
         % (context, len(expected_paths)),
     )
-    entry_keys = frozenset(("path", "label", "means"))
     for index, (entry, expected_path) in enumerate(
         zip(comparison_files, expected_paths)
     ):
         entry_context = "%s.comparison.files[%d]" % (context, index)
-        entry_dict = require_dict(entry, entry_context)
-        require_keys(entry_dict, entry_keys, entry_keys, entry_context)
-        require(
-            entry_dict["path"] == expected_path,
-            "%s.path: expected %r, got %r"
-            % (entry_context, expected_path, entry_dict["path"]),
+        entry_dict = require_exact_keys(
+            entry, PLOT_COMPARISON_FILE_KEYS, entry_context
         )
-        require(
-            entry_dict["label"] == expected_path,
-            "%s.label: expected %r, got %r"
-            % (entry_context, expected_path, entry_dict["label"]),
-        )
+        require_field(entry_dict, "path", expected_path, entry_context)
+        require_field(entry_dict, "label", expected_path, entry_context)
         means = entry_dict["means"]
         require(
             isinstance(means, list) and len(means) == 1,
