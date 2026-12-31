@@ -921,6 +921,35 @@ metadata identity exception). Remaining divergences:
   `1.99.1`) becomes available, and the macOS CI job's zero-step cancellations
   and timing failures observed on PRs #35, #37–#39, and #42 are resolved; then
   restore `macos-26` to the CI matrix and run the differential probes.
+- Dispatch-only macOS evidence path: `.github/workflows/f3-macos-reference.yml`
+  is a `workflow_dispatch`-only workflow with no `push` or `pull_request`
+  trigger, not a required check, and `ci.yml` is unchanged. It builds the
+  candidate with `make clean && make build` only (no `make test`, because
+  `test/test_runtime_dependencies.py` requires ELF headers and `ldd` and cannot
+  pass on macOS) and the pinned hyperfine 2.0.0 reference on `macos-26`,
+  verifies the reference version, pin, and clean worktree, records the actual
+  macOS architecture, `file` output, size, and sha256 in
+  `f3-results/reference-verification.txt` and `f3-results/probe-status.json`
+  instead of asserting the Linux x86-64 size and sha256, runs
+  `test/differential_hyperfine.py` with default `--repeats 2` and `--timeout
+  20`, uploads artifact `f3-macos-results` (`differential-macos.json`,
+  `probe-status.json`, `tool-versions.txt`, `reference-verification.txt`,
+  `candidate-gate.log`, and `differential.log`), and writes the job summary
+  with the run ID, commit, runner OS and arch, tool versions, reference
+  verification result, differential summary counts, and both named probes. The
+  job timeout is 45 minutes and the workflow does not set or rely on a
+  `HYPERFINE_REFERENCE` environment variable. Dispatch is pending merge to
+  `main` and has not run. The unmodified harness still hardcodes
+  `platform_macos_reference_unprobed` as unavailable, so the first dispatch
+  cannot resolve that probe and F3 cannot close from this workflow alone;
+  `metrics_cache_references_darwin_unavailable` is active on darwin and is
+  measured by a dispatch. Dispatch command:
+  `gh workflow run f3-macos-reference.yml --ref main`. Read commands:
+  `gh run list --workflow f3-macos-reference.yml --limit 3`,
+  `gh run view <run-id> --log`, and
+  `gh run download <run-id> -n f3-macos-results -D <local-dir>`. Attempt cap:
+  at most 3 dispatch attempts after merge; record run IDs and outcomes and stop
+  after 3 without a new architect decision.
 - Windows behavior is outside the target and was not probed
   (`platform_windows_reference_unprobed`). Architect decision recorded
   2026-12-29: Windows support is out of scope, F5 is closed, and the platform
@@ -1695,6 +1724,40 @@ ranked follow-ups; the manual procedure below is the only refresh path.
 Architect acceptance recorded 2026-12-21: accept the current manual pre-merge
 Linux x86_64 refresh policy with two full runs and the provenance flags below.
 Refresh remains manual and is not added to CI.
+
+Reconciliation: the routine Linux differential refresh remains manual and no
+scheduled refresh workflow exists. `.github/workflows/f3-macos-reference.yml`
+is a separate `workflow_dispatch`-only F3 macOS evidence attempt outside the
+required push and pull_request matrix; it is not a differential-refresh
+workflow and does not change this Linux refresh decision. The F3 workflow runs
+on `macos-26` with job timeout `45` minutes, builds the candidate with
+`make clean && make build` only and the pinned hyperfine 2.0.0 reference,
+verifies the reference version, pin, and clean worktree and records its actual
+macOS architecture, `file` output, size, and sha256, runs
+`test/differential_hyperfine.py` with default repeats and timeout and no
+`HYPERFINE_REFERENCE` environment variable,
+uploads artifact `f3-macos-results` (`differential-macos.json`,
+`probe-status.json`, `tool-versions.txt`, `reference-verification.txt`,
+`candidate-gate.log`, and `differential.log`), and writes the job summary with
+the run ID, commit, runner OS and arch, tool versions, reference verification
+result, differential summary counts, and both named probe statuses and reasons.
+Probe limitation: `platform_macos_reference_unprobed` remains hardcoded
+unavailable in the unmodified harness, so the first dispatch cannot resolve it
+and F3 cannot close from this workflow alone;
+`metrics_cache_references_darwin_unavailable` is active on darwin and is
+measured by a dispatch. Dispatch is pending merge to `main` and has not run.
+
+Dispatch and read commands (after merge to `main`):
+
+```sh
+gh workflow run f3-macos-reference.yml --ref main
+gh run list --workflow f3-macos-reference.yml --limit 3
+gh run view <run-id> --log
+gh run download <run-id> -n f3-macos-results -D <local-dir>
+```
+
+Attempt cap: at most 3 dispatch attempts after merge; record each run ID and
+outcome; after 3 attempts stop without a new architect decision.
 
 Reasons:
 
@@ -6156,7 +6219,13 @@ pinned reference built (hyperfine 2.0.0, commit
 `c5161524980522320c7d3425e714cc0965a869a5`, Rust `1.99.1`) becomes available,
 and the macOS CI job's zero-step cancellations and timing failures observed on
 PRs #35, #37–#39, and #42 are resolved; then restore `macos-26` to the CI
-matrix and run the differential probes. F4 (permission-denied hardware-counter
+matrix and run the differential probes. A dispatch-only workflow
+`.github/workflows/f3-macos-reference.yml` is recorded for a `macos-26`
+evidence attempt; dispatch is pending merge to `main` and has not run, the
+results artifact is `f3-macos-results`, the dispatch cap is 3 attempts, and
+`platform_macos_reference_unprobed` remains hardcoded unavailable in the
+unmodified harness so F3 cannot close from this workflow alone. F4
+(permission-denied hardware-counter
 collection) is closed with the recorded seccomp-filter probes; F10 (`STATE.md`
 Decisions and Open-findings ledger reconciliation) and F25 (very-short-sleep
 candidate first-run outlier and precision anomaly) are closed by recorded
@@ -17336,3 +17405,124 @@ Expected CI time change is about 0 s. CI does not run the bench scripts; the
 change touches documentation, `.gitignore`, and bench Python defaults and
 diagnostics only, and the `ubuntu-latest` job stays at its recorded 106-131 s
 range.
+
+## Charter 3 record: macOS dispatch-only F3 workflow
+
+This increment ran on branch `charter-3-f3-macos-dispatch-workflow` from `main`
+at `bbddd2d76c858d310ab5ee12ffec1182a7186a53` with a clean worktree before
+changes. It adds `.github/workflows/f3-macos-reference.yml` and updates the
+live F3 pointer in `docs/FINDINGS.md`, the live "Not probed and instrument
+limits", "CI verification and refresh policy", and "Current findings and
+pending ledger entries" sections in `docs/hyperfine-parity-plan.md`, and appends
+this matching record to `docs/measurement.md` and
+`docs/hyperfine-parity-plan.md`. No `ci.yml`, `test/**`, `bench/**`, `src/**`,
+`Makefile`, `STATE.md`, binary, artifact, or archived record changed.
+
+Workflow: `name: f3-macos-reference`, `permissions: contents: read`, trigger
+`workflow_dispatch` only with no `push` or `pull_request` trigger, and one job
+`f3-macos-reference` on `runs-on: macos-26` with `timeout-minutes: 45`. Steps:
+checkout with `actions/checkout@v7.0.1`; install Homebrew `gcc` when `gfortran`
+is missing and add `$(brew --prefix)/bin` to `GITHUB_PATH`, install Rust
+`1.99.1` with `rustup toolchain install 1.99.1 --profile minimal` and fail
+when `rustup` is absent, record `sw_vers`, `uname -a`, `uname -m`, CPU brand,
+`python3 --version`, `git --version`, `make --version`, `brew list --versions
+gcc`, `gfortran --version`, `rustc +1.99.1 --version`, and `cargo +1.99.1
+--version` in `f3-results/tool-versions.txt`; run `make clean && make build`
+only (no `make test`, because `test/test_runtime_dependencies.py` requires ELF
+headers and `ldd` and cannot pass on macOS) with `set -o pipefail` into
+`f3-results/candidate-gate.log`; clone and build the pinned reference at
+`reference/hyperfine-2.0.0` from commit
+`c5161524980522320c7d3425e714cc0965a869a5` with `cargo +1.99.1 build --release
+--locked` and verify `--version` `hyperfine 2.0.0`, pin, and empty `git status
+--porcelain`, while recording the actual macOS `uname -m`, `file` output,
+size, and sha256 in `f3-results/reference-verification.txt` instead of
+asserting the Linux x86-64 size and sha256; run `test/differential_hyperfine.py`
+with default `--repeats 2` and `--timeout 20`, the pinned reference and
+provenance flags, no filter, no `HYPERFINE_REFERENCE` variable, log to
+`f3-results/differential.log`, and validate the report exists and is JSON
+under `set -euo pipefail`; write `f3-results/probe-status.json` with `summary`
+counts, the complete entries for `platform_macos_reference_unprobed` and
+`metrics_cache_references_darwin_unavailable`, the report `host`, `reference`,
+and `candidate` provenance objects, and `reference_identity` with the actual
+macOS architecture, `file` output, size, sha256, version, pin, and worktree
+status, and write the job summary with
+run ID, commit, runner OS and arch, tool versions, reference verification
+result, differential summary counts, and both named probe statuses and reasons;
+upload `f3-macos-results` with `actions/upload-artifact@v4` under `if: always()`
+from `f3-results/`.
+
+Probe limit: `test/differential_hyperfine.py` has no `HYPERFINE_REFERENCE`
+hook, defines `metrics_cache_references_darwin_unavailable` with
+`platforms=["darwin"]` at lines 963-966, and hardcodes
+`platform_macos_reference_unprobed` unavailable at lines 1310-1312. The
+unmodified harness therefore still reports `platform_macos_reference_unprobed`
+as unavailable on macOS, the first dispatch cannot resolve that probe, and F3
+cannot close from this workflow alone.
+`metrics_cache_references_darwin_unavailable` is active on darwin and is
+measured by a dispatch. Dispatch is pending merge to `main` and no dispatch was
+executed.
+
+Dispatch and read commands after merge: `gh workflow run
+f3-macos-reference.yml --ref main`; `gh run list --workflow
+f3-macos-reference.yml --limit 3`; `gh run view <run-id> --log`; `gh run
+download <run-id> -n f3-macos-results -D <local-dir>`. Attempt cap: at most 3
+dispatch attempts after merge; record run IDs and outcomes and stop after 3
+without a new architect decision.
+
+Baseline and gates before appending this record: `git rev-parse HEAD` returned
+`bbddd2d76c858d310ab5ee12ffec1182a7186a53`; `git status --short` was empty
+before changes; `.github/workflows/ci.yml` has only `on: push` and `on:
+pull_request` with matrix `os: [ubuntu-latest]` and was unchanged after edits;
+`test/differential_hyperfine.py` contains no `HYPERFINE_REFERENCE` string and
+keeps the two probe definitions above. `make clean && make build && make test`
+exited 0 in 84 s with zero `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` lines and
+marked 5,147 `ok:`, 19 `passed:`, and 2 `skip:` lines. `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.086 s with all ten
+`ok:` lines (8 files, 221 links, 188 anchors; 333 probes: 236 match, 94
+diverge, 3 unavailable, 0 nondeterministic; 94 diverging probes, 5 exception
+classes; 2 docs, 13 bench records). The PyYAML parse check exited 0 and printed
+`workflow parsed: ['workflow_dispatch'] ['f3-macos-reference']` with
+`permissions: {'contents': 'read'}` and job timeout 45. `git diff --check`
+exited 0. `STATE.md` remained 409 bytes sha256
+`9be6cf3b3854c465d55ec039474c2f1236acc0fb8b187158c2d83fa6aeeed833`; all 31
+`bench/*.json` artifacts were unchanged; binaries were unchanged (`bin/hyperfart`
+398,416 bytes sha256 `395e9f09...`, `bin/hyperfart-plot` 298,872 bytes sha256
+`436257fb...`, `bin/hyperfart-mcp` 258,328 bytes sha256 `3222251b...`). The
+workflow contains no `HYPERFINE_REFERENCE` string. No dispatch was executed and
+no F3 closure is claimed.
+
+Expected required CI time change is 0 s: `ci.yml` and its required
+`test (ubuntu-latest)` job are unchanged and the new workflow has only
+`workflow_dispatch` with no `push` or `pull_request` trigger. The latest main
+push run `52878675762` for `bbddd2d76c858d310ab5ee12ffec1182a7186a53` ran
+`test (ubuntu-latest)` for 165 s; the recorded historical range is 106-131 s.
+Dispatch cost: one macOS job per attempt on a public repository under standard
+GitHub Actions public-repository terms, with runner minutes not billed as paid
+minutes and job timeout 45 minutes. Historical macOS `make test` jobs ran
+148-216 s; toolchain install, Rust `1.99.1`, the pinned reference build, and
+the full differential suite add unmeasured time until the first dispatch, and
+historical macOS runs had zero-step cancellations needing 2-3 attempts and
+about 15-minute cancellation waits, which the 3-attempt cap bounds.
+
+Review fix (architect direction 2191): the initial workflow ran the full `make
+clean && make build && make test` candidate gate even though
+`test/test_runtime_dependencies.py` requires ELF headers and `ldd` and cannot
+pass on macOS, asserted the Linux x86-64 reference size and sha256, and
+validated the differential report without `set -e`. The revised workflow runs
+`make clean && make build` only, verifies the reference `--version`, pin, and
+empty `git status --porcelain`, records the actual macOS `uname -m`, `file`
+output, size, and sha256 in `f3-results/reference-verification.txt` and
+`reference_identity` in `f3-results/probe-status.json`, and uses `set -euo
+pipefail` with checked report existence and JSON validation in the differential
+step. Review-fix gates on the corrected tree: `make clean && make build && make
+test` exited 0 in 86 s with zero `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` lines
+and markers 5,147 `ok:`, 19 `passed:`, and 2 `skip:`; `python3
+test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.088 s with all ten
+`ok:` lines; the PyYAML parse check exited 0 and printed `workflow parsed:
+['workflow_dispatch'] ['f3-macos-reference']`; `git diff --check` exited 0;
+`git diff --name-only` listed only `.github/workflows/f3-macos-reference.yml`,
+`docs/FINDINGS.md`, `docs/hyperfine-parity-plan.md`, and `docs/measurement.md`;
+`ci.yml` remained unchanged, `STATE.md` remained 409 bytes sha256
+`9be6cf3b...`, and the workflow contains no `HYPERFINE_REFERENCE` string. The
+local `make test` gate in the earlier paragraph is the Linux host gate; the
+macOS workflow candidate step remains build-only.
