@@ -439,7 +439,7 @@ artifact validate against `hyperfart://schema/export-json/v2`.
 
 The lock path is `<base>/hyperfart-mcp-<uid>-benchmark.lock`, where `<base>` is
 the `TMPDIR` environment value when non-empty and otherwise `/tmp`, and `<uid>`
-is the decimal effective user id from `getuid()`. Doubled separators are
+is the decimal real user id from `getuid()`. Doubled separators are
 avoided. The server acquires the lock with
 `open(path, O_CREAT|O_RDWR|O_CLOEXEC|O_NOFOLLOW, 0600)` and
 `flock(fd, LOCK_EX|LOCK_NB)` before host-load capture and spawn, holds the

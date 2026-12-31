@@ -1796,7 +1796,7 @@ the allowlisted local `bench_common` module.
 - `test/verify_documentation.py` (1,426 lines) parses Markdown links and anchors
   and cross-checks CLI `--help`, man pages, completions, option lists,
   divergence classification, and archive notices.
-- The bench harness and common code (10,981 lines) and the orchestration test
+- The bench harness and common code (11,040 lines) and the orchestration test
   scripts stay Python standard library with reasons recorded in their existing
   gates. Backlog item 20 is evaluated and closed by finding F29: the seven bench
   measurement and provenance scripts stay in place, and a Fortran/C port of the
