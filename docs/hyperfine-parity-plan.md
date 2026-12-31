@@ -6324,7 +6324,7 @@ and baseline.
 
 ## Current findings and pending ledger entries
 
-Current state: all F1-F32 findings are closed and no open findings remain.
+Current state: F1-F32 findings are closed; F33 (`hyperfart-plot` SVG chart presentation and terminal ASCII table formatting) is open. No other open findings remain. F33 records the local inspection findings in `/home/hakim/Projects/ai/vibe/hyperfart-plot-inspect` (histogram label overlap, whisker geometry and metadata overflow, parametrized/comparison label crowding, and terminal table formatting).
 F31 (`subscriptions/listen`) and F32 (MCP benchmark options) are recorded
 non-goals with review triggers, and F25 is closed by the recorded decision
 accepting the measured limit. The post-F24/F25 bench audit refreshed F29 and
