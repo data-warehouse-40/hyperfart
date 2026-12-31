@@ -1742,7 +1742,7 @@ test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
 | `test/test_hyperfart_plot.py` | 11,968 | test suite (plot CLI) |
 | `test/differential_hyperfine.py` | 2,886 | differential harness / gate |
 | `test/verify_documentation.py` | 1,426 | documentation verifier / gate |
-| `test/test_hyperfart_mcp.py` | 3,359 | test suite (MCP protocol) |
+| `test/test_hyperfart_mcp.py` | 3,179 | test suite (MCP protocol) |
 | `test/test_hyperfart_skill.py` | 923 | skill drift check |
 | `test/test_export_roundtrip.py` | 635 | test suite |
 | `test/test_locale_independence.py` | 551 | test suite |
@@ -1760,17 +1760,17 @@ Footprint totals (measured with the commands above):
 - Bench Python: 10 files, 19,108 lines; harness and common 3 files 11,040 lines,
   baseline measurement driver 1 file 984 lines, and one-shot provenance scripts
   6 files 7,084 lines.
-- Test Python: 15 files, 23,347 lines; gates, harness, and helper 7 files 5,854
-  lines, and test suites 8 files 17,493 lines.
-- Total dev-side Python: 25 files, 42,455 lines.
+- Test Python: 15 files, 23,167 lines; gates, harness, and helper 7 files 5,854
+  lines, and test suites 8 files 17,313 lines.
+- Total dev-side Python: 25 files, 42,275 lines.
 - Fortran: 25 `src/*.f90` files, 20,813 lines; dev-side Python to Fortran line
-  ratio 42,455 / 20,813 = 2.04x.
+  ratio 42,275 / 20,813 = 2.03x.
 - C, header, and include product sources: 5 files (`src/spawn_actions.c` 502
   lines, `src/mcp_bench_posix.c` 911 lines, and 3 `.inc` files), 1,583 lines
   total; 30 product source files across Fortran, C, and includes.
-- Goal snapshot difference: dev-side Python 36,374 to 42,455 lines (+6,081), of
+- Goal snapshot difference: dev-side Python 36,374 to 42,275 lines (+5,901), of
   which `test/test_hyperfart_plot.py` 14,723 to 11,968 (-2,755), bench 15,802
-  to 19,108 (+3,306), `test/test_hyperfart_mcp.py` 0 to 3,359 (+3,359), and
+  to 19,108 (+3,306), `test/test_hyperfart_mcp.py` 0 to 3,179 (+3,179), and
   `test/test_hyperfart_skill.py` 0 to 923 (+923);
   Fortran 16,191 to 20,813 (+4,622).
 - Runtime dependency gate: `passed: runtime dependency gate (3 binaries, 30
@@ -1811,7 +1811,7 @@ the allowlisted local `bench_common` module.
   Phase 6 backlog item 9 records below and in `docs/FINDINGS.md`. Backlog item
   21 is evaluated and closed by finding F30: the 15 orchestration-only test
   scripts (12 Python files 17,869 lines and 3 shell scripts 5,833 lines at base
-  `5a107ca166992bb448f4148778e43db079fdea1b`; 12 Python files 18,845 lines and
+  `5a107ca166992bb448f4148778e43db079fdea1b`; 12 Python files 18,665 lines and
   3 shell scripts 5,946 lines on the current tree) stay in
   place, and a Fortran/C port is rejected for now with measured scope, marker
   and assertion counts, dependency, effort, parity, and boundary reasons in the
@@ -20083,3 +20083,130 @@ path exiting 0, a broken environment override, a stale live footprint count, a
 changed link or anchor count, a changed `STATE.md`, archived record, or archive
 marker, or any change outside the allowed paths would refute these claims; none
 was observed locally.
+
+## Charter 12 record: table-driven reduction of `test/test_hyperfart_mcp.py`
+
+Baseline commit `0b2012bf41b829136bc72e27b4c71f4216fc8c64` had a clean worktree
+and `STATE.md` 1,327 bytes sha256
+`4f473b2bf2e00067c70cb860c9b57c3b9d61d90ccb021ddcd9b6810986e49480`; `STATE.md`
+was unchanged after the change. Changed paths: `test/test_hyperfart_mcp.py`,
+`docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. No `STATE.md`,
+`docs/FINDINGS.md`, `README.md`, `docs/mcp.md`, `docs/usage.md`, `Makefile`,
+other `test/**`, `bench/**`, `src/**`, `bin/**`, `.github/**`, other docs or
+completions, archived record, or archive marker changed. `test/test_hyperfart_skill.py`
+remained 923 lines and `test/test_hyperfart_plot.py` remained 11,968 lines.
+
+Refactor: inside `check_benchmark_parameters`, six repeated parameter success
+blocks became one `success_cases` table plus one loop that calls `call_tool`
+and `assert_benchmark_result` with the same request IDs, arguments, labels,
+result counts, and expected artifact checks. The 44 invalid-argument parameter
+cases became a compact `cases` table using a local `benchmark_args(parameters)`
+helper and the existing generated `field-{min,max,step}-{0,1,2,3}` loop, with
+identical order, labels, argument objects, substring lists, and
+`err-benchmark-parameters-{index}-{label}` request IDs. The three
+`benchmark_failed` rejection cases stayed in place with the same request IDs,
+substring checks, and stderr excerpt assertions. The optional shared `expect`
+helper consolidation was not applied; the three local helpers stay unchanged,
+so no call site, label, or message changed. Schema text constants,
+`EXPECTED_*` structures, `validate_schema`, `Server`, `export_document`,
+fixtures, and other check functions were untouched.
+
+Line reduction: `test/test_hyperfart_mcp.py` went from 3,359 to 3,179 lines
+(-180 lines, -5.36%), meeting the at-most-3,180-line target. The
+`check_benchmark_parameters` function went from 507 lines (2616-3122) to 327
+lines (2616-2942), also -180 lines. The change contains 253 insertions and 433
+deletions in the one Python file.
+
+Coverage-preservation evidence:
+
+- Direct marker and output identity: `python3 test/test_hyperfart_mcp.py
+  ./bin/hyperfart-mcp` stdout was captured before edits and again after edits.
+  Both runs exited 0; both stdout files are 28 lines with sha256
+  `2df76f4fde7f1bfac23f665c421ee1af62a2736b7cd59d065091b950ae8e8251`, 27 `ok:`
+  markers, and `passed: hyperfart-mcp protocol tests`; both stderr files are
+  empty. `diff` between the captures reported no differences. The pre-edit run
+  took 1.271 s and the final-tree direct run took 1.216 s.
+- 44-case inventory: a one-off script extracted the case-construction block and
+  printed normalized JSON of `(label, arguments, substrings)` for the original
+  and refactored code. Both inventories contain 44 entries and compare equal
+  element for element with an empty diff, preserving order from
+  `err-benchmark-parameters-0-not-array-int` through
+  `err-benchmark-parameters-43-field-step-3`.
+- Success and rejection inventory: a runtime trace wrapper executed
+  `check_benchmark_parameters` against the pre-edit and refactored modules and
+  recorded calls and assertions. Both traces are byte-identical JSON:
+  53 `call_tool` calls (6 success scenarios, 44 `invalid_arguments` cases, 3
+  `benchmark_failed` rejections), 6 `assert_benchmark_result` calls, 47
+  `assert_tool_error` calls (44 `invalid_arguments` plus 3 `benchmark_failed`),
+  and 7,054 `validate_schema` calls. Success request IDs are
+  `benchmark-parameters-list`, `benchmark-parameters-pair`,
+  `benchmark-parameters-int-range`,
+  `benchmark-parameters-int-default-range`,
+  `benchmark-parameters-decimal-range`, and `benchmark-parameters-env`.
+  Rejection request IDs are `benchmark-parameters-bad-bound`,
+  `benchmark-parameters-zero-step`, and `benchmark-parameters-empty-range`, with
+  substrings `Invalid decimal`, `Zero is not a valid parameter step`, and
+  `Empty parameter range` plus `hyperfart exited with status 1`.
+- Assertion inventory: all six success scenarios retain command-order checks
+  (`true 1`, `true x,y`, `true z\w`; `true x p`, `true y p`, `true x q`,
+  `true y q`), parameter value lists (`1,3,5`; `1,2`; `0.5,1.0,1.5`),
+  parameter mapping order for the two-list Cartesian product, metadata and
+  primary-metric echo through `assert_benchmark_result`, environment objects
+  `{"OMP_NUM_THREADS": "1"}` and `{"OMP_NUM_THREADS": "2"}`, and result names
+  `OMP_NUM_THREADS=1 true` and `OMP_NUM_THREADS=2 true`. All 44 validation cases
+  retain `invalid_arguments` code and substring assertions, the three rejection
+  cases retain `benchmark_failed` code and substring assertions, and the
+  runtime trace confirms identical schema validation call counts. No assertion
+  was removed, weakened, or moved out of a failure path, and no test case or
+  request ID was added or removed.
+- Imports and unchanged files: no import changed; `python3
+  test/test_python_imports.py` passed with 25 files and 281 imports (272
+  stdlib, 9 local). `test/test_hyperfart_skill.py`, `test/test_hyperfart_plot.py`,
+  binaries, and product/runtime sources are unchanged.
+
+Live footprint on the final tree: `test/test_hyperfart_mcp.py` is 3,179 lines;
+test Python is 15 files and 23,167 lines; gates, harness, and helper are 7 files
+and 5,854 lines; test suites are 8 files and 17,313 lines; total dev-side Python
+is 25 files and 42,275 lines; Fortran is 25 files and 20,813 lines with ratio
+42,275 / 20,813 = 2.03x; C, header, and include product sources are 5 files and
+1,583 lines; goal snapshot difference is dev-side Python 36,374 to 42,275
+(+5,901), with `test/test_hyperfart_mcp.py` 0 to 3,179 (+3,179);
+orchestration-only scripts are 12 Python files 18,665 lines plus 3 shell
+scripts 5,946 lines. Binaries remained 398,416 bytes (`bin/hyperfart`), 298,872
+bytes (`bin/hyperfart-plot`), and 287,128 bytes (`bin/hyperfart-mcp`), totaling
+984,416 bytes. Runtime dependency gate passed with 3 binaries, 30 product
+source files, and the same six libraries.
+
+Gates and durations on the code and live-footprint tree: `make clean && make
+build && make test` exited 0 in 86.50 s with zero lines matching
+`Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` and markers 5,172 `ok:`, 20 `passed:`,
+and 1 `skip:` (fish completion only), including the 34-case leak-audit pass
+line, install target checks, MCP protocol marker, and skill drift marker.
+`python3 test/test_hyperfart_mcp.py ./bin/hyperfart-mcp` exited 0 in 1.216 s
+with 27 `ok:` markers and `passed: hyperfart-mcp protocol tests`; `python3
+test/test_hyperfart_skill.py --skill skills/hyperfart/SKILL.md` exited 0 in
+0.034 s with three `ok:` lines and `passed: hyperfart skill drift check`;
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.090 s with
+12 `ok:` lines, 8 files, 223 links, and 188 anchors; `python3
+test/test_python_imports.py` exited 0 in 0.199 s with 25 files and 281 imports
+(272 stdlib, 9 local); `sh test/leak_audit.sh ./bin/hyperfart
+./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 10.494 s with 34 cases,
+34 `ok:` lines, and `leaks 0, fds 3/3`; `sh test/test_install.sh ./bin/hyperfart`
+exited 0 in 0.071 s with 45 `ok:` lines; `python3
+test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
+./bin/hyperfart-mcp` exited 0 in 0.025 s; `git diff --check` exited 0.
+
+Expected required CI time change is neutral to -1 s from fewer parsed Python
+lines with identical test executions, far below the 30-minute timeout and the
+1,440 s 80% threshold. Current required PR CI baselines: PR #150 run
+`52897829636` completed in 159 s (`test (ubuntu-latest)` 151 s,
+`03:59:36Z`-`04:02:07Z`); PR #147 runs 135 s pull and 150 s push; prior run
+`52887432889` 167 s; historical range 106-167 s. Falsifiers: a changed direct
+test stdout, stderr, exit status, or marker count, a changed 44-case label,
+order, argument object, substring list, or request ID, a changed success or
+rejection scenario count or assertion, a changed schema validation call count,
+a new dependency import, a stale live footprint number, a changed binary or
+shipped-set total, a warning/error/FAIL line or changed `make test` marker
+count, a changed documentation link or anchor count, a changed `STATE.md`,
+archived record, or archive marker, or any change outside the allowed paths
+would refute these claims; none was observed locally.
