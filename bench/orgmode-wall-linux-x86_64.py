@@ -34,6 +34,8 @@ from functools import partial
 from pathlib import Path
 
 from bench_common import (
+    add_binary_arguments,
+    add_timeout_seconds_argument,
     build_effective_environment,
     collect_host_scoreboard,
     collect_locale_record_scoreboard,
@@ -87,19 +89,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "export_orgmode workload and record F24 closure-rule evidence."
         )
     )
-    parser.add_argument(
-        "--candidate",
-        default="./bin/hyperfart",
-        help="Candidate binary path (default: ./bin/hyperfart).",
-    )
-    parser.add_argument(
-        "--reference",
-        default=DEFAULT_REFERENCE,
-        help=(
-            "Pinned reference binary path (default: "
-            f"{DEFAULT_REFERENCE})."
-        ),
-    )
+    add_binary_arguments(parser, DEFAULT_REFERENCE, pinned=True)
     parser.add_argument(
         "--output",
         default="bench/orgmode-wall-f24-linux-x86_64.json",
@@ -125,12 +115,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "Discarded warmup invocations per tool per block (default: 1)."
         ),
     )
-    parser.add_argument(
-        "--timeout-seconds",
-        type=float,
-        default=30.0,
-        help="Per-invocation timeout in seconds (default: 30).",
-    )
+    add_timeout_seconds_argument(parser)
     parser.add_argument(
         "--global-deadline-seconds",
         type=float,

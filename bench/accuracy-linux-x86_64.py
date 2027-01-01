@@ -51,6 +51,8 @@ import time
 from functools import partial
 from pathlib import Path
 from bench_common import (
+    add_binary_arguments,
+    add_timeout_seconds_argument,
     build_effective_environment,
     collect_host_accuracy,
     collect_locale_record_accuracy,
@@ -3038,19 +3040,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "true values for sleep, CPU-burn, and known-allocation workloads."
         )
     )
-    parser.add_argument(
-        "--candidate",
-        default="./bin/hyperfart",
-        help="Candidate binary path (default: ./bin/hyperfart).",
-    )
-    parser.add_argument(
-        "--reference",
-        default=DEFAULT_REFERENCE,
-        help=(
-            "Reference binary path (default: "
-            f"{DEFAULT_REFERENCE})."
-        ),
-    )
+    add_binary_arguments(parser, DEFAULT_REFERENCE)
     parser.add_argument(
         "--output",
         default="bench/accuracy-linux-x86_64.json",
@@ -3095,12 +3085,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=5,
         help="Tool runs per allocation invocation (default: 5).",
     )
-    parser.add_argument(
-        "--timeout-seconds",
-        type=float,
-        default=60.0,
-        help="Per-invocation timeout in seconds (default: 60).",
-    )
+    add_timeout_seconds_argument(parser, 60.0)
     parser.add_argument(
         "--temp-dir",
         default=None,

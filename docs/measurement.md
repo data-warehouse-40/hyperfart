@@ -1736,16 +1736,16 @@ test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
 
 | File | Lines | Classification |
 | --- | ---: | --- |
-| `bench/bench_common.py` | 3,734 | bench harness common |
-| `bench/scoreboard-linux-x86_64.py` | 3,369 | bench harness |
-| `bench/accuracy-linux-x86_64.py` | 4,147 | bench harness |
-| `bench/baseline-linux-x86_64.py` | 984 | bench baseline measurement driver (reusable; live reproduction path) |
+| `bench/bench_common.py` | 3,764 | bench harness common |
+| `bench/scoreboard-linux-x86_64.py` | 3,354 | bench harness |
+| `bench/accuracy-linux-x86_64.py` | 4,132 | bench harness |
+| `bench/baseline-linux-x86_64.py` | 969 | bench baseline measurement driver (reusable; live reproduction path) |
 | `bench/build-variants-linux-x86_64.py` | 1,262 | bench one-shot provenance script |
-| `bench/adopted-build-linux-x86_64.py` | 621 | bench one-shot provenance script |
-| `bench/shell-cpu-separation-linux-x86_64.py` | 1,585 | bench one-shot provenance script |
-| `bench/tool-overhead-linux-x86_64.py` | 685 | bench one-shot provenance script |
-| `bench/orgmode-wall-linux-x86_64.py` | 903 | bench one-shot provenance script |
-| `bench/sleep002-wall-linux-x86_64.py` | 1,591 | bench one-shot provenance script |
+| `bench/adopted-build-linux-x86_64.py` | 616 | bench one-shot provenance script |
+| `bench/shell-cpu-separation-linux-x86_64.py` | 1,570 | bench one-shot provenance script |
+| `bench/tool-overhead-linux-x86_64.py` | 670 | bench one-shot provenance script |
+| `bench/orgmode-wall-linux-x86_64.py` | 888 | bench one-shot provenance script |
+| `bench/sleep002-wall-linux-x86_64.py` | 1,576 | bench one-shot provenance script |
 | `test/test_hyperfart_plot.py` | 10,316 | test suite (plot CLI) |
 | `test/differential_hyperfine.py` | 2,886 | differential harness / gate |
 | `test/verify_documentation.py` | 1,426 | documentation verifier / gate |
@@ -1764,20 +1764,20 @@ test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
 
 Footprint totals (measured with the commands above):
 
-- Bench Python: 10 files, 18,881 lines; harness and common 3 files 11,250 lines,
-  baseline measurement driver 1 file 984 lines, and one-shot provenance scripts
-  6 files 6,647 lines.
+- Bench Python: 10 files, 18,801 lines; harness and common 3 files 11,250 lines,
+  baseline measurement driver 1 file 969 lines, and one-shot provenance scripts
+  6 files 6,582 lines.
 - Test Python: 15 files, 20,794 lines; gates, harness, and helper 7 files 5,624
   lines, and test suites 8 files 15,170 lines.
-- Total dev-side Python: 25 files, 39,675 lines.
+- Total dev-side Python: 25 files, 39,595 lines.
 - Fortran: 25 `src/*.f90` files, 22,035 lines; dev-side Python to Fortran line
-  ratio 39,675 / 22,035 = 1.80x.
+  ratio 39,595 / 22,035 = 1.80x.
 - C, header, and include product sources: 5 files (`src/spawn_actions.c` 502
   lines, `src/mcp_bench_posix.c` 911 lines, and 3 `.inc` files), 1,583 lines
   total; 30 product source files across Fortran, C, and includes.
-- Goal snapshot difference: dev-side Python 36,374 to 39,675 lines (+3,301), of
+- Goal snapshot difference: dev-side Python 36,374 to 39,595 lines (+3,221), of
   which `test/test_hyperfart_plot.py` 14,723 to 10,316 (-4,407), bench 15,802
-  to 18,881 (+3,079), `test/test_hyperfart_mcp.py` 0 to 2,688 (+2,688), and
+  to 18,801 (+2,999), `test/test_hyperfart_mcp.py` 0 to 2,688 (+2,688), and
   `test/test_hyperfart_skill.py` 0 to 693 (+693);
   Fortran 16,191 to 22,035 (+5,844).
 - Runtime dependency gate: `passed: runtime dependency gate (3 binaries, 30
@@ -23007,3 +23007,57 @@ Unchanged binaries: `bin/hyperfart` 398,416 bytes sha256 `395e9f09398ae612fbe532
 CI expectation: the change is one test script and documentation; the expected required `test (ubuntu-latest)` duration change is about 0 s, and the job remains below 80% of its 30-minute timeout (1,440 s ceiling) given the latest successful push run on `1afc0f53` at 133 s and the PR #170 head `7aa8bd0` at 175 s.
 
 Limits and falsifiers: this increment reduces exact duplicated schema text and one duplicated local test helper in one test script with no product coverage change and no runtime behavior change; byte parity is measured by schema string hashes and lengths, targeted stdout/stderr hashes and exit status, and full `make test` marker totals and gate results. Falsifier: any changed schema string byte, length, or hash; any changed `ok:` marker or stdout/stderr byte; any dropped or weakened assertion, test case, schema field, argument list, expected value, label, or error string; any gate failure or marker-total change; any binary or artifact hash change; any moved archive marker or changed register row or historical record; or any live footprint count disagreeing with direct measurement across `docs/FINDINGS.md`, `docs/measurement.md`, and the tree would refute this record.
+
+## Phase 3 increment 6 record: shared argparse option helpers in the bench scripts
+
+Baseline: branch `main` at `8695f5c2e2e8ab4d4aba63080cd5b3ebf1206d98`; clean tree. Changed files: `bench/bench_common.py`, `bench/accuracy-linux-x86_64.py`, `bench/adopted-build-linux-x86_64.py`, `bench/baseline-linux-x86_64.py`, `bench/orgmode-wall-linux-x86_64.py`, `bench/scoreboard-linux-x86_64.py`, `bench/shell-cpu-separation-linux-x86_64.py`, `bench/sleep002-wall-linux-x86_64.py`, `bench/tool-overhead-linux-x86_64.py`, `docs/measurement.md`, `docs/FINDINGS.md`, and `docs/hyperfine-parity-plan.md`. No canonical `bench/*.json` artifact, binary, product source, test, Makefile, workflow, README, skill, or `STATE.md` file changed. The matching record is appended to `docs/hyperfine-parity-plan.md` as `Phase 3 increment 6 record: shared argparse option helpers in the bench scripts`.
+
+Helpers added to `bench/bench_common.py`: `add_binary_arguments(parser, default_reference, pinned=False, include_candidate=True)` registers `--candidate` with default `./bin/hyperfart` and help `Candidate binary path (default: ./bin/hyperfart).` when `include_candidate` is true, then registers `--reference` with the supplied default and help `Reference binary path (default: <path>).` or `Pinned reference binary path (default: <path>).`; `add_timeout_seconds_argument(parser, default=30.0, help=None)` registers `--timeout-seconds` with `type=float`, the supplied default, and the supplied help or `Per-invocation timeout in seconds (default: <default:g>).`.
+
+| Script | Removed blocks (source lines) | Helper calls | Preserved target metadata |
+| --- | --- | --- | --- |
+| `bench/accuracy-linux-x86_64.py` | candidate 5, reference 8, timeout 6 | `add_binary_arguments(parser, DEFAULT_REFERENCE)`, `add_timeout_seconds_argument(parser, 60.0)` | candidate default and help, reference default and help, timeout 60.0 and help `Per-invocation timeout in seconds (default: 60).` |
+| `bench/adopted-build-linux-x86_64.py` | reference 5, timeout 6 | `add_binary_arguments(parser, DEFAULT_REFERENCE, include_candidate=False)`, `add_timeout_seconds_argument(parser, help="Per-invocation timeout passed to the baseline script.")` | reference default and help, timeout 30.0 and baseline-script help |
+| `bench/baseline-linux-x86_64.py` | candidate 5, reference 8, timeout 6 | `add_binary_arguments(parser, DEFAULT_REFERENCE)`, `add_timeout_seconds_argument(parser)` | candidate and reference defaults and help, timeout 30.0 and help `Per-invocation timeout in seconds (default: 30).` |
+| `bench/orgmode-wall-linux-x86_64.py` | candidate 5, reference 8, timeout 6 | `add_binary_arguments(parser, DEFAULT_REFERENCE, pinned=True)`, `add_timeout_seconds_argument(parser)` | pinned reference help, timeout 30.0 and help `Per-invocation timeout in seconds (default: 30).` |
+| `bench/scoreboard-linux-x86_64.py` | candidate 5, reference 8, timeout 6 | `add_binary_arguments(parser, DEFAULT_REFERENCE)`, `add_timeout_seconds_argument(parser)` | candidate and reference defaults and help, timeout 30.0 and help `Per-invocation timeout in seconds (default: 30).` |
+| `bench/shell-cpu-separation-linux-x86_64.py` | candidate 5, reference 8, timeout 6 | `add_binary_arguments(parser, DEFAULT_REFERENCE)`, `add_timeout_seconds_argument(parser)` | candidate and reference defaults and help, timeout 30.0 and help `Per-invocation timeout in seconds (default: 30).` |
+| `bench/sleep002-wall-linux-x86_64.py` | candidate 5, reference 8, timeout 6 | `add_binary_arguments(parser, DEFAULT_REFERENCE, pinned=True)`, `add_timeout_seconds_argument(parser, 60.0)` | pinned reference help, timeout 60.0 and help `Per-invocation timeout in seconds (default: 60).` |
+| `bench/tool-overhead-linux-x86_64.py` | candidate 5, reference 8, timeout 6 | `add_binary_arguments(parser, DEFAULT_REFERENCE)`, `add_timeout_seconds_argument(parser)` | candidate and reference defaults and help, timeout 30.0 and help `Per-invocation timeout in seconds (default: 30).` |
+
+Removed option blocks: 23 `parser.add_argument` calls occupying 144 source lines (7 `--candidate` blocks 35 lines, 8 `--reference` blocks 61 lines, 8 `--timeout-seconds` blocks 48 lines). Replacements: 16 helper call statements over 18 source lines, plus 16 import-name lines (two names added to each script's existing single `from bench_common import (...)` block) and 30 lines in `bench/bench_common.py` (two top-level helper definitions with separator blank lines). No new module or import statement was added; the import gate stays 25 files and 282 imports (273 standard-library, 9 local).
+
+| File or total | Before | After | Delta |
+| --- | ---: | ---: | ---: |
+| `bench/bench_common.py` | 3,734 | 3,764 | +30 |
+| `bench/accuracy-linux-x86_64.py` | 4,147 | 4,132 | -15 |
+| `bench/adopted-build-linux-x86_64.py` | 621 | 616 | -5 |
+| `bench/baseline-linux-x86_64.py` | 984 | 969 | -15 |
+| `bench/orgmode-wall-linux-x86_64.py` | 903 | 888 | -15 |
+| `bench/scoreboard-linux-x86_64.py` | 3,369 | 3,354 | -15 |
+| `bench/shell-cpu-separation-linux-x86_64.py` | 1,585 | 1,570 | -15 |
+| `bench/sleep002-wall-linux-x86_64.py` | 1,591 | 1,576 | -15 |
+| `bench/tool-overhead-linux-x86_64.py` | 685 | 670 | -15 |
+| `bench/build-variants-linux-x86_64.py` | 1,262 | 1,262 | 0 |
+| Bench Python (10 files) | 18,881 | 18,801 | -80 |
+| Harness and common (3 files) | 11,250 | 11,250 | 0 |
+| Baseline driver (1 file) | 984 | 969 | -15 |
+| One-shot provenance (6 files) | 6,647 | 6,582 | -65 |
+| Test Python (15 files) | 20,794 | 20,794 | 0 |
+| Total dev-side Python (25 files) | 39,675 | 39,595 | -80 |
+
+Top-level AST definitions: 218 functions and 1 class before; 220 functions and 1 class after; `bench/bench_common.py` moved from 94 to 96 functions while retaining 1 class, and the scoreboard/accuracy/common aggregate moved from 145 to 147 functions with 1 class and 11,250 lines unchanged. The Fortran ratio `39,595 / 22,035 = 1.80x` retains the displayed 1.80x value.
+
+Option and help parity: baseline and after `--help` stdout are byte-identical under `cmp` with exit status 0 and empty stderr for all eight edited scripts and untouched `bench/build-variants-linux-x86_64.py`. The sha256 values and byte counts are unchanged from baseline: `accuracy-linux-x86_64.py` 2,462 bytes `e490087b0f2ed266388aa24b9d320ae722211208455dbf7b315d5f718a8ffa4f`; `adopted-build-linux-x86_64.py` 2,074 bytes `61137d8b3de4f417cc05a1dfa46a2ca7191c2d2e3008c22351ef8a242b6b41f1`; `baseline-linux-x86_64.py` 2,858 bytes `710a6a6a44322c91496da6043c41a7761d15babc7ed1778d225ac625f8fd0653`; `orgmode-wall-linux-x86_64.py` 1,621 bytes `d40efe9899bd1be0c65ccda0a54092366bb703678b377cb01475f18f5aabf76c`; `scoreboard-linux-x86_64.py` 3,609 bytes `8695983cd20e8c9fbf3ec3590fdcdcb571a1441c090a06ed32243e76c4f14b31`; `shell-cpu-separation-linux-x86_64.py` 2,957 bytes `37a05e182f501c00431fe0faee8eaa31bf28b78b0560611530d26977bbae8f26`; `sleep002-wall-linux-x86_64.py` 1,821 bytes `974ae16a21b22d50e78c422aa4a0a6619b8057a5c2771b56955ef496b34262e7`; `tool-overhead-linux-x86_64.py` 2,286 bytes `8d4ad741156a05f739b05e7712253f7fe955adcc15f25e69623209735e176e3a`; `build-variants-linux-x86_64.py` 248 bytes `0dba43af76d93b85ec6712edfa0ab31c576b7d766583451ea4411525cc83ec46`. A static AST/argparse metadata comparison against `git show HEAD:<script>` found the full parser option order identical in every script (12, 9, 14, 8, 17, 13, 9, and 11 options respectively) and each target option identical in name, default, type, required flag, choices (`None`), and help string. Output, provenance, and validation fields were unchanged; the only script hunks are import-name additions and the replaced option blocks.
+
+Compile and cleanup evidence: `python3 -B` AST parsing succeeded for all ten `bench/*.py` files; no `__pycache__` directory, `.pyc` file, or untracked file remains.
+
+Gates before the record append: `make clean && make build && make test` exited 0 in 89 s wall time with zero lines matching `Warning:|Error:|FAIL:|:[0-9]+:[0-9]+:`, 5,409 `ok:` markers, 20 `passed:` markers, and 1 `skip:` marker. `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.10 s with 12 `ok:` lines, 8 files, 219 links, 185 anchors, 332 probes (236 match, 94 diverge, 2 unavailable, 0 nondeterministic), 94 diverging probes across 5 exception classes, and 2 docs / 13 bench records. `python3 test/test_python_imports.py` exited 0 in 0.21 s with 25 files and 282 imports (273 stdlib, 9 local). `python3 test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 0.03 s with 3 binaries and 30 product source files. `git diff --check` exited 0; changed paths were the 12 allowed paths; `git diff --name-only -- 'bench/*.json'` was empty. Binaries matched baseline: `bin/hyperfart` 398,416 bytes sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`; `bin/hyperfart-plot` 335,832 bytes sha256 `770c013d95e6e31009e2a377be0742f557c94f219584a1c2d74412affb7173c5`; `bin/hyperfart-mcp` 291,224 bytes sha256 `af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`.
+
+Live documentation updates: `docs/measurement.md` footprint rows for edited bench files, Bench Python 18,881 to 18,801, baseline driver 984 to 969, one-shot provenance 6,647 to 6,582, total dev-side Python 39,675 to 39,595, Fortran ratio numerator 39,595 / 22,035 = 1.80x, goal snapshot difference +3,301 to +3,221 with bench 15,802 to 18,801 (+2,999); harness and common stays 11,250 lines and the corresponding reason count stays 11,250. `docs/FINDINGS.md` scope summary counts and the F29 current-tree counts and aggregate update to 18,801 bench lines, 969 baseline-driver lines, 6,582 one-shot lines, and 147 aggregate functions; F30 test Python stays 20,794. `docs/hyperfine-parity-plan.md` live current-state bench counts update to 18,801 bench lines with baseline driver 969 and one-shot 6,582. Archive markers remain at `docs/measurement.md` line 1926 and `docs/hyperfine-parity-plan.md` lines 1923, 6323, and 6770; `docs/FINDINGS.md` retains 33 `| F<n> |` rows and historical records are unchanged.
+
+Deferred F29 candidates remaining for later increments: moving the six reference provenance constants and default reference path into `bench_common` (about 25 lines net at the current one-name-per-line import style), merging `describe_binary_adopted_build` and `describe_binary_build_variants`, and sharing the five reference-provenance option blocks. No new finding is recorded for these deferrals.
+
+CI expectation: bench scripts are not invoked by `make test` or CI; the expected `test (ubuntu-latest)` duration change is about 0 s, and the job remains below 80% of its 30-minute timeout (1,440 s ceiling).
+
+Falsifier: any changed `--help` stdout byte, exit status, or stderr; any changed option name, default, type, required flag, choices, help string, or registration order; any changed output or provenance field; any changed canonical artifact or binary hash; any gate failure or marker-total change; any moved archive marker, changed register row, or changed historical record; or any live footprint count disagreeing with direct measurement would refute this record.

@@ -3732,3 +3732,33 @@ def reference_source_checkout(reference_path: Path) -> dict:
         "git_rev_parse_head_stderr": head.get("stderr", "").strip(),
         "source_checkout_available": available,
     }
+
+
+def add_binary_arguments(
+    parser: argparse.ArgumentParser,
+    default_reference: str,
+    pinned: bool = False,
+    include_candidate: bool = True,
+) -> None:
+    if include_candidate:
+        parser.add_argument(
+            "--candidate",
+            default="./bin/hyperfart",
+            help="Candidate binary path (default: ./bin/hyperfart).",
+        )
+    label = "Pinned reference" if pinned else "Reference"
+    parser.add_argument(
+        "--reference",
+        default=default_reference,
+        help=f"{label} binary path (default: {default_reference}).",
+    )
+
+
+def add_timeout_seconds_argument(
+    parser: argparse.ArgumentParser,
+    default: float = 30.0,
+    help: str | None = None,
+) -> None:
+    if help is None:
+        help = f"Per-invocation timeout in seconds (default: {default:g})."
+    parser.add_argument("--timeout-seconds", type=float, default=default, help=help)

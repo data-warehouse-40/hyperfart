@@ -31,6 +31,8 @@ from functools import partial
 from pathlib import Path
 from bench_common import (
     ExperimentError,
+    add_binary_arguments,
+    add_timeout_seconds_argument,
     describe_binary_adopted_build as describe_binary,
     extract_link_command,
     load_baseline_module as load_baseline_module_impl,
@@ -460,11 +462,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=str(DEFAULT_OUTPUT),
         help=f"Evidence JSON path (default: {DEFAULT_OUTPUT}).",
     )
-    parser.add_argument(
-        "--reference",
-        default=DEFAULT_REFERENCE,
-        help=f"Reference binary path (default: {DEFAULT_REFERENCE}).",
-    )
+    add_binary_arguments(parser, DEFAULT_REFERENCE, include_candidate=False)
     parser.add_argument(
         "--samples", type=int, default=15, help="Timed samples per workload and tool."
     )
@@ -474,11 +472,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=2,
         help="Discarded warmup invocations per workload and tool.",
     )
-    parser.add_argument(
-        "--timeout-seconds",
-        type=float,
-        default=30.0,
-        help="Per-invocation timeout passed to the baseline script.",
+    add_timeout_seconds_argument(
+        parser, help="Per-invocation timeout passed to the baseline script."
     )
     parser.add_argument(
         "--max-total-seconds",

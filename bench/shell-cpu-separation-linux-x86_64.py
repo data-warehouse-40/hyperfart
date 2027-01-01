@@ -33,6 +33,8 @@ import time
 from functools import partial
 from pathlib import Path
 from bench_common import (
+    add_binary_arguments,
+    add_timeout_seconds_argument,
     build_effective_environment,
     collect_candidate_provenance_shell_cpu as collect_candidate_provenance,
     collect_host_shell_cpu,
@@ -1213,19 +1215,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "2.0.0 reference binary."
         )
     )
-    parser.add_argument(
-        "--candidate",
-        default="./bin/hyperfart",
-        help="Candidate binary path (default: ./bin/hyperfart).",
-    )
-    parser.add_argument(
-        "--reference",
-        default=DEFAULT_REFERENCE,
-        help=(
-            "Reference binary path (default: "
-            f"{DEFAULT_REFERENCE})."
-        ),
-    )
+    add_binary_arguments(parser, DEFAULT_REFERENCE)
     parser.add_argument(
         "--output",
         default="bench/shell-cpu-separation-linux-x86_64.json",
@@ -1240,12 +1230,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=20,
         help="Sample pairs per workload and tool (default: 20, minimum: 10).",
     )
-    parser.add_argument(
-        "--timeout-seconds",
-        type=float,
-        default=30.0,
-        help="Per-invocation timeout in seconds (default: 30).",
-    )
+    add_timeout_seconds_argument(parser)
     parser.add_argument(
         "--max-total-seconds",
         type=float,
