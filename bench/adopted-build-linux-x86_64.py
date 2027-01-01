@@ -30,7 +30,14 @@ import sys
 from functools import partial
 from pathlib import Path
 from bench_common import (
+    DEFAULT_REFERENCE,
     ExperimentError,
+    REFERENCE_BUILD_COMMAND,
+    REFERENCE_PIN,
+    REFERENCE_SHA256,
+    REFERENCE_SIZE_BYTES,
+    REFERENCE_TOOLCHAIN,
+    REFERENCE_VERSION,
     add_binary_arguments,
     add_timeout_seconds_argument,
     describe_binary_adopted_build as describe_binary,
@@ -50,18 +57,7 @@ sys.dont_write_bytecode = True
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BASELINE_SCRIPT = REPO_ROOT / "bench" / "baseline-linux-x86_64.py"
 DEFAULT_OUTPUT = REPO_ROOT / "bench" / "adopted-build-linux-x86_64.json"
-DEFAULT_REFERENCE = str(
-    REPO_ROOT / "reference/hyperfine-2.0.0/target/release/hyperfine"
-)
 BASELINE_COMMIT = "067bd36ea4903b8cf5422f1f48f25d69186c1baf"
-REFERENCE_SHA256 = "81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf"
-REFERENCE_SIZE_BYTES = 1390536
-REFERENCE_VERSION = "hyperfine 2.0.0"
-REFERENCE_PIN = "c5161524980522320c7d3425e714cc0965a869a5"
-REFERENCE_BUILD_COMMAND = "cargo +1.99.1 build --release --locked"
-REFERENCE_TOOLCHAIN = (
-    "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
-)
 BASE_FLAGS = "-std=f2023 -Wall -Wextra -I src"
 
 STATE_SPECS = {

@@ -33,6 +33,13 @@ import time
 from functools import partial
 from pathlib import Path
 from bench_common import (
+    DEFAULT_REFERENCE,
+    REFERENCE_BUILD_COMMAND,
+    REFERENCE_PIN,
+    REFERENCE_SHA256,
+    REFERENCE_SIZE_BYTES,
+    REFERENCE_TOOLCHAIN,
+    REFERENCE_VERSION,
     add_binary_arguments,
     add_reference_expected_options,
     add_reference_identity_options,
@@ -60,19 +67,8 @@ from bench_common import (
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_REFERENCE = str(
-    REPO_ROOT / "reference/hyperfine-2.0.0/target/release/hyperfine"
-)
 CANDIDATE_SHA256 = "aba5c16f011be749ece02b67e94c6e3bf61636d46684d383cb7294523b6f1ff8"
 CANDIDATE_SIZE_BYTES = 390088
-REFERENCE_SHA256 = "81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf"
-REFERENCE_SIZE_BYTES = 1390536
-REFERENCE_VERSION = "hyperfine 2.0.0"
-REFERENCE_PIN = "c5161524980522320c7d3425e714cc0965a869a5"
-REFERENCE_BUILD_COMMAND = "cargo +1.99.1 build --release --locked"
-REFERENCE_TOOLCHAIN = (
-    "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
-)
 METRICS_LIST = (
     "time_wall_clock,time_cpu,time_user,time_system,memory_peak_resident"
 )
