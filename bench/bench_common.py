@@ -1215,18 +1215,11 @@ def describe_binary_adopted_build(
     path: Path, version_label: str, module
 ) -> dict:
     record = module.describe_binary(path, version_label)
-    record["stripped_state"] = parse_stripped_state(
-        record.get("file_output", "")
-    )
-    return record
-
-
-def describe_binary_build_variants(
-    path: Path, version_label: str, module
-) -> dict:
-    record = module.describe_binary(path, version_label)
     record["stripped_state"] = parse_stripped_state(record.get("file_output", ""))
     return record
+
+
+describe_binary_build_variants = describe_binary_adopted_build
 
 
 def collect_locale_record_accuracy(
@@ -3762,3 +3755,44 @@ def add_timeout_seconds_argument(
     if help is None:
         help = f"Per-invocation timeout in seconds (default: {default:g})."
     parser.add_argument("--timeout-seconds", type=float, default=default, help=help)
+
+
+def add_reference_identity_options(
+    parser: argparse.ArgumentParser,
+    reference_pin: str,
+    reference_build_command: str,
+    reference_toolchain: str,
+) -> None:
+    parser.add_argument(
+        "--reference-pin",
+        default=reference_pin,
+        help="Pinned reference source commit recorded in the evidence.",
+    )
+    parser.add_argument(
+        "--reference-build-command",
+        default=reference_build_command,
+        help="Reference build command recorded in the evidence.",
+    )
+    parser.add_argument(
+        "--reference-toolchain",
+        default=reference_toolchain,
+        help="Reference Rust toolchain recorded in the evidence.",
+    )
+
+
+def add_reference_expected_options(
+    parser: argparse.ArgumentParser,
+    reference_sha256: str,
+    reference_size_bytes: int,
+) -> None:
+    parser.add_argument(
+        "--expected-reference-sha256",
+        default=reference_sha256,
+        help="Expected reference binary sha256.",
+    )
+    parser.add_argument(
+        "--expected-reference-size",
+        type=int,
+        default=reference_size_bytes,
+        help="Expected reference binary size in bytes.",
+    )

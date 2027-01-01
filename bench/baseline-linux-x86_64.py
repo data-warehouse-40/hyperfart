@@ -48,6 +48,8 @@ from functools import partial
 from pathlib import Path
 from bench_common import (
     add_binary_arguments,
+    add_reference_expected_options,
+    add_reference_identity_options,
     add_timeout_seconds_argument,
     collect_host_baseline,
     instrument_description_baseline as instrument_description,
@@ -593,32 +595,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="not supplied; the script does not run the build",
         help="Build and test gate result recorded in the evidence.",
     )
-    parser.add_argument(
-        "--reference-pin",
-        default=REFERENCE_PIN,
-        help="Pinned reference source commit recorded in the evidence.",
+    add_reference_identity_options(
+        parser, REFERENCE_PIN, REFERENCE_BUILD_COMMAND, REFERENCE_TOOLCHAIN
     )
-    parser.add_argument(
-        "--reference-build-command",
-        default=REFERENCE_BUILD_COMMAND,
-        help="Reference build command recorded in the evidence.",
-    )
-    parser.add_argument(
-        "--reference-toolchain",
-        default=REFERENCE_TOOLCHAIN,
-        help="Reference Rust toolchain recorded in the evidence.",
-    )
-    parser.add_argument(
-        "--expected-reference-sha256",
-        default=REFERENCE_SHA256,
-        help="Expected reference binary sha256.",
-    )
-    parser.add_argument(
-        "--expected-reference-size",
-        type=int,
-        default=REFERENCE_SIZE_BYTES,
-        help="Expected reference binary size in bytes.",
-    )
+    add_reference_expected_options(parser, REFERENCE_SHA256, REFERENCE_SIZE_BYTES)
     args = parser.parse_args(argv)
     if args.samples < 1:
         parser.error("--samples must be at least 1")
