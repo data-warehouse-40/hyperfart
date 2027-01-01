@@ -42,15 +42,11 @@ EXPORT_SCHEMA_URI = "hyperfart://schema/export-json/v2"
 PLOT_SCHEMA_URI = "hyperfart://schema/plot-summary/v1"
 BENCHMARK_SCHEMA_URI = "hyperfart://schema/mcp-benchmark-result/v1"
 BENCHMARK_RESULT_URI = "hyperfart://result/benchmark/v1"
-EXPORT_SCHEMA_TEXT = '''{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "hyperfart://schema/export-json/v2",
-  "title": "hyperfart --export-json schema version 2",
-  "type": "object",
-  "required": ["schema_version", "metadata", "primary_metric", "results"],
-  "additionalProperties": false,
-  "properties": {
-    "schema_version": {"const": 2},
+def reindent_schema_block(text, spaces):
+    return "\n".join(" " * spaces + line for line in text.split("\n"))
+
+
+EXPORT_DOCUMENT_PROPERTIES_TEXT = '''    "schema_version": {"const": 2},
     "metadata": {
       "type": "object",
       "required": ["hyperfart_version", "start_time", "platform"],
@@ -134,10 +130,9 @@ EXPORT_SCHEMA_TEXT = '''{
           }
         }
       }
-    }
-  },
-  "$defs": {
-    "time_value": {"type": "object", "required": ["value", "unit"],
+    }'''
+
+SHARED_SCHEMA_DEFS_TEXT = '''    "time_value": {"type": "object", "required": ["value", "unit"],
       "additionalProperties": false,
       "properties": {"value": {"type": "number"}, "unit": {"const": "second"}}},
     "memory_value": {"type": "object", "required": ["value", "unit"],
@@ -168,9 +163,29 @@ EXPORT_SCHEMA_TEXT = '''{
       "properties": {"count": {"type": "integer", "minimum": 1},
       "mean": {"type": "number"}, "stddev": {"type": ["number", "null"]},
       "median": {"type": "number"}, "min": {"type": "number"},
-      "max": {"type": "number"}}}
+      "max": {"type": "number"}}}'''
+
+EXPORT_SCHEMA_TEXT = (
+    '''{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hyperfart://schema/export-json/v2",
+  "title": "hyperfart --export-json schema version 2",
+  "type": "object",
+  "required": ["schema_version", "metadata", "primary_metric", "results"],
+  "additionalProperties": false,
+  "properties": {
+'''
+    + EXPORT_DOCUMENT_PROPERTIES_TEXT
+    + '''
+  },
+  "$defs": {
+'''
+    + SHARED_SCHEMA_DEFS_TEXT
+    + '''
   }
 }'''
+)
+
 PLOT_SCHEMA_TEXT = '''{
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "hyperfart://schema/plot-summary/v1",
@@ -298,7 +313,9 @@ PLOT_SCHEMA_TEXT = '''{
     }
   }
 }'''
-BENCHMARK_SCHEMA_TEXT = '''{
+
+BENCHMARK_SCHEMA_TEXT = (
+    '''{
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "hyperfart://schema/mcp-benchmark-result/v1",
   "title": "hyperfart-mcp benchmark result schema version 1",
@@ -378,127 +395,17 @@ BENCHMARK_SCHEMA_TEXT = '''{
       "required": ["schema_version", "metadata", "primary_metric", "results"],
       "additionalProperties": false,
       "properties": {
-        "schema_version": {"const": 2},
-        "metadata": {
-          "type": "object",
-          "required": ["hyperfart_version", "start_time", "platform"],
-          "additionalProperties": false,
-          "properties": {
-            "hyperfart_version": {"type": "string"},
-            "start_time": {"type": "string"},
-            "platform": {
-              "type": "object",
-              "required": ["os", "architecture"],
-              "additionalProperties": false,
-              "properties": {
-                "os": {"type": "string"},
-                "architecture": {"type": "string"}
-              }
-            }
-          }
-        },
-        "primary_metric": {"type": "string"},
-        "results": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["command", "measurements", "summary"],
-            "additionalProperties": false,
-            "properties": {
-              "command": {"type": "string"},
-              "name": {"type": "string"},
-              "measurements": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "required": [
-                    "time_wall_clock", "time_cpu", "time_user",
-                    "time_system", "memory_peak_resident", "exit_code"
-                  ],
-                  "additionalProperties": false,
-                  "properties": {
-                    "time_wall_clock": {"$ref": "#/$defs/time_value"},
-                    "time_cpu": {"$ref": "#/$defs/time_value"},
-                    "time_user": {"$ref": "#/$defs/time_value"},
-                    "time_system": {"$ref": "#/$defs/time_value"},
-                    "memory_peak_resident": {"$ref": "#/$defs/memory_value"},
-                    "cpu_cycles": {"$ref": "#/$defs/counter_value"},
-                    "instructions": {"$ref": "#/$defs/counter_value"},
-                    "cache_references": {"$ref": "#/$defs/counter_value"},
-                    "cache_misses": {"$ref": "#/$defs/counter_value"},
-                    "branch_misses": {"$ref": "#/$defs/counter_value"},
-                    "exit_code": {"type": "integer", "minimum": 0}
-                  }
-                }
-              },
-              "parameters": {
-                "type": "object",
-                "additionalProperties": {
-                  "type": "object",
-                  "required": ["value"],
-                  "additionalProperties": false,
-                  "properties": {"value": {"type": "string"}}
-                }
-              },
-              "environment": {
-                "type": "object",
-                "additionalProperties": {"type": "string"}
-              },
-              "summary": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "branch_misses": {"$ref": "#/$defs/counter_summary"},
-                  "cache_misses": {"$ref": "#/$defs/counter_summary"},
-                  "cache_references": {"$ref": "#/$defs/counter_summary"},
-                  "cpu_cycles": {"$ref": "#/$defs/counter_summary"},
-                  "instructions": {"$ref": "#/$defs/counter_summary"},
-                  "memory_peak_resident": {"$ref": "#/$defs/memory_summary"},
-                  "time_cpu": {"$ref": "#/$defs/time_summary"},
-                  "time_system": {"$ref": "#/$defs/time_summary"},
-                  "time_user": {"$ref": "#/$defs/time_summary"},
-                  "time_wall_clock": {"$ref": "#/$defs/time_summary"}
-                }
-              }
-            }
-          }
-        }
+'''
+    + reindent_schema_block(EXPORT_DOCUMENT_PROPERTIES_TEXT, 4)
+    + '''
       }
     },
-    "time_value": {"type": "object", "required": ["value", "unit"],
-      "additionalProperties": false,
-      "properties": {"value": {"type": "number"}, "unit": {"const": "second"}}},
-    "memory_value": {"type": "object", "required": ["value", "unit"],
-      "additionalProperties": false,
-      "properties": {"value": {"type": "number"}, "unit": {"const": "byte"}}},
-    "counter_value": {"type": "object", "required": ["value"],
-      "additionalProperties": false,
-      "properties": {"value": {"type": "integer"}}},
-    "time_summary": {"type": "object", "required":
-      ["unit", "count", "mean", "stddev", "median", "min", "max"],
-      "additionalProperties": false,
-      "properties": {"unit": {"const": "second"},
-      "count": {"type": "integer", "minimum": 1},
-      "mean": {"type": "number"}, "stddev": {"type": ["number", "null"]},
-      "median": {"type": "number"}, "min": {"type": "number"},
-      "max": {"type": "number"}}},
-    "memory_summary": {"type": "object", "required":
-      ["unit", "count", "mean", "stddev", "median", "min", "max"],
-      "additionalProperties": false,
-      "properties": {"unit": {"const": "byte"},
-      "count": {"type": "integer", "minimum": 1},
-      "mean": {"type": "number"}, "stddev": {"type": ["number", "null"]},
-      "median": {"type": "number"}, "min": {"type": "number"},
-      "max": {"type": "number"}}},
-    "counter_summary": {"type": "object", "required":
-      ["count", "mean", "stddev", "median", "min", "max"],
-      "additionalProperties": false,
-      "properties": {"count": {"type": "integer", "minimum": 1},
-      "mean": {"type": "number"}, "stddev": {"type": ["number", "null"]},
-      "median": {"type": "number"}, "min": {"type": "number"},
-      "max": {"type": "number"}}}
+'''
+    + SHARED_SCHEMA_DEFS_TEXT
+    + '''
   }
 }'''
+)
 EXPECTED_RESOURCES = [
     {
         "uri": EXPORT_SCHEMA_URI,
@@ -803,6 +710,15 @@ def expect_tool_error(server, name, arguments, expected_code, substrings, reques
         substrings=substrings,
         label=label,
     )
+
+
+def benchmark_invalid_arguments_expecter(server):
+    def expect(arguments, substrings, request_id):
+        expect_tool_error(
+            server, "benchmark", arguments, "invalid_arguments", substrings, request_id
+        )
+
+    return expect
 
 
 def assert_server_closed_clean(server):
@@ -2306,10 +2222,7 @@ def check_benchmark_ignore_and_name_options(server, tmpdir):
 
 
 def check_benchmark_argument_validation(server):
-    def expect(arguments, substrings, request_id):
-        expect_tool_error(
-            server, "benchmark", arguments, "invalid_arguments", substrings, request_id
-        )
+    expect = benchmark_invalid_arguments_expecter(server)
 
     expect(MISSING, ["command"], "err-benchmark-missing-arguments")
     expect({"runs": 1}, ["command"], "err-benchmark-missing-command")
@@ -2455,10 +2368,7 @@ def check_benchmark_parameters(server, tmpdir):
         "ok: benchmark parameters pass list, range, Cartesian ordering, list escaping, env substitution, and metadata echo to hyperfart"
     )
 
-    def expect(arguments, substrings, request_id):
-        expect_tool_error(
-            server, "benchmark", arguments, "invalid_arguments", substrings, request_id
-        )
+    expect = benchmark_invalid_arguments_expecter(server)
 
     def benchmark_args(parameters):
         return {"command": "true", "runs": 1, "parameters": parameters}
