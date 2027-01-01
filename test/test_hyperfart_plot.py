@@ -381,6 +381,29 @@ def check_usage_cases(
         )
 
 
+def check_plot_usage_cases(
+    binary: Path,
+    cases,
+    cwd: Path | None = None,
+    *,
+    shape: str = "target",
+    stderr_prefix: str | None = "error:",
+    stderr_contains=None,
+    usage: str | None = "Usage: hyperfart-plot ",
+    forbidden=(),
+) -> None:
+    check_usage_cases(
+        binary,
+        cases,
+        cwd=cwd,
+        shape=shape,
+        stderr_prefix=stderr_prefix,
+        stderr_contains=stderr_contains,
+        usage=usage,
+        forbidden=forbidden,
+    )
+
+
 def check_runtime_cases(
     binary: Path,
     cases,
@@ -3376,15 +3399,14 @@ def main() -> int:
         )
         assert help_run.stderr == "", help_run.stderr
 
-        check_usage_cases(
+        check_plot_usage_cases(
             binary,
             (
                 ([], "missing files"),
                 (["--bogus", str(hyperfine_path)], "unknown option"),
                 (["--metric"], "missing metric value"),
             ),
-            shape="label",
-            stderr_contains="error:",
+            shape="label", stderr_prefix=None, stderr_contains="error:", usage="Usage:",
         )
         print("ok: help, version, and usage exit statuses")
 
@@ -3857,13 +3879,7 @@ def main() -> int:
             (["--progression", "--no-moving-average", "-w", "0",
               str(progression_path)], "no-moving-average -w still validates width"),
         )
-        check_usage_cases(
-            binary,
-            short_error_cases,
-            shape="label",
-            stderr_prefix="error:",
-            usage="Usage:",
-        )
+        check_plot_usage_cases(binary, short_error_cases, shape="label", usage="Usage:")
         print("ok: -w validation and progression requirement errors exit 2")
 
         whisker_run, whisker_sections = run_sections(binary, ["--whisker", str(whisker_path)], 1, ok=True)
@@ -4032,14 +4048,7 @@ def main() -> int:
             (["--whisker", "--sort-by=", "--svg", root_arg("sort-empty.svg"),
               whisker_arg], "sort empty svg", root / "sort-empty.svg"),
         )
-        check_usage_cases(
-            binary,
-            sort_error_cases,
-            cwd=root,
-            shape="target",
-            stderr_prefix="error: ",
-            usage="Usage: ",
-        )
+        check_plot_usage_cases(binary, sort_error_cases, cwd=root, stderr_prefix="error: ", usage="Usage: ")
         print("ok: --sort-by validation errors exit 2 without output files")
 
         sorted_hist_run, sorted_hist_sections = run_sections(binary, ["--histogram", "--whisker", "--sort-by", "median", str(whisker_path)], 1, ok=True)
@@ -4507,7 +4516,7 @@ def main() -> int:
                 assert escaped in control_text, (control_label, escaped)
         print("ok: SVG replaces disallowed control bytes and stays valid XML")
 
-        check_usage_cases(
+        check_plot_usage_cases(
             binary,
             (
                 (["--bins", "0", hyperfine_arg], "bins zero"),
@@ -4583,10 +4592,7 @@ def main() -> int:
                 (["--svg", "-", hyperfine_arg], "svg dash"),
                 (["--svg=-", hyperfine_arg], "svg equals dash"),
             ),
-            cwd=root,
-            shape="label",
-            stderr_contains="error:",
-            usage="Usage:",
+            cwd=root, shape="label", stderr_prefix=None, stderr_contains="error:", usage="Usage:",
         )
         assert not (root / "-").exists()
         assert not (root / "both-charts.svg").exists()
@@ -5180,14 +5186,7 @@ def main() -> int:
             (["--comparison", "--svg", "-", "c1.json"], "comparison svg dash", None),
             (["--comparison", "--svg=-", "c1.json"], "comparison svg equals dash", None),
         )
-        check_usage_cases(
-            binary,
-            option_failures,
-            cwd=root,
-            shape="target",
-            stderr_contains="error:",
-            usage="Usage:",
-        )
+        check_plot_usage_cases(binary, option_failures, cwd=root, stderr_prefix=None, stderr_contains="error:", usage="Usage:")
         assert not (root / "-").exists()
         print("ok: comparison validation and option errors exit as documented")
 
@@ -5674,14 +5673,7 @@ def main() -> int:
             (["--parametrized", "--no-moving-average", "pa.json"],
              "parametrized no-moving-average requires progression", None),
         )
-        check_usage_cases(
-            binary,
-            param_option_failures,
-            cwd=root,
-            shape="target",
-            stderr_contains="error:",
-            usage="Usage:",
-        )
+        check_plot_usage_cases(binary, param_option_failures, cwd=root, stderr_prefix=None, stderr_contains="error:", usage="Usage:")
         assert not (root / "-").exists()
         print("ok: parametrized validation and option errors exit as documented")
 
@@ -5787,14 +5779,7 @@ def main() -> int:
             (["--parametrized", "--html", root_arg("zero-param.html")],
              "html parametrized zero files", root / "zero-param.html"),
         )
-        check_usage_cases(
-            binary,
-            html_error_cases,
-            cwd=root,
-            shape="target",
-            stderr_contains="error:",
-            usage="Usage:",
-        )
+        check_plot_usage_cases(binary, html_error_cases, cwd=root, stderr_prefix=None, stderr_contains="error:", usage="Usage:")
         assert not (root / "-").exists()
         assert not (root / "both-svg.svg").exists()
         print("ok: HTML option and input errors exit 2")
@@ -6233,13 +6218,7 @@ def main() -> int:
             usage_case(["--parametrized", "--html", "labels-bad-param.html", "--labels", "P", "labels-param.json"], "labels with parametrized html", "error: option '--labels' requires '--histogram' or '--whisker' output", root / "labels-bad-param.html"),
             usage_case(["--histogram", "--labels"], "labels missing value without file", "error: option '--labels' requires a value"),
         )
-        check_usage_cases(
-            binary,
-            labels_error_cases,
-            cwd=root,
-            shape="message_target",
-            usage="Usage: hyperfart-plot ",
-        )
+        check_plot_usage_cases(binary, labels_error_cases, cwd=root, shape="message_target", stderr_prefix=None)
         print("ok: --labels validation exits 2 with empty stdout, usage, and no chart files")
 
         def bn_args(*options, files=("named.json", "named-other.json")):
@@ -6469,13 +6448,7 @@ def main() -> int:
             usage_case(["--html", "bn-noncomp.html", "--benchmark-names", "a", "named.json"], "benchmark names with html without comparison", "error: option '--benchmark-names' requires '--comparison'", root / "bn-noncomp.html"),
             usage_case(["--histogram", "--svg", "bn-noncomp-sel.svg", "--benchmark-names", "a", "named.json"], "benchmark names with histogram svg without comparison", "error: option '--benchmark-names' requires '--comparison'", root / "bn-noncomp-sel.svg"),
         )
-        check_usage_cases(
-            binary,
-            bn_error_cases,
-            cwd=root,
-            shape="message_target",
-            usage="Usage: hyperfart-plot ",
-        )
+        check_plot_usage_cases(binary, bn_error_cases, cwd=root, shape="message_target", stderr_prefix=None)
         print(
             "ok: --benchmark-names validation exits 2 with empty stdout, usage, and no chart files"
         )
@@ -6805,13 +6778,9 @@ def main() -> int:
               "--svg", root_arg("titles-bad-title.svg"), "pa.json", "pb.json"],
              "titles with title svg", root / "titles-bad-title.svg"),
         )
-        check_usage_cases(
-            binary,
-            t_title_failures,
-            cwd=root,
-            shape="target",
+        check_plot_usage_cases(
+            binary, t_title_failures, cwd=root, stderr_prefix=None,
             stderr_contains="error: option '--title' cannot be combined with '--parametrized'",
-            usage="Usage: hyperfart-plot ",
         )
         print(
             "ok: --titles combines with log axes, comparison benchmark "
@@ -6850,13 +6819,7 @@ def main() -> int:
             usage_case(["--histogram", "--svg", "titles-nonparam-hist.svg", "--titles", "a", "pa.json"], "titles with histogram svg without parametrized", "error: option '--titles' requires '--parametrized'", root / "titles-nonparam-hist.svg"),
             usage_case(["--progression", "--html", "titles-nonparam-prog.html", "--titles", "a", "pa.json"], "titles with progression html without parametrized", "error: option '--titles' requires '--parametrized'", root / "titles-nonparam-prog.html"),
         )
-        check_usage_cases(
-            binary,
-            t_error_cases,
-            cwd=root,
-            shape="message_target",
-            usage="Usage: hyperfart-plot ",
-        )
+        check_plot_usage_cases(binary, t_error_cases, cwd=root, shape="message_target", stderr_prefix=None)
         print("ok: --titles validation exits 2 with empty stdout, usage, and no chart files")
 
         bad_name_doc = make_document([time_result("raw-bad-name", [1.0, 3.0], name=7)])
@@ -7059,14 +7022,7 @@ def main() -> int:
             ( ["--time-unit=second", "--time-unit=millisecond", "time-unnamed.json"], "duplicate equals", ),
             ( ["--time-unit", "second", "--time-unit", "time-unnamed.json"], "duplicate with trailing file", ),
         )
-        check_usage_cases(
-            binary,
-            invalid_time_unit_cases,
-            cwd=root,
-            shape="label",
-            stderr_prefix="error: ",
-            usage="Usage: hyperfart-plot ",
-        )
+        check_plot_usage_cases(binary, invalid_time_unit_cases, cwd=root, shape="label", stderr_prefix="error: ")
         print("ok: --time-unit invalid, missing, empty, duplicate, and case errors exit 2")
 
         instructions_doc = time_document(
@@ -7085,14 +7041,7 @@ def main() -> int:
             (["--time-unit", "second", "--html", "tu-non-time.html", "hyperfart.json"],
              "non-time html", root / "tu-non-time.html"),
         )
-        check_usage_cases(
-            binary,
-            non_time_cases,
-            cwd=root,
-            shape="target",
-            stderr_prefix="error: ",
-            usage="Usage: hyperfart-plot ",
-        )
+        check_plot_usage_cases(binary, non_time_cases, cwd=root, stderr_prefix="error: ")
         explicit_time = root_run(
             plot_args(
                 "--time-unit", "millisecond", "--metric", "time_wall_clock", "hyperfart.json"
@@ -7420,14 +7369,7 @@ def main() -> int:
             (["--svg", "min-invalid-conflict-b.svg", "--html", "min-invalid-conflict-c.html", "--min", "0", "min-invariance.json"], "--min with conflicting svg html", [min_root / "min-invalid-conflict-b.svg", min_root / "min-invalid-conflict-c.html"]),
             (["--histogram", "--whisker", "--html", "min-invalid-conflict-d.html", "--min", "0", "min-invariance.json"], "--min with conflicting histogram whisker html", [min_root / "min-invalid-conflict-d.html"]),
         ]
-        check_usage_cases(
-            binary,
-            min_validation_cases,
-            cwd=min_root,
-            shape="target",
-            stderr_prefix="error:",
-            usage="Usage: hyperfart-plot ",
-        )
+        check_plot_usage_cases(binary, min_validation_cases, cwd=min_root)
         print("ok: --min/--t-min validation errors exit 2 without stdout or chart files")
 
     with TempWorkspace(binary) as (max_root, max_root_run, _, _):
@@ -7701,14 +7643,7 @@ def main() -> int:
             (["--svg", "max-invalid-conflict-b.svg", "--html", "max-invalid-conflict-c.html", "--max", "6", "invariance.json"], "--max with conflicting svg html", [max_root / "max-invalid-conflict-b.svg", max_root / "max-invalid-conflict-c.html"]),
             (["--histogram", "--whisker", "--html", "max-invalid-conflict-d.html", "--max", "6", "invariance.json"], "--max with conflicting histogram whisker html", [max_root / "max-invalid-conflict-d.html"]),
         ]
-        check_usage_cases(
-            binary,
-            max_validation_cases,
-            cwd=max_root,
-            shape="target",
-            stderr_prefix="error:",
-            usage="Usage: hyperfart-plot ",
-        )
+        check_plot_usage_cases(binary, max_validation_cases, cwd=max_root)
         print("ok: --max/--t-max validation errors exit 2 without stdout or chart files")
 
     with TempWorkspace(binary) as (title_root, title_root_run, _, _):
@@ -7901,13 +7836,8 @@ def main() -> int:
             (["--parametrized", "--title", "x", "pa.json"],
              "--title with parametrized terminal", None),
         ]
-        check_usage_cases(
-            binary,
-            title_error_cases,
-            cwd=title_root,
-            shape="target",
-            stderr_prefix="error:",
-            usage="Usage: hyperfart-plot ",
+        check_plot_usage_cases(
+            binary, title_error_cases, cwd=title_root,
             forbidden=(
                 title_root / "title-invalid-param.svg",
                 title_root / "title-invalid-param.html",
@@ -8160,14 +8090,7 @@ def main() -> int:
               "log_a.json"], "--log-count with parametrized html", log_requires,
              [log_root / "log-invalid-param.html"]),
         ]
-        check_usage_cases(
-            binary,
-            log_error_cases,
-            cwd=log_root,
-            shape="message_targets",
-            stderr_prefix="error:",
-            usage="Usage: hyperfart-plot ",
-        )
+        check_plot_usage_cases(binary, log_error_cases, cwd=log_root, shape="message_targets")
 
         print(
             "ok: --log-count scales terminal, SVG, and HTML histogram bars "
@@ -8343,7 +8266,7 @@ def main() -> int:
         write_json(lx_root / "lx_file2_nonpositive.json", lx_file2_nonpositive_doc)
 
         lx_option_failures = [ ( ["--parametrized", "--log-x", "--log-x", "lx_a.json"], "duplicate --log-x", "error: option '--log-x' specified more than once", [], ), (['--parametrized', '--log-x=1', 'lx_a.json'], '--log-x equals', "error: unknown option '--log-x=1'", []), ( ["--log-x"], "--log-x alone", "error: option '--log-x' requires '--parametrized'", [], ), ( ["--log-x", "--histogram", "lx_a.json"], "--log-x with histogram", "error: option '--log-x' requires '--parametrized'", [], ), ( ["--log-x", "--svg", "lx-invalid-svg.svg", "lx_a.json"], "--log-x with svg", "error: option '--log-x' requires '--parametrized'", [lx_root / "lx-invalid-svg.svg"], ), ( ["--log-x", "--html", "lx-invalid-html.html", "lx_a.json"], "--log-x with html", "error: option '--log-x' requires '--parametrized'", [lx_root / "lx-invalid-html.html"], ), ( ["--log-x", "--whisker", "lx_a.json"], "--log-x with whisker", "error: option '--log-x' requires '--parametrized'", [], ), ( ["--log-x", "--progression", "lx_a.json"], "--log-x with progression", "error: option '--log-x' requires '--parametrized'", [], ), ( ["--log-x", "--comparison", "lx_a.json", "lx_b.json"], "--log-x with comparison", "error: option '--log-x' requires '--parametrized'", [], ), ]
-        check_usage_cases( binary, lx_option_failures, cwd=lx_root, shape="message_targets", stderr_prefix="error:", usage="Usage: hyperfart-plot ", )
+        check_plot_usage_cases(binary, lx_option_failures, cwd=lx_root, shape="message_targets")
 
         lx_data_failures = [ ( ["--parametrized", "--log-x", "lx_later_nonpositive.json"], "log-x later result zero", "lx_later_nonpositive.json", None, ), ( [ "--parametrized", "--log-x", "--svg", str(lx_root / "lx-invalid-data-svg.svg"), "lx_later_nonpositive.json", ], "log-x later result zero svg", "lx_later_nonpositive.json", lx_root / "lx-invalid-data-svg.svg", ), ( [ "--parametrized", "--log-x", "--html", str(lx_root / "lx-invalid-data-html.html"), "lx_a.json", "lx_file2_nonpositive.json", ], "log-x second file negative html", "lx_file2_nonpositive.json", lx_root / "lx-invalid-data-html.html", ), ( [ "--parametrized", "--log-x", "--svg", str(lx_root / "lx-invalid-data-file2.svg"), "lx_a.json", "lx_file2_nonpositive.json", ], "log-x second file negative svg", "lx_file2_nonpositive.json", lx_root / "lx-invalid-data-file2.svg", ), ]
         check_runtime_cases( binary, lx_data_failures, cwd=lx_root, shape="file_target", stderr_prefix="Error:", stderr_contains=("non-positive parameter 'p'", "for --log-x"), )
@@ -8489,7 +8412,7 @@ def main() -> int:
         for flag in ("--log-y", "--log-time"):
             ly_option_failures.extend( [ ( ["--parametrized", flag, flag, "ly_a.json"], "duplicate %s" % flag, "error: option '--log-y' or '--log-time' specified more than once", [], ), ( ["--parametrized", "%s=1" % flag, "ly_a.json"], "%s equals" % flag, "error: unknown option '%s=1'" % flag, [], ), ([flag], '%s alone' % flag, "error: option '--log-y' or '--log-time' requires '--parametrized'", []), ( [flag, "--histogram", "ly_a.json"], "%s with histogram" % flag, "error: option '--log-y' or '--log-time' requires '--parametrized'", [], ), ( [flag, "--log-count", "ly_a.json"], "%s with log-count" % flag, "error: option '--log-y' or '--log-time' requires '--parametrized'", [], ), ( [flag, "--svg", "ly-invalid-svg.svg", "ly_a.json"], "%s with svg" % flag, "error: option '--log-y' or '--log-time' requires '--parametrized'", [ly_root / "ly-invalid-svg.svg"], ), ( [flag, "--html", "ly-invalid-html.html", "ly_a.json"], "%s with html" % flag, "error: option '--log-y' or '--log-time' requires '--parametrized'", [ly_root / "ly-invalid-html.html"], ), ( [flag, "--whisker", "ly_a.json"], "%s with whisker" % flag, "error: option '--log-y' or '--log-time' requires '--parametrized'", [], ), ( [flag, "--progression", "ly_a.json"], "%s with progression" % flag, "error: option '--log-y' or '--log-time' requires '--parametrized'", [], ), ( [flag, "--comparison", "ly_a.json", "ly_b.json"], "%s with comparison" % flag, "error: option '--log-y' or '--log-time' requires '--parametrized'", [], ), ] )
         ly_option_failures.extend( [ ( ["--parametrized", "--log-y", "--log-time", "ly_a.json"], "mixed --log-y --log-time", "error: option '--log-y' or '--log-time' specified more than once", [], ), ( ["--parametrized", "--log-time", "--log-y", "ly_a.json"], "mixed --log-time --log-y", "error: option '--log-y' or '--log-time' specified more than once", [], ), ] )
-        check_usage_cases( binary, ly_option_failures, cwd=ly_root, shape="message_targets", stderr_prefix="error:", usage="Usage: hyperfart-plot ", )
+        check_plot_usage_cases(binary, ly_option_failures, cwd=ly_root, shape="message_targets")
 
         ly_data_failures = []
         for flag in ("--log-y", "--log-time"):
@@ -9531,8 +9454,8 @@ def main() -> int:
             (["--summary-json", "-", str(summary_hyperfine_path)], "--summary-json -"),
             (["--summary-json=-", str(summary_hyperfine_path)], "--summary-json=-"),
         )
-        check_usage_cases(
-            binary, dash_cases, cwd=summary_root, shape="label", stderr_prefix="error:",
+        check_plot_usage_cases(
+            binary, dash_cases, cwd=summary_root, shape="label",
             stderr_contains="does not accept '-' as a file path", usage="Usage:",
             forbidden=(summary_root / "-",),
         )
