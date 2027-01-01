@@ -6328,9 +6328,9 @@ Current state: F1-F33 findings are closed; F33 (`hyperfart-plot` SVG chart prese
 F31 (`subscriptions/listen`) and F32 (MCP benchmark options) are recorded
 non-goals with review triggers, and F25 is closed by the recorded decision
 accepting the measured limit. The post-F24/F25 bench audit refreshed F29 and
-F30 for the current tree: 10 bench Python scripts audited, 18,755 bench Python
-lines (harness and common 11,264, baseline driver 949, one-shot provenance
-scripts 6,542), six duplicate helpers consolidated into `bench/bench_common.py`,
+F30 for the current tree: 10 bench Python scripts audited, 18,727 bench Python
+lines (harness and common 11,265, baseline driver 945, one-shot provenance
+scripts 6,517), six duplicate helpers consolidated into `bench/bench_common.py`,
 retain dispositions and port-rejection and archive-mechanism triggers recorded
 in the appended bench audit record, and backlog items 20 and 21 closed. The
 stable reference path `reference/hyperfine-2.0.0/target/release/hyperfine`
@@ -6402,7 +6402,7 @@ and candidate outlier) is closed with the recorded repeat-4 evidence and
 2026-12-30 architect decision, and F28 (dev-side Python reduction target for
 `test/test_hyperfart_plot.py`, with backlog items 20 and 21 closed by F29
 and F30) is closed with the at most 12,000-line target met at 11,940 lines at
-closure, 11,968 lines after the F27 regression cases, and 10,184 lines at the current tree; F21 (`hyperfart-plot` advanced-statistics percentiles
+closure, 11,968 lines after the F27 regression cases, and 10,121 lines at the current tree; F21 (`hyperfart-plot` advanced-statistics percentiles
 follow-up) is closed by the phase 4 increment 2 `--percentiles` implementation
 with the evidence in `docs/FINDINGS.md` and the phase 4 increment 2 records;
 F20 (residual unported Unicode display-width sequence
