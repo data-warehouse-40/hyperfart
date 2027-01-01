@@ -217,6 +217,25 @@ def check_pinned_bytes(data: bytes, size: int, digest: str, label: str) -> None:
     assert hashlib.sha256(data).hexdigest() == digest, label
 
 
+def check_pinned_file(path: Path, size: int, digest: str, label: str) -> bytes:
+    data = path.read_bytes()
+    check_pinned_bytes(data, size, digest, label)
+    return data
+
+
+class TempWorkspace:
+    def __init__(self, binary: Path):
+        self.binary = binary
+
+    def __enter__(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        root = Path(self.temp_dir.name)
+        return (root, make_runner(self.binary, root), *make_assertions(self.binary, root))
+
+    def __exit__(self, *_):
+        self.temp_dir.cleanup()
+
+
 def check_bound_chart_file(
     root: Path,
     root_run,
@@ -593,24 +612,24 @@ def expected_summary(values: list[float]) -> dict:
     }
 
 
+def sample_quantile(ordered: list[float], p: float) -> float:
+    n = len(ordered)
+    h = 1.0 + (n - 1) * p
+    k = math.floor(h)
+    fraction = h - k
+    if k >= n:
+        return ordered[n - 1]
+    return ordered[k - 1] + fraction * (ordered[k] - ordered[k - 1])
+
+
 def expected_percentiles(values: list[float]) -> dict[str, float]:
     if not values:
         return {field: 0.0 for field in PERCENTILE_FIELDS}
     ordered = sorted(values)
-    n = len(ordered)
-
-    def quantile(p: float) -> float:
-        h = 1.0 + (n - 1) * p
-        k = math.floor(h)
-        fraction = h - k
-        if k >= n:
-            return ordered[n - 1]
-        return ordered[k - 1] + fraction * (ordered[k] - ordered[k - 1])
-
-    p05 = quantile(0.05)
-    p25 = quantile(0.25)
-    p75 = quantile(0.75)
-    p95 = quantile(0.95)
+    p05 = sample_quantile(ordered, 0.05)
+    p25 = sample_quantile(ordered, 0.25)
+    p75 = sample_quantile(ordered, 0.75)
+    p95 = sample_quantile(ordered, 0.95)
     return {"P_05": p05, "P_25": p25, "P_75": p75, "P_95": p95, "IQR": p75 - p25}
 
 
@@ -743,22 +762,22 @@ def expected_moving_average(values: list[float], width: int) -> list[float]:
     return result
 
 
+def plot_column(value: float, minimum: float, maximum: float) -> int:
+    if not maximum > minimum:
+        return 0
+    position = math.floor((value - minimum) / (maximum - minimum) * 31)
+    return max(0, min(31, position))
+
+
 def expected_progression_plot(values: list[float], average: list[float] | None) -> list[str]:
     minimum = min(values)
     maximum = max(values)
-
-    def column(value: float) -> int:
-        if not maximum > minimum:
-            return 0
-        position = math.floor((value - minimum) / (maximum - minimum) * 31)
-        return max(0, min(31, position))
-
     rows = []
     for index, value in enumerate(values):
         chars = ["."] * 32
-        chars[column(value)] = "*"
+        chars[plot_column(value, minimum, maximum)] = "*"
         if average is not None:
-            avg_column = column(average[index])
+            avg_column = plot_column(average[index], minimum, maximum)
             if chars[avg_column] != "*":
                 chars[avg_column] = "o"
         rows.append("".join(chars))
@@ -767,19 +786,9 @@ def expected_progression_plot(values: list[float], average: list[float] | None) 
 
 def expected_whisker(values: list[float]) -> dict:
     ordered = sorted(values)
-    n = len(ordered)
-
-    def quantile(p: float) -> float:
-        h = 1.0 + (n - 1) * p
-        k = math.floor(h)
-        fraction = h - k
-        if k >= n:
-            return ordered[n - 1]
-        return ordered[k - 1] + fraction * (ordered[k] - ordered[k - 1])
-
-    q1 = quantile(0.25)
-    med = quantile(0.5)
-    q3 = quantile(0.75)
+    q1 = sample_quantile(ordered, 0.25)
+    med = sample_quantile(ordered, 0.5)
+    q3 = sample_quantile(ordered, 0.75)
     iqr = q3 - q1
     lower_fence = q1 - 1.5 * iqr
     upper_fence = q3 + 1.5 * iqr
@@ -804,27 +813,20 @@ def expected_whisker(values: list[float]) -> dict:
 def expected_whisker_plot(whisker: dict) -> str:
     minimum = whisker["min"]
     maximum = whisker["max"]
-
-    def column(value: float) -> int:
-        if not maximum > minimum:
-            return 0
-        position = math.floor((value - minimum) / (maximum - minimum) * 31)
-        return max(0, min(31, position))
-
     chars = ["."] * 32
-    low_col = column(whisker["lower_whisker"])
-    high_col = column(whisker["upper_whisker"])
+    low_col = plot_column(whisker["lower_whisker"], minimum, maximum)
+    high_col = plot_column(whisker["upper_whisker"], minimum, maximum)
     for index in range(min(low_col, high_col), max(low_col, high_col) + 1):
         chars[index] = "-"
-    q1_col = column(whisker["q1"])
-    q3_col = column(whisker["q3"])
+    q1_col = plot_column(whisker["q1"], minimum, maximum)
+    q3_col = plot_column(whisker["q3"], minimum, maximum)
     for index in range(min(q1_col, q3_col), max(q1_col, q3_col) + 1):
         chars[index] = "="
     chars[low_col] = "<"
     chars[high_col] = ">"
     for flier in whisker["fliers"]:
-        chars[column(flier)] = "x"
-    chars[column(whisker["median"])] = "|"
+        chars[plot_column(flier, minimum, maximum)] = "x"
+    chars[plot_column(whisker["median"], minimum, maximum)] = "|"
     return "".join(chars)
 
 
@@ -1449,16 +1451,30 @@ def progression_svg_y(value: float, minimum: float, span: float, baseline: int) 
     return baseline - max(0, min(100, offset))
 
 
-def check_progression_svg( svg_path: Path, metric: str, commands: list[str], values: dict[str, list[float]], widths: list[int | None], label: str, display_commands: list[str] | None = None, require_metric_in_title: bool = True, ) -> str:
-    text = read_svg_text(svg_path, label)
-    root, namespace = parse_svg(text, label)
-    total_height = 50 + len(commands) * 240 + 20
+def panel_axis_lines(plot_left: int, baseline: int) -> list[dict[str, str]]:
+    return [
+        {"x1": str(plot_left), "y1": str(baseline), "x2": "760", "y2": str(baseline), "stroke": "#333333", "stroke-width": "1"},
+        {"x1": str(plot_left), "y1": str(baseline - 100), "x2": str(plot_left), "y2": str(baseline), "stroke": "#333333", "stroke-width": "1"},
+    ]
+
+
+def check_svg_header(
+    root: ET.Element, namespace: str, total_height: int, label: str
+) -> tuple[list[ET.Element], list[ET.Element]]:
     assert root.attrib["width"] == "800", root.attrib
     assert root.attrib["height"] == str(total_height), root.attrib
     assert root.attrib["viewBox"] == "0 0 800 %d" % total_height, root.attrib
     titles = root.findall(namespace + "title")
-    assert len(titles) == 1 and (metric in (titles[0].text or "") or not require_metric_in_title), label
-    groups = root.findall(namespace + "g")
+    assert len(titles) == 1, label
+    return titles, root.findall(namespace + "g")
+
+
+def check_progression_svg( svg_path: Path, metric: str, commands: list[str], values: dict[str, list[float]], widths: list[int | None], label: str, display_commands: list[str] | None = None, require_metric_in_title: bool = True, ) -> str:
+    text = read_svg_text(svg_path, label)
+    root, namespace = parse_svg(text, label)
+    total_height = 50 + len(commands) * 240 + 20
+    titles, groups = check_svg_header(root, namespace, total_height, label)
+    assert metric in (titles[0].text or "") or not require_metric_in_title, label
     assert len(groups) == len(commands), (label, len(groups))
     circles = root.findall(".//" + namespace + "circle")
     assert len(circles) == sum(len(values[command]) for command in commands), (label, len(circles))
@@ -1514,7 +1530,7 @@ def check_progression_svg( svg_path: Path, metric: str, commands: list[str], val
         panel = groups[index]
         actual_texts = [ (element.text or "", dict(element.attrib)) for element in panel.findall(namespace + "text") ]
         assert actual_texts == expected_texts, (label, index, actual_texts, expected_texts)
-        expected_lines = [ {"x1": str(plot_left), "y1": str(baseline), "x2": "760", "y2": str(baseline), "stroke": "#333333", "stroke-width": "1"}, {"x1": str(plot_left), "y1": str(baseline - 100), "x2": str(plot_left), "y2": str(baseline), "stroke": "#333333", "stroke-width": "1"}, ]
+        expected_lines = panel_axis_lines(plot_left, baseline)
         actual_lines = [dict(element.attrib) for element in panel.findall(namespace + "line")]
         assert actual_lines == expected_lines, (label, index, actual_lines, expected_lines)
         expected_circles = [ { "cx": str(progression_svg_x(i, n, plot_left, plot_width)), "cy": str(progression_svg_y(vals[i - 1], minimum, span, baseline)), "r": "3", "fill": "#4c72b0", } for i in range(1, n + 1) ]
@@ -1531,11 +1547,7 @@ def check_progression_svg( svg_path: Path, metric: str, commands: list[str], val
     return text
 
 
-def whisker_svg_y(value: float, minimum: float, span: float, baseline: int) -> int:
-    if not span > 0.0:
-        return baseline - 50
-    offset = math.floor((value - minimum) / span * 100.0)
-    return baseline - max(0, min(100, offset))
+whisker_svg_y = progression_svg_y
 
 
 def expected_whisker_svg_ticks(
@@ -1601,12 +1613,8 @@ def check_whisker_svg(
     text = read_svg_text(svg_path, label)
     root, namespace = parse_svg(text, label)
     total_height = 50 + len(commands) * 240 + 20
-    assert root.attrib["width"] == "800", root.attrib
-    assert root.attrib["height"] == str(total_height), root.attrib
-    assert root.attrib["viewBox"] == "0 0 800 %d" % total_height, root.attrib
-    titles = root.findall(namespace + "title")
-    assert len(titles) == 1 and metric in (titles[0].text or ""), label
-    groups = root.findall(namespace + "g")
+    titles, groups = check_svg_header(root, namespace, total_height, label)
+    assert metric in (titles[0].text or ""), label
     assert len(groups) == len(commands), (label, len(groups))
     background = root.findall(namespace + "rect")
     assert len(background) == 1 and background[0].attrib == {
@@ -1685,24 +1693,7 @@ def check_whisker_svg(
             for element in groups[index].findall(namespace + "text")
         ]
         assert actual_texts == expected_texts, (label, index, actual_texts, expected_texts)
-        expected_lines = [
-            {
-                "x1": str(plot_left),
-                "y1": str(baseline),
-                "x2": "760",
-                "y2": str(baseline),
-                "stroke": "#333333",
-                "stroke-width": "1",
-            },
-            {
-                "x1": str(plot_left),
-                "y1": str(baseline - 100),
-                "x2": str(plot_left),
-                "y2": str(baseline),
-                "stroke": "#333333",
-                "stroke-width": "1",
-            },
-        ]
+        expected_lines = panel_axis_lines(plot_left, baseline)
         expected_rects: list[dict[str, str]] = []
         expected_circles: list[dict[str, str]] = []
         if expected is not None:
@@ -2252,12 +2243,8 @@ def check_comparison_svg_file( svg_path: Path, metric: str, commands: list[str],
     panel_height = 78 + nfiles * 14 + 100 + 24
     total_height = 50 + ncommands * panel_height + 20
     assert root.tag == namespace + "svg", root.tag
-    assert root.attrib["width"] == "800", root.attrib
-    assert root.attrib["height"] == str(total_height), root.attrib
-    assert root.attrib["viewBox"] == "0 0 800 %d" % total_height, root.attrib
-    titles = root.findall(namespace + "title")
-    assert len(titles) == 1 and metric in (titles[0].text or ""), label
-    groups = root.findall(namespace + "g")
+    titles, groups = check_svg_header(root, namespace, total_height, label)
+    assert metric in (titles[0].text or ""), label
     assert len(groups) == ncommands, (label, len(groups))
     background = root.find(namespace + "rect")
     assert background is not None, label
@@ -2312,7 +2299,7 @@ def check_comparison_svg_file( svg_path: Path, metric: str, commands: list[str],
         expected_texts.extend( (bar_label, svg_text_attrs(label_x, baseline + 14, 9, anchor="middle")) for _, bar_label, label_x in bar_labels )
         panel_texts = [ (element.text or "", dict(element.attrib)) for element in panel.findall(namespace + "text") ]
         assert panel_texts == expected_texts, (label, command_index, panel_texts, expected_texts)
-        expected_lines = [ {"x1": str(plot_left), "y1": str(baseline), "x2": "760", "y2": str(baseline), "stroke": "#333333", "stroke-width": "1"}, {"x1": str(plot_left), "y1": str(baseline - 100), "x2": str(plot_left), "y2": str(baseline), "stroke": "#333333", "stroke-width": "1"}, ]
+        expected_lines = panel_axis_lines(plot_left, baseline)
         actual_lines = [dict(element.attrib) for element in panel.findall(namespace + "line")]
         assert actual_lines == expected_lines, (label, command_index, actual_lines, expected_lines)
         bar_rects = [rect for rect in panel.findall(namespace + "rect") if rect.attrib.get("fill") == "#4c72b0"]
@@ -2330,15 +2317,8 @@ def check_comparison_svg_file( svg_path: Path, metric: str, commands: list[str],
     return text
 
 
-def _format_comparison_float(value: float) -> str:
-    text = "% .16E" % value
-    mantissa, exponent = text.strip().split("E")
-    sign = "+" if int(exponent) >= 0 else "-"
-    return "%sE%s%03d" % (mantissa, sign, abs(int(exponent)))
-
-
-def _format_chart_float(value: float) -> str:
-    text = "% .6E" % value
+def _format_scientific_float(value: float, precision: int) -> str:
+    text = ("% ." + str(precision) + "E") % value
     mantissa, exponent = text.strip().split("E")
     sign = "+" if int(exponent) >= 0 else "-"
     return "%sE%s%03d" % (mantissa, sign, abs(int(exponent)))
@@ -2392,9 +2372,9 @@ def expected_parametrized_text(
             lines.append(
                 "      parameter=%s mean=%s stddev=%s"
                 % (
-                    _format_chart_float(parameter),
-                    _format_chart_float(mean),
-                    _format_chart_float(stddev),
+                    _format_scientific_float(parameter, 6),
+                    _format_scientific_float(mean, 6),
+                    _format_scientific_float(stddev, 6),
                 )
             )
             chars = ["."] * 32
@@ -2433,17 +2413,12 @@ def check_parametrized_svg_file( svg_path: Path, parameter_name: str, metric: st
     root, namespace = parse_svg(text, label)
     total_height = 50 + len(files) * 240 + 20
     assert root.tag == namespace + "svg", root.tag
-    assert root.attrib["width"] == "800", root.attrib
-    assert root.attrib["height"] == str(total_height), root.attrib
-    assert root.attrib["viewBox"] == "0 0 800 %d" % total_height, root.attrib
-    titles = root.findall(namespace + "title")
-    assert len(titles) == 1, label
+    titles, groups = check_svg_header(root, namespace, total_height, label)
     title_text = titles[0].text or ""
     assert parameter_name in title_text and metric in title_text, (label, title_text)
     background = root.find(namespace + "rect")
     assert background is not None, label
     assert background.attrib.get("fill") == "#ffffff", background.attrib
-    groups = root.findall(namespace + "g")
     assert len(groups) == len(files), (label, len(groups), len(files))
     all_points = [point for item in files for point in item["points"]]
     x_min = min(point[1] for point in all_points)
@@ -2492,7 +2467,7 @@ def check_parametrized_svg_file( svg_path: Path, parameter_name: str, metric: st
             assert key not in joined, (label, file_index, key)
         lines = panel.findall(namespace + "line")
         assert len(lines) == 2 + 3 * len(item["points"]), (label, len(lines))
-        expected_lines = [ {"x1": str(plot_left), "y1": str(baseline), "x2": "760", "y2": str(baseline), "stroke": "#333333", "stroke-width": "1"}, {"x1": str(plot_left), "y1": str(baseline - 100), "x2": str(plot_left), "y2": str(baseline), "stroke": "#333333", "stroke-width": "1"}, ]
+        expected_lines = panel_axis_lines(plot_left, baseline)
         circles = panel.findall(namespace + "circle")
         assert len(circles) == len(item["points"]), (label, len(circles))
         expected_circles = []
@@ -3230,10 +3205,7 @@ def main() -> int:
     hyperfine_display = ["command-%d" % (index + 1) for index in range(len(hyperfine_commands))]
     hyperfart_doc, hyperfart_commands, hyperfart_values = hyperfart_fixture()
 
-    with tempfile.TemporaryDirectory() as temp_dir:
-        root = Path(temp_dir)
-        root_run = make_runner(binary, root)
-        root_same_stdout, root_same_file_bytes = make_assertions(binary, root)
+    with TempWorkspace(binary) as (root, root_run, root_same_stdout, root_same_file_bytes):
         hyperfine_path = root / "hyperfine.json"
         hyperfart_path = root / "hyperfart.json"
         write_json(hyperfine_path, hyperfine_doc, indent=2)
@@ -3858,12 +3830,10 @@ def main() -> int:
         check_pinned_bytes(default_short_bytes, 5304, "4a976e39998707976ce564abd2b19540f4a6df181a4a0504799288e3f8f8a5eb", "default_short_bytes")
         default_short_svg = root / "inc5-default-progression.svg"
         run(["--progression", "--svg", str(default_short_svg), str(progression_path)])
-        default_short_svg_bytes = default_short_svg.read_bytes()
-        check_pinned_bytes(default_short_svg_bytes, 7598, "2c99ab3257a5da6ebdf0f60be614961e4f48a59bd3312fd69537cd265839c0b5", "default_short_svg_bytes")
+        check_pinned_file(default_short_svg, 7598, "2c99ab3257a5da6ebdf0f60be614961e4f48a59bd3312fd69537cd265839c0b5", "default_short_svg_bytes")
         default_short_html = root / "inc5-default-progression.html"
         run(["--progression", "--html", str(default_short_html), str(progression_path)])
-        default_short_html_bytes = default_short_html.read_bytes()
-        check_pinned_bytes(default_short_html_bytes, 7712, "2b0221e457a0ae8e2ef2eb3e694551a23a3593574ba5f04d9670cafd7f297533", "default_short_html_bytes")
+        check_pinned_file(default_short_html, 7712, "2b0221e457a0ae8e2ef2eb3e694551a23a3593574ba5f04d9670cafd7f297533", "default_short_html_bytes")
         print("ok: default progression terminal, SVG, and HTML bytes match pre-change output")
 
         short_error_cases = (
@@ -6548,10 +6518,10 @@ def main() -> int:
         check_pinned_bytes(t_default_term_normalized, 2159, "75011d2a6b3ae21ecfe5b7869f0214759ff985c9c2a06d431171366e10e2d4d0", "t_default_term_normalized")
         t_default_svg = root / "titles-default.svg"
         root_same_stdout(t_args("--svg", str(t_default_svg)), t_default_term)
-        check_pinned_bytes(t_default_svg.read_bytes(), 3832, "ea6e28052bf2b8efcd578dae6db5db68775ac1cc608408b80819ca24523044b0", "t_default_svg")
+        check_pinned_file(t_default_svg, 3832, "ea6e28052bf2b8efcd578dae6db5db68775ac1cc608408b80819ca24523044b0", "t_default_svg")
         t_default_html = root / "titles-default.html"
         root_same_stdout(t_args("--html", str(t_default_html)), t_default_term)
-        check_pinned_bytes(t_default_html.read_bytes(), 3952, "02cfa60bc12e31cd6dc57ffb8abc2be02a9b0635e585c87a26068380d1741920", "t_default_html")
+        check_pinned_file(t_default_html, 3952, "02cfa60bc12e31cd6dc57ffb8abc2be02a9b0635e585c87a26068380d1741920", "t_default_html")
 
         t_titles = ("--titles", "baseline,candidate")
         t_term = root_run(t_args(*t_titles), ok=True)
@@ -6965,12 +6935,10 @@ def main() -> int:
         check_pinned_bytes(default_inv_terminal_bytes, 856, "acce78ac60e2149e2ee04ac7265d3411a1db025b0327eba45f9831babd42c18c", "default_inv_terminal_bytes")
         default_inv_svg = root / "default-invariance.svg"
         root_run(["--svg", str(default_inv_svg), "default-invariance.json"])
-        default_inv_svg_bytes = default_inv_svg.read_bytes()
-        check_pinned_bytes(default_inv_svg_bytes, 3603, "82e57e80d76c3d710638be921063c6d866934ed881c1e044c3d4edbb7841b1a0", "default_inv_svg_bytes")
+        check_pinned_file(default_inv_svg, 3603, "82e57e80d76c3d710638be921063c6d866934ed881c1e044c3d4edbb7841b1a0", "default_inv_svg_bytes")
         default_inv_html = root / "default-invariance.html"
         root_run(["--html", str(default_inv_html), "default-invariance.json"])
-        default_inv_html_bytes = default_inv_html.read_bytes()
-        check_pinned_bytes(default_inv_html_bytes, 3715, "b0b7dae18832bc49d36c4a372b7b2c16345133ca2431aadd600dae25de962311", "default_inv_html_bytes")
+        check_pinned_file(default_inv_html, 3715, "b0b7dae18832bc49d36c4a372b7b2c16345133ca2431aadd600dae25de962311", "default_inv_html_bytes")
         print("ok: unnamed terminal, SVG, and HTML bytes match pre-change output")
 
         time_unit_doc = time_document(
@@ -6993,12 +6961,10 @@ def main() -> int:
         check_pinned_bytes(time_unit_default_bytes, 1360, "b013a7418e87927603e536dca7570a40b9c6a7063605427673be49b793c6a799", "time_unit_default_bytes")
         time_unit_default_svg = root / "tu-default.svg"
         root_run(["--svg", "tu-default.svg", "time-unnamed.json"])
-        time_unit_default_svg_bytes = time_unit_default_svg.read_bytes()
-        check_pinned_bytes(time_unit_default_svg_bytes, 4316, "77602c407e190a6e1c5e20c716ceb2494c7ae84bff200d53191aa73ceea73455", "time_unit_default_svg_bytes")
+        check_pinned_file(time_unit_default_svg, 4316, "77602c407e190a6e1c5e20c716ceb2494c7ae84bff200d53191aa73ceea73455", "time_unit_default_svg_bytes")
         time_unit_default_html = root / "tu-default.html"
         root_run(["--html", "tu-default.html", "time-unnamed.json"])
-        time_unit_default_html_bytes = time_unit_default_html.read_bytes()
-        check_pinned_bytes(time_unit_default_html_bytes, 4428, "d44ac0e143f8f7a4bed64830f873f847dd4caee020461bb45df214410f2faddd", "time_unit_default_html_bytes")
+        check_pinned_file(time_unit_default_html, 4428, "d44ac0e143f8f7a4bed64830f873f847dd4caee020461bb45df214410f2faddd", "time_unit_default_html_bytes")
         time_unit_default_sections = parse_output(time_unit_default.stdout)
 
         def check_time_unit_parity(command, default_command, label, check_ci95=False):
@@ -7264,9 +7230,7 @@ def main() -> int:
                 )
         print("ok: SVG and HTML chart bytes and terminal charts match with and without --time-unit")
 
-    with tempfile.TemporaryDirectory() as min_temp_dir:
-        min_root = Path(min_temp_dir)
-        min_root_run = make_runner(binary, min_root)
+    with TempWorkspace(binary) as (min_root, min_root_run, _, _):
         min_commands = ["min-a", "min-b", "min-c"]
         min_values = {
             "min-a": [-2.0, 0.0, 1.0, 2.0, 3.0, 4.0],
@@ -7409,13 +7373,11 @@ def main() -> int:
 
         min_default_svg_path = min_root / "min-default.svg"
         min_root_run(["--svg", min_default_svg_path.name, "min-invariance.json"])
-        min_default_svg_bytes = min_default_svg_path.read_bytes()
-        check_pinned_bytes(min_default_svg_bytes, 4961, "2e59c2f9a00ebd9b9e38ebbcaa6c1ea529bc4c1c91ce1a8dcc93c7243a02da63", "min_default_svg_bytes")
+        check_pinned_file(min_default_svg_path, 4961, "2e59c2f9a00ebd9b9e38ebbcaa6c1ea529bc4c1c91ce1a8dcc93c7243a02da63", "min_default_svg_bytes")
 
         min_default_html_path = min_root / "min-default.html"
         min_root_run(["--html", min_default_html_path.name, "min-invariance.json"])
-        min_default_html_bytes = min_default_html_path.read_bytes()
-        check_pinned_bytes(min_default_html_bytes, 5073, "b114847a01bd675e3cb40893529bb54919d66b198602264ef7f1b8c00a151a52", "min_default_html_bytes")
+        check_pinned_file(min_default_html_path, 5073, "b114847a01bd675e3cb40893529bb54919d66b198602264ef7f1b8c00a151a52", "min_default_html_bytes")
         print("ok: default histogram terminal, SVG, and HTML bytes match pre-change output")
 
         min_validation_cases = [
@@ -7468,9 +7430,7 @@ def main() -> int:
         )
         print("ok: --min/--t-min validation errors exit 2 without stdout or chart files")
 
-    with tempfile.TemporaryDirectory() as max_temp_dir:
-        max_root = Path(max_temp_dir)
-        max_root_run = make_runner(binary, max_root)
+    with TempWorkspace(binary) as (max_root, max_root_run, _, _):
         max_commands = ["max-a", "max-b", "max-c", "max-d"]
         max_values = {
             "max-a": [-2.0, 0.0, 1.0, 2.0, 3.0, 4.0],
@@ -7673,13 +7633,11 @@ def main() -> int:
 
         max_default_svg_path = max_root / "max-default.svg"
         max_root_run(["--svg", max_default_svg_path.name, "invariance.json"])
-        max_default_svg_bytes = max_default_svg_path.read_bytes()
-        check_pinned_bytes(max_default_svg_bytes, 6803, "a83436a62f739e53a6e9c0a3c77cbc5dca662625f1c6a3ebb2ca8677cb9b38bd", "max_default_svg_bytes")
+        check_pinned_file(max_default_svg_path, 6803, "a83436a62f739e53a6e9c0a3c77cbc5dca662625f1c6a3ebb2ca8677cb9b38bd", "max_default_svg_bytes")
 
         max_default_html_path = max_root / "max-default.html"
         max_root_run(["--html", max_default_html_path.name, "invariance.json"])
-        max_default_html_bytes = max_default_html_path.read_bytes()
-        check_pinned_bytes(max_default_html_bytes, 6915, "6d9bff1605a28ec6cd01ea7c502869bbe20ab8bcd0f0a184a88bc8711058773f", "max_default_html_bytes")
+        check_pinned_file(max_default_html_path, 6915, "6d9bff1605a28ec6cd01ea7c502869bbe20ab8bcd0f0a184a88bc8711058773f", "max_default_html_bytes")
 
         max_min_terminal = max_root_run(
             ["--histogram", *min_lower_args, "invariance.json"],
@@ -7691,15 +7649,13 @@ def main() -> int:
         max_root_run(
             ["--min", "0", "--bins", "4", "--svg", max_min_svg_path.name, "invariance.json"],
         )
-        max_min_svg_bytes = max_min_svg_path.read_bytes()
-        check_pinned_bytes(max_min_svg_bytes, 5975, "e231b96d4a616aa201a48b36551b84b3af8a81ab42ccc7d82358a543ccc10980", "max_min_svg_bytes")
+        check_pinned_file(max_min_svg_path, 5975, "e231b96d4a616aa201a48b36551b84b3af8a81ab42ccc7d82358a543ccc10980", "max_min_svg_bytes")
 
         max_min_html_path = max_root / "max-min.html"
         max_root_run(
             ["--min", "0", "--bins", "4", "--html", max_min_html_path.name, "invariance.json"],
         )
-        max_min_html_bytes = max_min_html_path.read_bytes()
-        check_pinned_bytes(max_min_html_bytes, 6087, "e32df28dbfc0ffe99e9250206d064971427ee428d895ed155f50bb7f6d2720a1", "max_min_html_bytes")
+        check_pinned_file(max_min_html_path, 6087, "e32df28dbfc0ffe99e9250206d064971427ee428d895ed155f50bb7f6d2720a1", "max_min_html_bytes")
         print("ok: default and --min lower-bound histogram bytes match pre-change pinned hashes")
 
         max_validation_cases = [
@@ -7755,9 +7711,7 @@ def main() -> int:
         )
         print("ok: --max/--t-max validation errors exit 2 without stdout or chart files")
 
-    with tempfile.TemporaryDirectory() as title_temp_dir:
-        title_root = Path(title_temp_dir)
-        title_root_run = make_runner(binary, title_root)
+    with TempWorkspace(binary) as (title_root, title_root_run, _, _):
         write_json(title_root / "hyperfine.json", hyperfine_doc, indent=2)
         write_json(title_root / "progression.json", progression_doc, indent=2)
         write_json(title_root / "whisker.json", whisker_doc, indent=2)
@@ -7798,8 +7752,7 @@ def main() -> int:
                 label=chart_name,
                 ok=True,
             )
-            svg_bytes = default_svg.read_bytes()
-            check_pinned_bytes(svg_bytes, svg_size, svg_sha, chart_name)
+            svg_bytes = check_pinned_file(default_svg, svg_size, svg_sha, chart_name)
             assert default_title.encode("utf-8") in svg_bytes, chart_name
             default_html = title_root / ("title-default-" + chart_name + ".html")
             html_run = title_root_run(
@@ -7807,8 +7760,7 @@ def main() -> int:
                 label=chart_name,
                 ok=True,
             )
-            html_bytes = default_html.read_bytes()
-            check_pinned_bytes(html_bytes, html_size, html_sha, chart_name)
+            html_bytes = check_pinned_file(default_html, html_size, html_sha, chart_name)
             assert html_bytes.count(default_title.encode("utf-8")) == 2, chart_name
             default_outputs[chart_name] = (
                 terminal_bytes,
@@ -7963,10 +7915,7 @@ def main() -> int:
         )
         print("ok: --title validation errors exit 2 without stdout or chart files")
 
-    with tempfile.TemporaryDirectory() as log_temp_dir:
-        log_root = Path(log_temp_dir)
-        log_root_run = make_runner(binary, log_root)
-        log_root_same_stdout, log_root_same_file_bytes = make_assertions(binary, log_root)
+    with TempWorkspace(binary) as (log_root, log_root_run, log_root_same_stdout, log_root_same_file_bytes):
         log_values = {
             "log-a": [0.0] * 15 + [1.0] * 3 + [2.0],
             "log-b": [0.0] * 7 + [1.0] * 3 + [2.0],
@@ -8140,10 +8089,10 @@ def main() -> int:
 
         default_svg_single = log_root / "log-a-default.svg"
         log_root_run(["--svg", default_svg_single, *plain_opts, "log_a.json"])
-        check_pinned_bytes(default_svg_single.read_bytes(), 1716, "1495aa93e9688941023f9c0fa3a30b66414204aaa26aeedb3d9cc60879faef5b", "default_svg_single")
+        check_pinned_file(default_svg_single, 1716, "1495aa93e9688941023f9c0fa3a30b66414204aaa26aeedb3d9cc60879faef5b", "default_svg_single")
         default_html_single = log_root / "log-a-default.html"
         log_root_run(["--html", default_html_single, *plain_opts, "log_a.json"])
-        check_pinned_bytes(default_html_single.read_bytes(), 1828, "69a86e45d24249dabf9d1d001e3310af9f394642b5fa589f968971b12b9e354a", "default_html_single")
+        check_pinned_file(default_html_single, 1828, "69a86e45d24249dabf9d1d001e3310af9f394642b5fa589f968971b12b9e354a", "default_html_single")
 
         combo_plain_run = log_root_run(["--histogram", "--progression", *plain_opts, "log_a.json"])
         combo_log_run = log_root_run(["--histogram", "--progression", *log_opts, "log_a.json"])
@@ -8226,10 +8175,7 @@ def main() -> int:
         )
         print("ok: --log-count validation errors exit 2 without stdout or chart files")
 
-    with tempfile.TemporaryDirectory() as log_x_temp_dir:
-        lx_root = Path(log_x_temp_dir)
-        lx_root_run = make_runner(binary, lx_root)
-        lx_root_same_stdout, lx_root_same_file_bytes = make_assertions(binary, lx_root)
+    with TempWorkspace(binary) as (lx_root, lx_root_run, lx_root_same_stdout, lx_root_same_file_bytes):
         lx_a_points = [("la-one", 1.0, 10.0, 1.0), ("la-ten", 10.0, 20.0, 2.0)]
         lx_b_points = [("lb-ten", 10.0, 30.0, 3.0), ("lb-hundred", 100.0, 40.0, 4.0)]
         lx_a_doc = param_results_document(
@@ -8357,12 +8303,10 @@ def main() -> int:
         check_pinned_bytes(lx_default_terminal_bytes, 2159, "75011d2a6b3ae21ecfe5b7869f0214759ff985c9c2a06d431171366e10e2d4d0", "lx_default_terminal_bytes")
         lx_default_svg = lx_root / "lx-default.svg"
         lx_root_run(["--parametrized", "--svg", str(lx_default_svg), "pa.json", "pb.json"])
-        lx_default_svg_bytes = lx_default_svg.read_bytes()
-        check_pinned_bytes(lx_default_svg_bytes, 3832, "ea6e28052bf2b8efcd578dae6db5db68775ac1cc608408b80819ca24523044b0", "lx_default_svg_bytes")
+        check_pinned_file(lx_default_svg, 3832, "ea6e28052bf2b8efcd578dae6db5db68775ac1cc608408b80819ca24523044b0", "lx_default_svg_bytes")
         lx_default_html = lx_root / "lx-default.html"
         lx_root_run(["--parametrized", "--html", str(lx_default_html), "pa.json", "pb.json"])
-        lx_default_html_bytes = lx_default_html.read_bytes()
-        check_pinned_bytes(lx_default_html_bytes, 3952, "02cfa60bc12e31cd6dc57ffb8abc2be02a9b0635e585c87a26068380d1741920", "lx_default_html_bytes")
+        check_pinned_file(lx_default_html, 3952, "02cfa60bc12e31cd6dc57ffb8abc2be02a9b0635e585c87a26068380d1741920", "lx_default_html_bytes")
 
         lx_nonpositive_linear_doc = param_results_document(
             make_param_result("neg-two", [9.0, 10.0, 11.0], "p", -2),
@@ -8407,10 +8351,7 @@ def main() -> int:
         print( "ok: --log-x maps parametrized SVG and HTML x logarithmically " "with unchanged terminal, y, labels, geometry, and defaults" )
         print( "ok: --log-x validation errors exit 2 without stdout or chart " "files and non-positive parameters exit 1" )
 
-    with tempfile.TemporaryDirectory() as log_y_temp_dir:
-        ly_root = Path(log_y_temp_dir)
-        ly_root_run = make_runner(binary, ly_root)
-        ly_root_same_stdout, ly_root_same_file_bytes = make_assertions(binary, ly_root)
+    with TempWorkspace(binary) as (ly_root, ly_root_run, ly_root_same_stdout, ly_root_same_file_bytes):
         ly_a_points = [("lya-one", 1.0, 1.0, 0.5), ("lya-ten", 10.0, 10.0, 5.0)]
         ly_b_points = [ ("lyb-ten", 10.0, 10.0, 5.0), ("lyb-hundred", 100.0, 100.0, 50.0), ]
         ly_a_doc = make_param_document( [ make_param_result("lya-one", [0.5, 1.0, 1.5], "p", 1), make_param_result("lya-ten", [5.0, 10.0, 15.0], "p", 10), ] )
@@ -8562,8 +8503,7 @@ def main() -> int:
             "or chart files and non-positive or non-finite y bounds exit 1"
         )
 
-    with tempfile.TemporaryDirectory() as reference_temp_dir:
-        ref_root = Path(reference_temp_dir)
+    with TempWorkspace(binary) as (ref_root, _, _, _):
         ref_table = {
             "time_wall_clock": ("Wall-clock time [s]", [1.0, 2.0]),
             "time_cpu": ("Total CPU time [s]", [0.1, 0.3]),
@@ -10112,9 +10052,7 @@ def main() -> int:
             "reads while chart-dependent validation keeps existing errors"
         )
 
-        with tempfile.TemporaryDirectory() as f33c_temp_dir:
-            f33c_root = Path(f33c_temp_dir)
-            f33c_root_run = make_runner(binary, f33c_root)
+        with TempWorkspace(binary) as (f33c_root, f33c_root_run, _, _):
             abs_a = f33c_root / "param-abs-a.json"
             abs_b = f33c_root / "param-abs-b.json"
             write_json(abs_a, make_param_document([make_param_result("abs-one", [9.0, 10.0, 11.0], "p", "1")]), indent=2)
