@@ -1736,10 +1736,10 @@ test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
 
 | File | Lines | Classification |
 | --- | ---: | --- |
-| `bench/bench_common.py` | 3,807 | bench harness common |
-| `bench/scoreboard-linux-x86_64.py` | 3,330 | bench harness |
-| `bench/accuracy-linux-x86_64.py` | 4,128 | bench harness |
-| `bench/baseline-linux-x86_64.py` | 945 | bench baseline measurement driver (reusable; live reproduction path) |
+| `bench/bench_common.py` | 3,745 | bench harness common |
+| `bench/scoreboard-linux-x86_64.py` | 3,171 | bench harness |
+| `bench/accuracy-linux-x86_64.py` | 3,975 | bench harness |
+| `bench/baseline-linux-x86_64.py` | 811 | bench baseline measurement driver (reusable; live reproduction path) |
 | `bench/build-variants-linux-x86_64.py` | 1,257 | bench one-shot provenance script |
 | `bench/adopted-build-linux-x86_64.py` | 612 | bench one-shot provenance script |
 | `bench/shell-cpu-separation-linux-x86_64.py` | 1,546 | bench one-shot provenance script |
@@ -1764,28 +1764,28 @@ test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
 
 Footprint totals (measured with the commands above):
 
-- Bench Python: 10 files, 18,727 lines; harness and common 3 files 11,265 lines,
-  baseline measurement driver 1 file 945 lines, and one-shot provenance scripts
+- Bench Python: 10 files, 18,219 lines; harness and common 3 files 10,891 lines,
+  baseline measurement driver 1 file 811 lines, and one-shot provenance scripts
   6 files 6,517 lines.
 - Test Python: 15 files, 20,541 lines; gates, harness, and helper 7 files 5,610
   lines, and test suites 8 files 14,931 lines.
-- Total dev-side Python: 25 files, 39,268 lines.
+- Total dev-side Python: 25 files, 38,760 lines.
 - Fortran: 25 `src/*.f90` files, 22,035 lines; dev-side Python to Fortran line
-  ratio 39,268 / 22,035 = 1.78x.
+  ratio 38,760 / 22,035 = 1.76x.
 - C, header, and include product sources: 5 files (`src/spawn_actions.c` 502
   lines, `src/mcp_bench_posix.c` 911 lines, and 3 `.inc` files), 1,583 lines
   total; 30 product source files across Fortran, C, and includes.
-- Goal snapshot difference: dev-side Python 36,374 to 39,268 lines (+2,894), of
+- Goal snapshot difference: dev-side Python 36,374 to 38,760 lines (+2,386), of
   which `test/test_hyperfart_plot.py` 14,723 to 10,121 (-4,602), bench 15,802
-  to 18,727 (+2,925), `test/test_hyperfart_mcp.py` 0 to 2,644 (+2,644), and
+  to 18,219 (+2,417), `test/test_hyperfart_mcp.py` 0 to 2,644 (+2,644), and
   `test/test_hyperfart_skill.py` 0 to 679 (+679);
   Fortran 16,191 to 22,035 (+5,844).
 - Runtime dependency gate: `passed: runtime dependency gate (3 binaries, 30
   product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
   libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`; product source
   extensions are `.f90` (25), `.c` (2), and `.inc` (3).
-- Import gate: `passed: python standard-library import gate (25 files, 282
-  imports: 273 stdlib, 9 local)`, with `bench_common` as the only allowlisted
+- Import gate: `passed: python standard-library import gate (25 files, 278
+  imports: 269 stdlib, 9 local)`, with `bench_common` as the only allowlisted
   local module in `test/test_python_imports.py`.
 
 ### Boundary
@@ -1809,7 +1809,7 @@ the allowlisted local `bench_common` module.
 - `test/verify_documentation.py` (1,426 lines) parses Markdown links and anchors
   and cross-checks CLI `--help`, man pages, completions, option lists,
   divergence classification, and archive notices.
-- The bench harness and common code (11,265 lines) and the orchestration test
+- The bench harness and common code (10,891 lines) and the orchestration test
   scripts stay Python standard library with reasons recorded in their existing
   gates. Backlog item 20 is evaluated and closed by finding F29: the seven bench
   measurement and provenance scripts stay in place, and a Fortran/C port of the
