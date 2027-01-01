@@ -1736,14 +1736,14 @@ test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
 
 | File | Lines | Classification |
 | --- | ---: | --- |
-| `bench/bench_common.py` | 3,764 | bench harness common |
-| `bench/scoreboard-linux-x86_64.py` | 3,354 | bench harness |
+| `bench/bench_common.py` | 3,798 | bench harness common |
+| `bench/scoreboard-linux-x86_64.py` | 3,334 | bench harness |
 | `bench/accuracy-linux-x86_64.py` | 4,132 | bench harness |
-| `bench/baseline-linux-x86_64.py` | 969 | bench baseline measurement driver (reusable; live reproduction path) |
+| `bench/baseline-linux-x86_64.py` | 949 | bench baseline measurement driver (reusable; live reproduction path) |
 | `bench/build-variants-linux-x86_64.py` | 1,262 | bench one-shot provenance script |
 | `bench/adopted-build-linux-x86_64.py` | 616 | bench one-shot provenance script |
-| `bench/shell-cpu-separation-linux-x86_64.py` | 1,570 | bench one-shot provenance script |
-| `bench/tool-overhead-linux-x86_64.py` | 670 | bench one-shot provenance script |
+| `bench/shell-cpu-separation-linux-x86_64.py` | 1,550 | bench one-shot provenance script |
+| `bench/tool-overhead-linux-x86_64.py` | 650 | bench one-shot provenance script |
 | `bench/orgmode-wall-linux-x86_64.py` | 888 | bench one-shot provenance script |
 | `bench/sleep002-wall-linux-x86_64.py` | 1,576 | bench one-shot provenance script |
 | `test/test_hyperfart_plot.py` | 10,316 | test suite (plot CLI) |
@@ -1764,20 +1764,20 @@ test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
 
 Footprint totals (measured with the commands above):
 
-- Bench Python: 10 files, 18,801 lines; harness and common 3 files 11,250 lines,
-  baseline measurement driver 1 file 969 lines, and one-shot provenance scripts
-  6 files 6,582 lines.
+- Bench Python: 10 files, 18,755 lines; harness and common 3 files 11,264 lines,
+  baseline measurement driver 1 file 949 lines, and one-shot provenance scripts
+  6 files 6,542 lines.
 - Test Python: 15 files, 20,794 lines; gates, harness, and helper 7 files 5,624
   lines, and test suites 8 files 15,170 lines.
-- Total dev-side Python: 25 files, 39,595 lines.
+- Total dev-side Python: 25 files, 39,549 lines.
 - Fortran: 25 `src/*.f90` files, 22,035 lines; dev-side Python to Fortran line
-  ratio 39,595 / 22,035 = 1.80x.
+  ratio 39,549 / 22,035 = 1.79x.
 - C, header, and include product sources: 5 files (`src/spawn_actions.c` 502
   lines, `src/mcp_bench_posix.c` 911 lines, and 3 `.inc` files), 1,583 lines
   total; 30 product source files across Fortran, C, and includes.
-- Goal snapshot difference: dev-side Python 36,374 to 39,595 lines (+3,221), of
+- Goal snapshot difference: dev-side Python 36,374 to 39,549 lines (+3,175), of
   which `test/test_hyperfart_plot.py` 14,723 to 10,316 (-4,407), bench 15,802
-  to 18,801 (+2,999), `test/test_hyperfart_mcp.py` 0 to 2,688 (+2,688), and
+  to 18,755 (+2,953), `test/test_hyperfart_mcp.py` 0 to 2,688 (+2,688), and
   `test/test_hyperfart_skill.py` 0 to 693 (+693);
   Fortran 16,191 to 22,035 (+5,844).
 - Runtime dependency gate: `passed: runtime dependency gate (3 binaries, 30
@@ -1809,7 +1809,7 @@ the allowlisted local `bench_common` module.
 - `test/verify_documentation.py` (1,426 lines) parses Markdown links and anchors
   and cross-checks CLI `--help`, man pages, completions, option lists,
   divergence classification, and archive notices.
-- The bench harness and common code (11,250 lines) and the orchestration test
+- The bench harness and common code (11,264 lines) and the orchestration test
   scripts stay Python standard library with reasons recorded in their existing
   gates. Backlog item 20 is evaluated and closed by finding F29: the seven bench
   measurement and provenance scripts stay in place, and a Fortran/C port of the
@@ -23061,3 +23061,44 @@ Deferred F29 candidates remaining for later increments: moving the six reference
 CI expectation: bench scripts are not invoked by `make test` or CI; the expected `test (ubuntu-latest)` duration change is about 0 s, and the job remains below 80% of its 30-minute timeout (1,440 s ceiling).
 
 Falsifier: any changed `--help` stdout byte, exit status, or stderr; any changed option name, default, type, required flag, choices, help string, or registration order; any changed output or provenance field; any changed canonical artifact or binary hash; any gate failure or marker-total change; any moved archive marker, changed register row, or changed historical record; or any live footprint count disagreeing with direct measurement would refute this record.
+
+## Phase 3 increment 7 record: reference-provenance bench options and describe_binary merge
+
+Baseline: branch `main` at `a595a3324702ba206546fba584495dc76c44eaf1`; clean tree. Changed files: `bench/bench_common.py`, `bench/baseline-linux-x86_64.py`, `bench/scoreboard-linux-x86_64.py`, `bench/shell-cpu-separation-linux-x86_64.py`, `bench/tool-overhead-linux-x86_64.py`, `docs/measurement.md`, `docs/FINDINGS.md`, and `docs/hyperfine-parity-plan.md`. No canonical `bench/*.json` artifact, binary, product source, test, Makefile, workflow, README, skill, or `STATE.md` file changed. The matching detailed record is appended to `docs/hyperfine-parity-plan.md` as `Phase 3 increment 7 record: reference-provenance bench options and describe_binary merge`.
+
+Helpers added to `bench/bench_common.py`: `add_reference_identity_options(parser, reference_pin, reference_build_command, reference_toolchain)` registers `--reference-pin`, `--reference-build-command`, and `--reference-toolchain` with the supplied defaults and the existing help strings; `add_reference_expected_options(parser, reference_sha256, reference_size_bytes)` registers `--expected-reference-sha256` and `--expected-reference-size` with `type=int` on the size option and the existing help strings. The four edited scripts keep their local `REFERENCE_PIN`, `REFERENCE_BUILD_COMMAND`, `REFERENCE_TOOLCHAIN`, `REFERENCE_SHA256`, and `REFERENCE_SIZE_BYTES` constants and pass them as arguments. Registration order is preserved by calling the helpers in each script's existing order: identity then check in `baseline` and `tool-overhead`, check then identity in `scoreboard` and `shell-cpu-separation`.
+
+| Script | Removed option blocks | Removed block lines | Helper calls in source order |
+| --- | --- | ---: | --- |
+| `bench/baseline-linux-x86_64.py` | `--reference-pin`, `--reference-build-command`, `--reference-toolchain`, `--expected-reference-sha256`, `--expected-reference-size` | 26 | `add_reference_identity_options`, then `add_reference_expected_options` |
+| `bench/scoreboard-linux-x86_64.py` | `--expected-reference-sha256`, `--expected-reference-size`, `--reference-pin`, `--reference-build-command`, `--reference-toolchain` | 26 | `add_reference_expected_options`, then `add_reference_identity_options` |
+| `bench/shell-cpu-separation-linux-x86_64.py` | `--expected-reference-sha256`, `--expected-reference-size`, `--reference-pin`, `--reference-build-command`, `--reference-toolchain` | 26 | `add_reference_expected_options`, then `add_reference_identity_options` |
+| `bench/tool-overhead-linux-x86_64.py` | `--reference-pin`, `--reference-build-command`, `--reference-toolchain`, `--expected-reference-sha256`, `--expected-reference-size` | 26 | `add_reference_identity_options`, then `add_reference_expected_options` |
+
+Removed option blocks: 20 `parser.add_argument` calls occupying 104 source lines. Replacements: 16 helper call statements over 16 source lines (4 per script: a 3-line identity call and a 1-line expected call), 8 import-name lines (2 per script added to the existing single `from bench_common import (...)` block), and 41 lines in `bench/bench_common.py` for the two option helper definitions including separator blank lines. The merged `describe_binary_adopted_build` and `describe_binary_build_variants` bodies use one definition `describe_binary_adopted_build` with the single-line `record["stripped_state"]` body and the alias `describe_binary_build_variants = describe_binary_adopted_build`; both exported names remain, and `bench/adopted-build-linux-x86_64.py` and `bench/build-variants-linux-x86_64.py` need no edits. The merge removes 7 lines from `bench/bench_common.py`.
+
+| File or total | Before | After | Delta |
+| --- | ---: | ---: | ---: |
+| `bench/bench_common.py` | 3,764 | 3,798 | +34 |
+| `bench/baseline-linux-x86_64.py` | 969 | 949 | -20 |
+| `bench/scoreboard-linux-x86_64.py` | 3,354 | 3,334 | -20 |
+| `bench/shell-cpu-separation-linux-x86_64.py` | 1,570 | 1,550 | -20 |
+| `bench/tool-overhead-linux-x86_64.py` | 670 | 650 | -20 |
+| Bench Python (10 files) | 18,801 | 18,755 | -46 |
+| Harness and common (3 files) | 11,250 | 11,264 | +14 |
+| Baseline driver (1 file) | 969 | 949 | -20 |
+| One-shot provenance (6 files) | 6,582 | 6,542 | -40 |
+| Test Python (15 files) | 20,794 | 20,794 | 0 |
+| Total dev-side Python (25 files) | 39,595 | 39,549 | -46 |
+
+Top-level AST definitions moved from 220 functions and 1 class to 221 functions and 1 class; `bench/bench_common.py` moved from 96 to 97 functions while retaining 1 class, and the scoreboard/accuracy/common aggregate moved from 3 files, 11,250 lines, 147 functions, and 1 class to 3 files, 11,264 lines, 148 functions, and 1 class. The Fortran ratio changed from `39,595 / 22,035 = 1.80x` to `39,549 / 22,035 = 1.79x`.
+
+Option and help parity: baseline and after `--help` stdout are byte-identical under `cmp` with exit status 0 and empty stderr for all nine bench scripts. Byte counts and sha256 values are unchanged from baseline: `accuracy-linux-x86_64.py` 2,462 bytes `e490087b0f2ed266388aa24b9d320ae722211208455dbf7b315d5f718a8ffa4f`; `adopted-build-linux-x86_64.py` 2,074 bytes `61137d8b3de4f417cc05a1dfa46a2ca7191c2d2e3008c22351ef8a242b6b41f1`; `baseline-linux-x86_64.py` 2,858 bytes `710a6a6a44322c91496da6043c41a7761d15babc7ed1778d225ac625f8fd0653`; `build-variants-linux-x86_64.py` 248 bytes `0dba43af76d93b85ec6712edfa0ab31c576b7d766583451ea4411525cc83ec46`; `orgmode-wall-linux-x86_64.py` 1,621 bytes `d40efe9899bd1be0c65ccda0a54092366bb703678b377cb01475f18f5aabf76c`; `scoreboard-linux-x86_64.py` 3,609 bytes `8695983cd20e8c9fbf3ec3590fdcdcb571a1441c090a06ed32243e76c4f14b31`; `shell-cpu-separation-linux-x86_64.py` 2,957 bytes `37a05e182f501c00431fe0faee8eaa31bf28b78b0560611530d26977bbae8f26`; `sleep002-wall-linux-x86_64.py` 1,821 bytes `974ae16a21b22d50e78c422aa4a0a6619b8057a5c2771b56955ef496b34262e7`; `tool-overhead-linux-x86_64.py` 2,286 bytes `8d4ad741156a05f739b05e7712253f7fe955adcc15f25e69623209735e176e3a`.
+
+Static parser metadata comparison against `git show a595a33:bench/<script>` matched every option and property for all four edited scripts: `baseline-linux-x86_64.py` 14 options, `scoreboard-linux-x86_64.py` 17 options, `shell-cpu-separation-linux-x86_64.py` 13 options, and `tool-overhead-linux-x86_64.py` 11 options; option order, option strings, dest, default, type, required flag, choices, help string, metavar, and action class matched in every case. Static AST comparison against `git show a595a33` found diffs limited to the two added `bench_common` import names and the replacement of each 5-call option block with the 2 helper calls in the four scripts, plus the merged `describe_binary_*` definition, alias, and two appended helpers in `bench/bench_common.py`; string constants outside the import and option registration are identical, dict literal keys outside the changed definitions are identical, and no output string, JSON key, or provenance field changed. `python3 -B` AST parsing and compilation succeeded for all ten `bench/*.py` files; `bench_common.describe_binary_adopted_build is bench_common.describe_binary_build_variants` is true; no `__pycache__`, `.pyc`, or untracked file remains; `git diff --name-only -- 'bench/*.json'` is empty; the three binaries are unchanged at `bin/hyperfart` 398,416 bytes sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`, `bin/hyperfart-plot` 335,832 bytes sha256 `770c013d95e6e31009e2a377be0742f557c94f219584a1c2d74412affb7173c5`, and `bin/hyperfart-mcp` 291,224 bytes sha256 `af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`.
+
+Gates before the record append: `make clean && make build && make test` exited 0 in 92.07 s wall time with zero lines matching `Warning:|Error:|FAIL:|:[0-9]+:[0-9]+:`, 5,409 `ok:` markers, 20 `passed:` markers, and 1 `skip:` marker; `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.10 s with 12 `ok:` lines, 8 files, 219 links, 185 anchors, 332 probes (236 match, 94 diverge, 2 unavailable, 0 nondeterministic), 94 diverging probes across 5 exception classes, and 2 docs / 13 bench records; `python3 test/test_python_imports.py` exited 0 with 25 files and 282 imports (273 standard-library, 9 local); `python3 test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 with 3 binaries and 30 product source files; `git diff --check` exited 0; changed paths match the allowed paths; `git diff --name-only -- 'bench/*.json'` is empty.
+
+Live documentation updates: `docs/measurement.md` footprint rows for the five edited bench files, Bench Python 18,801 to 18,755, harness and common 11,250 to 11,264, baseline driver 969 to 949, one-shot provenance 6,582 to 6,542, total dev-side Python 39,595 to 39,549, Fortran ratio `39,549 / 22,035 = 1.79x`, goal snapshot difference +3,221 to +3,175 with bench 15,802 to 18,755 (+2,953), and the harness and common reason count 11,250 to 11,264; `docs/FINDINGS.md` live scope summary counts and the F29 current-tree counts and aggregate function count update to 18,755 bench lines, harness and common 11,264, baseline driver 949, one-shot provenance 6,542, and 148 aggregate functions, with F30 test Python unchanged at 20,794; `docs/hyperfine-parity-plan.md` live current-state bench counts at line 6331 update to 18,755 bench lines with harness and common 11,264, baseline driver 949, and one-shot provenance 6,542. Archive markers remain at `docs/measurement.md` line 1926 and `docs/hyperfine-parity-plan.md` lines 1923, 6323, and 6770; `docs/FINDINGS.md` retains 33 `| F<n> |` rows and historical records are unchanged. The six reference provenance constants and default reference path consolidation remains deferred. No new finding is recorded.
+
+CI expectation: bench scripts are not invoked by `make test` or CI; the expected required `test (ubuntu-latest)` duration change is about 0 s, and the job remains below 80% of its 30-minute timeout (1,440 s ceiling). Falsifier: any changed `--help` stdout byte, exit status, or stderr; any changed option name, default, type, required flag, choices, help string, or registration order; any changed output string, JSON key, or provenance field; any changed canonical artifact or binary hash; any gate failure or marker-total change; any moved archive marker, changed register row, or changed historical record; or any live footprint count disagreeing with direct measurement would refute this record.
