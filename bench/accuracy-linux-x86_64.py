@@ -46,7 +46,6 @@ import signal
 import statistics
 import sys
 import tempfile
-import threading
 import time
 from functools import partial
 from pathlib import Path
@@ -71,6 +70,7 @@ from bench_common import (
     record_failure_accuracy as record_failure,
     require_reference_binary,
     run_command_accuracy as run_command,
+    run_process_core,
     sha256_file,
     summarize_accuracy as summarize,
     utc_now,
@@ -140,168 +140,15 @@ def run_bounded(
     stderr_path: Path | None = None,
 ) -> dict:
     """Spawn argv in its own session, redirect streams, and reap with wait4."""
-    base = {
-        "argv": argv,
-        "argv_string": shlex.join(argv),
-        "started_utc": utc_now(),
-        "timed_out": False,
-        "failure": False,
-        "failure_detail": None,
-    }
-    if time.monotonic() > deadline:
-        base.update(
-            {
-                "wall_seconds": None,
-                "wall_ns": None,
-                "user_seconds": None,
-                "system_seconds": None,
-                "cpu_total_seconds": None,
-                "peak_rss_bytes": None,
-                "ru_maxrss_kib": None,
-                "exit_code": None,
-                "failure": True,
-                "deadline_exceeded": True,
-                "failure_detail": "global time budget exceeded before spawn",
-            }
-        )
-        return base
-
-    opened_fds: list[int] = []
-    try:
-        devnull_fd = os.open(os.devnull, os.O_RDWR)
-        opened_fds.append(devnull_fd)
-        out_fd = devnull_fd
-        if stdout_path is not None:
-            out_fd = os.open(
-                stdout_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600
-            )
-            opened_fds.append(out_fd)
-        err_fd = devnull_fd
-        if stderr_path is not None:
-            err_fd = os.open(
-                stderr_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600
-            )
-            opened_fds.append(err_fd)
-        file_actions = [
-            (os.POSIX_SPAWN_DUP2, out_fd, 1),
-            (os.POSIX_SPAWN_DUP2, err_fd, 2),
-        ]
-        wall_start_ns = time.monotonic_ns()
-        try:
-            pid = os.posix_spawn(
-                argv[0],
-                argv,
-                environment,
-                file_actions=file_actions,
-                setsid=True,
-            )
-        except OSError as exc:
-            wall_end_ns = time.monotonic_ns()
-            base.update(
-                {
-                    "wall_seconds": (wall_end_ns - wall_start_ns) / 1e9,
-                    "wall_ns": wall_end_ns - wall_start_ns,
-                    "user_seconds": None,
-                    "system_seconds": None,
-                    "cpu_total_seconds": None,
-                    "peak_rss_bytes": None,
-                    "ru_maxrss_kib": None,
-                    "exit_code": None,
-                    "spawn_error": str(exc),
-                    "failure": True,
-                    "failure_detail": f"spawn failed: {exc}",
-                }
-            )
-            return base
-    finally:
-        for fd in opened_fds:
-            try:
-                os.close(fd)
-            except OSError:
-                pass
-
-    state = {"done": False, "timed_out": False}
-    lock = threading.Lock()
-
-    def on_timeout() -> None:
-        with lock:
-            if state["done"]:
-                return
-            state["timed_out"] = True
-            try:
-                os.killpg(pid, SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                pass
-
-    timer = threading.Timer(timeout_seconds, on_timeout)
-    timer.daemon = True
-    timer.start()
-    try:
-        while True:
-            try:
-                _, status, usage = os.wait4(pid, 0)
-                break
-            except InterruptedError:
-                continue
-    except OSError as exc:
-        wall_end_ns = time.monotonic_ns()
-        with lock:
-            state["done"] = True
-            timed_out = state["timed_out"]
-        timer.cancel()
-        base.update(
-            {
-                "wall_seconds": (wall_end_ns - wall_start_ns) / 1e9,
-                "wall_ns": wall_end_ns - wall_start_ns,
-                "user_seconds": None,
-                "system_seconds": None,
-                "cpu_total_seconds": None,
-                "peak_rss_bytes": None,
-                "ru_maxrss_kib": None,
-                "exit_code": None,
-                "timed_out": timed_out,
-                "wait_error": str(exc),
-                "failure": True,
-                "failure_detail": f"wait4 failed: {exc}",
-            }
-        )
-        return base
-    wall_end_ns = time.monotonic_ns()
-    with lock:
-        state["done"] = True
-        timed_out = state["timed_out"]
-    timer.cancel()
-
-    exit_code = os.waitstatus_to_exitcode(status)
-    signaled = os.WIFSIGNALED(status)
-    failure = bool(timed_out or exit_code != 0)
-    failure_detail = None
-    if timed_out:
-        failure_detail = f"invocation timed out after {timeout_seconds} seconds"
-    elif signaled:
-        failure_detail = f"terminated by signal {os.WTERMSIG(status)}"
-    elif exit_code != 0:
-        failure_detail = f"exited with status {exit_code}"
-
-    base.update(
-        {
-            "wall_seconds": (wall_end_ns - wall_start_ns) / 1e9,
-            "wall_ns": wall_end_ns - wall_start_ns,
-            "user_seconds": float(usage.ru_utime),
-            "system_seconds": float(usage.ru_stime),
-            "cpu_total_seconds": float(usage.ru_utime + usage.ru_stime),
-            "peak_rss_bytes": int(usage.ru_maxrss) * 1024,
-            "ru_maxrss_kib": int(usage.ru_maxrss),
-            "exit_code": int(exit_code),
-            "terminated_by_signal": signaled,
-            "signal": os.WTERMSIG(status) if signaled else None,
-            "timed_out": timed_out,
-            "failure": failure,
-            "failure_detail": failure_detail,
-            "completed_utc": utc_now(),
-        }
+    return run_process_core(
+        argv,
+        timeout_seconds,
+        environment,
+        deadline,
+        stdout_path=stdout_path,
+        stderr_path=stderr_path,
+        devnull_flags=os.O_RDWR,
     )
-    return base
 
 
 def parse_kv_line(line: str) -> dict:
