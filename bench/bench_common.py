@@ -2187,87 +2187,113 @@ def run_measurement_pass_build_variants(
     return record
 
 
-def _run_bounded_invocation(
+def run_process_core(
     argv: list[str],
     timeout_seconds: float,
     environment: dict[str, str],
     deadline: float,
-    stderr_path: Path | None,
-    include_captured_stderr_path: bool,
+    *,
+    tool_path: str | None = None,
+    stdout_path: Path | None = None,
+    stderr_path: Path | None = None,
+    include_argv_string: bool = True,
+    include_resource_fields: bool = True,
+    include_cpu_total_on_error: bool = True,
+    include_ru_extras: bool = False,
+    include_wait_status: bool = False,
+    include_exit_status: bool = False,
+    include_captured_stderr_path: bool = False,
+    wall_start_before_open: bool = False,
+    devnull_flags: int = os.O_WRONLY,
 ) -> dict:
-    base = {
-        "argv": argv,
-        "argv_string": shlex.join(argv),
-        "started_utc": utc_now(),
-        "timed_out": False,
-        "failure": False,
-        "failure_detail": None,
-    }
+    """Spawn argv in its own session, redirect streams, and reap with wait4."""
+    base = {}
+    if tool_path is not None:
+        base["tool_path"] = tool_path
+    base["argv"] = argv
+    if include_argv_string:
+        base["argv_string"] = shlex.join(argv)
+    base["started_utc"] = utc_now()
+    base["timed_out"] = False
+    base["failure"] = False
+    base["failure_detail"] = None
     if include_captured_stderr_path:
         base["captured_stderr_path"] = str(stderr_path) if stderr_path else None
     if time.monotonic() > deadline:
-        base.update(
-            {
-                "wall_seconds": None,
-                "wall_ns": None,
-                "user_seconds": None,
-                "system_seconds": None,
-                "cpu_total_seconds": None,
-                "peak_rss_bytes": None,
-                "ru_maxrss_kib": None,
-                "exit_code": None,
-                "failure": True,
-                "deadline_exceeded": True,
-                "failure_detail": "global time budget exceeded before spawn",
-            }
+        fields = {"wall_seconds": None, "wall_ns": None}
+        if include_resource_fields:
+            fields["user_seconds"] = None
+            fields["system_seconds"] = None
+            if include_cpu_total_on_error:
+                fields["cpu_total_seconds"] = None
+            fields["peak_rss_bytes"] = None
+            fields["ru_maxrss_kib"] = None
+        fields["exit_code"] = None
+        fields["failure"] = True
+        fields["deadline_exceeded"] = True
+        fields["failure_detail"] = (
+            "global time budget exceeded before spawn"
         )
+        base.update(fields)
         return base
 
-    wall_start_ns = time.monotonic_ns()
-    devnull_fd = os.open(os.devnull, os.O_WRONLY)
-    stderr_fd = devnull_fd
-    if stderr_path is not None:
-        stderr_fd = os.open(
-            stderr_path,
-            os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
-            0o600,
-        )
-    file_actions = [
-        (os.POSIX_SPAWN_DUP2, devnull_fd, 1),
-        (os.POSIX_SPAWN_DUP2, stderr_fd, 2),
-    ]
+    if wall_start_before_open:
+        wall_start_ns = time.monotonic_ns()
+    opened_fds: list[int] = []
     try:
-        pid = os.posix_spawn(
-            argv[0],
-            argv,
-            environment,
-            file_actions=file_actions,
-            setsid=True,
-        )
-    except OSError as exc:
-        wall_end_ns = time.monotonic_ns()
-        os.close(devnull_fd)
-        if stderr_fd != devnull_fd:
-            os.close(stderr_fd)
-        base.update(
-            {
+        devnull_fd = os.open(os.devnull, devnull_flags)
+        opened_fds.append(devnull_fd)
+        out_fd = devnull_fd
+        if stdout_path is not None:
+            out_fd = os.open(
+                stdout_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600
+            )
+            opened_fds.append(out_fd)
+        err_fd = devnull_fd
+        if stderr_path is not None:
+            err_fd = os.open(
+                stderr_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600
+            )
+            opened_fds.append(err_fd)
+        file_actions = [
+            (os.POSIX_SPAWN_DUP2, out_fd, 1),
+            (os.POSIX_SPAWN_DUP2, err_fd, 2),
+        ]
+        if not wall_start_before_open:
+            wall_start_ns = time.monotonic_ns()
+        try:
+            pid = os.posix_spawn(
+                argv[0],
+                argv,
+                environment,
+                file_actions=file_actions,
+                setsid=True,
+            )
+        except OSError as exc:
+            wall_end_ns = time.monotonic_ns()
+            fields = {
                 "wall_seconds": (wall_end_ns - wall_start_ns) / 1e9,
                 "wall_ns": wall_end_ns - wall_start_ns,
-                "user_seconds": None,
-                "system_seconds": None,
-                "cpu_total_seconds": None,
-                "peak_rss_bytes": None,
-                "ru_maxrss_kib": None,
-                "exit_code": None,
-                "spawn_error": str(exc),
-                "failure": True,
-                "failure_detail": f"spawn failed: {exc}",
             }
-        )
-        return base
-    os.close(devnull_fd)
-    if stderr_fd != devnull_fd:
-        os.close(stderr_fd)
+            if include_resource_fields:
+                fields["user_seconds"] = None
+                fields["system_seconds"] = None
+                if include_cpu_total_on_error:
+                    fields["cpu_total_seconds"] = None
+                fields["peak_rss_bytes"] = None
+                fields["ru_maxrss_kib"] = None
+            fields["exit_code"] = None
+            fields["spawn_error"] = str(exc)
+            fields["failure"] = True
+            fields["failure_detail"] = f"spawn failed: {exc}"
+            base.update(fields)
+            return base
+    finally:
+        for fd in opened_fds:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
 
     state = {"done": False, "timed_out": False}
     lock = threading.Lock()
@@ -2298,22 +2324,23 @@ def _run_bounded_invocation(
             state["done"] = True
             timed_out = state["timed_out"]
         timer.cancel()
-        base.update(
-            {
-                "wall_seconds": (wall_end_ns - wall_start_ns) / 1e9,
-                "wall_ns": wall_end_ns - wall_start_ns,
-                "user_seconds": None,
-                "system_seconds": None,
-                "cpu_total_seconds": None,
-                "peak_rss_bytes": None,
-                "ru_maxrss_kib": None,
-                "exit_code": None,
-                "timed_out": timed_out,
-                "wait_error": str(exc),
-                "failure": True,
-                "failure_detail": f"wait4 failed: {exc}",
-            }
-        )
+        fields = {
+            "wall_seconds": (wall_end_ns - wall_start_ns) / 1e9,
+            "wall_ns": wall_end_ns - wall_start_ns,
+        }
+        if include_resource_fields:
+            fields["user_seconds"] = None
+            fields["system_seconds"] = None
+            if include_cpu_total_on_error:
+                fields["cpu_total_seconds"] = None
+            fields["peak_rss_bytes"] = None
+            fields["ru_maxrss_kib"] = None
+        fields["exit_code"] = None
+        fields["timed_out"] = timed_out
+        fields["wait_error"] = str(exc)
+        fields["failure"] = True
+        fields["failure_detail"] = f"wait4 failed: {exc}"
+        base.update(fields)
         return base
     wall_end_ns = time.monotonic_ns()
     with lock:
@@ -2333,28 +2360,66 @@ def _run_bounded_invocation(
     elif exit_code != 0:
         failure_detail = f"exited with status {exit_code}"
 
-    base.update(
-        {
-            "wall_seconds": (wall_end_ns - wall_start_ns) / 1e9,
-            "wall_ns": wall_end_ns - wall_start_ns,
-            "user_seconds": float(usage.ru_utime),
-            "system_seconds": float(usage.ru_stime),
-            "cpu_total_seconds": float(usage.ru_utime + usage.ru_stime),
-            "peak_rss_bytes": int(usage.ru_maxrss) * 1024,
-            "ru_maxrss_kib": int(usage.ru_maxrss),
-            "wait_status_raw": int(status),
-            "exit_code": int(exit_code),
-            "exited": exited,
-            "exit_status": os.WEXITSTATUS(status) if exited else None,
-            "terminated_by_signal": signaled,
-            "signal": os.WTERMSIG(status) if signaled else None,
-            "timed_out": timed_out,
-            "failure": failure,
-            "failure_detail": failure_detail,
-            "completed_utc": utc_now(),
-        }
-    )
+    fields = {
+        "wall_seconds": (wall_end_ns - wall_start_ns) / 1e9,
+        "wall_ns": wall_end_ns - wall_start_ns,
+    }
+    if include_resource_fields:
+        fields.update(
+            {
+                "user_seconds": float(usage.ru_utime),
+                "system_seconds": float(usage.ru_stime),
+                "cpu_total_seconds": float(usage.ru_utime + usage.ru_stime),
+                "peak_rss_bytes": int(usage.ru_maxrss) * 1024,
+                "ru_maxrss_kib": int(usage.ru_maxrss),
+            }
+        )
+    if include_ru_extras:
+        fields.update(
+            {
+                "ru_minflt": int(usage.ru_minflt),
+                "ru_majflt": int(usage.ru_majflt),
+                "ru_inblock": int(usage.ru_inblock),
+                "ru_oublock": int(usage.ru_oublock),
+                "ru_nvcsw": int(usage.ru_nvcsw),
+                "ru_nivcsw": int(usage.ru_nivcsw),
+            }
+        )
+    if include_wait_status:
+        fields["wait_status_raw"] = int(status)
+    fields["exit_code"] = int(exit_code)
+    if include_exit_status:
+        fields["exited"] = exited
+        fields["exit_status"] = os.WEXITSTATUS(status) if exited else None
+    fields["terminated_by_signal"] = signaled
+    fields["signal"] = os.WTERMSIG(status) if signaled else None
+    fields["timed_out"] = timed_out
+    fields["failure"] = failure
+    fields["failure_detail"] = failure_detail
+    fields["completed_utc"] = utc_now()
+    base.update(fields)
     return base
+
+
+def _run_bounded_invocation(
+    argv: list[str],
+    timeout_seconds: float,
+    environment: dict[str, str],
+    deadline: float,
+    stderr_path: Path | None,
+    include_captured_stderr_path: bool,
+) -> dict:
+    return run_process_core(
+        argv,
+        timeout_seconds,
+        environment,
+        deadline,
+        stderr_path=stderr_path,
+        include_captured_stderr_path=include_captured_stderr_path,
+        include_wait_status=True,
+        include_exit_status=True,
+        wall_start_before_open=True,
+    )
 
 
 def run_bounded_invocation_shell_cpu(
@@ -3546,142 +3611,15 @@ def run_invocation(
     deadline: float,
 ) -> dict:
     """Spawn argv in its own session, redirect streams, and reap with wait4."""
-    base = {
-        "argv": argv,
-        "argv_string": shlex.join(argv),
-        "started_utc": utc_now(),
-        "timed_out": False,
-        "failure": False,
-        "failure_detail": None,
-    }
-    if time.monotonic() > deadline:
-        base.update(
-            {
-                "wall_seconds": None,
-                "wall_ns": None,
-                "exit_code": None,
-                "failure": True,
-                "deadline_exceeded": True,
-                "failure_detail": "global time budget exceeded before spawn",
-            }
-        )
-        return base
-
-    opened_fds: list[int] = []
-    try:
-        devnull_fd = os.open(os.devnull, os.O_WRONLY)
-        opened_fds.append(devnull_fd)
-        file_actions = [
-            (os.POSIX_SPAWN_DUP2, devnull_fd, 1),
-            (os.POSIX_SPAWN_DUP2, devnull_fd, 2),
-        ]
-        wall_start_ns = time.monotonic_ns()
-        try:
-            pid = os.posix_spawn(
-                argv[0],
-                argv,
-                environment,
-                file_actions=file_actions,
-                setsid=True,
-            )
-        except OSError as exc:
-            wall_end_ns = time.monotonic_ns()
-            base.update(
-                {
-                    "wall_seconds": (wall_end_ns - wall_start_ns) / 1e9,
-                    "wall_ns": wall_end_ns - wall_start_ns,
-                    "exit_code": None,
-                    "spawn_error": str(exc),
-                    "failure": True,
-                    "failure_detail": f"spawn failed: {exc}",
-                }
-            )
-            return base
-    finally:
-        for fd in opened_fds:
-            try:
-                os.close(fd)
-            except OSError:
-                pass
-
-    state = {"done": False, "timed_out": False}
-    lock = threading.Lock()
-
-    def on_timeout() -> None:
-        with lock:
-            if state["done"]:
-                return
-            state["timed_out"] = True
-            try:
-                os.killpg(pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                pass
-
-    timer = threading.Timer(timeout_seconds, on_timeout)
-    timer.daemon = True
-    timer.start()
-    try:
-        while True:
-            try:
-                _, status, _ = os.wait4(pid, 0)
-                break
-            except InterruptedError:
-                continue
-    except OSError as exc:
-        wall_end_ns = time.monotonic_ns()
-        with lock:
-            state["done"] = True
-            timed_out = state["timed_out"]
-        timer.cancel()
-        base.update(
-            {
-                "wall_seconds": (wall_end_ns - wall_start_ns) / 1e9,
-                "wall_ns": wall_end_ns - wall_start_ns,
-                "exit_code": None,
-                "timed_out": timed_out,
-                "wait_error": str(exc),
-                "failure": True,
-                "failure_detail": f"wait4 failed: {exc}",
-            }
-        )
-        return base
-    wall_end_ns = time.monotonic_ns()
-    with lock:
-        state["done"] = True
-        timed_out = state["timed_out"]
-    timer.cancel()
-
-    exit_code = os.waitstatus_to_exitcode(status)
-    exited = os.WIFEXITED(status)
-    signaled = os.WIFSIGNALED(status)
-    failure = bool(timed_out or exit_code != 0)
-    failure_detail = None
-    if timed_out:
-        failure_detail = (
-            f"invocation timed out after {timeout_seconds} seconds"
-        )
-    elif signaled:
-        failure_detail = f"terminated by signal {os.WTERMSIG(status)}"
-    elif exit_code != 0:
-        failure_detail = f"exited with status {exit_code}"
-
-    base.update(
-        {
-            "wall_seconds": (wall_end_ns - wall_start_ns) / 1e9,
-            "wall_ns": wall_end_ns - wall_start_ns,
-            "wait_status_raw": int(status),
-            "exit_code": int(exit_code),
-            "exited": exited,
-            "exit_status": os.WEXITSTATUS(status) if exited else None,
-            "terminated_by_signal": signaled,
-            "signal": os.WTERMSIG(status) if signaled else None,
-            "timed_out": timed_out,
-            "failure": failure,
-            "failure_detail": failure_detail,
-            "completed_utc": utc_now(),
-        }
+    return run_process_core(
+        argv,
+        timeout_seconds,
+        environment,
+        deadline,
+        include_resource_fields=False,
+        include_wait_status=True,
+        include_exit_status=True,
     )
-    return base
 
 
 def expected_checks(
