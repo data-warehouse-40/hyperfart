@@ -571,6 +571,17 @@ def resolve_binary(argument):
     return (ROOT / candidate).resolve()
 
 
+def run_process(args, **kwargs):
+    return subprocess.run(
+        args,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        **kwargs,
+    )
+
+
 def request_line(method, params=None, request_id=1, meta=None):
     if params is None:
         params = {}
@@ -854,14 +865,7 @@ def plot_summary(plot_binary, output_path, files, metric=None, comparison=False)
     if metric is not None:
         args.extend(["--metric", metric])
     args.extend(str(path) for path in files)
-    result = subprocess.run(
-        args,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=30,
-    )
+    result = run_process(args, timeout=30)
     assert result.returncode == 0, (args, result.returncode, result.stderr)
     return json.loads(output_path.read_text(encoding="utf-8"))
 
@@ -1219,16 +1223,7 @@ def check_eof_final_records(binary):
     )
     for label, payload, request_id in cases:
         assert "\n" not in payload, label
-        result = subprocess.run(
-            [str(binary)],
-            input=payload,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            env={"PATH": "/nonexistent"},
-            timeout=10,
-        )
+        result = run_process([str(binary)], input=payload, env={"PATH": "/nonexistent"}, timeout=10)
         assert result.returncode == 0, (label, result.returncode, result.stderr)
         assert result.stderr == "", (label, result.stderr)
         lines = result.stdout.splitlines()
@@ -1240,16 +1235,7 @@ def check_eof_final_records(binary):
     print("ok: EOF processes unterminated final records at short, 4096-byte, and 5000-byte lengths")
 
     incomplete = '{"jsonrpc":"2.0","id":1,"method":"server/discover"'
-    result = subprocess.run(
-        [str(binary)],
-        input=incomplete,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        env={"PATH": "/nonexistent"},
-        timeout=10,
-    )
+    result = run_process([str(binary)], input=incomplete, env={"PATH": "/nonexistent"}, timeout=10)
     assert result.returncode == 0, (result.returncode, result.stderr)
     assert result.stderr == "", result.stderr
     lines = result.stdout.splitlines()
@@ -1861,6 +1847,14 @@ def assert_benchmark_result(
     return resource
 
 
+def benchmark_artifact(server, arguments, request_id, command, runs, warmup, timeout_seconds, **options):
+    response = call_tool(server, "benchmark", arguments, request_id=request_id)
+    resource = assert_benchmark_result(
+        response["result"], command, runs, warmup, timeout_seconds, **options
+    )
+    return response, resource, json.loads(resource["text"])
+
+
 def check_benchmark_listing(server):
     response = server.request("tools/list", meta=META, request_id="tools-list-benchmark")
     tools = response["result"]["tools"]
@@ -2055,22 +2049,14 @@ def check_benchmark_passthrough_options(server, tmpdir):
 
 
 def check_benchmark_ignore_and_name_options(server, tmpdir):
-    response = call_tool(
+    response, resource, artifact = benchmark_artifact(
         server,
-        "benchmark",
         {"command": "false", "runs": 1, "ignoreFailure": "all-non-zero"},
-        request_id="benchmark-ignore-all-non-zero",
-    )
-    resource = assert_benchmark_result(
-        response["result"],
-        "false",
-        1,
-        0,
-        30,
+        "benchmark-ignore-all-non-zero",
+        "false", 1, 0, 30,
         ignore_failure="all-non-zero",
         label="benchmark ignore all non-zero",
     )
-    artifact = json.loads(resource["text"])
     assert artifact["results"][0]["measurements"][0]["exit_code"] == 1, artifact
     assert "Warning: Ignoring non-zero exit code." not in json.dumps(
         response["result"]
@@ -2080,69 +2066,46 @@ def check_benchmark_ignore_and_name_options(server, tmpdir):
         "benchmark_failed", ["hyperfart exited with status 1", "false"],
         "benchmark-without-ignore-failure", "benchmark without ignore failure",
     )
-    response = call_tool(
+    _, _, artifact = benchmark_artifact(
         server,
-        "benchmark",
         {"command": "false", "runs": 1, "ignoreFailure": "1"},
-        request_id="benchmark-ignore-exit-1",
-    )
-    resource = assert_benchmark_result(
-        response["result"],
-        "false",
-        1,
-        0,
-        30,
+        "benchmark-ignore-exit-1",
+        "false", 1, 0, 30,
         ignore_failure="1",
         label="benchmark ignore exit 1",
     )
-    artifact = json.loads(resource["text"])
     assert artifact["results"][0]["measurements"][0]["exit_code"] == 1, artifact
     expect_tool_error(
         server, "benchmark", {"command": "false", "runs": 1, "ignoreFailure": "2"},
         "benchmark_failed", ["hyperfart exited with status 1", "false"],
         "benchmark-ignore-exit-2", "benchmark ignore exit 2",
     )
-    response = call_tool(
-        server, "benchmark",
+    _, _, artifact = benchmark_artifact(
+        server,
         {"command": "true", "runs": 1, "commandName": "custom name"},
-        request_id="benchmark-command-name",
-    )
-    resource = assert_benchmark_result(
-        response["result"],
-        "true",
-        1,
-        0,
-        30,
+        "benchmark-command-name",
+        "true", 1, 0, 30,
         command_name="custom name",
         label="benchmark command name",
     )
-    artifact = json.loads(resource["text"])
     assert artifact["results"][0]["name"] == "custom name", artifact
     assert artifact["results"][0]["command"] == "true", artifact
     placeholder_parameters = [{"name": "n", "values": ["1", "2"]}]
-    response = call_tool(
+    _, _, artifact = benchmark_artifact(
         server,
-        "benchmark",
         {
             "command": "true {n}",
             "runs": 1,
             "parameters": placeholder_parameters,
             "commandName": "custom {n}",
         },
-        request_id="benchmark-command-name-placeholder",
-    )
-    resource = assert_benchmark_result(
-        response["result"],
-        "true {n}",
-        1,
-        0,
-        30,
+        "benchmark-command-name-placeholder",
+        "true {n}", 1, 0, 30,
         parameters=placeholder_parameters,
         command_name="custom {n}",
         result_count=2,
         label="benchmark command name placeholder",
     )
-    artifact = json.loads(resource["text"])
     assert [entry["name"] for entry in artifact["results"]] == [
         "custom 1",
         "custom 2",
@@ -2164,21 +2127,14 @@ def check_benchmark_ignore_and_name_options(server, tmpdir):
         "conclude": "true",
         "cleanup": "true",
     }
-    response = call_tool(
-        server,
-        "benchmark",
-        combined,
-        request_id="benchmark-combined-options",
-    )
     lifecycle = {
         name: combined[name] for name in ("prepare", "setup", "conclude", "cleanup")
     }
-    assert_benchmark_result(
-        response["result"],
-        "true {n}",
-        1,
-        0,
-        30,
+    response, _, _ = benchmark_artifact(
+        server,
+        combined,
+        "benchmark-combined-options",
+        "true {n}", 1, 0, 30,
         lifecycle=lifecycle,
         shell="none",
         env="HF_MCP_COMBINED={n}",

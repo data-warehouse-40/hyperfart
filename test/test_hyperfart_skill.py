@@ -113,6 +113,17 @@ def is_finite_number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
 
 
+def run_process(args, **kwargs):
+    return subprocess.run(
+        args,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        **kwargs,
+    )
+
+
 def require_dict(value, context):
     require(isinstance(value, dict), "%s: expected object" % context)
     return value
@@ -249,15 +260,7 @@ def detect_toolchain():
     env = dict(os.environ)
     env["LC_ALL"] = "C"
     try:
-        result = subprocess.run(
-            [fc, "--version"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=10,
-            env=env,
-        )
+        result = run_process([fc, "--version"], env=env, timeout=10)
     except (OSError, subprocess.TimeoutExpired):
         return None
     if result.returncode != 0:
@@ -280,15 +283,7 @@ def check_binary_pin(name, expected, check_bytes):
     actual_size = len(data)
     actual_sha256 = hashlib.sha256(data).hexdigest()
     try:
-        result = subprocess.run(
-            [str(path), "--version"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=10,
-        )
+        result = run_process([str(path), "--version"], cwd=ROOT, timeout=10)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise DriftError(
             "%s.version: could not run %s --version: %s" % (context, path, error)
@@ -360,16 +355,7 @@ def run_commands(commands, tmpdir, label):
     env["tmp"] = str(tmpdir)
     for index, command in enumerate(commands, 1):
         try:
-            result = subprocess.run(
-                ["sh", "-c", command],
-                cwd=ROOT,
-                env=env,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=120,
-            )
+            result = run_process(["sh", "-c", command], cwd=ROOT, env=env, timeout=120)
         except (OSError, subprocess.TimeoutExpired) as error:
             raise DriftError(
                 "%s command %d failed to run: %s" % (label, index, error)
