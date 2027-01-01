@@ -6328,8 +6328,8 @@ Current state: F1-F33 findings are closed; F33 (`hyperfart-plot` SVG chart prese
 F31 (`subscriptions/listen`) and F32 (MCP benchmark options) are recorded
 non-goals with review triggers, and F25 is closed by the recorded decision
 accepting the measured limit. The post-F24/F25 bench audit refreshed F29 and
-F30 for the current tree: 10 bench Python scripts audited, 18,727 bench Python
-lines (harness and common 11,265, baseline driver 945, one-shot provenance
+F30 for the current tree: 10 bench Python scripts audited, 18,219 bench Python
+lines (harness and common 10,891, baseline driver 811, one-shot provenance
 scripts 6,517), six duplicate helpers consolidated into `bench/bench_common.py`,
 retain dispositions and port-rejection and archive-mechanism triggers recorded
 in the appended bench audit record, and backlog items 20 and 21 closed. The
