@@ -1746,7 +1746,7 @@ test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
 | `bench/tool-overhead-linux-x86_64.py` | 685 | bench one-shot provenance script |
 | `bench/orgmode-wall-linux-x86_64.py` | 903 | bench one-shot provenance script |
 | `bench/sleep002-wall-linux-x86_64.py` | 1,591 | bench one-shot provenance script |
-| `test/test_hyperfart_plot.py` | 10,378 | test suite (plot CLI) |
+| `test/test_hyperfart_plot.py` | 10,316 | test suite (plot CLI) |
 | `test/differential_hyperfine.py` | 2,886 | differential harness / gate |
 | `test/verify_documentation.py` | 1,426 | documentation verifier / gate |
 | `test/test_hyperfart_mcp.py` | 2,778 | test suite (MCP protocol) |
@@ -1767,16 +1767,16 @@ Footprint totals (measured with the commands above):
 - Bench Python: 10 files, 18,881 lines; harness and common 3 files 11,250 lines,
   baseline measurement driver 1 file 984 lines, and one-shot provenance scripts
   6 files 6,647 lines.
-- Test Python: 15 files, 20,946 lines; gates, harness, and helper 7 files 5,624
-  lines, and test suites 8 files 15,322 lines.
-- Total dev-side Python: 25 files, 39,827 lines.
+- Test Python: 15 files, 20,884 lines; gates, harness, and helper 7 files 5,624
+  lines, and test suites 8 files 15,260 lines.
+- Total dev-side Python: 25 files, 39,765 lines.
 - Fortran: 25 `src/*.f90` files, 22,035 lines; dev-side Python to Fortran line
-  ratio 39,827 / 22,035 = 1.81x.
+  ratio 39,765 / 22,035 = 1.80x.
 - C, header, and include product sources: 5 files (`src/spawn_actions.c` 502
   lines, `src/mcp_bench_posix.c` 911 lines, and 3 `.inc` files), 1,583 lines
   total; 30 product source files across Fortran, C, and includes.
-- Goal snapshot difference: dev-side Python 36,374 to 39,827 lines (+3,453), of
-  which `test/test_hyperfart_plot.py` 14,723 to 10,378 (-4,345), bench 15,802
+- Goal snapshot difference: dev-side Python 36,374 to 39,765 lines (+3,391), of
+  which `test/test_hyperfart_plot.py` 14,723 to 10,316 (-4,407), bench 15,802
   to 18,881 (+3,079), `test/test_hyperfart_mcp.py` 0 to 2,778 (+2,778), and
   `test/test_hyperfart_skill.py` 0 to 693 (+693);
   Fortran 16,191 to 22,035 (+5,844).
@@ -1819,7 +1819,7 @@ the allowlisted local `bench_common` module.
   `docs/FINDINGS.md`. Backlog item
   21 is evaluated and closed by finding F30: the 15 orchestration-only test
   scripts (12 Python files 17,869 lines and 3 shell scripts 5,833 lines at base
-  `5a107ca166992bb448f4148778e43db079fdea1b`; 12 Python files 16,444 lines and
+  `5a107ca166992bb448f4148778e43db079fdea1b`; 12 Python files 16,382 lines and
   3 shell scripts 5,946 lines on the current tree) stay in
   place, and a Fortran/C port is rejected for now with measured scope, marker
   and assertion counts, dependency, effort, parity, and boundary reasons in the
@@ -1832,7 +1832,7 @@ the allowlisted local `bench_common` module.
 ### Target and deferral
 
 Steps 19a, 19b, and 19c of backlog item 19 are complete: `test/test_hyperfart_plot.py`
-is 10,378 lines at the current tree, down from 17,109 lines (-6,731, -39.3%),
+is 10,316 lines at the current tree, down from 17,109 lines (-6,793, -39.7%),
 with all existing `ok:` markers retained (105 `ok:`
 markers at the current tree). Step 19a
 reduced 17,109 to 14,502 lines (-2,607, -15.2%), step 19b reduced 14,502 to
@@ -22947,3 +22947,30 @@ print("wrote", out)
 - Gates on the final tree: `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.10 s with 8 files, 219 links, 185 anchors, 27 help/30 documented/3 exception options, 30 plot long options, 332 probes (236 match, 94 diverge, 2 unavailable, 0 nondeterministic), 94 diverging probes across 5 exception classes, and 2 docs/13 bench records; `HYPERFART_SKILL_PATH=skills/hyperfart/SKILL.md python3 -B test/test_hyperfart_skill.py` exited 0 in 0.05 s with 3 `ok:` markers and `passed: hyperfart skill drift check`; `python3 -B test/test_python_imports.py` exited 0 in 0.24 s with 25 files and 282 imports (273 stdlib, 9 local); `python3 test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 0.03 s with 3 binaries, 30 product source files, and the unchanged six libraries; `git diff --check` exited 0; `git diff --name-status origin/main...HEAD` lists only `docs/measurement.md` and `docs/hyperfine-parity-plan.md`. Archive markers remain at `docs/measurement.md` line 1926 and `docs/hyperfine-parity-plan.md` lines 1923, 6323, and 6770; `| F<n> |` rows remain 33; historical records are unchanged. CI expectation: the change is docs-only; required `test (ubuntu-latest)` runs the full suite and the verifier cost change is about 0.1 s (about 0 s suite duration change); both required checks must be green on the PR head, and no merge-readiness claim is made without green CI.
 
 - Limits and falsifiers: this is a short-run, process-level external profile of the current candidate on one fixed fixture, with wall time dominated by spawn, exec, and wait overhead and with sub-millisecond CPU totals; it is not a paired hyperfine timing comparison and makes no superiority or causal claim. Separate user and sys CPU fields are resolved at host granularity and are bimodal for these sub-millisecond lifetimes, so user+sys is the reliable CPU total. The wait4 peak RSS column is the Python launcher's inherited high-water mark, and the GNU Time cross-check gives the target peak RSS separately. Falsifier: any missing sample count, any measured nonzero exit, any SVG output not byte-identical to the committed image under the exact README command, any changed binary, bench, fixture, image, or canonical artifact hash, any size arithmetic mismatch against the recorded milestones or live shipped-set paragraph, any moved archive marker or changed historical record or `| F<n> |` row, any unexpected untracked file or cache, or any failed acceptance gate would refute this record.
+
+## Phase 3 increment 4 record: plot test helper consolidation
+
+Baseline: branch `phase-3-python-reduction-plot-3` from `main` at `796b3a300ae01f1a4f015d1b694244e30cf5ab66`; clean tree. Changed files: `test/test_hyperfart_plot.py`, `docs/measurement.md` (live footprint values, live Target paragraph, and this appended record), `docs/FINDINGS.md` (F30 live current-tree test Python count), and `docs/hyperfine-parity-plan.md` (live F28 current-tree count and matching appended record). No other test, bench, product source, binary, Makefile, workflow, README, skill, or `STATE.md` file changed.
+
+Before/after counts (`wc -l`, AST function definitions, AST `Assert` nodes, stdout `ok:` markers):
+
+- `test/test_hyperfart_plot.py`: 10,378 -> 10,316 lines (-62, -0.60%). AST function definitions 177 -> 179; AST `Assert` nodes 1,003 -> 994 (-9). The targeted script prints the same 105 stdout `ok:` lines plus `passed: hyperfart-plot cli tests`.
+- Consolidation accounting: `sample_quantile` replaces two identical `quantile` closures; `plot_column` replaces two identical `column` closures; `whisker_svg_y` is an alias of `progression_svg_y` with the same zero-span result; `_format_scientific_float` parameterized by precision replaces `_format_comparison_float` and `_format_chart_float` with byte-identical 16-digit and 6-digit forms; `panel_axis_lines` replaces four repeated axis-line expectation lists including the multiline whisker block; `check_svg_header` carries the shared width, height, viewBox, and title-count checks for the progression, whisker, comparison, and parametrized checkers while each checker keeps its distinct tag, title-text, and group-count checks; `check_pinned_file` replaces 16 preceding-read pairs and 4 inline pairs for `path.read_bytes()` followed by `check_pinned_bytes`; `TempWorkspace` binds the temporary root directory, runner, and assertion closures for the nine temp-directory blocks. The header consolidation changes 23 assertion nodes across the four checkers into the 4 shared helper nodes plus 10 checker-specific nodes (-9); the title count and title predicate are split into equivalent assertions with the same diagnostics. No test case was moved, merged, or deleted, and all pinned hashes, sizes, labels, thresholds, argument lists, expected values, and error strings are unchanged.
+- The readable consolidation yields 62 fewer lines, above the 60-line stop threshold in the charter but below the 80-line expected target; no line compaction was applied to chase the target.
+
+Targeted byte parity (`python3 test/test_hyperfart_plot.py ./bin/hyperfart-plot`): baseline and after exit 0; stdout sha256 both `a5fe346261cec065f8a2d533225a7ba980b0cdaeb18e7e7bfc865dcdb46ce1d0`; stderr sha256 both `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`; `cmp` exit 0 for stdout and stderr; 105 `ok:` markers plus `passed: hyperfart-plot cli tests` unchanged.
+
+Gates on the final tree:
+
+- `make clean && make build`: exit 0 in 7.96 s; zero `Warning:`/`Error:` or `file:line:col:` lines; binaries unchanged at baseline sizes and hashes.
+- `make test`: exit 0 in 81.85 s wall (user 49.23 s, sys 6.39 s); zero `Warning:|Error:|:[0-9]+:[0-9]+:|FAIL:` lines; 5,409 `ok:`, 20 `passed:`, and 1 `skip:` markers unchanged.
+- `python3 test/verify_documentation.py ./bin/hyperfart`: exit 0 in 0.10 s; 12 `ok:` lines, 8 files, 219 links, 185 anchors, 332 probes (236 match, 94 diverge, 2 unavailable, 0 nondeterministic), 94 diverging probes across 5 exception classes, and 2 docs/13 bench records.
+- `python3 test/test_python_imports.py`: exit 0 in 0.22 s; 25 files, 282 imports (273 stdlib, 9 local).
+- `python3 test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot ./bin/hyperfart-mcp`: exit 0 in 0.02 s; 3 binaries, 30 product source files, and the unchanged six libraries.
+- `git diff --check`: exit 0; `git diff --name-only` lists only `docs/FINDINGS.md`, `docs/hyperfine-parity-plan.md`, `docs/measurement.md`, and `test/test_hyperfart_plot.py`.
+
+Live documentation updates: `docs/measurement.md` footprint row `test/test_hyperfart_plot.py` 10,378 -> 10,316; gates, harness, and helper 7 files 5,624 unchanged; test suites 8 files 15,322 -> 15,260; Test Python 15 files 20,946 -> 20,884; total dev-side Python 25 files 39,827 -> 39,765; Fortran ratio 1.81x -> 1.80x; goal snapshot difference +3,453 -> +3,391 with plot 14,723 to 10,378 (-4,345) -> 14,723 to 10,316 (-4,407); current-tree orchestration-only 12 Python files 16,444 -> 16,382 lines with 3 shell scripts 5,946 lines unchanged; live `### Target and deferral` paragraph 10,378 lines (-6,731, -39.3%) -> 10,316 lines (-6,793, -39.7%) with 105 `ok:` markers and unchanged F28 closure bullets. `docs/FINDINGS.md` F30 live current-tree test Python total 20,946 -> 20,884 lines; all 33 `| F<n> |` rows, F33 closure, F33a-F33e notes, historical F28 row, and history are unchanged. `docs/hyperfine-parity-plan.md` live F28 sentence current-tree count 10,378 -> 10,316 with net line delta 0. Archive markers remain at `docs/measurement.md` line 1926 and `docs/hyperfine-parity-plan.md` lines 1923, 6323, and 6770.
+
+Unchanged binaries: `bin/hyperfart` 398,416 bytes sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`; `bin/hyperfart-plot` 335,832 bytes sha256 `770c013d95e6e31009e2a377be0742f557c94f219584a1c2d74412affb7173c5`; `bin/hyperfart-mcp` 291,224 bytes sha256 `af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`; shipped set 1,025,472 bytes, 73.75% of 1,390,536. Canonical `bench/*.json` artifacts and all non-plot test files were unchanged; `test/test_hyperfart_mcp.py` and `test/test_hyperfart_skill.py` were untouched.
+
+Limits and falsifiers: this increment reduces duplicated helper, oracle, and harness code in one test script with no product coverage change and no runtime behavior change; byte parity is measured by targeted stdout/stderr hashes and exit status plus full `make test` marker totals and gate results. Falsifier: any changed `ok:` marker or stdout/stderr byte from the baseline, any dropped or weakened assertion, pin, hash, size, threshold, or case, any moved or deleted test case, any gate failure or marker-total change, any binary or artifact hash change, any moved archive marker or changed register row or historical record, or any live footprint count disagreeing with direct measurement across `docs/FINDINGS.md`, `docs/measurement.md`, and the tree would refute this record.
