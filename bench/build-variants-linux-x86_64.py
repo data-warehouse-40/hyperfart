@@ -35,7 +35,14 @@ import time
 from functools import partial
 from pathlib import Path
 from bench_common import (
+    DEFAULT_REFERENCE as REFERENCE_PATH,
     ExperimentError,
+    REFERENCE_BUILD_COMMAND,
+    REFERENCE_PIN,
+    REFERENCE_SHA256,
+    REFERENCE_SIZE_BYTES,
+    REFERENCE_TOOLCHAIN,
+    REFERENCE_VERSION,
     describe_binary_build_variants as describe_binary,
     extract_link_command,
     load_baseline_module as load_baseline_module_impl,
@@ -67,18 +74,6 @@ EXPECTED_BASELINE_UNSTRIPPED_SHA256 = (
 EXPECTED_BASELINE_STRIPPED_SIZE = 1811400
 EXPECTED_BASELINE_STRIPPED_SHA256 = (
     "4cb5a4271d08eb036ccef5405a308f3d879c40e9fe28844c0ae2f708ca593342"
-)
-
-REFERENCE_PATH = str(
-    REPO_ROOT / "reference/hyperfine-2.0.0/target/release/hyperfine"
-)
-REFERENCE_SHA256 = "81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf"
-REFERENCE_SIZE_BYTES = 1390536
-REFERENCE_VERSION = "hyperfine 2.0.0"
-REFERENCE_PIN = "c5161524980522320c7d3425e714cc0965a869a5"
-REFERENCE_BUILD_COMMAND = "cargo +1.99.1 build --release --locked"
-REFERENCE_TOOLCHAIN = (
-    "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
 )
 
 EXPECTED_DIFFERENTIAL_COUNTS = {

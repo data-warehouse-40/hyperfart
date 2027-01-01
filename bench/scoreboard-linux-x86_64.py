@@ -54,6 +54,13 @@ from collections import Counter, defaultdict, deque
 from functools import partial
 from pathlib import Path
 from bench_common import (
+    DEFAULT_REFERENCE,
+    REFERENCE_BUILD_COMMAND,
+    REFERENCE_PIN,
+    REFERENCE_SHA256,
+    REFERENCE_SIZE_BYTES,
+    REFERENCE_TOOLCHAIN,
+    REFERENCE_VERSION,
     add_binary_arguments,
     add_reference_expected_options,
     add_reference_identity_options,
@@ -81,20 +88,9 @@ from bench_common import (
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_REFERENCE = str(
-    REPO_ROOT / "reference/hyperfine-2.0.0/target/release/hyperfine"
-)
 CANDIDATE_SHA256 = "395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f"
 CANDIDATE_SIZE_BYTES = 398416
 CANDIDATE_VERSION = "hyperfart 0.1.0"
-REFERENCE_SHA256 = "81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf"
-REFERENCE_SIZE_BYTES = 1390536
-REFERENCE_VERSION = "hyperfine 2.0.0"
-REFERENCE_PIN = "c5161524980522320c7d3425e714cc0965a869a5"
-REFERENCE_BUILD_COMMAND = "cargo +1.99.1 build --release --locked"
-REFERENCE_TOOLCHAIN = (
-    "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)"
-)
 GNU_TIME_PATH = "/usr/bin/time"
 GNU_TIME_FLOOR_RUNS = 5
 PERF_EVENTS = ("task-clock:u", "cycles:u", "instructions:u")
