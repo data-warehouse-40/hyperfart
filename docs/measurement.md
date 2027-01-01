@@ -176,8 +176,8 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
   run 2 965,481 bytes sha256
   `9417efd1670c7fe23dfd118eed7e369207ade5d943d8ac1a74e8ba822b28d9b2`). The
   report records the resolved reference path
-  `/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e`; the stable
-  path `reference/hyperfine-2.0.0/target/release/hyperfine` remains absent.
+  `/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e` as
+  historical provenance; the stable path was rebuilt and verified later.
 - Committed macOS report: `bench/differential-macos-arm64.json`, 910,442 bytes,
   sha256
   `2715e3037fc4ad3255ad02165c98223ff8da0a6838e2e02589d3dbd165867b33`, copied
@@ -214,9 +214,9 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
   `bench/accuracy-repeat-5-linux-x86_64.json`, 760,760 bytes, sha256
   `d4429d5b4af4c4de9f3a0eed282ca26045ffabb7dbc414f8ec6c4561b9b420b9`) and the
   superseded canonical accuracy `9aaf1c7e04b4f9779df91e3c30da4c3a5c88f4e0aa9990dc5ee86bb45acf3546`
-  (760,789 bytes) remain unchanged and historical for their recorded artifacts;
-  the current canonical 12-workload scoreboard and new canonical accuracy are
-  single runs and no new cross-run repeatability claim is made for them.
+  (760,789 bytes) remain unchanged and historical for their recorded artifacts. Current-tree canonical `bfb0e620...` and `d49858f8...` remain unchanged single-run canonical records; the new repeat artifacts are
+  `bench/accuracy-repeat-6-linux-x86_64.json` (865,359 bytes, sha256 `06705df8d63222e918283cefed89ae994f60710d98483453df54663e2abc88bb`), `bench/accuracy-repeat-7-linux-x86_64.json` (866,306 bytes, sha256 `869b71dd51ec657476b90309ef444480e5f85a7746799eb951a9251776741a40`),
+  `bench/scoreboard-repeat-7-linux-x86_64.json` (2,970,834 bytes, sha256 `756c69fc0ef18659bcd07cef8cdbcbbb0fb19f37851ad5c2a7fbd75fcdd9d2a0`), and `bench/scoreboard-repeat-8-linux-x86_64.json` (2,971,860 bytes, sha256 `3f4b8de582148bccc8915daa1800918d23b7d9a9cadc26c634e84164c97442c6`); the appended Phase 4 increment 2 record covers the three-run current-tree repeatability scope.
 - Current-tree baseline:
   `bench/baseline-phase-2-current-tree-linux-x86_64.json`, 173,644 bytes,
   sha256
@@ -224,13 +224,13 @@ hyperfine 2.0.0 at pin `c5161524980522320c7d3425e714cc0965a869a5`, build
   `failures: []`, `aborted: false`, `temporary_directory_removed: true`,
   `exit_status: 0`.
 
-The scoreboard and accuracy artifacts record the old
-`/tmp/hf-ref-impl/target/release/hyperfine` reference path and
-`/tmp/hf-ref-impl` checkout as recorded historical provenance; no scoreboard or
-accuracy artifact was refreshed by the reference-path change. The refreshed
-canonical differential report records the resolved reference path
-`/tmp/hf-ref-impl/target/release/deps/hyperfine-489996c7328fcd0e`; the stable
-path `reference/hyperfine-2.0.0/target/release/hyperfine` remains absent.
+The canonical scoreboard and accuracy artifacts record the old
+`/tmp/hf-ref-impl/target/release/hyperfine` reference path and `/tmp/hf-ref-impl`
+checkout as recorded historical provenance; no canonical artifact was refreshed
+by the reference-path change. The stable path
+`reference/hyperfine-2.0.0/target/release/hyperfine` was rebuilt and verified on
+2027-01-01 (1,390,536 bytes, sha256 `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`,
+pin `c5161524980522320c7d3425e714cc0965a869a5`, clean checkout) and used for the four new repeat artifacts.
 
 The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`),
@@ -377,12 +377,12 @@ see the [Phase 1 increment 3 export_csv repeat and F23 disposition
 record](#phase-1-increment-3-export_csv-repeat-and-f23-disposition-record). The
 historical `6a41187...` artifact and its row remain unchanged, and the current
 canonical 12-workload artifact `bfb0e620...` records `export_csv` wall below
-reference at -6.67%. The four historical 11-workload scoreboard runs are
-`6a41187...`, repeat 4 `823ac135...`, repeat 5 `b6b1cb20...`, and repeat 6
-`f9e3bf81...`, recorded in the [Phase 1 increment 5
-record](#phase-1-increment-5-record-repeatability-record-completion-and-f24-disposition);
-those four-run statements are scoped to those unchanged historical artifacts,
-and the current canonical 12-workload artifact is a single run not one of them.
+reference at -6.67%. The current-tree three-run repeat record (canonical `bfb0e620...` plus
+`bench/scoreboard-repeat-7-linux-x86_64.json` and `bench/scoreboard-repeat-8-linux-x86_64.json`)
+repeats `-` parent-instruction and `-` wall signs on all twelve workloads in all three runs and is recorded in the appended
+Phase 4 increment 2 record; canonical `bfb0e620...` remains a single-run canonical record. The four historical 11-workload
+scoreboard runs `6a41187...`, repeat 4 `823ac135...`, repeat 5 `b6b1cb20...`, and repeat 6 `f9e3bf81...` are recorded in the [Phase 1 increment 5
+record](#phase-1-increment-5-record-repeatability-record-completion-and-f24-disposition); those four-run statements remain scoped to those unchanged historical artifacts.
 The three full runs in [Phase 1 increment 3 record: scoreboard and accuracy
 repeatability](#phase-1-increment-3-record-scoreboard-and-accuracy-repeatability)
 remain scoped to the unchanged repeat-2 and repeat-3 artifacts and their ten
@@ -479,9 +479,9 @@ cases, conditions, and instrument limits are in [Accuracy
 suite](#accuracy-suite) and the [Phase 1 increment 7
 record](#phase-1-increment-7-record-clock-resolution-calibration-and-short-sleep-accuracy).
 No accuracy superiority claim beyond that record is made. This canonical
-accuracy run is a single run bound to the 12-workload scoreboard hash
-`bfb0e620...`; the three historical accuracy runs bound to scoreboard hash
-`6a41187...` remain scoped to the unchanged historical artifacts. The
+accuracy artifact remains a single-run canonical record bound to the 12-workload scoreboard hash `bfb0e620...`;
+the two new repeats bound to the same hash are recorded in the appended Phase 4 increment 2 record, and the three historical
+accuracy runs bound to scoreboard hash `6a41187...` remain scoped to the unchanged historical artifacts. The
 differential report `bench/differential-linux-x86_64.json`
 (962,992 bytes, sha256
 `b2bfba4d2b4ebbeecd75789b753129217ca8409b1ebdc2ee7c8772f7fc36b25c`) records 332
@@ -23348,3 +23348,173 @@ Binaries after `make clean && make build` matched baseline: `bin/hyperfart` 398,
 Gates before the record append: `make clean && make build && make test` exited 0 in 90.31 s wall time with zero lines matching `Warning:|Error:|FAIL:|:[0-9]+:[0-9]+:`, 5,409 `ok:` markers, 20 `passed:` markers, and 1 `skip:` marker; `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 with 12 `ok:` lines, 8 files, 219 links, 185 anchors, 332 probes (236 match, 94 diverge, 2 unavailable, 0 nondeterministic), 94 diverging probes across 5 exception classes, and 2 docs / 13 bench records; `python3 test/test_python_imports.py` exited 0 with 25 files and 282 imports (273 standard-library, 9 local); `python3 test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 with 3 binaries and 30 product source files; `HYPERFART_SKILL_PATH=skills/hyperfart/SKILL.md python3 test/test_hyperfart_skill.py` exited 0 with `passed: hyperfart skill drift check`; `python3 test/test_hyperfart_mcp.py ./bin/hyperfart-mcp` exited 0 with 27 `ok:` lines and `passed: hyperfart-mcp protocol tests`; `git diff --check` exited 0; changed paths are the two allowed documentation files; no `__pycache__`, `.pyc`, or untracked file remains.
 
 Limits and falsifier: this record rests on static document checks, targeted binary `--help` and JSON-RPC probes, the skill drift check, the MCP protocol test suite, and the recorded gates; it is not a performance or benchmark re-measurement, and no canonical scoreboard, accuracy, differential, or baseline artifact was refreshed. A stale live claim remaining in an allowed file, a moved archive marker (expected at `docs/measurement.md` line 1926 and `docs/hyperfine-parity-plan.md` lines 1923, 6323, and 6770), a changed historical row or record, a changed binary or artifact hash, or a failed gate refutes this record.
+
+## Phase 4 increment 2 record: 12-workload scoreboard and accuracy three-run repeatability
+
+Branch `phase-4-increment-2-repeatability` from `main` at `a1adf159d76a282f9d0af4b3f94581bcc45b8810` (clean worktree; `origin/main` at `a1adf15`). Changed files: `bench/accuracy-repeat-6-linux-x86_64.json`, `bench/accuracy-repeat-7-linux-x86_64.json`, `bench/scoreboard-repeat-7-linux-x86_64.json`, `bench/scoreboard-repeat-8-linux-x86_64.json`, `docs/measurement.md`, and `docs/hyperfine-parity-plan.md`. `STATE.md`, `src/**`, `test/**`, `bench/*.py`, `bench/*.md`, the existing 32 `bench/*.json` artifacts, `bin/**`, `Makefile`, `.github/**`, `README.md`, `skills/**`, `doc/**`, user-facing docs, `docs/FINDINGS.md`, and `LICENSE-*` are unchanged.
+
+### Local branch hygiene and reference rebuild
+
+Pre-delete `git branch -vv` listed `main` at `a1adf15` and `phase-5-housekeeping-docs-sweep` at `b418f82`; `git diff --stat phase-5-housekeeping-docs-sweep 24a430c` was empty and PR #177 was `MERGED` at merge commit `24a430c775e9c76549b5cda29b9847ac546075e0`. Local `phase-5-housekeeping-docs-sweep` was deleted with `git branch -D`; `git for-each-ref refs/remotes/ | sha256sum` was `1aed040f87ff8fabbf62f31e0f335ecf0cbba07bbe0219dcb245afb88eba4e56` before and after, and no remote ref was changed.
+
+Reference rebuild from the repository root (`reference/` is gitignored):
+
+```sh
+git clone https://github.com/sharkdp/hyperfine.git reference/hyperfine-2.0.0
+git -C reference/hyperfine-2.0.0 fetch origin c5161524980522320c7d3425e714cc0965a869a5
+git -C reference/hyperfine-2.0.0 checkout c5161524980522320c7d3425e714cc0965a869a5
+(cd reference/hyperfine-2.0.0 && cargo +1.99.1 build --release --locked)
+stat -c '%s' reference/hyperfine-2.0.0/target/release/hyperfine
+sha256sum reference/hyperfine-2.0.0/target/release/hyperfine
+reference/hyperfine-2.0.0/target/release/hyperfine --version
+git -C reference/hyperfine-2.0.0 rev-parse HEAD
+git -C reference/hyperfine-2.0.0 status --porcelain
+```
+
+Build verification: size 1,390,536 bytes, sha256 `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf`, `--version` `hyperfine 2.0.0`, `HEAD` `c5161524980522320c7d3425e714cc0965a869a5`, empty `git status --porcelain`. The four new artifacts record reference path `/home/hakim/Projects/ai/vibe/hyperfart/reference/hyperfine-2.0.0/target/release/hyperfine` (stable repository-relative path `reference/hyperfine-2.0.0/target/release/hyperfine`), source checkout `/home/hakim/Projects/ai/vibe/hyperfart/reference/hyperfine-2.0.0`, pin `c5161524980522320c7d3425e714cc0965a869a5`, `source_checkout_clean: true`, and `provenance.all_checks_passed: true`; `failures: []`, `aborted: false`, `temporary_directory_removed: true`, `exit_status: 0` in all four.
+
+### Measurement runs and conditions
+
+Accuracy ran before scoreboard in each pair and the first pair was committed before the second accuracy run, because accuracy checks a clean worktree at start. Exact commands (default parameters; no overrides):
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -B bench/accuracy-linux-x86_64.py --output bench/accuracy-repeat-6-linux-x86_64.json
+PYTHONDONTWRITEBYTECODE=1 python3 -B bench/scoreboard-linux-x86_64.py --output bench/scoreboard-repeat-7-linux-x86_64.json
+git add bench/accuracy-repeat-6-linux-x86_64.json bench/scoreboard-repeat-7-linux-x86_64.json && git commit
+PYTHONDONTWRITEBYTECODE=1 python3 -B bench/accuracy-linux-x86_64.py --output bench/accuracy-repeat-7-linux-x86_64.json
+PYTHONDONTWRITEBYTECODE=1 python3 -B bench/scoreboard-linux-x86_64.py --output bench/scoreboard-repeat-8-linux-x86_64.json
+```
+
+| Run | Artifact | Bytes | sha256 | Start UTC | End UTC | Duration s | Load before | Load after |
+| --- | --- | ---: | --- | --- | --- | ---: | --- | --- |
+| accuracy canonical | `bench/accuracy-linux-x86_64.json` | 856,927 | `d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac` | 2026-12-30T15:09:06Z | 2026-12-30T15:09:52Z | 45.449 | `2.46 2.14 1.55 10/4851 136` | `3.30 2.45 1.69 3/4788 1363` |
+| accuracy repeat-6 | `bench/accuracy-repeat-6-linux-x86_64.json` | 865,359 | `06705df8d63222e918283cefed89ae994f60710d98483453df54663e2abc88bb` | 2027-01-01T03:58:44Z | 2027-01-01T03:59:29Z | 45.436 | `1.69 1.84 2.25 3/2088 1375` | `1.48 1.75 2.20 3/2098 2602` |
+| scoreboard repeat-7 | `bench/scoreboard-repeat-7-linux-x86_64.json` | 2,970,834 | `756c69fc0ef18659bcd07cef8cdbcbbb0fb19f37851ad5c2a7fbd75fcdd9d2a0` | 2027-01-01T03:59:31Z | 2027-01-01T04:01:29Z | 118.251 | `1.48 1.75 2.20 2/2091 2613` | `0.96 1.51 2.06 1/2092 15102` |
+| accuracy repeat-7 | `bench/accuracy-repeat-7-linux-x86_64.json` | 866,306 | `869b71dd51ec657476b90309ef444480e5f85a7746799eb951a9251776741a40` | 2027-01-01T04:01:37Z | 2027-01-01T04:02:22Z | 45.623 | `0.88 1.49 2.04 1/2088 15130` | `0.55 1.31 1.96 2/2086 16357` |
+| scoreboard repeat-8 | `bench/scoreboard-repeat-8-linux-x86_64.json` | 2,971,860 | `3f4b8de582148bccc8915daa1800918d23b7d9a9cadc26c634e84164c97442c6` | 2027-01-01T04:02:24Z | 2027-01-01T04:04:22Z | 118.833 | `0.51 1.29 1.95 1/2093 16367` | `1.18 1.28 1.86 4/2102 28856` |
+| scoreboard canonical | `bench/scoreboard-linux-x86_64.json` | 2,962,565 | `bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a` | 2026-12-30T14:39:58Z | 2026-12-30T14:41:57Z | 118.368 | `1.38 1.18 1.25 2/4615 119` | `0.68 0.99 1.17 1/4589 12608` |
+
+Host and toolchain (recorded identically in all runs): Solus 4.9 Serenity, `Linux 7.3.8-378.current x86_64`, glibc 2.44, AMD Ryzen 9 9950X3D 16-Core Processor, 32 logical CPUs, `MemTotal` 195,455,324 kB, `perf_event_paranoid = 2`, CPython 3.14.11, GNU Fortran and GCC 15.2.1 20260604, GNU Make 4.4.1, GNU Time 1.10, valgrind-3.28.1, perf 7.3.11, reference build toolchain `rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)`. Candidate `bin/hyperfart` 398,416 bytes sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` (`hyperfart 0.1.0`, stripped); reference 1,390,536 bytes sha256 `81e263a26efbf299e28cbc01b23d4542643782d6616102f0775694bd8e634daf` (`hyperfine 2.0.0`, stripped). The host is shared; no CPU governor, frequency, affinity, cache state, or `perf_event_paranoid` value is changed and `drop_caches` is not used. Accuracy runs record `host_baseline_status.satisfies_phase_2_host_baseline_refresh: true`, `repo_worktree_clean_at_run_time: true`, and `phase3_input.source_artifact_sha256` `bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a`; scoreboard runs record 12 workloads and 24 preflight entries all exit 0.
+
+### Scoreboard three-run results
+
+Defined question: under the recorded shared host, unchanged binaries, and default script parameters, do the canonical 12-workload scoreboard results reproduce across two independent repeats? Across the canonical artifact `bfb0e620...` and repeats 7 and 8, candidate parent user-space instruction mean is below reference on all 12 workloads in all three runs (36 of 36 negative signs) and candidate external wall mean is below reference on all 12 workloads in all three runs (36 of 36 negative signs); 72 of 72 workload-metric-run signs are `-`, with no sign flip. Three-run values below use the mean of the three per-run candidate/reference means, sample SD across the three run means (n=3, divisor 2), min, max, and range; per-run percentages are candidate minus reference divided by reference mean. Within-run SD columns are the three per-run sample standard deviations (n=10, divisor 9).
+
+#### Parent user-space instructions
+
+| Workload | Δ% run 1 / 2 / 3 (signs) | Cand within-run SD r1/r2/r3 | Ref within-run SD r1/r2/r3 | Cand 3-run mean ± SD [min, max] range | Ref 3-run mean ± SD [min, max] range | Δ% 3-run mean ± SD |
+| --- | --- | --- | --- | --- | --- | ---: |
+| `direct_true_r20` | -71.898 / -72.058 / -71.392 (- / - / -) | 37,615.0/36,706.3/40,645.4 | 8,308.3/11,293.5/12,799.6 | 1,395,720.9 ± 15,791.3 [1,381,949.4, 1,412,956.7] range 31,007.3 | 4,946,380.6 ± 7,713.1 [4,938,964.5, 4,954,359.8] range 15,395.3 | -71.783 ± 0.348 |
+| `direct_sleep005_r10` | -67.361 / -67.134 / -66.678 (- / - / -) | 28,694.7/19,199.4/27,648.1 | 10,525.0/11,726.7/8,415.8 | 1,020,856.7 ± 8,999.2 [1,014,625.0, 1,031,173.9] range 16,548.9 | 3,098,961.2 ± 8,374.9 [3,093,660.1, 3,108,616.3] range 14,956.2 | -67.058 ± 0.348 |
+| `shell_sleep005_r10` | -82.095 / -82.147 / -82.088 (- / - / -) | 64,216.8/87,183.0/56,048.2 | 34,173.9/24,661.4/18,197.5 | 2,427,996.2 ± 6,537.3 [2,420,732.3, 2,433,406.6] range 12,674.3 | 13,571,642.3 ± 16,584.6 [13,558,967.4, 13,590,411.9] range 31,444.5 | -82.110 ± 0.032 |
+| `parameter_scan_r2` | -44.325 / -43.702 / -43.811 (- / - / -) | 15,728.5/11,373.9/15,853.0 | 4,636.4/3,673.1/4,018.1 | 996,115.3 ± 4,294.2 [991,428.4, 999,860.6] range 8,432.2 | 1,777,069.6 ± 3,274.5 [1,774,463.0, 1,780,744.9] range 6,281.9 | -43.946 ± 0.333 |
+| `export_json` | -11.662 / -11.429 / -11.484 (- / - / -) | 9,477.0/9,782.7/9,706.1 | 2,016.7/2,970.1/2,826.1 | 676,197.0 ± 1,493.8 [674,639.1, 677,617.2] range 2,978.1 | 764,282.0 ± 1,085.3 [763,606.2, 765,533.9] range 1,927.7 | -11.525 ± 0.122 |
+| `export_csv` | -25.230 / -25.864 / -25.852 (- / - / -) | 7,648.2/7,831.8/3,850.1 | 2,243.1/3,622.7/2,372.0 | 540,941.6 ± 3,000.0 [539,015.3, 544,398.2] range 5,382.9 | 727,544.2 ± 519.1 [727,061.1, 728,093.0] range 1,031.9 | -25.648 ± 0.363 |
+| `export_markdown` | -28.363 / -28.172 / -28.829 (- / - / -) | 4,113.1/8,752.9/6,315.6 | 2,126.2/3,065.0/1,626.1 | 505,144.1 ± 2,192.2 [502,614.8, 506,497.4] range 3,882.6 | 706,050.7 ± 827.0 [705,156.8, 706,788.7] range 1,631.9 | -28.455 ± 0.338 |
+| `export_asciidoc` | -28.149 / -28.609 / -28.533 (- / - / -) | 7,337.8/5,476.5/6,254.7 | 2,889.1/2,128.8/2,000.2 | 503,601.2 ± 1,831.7 [502,533.4, 505,716.2] range 3,182.8 | 703,650.3 ± 395.0 [703,196.4, 703,915.6] range 719.2 | -28.430 ± 0.247 |
+| `export_orgmode` | -28.379 / -28.287 / -28.009 (- / - / -) | 7,779.3/7,353.5/4,076.2 | 2,504.6/2,165.3/2,836.6 | 505,865.7 ± 1,099.3 [505,015.6, 507,107.1] range 2,091.5 | 704,794.0 ± 363.9 [704,402.4, 705,121.8] range 719.4 | -28.225 ± 0.193 |
+| `debug_report` | -2.921 / -2.870 / -2.842 (- / - / -) | 11.0/1.0/11.4 | 280.0/215.0/548.5 | 964,811.4 ± 3.5 [964,807.8, 964,814.7] range 6.9 | 993,395.9 ± 406.9 [993,034.0, 993,836.3] range 802.3 | -2.877 ± 0.040 |
+| `full_report_two_commands_r10` | -71.025 / -70.590 / -70.580 (- / - / -) | 37,139.1/33,596.4/26,798.4 | 18,988.4/12,974.3/12,710.2 | 1,708,874.4 ± 11,674.5 [1,695,511.5, 1,717,094.9] range 21,583.4 | 5,838,713.8 ± 11,996.6 [5,828,042.3, 5,851,698.5] range 23,656.2 | -70.732 ± 0.254 |
+| `direct_sleep010_r20` | -73.438 / -72.961 / -72.775 (- / - / -) | 28,980.6/39,826.8/31,678.8 | 11,688.2/13,294.6/6,361.4 | 1,418,688.6 ± 15,178.3 [1,402,527.9, 1,432,643.1] range 30,115.2 | 5,265,811.2 ± 12,981.5 [5,255,056.7, 5,280,231.4] range 25,174.7 | -73.058 ± 0.342 |
+
+#### External wall seconds
+
+| Workload | Δ% run 1 / 2 / 3 (signs) | Cand within-run SD r1/r2/r3 | Ref within-run SD r1/r2/r3 | Cand 3-run mean ± SD [min, max] range | Ref 3-run mean ± SD [min, max] range | Δ% 3-run mean ± SD |
+| --- | --- | --- | --- | --- | --- | ---: |
+| `direct_true_r20` | -9.508 / -2.018 / -8.545 (- / - / -) | 0.000415361/0.000508680/0.000208763 | 0.000568805/0.000248402/0.000115490 | 0.004311340 ± 0.000037725 [0.004275874, 0.004350977] range 0.000075103 | 0.004625239 ± 0.000165397 [0.004440566, 0.004759742] range 0.000319175 | -6.690 ± 4.075 |
+| `direct_sleep005_r10` | -0.058 / -0.070 / -0.265 (- / - / -) | 0.000320037/0.000499960/0.003338089 | 0.000327410/0.000529570/0.003970649 | 0.557095074 ± 0.001420856 [0.556199041, 0.558733332] range 0.002534291 | 0.557827991 ± 0.002074001 [0.556523204, 0.560219530] range 0.003696327 | -0.131 ± 0.116 |
+| `shell_sleep005_r10` | -0.269 / -0.434 / -0.158 (- / - / -) | 0.000961663/0.003783442/0.002388005 | 0.001224912/0.003419129/0.002663678 | 0.594348628 ± 0.000981722 [0.593653569, 0.595471688] range 0.001818119 | 0.596058565 ± 0.001301524 [0.594592204, 0.597076884] range 0.002484680 | -0.287 ± 0.139 |
+| `parameter_scan_r2` | -0.347 / -1.315 / -0.159 (- / - / -) | 0.000152690/0.000196982/0.000241182 | 0.000227406/0.002517162/0.000135495 | 0.062309676 ± 0.000182786 [0.062160402, 0.062513537] range 0.000353135 | 0.062691645 ± 0.000360341 [0.062377093, 0.063084799] range 0.000707705 | -0.607 ± 0.620 |
+| `export_json` | -5.041 / -3.428 / -9.600 (- / - / -) | 0.000021362/0.000033066/0.000026555 | 0.000017246/0.000029702/0.000114911 | 0.000688977 ± 0.000032462 [0.000651970, 0.000712638] range 0.000060669 | 0.000732914 ± 0.000010176 [0.000721204, 0.000739604] range 0.000018400 | -6.023 ± 3.201 |
+| `export_csv` | -6.669 / -5.292 / -7.203 (- / - / -) | 0.000019681/0.000011167/0.000040567 | 0.000013666/0.000013142/0.000045386 | 0.000665709 ± 0.000019151 [0.000643595, 0.000676777] range 0.000033183 | 0.000711086 ± 0.000016068 [0.000693554, 0.000725110] range 0.000031556 | -6.388 ± 0.986 |
+| `export_markdown` | -1.019 / -0.632 / -2.794 (- / - / -) | 0.000072651/0.000022535/0.000057713 | 0.000011473/0.000015197/0.000126436 | 0.000699840 ± 0.000017887 [0.000680274, 0.000715351] range 0.000035078 | 0.000710307 ± 0.000011567 [0.000699828, 0.000722718] range 0.000022890 | -1.482 ± 1.153 |
+| `export_asciidoc` | -4.237 / -4.632 / -2.988 (- / - / -) | 0.000027006/0.000024006/0.000070235 | 0.000016317/0.000031372/0.000057048 | 0.000679796 ± 0.000018164 [0.000659306, 0.000693921] range 0.000034615 | 0.000707907 ± 0.000024636 [0.000679616, 0.000724623] range 0.000045007 | -3.952 ± 0.858 |
+| `export_orgmode` | -16.509 / -4.541 / -7.480 (- / - / -) | 0.000030716/0.000009270/0.000024914 | 0.000293939/0.000027049/0.000075418 | 0.000669287 ± 0.000028513 [0.000636433, 0.000687564] range 0.000051131 | 0.000742416 ± 0.000068348 [0.000687888, 0.000819092] range 0.000131203 | -9.510 ± 6.237 |
+| `debug_report` | -18.616 / -12.953 / -11.787 (- / - / -) | 0.000009324/0.000041834/0.000039320 | 0.000014756/0.000039490/0.000061144 | 0.000448956 ± 0.000018587 [0.000427531, 0.000460768] range 0.000033237 | 0.000524835 ± 0.000004764 [0.000519844, 0.000529334] range 0.000009490 | -14.452 ± 3.653 |
+| `full_report_two_commands_r10` | -0.208 / -1.813 / -0.757 (- / - / -) | 0.001763211/0.000286058/0.000426656 | 0.000438312/0.000368339/0.000395255 | 0.041323193 ± 0.000439385 [0.040840166, 0.041699144] range 0.000858978 | 0.041708899 ± 0.000101298 [0.041594217, 0.041786173] range 0.000191956 | -0.926 ± 0.816 |
+| `direct_sleep010_r20` | -0.327 / -0.181 / -0.312 (- / - / -) | 0.000681995/0.000476198/0.000538910 | 0.000682217/0.000393733/0.000628243 | 0.218904958 ± 0.000743396 [0.218212205, 0.219690319] range 0.001478114 | 0.219505443 ± 0.000884226 [0.218608909, 0.220376824] range 0.001767915 | -0.273 ± 0.080 |
+
+#### Single-sample outliers and highlighted workloads
+
+Modified z-score rule follows hyperfine 2.0.0 (threshold `1.4826 * 10.0 = 14.826`, MAD replaced by real64 epsilon when zero). Over all three scoreboard runs, wall outliers occur at `parameter_scan_r2` repeat-7 reference sample 5 `0.070240891 s` (score 76.52), `export_markdown` canonical candidate sample 0 `0.000914956 s` (27.89), `export_asciidoc` repeat-7 reference sample 0 `0.000794477 s` (15.80), `export_orgmode` canonical reference sample 5 `0.001653433 s` (52.05), `export_orgmode` repeat-7 reference sample 0 `0.000796048 s` (16.76), `debug_report` repeat-8 reference sample 0 `0.000679798 s` (28.63), and `full_report_two_commands_r10` canonical candidate sample 3 `0.046561590 s` (20.60). Parent-instruction outliers occur at `debug_report` canonical candidate sample 6 `964,839` (69.00) and repeat-8 candidate sample 2 `964,847` (36.00). No `export_csv`, `direct_sleep010_r20`, `direct_sleep005_r10`, or `shell_sleep005_r10` wall or instruction sample is an outlier in any run.
+
+| Workload | Run | Wall cand mean ± SD s | Cand median / min / max s | Wall ref mean ± SD s | Ref median / min / max s | Δ% | Outliers |
+| --- | --- | ---: | --- | ---: | --- | ---: | --- |
+| `export_csv` | canonical | 0.000676754 ± 0.000019681 | 0.000669802 / 0.000657757 / 0.000722637 | 0.000725110 ± 0.000013666 | 0.000721672 / 0.000707137 / 0.000756316 | -6.669 | none |
+| `export_csv` | repeat-7 | 0.000676777 ± 0.000011167 | 0.000675983 / 0.000662017 / 0.000692747 | 0.000714593 ± 0.000013142 | 0.000711187 / 0.000702607 / 0.000745788 | -5.292 | none |
+| `export_csv` | repeat-8 | 0.000643595 ± 0.000040567 | 0.000622713 / 0.000610688 / 0.000714268 | 0.000693554 ± 0.000045386 | 0.000699477 / 0.000626548 / 0.000772988 | -7.203 | none |
+| `export_orgmode` | canonical | 0.000683865 ± 0.000030716 | 0.000677467 / 0.000639277 / 0.000750057 | 0.000819092 ± 0.000293939 | 0.000727311 / 0.000694807 / 0.001653433 | -16.509 | ref idx 5 |
+| `export_orgmode` | repeat-7 | 0.000687564 ± 0.000009270 | 0.000684937 / 0.000677238 / 0.000706347 | 0.000720268 ± 0.000027049 | 0.000713068 / 0.000705478 / 0.000796048 | -4.541 | ref idx 0 |
+| `export_orgmode` | repeat-8 | 0.000636433 ± 0.000024914 | 0.000631118 / 0.000604018 / 0.000683227 | 0.000687888 ± 0.000075418 | 0.000665992 / 0.000607517 / 0.000822677 | -7.480 | none |
+| `direct_sleep010_r20` | canonical | 0.218812350 ± 0.000681995 | 0.218828625 / 0.217545915 / 0.219555467 | 0.219530597 ± 0.000682217 | 0.219266207 / 0.218895299 / 0.220678933 | -0.327 | none |
+| `direct_sleep010_r20` | repeat-7 | 0.218212205 ± 0.000476198 | 0.218122221 / 0.217483788 / 0.218885183 | 0.218608909 ± 0.000393733 | 0.218528189 / 0.218246465 / 0.219612230 | -0.181 | none |
+| `direct_sleep010_r20` | repeat-8 | 0.219690319 ± 0.000538910 | 0.219608722 / 0.218565080 / 0.220449585 | 0.220376824 ± 0.000628243 | 0.220259190 / 0.219424377 / 0.221645640 | -0.312 | none |
+| `direct_sleep005_r10` | canonical | 0.556199041 ± 0.000320037 | 0.556236598 / 0.555710300 / 0.556703626 | 0.556523204 ± 0.000327410 | 0.556519467 / 0.556103749 / 0.557173134 | -0.058 | none |
+| `direct_sleep005_r10` | repeat-7 | 0.556352848 ± 0.000499960 | 0.556298442 / 0.555736985 / 0.557323165 | 0.556741238 ± 0.000529570 | 0.556626629 / 0.556093593 / 0.557588500 | -0.070 | none |
+| `direct_sleep005_r10` | repeat-8 | 0.558733332 ± 0.003338089 | 0.557238763 / 0.555645287 / 0.563745743 | 0.560219530 ± 0.003970649 | 0.560576442 / 0.555912576 / 0.565096166 | -0.265 | none |
+| `shell_sleep005_r10` | canonical | 0.595471688 ± 0.000961663 | 0.595591787 / 0.593936565 / 0.596705665 | 0.597076884 ± 0.001224912 | 0.596860492 / 0.595239369 / 0.598599444 | -0.269 | none |
+| `shell_sleep005_r10` | repeat-7 | 0.593920626 ± 0.003783442 | 0.592646042 / 0.589045011 / 0.599045822 | 0.596506608 ± 0.003419129 | 0.596203541 / 0.592813528 / 0.601573832 | -0.434 | none |
+| `shell_sleep005_r10` | repeat-8 | 0.593653569 ± 0.002388005 | 0.592905750 / 0.590297788 / 0.597794119 | 0.594592204 ± 0.002663678 | 0.593645932 / 0.590883956 / 0.599749380 | -0.158 | none |
+| `parameter_scan_r2` | canonical | 0.062160402 ± 0.000152690 | 0.062173927 / 0.061932448 / 0.062442466 | 0.062377093 ± 0.000227406 | 0.062316202 / 0.062061028 / 0.062919354 | -0.347 | none |
+| `parameter_scan_r2` | repeat-7 | 0.062255089 ± 0.000196982 | 0.062215239 / 0.061979161 / 0.062631978 | 0.063084799 ± 0.002517162 | 0.062305170 / 0.062139820 / 0.070240891 | -1.315 | ref idx 5 |
+| `parameter_scan_r2` | repeat-8 | 0.062513537 ± 0.000241182 | 0.062525015 / 0.062088817 / 0.062865413 | 0.062613042 ± 0.000135495 | 0.062577500 / 0.062450785 / 0.062919764 | -0.159 | none |
+
+Highlighted sign and closure scope: `export_csv` wall signs are `- / - / -` (+ candidate-minus-reference percentages -6.667, -5.292, -7.203) with no candidate or reference outlier, consistent with the F23 closure scope and not a new finding; `export_orgmode` wall signs are `- / - / -` (-16.509, -4.541, -7.480) with reference canonical and repeat-7 initial-sample outliers and no candidate outlier, consistent with the F24 closure scope and not a refutation or new general result; `direct_sleep010_r20` wall signs are `- / - / -` (-0.327, -0.181, -0.312), `direct_sleep005_r10` `- / - / -` (-0.058, -0.070, -0.265), `shell_sleep005_r10` `- / - / -` (-0.269, -0.434, -0.158), and `parameter_scan_r2` `- / - / -` (-0.347, -1.315, -0.159) with the repeat-7 reference wall outlier. All six highlighted workloads retain `-` parent-instruction signs in all three runs. `docs/FINDINGS.md` rows and scope notes were not edited.
+
+### Accuracy three-run results
+
+Accuracy cases use the recorded true values per run (`end_to_end_true` and `sleep_only_true` for sleeps; child self `ru_utime` and `ru_utime + ru_stime` for CPU burn; touched allocation bytes for allocations). Tool-reported means, signed errors, relative errors, within-run sample variance (mean of per-invocation sample variances, divisor 9), and across-invocation variance (divisor 2) are reported for candidate and reference. Three invocations of 10 recorded samples per tool and case are recorded per run; direct `sleep 0.002` is the F25 case.
+
+| Case | Run | True e2e / sleep-only s | Cand mean s | Cand signed / rel vs e2e | Cand rel vs sleep-only | Ref mean s | Ref signed / rel vs e2e | Ref rel vs sleep-only | Cand within / inv var s^2 | Ref within / inv var s^2 | Outliers / first samples |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
+| direct `0.002` | canonical | 0.002375746 / 0.002052350 | 0.002809893 | +4.341e-04 / +18.2741% | +36.9110% | 0.002354922 | -2.082e-05 / -0.8765% | +14.7427% | 5.758968e-06 / 6.432969e-07 | 4.192412e-09 / 1.932489e-10 | cand outlier (0,0)=0.015561724; cand firsts 0.015561724/0.002524821/0.002380271; ref firsts 0.002354482/0.002347812/0.002461411 |
+| direct `0.002` | repeat-6 | 0.002435528 / 0.002055416 | 0.002893753 | +4.582e-04 / +18.8142% | +40.7867% | 0.002351145 | -8.438e-05 / -3.4646% | +14.3878% | 6.996369e-06 / 6.963703e-07 | 1.954520e-09 / 3.302916e-10 | cand outlier (0,0)=0.016889851; cand firsts 0.016889851/0.002527661/0.002395181; ref firsts 0.002356392/0.002341482/0.002339622 |
+| direct `0.002` | repeat-7 | 0.002314348 / 0.002052158 | 0.002727427 | +4.131e-04 / +17.8486% | +32.9053% | 0.002332801 | +1.845e-05 / +0.7973% | +13.6755% | 4.643590e-06 / 4.549719e-07 | 8.138791e-10 / 2.397882e-11 | cand outlier (0,0)=0.014125989,(1,0)=0.002525050; ref outlier (0,0)=0.002444521; cand firsts 0.014125989/0.002525050/0.002477921; ref firsts 0.002444521/0.002392701/0.002385131 |
+| direct `0.01` | canonical | 0.010458103 / 0.010051708 | 0.010436093 | -2.201e-05 / -0.2105% | +3.8241% | 0.010430879 | -2.722e-05 / -0.2603% | +3.7722% | 4.692305e-09 / 6.548360e-10 | 6.925243e-09 / 4.713833e-09 | none; cand firsts 0.010346693/0.010448462/0.010460673; ref firsts 0.010545772/0.010360312/0.010643572 |
+| direct `0.01` | repeat-6 | 0.010347532 / 0.010059484 | 0.010414647 | +6.712e-05 / +0.6486% | +3.5306% | 0.010424915 | +7.738e-05 / +0.7478% | +3.6327% | 1.129386e-08 / 1.539109e-10 | 8.832704e-09 / 1.293810e-09 | none; cand firsts 0.010460934/0.010356884/0.010556563; ref firsts 0.010462804/0.010470373/0.010377514 |
+| direct `0.01` | repeat-7 | 0.010348715 / 0.010058236 | 0.010354427 | +5.712e-06 / +0.0552% | +2.9448% | 0.010385609 | +3.689e-05 / +0.3565% | +3.2548% | 3.221229e-09 / 7.063309e-12 | 5.493946e-09 / 3.740787e-09 | none; cand firsts 0.010397353/0.010389753/0.010416942; ref firsts 0.010420443/0.010392792/0.010420713 |
+| direct `0.05` | canonical | 0.050555393 / 0.050053817 | 0.050504033 | -5.136e-05 / -0.1016% | +0.8995% | 0.050532338 | -2.306e-05 / -0.0456% | +0.9560% | 6.378863e-09 / 5.162979e-10 | 5.565768e-09 / 6.434880e-10 | none; cand firsts 0.050394899/0.050563198/0.050392229; ref firsts 0.050552037/0.050432088/0.050491808 |
+| direct `0.05` | repeat-6 | 0.050597331 / 0.050054066 | 0.050497144 | -1.002e-04 / -0.1980% | +0.8852% | 0.050493520 | -1.038e-04 / -0.2052% | +0.8780% | 2.665430e-09 / 6.152269e-10 | 1.747146e-09 / 2.950590e-10 | none; cand firsts 0.050486074/0.050515244/0.050490664; ref firsts 0.050472464/0.050487134/0.050484854 |
+| direct `0.05` | repeat-7 | 0.051208612 / 0.050209849 | 0.051196889 | -1.172e-05 / -0.0229% | +1.9658% | 0.051173590 | -3.502e-05 / -0.0684% | +1.9194% | 6.310875e-08 / 7.116657e-09 | 3.989452e-08 / 3.629924e-09 | none; cand firsts 0.050673760/0.050714649/0.050876538; ref firsts 0.050670458/0.050874599/0.051120399 |
+| direct `0.25` | canonical | 0.250586022 / 0.250051526 | 0.250618738 | +3.272e-05 / +0.0131% | +0.2268% | 0.250657685 | +7.166e-05 / +0.0286% | +0.2424% | 1.464875e-08 / 1.182311e-08 | 5.383080e-08 / 1.712762e-08 | none; cand firsts 0.250500227/0.250518318/0.250622487; ref firsts 0.250616807/0.250763866/0.250489987 |
+| direct `0.25` | repeat-6 | 0.250540915 / 0.250051312 | 0.250588827 | +4.791e-05 / +0.0191% | +0.2150% | 0.250526602 | -1.431e-05 / -0.0057% | +0.1901% | 9.444012e-09 / 5.266718e-09 | 3.488066e-09 / 4.345109e-09 | none; cand firsts 0.250769695/0.250532706/0.250582425; ref firsts 0.250500826/0.250565365/0.250472655 |
+| direct `0.25` | repeat-7 | 0.251202489 / 0.250281055 | 0.251196477 | -6.011e-06 / -0.0024% | +0.3658% | 0.251139503 | -6.299e-05 / -0.0251% | +0.3430% | 4.048811e-08 / 3.122216e-09 | 3.007453e-08 / 5.940002e-09 | none; cand firsts 0.250875555/0.251105024/0.251173634; ref firsts 0.250862334/0.251147844/0.250704165 |
+| shell `0.05` | canonical | 0.050555393 / 0.050053817 | 0.050473249 | -8.214e-05 / -0.1625% | +0.8380% | 0.050619644 | +6.425e-05 / +0.1271% | +1.1304% | 2.008136e-08 / 4.255736e-10 | 4.120332e-08 / 1.248675e-08 | none; cand firsts 0.050298418/0.050235673/0.050269990; ref firsts 0.050327775/0.050228798/0.050305594 |
+| shell `0.05` | repeat-6 | 0.050597331 / 0.050054066 | 0.050603335 | +6.004e-06 / +0.0119% | +1.0974% | 0.050546123 | -5.121e-05 / -0.1012% | +0.9831% | 3.732519e-08 / 3.194317e-09 | 2.238067e-08 / 6.385811e-09 | none; cand firsts 0.050312388/0.050259865/0.050281828; ref firsts 0.050314758/0.050269379/0.050267828 |
+| shell `0.05` | repeat-7 | 0.051208612 / 0.050209849 | 0.051258355 | +4.974e-05 / +0.0971% | +2.0882% | 0.051278907 | +7.030e-05 / +0.1373% | +2.1292% | 1.265092e-07 / 3.058223e-09 | 1.476456e-07 / 1.806778e-08 | none; cand firsts 0.050347827/0.050908424/0.050485406; ref firsts 0.050569188/0.050316261/0.050529716 |
+
+CPU burn (target 0.2 s busy loop; child self `ru_utime` and `ru_utime + ru_stime`):
+
+| Run | Tool | User true / reported s | User signed / rel | User within / inv var s^2 | Total true / reported s | Total signed / rel | Total within / inv var s^2 |
+| --- | --- | --- | ---: | --- | --- | ---: | --- |
+| canonical | candidate | 0.182031667 / 0.182124867 | +9.320e-05 / +0.0512% | 1.298099e-05 / 6.887447e-07 | 0.200261200 / 0.200364000 | +1.028e-04 / +0.0513% | 1.801133e-09 / 5.760400e-10 |
+| canonical | reference | 0.181314600 / 0.181383800 | +6.920e-05 / +0.0382% | 2.210144e-05 / 1.744376e-06 | 0.200244133 / 0.200338733 | +9.460e-05 / +0.0472% | 1.764100e-09 / 4.441733e-10 |
+| repeat-6 | candidate | 0.181938467 / 0.182044533 | +1.061e-04 / +0.0583% | 1.437212e-05 / 2.774408e-06 | 0.200262333 / 0.200388933 | +1.266e-04 / +0.0632% | 2.706900e-09 / 4.596133e-10 |
+| repeat-6 | reference | 0.181864267 / 0.181957267 | +9.300e-05 / +0.0511% | 3.756527e-05 / 6.111832e-07 | 0.200253133 / 0.200363000 | +1.099e-04 / +0.0549% | 1.677767e-09 / 3.218800e-10 |
+| repeat-7 | candidate | 0.180008800 / 0.180065067 | +5.627e-05 / +0.0313% | 2.291864e-05 / 3.715522e-06 | 0.200228600 / 0.200290400 | +6.180e-05 / +0.0309% | 8.428333e-10 / 2.897760e-09 |
+| repeat-7 | reference | 0.181880733 / 0.181933667 | +5.293e-05 / +0.0291% | 8.967779e-06 / 1.667245e-06 | 0.200224333 / 0.200293733 | +6.940e-05 / +0.0347% | 3.659167e-09 / 3.606933e-10 |
+
+Allocation cases (`alloc_0` 0 B baseline, `alloc_8MiB` 8,388,608 B touched, `alloc_32MiB` 33,554,432 B touched; excess is reported peak RSS mean minus `alloc_0` mean compared against touched bytes):
+
+| Run | Tool | alloc_0 mean B | alloc_8MiB mean B | 8MiB excess signed / rel | 8MiB within / inv var | alloc_32MiB mean B | 32MiB excess signed / rel | 32MiB within / inv var |
+| --- | --- | ---: | ---: | ---: | --- | ---: | ---: | --- |
+| canonical | candidate | 2,931,370.7 | 10,469,376.0 | -850,602.7 / -10.1400% | 7.732060e+09 / 1.663629e+09 | 35,545,088.0 | -940,714.7 / -2.8035% | 1.904717e+10 / 7.996692e+09 |
+| canonical | reference | 3,579,904.0 | 10,456,814.9 | -1,511,697.1 / -18.0208% | 7.527378e+09 / 1.504804e+09 | 35,571,302.4 | -1,563,033.6 / -4.6582% | 1.903655e+10 / 1.019384e+09 |
+| repeat-6 | candidate | 2,942,293.3 | 10,276,044.8 | -1,054,856.5 / -12.5749% | 2.526089e+09 / 5.496216e+08 | 35,448,695.5 | -1,048,029.9 / -3.1234% | 6.049305e+09 / 1.541714e+09 |
+| repeat-6 | reference | 3,513,002.7 | 10,270,310.4 | -1,631,300.3 / -19.4466% | 3.306230e+09 / 1.001264e+09 | 35,414,289.1 | -1,653,145.6 / -4.9268% | 1.646963e+09 / 1.324282e+08 |
+| repeat-7 | candidate | 2,965,504.0 | 10,290,517.3 | -1,063,594.7 / -12.6790% | 3.718390e+09 / 2.284609e+09 | 35,455,249.1 | -1,064,686.9 / -3.1730% | 5.449799e+09 / 4.646170e+08 |
+| repeat-7 | reference | 3,578,538.7 | 10,277,410.1 | -1,689,736.5 / -20.1432% | 2.590961e+09 / 5.276994e+08 | 35,453,883.7 | -1,679,086.9 / -5.0041% | 5.422396e+09 / 4.303915e+08 |
+
+Observed accuracy behavior: the direct `sleep 0.002` candidate invocation-0 first sample is an initial-sample outlier in all three runs: canonical `0.015561723848804832 s`, repeat-6 `0.016889851074665785 s`, and repeat-7 `0.014125988818705082 s`; repeat-7 also flags candidate invocation-1 first sample `0.0025250499602407217 s` and reference invocation-0 first sample `0.0024445210000000003 s` under the pooled-sample modified z-score rule, while canonical and repeat-6 candidate maxima are `0.015561724 s` and `0.016889851 s` and reference maxima are `0.002543631 s` and `0.002465632 s`. Candidate direct `0.002` reported means are `0.002809893 s`, `0.002893753 s`, and `0.002727427 s` (+18.2741%, +18.8142%, +17.8486% against the per-run end-to-end true value; +36.9110%, +40.7867%, +32.9053% against sleep-only true), reference means are `0.002354922 s`, `0.002351145 s`, and `0.002332801 s` (-0.8765%, -3.4646%, +0.7973% against end-to-end true; +14.7427%, +14.3878%, +13.6755% against sleep-only true). Other sleep cases have no modified-z outlier on any run; the direct `0.05` repeat-7 and `0.25` repeat-7 true values are higher than canonical values by about 0.65 ms and 0.62 ms respectively, tracked by per-run true values rather than cross-run true constancy. CPU burn user and total CPU relative errors stay within 0.029% to 0.063% for both tools. Allocation excess errors are negative (reported peak RSS mean minus baseline is below touched bytes) for both tools in all runs: candidate 8 MiB excess -10.1400%, -12.5749%, -12.6790% and 32 MiB excess -2.8035%, -3.1234%, -3.1730%; reference 8 MiB -18.0208%, -19.4466%, -20.1432% and 32 MiB -4.6582%, -4.9268%, -5.0041%; `alloc_0` candidate means 2,931,370.7 B, 2,942,293.3 B, and 2,965,504.0 B with reference 3,579,904.0 B, 3,513,002.7 B, and 3,578,538.7 B. Accuracy means and error magnitudes remain in the ranges shown in the tables across the three runs; the direct 0.002 s candidate first-sample outlier recurs, with observed maximum `0.016889851 s` below the `0.020 s` accepted-limit bound. This is a three-run observed record under the recorded host and protocol, not a general superiority or performance-threshold claim; the F25 accepted bound comes from the separate 60-invocation experiment and no `docs/FINDINGS.md` row was changed.
+
+### Live documentation edits
+
+Before edits `docs/measurement.md` was 23,350 lines and `docs/hyperfine-parity-plan.md` was 20,557 lines. Live edits kept both line counts unchanged (net delta 0): `docs/measurement.md` updated the Differential report bullet lines 179-180 and reference-path paragraph lines 227-233 to record the rebuilt stable path and retain `/tmp/hf-ref-impl` as canonical historical provenance, the historical-repeat bullet lines 217-219 to add the four new repeat pins and retain single-run canonical records, the Scoreboard summary lines 380-385 to add the three-run repeat result and keep the historical four-run 11-workload scope, and the Accuracy suite summary lines 482-484 to state the canonical artifact remains single-run and the repeats are in this appended record; `docs/hyperfine-parity-plan.md` updated the stable-path statements at lines 162-172, 962-964, and 6337-6338 and the live single-run statement lines 6619-6622. Archive markers remained at `docs/measurement.md` line 1926 and `docs/hyperfine-parity-plan.md` lines 1923, 6323, and 6770. This identical record is appended after line 23,350 of `docs/measurement.md` and after line 20,557 of `docs/hyperfine-parity-plan.md`.
+
+### Unchanged state, footprint, and gates
+
+Binaries after `make clean && make build` matched baseline: `bin/hyperfart` 398,416 bytes sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`, `bin/hyperfart-plot` 335,832 bytes sha256 `770c013d95e6e31009e2a377be0742f557c94f219584a1c2d74412affb7173c5`, `bin/hyperfart-mcp` 291,224 bytes sha256 `af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`, shipped set 1,025,472 bytes (73.75% of the 1,390,536-byte reference). Original 32 `bench/*.json` files are byte-identical, including canonical scoreboard `bfb0e620485950f8c1ecd6b766b19fec7c920a74f24973a4df092b323e3aae6a` (2,962,565 bytes), canonical accuracy `d49858f8e9384d44ace3d693512877b799d9b23f208da090c803b8950a9115ac` (856,927 bytes), differential `b2bfba4d2b4ebbeecd75789b753129217ca8409b1ebdc2ee7c8772f7fc36b25c`, and baseline `80be62060e29a1bab69f864470dc70c9a8e175e9b2e2199cdefccff42f2fd200`; only the four new repeat files are added, for 36 `bench/*.json` files total. `docs/FINDINGS.md` remains 315 lines with 33 `| F<n> |` rows.
+
+Gates on the final tree: `make clean && make build && make test` exited 0 in 87.51 and matched zero `Warning:|Error:|FAIL:|:[0-9]+:[0-9]+:` lines with 5,409 `ok:` markers, 20 `passed:` markers, and 1 `skip:` marker (fish completion only); `PYTHONDONTWRITEBYTECODE=1 python3 -B test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.102 with 12 `ok:` lines, 8 files, 219 links, 185 anchors, 332 probes (236 match, 94 diverge, 2 unavailable, 0 nondeterministic), 94 diverging probes across 5 exception classes, and 2 docs / 13 bench records; `PYTHONDONTWRITEBYTECODE=1 python3 -B test/test_python_imports.py` exited 0 in 0.207 with 25 files and 282 imports (273 stdlib, 9 local); `PYTHONDONTWRITEBYTECODE=1 python3 -B test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 0.026 with 3 binaries, 30 product source files, and six libraries; `PYTHONDONTWRITEBYTECODE=1 python3 -B test/test_hyperfart_mcp.py ./bin/hyperfart-mcp` exited 0 in 1.269 with 27 `ok:` lines and `passed: hyperfart-mcp protocol tests`; `HYPERFART_SKILL_PATH=skills/hyperfart/SKILL.md PYTHONDONTWRITEBYTECODE=1 python3 -B test/test_hyperfart_skill.py` exited 0 in 0.035 with `passed: hyperfart skill drift check`; `git diff --check` exited 0; `git status --porcelain` was empty after commit and push; no `__pycache__`, `.pyc`, or untracked file remained.
+
+Limits and falsifiers: the record covers Linux x86_64 only, the recorded shared host, unchanged binaries, and default script parameters; external wall includes Python spawn and wait overhead, parent instructions cover parent user space only, accuracy true values carry their recorded instrument limits, and the host is shared with uncontrolled load, frequency, affinity, cache state, and timer slack. No general speed, accuracy, or performance-threshold claim is made. Falsifiers: any failed provenance or structural check, changed binary or canonical artifact hash, moved archive marker, changed historical row, or unrecorded retry refutes this record.
