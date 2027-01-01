@@ -1736,21 +1736,21 @@ test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
 
 | File | Lines | Classification |
 | --- | ---: | --- |
-| `bench/bench_common.py` | 3,798 | bench harness common |
-| `bench/scoreboard-linux-x86_64.py` | 3,334 | bench harness |
-| `bench/accuracy-linux-x86_64.py` | 4,132 | bench harness |
-| `bench/baseline-linux-x86_64.py` | 949 | bench baseline measurement driver (reusable; live reproduction path) |
-| `bench/build-variants-linux-x86_64.py` | 1,262 | bench one-shot provenance script |
-| `bench/adopted-build-linux-x86_64.py` | 616 | bench one-shot provenance script |
-| `bench/shell-cpu-separation-linux-x86_64.py` | 1,550 | bench one-shot provenance script |
-| `bench/tool-overhead-linux-x86_64.py` | 650 | bench one-shot provenance script |
-| `bench/orgmode-wall-linux-x86_64.py` | 888 | bench one-shot provenance script |
-| `bench/sleep002-wall-linux-x86_64.py` | 1,576 | bench one-shot provenance script |
-| `test/test_hyperfart_plot.py` | 10,184 | test suite (plot CLI) |
+| `bench/bench_common.py` | 3,807 | bench harness common |
+| `bench/scoreboard-linux-x86_64.py` | 3,330 | bench harness |
+| `bench/accuracy-linux-x86_64.py` | 4,128 | bench harness |
+| `bench/baseline-linux-x86_64.py` | 945 | bench baseline measurement driver (reusable; live reproduction path) |
+| `bench/build-variants-linux-x86_64.py` | 1,257 | bench one-shot provenance script |
+| `bench/adopted-build-linux-x86_64.py` | 612 | bench one-shot provenance script |
+| `bench/shell-cpu-separation-linux-x86_64.py` | 1,546 | bench one-shot provenance script |
+| `bench/tool-overhead-linux-x86_64.py` | 646 | bench one-shot provenance script |
+| `bench/orgmode-wall-linux-x86_64.py` | 884 | bench one-shot provenance script |
+| `bench/sleep002-wall-linux-x86_64.py` | 1,572 | bench one-shot provenance script |
+| `test/test_hyperfart_plot.py` | 10,121 | test suite (plot CLI) |
 | `test/differential_hyperfine.py` | 2,886 | differential harness / gate |
 | `test/verify_documentation.py` | 1,426 | documentation verifier / gate |
-| `test/test_hyperfart_mcp.py` | 2,688 | test suite (MCP protocol) |
-| `test/test_hyperfart_skill.py` | 693 | skill drift check |
+| `test/test_hyperfart_mcp.py` | 2,644 | test suite (MCP protocol) |
+| `test/test_hyperfart_skill.py` | 679 | skill drift check |
 | `test/test_export_roundtrip.py` | 635 | test suite |
 | `test/test_locale_independence.py` | 551 | test suite |
 | `test/test_streams.py` | 289 | test suite |
@@ -1764,21 +1764,21 @@ test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
 
 Footprint totals (measured with the commands above):
 
-- Bench Python: 10 files, 18,755 lines; harness and common 3 files 11,264 lines,
-  baseline measurement driver 1 file 949 lines, and one-shot provenance scripts
-  6 files 6,542 lines.
-- Test Python: 15 files, 20,662 lines; gates, harness, and helper 7 files 5,624
-  lines, and test suites 8 files 15,038 lines.
-- Total dev-side Python: 25 files, 39,417 lines.
+- Bench Python: 10 files, 18,727 lines; harness and common 3 files 11,265 lines,
+  baseline measurement driver 1 file 945 lines, and one-shot provenance scripts
+  6 files 6,517 lines.
+- Test Python: 15 files, 20,541 lines; gates, harness, and helper 7 files 5,610
+  lines, and test suites 8 files 14,931 lines.
+- Total dev-side Python: 25 files, 39,268 lines.
 - Fortran: 25 `src/*.f90` files, 22,035 lines; dev-side Python to Fortran line
-  ratio 39,417 / 22,035 = 1.79x.
+  ratio 39,268 / 22,035 = 1.78x.
 - C, header, and include product sources: 5 files (`src/spawn_actions.c` 502
   lines, `src/mcp_bench_posix.c` 911 lines, and 3 `.inc` files), 1,583 lines
   total; 30 product source files across Fortran, C, and includes.
-- Goal snapshot difference: dev-side Python 36,374 to 39,417 lines (+3,043), of
-  which `test/test_hyperfart_plot.py` 14,723 to 10,184 (-4,539), bench 15,802
-  to 18,755 (+2,953), `test/test_hyperfart_mcp.py` 0 to 2,688 (+2,688), and
-  `test/test_hyperfart_skill.py` 0 to 693 (+693);
+- Goal snapshot difference: dev-side Python 36,374 to 39,268 lines (+2,894), of
+  which `test/test_hyperfart_plot.py` 14,723 to 10,121 (-4,602), bench 15,802
+  to 18,727 (+2,925), `test/test_hyperfart_mcp.py` 0 to 2,644 (+2,644), and
+  `test/test_hyperfart_skill.py` 0 to 679 (+679);
   Fortran 16,191 to 22,035 (+5,844).
 - Runtime dependency gate: `passed: runtime dependency gate (3 binaries, 30
   product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
@@ -1809,7 +1809,7 @@ the allowlisted local `bench_common` module.
 - `test/verify_documentation.py` (1,426 lines) parses Markdown links and anchors
   and cross-checks CLI `--help`, man pages, completions, option lists,
   divergence classification, and archive notices.
-- The bench harness and common code (11,264 lines) and the orchestration test
+- The bench harness and common code (11,265 lines) and the orchestration test
   scripts stay Python standard library with reasons recorded in their existing
   gates. Backlog item 20 is evaluated and closed by finding F29: the seven bench
   measurement and provenance scripts stay in place, and a Fortran/C port of the
@@ -1819,7 +1819,7 @@ the allowlisted local `bench_common` module.
   `docs/FINDINGS.md`. Backlog item
   21 is evaluated and closed by finding F30: the 15 orchestration-only test
   scripts (12 Python files 17,869 lines and 3 shell scripts 5,833 lines at base
-  `5a107ca166992bb448f4148778e43db079fdea1b`; 12 Python files 16,160 lines and
+  `5a107ca166992bb448f4148778e43db079fdea1b`; 12 Python files 16,039 lines and
   3 shell scripts 5,946 lines on the current tree) stay in
   place, and a Fortran/C port is rejected for now with measured scope, marker
   and assertion counts, dependency, effort, parity, and boundary reasons in the
@@ -1832,7 +1832,7 @@ the allowlisted local `bench_common` module.
 ### Target and deferral
 
 Steps 19a, 19b, and 19c of backlog item 19 are complete: `test/test_hyperfart_plot.py`
-is 10,184 lines at the current tree, down from 17,109 lines (-6,925, -40.5%),
+is 10,121 lines at the current tree, down from 17,109 lines (-6,988, -40.8%),
 with all existing `ok:` markers retained (105 `ok:`
 markers at the current tree). Step 19a
 reduced 17,109 to 14,502 lines (-2,607, -15.2%), step 19b reduced 14,502 to
