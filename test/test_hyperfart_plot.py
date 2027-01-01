@@ -263,21 +263,13 @@ def _markers(value):
     return tuple(value or ())
 
 
-def expect_usage_error(
-    binary: Path,
-    args: list[str],
-    label,
-    *,
-    cwd: Path | None = None,
-    stderr_prefix: str | None = None,
-    stderr_contains=None,
-    stderr_excludes=None,
-    usage: str | None = "Usage:",
-    target: Path | None = None,
-    targets=(),
+def _expect_error(
+    binary: Path, args: list[str], label, expected_returncode: int, *,
+    cwd: Path | None = None, stderr_prefix: str | None = None, stderr_contains=None,
+    stderr_excludes=None, usage: str | None = None, target: Path | None = None, targets=(),
 ) -> subprocess.CompletedProcess:
     failed = run_plot(binary, args, cwd=cwd)
-    assert failed.returncode == 2, (label, failed.returncode)
+    assert failed.returncode == expected_returncode, (label, failed.returncode)
     assert failed.stdout == "", (label, failed.stdout)
     if stderr_prefix is not None:
         assert failed.stderr.startswith(stderr_prefix), (label, failed.stderr)
@@ -294,6 +286,24 @@ def expect_usage_error(
     return failed
 
 
+def expect_usage_error(
+    binary: Path,
+    args: list[str],
+    label,
+    *,
+    cwd: Path | None = None,
+    stderr_prefix: str | None = None,
+    stderr_contains=None,
+    stderr_excludes=None,
+    usage: str | None = "Usage:",
+    target: Path | None = None,
+    targets=(),
+) -> subprocess.CompletedProcess:
+    return _expect_error(binary, args, label, 2, cwd=cwd,
+        stderr_prefix=stderr_prefix, stderr_contains=stderr_contains,
+        stderr_excludes=stderr_excludes, usage=usage, target=target, targets=targets)
+
+
 def expect_runtime_error(
     binary: Path,
     args: list[str],
@@ -306,20 +316,9 @@ def expect_runtime_error(
     target: Path | None = None,
     targets=(),
 ) -> subprocess.CompletedProcess:
-    failed = run_plot(binary, args, cwd=cwd)
-    assert failed.returncode == 1, (label, failed.returncode)
-    assert failed.stdout == "", (label, failed.stdout)
-    if stderr_prefix is not None:
-        assert failed.stderr.startswith(stderr_prefix), (label, failed.stderr)
-    for marker in _markers(stderr_contains):
-        assert marker in failed.stderr, (label, failed.stderr)
-    for marker in _markers(stderr_excludes):
-        assert marker not in failed.stderr, (label, failed.stderr)
-    if target is not None:
-        assert not target.exists(), (label, target)
-    for item in targets:
-        assert not item.exists(), (label, item)
-    return failed
+    return _expect_error(binary, args, label, 1, cwd=cwd,
+        stderr_prefix=stderr_prefix, stderr_contains=stderr_contains,
+        stderr_excludes=stderr_excludes, target=target, targets=targets)
 
 
 def _failure_targets(value):
@@ -3224,6 +3223,15 @@ def main() -> int:
     same_stdout, same_file_bytes = make_assertions(binary)
     legacy_binary = resolve_binary(sys.argv[2]) if len(sys.argv) > 2 else None
 
+    def expect_plot_usage_error(args, label, **kwargs):
+        kwargs.setdefault("stderr_prefix", "error:")
+        kwargs.setdefault("usage", None)
+        return expect_usage_error(binary, args, label, **kwargs)
+
+    def expect_plot_runtime_error(args, label, **kwargs):
+        kwargs.setdefault("stderr_prefix", "Error:")
+        return expect_runtime_error(binary, args, label, **kwargs)
+
     hyperfine_doc, hyperfine_commands, hyperfine_values = hyperfine_fixture()
     hyperfine_display = ["command-%d" % (index + 1) for index in range(len(hyperfine_commands))]
     hyperfart_doc, hyperfart_commands, hyperfart_values = hyperfart_fixture()
@@ -3473,21 +3481,17 @@ def main() -> int:
         pct_help_run = same_stdout(["--percentiles", "--help"], help_run)
         assert pct_help_run.stderr == ""
 
-        expect_usage_error(
-            binary,
+        expect_plot_usage_error(
             ["--percentiles", "--percentiles", str(hyperfine_path)],
             "percentiles duplicate",
             stderr_prefix=(
                 "error: option '--percentiles' specified more than once\nUsage: hyperfart-plot "
             ),
-            usage=None,
         )
-        expect_usage_error(
-            binary,
+        expect_plot_usage_error(
             ["--percentiles=1", str(hyperfine_path)],
             "percentiles equals",
             stderr_prefix="error: unknown option '--percentiles=1'\nUsage: hyperfart-plot ",
-            usage=None,
         )
 
         for pct_default_sections, pct_label in (
@@ -4608,18 +4612,18 @@ def main() -> int:
         print("ok: whisker usage errors exit 2")
 
         unwritable = root / "missing-dir" / "out.svg"
-        expect_runtime_error(
-            binary,
+        expect_plot_runtime_error(
             ["--svg", str(unwritable), str(hyperfine_path)],
             "unwritable svg",
+            stderr_prefix=None,
             stderr_contains="Error:",
             target=unwritable,
         )
         invalid_svg = root / "invalid-input.svg"
-        expect_runtime_error(
-            binary,
+        expect_plot_runtime_error(
             ["--svg", str(invalid_svg), str(root / "missing.json")],
             "invalid svg input",
+            stderr_prefix=None,
             stderr_contains="Error:",
             target=invalid_svg,
         )
@@ -4728,12 +4732,10 @@ def main() -> int:
             path = root / name
             path.write_bytes(data)
             target = root / (name + ".svg")
-            expect_runtime_error(
-                binary,
+            expect_plot_runtime_error(
                 ["--svg", str(target), str(path)],
                 name,
                 cwd=root,
-                stderr_prefix="Error:",
                 stderr_contains=expected,
                 target=target,
             )
@@ -4749,12 +4751,10 @@ def main() -> int:
             rejected_depth = root / f"adv-depth65-{kind}.json"
             rejected_depth.write_bytes(adversarial_export(extra=nested_json(64, kind)))
             reject_target = root / f"adv-depth65-{kind}.svg"
-            expect_runtime_error(
-                binary,
+            expect_plot_runtime_error(
                 ["--svg", str(reject_target), str(rejected_depth)],
                 kind,
                 cwd=root,
-                stderr_prefix="Error:",
                 stderr_contains="maximum nesting depth exceeded",
                 target=reject_target,
             )
@@ -4839,22 +4839,18 @@ def main() -> int:
 
         input_dir = root / "adv-input-dir"
         input_dir.mkdir()
-        expect_runtime_error(
-            binary,
+        expect_plot_runtime_error(
             [str(input_dir)],
             "input directory",
             cwd=root,
-            stderr_prefix="Error:",
             stderr_contains="could not read file",
         )
 
         empty_target = root / "adv-empty-input.svg"
-        expect_runtime_error(
-            binary,
+        expect_plot_runtime_error(
             ["--svg", str(empty_target), ""],
             "empty input",
             cwd=root,
-            stderr_prefix="Error:",
             stderr_contains="could not open file ''",
             target=empty_target,
         )
@@ -4862,12 +4858,10 @@ def main() -> int:
         output_dir = root / "adv-output-dir"
         output_dir.mkdir()
         for option in ("--svg", "--html", "--summary-json"):
-            expect_runtime_error(
-                binary,
+            expect_plot_runtime_error(
                 [option, str(output_dir), str(hyperfine_path)],
                 option,
                 cwd=root,
-                stderr_prefix="Error:",
                 stderr_contains="for writing",
             )
             assert output_dir.is_dir() and not any(output_dir.iterdir()), (option,)
@@ -4878,12 +4872,10 @@ def main() -> int:
             private_input.chmod(0)
             private_target = root / "adv-mode000.svg"
             try:
-                expect_runtime_error(
-                    binary,
+                expect_plot_runtime_error(
                     ["--svg", str(private_target), str(private_input)],
                     "private input",
                     cwd=root,
-                    stderr_prefix="Error:",
                     stderr_contains="could not open file",
                     target=private_target,
                 )
@@ -4899,12 +4891,10 @@ def main() -> int:
                 read_only.write_bytes(b"keep")
                 read_only.chmod(0o444)
                 try:
-                    expect_runtime_error(
-                        binary,
+                    expect_plot_runtime_error(
                         [option, str(read_only), str(hyperfine_path)],
                         option,
                         cwd=root,
-                        stderr_prefix="Error:",
                         stderr_contains="for writing",
                     )
                 finally:
@@ -4922,12 +4912,10 @@ def main() -> int:
         )
         for index, options in enumerate(invalid_option_cases):
             target = root / f"adv-invalid-option-{index}.svg"
-            expect_usage_error(
-                binary,
+            expect_plot_usage_error(
                 [*options, "--svg", str(target), str(hyperfine_path)],
                 options,
                 cwd=root,
-                stderr_prefix="error:",
                 stderr_contains="unknown option",
                 usage="Usage:",
                 target=target,
@@ -6266,8 +6254,7 @@ def main() -> int:
         assert "    bn-third.json  " not in bn_three.stdout
 
         bn_mismatch_target = root / "bn-mismatch.svg"
-        expect_runtime_error(
-            binary,
+        expect_plot_runtime_error(
             bn_args(
                 "--svg",
                 str(bn_mismatch_target),
@@ -6276,6 +6263,7 @@ def main() -> int:
             ),
             "benchmark names mismatch",
             cwd=root,
+            stderr_prefix=None,
             stderr_contains=("Error:", "command list mismatch"),
             target=bn_mismatch_target,
         )
@@ -8613,12 +8601,9 @@ def main() -> int:
             == "[5.000000E+000, 6.000000E+000]"
         )
         run(ref_mem_args("--histogram", "--max", "6"))
-        expect_usage_error(
-            binary,
+        expect_plot_usage_error(
             ["--histogram", "--max", "6", str(ref_mem_path)],
             "bounds without reference metrics",
-            stderr_prefix="error:",
-            usage=None,
         )
 
         _, ref_prog_sections = run_sections(binary, ref_mem_args("--progression"), 1)
@@ -8816,11 +8801,9 @@ def main() -> int:
         )
         ref_zero_param_path = ref_root / "reference-param-zero.json"
         write_json(ref_zero_param_path, ref_zero_param_doc)
-        expect_runtime_error(
-            binary,
+        expect_plot_runtime_error(
             plot_args("--reference-metrics", "--parametrized", "--log-y", ref_zero_param_path),
             "reference zero log-y bounds",
-            stderr_prefix="Error:",
             stderr_contains="metric 'memory_peak_resident'",
             stderr_excludes="[MiB]",
         )
@@ -8863,35 +8846,28 @@ def main() -> int:
         )
 
         ref_unknown_explicit_svg = ref_root / "reference-unknown-explicit.svg"
-        expect_usage_error(
-            binary,
+        expect_plot_usage_error(
             plot_args(
                 "--reference-metrics", "--metric", "unknown", "--svg",
                 ref_unknown_explicit_svg, ref_root / "missing-input.json",
             ),
             "reference unknown explicit metric",
-            stderr_prefix="error:",
             stderr_contains="unknown metric 'unknown'",
             stderr_excludes="could not open file",
             usage="Usage:",
             target=ref_unknown_explicit_svg,
         )
 
-        expect_usage_error(
-            binary,
+        expect_plot_usage_error(
             plot_args("--reference-metrics", "--metric", "TIME_WALL_CLOCK", ref_all_path),
             "reference metric case sensitive",
-            stderr_prefix="error:",
             stderr_contains="unknown metric 'TIME_WALL_CLOCK'",
-            usage=None,
         )
 
         ref_unknown_primary_svg = ref_root / "reference-unknown-primary.svg"
-        expect_usage_error(
-            binary,
+        expect_plot_usage_error(
             plot_args("--reference-metrics", "--svg", ref_unknown_primary_svg, ref_unknown_path),
             "reference unknown primary metric",
-            stderr_prefix="error:",
             stderr_contains="unknown metric 'metric&<m>'",
             usage="Usage:",
             target=ref_unknown_primary_svg,
@@ -8905,14 +8881,12 @@ def main() -> int:
         ref_explicit_known_sections = parse_output(ref_explicit_known.stdout)
         assert ref_explicit_known_sections[0]["metric"] == "Wall-clock time [s]"
 
-        expect_runtime_error(
-            binary,
+        expect_plot_runtime_error(
             plot_args(
                 "--reference-metrics", "--metric", "memory_peak_resident",
                 ref_unknown_with_time_path,
             ),
             "reference missing selected metric",
-            stderr_prefix="Error:",
             stderr_contains="missing metric 'memory_peak_resident'",
         )
 
@@ -8920,11 +8894,9 @@ def main() -> int:
         ref_schema_missing_doc.pop("primary_metric")
         ref_schema_missing_path = ref_root / "reference-schema-missing.json"
         write_json(ref_schema_missing_path, ref_schema_missing_doc)
-        expect_runtime_error(
-            binary,
+        expect_plot_runtime_error(
             plot_args("--reference-metrics", ref_schema_missing_path),
             "reference missing primary_metric",
-            stderr_prefix="Error:",
             stderr_contains="missing required field 'primary_metric'",
         )
 
@@ -8958,11 +8930,9 @@ def main() -> int:
             check_hyperfine_section(
                 section, str(path), metric, ["mix-cmd"], {"mix-cmd": values}, label,
             )
-        expect_runtime_error(
-            binary,
+        expect_plot_runtime_error(
             plot_args("--reference-metrics", "--comparison", ref_mix_time_path, ref_mix_mem_path),
             "reference mixed comparison metrics",
-            stderr_prefix="Error:",
             stderr_contains=(
                 "input files select different metrics: 'time_wall_clock' and ",
                 "'memory_peak_resident'",
@@ -8986,33 +8956,27 @@ def main() -> int:
         ref_param_mem_path = ref_root / "reference-param-mem.json"
         write_json(ref_param_time_path, ref_param_time_doc)
         write_json(ref_param_mem_path, ref_param_mem_doc)
-        expect_runtime_error(
-            binary,
+        expect_plot_runtime_error(
             plot_args(
                 "--reference-metrics", "--parametrized", ref_param_time_path, ref_param_mem_path
             ),
             "reference mixed parametrized metrics",
-            stderr_prefix="Error:",
             stderr_contains=(
                 "input files select different metrics: 'time_wall_clock' and ",
                 "'memory_peak_resident'",
             ),
         )
 
-        expect_usage_error(
-            binary,
+        expect_plot_usage_error(
             plot_args("--reference-metrics", "--reference-metrics", ref_all_path),
             "reference metrics duplicate",
-            stderr_prefix="error:",
             stderr_contains="option '--reference-metrics' specified more than once",
             usage="Usage:",
         )
         ref_equals_target = ref_root / "reference-equals.svg"
-        expect_usage_error(
-            binary,
+        expect_plot_usage_error(
             plot_args("--reference-metrics=1", "--svg", ref_equals_target, ref_all_path),
             "reference metrics equals",
-            stderr_prefix="error:",
             stderr_contains="unknown option '--reference-metrics=1'",
             usage="Usage:",
             target=ref_equals_target,
@@ -9408,11 +9372,9 @@ def main() -> int:
         bad_name_doc = make_document([time_result("x", [1.0], name=5)])
         write_json(bad_name_path, bad_name_doc)
         bad_name_summary = summary_root / "bad-name-summary.json"
-        expect_runtime_error(
-            binary,
+        expect_plot_runtime_error(
             summary_args("--summary-json", bad_name_summary, bad_name_path),
             "bad name summary",
-            stderr_prefix="Error:",
             stderr_contains="name",
             target=bad_name_summary,
         )
@@ -9430,8 +9392,8 @@ def main() -> int:
         for args in duplicate_cases:
             adversarial_a.unlink(missing_ok=True)
             adversarial_b.unlink(missing_ok=True)
-            expect_usage_error(
-                binary, args, "summary-json duplicate", stderr_prefix="error:",
+            expect_plot_usage_error(
+                args, "summary-json duplicate",
                 stderr_contains="option '--summary-json' specified more than once",
                 usage="Usage:", targets=(adversarial_a, adversarial_b),
             )
@@ -9445,8 +9407,8 @@ def main() -> int:
         )
         for args, expected_error in invalid_option_cases:
             adversarial_a.unlink(missing_ok=True)
-            expect_usage_error(
-                binary, args, args, stderr_prefix="error:",
+            expect_plot_usage_error(
+                args, args,
                 stderr_contains=expected_error, usage="Usage:", target=adversarial_a,
             )
 
@@ -9493,8 +9455,8 @@ def main() -> int:
         )
         for label, args, prefix in runtime_failure_cases:
             adversarial_a.unlink(missing_ok=True)
-            expect_runtime_error(
-                binary, args, label, stderr_prefix=prefix, target=adversarial_a
+            expect_plot_runtime_error(
+                args, label, stderr_prefix=prefix, target=adversarial_a
             )
         unwritable_target = summary_root / "missing-dir" / "summary.json"
         assert not unwritable_target.exists()
@@ -9626,23 +9588,22 @@ def main() -> int:
             ],
         )
         for duplicate_args in duplicate_metric_cases:
-            expect_usage_error(
-                binary, duplicate_args, "metric duplicate",
+            expect_plot_usage_error(
+                duplicate_args, "metric duplicate",
                 stderr_prefix=(
                     "error: option '--metric' contains duplicate metric "
                     "'time_wall_clock'\nUsage: hyperfart-plot "
                 ),
-                usage=None, stderr_excludes="could not open file",
+                stderr_excludes="could not open file",
             )
         for empty_args, expected_message in (
             (["--metric"], "option '--metric' requires a value"),
             (['--metric', '', str(summary_hyperfine_path)], "option '--metric' requires a non-empty value"),
             (['--metric=', str(summary_hyperfine_path)], "option '--metric' requires a non-empty value"),
         ):
-            expect_usage_error(
-                binary, empty_args, empty_args,
+            expect_plot_usage_error(
+                empty_args, empty_args,
                 stderr_prefix="error: %s\nUsage: hyperfart-plot " % expected_message,
-                usage=None,
             )
         print(
             "ok: duplicate, mixed-form duplicate, missing, and empty "
@@ -9667,8 +9628,7 @@ def main() -> int:
         preexisting_summary = multi_root / "preexisting-summary.json"
         preexisting_summary.write_text('{"sentinel": true}\n', encoding="utf-8")
         preexisting_bytes = preexisting_summary.read_bytes()
-        expect_runtime_error(
-            binary,
+        expect_plot_runtime_error(
             summary_args(
                 "--metric", "time_wall_clock", "--metric", "extra_metric",
                 "--summary-json", preexisting_summary, missing_result_path,
@@ -9679,13 +9639,13 @@ def main() -> int:
         )
         assert preexisting_summary.read_bytes() == preexisting_bytes
         fresh_summary = multi_root / "missing-metric-summary.json"
-        expect_runtime_error(
-            binary,
+        expect_plot_runtime_error(
             summary_args(
                 "--metric", "time_wall_clock", "--metric", "absent_metric",
                 "--summary-json", fresh_summary, summary_hyperfine_path,
             ),
             "missing selected metric",
+            stderr_prefix=None,
             stderr_contains="missing metric 'absent_metric'",
             target=fresh_summary,
         )
@@ -9693,8 +9653,7 @@ def main() -> int:
         one_metric_file_path = multi_root / "one-metric-file.json"
         write_json(one_metric_file_path, one_metric_file_doc)
         missing_file_summary = multi_root / "missing-file-metric-summary.json"
-        expect_runtime_error(
-            binary,
+        expect_plot_runtime_error(
             summary_args(
                 "--metric", "time_wall_clock", "--metric", "memory_peak_resident",
                 "--summary-json", missing_file_summary, summary_hyperfine_path,
@@ -9753,8 +9712,7 @@ def main() -> int:
             == (load_summary_json(time_unit_summary_ms)[0])
         )
         bad_time_unit_summary = multi_root / "time-unit-bad.json"
-        expect_usage_error(
-            binary,
+        expect_plot_usage_error(
             summary_args(
                 "--time-unit", "millisecond", "--metric", "time_wall_clock",
                 "--metric", "memory_peak_resident", "--summary-json",
@@ -9766,7 +9724,6 @@ def main() -> int:
                 "metric; selected metric is 'memory_peak_resident'\n"
                 "Usage: hyperfart-plot "
             ),
-            usage=None,
             target=bad_time_unit_summary,
         )
         print(
@@ -9808,8 +9765,7 @@ def main() -> int:
         assert [item["metric"] for item in reference_multi_doc["files"]] == [
             "time_wall_clock", "memory_peak_resident",
         ]
-        expect_usage_error(
-            binary,
+        expect_plot_usage_error(
             summary_args(
                 "--reference-metrics", "--metric", "time_wall_clock",
                 "--metric", "unknown_metric", multi_missing_input,
@@ -9819,7 +9775,6 @@ def main() -> int:
                 "error: unknown metric 'unknown_metric' for --reference-metrics\n"
                 "Usage: hyperfart-plot "
             ),
-            usage=None,
             stderr_excludes="could not open file",
         )
         print(
@@ -9885,14 +9840,12 @@ def main() -> int:
                 provider, version, metric_name, metric_name, specs, label,
             )
         unwritable_multi_summary = multi_root / "missing-dir" / "multi-summary.json"
-        expect_runtime_error(
-            binary,
+        expect_plot_runtime_error(
             summary_args(
                 *multi_pair, "--summary-json", unwritable_multi_summary,
                 summary_hyperfine_path,
             ),
             "multi summary write failure",
-            stderr_prefix="Error:",
             target=unwritable_multi_summary,
         )
         print(
@@ -9902,15 +9855,13 @@ def main() -> int:
 
         conflict_chart_cases = (['--histogram'], ['--progression'], ['--whisker'], ['--comparison'], ['--parametrized'])
         for chart_args in conflict_chart_cases:
-            expect_usage_error(
-                binary,
+            expect_plot_usage_error(
                 summary_args(*multi_pair, *chart_args, multi_missing_input),
                 chart_args,
                 stderr_prefix=(
                     "error: option '%s' cannot be combined with multiple "
                     "metrics\nUsage: hyperfart-plot " % chart_args[0]
                 ),
-                usage=None,
                 stderr_excludes="could not open file",
             )
         for chart_option in ("--svg", "--html"):
@@ -9918,8 +9869,7 @@ def main() -> int:
                 "conflict.svg" if chart_option == "--svg" else "conflict.html"
             )
             chart_target.unlink(missing_ok=True)
-            expect_usage_error(
-                binary,
+            expect_plot_usage_error(
                 summary_args(
                     *multi_pair, chart_option, chart_target, multi_missing_input
                 ),
@@ -9928,7 +9878,6 @@ def main() -> int:
                     "error: option '%s' cannot be combined with multiple "
                     "metrics\nUsage: hyperfart-plot " % chart_option
                 ),
-                usage=None,
                 stderr_excludes="could not open file",
                 target=chart_target,
             )
@@ -9936,8 +9885,7 @@ def main() -> int:
         combined_summary = multi_root / "combined-conflict-summary.json"
         combined_svg.unlink(missing_ok=True)
         combined_summary.unlink(missing_ok=True)
-        expect_usage_error(
-            binary,
+        expect_plot_usage_error(
             summary_args(
                 *multi_pair, "--svg", combined_svg, "--summary-json",
                 combined_summary, multi_missing_input,
@@ -9947,7 +9895,6 @@ def main() -> int:
                 "error: option '--svg' cannot be combined with multiple metrics\n"
                 "Usage: hyperfart-plot "
             ),
-            usage=None,
             targets=(combined_svg, combined_summary),
         )
         dependent_cases = (
@@ -9962,12 +9909,10 @@ def main() -> int:
             (["--sort-by", "median"], "option '--sort-by' requires '--whisker'"),
         )
         for dependent_args, expected_message in dependent_cases:
-            expect_usage_error(
-                binary,
+            expect_plot_usage_error(
                 summary_args(*multi_pair, *dependent_args, multi_missing_input),
                 dependent_args,
                 stderr_prefix="error: %s\nUsage: hyperfart-plot " % expected_message,
-                usage=None,
                 stderr_excludes=("could not open file", "multiple metrics"),
             )
         print(
