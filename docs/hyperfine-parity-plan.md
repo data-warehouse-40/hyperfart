@@ -20363,3 +20363,133 @@ Gates before the record append: `make clean && make build && make test` exited 0
 Live documentation updates: this document's live F28 current-tree sentence at line 6405 updates from 10,239 to 10,184 lines; `docs/measurement.md` footprint row, Test Python 20,662, test suites 15,038, total dev-side Python 39,417, Fortran ratio `39,417 / 22,035 = 1.79x`, goal snapshot difference +3,043 with plot 14,723 to 10,184 (-4,539), orchestration-only 16,160, and `### Target and deferral` paragraph match direct measurement; `docs/FINDINGS.md` live F30 current-tree test Python total updates to 20,662 lines. Archive markers remain at `docs/measurement.md` line 1926 and `docs/hyperfine-parity-plan.md` lines 1923, 6323, and 6770; `docs/FINDINGS.md` retains 33 `| F<n> |` rows and historical records are unchanged. The reference provenance constants and default reference path bench candidate remains deferred; no new finding is recorded.
 
 CI expectation: `make test` is the only CI job affected; the wrappers add a Python call per error-case invocation with no extra subprocess, and the expected required `test (ubuntu-latest)` duration change is about 0 s below the 80% ceiling of 1,440 s for its 30-minute timeout. Falsifier: any changed stdout or stderr byte, marker, or exit status; any changed case argument, label, message, target, forbidden path, effective call configuration, or case order; any changed AST `Assert` count, binary hash, gate result, marker total, archive marker, register row, or historical record; or any live footprint count disagreeing with direct measurement would refute this record.
+
+## Backlog item 2 record: measured whole-shipped-set and hyperfart-plot size review
+
+Baseline: branch `main` at `6aeaddf932b82e9e511e4e3e4b9a53007632df0e`; clean tree. Changed files: `docs/measurement.md` and `docs/hyperfine-parity-plan.md`. No source, test, bench, canonical artifact, binary, Makefile, workflow, README, skill, other doc, new file, or `STATE.md` file changed. Baseline documentation state: `docs/measurement.md` 23,158 lines, `docs/FINDINGS.md` 315 lines with 33 `| F<n> |` rows, and `docs/hyperfine-parity-plan.md` 20,365 lines, with archive markers at `docs/measurement.md` line 1926 and `docs/hyperfine-parity-plan.md` lines 1923, 6323, and 6770. The matching record is appended to `docs/hyperfine-parity-plan.md` as `Backlog item 2 record: measured whole-shipped-set and hyperfart-plot size review`.
+
+Question: given the 1,025,472-byte shipped set (73.75% of the 1,390,536-byte reference) and the 335,832-byte `bin/hyperfart-plot` after F33, which measured ELF sections and unstripped build objects account for these bytes, and does any bounded source-level size reduction remain that preserves all chart and terminal output bytes, behavior, and the six-library runtime dependency set?
+
+### Binary sizes and shipped-set arithmetic
+
+Measured with `stat -c '%n %s' bin/hyperfart bin/hyperfart-plot bin/hyperfart-mcp` and `sha256sum` on the baseline tree; values matched again after `make clean && make build`.
+
+| Binary | Bytes | sha256 |
+| --- | ---: | --- |
+| `bin/hyperfart` | 398,416 | `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` |
+| `bin/hyperfart-plot` | 335,832 | `770c013d95e6e31009e2a377be0742f557c94f219584a1c2d74412affb7173c5` |
+| `bin/hyperfart-mcp` | 291,224 | `af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163` |
+
+Derived arithmetic: 398,416 + 335,832 + 291,224 = 1,025,472 bytes; 1,025,472 / 1,390,536 = 73.7465%, displayed as 73.75%; reference-minus-shipped = 365,064 bytes. Individual shares of the 1,390,536-byte reference are 28.65% for `bin/hyperfart` (398,416 / 1,390,536 = 0.28652), 24.15% for `bin/hyperfart-plot` (335,832 / 1,390,536 = 0.24151), and 20.94% for `bin/hyperfart-mcp` (291,224 / 1,390,536 = 0.20943). The 1,390,536-byte reference size is the recorded `EXPECTED_REFERENCE` value in `test/verify_documentation.py` and the live shipped-set sentence in this document.
+
+### Binary section measurement
+
+`size` default summary on the three binaries (`size bin/hyperfart bin/hyperfart-plot bin/hyperfart-mcp`):
+
+| Binary | text | data | bss | dec |
+| --- | ---: | ---: | ---: | ---: |
+| `bin/hyperfart` | 381,805 | 9,680 | 3,880 | 395,365 |
+| `bin/hyperfart-plot` | 323,724 | 2,464 | 4,256 | 330,444 |
+| `bin/hyperfart-mcp` | 276,023 | 5,800 | 1,952 | 283,775 |
+
+Section breakdown from `readelf -SW` and `size -A` for the three binaries. Values are bytes; `.bss` is `NOBITS` and contributes zero file bytes.
+
+| Section or file component | `hyperfart` | `hyperfart-plot` | `hyperfart-mcp` |
+| --- | ---: | ---: | ---: |
+| `.text` | 301,817 | 290,671 | 220,515 |
+| `.init + .plt + .plt.got + .fini` | 1,232 | 784 | 1,200 |
+| `.rodata` | 39,716 | 25,576 | 32,460 |
+| `.eh_frame_hdr + .eh_frame + .sframe` | 24,976 | 1,092 | 11,156 |
+| `.rela.dyn + .rela.plt` | 10,248 | 2,832 | 6,648 |
+| read-only metadata (`.dynsym`, `.dynstr`, `.gnu.hash`, `.gnu.version*`, `.interp`, `.note*`) | 3,816 | 2,769 | 4,044 |
+| `.data.rel.ro` | 6,200 | 120 | 3,000 |
+| writable metadata (`.init_array`, `.fini_array`, `.dynamic`, `.got`, `.got.plt`) | 1,192 | 976 | 1,176 |
+| `.data` | 2,288 | 1,368 | 1,624 |
+| `.bss` (`NOBITS`, 0 file bytes) | 3,880 | 4,256 | 1,952 |
+| `.comment` | 29 | 29 | 29 |
+| `.shstrtab` | 287 | 287 | 287 |
+| ELF header + program headers (64 + 15 x 56) | 904 | 904 | 904 |
+| section headers (31 x 64) | 1,984 | 1,984 | 1,984 |
+| alignment padding between sections and segments | 3,727 | 6,440 | 6,197 |
+| file size (`stat`) | 398,416 | 335,832 | 291,224 |
+
+Derived reconciliation for `bin/hyperfart-plot`: default `size` text 323,724 equals the sum of `.text`, exec helpers, `.rodata`, unwind sections, `.rela*`, and read-only metadata; default data 2,464 equals `.data.rel.ro` 120 + writable metadata 976 + `.data` 1,368; default bss 4,256 equals `.bss`. `size -A` Total is 330,473 = 330,444 + `.comment` 29. File size 335,832 = text 323,724 + data 2,464 + `.comment` 29 + `.shstrtab` 287 + ELF header and program headers 904 + section headers 1,984 + alignment padding 6,440; `.bss` adds no file bytes. The same reconciliation holds for `bin/hyperfart` (text 381,805 + data 9,680 + `.comment` 29 + `.shstrtab` 287 + headers 2,888 + padding 3,727 = 398,416) and `bin/hyperfart-mcp` (text 276,023 + data 5,800 + `.comment` 29 + `.shstrtab` 287 + headers 2,888 + padding 6,197 = 291,224).
+
+### Unstripped object measurement
+
+Clean build: `make clean && make build` exited 0 in 10.41 s with zero `Warning:` or `Error:` lines. `nm bin/hyperfart`, `nm bin/hyperfart-plot`, and `nm bin/hyperfart-mcp` each report `no symbols`, and `file` identifies each as `stripped`; the stripped production binaries have no symbol table, so symbol attribution uses the unstripped `build/plot/*.o` and `build/*.o` objects from the same clean build.
+
+`size build/plot/*.o` and section detail from `readelf -SW`:
+
+| Object | `.text` | `.text.startup` | `.rodata.str1.1` | `.rodata` + `.rodata.cst*` | `.data.rel.*` / `.data` | `.bss` | `size` text | `size` data | `size` bss | `size` dec |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `build/plot/hyperfart_plot.o` | 64,039 | 30 | 12,021 | 116 | 120 | 992 | 76,254 | 120 | 992 | 77,366 |
+| `build/plot/plot_json.o` | 26,972 | 0 | 2,697 | 760 | 312 | 200 | 30,477 | 312 | 200 | 30,989 |
+| `build/plot/plot_render.o` | 179,564 | 0 | 3,349 | 1,352 | 376 | 3,032 | 184,313 | 376 | 3,032 | 187,721 |
+| `build/plot/plot_stats.o` | 15,586 | 0 | 645 | 1,304 | 632 | 0 | 17,583 | 632 | 0 | 18,215 |
+
+Each object also carries `.note.gnu.property` 48 bytes in `size` text; `.data` is zero for the four plot objects and `.data.rel.local` or `.data.rel.ro.local` holds the nonzero data value shown. The four plot objects contribute 286,191 bytes of `.text` to the 290,671-byte `bin/hyperfart-plot` `.text` section (98.46%); the other linked objects `build/statistics.o`, `build/outliers.o`, and `build/display_width.o` contribute 1,879 + 1,527 + 839 = 4,245 bytes (1.46%), and the remaining 235 bytes (0.08%) come from linker or startup text. The four plot objects sum to 308,627 `size` text bytes, 1,440 data bytes, and 4,224 bss bytes.
+
+`size build/*.o` sorted by text bytes from the same clean build:
+
+| Object | text | data | bss | dec |
+| --- | ---: | ---: | ---: | ---: |
+| `build/cli.o` | 134,179 | 5,424 | 280 | 139,883 |
+| `build/mcp_bench.o` | 77,519 | 1,104 | 752 | 79,375 |
+| `build/hyperfart_mcp.o` | 50,821 | 920 | 432 | 52,173 |
+| `build/main.o` | 49,298 | 784 | 1,144 | 51,226 |
+| `build/export.o` | 47,420 | 0 | 656 | 48,076 |
+| `build/report.o` | 39,873 | 312 | 272 | 40,457 |
+| `build/mcp_plot_tools.o` | 38,099 | 304 | 344 | 38,747 |
+| `build/metrics.o` | 23,487 | 1,128 | 160 | 24,775 |
+| `build/mcp_json.o` | 15,634 | 120 | 48 | 15,802 |
+| `build/parameters.o` | 15,458 | 56 | 40 | 15,554 |
+| `build/progress.o` | 13,403 | 56 | 400 | 13,859 |
+| `build/mcp_bench_posix.o` | 12,516 | 0 | 0 | 12,516 |
+| `build/posix.o` | 12,011 | 56 | 24 | 12,091 |
+| `build/environment.o` | 7,213 | 56 | 8 | 7,277 |
+| `build/spawn_actions.o` | 5,497 | 0 | 200 | 5,697 |
+| `build/display_width.o` | 4,927 | 0 | 0 | 4,927 |
+| `build/tokenizer.o` | 4,200 | 56 | 0 | 4,256 |
+| `build/statistics.o` | 2,694 | 0 | 0 | 2,694 |
+| `build/outliers.o` | 2,134 | 0 | 0 | 2,134 |
+| `build/shell_syntax.o` | 2,020 | 0 | 8 | 2,028 |
+| `build/string_builder.o` | 1,522 | 56 | 0 | 1,578 |
+| `build/os_linux.o` | 1,339 | 376 | 624 | 2,339 |
+
+Top text symbols from `nm -S --size-sort` and `.rodata.str1.1` string counts from `readelf -p .rodata.str1.1`:
+
+| Object | Top text symbols (bytes) | `.rodata.str1.1` bytes | source-location strings | repeated values / redundant bytes |
+| --- | --- | ---: | ---: | ---: |
+| `build/plot/plot_render.o` | `json_command_record` 20,520; `append_svg_whisker_panel` 17,006; `append_svg_parametrized_panel` 16,379; `append_svg_panel` 14,082; `append_svg_progression_panel` 13,892 | 3,349 | 10 | 8 / 101 |
+| `build/plot/hyperfart_plot.o` | `MAIN__` 21,574; `write_file_analysis` 5,640; `render_summary_json` 4,305; `build_comparison` 3,413; `build_parametrized` 3,303 | 12,021 | 26 | 0 / 0 |
+| `build/plot/plot_json.o` | `parse_export_json` 15,093; `parse_value` 1,655; `read_text_file` 1,238; `parse_string` 1,102; `parse_number` 900 | 2,697 | 5 | 0 / 0 |
+| `build/plot/plot_stats.o` | `reference_metric_info` 1,431; `split_label_list` 1,330; `compute_whisker` 854; `welch_t_test` 818; `copy Comparison_data_t` 748 | 645 | 6 | 0 / 0 |
+
+Largest `.rodata.str1.1` values in `plot_render.o` are `Argument NCOPIES of REPEAT intrinsic is negative (its value is %ld)` (67 bytes), `" font-size="9" fill="#000000" text-anchor="middle">` (52), `" fill="#4c72b0" stroke="#333333" stroke-width="1"/>` (52), `" font-size="10" fill="#000000" text-anchor="end">` (50), and `In file 'src/plot_render.f90', around line 2777` (47). Largest values in `hyperfart_plot.o` are the usage line (491), the `--min` help line (138), the `--max` help line (138), the `--metric` help line (126), and the chart-combination error prefix (115). The `plot_render.o` repeated values are `<?xml version="1.0" encoding="UTF-8"?>\n` (40 bytes, 2 occurrences), `Command ` (8 bytes, 3 occurrences), `Metric: ` (8 bytes, 2), `samples=` (8 bytes, 2), `fliers=` (7 bytes, 2), `File: ` (6 bytes, 2), `plot [` (6 bytes, 2), and `]` (1 byte, 2); the 101-byte redundant total includes one terminator per extra copy.
+
+### Candidate assessment
+
+Three source-level candidates were measured against the static evidence; none has a bounded saving that preserves chart and terminal output bytes, behavior, and the six-library runtime dependency set.
+
+| Candidate | Measured baseline support | Upper-bound saving | Required parity check | Falsifier and disposition |
+| --- | --- | --- | --- | --- |
+| Deduplicate repeated string literals in `plot_render.o` | 8 repeated values, 101 redundant bytes in `.rodata.str1.1` of 3,349 bytes | At most 101 bytes (0.03% of 335,832) before unknown `.text` change | Byte-identical SVG, HTML, terminal, `--summary-json`, `--help`, error, and version output; `make test`; runtime dependency gate | Any changed output byte or no smaller file refutes it; deferred because the measured ceiling is 101 bytes |
+| Consolidate the per-chart renderers in `plot_render.f90` | `plot_render.o` `.text` 179,564 bytes; five `append_svg_*_panel` symbols total 74,439 bytes; `render_terminal_whisker` and `render_terminal_progression` total 11,993 bytes | Not bounded by static tools; only touched-symbol bytes are measurable, and added shared code, codegen, and alignment are not separable | Byte-identical output for every chart type, terminal table, `--summary-json`, and CLI path; `make test`; runtime dependency gate | Any changed output byte or a trial build without a smaller file refutes it; not selected in this read-only increment |
+| Trim `hyperfart_plot.o` help or option strings, or remove test-only public helpers | `hyperfart_plot.o` `.rodata.str1.1` 12,021 bytes, including 491-byte usage text; `plot_stats.o` largest helper `reference_metric_info` 1,431 bytes; `test/test_plot.f90` references module helpers | Not eligible; removing help text changes `--help` and error bytes, and removing public helpers requires test changes | `--help`, option-error, version, and test API byte parity | Any changed `--help`, error, or test reference refutes it; rejected under the output, behavior, and test-preservation constraint |
+
+Conclusion: no bounded source-level size reduction was found that preserves all chart and terminal output bytes, behavior, and the six-library runtime dependency set. Contributing measurements for `bin/hyperfart-plot` are `.text` 290,671 bytes (86.55% of the 335,832-byte file), `.rodata` 25,576 bytes (7.62%), and the remaining 19,585 file bytes (5.83%) are `.data` 2,464, exec helpers 784, unwind 1,092, `.rela*` 2,832, read-only metadata 2,769, `.comment` 29, `.shstrtab` 287, ELF and section headers 2,888, and alignment padding 6,440; `.bss` 4,256 adds no file bytes. The four `build/plot` objects dominate the binary with 286,191 of 290,671 `.text` bytes (98.46%), and the largest functions produce distinct SVG, HTML, terminal, and JSON output bytes; the only measured redundant source artifact is the 101-byte repeated-literal pool in `plot_render.o`. F26 already sets `-Oz -fno-asynchronous-unwind-tables` for the plot objects, and build-flag changes are not source-level under this question.
+
+### Instrument limits
+
+Static inspection used `stat`, `sha256sum`, `size`, `size -A`, `readelf -S`, `readelf -h`, `readelf -p .rodata.str1.1`, `nm -S --size-sort`, `objdump -s -j .rodata`, and `file` on the three binaries and the clean-build objects. `nm` reports `no symbols` for each production binary because the production link uses `-Wl,-s`; symbol and string attribution is therefore from unstripped `build/plot/*.o` and `build/*.o` objects built from the same sources and flags. These static tools cannot attribute stripped binary bytes to source lines, separate compiler codegen from alignment or padding, or prove runtime memory or CPU effects; no runtime performance or behavior change is claimed. The repeated-literal scan measures repeated values in `.rodata.str1.1` and cannot detect compiler-generated repeated code or cross-call string concatenation.
+
+### Identity, gates, and falsifier
+
+Before/after identity: `stat` and `sha256sum` after `make clean && make build` matched the binary table exactly; `test/test_hyperfart_plot.py` remained 10,184 lines with 183 function definitions and 987 `Assert` nodes; `test/test_hyperfart_mcp.py` remained 2,688 lines and `test/test_hyperfart_skill.py` remained 693 lines with 28 function definitions and 0 `Assert` nodes; Bench Python remained 10 files 18,755 lines, Test Python 15 files 20,662 lines, and total dev Python 25 files 39,417 lines. No test case, assertion, case count, source, test, bench, canonical artifact, or binary changed.
+
+Gates before the record append: `python3 -B test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 with 105 `ok:` lines, `passed: hyperfart-plot cli tests`, stdout sha256 `a5fe346261cec065f8a2d533225a7ba980b0cdaeb18e7e7bfc865dcdb46ce1d0`, and stderr sha256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`; `make test` exited 0 in 69.64 s wall time with zero lines matching `Warning:|Error:|FAIL:|:[0-9]+:[0-9]+:`, 5,409 `ok:` markers, 20 `passed:` markers, and 1 `skip:` marker; `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 with 12 `ok:` lines, 8 files, 219 links, 185 anchors, 332 probes (236 match, 94 diverge, 2 unavailable, 0 nondeterministic), 94 diverging probes across 5 exception classes, and 2 docs / 13 bench records; `python3 test/test_python_imports.py` exited 0 with 25 files and 282 imports (273 standard-library, 9 local); `python3 test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 with 3 binaries, 30 product source files, and the six libraries `ld-linux-x86-64.so.2`, `libc.so.6`, `libgcc_s.so.1`, `libgfortran.so.5`, `libm.so.6`, and `linux-vdso.so.1`; `git diff --check` exited 0; changed paths are the two allowed documentation files; no `__pycache__`, `.pyc`, or untracked file remains.
+
+Falsifier: a source-level change that preserves all chart and terminal output bytes, behavior, and the six-library runtime dependency set in a clean build with a smaller measured `bin/hyperfart-plot` or shipped-set size refutes the no-candidate conclusion; any changed binary byte, test or bench count, archive marker, 33-row register, or gate result also refutes this record. The reference provenance constants and default reference path bench candidate remains deferred, and no new finding is recorded.
+
+CI expectation: this increment edits only `docs/measurement.md` and `docs/hyperfine-parity-plan.md`; the expected required `test (ubuntu-latest)` duration change is about 0 s, and the job remains below 80% of its 30-minute timeout (1,440 s ceiling; the baseline latest successful main run on `6aeaddf9` took 144 s and PR #175 merge head `fa3357a` took 123 s).
