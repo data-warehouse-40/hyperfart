@@ -2536,6 +2536,10 @@ def make_param_result(
     }
 
 
+def param_file(path: str, points: list[tuple], **extra) -> dict:
+    return {"path": path, "points": points, **extra}
+
+
 def make_document(
     results: list[dict],
     metric: str = "time_wall_clock",
@@ -2737,10 +2741,11 @@ def check_percentiles(
 
 def check_histogram_commands(
     parsed_commands, command_texts, values, bins, label,
-    check_totals=False, **kwargs
+    check_totals=False, log_scale=False, **kwargs
 ) -> None:
+    checker = check_log_histogram if log_scale else check_histogram
     for index, command_text in enumerate(command_texts):
-        check_histogram(
+        checker(
             parsed_commands[index],
             values[command_text],
             bins,
@@ -2761,14 +2766,9 @@ def check_histogram_commands(
 def check_log_histogram_commands(
     parsed_commands, command_texts, values, bins, label, **kwargs
 ) -> None:
-    for index, command_text in enumerate(command_texts):
-        check_log_histogram(
-            parsed_commands[index],
-            values[command_text],
-            bins,
-            "%s %d" % (label, index + 1),
-            **kwargs,
-        )
+    check_histogram_commands(
+        parsed_commands, command_texts, values, bins, label, log_scale=True, **kwargs
+    )
 
 
 def check_progression_commands(
@@ -5267,12 +5267,7 @@ def main() -> int:
         root_run(["--parametrized", "--svg", str(grammar_svg), "grammar.json"])
         grammar_text = check_time_parametrized_svg(
             grammar_svg,
-            [
-                {
-                    "path": "grammar.json",
-                    "points": [("g-one", 2.0, 2.0, 0.0), ("g-two", -0.5, 1.0, 0.0)],
-                }
-            ],
+            [param_file("grammar.json", [("g-one", 2.0, 2.0, 0.0), ("g-two", -0.5, 1.0, 0.0)])],
             "parametrized grammar svg",
         )
         grammar_root = ET.fromstring(grammar_text)
@@ -5292,23 +5287,13 @@ def main() -> int:
         assert dup_param_text == expected_parametrized_text(
             "p",
             "time_wall_clock",
-            [
-                {
-                    "path": "dup.json",
-                    "points": [("d-one", 1.0, 10.0, 1.0), ("d-two", 1.0, 20.0, 2.0)],
-                }
-            ],
+            [param_file("dup.json", [("d-one", 1.0, 10.0, 1.0), ("d-two", 1.0, 20.0, 2.0)])],
         )
         dup_svg = root / "dup.svg"
         root_run(["--parametrized", "--svg", str(dup_svg), "dup.json"])
         dup_svg_text = check_time_parametrized_svg(
             dup_svg,
-            [
-                {
-                    "path": "dup.json",
-                    "points": [("d-one", 1.0, 10.0, 1.0), ("d-two", 1.0, 20.0, 2.0)],
-                }
-            ],
+            [param_file("dup.json", [("d-one", 1.0, 10.0, 1.0), ("d-two", 1.0, 20.0, 2.0)])],
             "duplicate parameter svg",
         )
         dup_root = ET.fromstring(dup_svg_text)
@@ -5365,20 +5350,8 @@ def main() -> int:
             "p",
             "time_wall_clock",
             [
-                {
-                    "path": "combo1.json",
-                    "points": [
-                        ("echo one", 1.0, 2.0, 1.0),
-                        ("echo two", 2.0, 20.0, 10.0),
-                    ],
-                },
-                {
-                    "path": "combo2.json",
-                    "points": [
-                        ("echo one", 3.0, 4.0, 2.0),
-                        ("echo two", 4.0, 40.0, 20.0),
-                    ],
-                },
+                param_file("combo1.json", [("echo one", 1.0, 2.0, 1.0), ("echo two", 2.0, 20.0, 10.0)]),
+                param_file("combo2.json", [("echo one", 3.0, 4.0, 2.0), ("echo two", 4.0, 40.0, 20.0)]),
             ],
         )
         check_time_comparison_section(
@@ -5891,23 +5864,13 @@ def main() -> int:
         assert named_param_text == expected_parametrized_text(
             "p",
             "time_wall_clock",
-            [
-                {
-                    "path": "named-param.json",
-                    "points": [("param display", 1.0, 2.0, 1.0)],
-                }
-            ],
+            [param_file("named-param.json", [("param display", 1.0, 2.0, 1.0)])],
         )
         named_param_svg = root / "named-param.svg"
         root_run(["--parametrized", "--svg", str(named_param_svg), "named-param.json"])
         check_time_parametrized_svg(
             named_param_svg,
-            [
-                {
-                    "path": "named-param.json",
-                    "points": [("param display", 1.0, 2.0, 1.0)],
-                }
-            ],
+            [param_file("named-param.json", [("param display", 1.0, 2.0, 1.0)])],
             "named parametrized svg",
         )
 
@@ -6579,20 +6542,8 @@ def main() -> int:
         assert t_html_repeat.read_bytes() == t_html.read_bytes()
 
         t_named_files = [
-            {
-                "path": "T1",
-                "points": [
-                    ("alpha task", 1.0, 10.0, 1.0),
-                    ("beta task", 2.0, 20.0, 2.0),
-                ],
-            },
-            {
-                "path": "T2",
-                "points": [
-                    ("alpha task", 2.0, 30.0, 3.0),
-                    ("beta task", 4.0, 40.0, 4.0),
-                ],
-            },
+            param_file("T1", [("alpha task", 1.0, 10.0, 1.0), ("beta task", 2.0, 20.0, 2.0)]),
+            param_file("T2", [("alpha task", 2.0, 30.0, 3.0), ("beta task", 4.0, 40.0, 4.0)]),
         ]
         t_named_args = (
             "--titles",
@@ -8177,14 +8128,7 @@ def main() -> int:
         lx_single_text = check_time_parametrized_svg(
             lx_single_svg,
             [
-                {
-                    "path": "lx_single.json",
-                    "points": [
-                        ("s-one", 1.0, 10.0, 1.0),
-                        ("s-ten", 10.0, 20.0, 2.0),
-                        ("s-hundred", 100.0, 40.0, 4.0),
-                    ],
-                }
+                param_file("lx_single.json", [("s-one", 1.0, 10.0, 1.0), ("s-ten", 10.0, 20.0, 2.0), ("s-hundred", 100.0, 40.0, 4.0)])
             ],
             "log-x single file svg", log_x=True,
         )
@@ -8231,10 +8175,7 @@ def main() -> int:
         lx_nonpositive_text = check_time_parametrized_svg(
             lx_nonpositive_svg,
             [
-                {
-                    "path": "lx_nonpositive_linear.json",
-                    "points": [("neg-two", -2.0, 10.0, 1.0), ("zero", 0.0, 20.0, 2.0)],
-                }
+                param_file("lx_nonpositive_linear.json", [("neg-two", -2.0, 10.0, 1.0), ("zero", 0.0, 20.0, 2.0)])
             ],
             "linear non-positive svg",
         )
@@ -8686,10 +8627,7 @@ def main() -> int:
             write_json(ref_comp_path, ref_comp_doc)
             ref_comp_paths.append(ref_comp_path)
         ref_comp_means = [
-            [
-                sum(ref_comp_mib[command][file_index]) / len(ref_comp_mib[command][file_index])
-                for file_index in range(2)
-            ]
+            [expected_summary(ref_comp_mib[command][file_index])["mean"] for file_index in range(2)]
             for command in ref_comp_commands
         ]
 
@@ -8748,9 +8686,8 @@ def main() -> int:
                         unit="byte",
                     )
                 )
-                mean = sum(mib_values) / len(mib_values)
-                variance = sum((value - mean) ** 2 for value in mib_values) / (len(mib_values) - 1)
-                ref_param_point_info.append((command, parameter, mean, math.sqrt(variance)))
+                summary = expected_summary(mib_values)
+                ref_param_point_info.append((command, parameter, summary["mean"], summary["stddev"]))
             ref_param_doc = make_document(
                 ref_param_results, metric="memory_peak_resident"
             )
