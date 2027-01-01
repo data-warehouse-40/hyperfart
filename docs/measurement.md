@@ -23286,3 +23286,65 @@ Gates before the record append: `python3 -B test/test_hyperfart_plot.py ./bin/hy
 Falsifier: a source-level change that preserves all chart and terminal output bytes, behavior, and the six-library runtime dependency set in a clean build with a smaller measured `bin/hyperfart-plot` or shipped-set size refutes the no-candidate conclusion; any changed binary byte, test or bench count, archive marker, 33-row register, or gate result also refutes this record. The reference provenance constants and default reference path bench candidate remains deferred, and no new finding is recorded.
 
 CI expectation: this increment edits only `docs/measurement.md` and `docs/hyperfine-parity-plan.md`; the expected required `test (ubuntu-latest)` duration change is about 0 s, and the job remains below 80% of its 30-minute timeout (1,440 s ceiling; the baseline latest successful main run on `6aeaddf9` took 144 s and PR #175 merge head `fa3357a` took 123 s).
+
+## Phase 5 housekeeping record: branch cleanup, F31/F32 trigger review, and documentation consistency sweep
+
+Baseline: branch `main` at `197fc3fc3a2f3b8f1dcbd0ae85e06d1aaf248c0c`; clean worktree. Changed files: `docs/measurement.md` and `docs/hyperfine-parity-plan.md`. No source, test, bench, canonical artifact, binary, Makefile, workflow, README, skill, other doc, new file, or `STATE.md` file changed. Local branches were deleted from the working repository; no tracked file changed from branch deletion. Line counts: `docs/measurement.md` 23,288 before and 23,350 after; `docs/hyperfine-parity-plan.md` 20,495 before and 20,557 after; `docs/FINDINGS.md` 315 lines with 33 `| F<n> |` rows; `README.md` 170 lines; `skills/hyperfart/SKILL.md` 382 lines. Archive markers remain at `docs/measurement.md` line 1926 and `docs/hyperfine-parity-plan.md` lines 1923, 6323, and 6770. The matching record is appended to `docs/hyperfine-parity-plan.md` with the same heading.
+
+### Local branch cleanup
+
+Pre-delete `git for-each-ref refs/remotes/ | sha256sum` was `1738c6a8798ee87dce7f4263123a866931730a8a2ae1e2093ddbe6c8758c7574`. Each branch tree was compared with its squash commit on `main` using `git diff --stat <branch> <squash-commit>`; all seven returned 0 bytes of output, and `gh pr view <PR> --json state,headRefName,headRefOid,mergeCommit,mergedAt` reported `MERGED` with matching head and merge commits for PRs #170 through #176. Pre-delete `git branch -vv` listed `main` at `197fc3f`, the new branch `phase-5-housekeeping-docs-sweep` at `197fc3f`, and the seven branches below.
+
+| Branch | Head | PR | Squash commit on `main` | `git diff --stat` bytes | Deletion output |
+| --- | --- | ---: | --- | ---: | --- |
+| `phase-3-python-reduction-plot-3` | `7aa8bd0` | #170 | `bd74142b750dfb88905cf5e015ad867452622f7c` | 0 | `Deleted branch phase-3-python-reduction-plot-3 (was 7aa8bd0).` |
+| `phase-3-python-reduction-mcp-2` | `ac710c6` | #171 | `0f1bdfcbeddab2e372fec9b7334ca2f7408cd249` | 0 | `Deleted branch phase-3-python-reduction-mcp-2 (was ac710c6).` |
+| `phase-3-bench-argparse-helpers` | `d25f23f` | #172 | `ec056b596eb4cd6c2a77b842b2babb8a28687af8` | 0 | `Deleted branch phase-3-bench-argparse-helpers (was d25f23f).` |
+| `phase-3-python-reduction-bench-provenance` | `4a8afec` | #173 | `01af79bce2f4358ce8841f15b3eeca4b32605462` | 0 | `Deleted branch phase-3-python-reduction-bench-provenance (was 4a8afec).` |
+| `refactor/plot-usage-wrapper` | `03bd319` | #174 | `b5d44e274b90e7e5965b527e00bef1a722362e72` | 0 | `Deleted branch refactor/plot-usage-wrapper (was 03bd319).` |
+| `phase-3-increment-9-plot-error-wrappers` | `8578ff3` | #175 | `fa3357a59f33e3027c478011d995fa8331ade175` | 0 | `Deleted branch phase-3-increment-9-plot-error-wrappers (was 8578ff3).` |
+| `backlog-2-size-review` | `18c4424` | #176 | `cf80e7a86dc43344b3ca82b15c96ce9f2f1413d2` | 0 | `Deleted branch backlog-2-size-review (was 18c4424).` |
+
+Each branch was deleted one at a time with `git branch -D <branch>`. No `main` branch, active increment branch, remote-tracking ref, tag, or remote branch was deleted; no force push or history rewrite was performed. Post-delete `git branch -vv` lists only `main` at `197fc3f [origin/main] docs: update development ledger` and `* phase-5-housekeeping-docs-sweep` at `197fc3f`. Post-delete `git for-each-ref refs/remotes/ | sha256sum` is `1738c6a8798ee87dce7f4263123a866931730a8a2ae1e2093ddbe6c8758c7574`, unchanged.
+
+### F31 and F32 trigger review
+
+Commands run on the baseline tree: `PYTHONDONTWRITEBYTECODE=1 python3 -B test/test_hyperfart_mcp.py ./bin/hyperfart-mcp` exited 0 with 27 `ok:` lines and `passed: hyperfart-mcp protocol tests`; direct newline-delimited JSON-RPC requests to `./bin/hyperfart-mcp` over stdin/stdout exited 0 with empty stderr, 3 responses, and 0 notifications. The probes and results:
+
+| Probe | Result |
+| --- | --- |
+| `server/discover` | `capabilities` `{"resources":{},"tools":{}}`, `supportedVersions` `["2026-07-28"]`, `resultType` `complete` |
+| `subscriptions/listen` | JSON-RPC error code `-32601` |
+| `tools/list` | four tools in order: `list_metrics`, `summarize`, `compare`, `benchmark` |
+| `benchmark` input schema properties | `cleanup`, `command`, `commandName`, `conclude`, `env`, `ignoreFailure`, `metrics`, `parameters`, `prepare`, `runs`, `setup`, `shell`, `timeoutSeconds`, `warmup` |
+| server notifications | 0 |
+
+`git log --oneline 6aeaddf..HEAD -- src/hyperfart_mcp.f90 src/mcp_bench.f90 src/mcp_plot_tools.f90 src/plot_stats.f90` returned no commits; the last commits touching these files were `53b10e0`, `04764db`, `bd81852`, and `0e849e2` respectively, all before `6aeaddf`. No MCP contract change occurred in PRs #170 through #176. The F31 row in `docs/FINDINGS.md` and the F31 text in `docs/mcp.md` state the same capabilities, `-32601` response, absence of notifications, and review triggers; none of the F31 triggers (a current client opening `subscriptions/listen` without server-advertised list-change capabilities, the server advertising such a capability or sending notifications, or an obtainable official `2026-07-28` specification or conformance suite requiring the method from every server) is met. The F32 row and `docs/mcp.md` state that all six benchmark options `shell`, `env`, `metrics`, `parameters`, `ignoreFailure`, and `commandName` are implemented and list the remaining documented non-goals with reasons; none of the F32 triggers (a concrete requirement for structured command output, host export files, or multi-command comparison inside one call that cannot use `shell`, `compare`, or the CLI, or a change to the result or transport contract) is met. No F31/F32 row or `docs/mcp.md` text was edited.
+
+### Agent-doc and skill drift check
+
+`HYPERFART_SKILL_PATH=skills/hyperfart/SKILL.md PYTHONDONTWRITEBYTECODE=1 python3 -B test/test_hyperfart_skill.py` exited 0 with three `ok:` lines (`skill contract pins match built binaries`, `schema-2 export artifacts validated`, `hyperfart-plot-summary/v1 and comparison schemas validated`) and `passed: hyperfart skill drift check`. `skills/hyperfart/SKILL.md` option names, schema pins, binary versions, sizes, and sha256 values were compared with `./bin/hyperfart --help` (182 lines, 27 long options), `./bin/hyperfart-plot --help` (38 lines, 30 long options), `./bin/hyperfart-mcp --help` (10 lines, 2 long options), `docs/mcp.md`, and `docs/usage.md`; no stale option, schema, version, or behavior statement was found.
+
+### Documentation consistency sweep
+
+Live sections checked: `README.md`, `skills/hyperfart/SKILL.md`, `docs/FINDINGS.md` scope notes, `docs/usage.md`, `docs/output.md`, `docs/mcp.md`, `docs/compatibility.md`, `doc/hyperfart.1`, `doc/hyperfart-plot.1`, `doc/hyperfart-mcp.1`, `doc/completions/*`, `docs/measurement.md` lines 1-1925, and `docs/hyperfine-parity-plan.md` lines 1-1922 and 6324-6769. Archived ranges and historical `| F<n> |` rows were excluded from edits.
+
+| File or group | Checks | Outcome |
+| --- | --- | --- |
+| `README.md` | Measured record `bin/hyperfart` 398,416 bytes, shipped set 1,025,472 bytes at 73.75% of 1,390,536, reference share 28.65%; `## Charts` fixture and three SVG files matched committed sizes and sha256 values; live counts and version text | Match; no stale live claim |
+| `skills/hyperfart/SKILL.md` | Drift check; option names against three `--help` outputs; schema and binary pins; `docs/mcp.md` and `docs/usage.md` cross-reads | Match; no stale live claim |
+| `docs/FINDINGS.md` | 33 `| F<n> |` rows; scope notes for F28-F33; stale-count scan | Match; `18,881` at line 66 is a historical audit count attributed to base `bc7f1149964ca85c51bd4c8824722830979379e3`, not a current-tree claim; F29 current count 18,755 and F30 test Python count 20,662 match direct measurement |
+| `docs/usage.md`, `docs/output.md`, `docs/mcp.md`, `docs/compatibility.md` | Option and schema checks via `test/verify_documentation.py`; version `0.1.0` and protocol version `2026-07-28`; plot hash `770c013d...` and MCP hash `af16b7ee...`; targeted reads for counts introduced or changed by PRs #170-#176 | Match; no stale live claim |
+| `doc/hyperfart.1`, `doc/hyperfart-plot.1`, `doc/hyperfart-mcp.1`, `doc/completions/*` | `test/verify_documentation.py` option, synopsis, man-section, and completion description checks | Match; no stale live claim |
+| `docs/measurement.md` lines 1-1925 | Footprint table and totals against `wc -l`: `test/test_hyperfart_plot.py` 10,184; `test/test_hyperfart_mcp.py` 2,688; `test/test_hyperfart_skill.py` 693; bench 10 files 18,755 lines; test Python 15 files 20,662 lines; dev Python 25 files 39,417 lines; Fortran 25 files 22,035 lines; ratio 1.79x; C/header/include 5 files 1,583 lines; import gate 25 files / 282 imports (273 stdlib, 9 local); shipped-set and binary hashes; F28 live sentence | Match; no stale live claim |
+| `docs/hyperfine-parity-plan.md` lines 1-1922 and 6324-6769 | Live F28/F29/F30 counts against direct measurement; binary hashes; stale-count scan | Match; no stale live claim |
+
+Stale-count scan for `10,378`, `2,778`, `18,881`, `39,827`, `39,765`, `39,675`, and `39,472` in live sections found one occurrence: `docs/FINDINGS.md` line 66 `18,881` in the historical audit sentence attributed to base `bc7f1149964ca85c51bd4c8824722830979379e3`. That sentence reports a past audit at a named base commit; the live current-tree count in the same note is 18,755. The sentence is historical closure provenance and was left intact. No stale live fact was found, so no conditional live correction was made.
+
+### Unchanged artifacts, footprint, and gates
+
+Binaries after `make clean && make build` matched baseline: `bin/hyperfart` 398,416 bytes sha256 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`; `bin/hyperfart-plot` 335,832 bytes sha256 `770c013d95e6e31009e2a377be0742f557c94f219584a1c2d74412affb7173c5`; `bin/hyperfart-mcp` 291,224 bytes sha256 `af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`. Canonical `bench/**` files, `docs/examples/plot-demo.json`, and `docs/images/*` were unchanged.
+
+Gates before the record append: `make clean && make build && make test` exited 0 in 90.31 s wall time with zero lines matching `Warning:|Error:|FAIL:|:[0-9]+:[0-9]+:`, 5,409 `ok:` markers, 20 `passed:` markers, and 1 `skip:` marker; `python3 test/verify_documentation.py ./bin/hyperfart` exited 0 with 12 `ok:` lines, 8 files, 219 links, 185 anchors, 332 probes (236 match, 94 diverge, 2 unavailable, 0 nondeterministic), 94 diverging probes across 5 exception classes, and 2 docs / 13 bench records; `python3 test/test_python_imports.py` exited 0 with 25 files and 282 imports (273 standard-library, 9 local); `python3 test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 with 3 binaries and 30 product source files; `HYPERFART_SKILL_PATH=skills/hyperfart/SKILL.md python3 test/test_hyperfart_skill.py` exited 0 with `passed: hyperfart skill drift check`; `python3 test/test_hyperfart_mcp.py ./bin/hyperfart-mcp` exited 0 with 27 `ok:` lines and `passed: hyperfart-mcp protocol tests`; `git diff --check` exited 0; changed paths are the two allowed documentation files; no `__pycache__`, `.pyc`, or untracked file remains.
+
+Limits and falsifier: this record rests on static document checks, targeted binary `--help` and JSON-RPC probes, the skill drift check, the MCP protocol test suite, and the recorded gates; it is not a performance or benchmark re-measurement, and no canonical scoreboard, accuracy, differential, or baseline artifact was refreshed. A stale live claim remaining in an allowed file, a moved archive marker (expected at `docs/measurement.md` line 1926 and `docs/hyperfine-parity-plan.md` lines 1923, 6323, and 6770), a changed historical row or record, a changed binary or artifact hash, or a failed gate refutes this record.
