@@ -6324,7 +6324,7 @@ and baseline.
 
 ## Current findings and pending ledger entries
 
-Current state: F1-F34 findings are closed and F35 (README whisker demo visibility and degenerate-case rendering) is open; F34 (`hyperfart-plot` whisker SVG geometry and readability) is closed on branch `phase-f34-whisker-svg-geometry` with conventional narrow box and caps, 2px-reach degenerate-IQR annotations, `shared scale` metadata, sub-second millisecond ticks, outside-box fliers, updated tests, regenerated README and inspection images, and refreshed hashes and docs recorded in the F34 row and appended F34 records; F33 (`hyperfart-plot` SVG chart presentation and terminal ASCII table formatting) is closed, with F33a histogram SVG presentation, F33b whisker SVG presentation, F33c progression/comparison/parametrized SVG presentation, F33d terminal summary and percentile ASCII tables, F33e inspector regeneration and README demo images, and F33f whisker SVG box/whisker/cap layering and visibility landed and no open findings remaining. F33 records the local inspection findings in `/home/hakim/Projects/ai/vibe/hyperfart-plot-inspect` (histogram label overlap, whisker geometry and metadata overflow, parametrized/comparison label crowding, and terminal table formatting), as refined by the F33a, F33b, F33c, F33d, F33e, and F33f records in `docs/measurement.md`.
+Current state: F1-F35 findings are closed; F35 (README whisker demo visibility and degenerate-case rendering) is closed on branch `phase-f35-readme-whisker-demo` with the real 100-sample `sh` 80/120 fork-loop export, visible README whisker box, stems, caps, median, and flier, regenerated README SVGs, byte-parity and XML visibility regression check in `test/test_hyperfart_plot.py`, and F35b degenerate-case refinement deferred, with evidence in the F35 row and appended F35 records; F34 (`hyperfart-plot` whisker SVG geometry and readability) is closed on branch `phase-f34-whisker-svg-geometry` with conventional narrow box and caps, 2px-reach degenerate-IQR annotations, `shared scale` metadata, sub-second millisecond ticks, outside-box fliers, updated tests, regenerated README and inspection images, and refreshed hashes and docs recorded in the F34 row and appended F34 records; F33 (`hyperfart-plot` SVG chart presentation and terminal ASCII table formatting) is closed, with F33a histogram SVG presentation, F33b whisker SVG presentation, F33c progression/comparison/parametrized SVG presentation, F33d terminal summary and percentile ASCII tables, F33e inspector regeneration and README demo images, and F33f whisker SVG box/whisker/cap layering and visibility landed and no open findings remaining. F33 records the local inspection findings in `/home/hakim/Projects/ai/vibe/hyperfart-plot-inspect` (histogram label overlap, whisker geometry and metadata overflow, parametrized/comparison label crowding, and terminal table formatting), as refined by the F33a, F33b, F33c, F33d, F33e, and F33f records in `docs/measurement.md`.
 F31 (`subscriptions/listen`) and F32 (MCP benchmark options) are recorded
 non-goals with review triggers, and F25 is closed by the recorded decision
 accepting the measured limit. The post-F24/F25 bench audit refreshed F29 and
@@ -6402,7 +6402,7 @@ and candidate outlier) is closed with the recorded repeat-4 evidence and
 2026-12-30 architect decision, and F28 (dev-side Python reduction target for
 `test/test_hyperfart_plot.py`, with backlog items 20 and 21 closed by F29
 and F30) is closed with the at most 12,000-line target met at 11,940 lines at
-closure, 11,968 lines after the F27 regression cases, and 10,315 lines at the current tree; F21 (`hyperfart-plot` advanced-statistics percentiles
+closure, 11,968 lines after the F27 regression cases, and 10,396 lines at the current tree; F21 (`hyperfart-plot` advanced-statistics percentiles
 follow-up) is closed by the phase 4 increment 2 `--percentiles` implementation
 with the evidence in `docs/FINDINGS.md` and the phase 4 increment 2 records;
 F20 (residual unported Unicode display-width sequence
@@ -20904,3 +20904,171 @@ any raster overlap or flier on the box edge, any non-whisker byte/terminal/
 `--summary-json` change, any other pinned hash change, any `bin/hyperfart` or
 `bin/hyperfart-mcp` size or hash change, R1 failure, a new dependency, or any
 required gate failure refutes this record.
+
+## F35 record: README whisker demo visibility
+
+Branch `phase-f35-readme-whisker-demo` from `main` at
+`1bf02360eebd501c7cc85ea63b9770c6aa924e58` closes F35 with the demo fixture
+refresh (F35a) and the README chart, documentation, and test refresh (F35c).
+F35b optional degenerate-case rendering refinement is deferred:
+`src/plot_render.f90` is unchanged, `test/test_plot.f90` stays at 5,909 lines
+and 2,162 `ok:` markers, and the existing degenerate-IQR tests stay in place
+because the refreshed fixture meets every visibility property under the current
+renderer.
+
+Baseline: `git status --short` was empty at `1bf0236`.
+`docs/examples/plot-demo.json` was 23,192 bytes sha256 `a31c6e2c...` (10 samples
+per command for `sleep 0.05` and `sleep 0.10`); `docs/images/plot-whisker.svg`
+was 2,514 bytes sha256 `2ead78d3...` with both panels at the 8px box floor,
+`Whiskers equal quartiles; stems omitted`, median on the box edge, and one
+flier dot; `docs/images/plot-histogram.svg` was 3,107 bytes sha256 `e60567eb...`;
+`docs/images/plot-progression.svg` was 3,859 bytes sha256 `61b36035...`.
+Baseline binaries were `bin/hyperfart` 398,416 bytes sha256 `395e9f09...`,
+`bin/hyperfart-plot` 335,832 bytes sha256 `b0a016ed...`, and `bin/hyperfart-mcp`
+291,224 bytes sha256 `af16b7ee...`. Baseline `python3 -B
+test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 with 105 `ok:`
+markers and `passed: hyperfart-plot cli tests`; `./bin/test_plot` exited 0 with
+2,162 `ok:` markers and `passed: plot json, statistics, welch, and render tests`.
+
+Changed files: `docs/examples/plot-demo.json`,
+`docs/images/plot-histogram.svg`, `docs/images/plot-whisker.svg`,
+`docs/images/plot-progression.svg`, `README.md` (three Charts command lines
+only; 170 lines), `test/test_hyperfart_plot.py` (one F35 check; 10,396 lines and
+106 `ok:` markers), `docs/usage.md` (demo tick-label example at lines
+1905-1906), `docs/FINDINGS.md`, `docs/measurement.md`, and
+`docs/hyperfine-parity-plan.md`. `docs/compatibility.md`,
+`skills/hyperfart/SKILL.md`, `test/test_plot.f90`, `src/**`, `Makefile`,
+`.github/workflows/**`, `bench/**`, `reference/**`, `doc/**`, and `STATE.md`
+are unchanged.
+
+Candidate exports:
+
+| Candidate | Workload and runs | Result |
+| --- | --- | --- |
+| c1 | awk 200k/220k loops, 40 runs, warmup 3 | both boxes at 8px floor, stems omitted; outlier widened span to 0.01175 s |
+| c2 | `sh` 20000/22000 arithmetic loops, 40 runs, warmup 5 | both boxes at 8px floor, lower stem omitted on panel 2; outliers widened span to 0.01534 s |
+| c3 | `sh` 100/105 fork loops, 60 runs, warmup 10 | boxes 40/47px and both stems/caps/median, 0 fliers |
+| c4 | `sleep 0.05`/`sleep 0.052`, 50 runs, warmup 5 | first-run 0.0663 s outlier widened span to 0.01591 s; both boxes at 8px floor, stems omitted |
+| c5 | 30x `/bin/true`+`sleep 0.001` and 22x `/bin/true`+`sleep 0.0016`, 60 runs, warmup 5 | 0.0936 s and 0.1006 s outliers widened span to 0.05226 s; panel 1 box floor and lower stem omitted |
+| c6 | `sh` 80/120 fork loops, 100 runs, warmup 10 | every visibility property met; used for the fixture |
+
+c7 was not run because c6 met every property. The c6 export command was
+`./bin/hyperfart --style none --runs 100 --warmup 10 --export-json <tmp>
+"sh -c 'i=0; while [ \$i -lt 80 ]; do /bin/true; i=\$((i+1)); done'"
+"sh -c 'i=0; while [ \$i -lt 120 ]; do /bin/true; i=\$((i+1)); done'"`.
+Host conditions were Linux x86_64, 32 CPUs, shared host, load average 4.74
+before and 4.39 after the export, wall time 5.307 s, exit 0, and 534 bytes of
+stderr containing one first-run warning for command 1 at 30.9 ms. The fixture
+was copied byte-for-byte to `docs/examples/plot-demo.json` (191,170 bytes sha256
+`3406f54220a690a7cc942fbebd1731aadad2f2d8f57f12c39824379d3ac7eeca`).
+
+Per-command statistics from the committed fixture:
+
+- Command 1 (`sh` 80 forks): n=100, min 0.01734040, q1 0.01781299, median
+  0.01823981, q3 0.02120650, max 0.03091925, lower whisker 0.01734040, upper
+  whisker 0.02314000, IQR 0.003393513, fliers 1 (0.03091925).
+- Command 2 (`sh` 120 forks): n=100, min 0.02566513, q1 0.02649123, median
+  0.02769526, q3 0.03109876, max 0.03546554, lower whisker 0.02566513, upper
+  whisker 0.03546554, IQR 0.004607523, fliers 0.
+- Global span 0.01812514 s; IQR/span 0.1872 and 0.2542; lower/upper whisker
+  reach/span 0.0261/0.1067 and 0.0456/0.2409, above the 0.08 box and 0.02
+  whisker reach thresholds derived from `src/plot_render.f90:58,1570-1584`.
+
+The refreshed `docs/images/plot-whisker.svg` is 2,949 bytes sha256
+`4a251225bb7566734e96fdb748b23a685a503508e4c9bc056f788c6452a39335` with panel 1
+box x 368 y 229 width 64 height 19, stems x 400 from y 248 to 250 and y 229 to
+219, caps x 384..416 at y 250 and 219, median x 368..432 at y 246 strictly
+inside the box, one flier circle cx 448 cy 176, and metadata
+`samples=100 fliers=1 shared scale`; panel 2 box x 368 y 415 width 64 height 25,
+stems x 400 from y 440 to 445 and y 415 to 390, caps x 384..416 at y 445 and
+390, median x 368..432 at y 433 strictly inside the box, zero fliers, and
+metadata `samples=100 fliers=0 shared scale`; no collapse annotation appears.
+The README commands regenerate all three SVGs byte-for-byte: `plot-histogram.svg`
+3,576 bytes sha256 `6c2fd6dea9b7f109e56b63eb90c54802ceb4f203fedf94e548aeef9e31b15a6b`,
+`plot-whisker.svg` as above, and `plot-progression.svg` 14,413 bytes sha256
+`e0a15adbde2637f8466ab7dac87847f24b7277414cb4d8d8eda64bf20c365d0f`; each command
+was rerun with a temporary output path and `cmp` exited 0. `README.md` stays at
+170 lines and `docs/usage.md` demo tick labels are `17.3 ms`, `21.9 ms`,
+`26.4 ms`, `30.9 ms`, `35.5 ms`.
+
+The new `test/test_hyperfart_plot.py` check runs the three README commands into
+a temporary directory, compares bytes with the committed SVGs, and parses the
+whisker XML to assert box height > 8 on both panels, two stems at x 400 with
+reach at least 2px, two caps at x 384..416, median x 368..432 strictly inside
+each box, `shared scale` metadata, zero `stem omitted` annotations, and flier
+circle counts matching `fliers=K` with at least one circle. The file is 10,396
+lines with 106 `ok:` markers; the live footprint updates are plot 10,315 ->
+10,396, Test Python 15 files 20,735 -> 20,816 lines, test suites 15,125 ->
+15,206 lines, total dev-side Python 38,954 -> 39,035 lines, ratio 1.76x ->
+1.77x, orchestration-only 12 Python files 16,039 -> 16,120 lines, and the
+`### Target and deferral` paragraph 10,315 (-6,794, -39.7%) -> 10,396 (-6,713,
+-39.2%) with 106 marked tests. `docs/FINDINGS.md` F30 live test Python total
+20,735 -> 20,816 and `docs/hyperfine-parity-plan.md` F28 current-tree count
+10,315 -> 10,396.
+
+Inspection and raster evidence: the canonical
+`/home/hakim/Projects/ai/vibe/hyperfart-plot-inspect` path is read-only under
+the `/home` ro mount (only the repository subtree is bind-mounted rw), so it
+was not written. The writable mirror `/tmp/hyperfart-plot-inspect` was
+refreshed with `./generate.sh` exit 0 in 23.622 s; key refreshed hashes are
+`basic-a.json` sha256 `a0742441...`, `whisker.svg` sha256 `c07c3e92...`,
+`whisker.png` sha256 `b35fa9a0...`, `index.html` sha256 `684f05ec...`, and
+`generate.sh` sha256 `e65e8892...`. Inkscape 1.4.4 (`dcaf3e7d9e, 2026-05-05`)
+rasterized the committed SVGs with `inkscape --export-type=png
+--export-filename=<png> docs/images/<name>.svg`: `plot-histogram.png` 25,682
+bytes sha256 `e19be403bd6fa8d9ac9f38fbdb2ecf5c3a1ebf8dc64e7389d02508d4abe92e8d`
+(800x510), `plot-whisker.png` 24,041 bytes sha256
+`166d0a385495a64d4f02473e302fc72cf55e1143a885f6a1fd0c02b79b394c5b` (800x550),
+and `plot-progression.png` 44,429 bytes sha256
+`08789ebacfc519899ff1564d51d815a3f6145217f85a16a785f647640e5e76a7` (800x550).
+The whisker raster has a 15px-tall blue fill in panel 1 (19px rect) and a
+23px-tall blue fill in panel 2 (25px rect), anti-aliased gray stems at x399-400
+spanning y220..228/y249..250 and y391..444, dark caps at y218..220/y249..250
+and y389..390/y444..445, dark median rows at y246 and y433 strictly inside the
+boxes, and one orange flier at (446,174)-(449,177) with no orange pixels in
+panel 2; all three PNGs have zero non-white pixels in the outer 2px border.
+Raster checks are manual, font and renderer dependent, and not CI.
+
+Gates on the final tree: `make clean && make build` exited 0 (clean 0.004 s,
+build 9.435 s) with zero `Warning:|Error:|:[0-9]+:[0-9]+:` lines and unchanged
+binaries; `python3 -B test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0
+in 0.778 s with 106 `ok:` markers, `passed: hyperfart-plot cli tests`, and empty
+stderr; `./bin/test_plot` exited 0 with 2,162 `ok:` markers and empty stderr;
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.109 s with
+12 `ok:` lines, 8 files, 219 links, 185 anchors, and 332 probes (236 match, 94
+diverge, 2 unavailable, 0 nondeterministic); `python3 test/test_python_imports.py`
+exited 0 in 0.264 s with 25 files and 278 imports (269 stdlib, 9 local);
+`python3 test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
+./bin/hyperfart-mcp` exited 0 in 0.026 s with 3 binaries, 30 product source
+files, and six libraries; `HYPERFART_SKILL_PATH=skills/hyperfart/SKILL.md
+python3 test/test_hyperfart_skill.py` exited 0 in 0.044 s with 3 `ok:` markers;
+`python3 test/test_hyperfart_mcp.py ./bin/hyperfart-mcp` exited 0 in 1.714 s
+with 27 `ok:` markers and `passed: hyperfart-mcp protocol tests`; `make test`
+exited 0 in 87.769 s with zero `Warning:|Error:|FAIL:|:[0-9]+:[0-9]+:` lines,
+5,447 `ok:` markers, 20 `passed:` markers, and 1 `skip:` marker (fish not
+installed). Binaries after the final build match baseline: `bin/hyperfart`
+398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`,
+`bin/hyperfart-plot` 335,832 bytes sha256
+`b0a016ed0c4a3144a4ef6e450490b916044c06d4a5bdea117f52b59a1ba04a21`,
+`bin/hyperfart-mcp` 291,224 bytes sha256
+`af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`; the shipped
+set is 1,025,472 bytes, 73.75% of the 1,390,536-byte reference. `STATE.md` was
+read-only and remains sha256
+`1a5ca52193265d0c1df2ce8dd9fcfd2c1eeb1489eb92322afcaa7d2dff68f8a8`.
+No new dependency, CLI option, or source file was added; R1 passes with the six
+recorded libraries.
+
+Limits and falsifiers: the refreshed fixture is a host-dependent timing sample,
+not a measurement claim, and the shared scale still maps any future outlier to
+the span; the c6 export had one first-run warning sample that is also the flier
+in panel 1, and the committed fixture is deterministic while host timings are
+not. Raster checks are manual and renderer dependent. Falsifiers: any panel box
+height at or below 8px, any missing whisker stem or cap, any median on or
+outside a box edge, any collapse annotation, zero fliers in the committed
+whisker SVG, any non-byte-reproducing README SVG, any renderer or binary change,
+any changed existing `test/test_plot.f90` or `test/test_hyperfart_plot.py` case,
+any R1 failure, or any required gate failure refutes this record. The F35b
+deferral is refuted if the current renderer cannot meet the visibility criterion
+(the c6 SVG meets every property) or if existing degenerate-case tests fail
+(they pass unchanged).

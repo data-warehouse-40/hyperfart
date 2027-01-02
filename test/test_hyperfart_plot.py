@@ -10235,6 +10235,87 @@ def main() -> int:
             assert hf_run.stdout == "hyperfart 0.1.0\n" and "Command        Field" not in hf_run.stdout
         print("ok: F33d aligned tables cover UTF-8, long units, scientific fallback, time-unit, reference metrics, and invariance")
 
+        demo_svg_root = ref_root / "f35-demo"
+        demo_svg_root.mkdir()
+        readme_text = (ROOT / "README.md").read_text(encoding="utf-8")
+        demo_commands = [
+            (
+                "plot-histogram.svg",
+                '--histogram --bins 5 --title "Wall time histogram: sh 80 forks / sh 120 forks"',
+                ["--histogram", "--bins", "5", "--title", "Wall time histogram: sh 80 forks / sh 120 forks"],
+            ),
+            (
+                "plot-whisker.svg",
+                '--whisker --sort-by median --labels "sh 80 forks,sh 120 forks" --title "Wall time whisker: sh 80 forks / sh 120 forks"',
+                ["--whisker", "--sort-by", "median", "--labels", "sh 80 forks,sh 120 forks", "--title", "Wall time whisker: sh 80 forks / sh 120 forks"],
+            ),
+            (
+                "plot-progression.svg",
+                '--progression --title "Wall time progression: sh 80 forks / sh 120 forks"',
+                ["--progression", "--title", "Wall time progression: sh 80 forks / sh 120 forks"],
+            ),
+        ]
+        demo_outputs = {}
+        for name, option_text, option_args in demo_commands:
+            readme_command = "./bin/hyperfart-plot " + option_text + " --svg docs/images/" + name + " docs/examples/plot-demo.json"
+            assert readme_command in readme_text, readme_command
+            output_svg = demo_svg_root / name
+            run_ok(binary, [*option_args, "--svg", str(output_svg), "docs/examples/plot-demo.json"], cwd=ROOT)
+            assert output_svg.read_bytes() == (ROOT / "docs/images" / name).read_bytes(), name
+            demo_outputs[name] = output_svg
+        whisker_text = demo_outputs["plot-whisker.svg"].read_text(encoding="utf-8")
+        assert "stem omitted" not in whisker_text
+        whisker_root, whisker_ns = parse_svg(whisker_text, "F35 demo whisker")
+        assert whisker_root.findtext(whisker_ns + "title") == "Wall time whisker: sh 80 forks / sh 120 forks"
+        panels = whisker_root.findall(whisker_ns + "g")
+        assert len(panels) == 2, len(panels)
+        total_circles = 0
+        for index, panel in enumerate(panels):
+            box_rects = [element for element in panel.findall(whisker_ns + "rect") if element.attrib.get("x") == "368" and element.attrib.get("width") == "64"]
+            assert len(box_rects) == 1, (index, len(box_rects))
+            box_y = int(box_rects[0].attrib["y"])
+            box_height = int(box_rects[0].attrib["height"])
+            assert box_height > 8, (index, box_height)
+            lines = panel.findall(whisker_ns + "line")
+            stems = [line for line in lines if line.attrib.get("stroke") == "#666666"]
+            caps = [line for line in lines if line.attrib.get("stroke") == "#333333" and line.attrib.get("stroke-width") == "2"]
+            medians = [line for line in lines if line.attrib.get("stroke") == "#000000" and line.attrib.get("stroke-width") == "2"]
+            assert len(stems) == 2, (index, len(stems))
+            assert len(caps) == 2, (index, len(caps))
+            assert len(medians) == 1, (index, len(medians))
+            stem_outers = []
+            for stem in stems:
+                assert stem.attrib["x1"] == stem.attrib["x2"] == "400", (index, stem.attrib)
+                y1, y2 = int(stem.attrib["y1"]), int(stem.attrib["y2"])
+                low, high = min(y1, y2), max(y1, y2)
+                if high == box_y and low <= box_y - 2:
+                    stem_outers.append(low)
+                elif low == box_y + box_height and high >= box_y + box_height + 2:
+                    stem_outers.append(high)
+                else:
+                    assert False, (index, low, high, box_y, box_height)
+            assert len(stem_outers) == 2, (index, stem_outers)
+            cap_ys = []
+            for cap in caps:
+                assert cap.attrib["x1"] == "384" and cap.attrib["x2"] == "416" and cap.attrib["y1"] == cap.attrib["y2"], (index, cap.attrib)
+                cap_ys.append(int(cap.attrib["y1"]))
+            assert sorted(cap_ys) == sorted(stem_outers), (index, cap_ys, stem_outers)
+            median = medians[0]
+            assert median.attrib["y1"] == median.attrib["y2"] and median.attrib["x1"] == "368" and median.attrib["x2"] == "432", (index, median.attrib)
+            median_y = int(median.attrib["y1"])
+            assert box_y < median_y < box_y + box_height, (index, box_y, median_y, box_height)
+            panel_text = " ".join(text.text or "" for text in panel.findall(whisker_ns + "text"))
+            match = re.search(r"samples=(\d+) fliers=(\d+) shared scale", panel_text)
+            assert match is not None, (index, panel_text)
+            flier_count = int(match.group(2))
+            circles = panel.findall(whisker_ns + "circle")
+            assert len(circles) == flier_count, (index, len(circles), flier_count)
+            for circle in circles:
+                assert circle.attrib.get("cx") in {"438", "448", "458"} and circle.attrib.get("r") == "3" and circle.attrib.get("fill") == "#dd8452", (index, circle.attrib)
+            total_circles += len(circles)
+        assert total_circles >= 1, total_circles
+        print("ok: F35 README demo artifacts reproduce and show visible whisker box, stems, caps, median, and flier")
+
         if legacy_binary is not None:
             assert legacy_binary.is_file(), legacy_binary
             legacy_multi_summary = multi_root / "legacy-multi-summary.json"

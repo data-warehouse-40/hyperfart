@@ -1,46 +1,50 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="510" viewBox="0 0 800 510">
-<title>Wall time histogram: sleep 0.05 / sleep 0.10</title>
+<title>Wall time histogram: sh 80 forks / sh 120 forks</title>
 <rect x="0" y="0" width="800" height="510" fill="#ffffff"/>
 <g>
-<text x="40" y="74" font-size="14" fill="#000000">Command 1: sleep 0.05</text>
+<text x="40" y="74" font-size="14" fill="#000000">Command 1: sh -c &apos;i=0; while [ $i -lt 80 ]; do /bin/true; i=$((i+1)); done&apos;</text>
 <text x="40" y="94" font-size="12" fill="#333333">Metric: time_wall_clock</text>
 <line x1="40" y1="220" x2="760" y2="220" stroke="#333333" stroke-width="1"/>
 <line x1="40" y1="120" x2="40" y2="220" stroke="#333333" stroke-width="1"/>
 <text x="34" y="223" font-size="10" fill="#000000" text-anchor="end">0</text>
-<text x="34" y="179" font-size="10" fill="#000000" text-anchor="end">4</text>
-<text x="34" y="123" font-size="10" fill="#000000" text-anchor="end">9</text>
-<text x="40" y="236" font-size="10" fill="#000000" text-anchor="middle">0.0509 s</text>
-<text x="328" y="236" font-size="10" fill="#000000" text-anchor="middle">0.0526 s</text>
-<text x="616" y="236" font-size="10" fill="#000000" text-anchor="middle">0.0543 s</text>
-<text x="760" y="236" font-size="10" fill="#000000" text-anchor="middle">0.0551 s</text>
+<text x="34" y="173" font-size="10" fill="#000000" text-anchor="end">34</text>
+<text x="34" y="123" font-size="10" fill="#000000" text-anchor="end">68</text>
+<text x="40" y="236" font-size="10" fill="#000000" text-anchor="middle">0.0173 s</text>
+<text x="328" y="236" font-size="10" fill="#000000" text-anchor="middle">0.0228 s</text>
+<text x="616" y="236" font-size="10" fill="#000000" text-anchor="middle">0.0282 s</text>
+<text x="760" y="236" font-size="10" fill="#000000" text-anchor="middle">0.0309 s</text>
 <rect x="40" y="120" width="142" height="100" fill="#4c72b0"/>
-<text x="111" y="117" font-size="9" fill="#000000" text-anchor="middle">9</text>
-<rect x="184" y="220" width="142" height="0" fill="#4c72b0"/>
-<rect x="328" y="220" width="142" height="0" fill="#4c72b0"/>
+<text x="111" y="117" font-size="9" fill="#000000" text-anchor="middle">68</text>
+<rect x="184" y="179" width="142" height="41" fill="#4c72b0"/>
+<text x="255" y="176" font-size="9" fill="#000000" text-anchor="middle">28</text>
+<rect x="328" y="216" width="142" height="4" fill="#4c72b0"/>
+<text x="399" y="213" font-size="9" fill="#000000" text-anchor="middle">3</text>
 <rect x="472" y="220" width="142" height="0" fill="#4c72b0"/>
-<rect x="616" y="209" width="142" height="11" fill="#4c72b0"/>
-<text x="687" y="206" font-size="9" fill="#000000" text-anchor="middle">1</text>
+<rect x="616" y="219" width="142" height="1" fill="#4c72b0"/>
+<text x="687" y="216" font-size="9" fill="#000000" text-anchor="middle">1</text>
 </g>
 <g>
-<text x="40" y="294" font-size="14" fill="#000000">Command 2: sleep 0.10</text>
+<text x="40" y="294" font-size="14" fill="#000000">Command 2: sh -c &apos;i=0; while [ $i -lt 120 ]; do /bin/true; i=$((i+1)); done&apos;</text>
 <text x="40" y="314" font-size="12" fill="#333333">Metric: time_wall_clock</text>
 <line x1="40" y1="440" x2="760" y2="440" stroke="#333333" stroke-width="1"/>
 <line x1="40" y1="340" x2="40" y2="440" stroke="#333333" stroke-width="1"/>
 <text x="34" y="443" font-size="10" fill="#000000" text-anchor="end">0</text>
-<text x="34" y="403" font-size="10" fill="#000000" text-anchor="end">2</text>
-<text x="34" y="343" font-size="10" fill="#000000" text-anchor="end">5</text>
-<text x="40" y="456" font-size="10" fill="#000000" text-anchor="middle">0.101 s</text>
-<text x="328" y="456" font-size="10" fill="#000000" text-anchor="middle">0.1012 s</text>
-<text x="616" y="456" font-size="10" fill="#000000" text-anchor="middle">0.1013 s</text>
-<text x="760" y="456" font-size="10" fill="#000000" text-anchor="middle">0.1014 s</text>
+<text x="34" y="393" font-size="10" fill="#000000" text-anchor="end">23</text>
+<text x="34" y="343" font-size="10" fill="#000000" text-anchor="end">46</text>
+<text x="40" y="456" font-size="10" fill="#000000" text-anchor="middle">0.0257 s</text>
+<text x="328" y="456" font-size="10" fill="#000000" text-anchor="middle">0.0296 s</text>
+<text x="616" y="456" font-size="10" fill="#000000" text-anchor="middle">0.0335 s</text>
+<text x="760" y="456" font-size="10" fill="#000000" text-anchor="middle">0.0355 s</text>
 <rect x="40" y="340" width="142" height="100" fill="#4c72b0"/>
-<text x="111" y="337" font-size="9" fill="#000000" text-anchor="middle">5</text>
-<rect x="184" y="440" width="142" height="0" fill="#4c72b0"/>
-<rect x="328" y="440" width="142" height="0" fill="#4c72b0"/>
-<rect x="472" y="360" width="142" height="80" fill="#4c72b0"/>
-<text x="543" y="357" font-size="9" fill="#000000" text-anchor="middle">4</text>
-<rect x="616" y="420" width="142" height="20" fill="#4c72b0"/>
-<text x="687" y="417" font-size="9" fill="#000000" text-anchor="middle">1</text>
+<text x="111" y="337" font-size="9" fill="#000000" text-anchor="middle">46</text>
+<rect x="184" y="393" width="142" height="47" fill="#4c72b0"/>
+<text x="255" y="390" font-size="9" fill="#000000" text-anchor="middle">22</text>
+<rect x="328" y="419" width="142" height="21" fill="#4c72b0"/>
+<text x="399" y="416" font-size="9" fill="#000000" text-anchor="middle">10</text>
+<rect x="472" y="421" width="142" height="19" fill="#4c72b0"/>
+<text x="543" y="418" font-size="9" fill="#000000" text-anchor="middle">9</text>
+<rect x="616" y="412" width="142" height="28" fill="#4c72b0"/>
+<text x="687" y="409" font-size="9" fill="#000000" text-anchor="middle">13</text>
 </g>
 </svg>
