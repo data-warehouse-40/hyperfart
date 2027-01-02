@@ -1902,8 +1902,8 @@ metric unit string is exactly `s` and `max(abs(gmin), abs(gmax)) < 1.0`, every
 tick is converted to milliseconds: the seconds value is rounded to four
 fractional digits (the existing fixed-decimal seconds precision), scaled by
 1000, formatted with up to one fractional digit and trailing zeros trimmed, and
-suffixed ` ms` (for the demo fixture `50.9 ms`, `63.6 ms`, `76.2 ms`,
-`88.8 ms`, `101.4 ms`). Values at or above 1 s stay in `s`. Raw
+suffixed ` ms` (for the demo fixture `17.3 ms`, `21.9 ms`, `26.4 ms`,
+`30.9 ms`, `35.5 ms`). Values at or above 1 s stay in `s`. Raw
 `memory_peak_resident` appends `B`, a bracketed unit token in the metric label
 such as `[MiB]` is used verbatim without brackets (so `--reference-metrics`
 labels supply `s` for time and `MiB` for memory), and other metrics such as
