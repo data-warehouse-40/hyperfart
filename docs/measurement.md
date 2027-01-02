@@ -235,7 +235,7 @@ pin `c5161524980522320c7d3425e714cc0965a869a5`, clean checkout) and used for the
 The shipped binary set is `bin/hyperfart` (398,416 bytes, sha256
 `395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f`),
 `bin/hyperfart-plot` (335,832 bytes, sha256
-`770c013d95e6e31009e2a377be0742f557c94f219584a1c2d74412affb7173c5`), and
+`b0a016ed0c4a3144a4ef6e450490b916044c06d4a5bdea117f52b59a1ba04a21`), and
 `bin/hyperfart-mcp` (291,224 bytes, sha256
 `af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163`), totaling
 1,025,472 bytes, 73.75% of the 1,390,536-byte reference binary size; the plot
@@ -252,12 +252,13 @@ and close failure fix, the F33a histogram SVG presentation change, the F33b
 whisker SVG presentation change, the F33c progression, comparison, and
 parametrized SVG presentation change, the F33d terminal summary and percentile
 ASCII table change, which also links the existing `display_width.o` into
-`bin/hyperfart-plot`, and the F33f whisker SVG box/whisker/cap layering and
-visibility change, which leaves the plot binary size unchanged at 335,832
+`bin/hyperfart-plot`, the F33f whisker SVG box/whisker/cap layering and
+visibility change, and the F34 whisker SVG geometry, units, and degenerate-IQR
+annotation change, which leave the plot binary size unchanged at 335,832
 bytes (0-byte delta from F33d) with the new sha256 above; the shared
 `src/plot_stats.f90` object change in F33c changed `bin/hyperfart-mcp` bytes to
 291,224 bytes (20.94% of the reference) with unchanged MCP protocol and CLI
-behavior, and F33d and F33f leave `bin/hyperfart-mcp` unchanged; `bin/hyperfart`
+behavior, and F33d, F33f, and F34 leave `bin/hyperfart-mcp` unchanged; `bin/hyperfart`
 remains 28.65% of the reference (-71.35%). This supersedes the earlier 611,176-byte and
 697,288-byte shipped-set measurements in historical increment records and the
 Phase 2 claims record; those records remain historical for their recorded
@@ -1746,7 +1747,7 @@ test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot
 | `bench/tool-overhead-linux-x86_64.py` | 646 | bench one-shot provenance script |
 | `bench/orgmode-wall-linux-x86_64.py` | 884 | bench one-shot provenance script |
 | `bench/sleep002-wall-linux-x86_64.py` | 1,572 | bench one-shot provenance script |
-| `test/test_hyperfart_plot.py` | 10,121 | test suite (plot CLI) |
+| `test/test_hyperfart_plot.py` | 10,315 | test suite (plot CLI) |
 | `test/differential_hyperfine.py` | 2,886 | differential harness / gate |
 | `test/verify_documentation.py` | 1,426 | documentation verifier / gate |
 | `test/test_hyperfart_mcp.py` | 2,644 | test suite (MCP protocol) |
@@ -1767,19 +1768,19 @@ Footprint totals (measured with the commands above):
 - Bench Python: 10 files, 18,219 lines; harness and common 3 files 10,891 lines,
   baseline measurement driver 1 file 811 lines, and one-shot provenance scripts
   6 files 6,517 lines.
-- Test Python: 15 files, 20,541 lines; gates, harness, and helper 7 files 5,610
-  lines, and test suites 8 files 14,931 lines.
-- Total dev-side Python: 25 files, 38,760 lines.
-- Fortran: 25 `src/*.f90` files, 22,035 lines; dev-side Python to Fortran line
-  ratio 38,760 / 22,035 = 1.76x.
+- Test Python: 15 files, 20,735 lines; gates, harness, and helper 7 files 5,610
+  lines, and test suites 8 files 15,125 lines.
+- Total dev-side Python: 25 files, 38,954 lines.
+- Fortran: 25 `src/*.f90` files, 22,096 lines; dev-side Python to Fortran line
+  ratio 38,954 / 22,096 = 1.76x.
 - C, header, and include product sources: 5 files (`src/spawn_actions.c` 502
   lines, `src/mcp_bench_posix.c` 911 lines, and 3 `.inc` files), 1,583 lines
   total; 30 product source files across Fortran, C, and includes.
-- Goal snapshot difference: dev-side Python 36,374 to 38,760 lines (+2,386), of
-  which `test/test_hyperfart_plot.py` 14,723 to 10,121 (-4,602), bench 15,802
+- Goal snapshot difference: dev-side Python 36,374 to 38,954 lines (+2,580), of
+  which `test/test_hyperfart_plot.py` 14,723 to 10,315 (-4,408), bench 15,802
   to 18,219 (+2,417), `test/test_hyperfart_mcp.py` 0 to 2,644 (+2,644), and
   `test/test_hyperfart_skill.py` 0 to 679 (+679);
-  Fortran 16,191 to 22,035 (+5,844).
+  Fortran 16,191 to 22,096 (+5,905).
 - Runtime dependency gate: `passed: runtime dependency gate (3 binaries, 30
   product source files, dependencies: ld-linux-x86-64.so.2, libc.so.6,
   libgcc_s.so.1, libgfortran.so.5, libm.so.6, linux-vdso.so.1)`; product source
@@ -1832,7 +1833,7 @@ the allowlisted local `bench_common` module.
 ### Target and deferral
 
 Steps 19a, 19b, and 19c of backlog item 19 are complete: `test/test_hyperfart_plot.py`
-is 10,121 lines at the current tree, down from 17,109 lines (-6,988, -40.8%),
+is 10,315 lines at the current tree, down from 17,109 lines (-6,794, -39.7%),
 with all existing `ok:` markers retained (105 `ok:`
 markers at the current tree). Step 19a
 reduced 17,109 to 14,502 lines (-2,607, -15.2%), step 19b reduced 14,502 to
@@ -23518,3 +23519,182 @@ Binaries after `make clean && make build` matched baseline: `bin/hyperfart` 398,
 Gates on the final tree: `make clean && make build && make test` exited 0 in 87.51 and matched zero `Warning:|Error:|FAIL:|:[0-9]+:[0-9]+:` lines with 5,409 `ok:` markers, 20 `passed:` markers, and 1 `skip:` marker (fish completion only); `PYTHONDONTWRITEBYTECODE=1 python3 -B test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.102 with 12 `ok:` lines, 8 files, 219 links, 185 anchors, 332 probes (236 match, 94 diverge, 2 unavailable, 0 nondeterministic), 94 diverging probes across 5 exception classes, and 2 docs / 13 bench records; `PYTHONDONTWRITEBYTECODE=1 python3 -B test/test_python_imports.py` exited 0 in 0.207 with 25 files and 282 imports (273 stdlib, 9 local); `PYTHONDONTWRITEBYTECODE=1 python3 -B test/test_runtime_dependencies.py ./bin/hyperfart ./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 0.026 with 3 binaries, 30 product source files, and six libraries; `PYTHONDONTWRITEBYTECODE=1 python3 -B test/test_hyperfart_mcp.py ./bin/hyperfart-mcp` exited 0 in 1.269 with 27 `ok:` lines and `passed: hyperfart-mcp protocol tests`; `HYPERFART_SKILL_PATH=skills/hyperfart/SKILL.md PYTHONDONTWRITEBYTECODE=1 python3 -B test/test_hyperfart_skill.py` exited 0 in 0.035 with `passed: hyperfart skill drift check`; `git diff --check` exited 0; `git status --porcelain` was empty after commit and push; no `__pycache__`, `.pyc`, or untracked file remained.
 
 Limits and falsifiers: the record covers Linux x86_64 only, the recorded shared host, unchanged binaries, and default script parameters; external wall includes Python spawn and wait overhead, parent instructions cover parent user space only, accuracy true values carry their recorded instrument limits, and the host is shared with uncontrolled load, frequency, affinity, cache state, and timer slack. No general speed, accuracy, or performance-threshold claim is made. Falsifiers: any failed provenance or structural check, changed binary or canonical artifact hash, moved archive marker, changed historical row, or unrecorded retry refutes this record.
+
+
+## F34 record: whisker SVG geometry, units, and degenerate-IQR annotations
+
+Branch `phase-f34-whisker-svg-geometry` from `main` at
+`66a0a36efc91d8aba4621c049dbf126f51555a43` implements F34a-F34d in
+`src/plot_render.f90`, `test/test_plot.f90`, `test/test_hyperfart_plot.py`,
+`docs/images/plot-whisker.svg`, `docs/usage.md`, `docs/compatibility.md`,
+`docs/FINDINGS.md`, `docs/measurement.md`,
+`docs/hyperfine-parity-plan.md`, and `skills/hyperfart/SKILL.md` (contract
+binary pin). `README.md` remains 170 lines with unchanged Charts wording, and
+`STATE.md`, `bench/**`, `reference/**`, other chart images, and the committed
+demo fixture are untouched.
+
+Before/after geometry: before, the box was x 320..480 (width 160) with a 6px
+display floor, caps spanned x 300..500 (width 200, wider than the box), the
+median spanned x 320..480, whisker stems used `stroke="#333333"
+stroke-width="1"` from true Q1/Q3 with zero length under tight shared spans,
+ticks printed five-decimal seconds (`0.0509 s` to `0.1014 s` on the demo
+fixture), metadata was `samples=<N> fliers=<K>`, and fliers used
+`cx = 400 + offset` (400, 410, 390) inside the box x range. After,
+`whisker_svg_box_width = 64` puts the box at x 368..432,
+`whisker_svg_cap_half_width = 16` puts caps at x 384..416 (width 32, narrower
+than the box), `whisker_svg_min_box_height = 8` floors the display box height
+and clamps to `[baseline - 100, baseline - box_height]`,
+`whisker_svg_min_whisker_reach = 2` decides degenerate-side visibility, visible
+whisker stems at x 400 use `stroke="#666666" stroke-width="1"` from the
+displayed box edge (`box_y` or `box_y + box_height`) to the true endpoint,
+caps use `stroke="#333333" stroke-width="2"`, the median spans x 368..432 with
+`stroke="#000000" stroke-width="2"`, fliers use radius 3 with
+`cx = 448 + offset` cycling 448/458/438 outside the box (leftmost edge 435),
+and metadata is `samples=<N> fliers=<K> shared scale`. Element order per
+populated panel is box rect, visible lower then upper whisker lines, visible
+lower then upper cap lines, median line, then flier circles; axis lines and
+tick text precede geometry. A side is visible when the upper endpoint satisfies
+`y_high <= box_y - 2` or the lower endpoint satisfies
+`y_low >= box_y + box_height + 2`; an omitted side drops both stem and cap and
+emits one annotation at x 40, y top + 84 with font size 10 and fill `#333333`:
+`Whiskers equal quartiles; stems omitted`, `Lower whisker equals quartile;
+stem omitted`, or `Upper whisker equals quartile; stem omitted`. A populated
+panel has 7, 5, or 3 line elements for both, one, or no visible sides; an empty
+panel has two axis lines and no annotation.
+
+Units and shared scale: a whisker-specific formatter (`whisker_svg_tick_label`)
+leaves `histogram_svg_unit`, `histogram_svg_tick_label`, and
+`format_hist_svg_number` unchanged. When the metric unit string is exactly `s`
+and `max(abs(gmin), abs(gmax)) < 1.0`, ticks convert to ` ms`; otherwise values
+and units (`s`, `B`, bracketed tokens, or no suffix) stay unchanged. To match
+the charter's required demo labels `50.9 ms`, `63.6 ms`, `76.2 ms`, `88.8 ms`,
+and `101.4 ms`, the sub-second seconds value is rounded to the existing
+four-decimal seconds precision before the 1000x scaling, yielding one
+millisecond decimal digit with trailing zeros trimmed; formatting the raw
+scaled value with the four-decimal helper would instead show `50.9412 ms` and
+was not used. Zero span uses the single midpoint tick under the same rule.
+The shared global scale decision is marked on every panel metadata line with
+`shared scale` and documented in `docs/usage.md` and `docs/compatibility.md`;
+tick positions, global min/max, panel height 240, plot height 100, baseline
+`top + 200`, `plot_right = 760`, gutter formula
+`plot_left = min(300, max(40, 12 + 6 * max_label_len + 6))`, and tick omission
+rules are unchanged.
+
+Demo and normal-span evidence: the exact README command generated
+`docs/images/plot-whisker.svg` (2,514 bytes, sha256
+`2ead78d322719e6ec0abe760976f35e5441dbc486fd1fa039544d6e5a88bb816`, reproduced
+byte-for-byte by a second run to `/tmp/f34-whisker-check.svg`, `cmp` exit 0).
+Both panels have `<rect x="368" width="64" height="8">` at y 242 and y 390,
+median lines x 368..432 at y 250 and y 391, no whisker or cap lines, both
+annotations `Whiskers equal quartiles; stems omitted` at y 134 and y 374,
+shared-scale metadata `samples=10 fliers=1 shared scale` and
+`samples=10 fliers=0 shared scale`, flier `cx="448" cy="242"`, and five
+right-aligned tick labels `50.9 ms` through `101.4 ms`; no `x1="300"`,
+`x2="500"`, `width="160"`, or `0.0509 s` text remains. The inspection mirror
+`/tmp/hyperfart-plot-inspect` was refreshed from the unchanged copied canonical
+inputs (`basic-a.json` 89,681 bytes sha256 `e6e380dc...`, `basic-b.json`
+89,598 bytes `ffb254bc...`, `param.json` 83,326 bytes `16dcdbcc...`) with the
+current binaries. Mirror outputs: `whisker.svg` 4,086 bytes sha256
+`36f12cc1b4441f8ef5f658e93f7c82550afb1b40b3f7148edeac1b86402419da`,
+`whisker.html` 4,174 bytes `9d2a4ea8...`, `whisker.png` 44,184 bytes
+`22b0b24e...`, `whisker.txt` 2,482 bytes `3d7c2f12...`, `index.html` 37,047
+bytes `6bb90233...`, `plot-demo-whisker.png` 29,284 bytes `46fc3db8...`,
+`histogram.svg` 6,147 bytes `9d1bae67...`, `histogram.html` 6,263 bytes
+`f26c185f...`, `comparison.svg` 4,054 bytes `788447fb...`, `comparison.html`
+4,145 bytes `b5e04381...`, `parametrized.svg` 2,638 bytes `afedf360...`,
+`parametrized.html` 2,762 bytes `fb0d7767...`, `progression.svg` 9,307 bytes
+`8d846520...`, `progression.html` 9,399 bytes `8c58c555...`, `summary.json`
+2,865 bytes `e02db1de...`, and `summary.txt` 1,500 bytes `0d0ab971...`.
+The normal-span fixture was generated with `./bin/hyperfart --style none --runs
+30 --warmup 2 --export-json /tmp/hyperfart-plot-inspect/normal-span.json 'sleep
+0.05'` and `./bin/hyperfart-plot --whisker --sort-by median --title "F34
+normal-span whisker" --svg /tmp/hyperfart-plot-inspect/normal-span.svg
+/tmp/hyperfart-plot-inspect/normal-span.json` from the warning-free run
+(`normal-span.json` 30,160 bytes sha256 `9f6a6c2eea0a0455e2ee55b917fc627da31475cfebf45aab2b30946b8e43e501`);
+runs with a first-run 59 ms outlier widen the shared span enough to collapse
+the stems and are why a warning-free run was selected. `normal-span.svg` is
+1,550 bytes sha256
+`374e61b73ebfa43445af18c7736b9db8be492856d444a554bf9ce6151b29b9fd` with box
+x 368 y 163 width 64 height 56, visible stems `<line x1="400" y1="219"
+x2="400" y2="250" stroke="#666666" stroke-width="1"/>` and `<line x1="400"
+y1="163" x2="400" y2="150" stroke="#666666" stroke-width="1"/>`, caps
+`<line x1="384" y1="250" x2="416" y2="250" stroke="#333333"
+stroke-width="2"/>` and the same at y 150, median x 368..432 at y 187, and no
+annotation. Inkscape 1.4.4 (`/usr/bin/inkscape` 1.4.4, dcaf3e7d9e) exit 0 on
+`inkscape --export-type=png --export-filename=/tmp/hyperfart-plot-inspect/whisker.png /tmp/hyperfart-plot-inspect/whisker.svg`
+and the same for `normal-span.svg`, under the known read-only `/home` dconf
+warning. PNGs are 800x790 (`whisker.png`, sha256 `22b0b24e...`), 800x310
+(`normal-span.png`, 11,856 bytes sha256 `42d01a78...`), and 800x550
+(`plot-demo-whisker.png`); PIL pixel-region checks found 60 blue box-fill
+pixels, 120 black median pixels, 26 orange flier pixels outside the box, 89
+dark annotation pixels, and 127 dark tick-label pixels on the inspection PNG;
+120/24 blue/orange pixels and annotation/tick text on the demo PNG; and 1,200
+blue box-fill pixels, 120 black median pixels, 182 lower-stem target pixels, 92
+upper-stem target pixels, and 64 upper-cap dark pixels on `normal-span.png`.
+Raster inspection is manual Inkscape evidence, is font/renderer dependent, and
+is not a CI step; the canonical
+`/home/hakim/Projects/ai/vibe/hyperfart-plot-inspect` directory was not written
+(read-only under the session mount).
+
+Tests and invariance: `test/test_plot.f90` (5,909 lines) now asserts box x 368
+width 64, caps x 384..416 width 32, median x 368..432, whisker color `#666666`
+and width 1, cap color `#333333` and width 2, flier `cx` 448/458/438,
+`shared scale` metadata, visible stems/caps at 2px reach, upper-only and
+lower-only collapse, both-side collapse, bottom-clamped box, zero-span ticks,
+sub-second `ms` labels (`50.9 ms` through `101.4 ms`), `>= 1 s` staying in `s`,
+`B`/`[MiB]`/counter units unchanged, huge-magnitude tick omission, XML
+escaping, and determinism. `test/test_hyperfart_plot.py` is 10,315 lines (194
+above the 10,121-line baseline, below the 11,940 F28 trigger) with updated
+`expected_whisker_svg_ticks`, `check_whisker_svg`, explicit both/upper/lower
+collapse, visible-stem, and `ms` CLI fixtures, unchanged terminal pins
+(`DEFAULT_WHISKER_TERMINAL_SIZE` 5,243, normalized sha256 `6795cad4...`),
+updated whisker pins (`DEFAULT_WHISKER_SVG_SIZE` 8,378 sha256 `83b94710...`;
+`DEFAULT_WHISKER_HTML_SIZE` 8,488 sha256 `e3ba726b...`), and no changed
+non-whisker pinned hash. Invariance captures in `/tmp/f34-baseline` compared
+with `cmp` exit 0 for demo default terminal, demo `--summary-json` file and
+stdout, demo `--whisker` terminal, histogram/progression/comparison/parametrized
+SVG and HTML; `docs/images/plot-histogram.svg` (sha256 `e60567eb...`),
+`docs/images/plot-progression.svg` (`61b36035...`), and
+`docs/examples/plot-demo.json` (`a31c6e2c...`) are unchanged. Binaries after
+`make clean && make build`: `bin/hyperfart` 398,416 bytes sha256
+`395e9f09398ae612fbe5323280f753a1511b048d2f1bfd8abfea015def720d4f` and
+`bin/hyperfart-mcp` 291,224 bytes sha256
+`af16b7ee4b7c8570cae49037faea802a3bd54fcc1efc567199086385cfd2a163` are
+unchanged; `bin/hyperfart-plot` is 335,832 bytes sha256
+`b0a016ed0c4a3144a4ef6e450490b916044c06d4a5bdea117f52b59a1ba04a21`; the
+shipped set is 1,025,472 bytes, 73.75% of the 1,390,536-byte reference, and
+the six runtime libraries are unchanged.
+
+Gates on the final tree: `make clean && make build` exited 0 in 7.81 s with
+zero `Warning:|Error:|:[0-9]+:[0-9]+:` lines; `make test` exited 0 in 63.05 s
+with zero `Warning:|Error:|FAIL:|:[0-9]+:[0-9]+:` lines, 5,446 `ok:` markers,
+20 `passed:` markers, and 1 `skip:` marker (fish not installed);
+`python3 test/verify_documentation.py ./bin/hyperfart` exited 0 in 0.09 s with
+12 `ok:` lines, 8 files, 219 links, 185 anchors, and 332 probes (236 match, 94
+diverge, 2 unavailable, 0 nondeterministic); `python3
+test/test_python_imports.py` exited 0 in 0.20 s with 25 files and 278 imports
+(269 stdlib, 9 local); `python3 test/test_runtime_dependencies.py
+./bin/hyperfart ./bin/hyperfart-plot ./bin/hyperfart-mcp` exited 0 in 0.02 s
+with 3 binaries, 30 product source files, and the six recorded libraries;
+`HYPERFART_SKILL_PATH=skills/hyperfart/SKILL.md python3
+test/test_hyperfart_skill.py` exited 0 in 0.04 s; `python3 -B
+test/test_hyperfart_plot.py ./bin/hyperfart-plot` exited 0 in 0.84 s with 105
+`ok:` markers and `passed: hyperfart-plot cli tests`; `./bin/test_plot` exited
+0 with 2,162 `ok:` markers and `passed: plot json, statistics, welch, and
+render tests`; `git diff --check` exited 0; `git status --short` listed only
+the 10 allowed modified paths and no untracked files, `__pycache__`, or `.pyc`.
+No new dependency, CLI option, file, or rename was added.
+
+Limits and falsifiers: the shared global scale still collapses tight
+0-1 px whisker stems on the demo fixture (about 0.5 ms of 50 ms across
+commands), which is handled by the explicit collapse annotation rather than
+per-panel scales; the ms formatter rounds sub-second values to four decimal
+seconds (one decimal millisecond) to keep the required demo labels; raster
+checks are manual, font/renderer dependent, and not CI; normal-span fixture
+timings depend on host load and an outlier run can widen the shared span enough
+to collapse the stems; the demo and inspections are host samples, not
+measurement claims. Falsifiers: any failed demo or normal-span XML property,
+any raster overlap or flier on the box edge, any non-whisker byte/terminal/
+`--summary-json` change, any other pinned hash change, any `bin/hyperfart` or
+`bin/hyperfart-mcp` size or hash change, R1 failure, a new dependency, or any
+required gate failure refutes this record.
