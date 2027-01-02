@@ -1855,30 +1855,35 @@ order by default and stable ascending type-7 median order with `--sort-by
 median`; each panel's command number is its 1-based panel position in output
 order. Each panel contains the XML-escaped command display name at x 40, y
 top + 24 in font size 14; the XML-escaped metric label at x 40, y top + 44 in
-font size 12; one metadata line `samples=<N> fliers=<K>` at x 40, y top + 66 in
+font size 12; one metadata line `samples=<N> fliers=<K> shared scale` at x 40,
+y top + 66 in font size 10 with fill `#333333`; when a populated panel has an
+omitted whisker side, one collapse annotation `<text>` at x 40, y top + 84 in
 font size 10 with fill `#333333`; a baseline `<line>`, a vertical value-axis
 `<line>`, fixed-decimal value tick `<text>` labels, a box `<rect>` spanning Q1
-to Q3 with a 6px minimum display height, a median `<line>` at the true median
-y, lower and upper whisker `<line>` elements, two end-cap `<line>` elements,
-and one `<circle>` per flier in ascending flier order. Whisker statistics,
-`min`, `q1`, `median`, `q3`, `max`, `lower_whisker`, `upper_whisker`, `iqr`,
-and `flier_values` text are not emitted in whisker SVG; exact whisker
-statistics and flier values remain in terminal whisker output. `--summary-json`
-keeps its existing per-command summary and percentile fields; its `p25`, `p75`,
-and `iqr` correspond to Q1, Q3, and IQR, and it has no whisker block, lower or
-upper whisker values, or fliers. A panel with
-`sample_count > 0` contains seven `<line>` elements; a panel with
-`sample_count = 0` contains two `<line>` elements (baseline and value axis).
-The document has one background `<rect>`, one box `<rect>` per populated
-panel, and one `<circle>` per flier.
+to Q3 with an 8px minimum display height, visible whisker and end-cap `<line>`
+elements, a median `<line>` at the true median y, and one `<circle>` per flier
+in ascending flier order. Whisker statistics, `min`, `q1`, `median`, `q3`,
+`max`, `lower_whisker`, `upper_whisker`, `iqr`, and `flier_values` text are not
+emitted in whisker SVG; exact whisker statistics and flier values remain in
+terminal whisker output. `--summary-json` keeps its existing per-command
+summary and percentile fields; its `p25`, `p75`, and `iqr` correspond to Q1,
+Q3, and IQR, and it has no whisker block, lower or upper whisker values, or
+fliers. A populated panel contains 7 `<line>` elements when both whisker sides
+are visible, 5 when one side is visible, and 3 when both sides are omitted; an
+empty panel (`sample_count = 0`) contains two `<line>` elements (baseline and
+value axis) and no annotation. The document has one background `<rect>`, one
+box `<rect>` per populated panel, and one `<circle>` per flier.
 
 All panels share one vertical value scale computed from the global minimum and
 global maximum of all sample values across the input file's commands with
-samples. Panel height is 240 units with the first panel top at 50, the total
-height is `50 + max(1, command_count) * 240 + 20`, plot right is 760, plot
-height is 100, and baseline is top + 200 (plot top is top + 100). For global
-minimum `gmin`, global maximum `gmax`, and `span = gmax - gmin`, a value `v`
-maps to `offset = clamp(floor((v - gmin) / span * 100), 0, 100)` and
+samples. Each panel metadata line states `shared scale` so the between-command
+comparison basis is visible; one shared scale matches a single-axes boxplot and
+keeps a 2x median difference visible across panels. Panel height is 240 units
+with the first panel top at 50, the total height is
+`50 + max(1, command_count) * 240 + 20`, plot right is 760, plot height is 100,
+and baseline is top + 200 (plot top is top + 100). For global minimum `gmin`,
+global maximum `gmax`, and `span = gmax - gmin`, a value `v` maps to
+`offset = clamp(floor((v - gmin) / span * 100), 0, 100)` and
 `y = baseline - offset` when `span > 0`; when `span <= 0`, every marker and
 tick uses the vertical midpoint `y = baseline - 50`.
 
@@ -1891,16 +1896,23 @@ scale. When at least one command has samples and `span <= 0`, the panel has one
 candidate tick for the shared value at midpoint `y = baseline - 50`. When no
 command has samples, no value ticks are emitted. Tick labels are right-aligned
 at x `plot_left - 6` with `text-anchor="end"`, font size 10, fill `#000000`,
-and y `tick_y + 3`. Label values use fixed decimal notation with up to four
-fractional digits and trailing zeros trimmed; units are not rescaled in the
-renderer. Raw `time_*` metrics append `s`, raw `memory_peak_resident` appends
-`B`, a bracketed unit token in the metric label such as `[s]` or `[MiB]` is
-used verbatim without brackets (so `--reference-metrics` labels supply `s` for
-time and `MiB` for memory), and other metrics such as counters have no suffix.
+and y `tick_y + 3`. Label values use fixed decimal notation with trailing zeros
+trimmed. Raw `time_*` metrics and bracketed `[s]` labels use `s` ticks; when the
+metric unit string is exactly `s` and `max(abs(gmin), abs(gmax)) < 1.0`, every
+tick is converted to milliseconds: the seconds value is rounded to four
+fractional digits (the existing fixed-decimal seconds precision), scaled by
+1000, formatted with up to one fractional digit and trailing zeros trimmed, and
+suffixed ` ms` (for the demo fixture `50.9 ms`, `63.6 ms`, `76.2 ms`,
+`88.8 ms`, `101.4 ms`). Values at or above 1 s stay in `s`. Raw
+`memory_peak_resident` appends `B`, a bracketed unit token in the metric label
+such as `[MiB]` is used verbatim without brackets (so `--reference-metrics`
+labels supply `s` for time and `MiB` for memory), and other metrics such as
+counters have no suffix; these non-time units are never rescaled. Zero span uses
+the single midpoint tick under the same scaling rule.
 
 The left gutter is reserved from the widest generated candidate tick label:
 `plot_left = min(300, max(40, 12 + 6 * max_label_len + 6))`, keeping the value
-axis at or left of x 300 and separate from the box at x 320. Candidate labels
+axis at or left of x 300 and separate from the box at x 368. Candidate labels
 are checked against the same deterministic character-width estimate used by
 histogram SVG. Candidate labels whose estimated text box would start left of
 x 0 are omitted rather than clipped, duplicate formatted labels are dropped,
@@ -1909,48 +1921,60 @@ dropped. Lower and upper endpoint candidates are evaluated first and kept when
 they are distinct and fit; interior candidates follow in ascending value
 order. A label wider than the gutter is omitted rather than clipped.
 
-The box is centered at x 400 with width 160 (x 320 to 480), and end caps span
-x 300 to 500 with `stroke="#333333" stroke-width="2"`, extending 20px beyond
-each box side so cap ends remain visible even when a cap coincides with a box
-edge or the median. Whisker endpoints, caps, median, ticks, and flier y
-coordinates use the true mapped values for Q1, Q3, lower whisker, upper
-whisker, median, and fliers. The box rectangle starts at `min(y(Q1), y(Q3))`
-with height `abs(y(Q1) - y(Q3))`; when that height is less than 6px, the
-rectangle uses a 6px minimum display height centered on the true midpoint
-`(y(Q1) + y(Q3)) / 2` and is clamped to the plot area `[baseline - 100,
-baseline - box_height]`. This 6px floor is a display floor only and does not
-change whisker statistics or the true median, whisker, cap, tick, or flier
-coordinates. A populated panel emits its elements in this order: box `<rect>`
-with `fill="#4c72b0" stroke="#333333" stroke-width="1"`, lower and upper
-whisker `<line>` elements at x 400 with `stroke="#333333" stroke-width="1"`,
-lower and upper cap `<line>` elements at the true `y(lower whisker)` and
-`y(upper whisker)`, median `<line>` at the true `y(median)` from x 320 to 480
-with `stroke="#000000" stroke-width="2"`, and flier `<circle>` elements.
-Drawing the box before the whiskers keeps nonzero true whisker stems visible
-over the box fill, and drawing the median after the caps keeps the black median
-over the cap center while the wider dark-gray cap stubs remain visible outside
-the box. Each flier `<circle>` has radius
-3 at `cy = y(flier)` with a deterministic horizontal spread
-`cx = 400 + offset`, cycling offsets `0`, `+10`, `-10` by ascending flier index
-(`i = 1` uses 400, `i = 2` uses 410, `i = 3` uses 390, repeating), and stays
-within the box x range 320 to 480. Because the offset pattern repeats every
-three fliers, more than three fliers at the same y coordinate can overlap.
+The box is centered at x 400 with width 64 (x 368 to 432). End caps span x 384
+to 416 (width 32, strictly narrower than the box) with
+`stroke="#333333" stroke-width="2"`. Whisker endpoints, caps, median, ticks,
+and flier y coordinates use the true mapped values for Q1, Q3, lower whisker,
+upper whisker, median, and fliers. The box rectangle starts at
+`min(y(Q1), y(Q3))` with height `abs(y(Q1) - y(Q3))`; when that height is less
+than 8px, the rectangle uses an 8px minimum display height centered on the true
+midpoint `(y(Q1) + y(Q3)) / 2` and is clamped to the plot area
+`[baseline - 100, baseline - box_height]`. This 8px floor is a display floor
+only and does not change whisker statistics or the true median, whisker, cap,
+tick, or flier coordinates.
+
+A populated panel emits its elements in this order: box `<rect>` with
+`fill="#4c72b0" stroke="#333333" stroke-width="1"`, visible whisker `<line>`
+elements at x 400 with `stroke="#666666" stroke-width="1"` from the displayed
+box edge (`box_y` for the upper side, `box_y + box_height` for the lower side)
+to the true whisker endpoint, visible cap `<line>` elements at the true
+`y(lower whisker)` and `y(upper whisker)`, the median `<line>` at the true
+`y(median)` from x 368 to 432 with `stroke="#000000" stroke-width="2"`, and
+flier `<circle>` elements. A whisker side is visible only when its true
+endpoint maps at least 2px beyond the displayed box edge: the upper side is
+visible when `y_high <= box_y - 2`, and the lower side is visible when
+`y_low >= box_y + box_height + 2`. When a side is not visible, both its whisker
+`<line>` and its cap `<line>` are omitted, and one annotation `<text>` is
+emitted at x 40, y top + 84 in font size 10 with fill `#333333`: both sides
+omitted uses `Whiskers equal quartiles; stems omitted`; lower side omitted only
+uses `Lower whisker equals quartile; stem omitted`; upper side omitted only
+uses `Upper whisker equals quartile; stem omitted`. Both sides visible emits
+no annotation, and an empty panel emits no annotation. Drawing the box before
+the whiskers keeps nonzero true whisker stems visible over the box fill, and
+drawing the median after the caps keeps the black median over the cap center
+while the narrower caps remain within the box width. Each flier `<circle>` has
+radius 3 at `cy = y(flier)` with a deterministic horizontal spread at
+`cx = 448 + offset`, cycling offsets `0`, `+10`, `-10` by ascending flier index
+(`i = 1` uses 448, `i = 2` uses 458, `i = 3` uses 438, repeating). Every flier
+circle lies outside the box x range 368 to 432 (the leftmost circle edge is
+x 435 for `cx = 438`). Because the offset pattern repeats every three fliers,
+more than three fliers at the same y coordinate can overlap.
 
 Palette and stroke values are fixed constants (`#ffffff` background, `#4c72b0`
-box fill, `#dd8452` flier fill, `#333333` axes, box outline, whisker lines, and
-caps, `#000000` command text and median line). The document contains no `<script>`, external
-links, external images, CSS imports, embedded or referenced fonts,
-runtime-generated IDs, timestamps, or random values, and ends with a newline.
-Identical input and options produce byte-identical SVG bytes. With `--labels`,
-each panel's command label is the label for the command in that panel's output
-position, XML-escaped and control-byte filtered in `Command N: <label>`;
-under `--sort-by median` the label follows its command into sorted panel order,
-and box, whisker, flier, geometry, metric, metadata, and title text stay
-unchanged. With `--title`, the SVG `<title>` is the XML-escaped title text and
-the remaining geometry and text stay unchanged. Under `--reference-metrics`,
-panel metric labels and default titles use the table axis label, tick values
-use the scaled display-unit samples, and tick units follow the metric label as
-described above.
+box fill, `#dd8452` flier fill, `#333333` axes, box outline, and caps,
+`#666666` whisker stems, `#000000` command text and median line). The document
+contains no `<script>`, external links, external images, CSS imports, embedded
+or referenced fonts, runtime-generated IDs, timestamps, or random values, and
+ends with a newline. Identical input and options produce byte-identical SVG
+bytes. With `--labels`, each panel's command label is the label for the command
+in that panel's output position, XML-escaped and control-byte filtered in
+`Command N: <label>`; under `--sort-by median` the label follows its command
+into sorted panel order, and box, whisker, flier, geometry, metric, metadata,
+annotation, and title text stay unchanged. With `--title`, the SVG `<title>` is
+the XML-escaped title text and the remaining geometry and text stay unchanged.
+Under `--reference-metrics`, panel metric labels and default titles use the
+table axis label, tick values use the scaled display-unit samples, and tick
+units follow the metric label as described above.
 
 ### Comparison data validation
 
